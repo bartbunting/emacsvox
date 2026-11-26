@@ -71,6 +71,7 @@
 (declare-function notmuch-show-toggle-message "notmuch-show" ())
 (declare-function notmuch-show-mapc "notmuch-show" (function))
 (declare-function notmuch-show-message-extent "notmuch-show" ())
+(declare-function notmuch-show-message-visible-p "notmuch-show" ())
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
 (declare-function notmuch-tag-format-tags "notmuch-tag"
                   (tags orig-tags &optional face))
@@ -991,42 +992,49 @@ boundary when the selected thread does not change."
    (emacsvox-notmuch-thread-facts 'select 'focus-entered)
    'navigation 'select-object "Beginning of thread"))
 
-(defun emacsvox-notmuch--next-navigation-around
-    (target original arguments)
-  "Provide state-aware feedback for next-message TARGET.
-Call ORIGINAL once with ARGUMENTS.  Speak the newly selected
-message, or announce the end of the thread when it does not change."
-  (if (and
-       (eq major-mode 'notmuch-show-mode)
-       (ems-interactive-p target))
-      (let ((before-message (emacsvox-notmuch--current-show-message-id))
-            (result (apply original arguments)))
+(defun emacsvox-notmuch--show-navigation-around (target original arguments backward)
+  "Run ORIGINAL with ARGUMENTS and speak the message reached by TARGET.
+BACKWARD means to start from the top of the current message."
+  (if (not (and (eq major-mode 'notmuch-show-mode) (ems-interactive-p target)))
+      (apply original arguments)
+    (let ((origin (point))
+          (buffer (current-buffer))
+          (before-id (emacsvox-notmuch--current-show-message-id)))
+      (when backward (notmuch-show-move-to-message-top))
+      (let ((result (apply original arguments)))
         (when (eq major-mode 'notmuch-show-mode)
-          (if (equal
-               before-message
-               (emacsvox-notmuch--current-show-message-id))
-              (emacsvox-notmuch--end-of-thread-feedback)
+          ;; Open-message commands can finish at the physical buffer boundary
+          ;; on a closed message when there is no further open one.
+          (if (and (eq buffer (current-buffer))
+                   (or (equal before-id (emacsvox-notmuch--current-show-message-id))
+                       (and (eq target 'notmuch-show-next-open-message) (null result))
+                       (and (eq target 'notmuch-show-previous-open-message)
+                            (not (notmuch-show-message-visible-p)))))
+              (progn
+                (goto-char origin)
+                (if backward
+                    (emacsvox-notmuch--beginning-of-thread-feedback)
+                  (emacsvox-notmuch--end-of-thread-feedback)))
             (emacsvox-notmuch--show-navigation-feedback)))
-        result)
-    (apply original arguments)))
+        result))))
 
 (defun emacsvox--advice-notmuch-show-next-message-around
     (original &rest arguments)
   "Provide state-aware feedback for `notmuch-show-next-message'."
-  (emacsvox-notmuch--next-navigation-around
-   'notmuch-show-next-message original arguments))
+  (emacsvox-notmuch--show-navigation-around
+   'notmuch-show-next-message original arguments nil))
 
 (defun emacsvox--advice-notmuch-show-next-open-message-around
     (original &rest arguments)
   "Provide state-aware feedback for `notmuch-show-next-open-message'."
-  (emacsvox-notmuch--next-navigation-around
-   'notmuch-show-next-open-message original arguments))
+  (emacsvox-notmuch--show-navigation-around
+   'notmuch-show-next-open-message original arguments nil))
 
 (defun emacsvox--advice-notmuch-show-next-matching-message-around
     (original &rest arguments)
   "Provide state-aware feedback for `notmuch-show-next-matching-message'."
-  (emacsvox-notmuch--next-navigation-around
-   'notmuch-show-next-matching-message original arguments))
+  (emacsvox-notmuch--show-navigation-around
+   'notmuch-show-next-matching-message original arguments nil))
 
 (push
  '(notmuch-show-next-message
@@ -1043,37 +1051,17 @@ message, or announce the end of the thread when it does not change."
    :around emacsvox--advice-notmuch-show-next-matching-message-around)
  emacsvox-notmuch--advice)
 
-(defun emacsvox-notmuch--previous-navigation-around
-    (target original arguments)
-  "Navigate to the previous message for interactive TARGET.
-Call ORIGINAL once with ARGUMENTS.  Speak the newly selected
-message, or announce the beginning of the thread when it does not change."
-  (if (and
-       (eq major-mode 'notmuch-show-mode)
-       (ems-interactive-p target))
-      (let ((before-message (emacsvox-notmuch--current-show-message-id)))
-        (notmuch-show-move-to-message-top)
-        (let ((result (apply original arguments)))
-          (when (eq major-mode 'notmuch-show-mode)
-            (if (equal
-                 before-message
-                 (emacsvox-notmuch--current-show-message-id))
-                (emacsvox-notmuch--beginning-of-thread-feedback)
-              (emacsvox-notmuch--show-navigation-feedback)))
-          result))
-    (apply original arguments)))
-
 (defun emacsvox--advice-notmuch-show-previous-message-around
     (original &rest arguments)
   "Navigate backward from a body with `notmuch-show-previous-message'."
-  (emacsvox-notmuch--previous-navigation-around
-   'notmuch-show-previous-message original arguments))
+  (emacsvox-notmuch--show-navigation-around
+   'notmuch-show-previous-message original arguments t))
 
 (defun emacsvox--advice-notmuch-show-previous-open-message-around
     (original &rest arguments)
   "Navigate backward from a body with `notmuch-show-previous-open-message'."
-  (emacsvox-notmuch--previous-navigation-around
-   'notmuch-show-previous-open-message original arguments))
+  (emacsvox-notmuch--show-navigation-around
+   'notmuch-show-previous-open-message original arguments t))
 
 (push
  '(notmuch-show-previous-message

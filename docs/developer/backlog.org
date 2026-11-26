@@ -9,9 +9,11 @@ implementation checklists.
 
 * User experience
 
-** TODO Listen to thread entry and quoted replies in Notmuch
+** TODO Listen to message navigation and quoted replies in Notmuch
 
-Check that opening a branched thread starts where you would read forward.
+Thread entry at the first matching unread message has passed listening.
+In a thread with closed messages, use =P= then =N= to return to the same
+reply. Check =p= and =n= at the first and last open messages.
 Try =J= on an individual quotation and =C-c C-q= on an interleaved reply
 in both plain-text and HTML mail. Confirm that you can find the new text
 by ear and return to a folded passage. See the [[file:../manual/chapters/notmuch.org::*Read a thread and its MIME parts][Notmuch reading guide]].

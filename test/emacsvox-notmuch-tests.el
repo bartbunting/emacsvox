@@ -1464,6 +1464,7 @@ Return the beginning of the inserted row."
     (setq major-mode 'notmuch-show-mode)
     (insert "Body separator\n  Message body\nSecond body line\n")
     (goto-char (point-min))
+    (put-text-property (point) (1+ (point)) :notmuch-message-properties '(:message-visible t))
     (let (spoken)
       (cl-letf
           (((symbol-function 'notmuch-show-message-extent)
@@ -1491,6 +1492,7 @@ Return the beginning of the inserted row."
     (setq major-mode 'notmuch-show-mode)
     (insert "Body separator\n" (make-string 200000 ?b) "\n")
     (goto-char (point-min))
+    (put-text-property (point) (1+ (point)) :notmuch-message-properties '(:message-visible t))
     (let ((source-substring
            (symbol-function 'emacsvox-aural-source-substring))
           copied
@@ -2649,7 +2651,7 @@ Return the beginning of the inserted row."
            (button-start plain-button) (button-end plain-button)
            :notmuch-part '(:content-type "text/plain")))
         (insert "  Message body\n")
-        (let ((message (list :headers-overlay headers-overlay))
+        (let ((message (list :headers-overlay headers-overlay :message-visible t))
               (extent (cons (point-min) (point-max)))
               (ems--interactive-fn-name 'notmuch-search-show-thread)
               captured)
@@ -2742,7 +2744,7 @@ Return the beginning of the inserted row."
          (button-start attachment-button) (button-end attachment-button)
          :notmuch-part
          '(:content-type "application/pdf" :filename "report.pdf"))
-        (let ((message (list :headers-overlay headers-overlay))
+        (let ((message (list :headers-overlay headers-overlay :message-visible t))
               (extent (cons (point-min) (point-max))))
           (goto-char (point-min))
           (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
@@ -3068,6 +3070,40 @@ Return the beginning of the inserted row."
                 "first"))))
         (when (buffer-live-p buffer)
           (kill-buffer buffer))))))
+
+(ert-deftest emacsvox-notmuch-show-reverses-across-closed-replies ()
+  "Both directions keep the spoken message selected across closed replies."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-show-mode)
+      (dolist (id '("first" "second" "third" "fourth" "fifth"))
+        (emacsvox-notmuch-test--insert-quote-mail
+         id (list (list :id 1 :content-type "text/plain" :content (concat "Body " id))))
+        (notmuch-show-message-visible
+         (notmuch-show-get-message-properties) (member id '("second" "fourth"))))
+      (goto-char (point-min))
+      (let ((emacsvox-notmuch-show-message-fields '(subject)) spoken)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (setq spoken (substring-no-properties text)))))
+          (dolist (step '(("n" "second") ("n" "fourth")
+                          ("P" "third") ("N" "fourth")
+                          ("n" "fourth" "End of thread")
+                          ("p" "second") ("p" "second" "Beginning of thread")
+                          ("N" "third") ("P" "second")
+                          ("P" "first") ("n" "second")
+                          ("n" "fourth") ("N" "fifth") ("p" "fourth")))
+            (pcase-let ((`(,key ,id . ,boundary) step))
+              (setq spoken nil)
+              (call-interactively (key-binding key))
+              (should (equal (notmuch-show-get-message-id t) id))
+              (should-not (invisible-p (point)))
+              (if boundary
+                  (should (equal spoken (car boundary)))
+                (should (string-match-p (regexp-quote id) spoken))
+                (unless (notmuch-show-message-visible-p)
+                  (should (= (point) (car (notmuch-show-message-extent))))
+                  (should-not (string-match-p "\n" spoken)))))))))))
 
 (ert-deftest emacsvox-notmuch-show-speaker-is-quiet-outside-show-mode ()
   "Show navigation that moves to another view does not read stale data."

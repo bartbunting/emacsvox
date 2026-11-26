@@ -61,6 +61,7 @@
 (declare-function notmuch-show-get-message-properties "notmuch-show" ())
 (declare-function notmuch-show-mapc "notmuch-show" (function))
 (declare-function notmuch-show-message-extent "notmuch-show" ())
+(declare-function notmuch-show-message-visible-p "notmuch-show" ())
 (declare-function notmuch-show-toggle-message "notmuch-show" ())
 ;; End cross-module declarations.
 (require 'subr-x)
@@ -467,6 +468,7 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
   "Return the first visible body line after the current landing position."
   (when (eq major-mode 'notmuch-show-mode)
     (when-let* ((extent (ignore-errors (notmuch-show-message-extent)))
+                ((notmuch-show-message-visible-p))
                 (limit (cdr extent)))
       (save-excursion
         (forward-line 1)
@@ -543,56 +545,58 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
       (plist-get (notmuch-show-get-message-properties) :id))))
 
 (defun emacsvox-notmuch--move-to-message-body ()
-  "Move point to the line before visible leaf content in the current message."
+  "Select the sender row of a closed message or the body of an open one."
   (when (eq major-mode 'notmuch-show-mode)
     (when-let* ((message (notmuch-show-get-message-properties))
                 (headers-overlay (plist-get message :headers-overlay)))
-      (let ((limit (1- (cdr (notmuch-show-message-extent))))
-            first-part-button
-            first-leaf-button
-            found)
-        (goto-char (overlay-end headers-overlay))
-        (forward-line 1)
-        (while (and (< (point) limit) (not found))
-          (skip-chars-forward " \t\n" limit)
-          (cond
-           ((>= (point) limit))
-           ((invisible-p (point))
-            (goto-char
-             (min
-              limit
-              (next-overlay-change (point))
-              (or
-               (next-single-property-change
-                (point) 'invisible nil limit)
-               limit))))
-           ((let ((button (button-at (point))))
-              (when
-                  (and
-                   button
-                   (eq
-                    (button-type button)
-                    'notmuch-show-part-button-type))
-                (let ((part
-                       (emacsvox-notmuch--part-at-point button)))
-                  (unless first-part-button
-                    (setq first-part-button (button-start button)))
-                  (unless
-                      (or
-                       first-leaf-button
-                       (string-prefix-p
-                        "multipart/"
-                        (or (plist-get part :content-type) "")))
-                    (setq first-leaf-button (button-start button))))
-                (goto-char (button-end button))
-                t)))
-           (t (setq found t))))
-        (if found
-            (forward-line -1)
-          (when-let* ((fallback
-                       (or first-leaf-button first-part-button)))
-            (goto-char fallback)))
-        (point)))))
+      (if (not (plist-get message :message-visible))
+          (goto-char (car (notmuch-show-message-extent)))
+        (let ((limit (1- (cdr (notmuch-show-message-extent))))
+              first-part-button
+              first-leaf-button
+              found)
+          (goto-char (overlay-end headers-overlay))
+          (forward-line 1)
+          (while (and (< (point) limit) (not found))
+            (skip-chars-forward " \t\n" limit)
+            (cond
+             ((>= (point) limit))
+             ((invisible-p (point))
+              (goto-char
+               (min
+                limit
+                (next-overlay-change (point))
+                (or
+                 (next-single-property-change
+                  (point) 'invisible nil limit)
+                 limit))))
+             ((let ((button (button-at (point))))
+                (when
+                    (and
+                     button
+                     (eq
+                      (button-type button)
+                      'notmuch-show-part-button-type))
+                  (let ((part
+                         (emacsvox-notmuch--part-at-point button)))
+                    (unless first-part-button
+                      (setq first-part-button (button-start button)))
+                    (unless
+                        (or
+                         first-leaf-button
+                         (string-prefix-p
+                          "multipart/"
+                          (or (plist-get part :content-type) "")))
+                      (setq first-leaf-button (button-start button))))
+                  (goto-char (button-end button))
+                  t)))
+             (t (setq found t))))
+          (if found
+              (forward-line -1)
+            (when-let* ((fallback
+                         (or first-leaf-button first-part-button)))
+              (goto-char fallback)))
+          (point))))))
 
 (defun emacsvox-notmuch--part-at-point (&optional button)
   "Return the Notmuch MIME part at point or on BUTTON."
