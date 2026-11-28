@@ -118,9 +118,11 @@ structured speech, previews, and legacy inline voices use the new value."
   :set #'omnivox--custom-set-average-pitch-contrast)
 
 (defcustom omnivox-default-voice-id ""
-  "Default physical voice identifier for the current Omnivox engine.
-An empty string leaves voice selection to the engine.  Use
-`omnivox-select-voice' to choose from the voices reported by the server."
+  "Physical voice ID for legacy speech on the current Omnivox engine.
+An empty string leaves legacy voice selection to the engine.  Use
+`omnivox-select-voice' to request a voice from its inventory.
+For ordinary Emacsvox reading, edit the active voice palette's
+`default' entry and choose its primary physical voice."
   :group 'omnivox
   :type 'string)
 
@@ -2333,7 +2335,7 @@ Return the number of distinct processes that received the command."
     (length sent)))
 
 (defun omnivox-set-voice (voice-id)
-  "Select physical Omnivox VOICE-ID for speaker and notification speech."
+  "Request physical VOICE-ID for legacy speech on both Omnivox processes."
   (when (or (string-empty-p voice-id)
             (string-match-p "[\0\r\n]" voice-id))
     (user-error "Invalid Omnivox voice identifier"))
@@ -2345,7 +2347,9 @@ Return the number of distinct processes that received the command."
   voice-id)
 
 (defun omnivox-select-voice ()
-  "Select a discovered physical voice for the current Omnivox engine."
+  "Request a physical voice for legacy speech on the current Omnivox engine.
+For ordinary reading, choose the primary voice of the active palette's
+`default' entry in Voice Palettes."
   (interactive)
   (unless omnivox-available-voices
     (omnivox-refresh-voices))
@@ -2364,7 +2368,7 @@ Return the number of distinct processes that received the command."
          (choice (completing-read "Omnivox voice: " candidates nil t))
          (voice-id (cdr (assoc-string choice candidates))))
     (omnivox-set-voice voice-id)
-    (message "Omnivox voice set to %s" voice-id)))
+    (message "Requested legacy Omnivox voice %s" voice-id)))
 
 (defun omnivox-list-voices ()
   "Display physical voices available from the current Omnivox engine."
