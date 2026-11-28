@@ -4904,11 +4904,17 @@ palette.  Editing a built-in palette requests a personal child.  Opening
 and previewing do not change live feedback or save settings.
 
    ‘default’ controls ordinary reading and labels without an explicit
-voice.  Choose it to change normal text's physical voice, fallbacks, or
-tuning.  Each palette has an effective ‘default’, inherited until
-locally edited.  Switching palettes changes it too.  Other entries such
-as ‘indent’ and ‘bolden’ retain their own settings; editing ‘default’ is
-not a whole-palette voice change.
+voice.  To hear a particular voice when you read, edit ‘default’ in your
+active palette and choose that physical voice as its primary choice.
+For example, choose eSpeak British RP to hear that accent.  Choosing
+eSpeak alone leaves the accent to the engine.  Each palette inherits
+‘default’ until you edit it.  Entries such as ‘indent’ and ‘bolden’ have
+their own voice choices.
+
+   The Omnivox setting ‘omnivox-default-voice-id’ and the command ‘M-x
+omnivox-select-voice’ select a physical voice for legacy speech on the
+current engine.  Ordinary Emacsvox reading uses the palette choice
+above.
 
 * Menu:
 

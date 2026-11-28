@@ -4617,10 +4617,15 @@ Editing a built-in palette requests a personal child. Opening and previewing
 do not change live feedback or save settings.
 
 @code{default} controls ordinary reading and labels without an explicit voice.
-Choose it to change normal text's physical voice@comma{} fallbacks@comma{} or tuning. Each
-palette has an effective @code{default}@comma{} inherited until locally edited. Switching
-palettes changes it too. Other entries such as @code{indent} and @code{bolden} retain
-their own settings; editing @code{default} is not a whole-palette voice change.
+To hear a particular voice when you read@comma{} edit @code{default} in your active
+palette and choose that physical voice as its primary choice. For example@comma{}
+choose eSpeak British RP to hear that accent. Choosing eSpeak alone leaves
+the accent to the engine. Each palette inherits @code{default} until you edit it.
+Entries such as @code{indent} and @code{bolden} have their own voice choices.
+
+The Omnivox setting @code{omnivox-default-voice-id} and the command
+@code{M-x omnivox-select-voice} select a physical voice for legacy speech on the
+current engine. Ordinary Emacsvox reading uses the palette choice above.
 
 @menu
 * Use one physical voice across a palette: Changing A Palette Physical Voice.  Review a preferred physical voice across named entries before saving.
