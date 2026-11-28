@@ -353,25 +353,41 @@
       (should (equal emacsvox-vertico--prev-candidate "default"))
       (should (= emacsvox-vertico--prev-index 0)))))
 
-(ert-deftest emacsvox-vertico-flyspell-entry-includes-suggestion-count ()
-  "Flyspell correction enters with its word, count, and first suggestion."
+(ert-deftest emacsvox-vertico-flyspell-spells-numbered-suggestions ()
+  "Entry and navigation speak the word, its quick key and its spelling."
   (with-temp-buffer
     (let ((vertico--index 0)
           (vertico--base "")
+          (vertico--metadata '(metadata (category . flyspell)))
           (emacsvox-flyspell--suggestion-count 2)
-          submission)
+          (candidate "test 1")
+          spoken)
       (cl-letf (((symbol-function 'minibuffer-prompt)
-                 (lambda () "Suggestions for \"mispeled\": "))
+                 (lambda () "Suggestions for \"tesst\": "))
                 ((symbol-function 'vertico--candidate)
-                 (lambda (&optional _) "misspelled"))
+                 (lambda (&optional _) candidate))
                 ((symbol-function 'emacsvox-aural-submit)
-                 (lambda (content &rest arguments)
-                   (setq submission (list content arguments)))))
-        (emacsvox--advice-vertico--exhibit-after))
-      (should
-       (equal
-        (car submission)
-        "Suggestions for \"mispeled\": 2 suggestions misspelled")))))
+                 (lambda (content &rest _) (push content spoken))))
+        (emacsvox--advice-vertico--exhibit-after)
+        (setq vertico--index 1 candidate "2 re-test")
+        (emacsvox--advice-vertico--exhibit-after)
+        (setq vertico--index 2 candidate "@s [Save]")
+        (emacsvox--advice-vertico--exhibit-after)
+        (should (equal (nreverse spoken)
+                       '("Suggestions for \"tesst\": 2 suggestions test 1 t e s t"
+                         "re-test 2 r e dash t e s t"
+                         "@s [Save]")))))))
+
+(ert-deftest emacsvox-vertico-flyspell-distinguishes-numbers-in-the-word ()
+  "Only the quick key is excluded from the spelling of a numbered suggestion."
+  (let ((vertico--index 0)
+        (vertico--metadata '(metadata (category . flyspell)))
+        (key (propertize "61" 'face '(minibuffer-prompt))))
+    (dolist (candidate (list (concat key " 2 by 4") (concat "2 by 4 " key)))
+      (should (equal (emacsvox-vertico--candidate-speech candidate)
+                     "2 by 4 61 two space b y space four")))
+    (let ((vertico--metadata '(metadata (category . command))))
+      (should (equal (emacsvox-vertico--candidate-speech "test 1") "test 1")))))
 
 (ert-deftest emacsvox-vertico-initial-unselected-input-speaks-prompt ()
   "An unrestricted prompt is spoken once before the user types."

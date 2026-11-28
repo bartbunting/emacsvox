@@ -37,6 +37,7 @@
 (defvar vertico--base)
 (defvar vertico--index)
 (defvar vertico--input)
+(defvar vertico--metadata)
 (defvar emacsvox-flyspell--suggestion-count)
 ;;   Required modules:
 
@@ -128,6 +129,25 @@ currently highlighted candidate."
   "Return inserted completion content between START and END, if any."
   (unless (= start end)
     (emacsvox-aural-source-substring start end)))
+
+(defun emacsvox-vertico--candidate-speech (candidate)
+  "Return CANDIDATE with its quick key and spelling for Flyspell suggestions."
+  (save-match-data
+    (if (and (>= vertico--index 0)
+             (eq (completion-metadata-get vertico--metadata 'category) 'flyspell)
+             (or
+              ;; Some profiles move the quick key to the end.  Flyspell
+              ;; marks the key with a face, even when the word starts in digits.
+              (and (not (memq 'minibuffer-prompt
+                              (ensure-list (get-text-property 0 'face candidate))))
+                   (string-match (rx bos (group (+ not-newline)) " " (group (+ digit)) eos)
+                                 candidate))
+              (string-match (rx bos (group-n 2 (+ digit)) " " (group-n 1 (+ not-newline)) eos)
+                            candidate)))
+        (let ((word (match-string 1 candidate))
+              (key (match-string 2 candidate)))
+          (concat word " " key " " (mapconcat #'tts-char-to-speech word " ")))
+      candidate)))
 
 (defun emacsvox-vertico--initial-candidate-content (candidate)
   "Return one utterance containing the minibuffer prompt and CANDIDATE."
@@ -241,8 +261,9 @@ feedback when an attempted exit is refused."
          (content
           (cond
            (initial-p
-            (emacsvox-vertico--initial-candidate-content new-cand))
-           (changed-p new-cand)))
+            (emacsvox-vertico--initial-candidate-content
+             (emacsvox-vertico--candidate-speech new-cand)))
+           (changed-p (emacsvox-vertico--candidate-speech new-cand))))
          (icon
           (or navigation-icon
               (when
