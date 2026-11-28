@@ -8296,7 +8296,7 @@ Notmuch provides the mail index and Emacs interface. Install compatible
 command-line and Emacs components@comma{} then configure the mail store and database
 using the @uref{https://notmuchmail.org/doc/latest/notmuch-emacs.html, Notmuch Emacs manual}. Emacsvox does not fetch or send mail@comma{}
 create the database@comma{} or replace Notmuch's commands. It adds structured speech
-to Hello@comma{} Search@comma{} and Show; Tree has more limited support@comma{} described below.
+to Hello@comma{} Search@comma{} Show and Tree.
 
 Follow this chapter to search@comma{} read@comma{} and manage mail with speech@comma{} then adjust
 which information is spoken automatically. The generated
@@ -8323,9 +8323,7 @@ complete command and option reference.
 
 Run @kbd{M-x notmuch} to open Hello. With the standard Emacsvox global maps
 loaded@comma{} @kbd{C-' m} runs @code{notmuch-search} directly and asks for a query.
-Emacsvox loads its integration with Notmuch. The feedback described here is
-then available in Hello@comma{} Search and Show; Tree has the limited support
-described under @ref{Notmuch Support Boundaries,Know the support boundaries,,emacsvox,}.
+Emacsvox loads its integration with Notmuch.
 
 Loading speech support does not alter mail@comma{} tags@comma{} files@comma{} or Notmuch
 configuration. Notmuch owns database@comma{} tag@comma{} archive@comma{} attachment@comma{} and composition
@@ -8460,6 +8458,40 @@ refresh policy above.
 Search defaults to authors@comma{} subject@comma{} relative date@comma{} matched and total message
 counts@comma{} and ordinary tags. Status tags assigned auditory cues are not repeated
 as words. @ref{Notmuch fields and privacy, , Notmuch fields and privacy} explains omission and ordering of sensitive fields.
+
+@subsection Follow replies in Tree view
+
+From a search result@comma{} press @kbd{M-@key{RET}} to open the selected thread as a tree.
+From an open message in Show@comma{} press uppercase @kbd{Z} to enter Tree at that
+message. When the view opens@comma{} you hear the selected message. At the start
+of a conversation you hear the sender and subject. A standalone message
+reads as an ordinary row. If the conversation has replies@comma{} you hear your
+tree-entry cue once when you enter it. On a reply you hear its
+sender and whose message it answers@comma{} for example “Ben@comma{} replying to Alice”.
+A later reply to the same message says “Dan@comma{} another reply to Alice”@comma{} even
+if there are several messages between the two replies.
+
+Use @kbd{n} and @kbd{p} for messages matching the search@comma{} or uppercase @kbd{N} and @kbd{P}
+to visit every message in either direction. Up and Down read the row you
+reach. Press @kbd{@key{RET}} to show the selected message. Tree uses your Search
+field settings for author names and subjects. Removing @code{authors} also
+omits the parent's name from reply announcements.
+
+You hear “Level 1” for a direct reply and “Level 2” for a reply to it.
+Emacsvox announces the level when it changes. Moving between replies at
+the same depth reads the new message without repeating the level. In the
+shared Trees settings at @kbd{C-e H s Y}@comma{} press @kbd{e} to choose speech@comma{} an
+earcon or no indication on entry. Press @kbd{l} to adjust depth feedback.
+
+A message with replies says “expanded” when you can see them all. To fold
+replies@comma{} run @kbd{M-x notmuch-tree-outline-mode} in Tree view. On a message
+with replies@comma{} press @kbd{@key{TAB}} to cycle its branch. You hear “collapsed” when
+the replies are hidden@comma{} “partially expanded” when only some are visible@comma{}
+and “expanded” when all are visible. With auditory icons enabled@comma{} a branch
+with hidden messages plays the “ellipses” earcon at the start of its row
+announcement. You also hear it when @kbd{@key{TAB}} leaves replies hidden.
+@kbd{M-@key{TAB}} cycles the whole view. To enable folding whenever you open Tree@comma{}
+customise @code{notmuch-tree-outline-enabled}.
 
 @node Notmuch Messages And Attachments
 @section Read a thread and its MIME parts
@@ -8632,9 +8664,8 @@ duplicating the feedback of nested tag or archive commands.
 @cindex automatic speech limits, Notmuch
 
 From a Notmuch buffer@comma{} press @kbd{C-e S} for focused speech settings@comma{} or reach it
-through @kbd{C-e H j c}. The same menu is available from Hello@comma{} Search@comma{} Show@comma{} and
-Tree. Availability of settings in Tree does not add Tree-specific navigation
-or message formatting.
+through @kbd{C-e H j c}. The same menu is available from Hello@comma{} Search@comma{} Show and
+Tree.
 
 @kbd{c} opens explained completion choices. Arrows browse without applying@comma{}
 @kbd{@key{RET}} applies and returns@comma{} and @kbd{q} cancels. @kbd{?} followed by a choice's key
@@ -8683,7 +8714,7 @@ behaviour described earlier.
 
 @subsection Understand limits and full inspection
 
-Automatic Search and Show summaries are bounded before speech and Aural history.
+Automatic Search@comma{} Show and Tree summaries are bounded before speech and Aural history.
 Defaults are 256 characters and 1@comma{}024 UTF-8 bytes per field@comma{} then 1@comma{}000
 characters and 4@comma{}096 bytes for the complete automatic presentation.
 
@@ -8746,9 +8777,9 @@ detail inspection have Notmuch-specific feedback.
 Messages@comma{} HTML data tables@comma{} MIME parts@comma{} pages@comma{} visibility@comma{} tags@comma{} archiving@comma{}
 and explicit inspection have Notmuch-specific feedback.
 @item Tree
-Ordinary reading works@comma{} and presentation rules can identify the Notmuch
-context. There are no specialised row summaries or feedback for Tree
-navigation@comma{} tag changes@comma{} folding or background updates.
+Threaded message navigation speaks the sender and reply relationship.
+Folding a branch announces whether all@comma{} some@comma{} or none of its replies are visible.
+Tag changes and background updates use ordinary Notmuch feedback.
 @item Composition
 Standard Message mode owns composition. Speech after new-mail@comma{} reply@comma{}
 forward@comma{} or resume transitions belongs to @code{emacsvox-message}@comma{} not the
@@ -9313,9 +9344,8 @@ speech@comma{} an earcon@comma{} both@comma{} a fixed tone@comma{} no indication
 @kbd{l} opens level feedback@comma{} where @kbd{s} toggles spoken levels@comma{} @kbd{v} chooses their
 voice@comma{} @kbd{t} toggles a tone whose pitch follows depth@comma{} and @kbd{e} chooses an earcon.
 You can combine these level components. They affect the indication rather
-than the item label. Earcons require auditory icons to be enabled. These
-settings currently apply to recognised Agent Shell text trees@comma{} not ordinary
-outlines or file-tree packages.
+than the item label. Earcons require auditory icons to be enabled.
+Notmuch reply trees also use the entry and level settings.
 
 Choices remain pending until applied or saved. Press @kbd{@key{SPC}} in Trees or Level
 changes to open a sample tree with the pending feedback. Up and Down read

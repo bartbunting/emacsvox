@@ -587,9 +587,8 @@ speech, an earcon, both, a fixed tone, no indication, or existing rules.
 ~l~ opens level feedback, where ~s~ toggles spoken levels, ~v~ chooses their
 voice, ~t~ toggles a tone whose pitch follows depth, and ~e~ chooses an earcon.
 You can combine these level components. They affect the indication rather
-than the item label. Earcons require auditory icons to be enabled. These
-settings currently apply to recognised Agent Shell text trees, not ordinary
-outlines or file-tree packages.
+than the item label. Earcons require auditory icons to be enabled.
+Notmuch reply trees also use the entry and level settings.
 
 Choices remain pending until applied or saved. Press ~SPC~ in Trees or Level
 changes to open a sample tree with the pending feedback. Up and Down read

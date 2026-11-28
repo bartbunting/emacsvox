@@ -7928,8 +7928,8 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e ':                                 emacsvox-empv.      (line  180)
 * C-e (:                                 amixer.             (line   24)
 * C-e ):                                 emacsvox-sounds.    (line   75)
-* C-e [:                                 emacsvox-speak.     (line  241)
-* C-e ]:                                 emacsvox-speak.     (line  219)
+* C-e [:                                 emacsvox-speak.     (line  242)
+* C-e ]:                                 emacsvox-speak.     (line  220)
 * C-e @:                                 emacsvox-speak-time.
                                                              (line   50)
 * C-e / ?:                               emacsvox-websearch. (line  123)
@@ -8006,7 +8006,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e C-M-c:                             emacsvox-extras.    (line   30)
 * C-e C-M-q:                             emacsvox-speak-messages.
                                                              (line   34)
-* C-e C-M-SPC:                           emacsvox-speak.     (line  335)
+* C-e C-M-SPC:                           emacsvox-speak.     (line  336)
 * C-e C-M-y:                             emacsvox-extras.    (line   42)
 * C-e C-o:                               emacsvox-ocr.       (line   18)
 * C-e C-q:                               emacsvox-comint.    (line   37)
@@ -8124,7 +8124,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e d V:                               tts-speak.          (line  309)
 * C-e d w:                               emacsvox-speak-characters.
                                                              (line   94)
-* C-e d z:                               emacsvox-speak.     (line  407)
+* C-e d z:                               emacsvox-speak.     (line  412)
 * C-e E:                                 emacsvox-aural-explanation.
                                                              (line   26)
 * C-e f:                                 emacsvox-speak-status.
@@ -8137,7 +8137,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e j:                                 emacsvox-hide.      (line   27)
 * C-e k:                                 emacsvox-speak.     (line   93)
 * C-e l:                                 emacsvox-speak.     (line  149)
-* C-e L:                                 emacsvox-speak.     (line  176)
+* C-e L:                                 emacsvox-speak.     (line  177)
 * C-e M:                                 emacsvox-speak-status.
                                                              (line   39)
 * C-e m:                                 emacsvox-speak-status.
@@ -8147,12 +8147,12 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
                                                              (line   24)
 * C-e M-a:                               emacsvox-speak-messages.
                                                              (line   20)
-* C-e M-b:                               emacsvox-speak.     (line  200)
+* C-e M-b:                               emacsvox-speak.     (line  201)
 * C-e M-c:                               emacsvox-wizards.   (line   30)
 * C-e M-d:                               emacsvox-pronounce. (line   56)
 * C-e M-e:                               emacsvox-epub.      (line  143)
 * C-e M-h:                               emacsvox-wizards.   (line  201)
-* C-e M-l:                               emacsvox-speak.     (line  211)
+* C-e M-l:                               emacsvox-speak.     (line  212)
 * C-e M-m:                               emacsvox-speak-status.
                                                              (line   88)
 * C-e M-o:                               emacsvox-comint.    (line   26)
@@ -8170,7 +8170,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e n:                                 emacsvox-speak-windows.
                                                              (line   18)
 * C-e N:                                 emacsvox-wizards.   (line  280)
-* C-e P:                                 emacsvox-speak.     (line  253)
+* C-e P:                                 emacsvox-speak.     (line  254)
 * C-e p:                                 emacsvox-speak-windows.
                                                              (line   17)
 * C-e q a:                               emacsvox-eat-review.
@@ -8197,8 +8197,8 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e q v:                               emacsvox-eat-core.  (line   17)
 * C-e q x:                               emacsvox-eat-review.
                                                              (line  232)
-* C-e R:                                 emacsvox-speak.     (line  264)
-* C-e r:                                 emacsvox-speak.     (line  276)
+* C-e R:                                 emacsvox-speak.     (line  265)
+* C-e r:                                 emacsvox-speak.     (line  277)
 * C-e RET:                               emacsvox-websearch. (line   47)
 * C-e S:                                 emacsvox-settings-integrations.
                                                              (line   16)
@@ -8211,13 +8211,13 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e TAB:                               emacsvox-speak.     (line   20)
 * C-e u:                                 emacsvox-url-template.
                                                              (line   20)
-* C-e V:                                 emacsvox-speak.     (line  350)
+* C-e V:                                 emacsvox-speak.     (line  351)
 * C-e v a:                               emacsvox-xslt.      (line   27)
 * C-e v o:                               emacsvox-feeds.     (line   74)
 * C-e v r:                               emacsvox-xslt.      (line   57)
-* C-e v SPC:                             emacsvox-speak.     (line  327)
+* C-e v SPC:                             emacsvox-speak.     (line  328)
 * C-e v x:                               emacsvox-xslt.      (line   37)
-* C-e w:                                 emacsvox-speak.     (line  376)
+* C-e w:                                 emacsvox-speak.     (line  381)
 * C-e W:                                 emacsvox-speak-windows.
                                                              (line  114)
 * C-e x ,:                               emacsvox-wizards.   (line  839)
@@ -8236,7 +8236,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e x 5:                               emacsvox-wizards.   (line  790)
 * C-e x 7:                               emacsvox-wizards.   (line  814)
 * C-e x C-c:                             emacsvox-wizards.   (line  334)
-* C-e x d:                               emacsvox-speak.     (line  187)
+* C-e x d:                               emacsvox-speak.     (line  188)
 * C-e x e ]:                             emacsvox-we.        (line  316)
 * C-e x e a:                             emacsvox-we.        (line  369)
 * C-e x e b:                             emacsvox-we.        (line  245)
@@ -12275,15 +12275,15 @@ Function Index
 * emacsvox-speak-hostname <1>:           emacsvox-wizards.   (line  202)
 * emacsvox-speak-line:                   emacsvox-speak.     (line  147)
 * emacsvox-speak-line <1>:               emacsvox-speak.     (line  150)
-* emacsvox-speak-line-interactively:     emacsvox-speak.     (line  174)
-* emacsvox-speak-line-interactively <1>: emacsvox-speak.     (line  177)
+* emacsvox-speak-line-interactively:     emacsvox-speak.     (line  175)
+* emacsvox-speak-line-interactively <1>: emacsvox-speak.     (line  178)
 * emacsvox-speak-line-set-column-filter: emacsvox-speak-filters.
                                                              (line   17)
 * emacsvox-speak-line-set-column-filter <1>: emacsvox-speak-filters.
                                                              (line   20)
-* emacsvox-speak-load-directory-settings: emacsvox-speak.    (line  185)
+* emacsvox-speak-load-directory-settings: emacsvox-speak.    (line  186)
 * emacsvox-speak-load-directory-settings <1>: emacsvox-speak.
-                                                             (line  188)
+                                                             (line  189)
 * emacsvox-speak-load-filter-settings:   emacsvox-speak-filters.
                                                              (line   36)
 * emacsvox-speak-load-filter-settings <1>: emacsvox-speak-filters.
@@ -12320,23 +12320,23 @@ Function Index
                                                              (line  114)
 * emacsvox-speak-next-field <1>:         emacsvox-speak-navigation.
                                                              (line  115)
-* emacsvox-speak-other-buffer:           emacsvox-speak.     (line  198)
-* emacsvox-speak-other-buffer <1>:       emacsvox-speak.     (line  201)
+* emacsvox-speak-other-buffer:           emacsvox-speak.     (line  199)
+* emacsvox-speak-other-buffer <1>:       emacsvox-speak.     (line  202)
 * emacsvox-speak-other-window:           emacsvox-speak-windows.
                                                              (line  133)
 * emacsvox-speak-other-window <1>:       emacsvox-speak-windows.
                                                              (line  136)
-* emacsvox-speak-overlay-properties:     emacsvox-speak.     (line  209)
-* emacsvox-speak-overlay-properties <1>: emacsvox-speak.     (line  212)
-* emacsvox-speak-page:                   emacsvox-speak.     (line  217)
-* emacsvox-speak-page <1>:               emacsvox-speak.     (line  220)
-* emacsvox-speak-page-interactively:     emacsvox-speak.     (line  229)
-* emacsvox-speak-page-interactively <1>: emacsvox-speak.     (line  230)
-* emacsvox-speak-paragraph:              emacsvox-speak.     (line  239)
-* emacsvox-speak-paragraph <1>:          emacsvox-speak.     (line  242)
-* emacsvox-speak-paragraph-interactively: emacsvox-speak.    (line  251)
+* emacsvox-speak-overlay-properties:     emacsvox-speak.     (line  210)
+* emacsvox-speak-overlay-properties <1>: emacsvox-speak.     (line  213)
+* emacsvox-speak-page:                   emacsvox-speak.     (line  218)
+* emacsvox-speak-page <1>:               emacsvox-speak.     (line  221)
+* emacsvox-speak-page-interactively:     emacsvox-speak.     (line  230)
+* emacsvox-speak-page-interactively <1>: emacsvox-speak.     (line  231)
+* emacsvox-speak-paragraph:              emacsvox-speak.     (line  240)
+* emacsvox-speak-paragraph <1>:          emacsvox-speak.     (line  243)
+* emacsvox-speak-paragraph-interactively: emacsvox-speak.    (line  252)
 * emacsvox-speak-paragraph-interactively <1>: emacsvox-speak.
-                                                             (line  254)
+                                                             (line  255)
 * emacsvox-speak-persist-filter-settings: emacsvox-speak-filters.
                                                              (line   43)
 * emacsvox-speak-persist-filter-settings <1>: emacsvox-speak-filters.
@@ -12359,36 +12359,36 @@ Function Index
                                                              (line  130)
 * emacsvox-speak-range <1>:              emacsvox-speak-navigation.
                                                              (line  131)
-* emacsvox-speak-rectangle:              emacsvox-speak.     (line  262)
-* emacsvox-speak-rectangle <1>:          emacsvox-speak.     (line  265)
-* emacsvox-speak-region:                 emacsvox-speak.     (line  274)
-* emacsvox-speak-region <1>:             emacsvox-speak.     (line  277)
+* emacsvox-speak-rectangle:              emacsvox-speak.     (line  263)
+* emacsvox-speak-rectangle <1>:          emacsvox-speak.     (line  266)
+* emacsvox-speak-region:                 emacsvox-speak.     (line  275)
+* emacsvox-speak-region <1>:             emacsvox-speak.     (line  278)
 * emacsvox-speak-rest-of-buffer:         emacsvox-tracked-reading.
                                                              (line   18)
 * emacsvox-speak-rest-of-buffer <1>:     emacsvox-tracked-reading.
                                                              (line   21)
-* emacsvox-speak-row-position:           emacsvox-speak.     (line  284)
-* emacsvox-speak-row-position <1>:       emacsvox-speak.     (line  285)
+* emacsvox-speak-row-position:           emacsvox-speak.     (line  285)
+* emacsvox-speak-row-position <1>:       emacsvox-speak.     (line  286)
 * emacsvox-speak-seconds-since-epoch:    emacsvox-speak-time.
                                                              (line   78)
 * emacsvox-speak-seconds-since-epoch <1>: emacsvox-speak-time.
                                                              (line   79)
-* emacsvox-speak-sentence:               emacsvox-speak.     (line  293)
-* emacsvox-speak-sentence <1>:           emacsvox-speak.     (line  294)
-* emacsvox-speak-sexp:                   emacsvox-speak.     (line  304)
-* emacsvox-speak-sexp <1>:               emacsvox-speak.     (line  305)
-* emacsvox-speak-sexp-interactively:     emacsvox-speak.     (line  315)
-* emacsvox-speak-sexp-interactively <1>: emacsvox-speak.     (line  316)
+* emacsvox-speak-sentence:               emacsvox-speak.     (line  294)
+* emacsvox-speak-sentence <1>:           emacsvox-speak.     (line  295)
+* emacsvox-speak-sexp:                   emacsvox-speak.     (line  305)
+* emacsvox-speak-sexp <1>:               emacsvox-speak.     (line  306)
+* emacsvox-speak-sexp-interactively:     emacsvox-speak.     (line  316)
+* emacsvox-speak-sexp-interactively <1>: emacsvox-speak.     (line  317)
 * emacsvox-speak-skim-buffer:            emacsvox-speak-navigation.
                                                              (line  139)
 * emacsvox-speak-skim-buffer <1>:        emacsvox-speak-navigation.
                                                              (line  140)
-* emacsvox-speak-spaces:                 emacsvox-speak.     (line  325)
-* emacsvox-speak-spaces <1>:             emacsvox-speak.     (line  328)
-* emacsvox-speak-spaces-at-point:        emacsvox-speak.     (line  333)
-* emacsvox-speak-spaces-at-point <1>:    emacsvox-speak.     (line  336)
-* emacsvox-speak-spell-current-word:     emacsvox-speak.     (line  341)
-* emacsvox-speak-spell-current-word <1>: emacsvox-speak.     (line  342)
+* emacsvox-speak-spaces:                 emacsvox-speak.     (line  326)
+* emacsvox-speak-spaces <1>:             emacsvox-speak.     (line  329)
+* emacsvox-speak-spaces-at-point:        emacsvox-speak.     (line  334)
+* emacsvox-speak-spaces-at-point <1>:    emacsvox-speak.     (line  337)
+* emacsvox-speak-spell-current-word:     emacsvox-speak.     (line  342)
+* emacsvox-speak-spell-current-word <1>: emacsvox-speak.     (line  343)
 * emacsvox-speak-telephone-directory:    emacsvox-wizards.   (line  217)
 * emacsvox-speak-telephone-directory <1>: emacsvox-wizards.  (line  220)
 * emacsvox-speak-this-buffer-next-display: emacsvox-wizards. (line  228)
@@ -12410,13 +12410,13 @@ Function Index
                                                              (line   87)
 * emacsvox-speak-time <1>:               emacsvox-speak-time.
                                                              (line   90)
-* emacsvox-speak-version:                emacsvox-speak.     (line  348)
-* emacsvox-speak-version <1>:            emacsvox-speak.     (line  351)
-* emacsvox-speak-visual-line:            emacsvox-speak.     (line  356)
-* emacsvox-speak-visual-line <1>:        emacsvox-speak.     (line  357)
-* emacsvox-speak-voice-annotate-paragraphs: emacsvox-speak.  (line  365)
+* emacsvox-speak-version:                emacsvox-speak.     (line  349)
+* emacsvox-speak-version <1>:            emacsvox-speak.     (line  352)
+* emacsvox-speak-visual-line:            emacsvox-speak.     (line  357)
+* emacsvox-speak-visual-line <1>:        emacsvox-speak.     (line  358)
+* emacsvox-speak-voice-annotate-paragraphs: emacsvox-speak.  (line  370)
 * emacsvox-speak-voice-annotate-paragraphs <1>: emacsvox-speak.
-                                                             (line  366)
+                                                             (line  371)
 * emacsvox-speak-which-function:         emacsvox-speak-status.
                                                              (line   70)
 * emacsvox-speak-which-function <1>:     emacsvox-speak-status.
@@ -12429,10 +12429,10 @@ Function Index
                                                              (line  168)
 * emacsvox-speak-windowful <1>:          emacsvox-speak-windows.
                                                              (line  171)
-* emacsvox-speak-word:                   emacsvox-speak.     (line  374)
-* emacsvox-speak-word <1>:               emacsvox-speak.     (line  377)
-* emacsvox-speak-word-interactively:     emacsvox-speak.     (line  388)
-* emacsvox-speak-word-interactively <1>: emacsvox-speak.     (line  389)
+* emacsvox-speak-word:                   emacsvox-speak.     (line  379)
+* emacsvox-speak-word <1>:               emacsvox-speak.     (line  382)
+* emacsvox-speak-word-interactively:     emacsvox-speak.     (line  393)
+* emacsvox-speak-word-interactively <1>: emacsvox-speak.     (line  394)
 * emacsvox-speak-world-clock:            emacsvox-speak-time.
                                                              (line  101)
 * emacsvox-speak-world-clock <1>:        emacsvox-speak-time.
@@ -12447,8 +12447,8 @@ Function Index
 * emacsvox-spelling-timing <1>:          emacsvox-spelling.  (line   34)
 * emacsvox-startup-status:               emacsvox.           (line   20)
 * emacsvox-startup-status <1>:           emacsvox.           (line   21)
-* emacsvox-submit-bug:                   emacsvox-speak.     (line  398)
-* emacsvox-submit-bug <1>:               emacsvox-speak.     (line  399)
+* emacsvox-submit-bug:                   emacsvox-speak.     (line  403)
+* emacsvox-submit-bug <1>:               emacsvox-speak.     (line  404)
 * emacsvox-sudoku-board-columns-summarize: emacsvox-sudoku.  (line   17)
 * emacsvox-sudoku-board-columns-summarize <1>: emacsvox-sudoku.
                                                              (line   18)
@@ -13283,8 +13283,8 @@ Function Index
 * emacsvox-xslt-view-rss-file <1>:       emacsvox-xslt.      (line   58)
 * emacsvox-xslt-view-xml:                emacsvox-xslt.      (line   65)
 * emacsvox-xslt-view-xml <1>:            emacsvox-xslt.      (line   67)
-* emacsvox-zap-tts:                      emacsvox-speak.     (line  405)
-* emacsvox-zap-tts <1>:                  emacsvox-speak.     (line  408)
+* emacsvox-zap-tts:                      emacsvox-speak.     (line  410)
+* emacsvox-zap-tts <1>:                  emacsvox-speak.     (line  413)
 * emacsvox-zoxide:                       emacsvox-comint.    (line   45)
 * emacsvox-zoxide <1>:                   emacsvox-comint.    (line   49)
 * espeak:                                espeak-voices.      (line   15)

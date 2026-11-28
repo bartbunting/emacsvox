@@ -13,7 +13,7 @@ Notmuch provides the mail index and Emacs interface. Install compatible
 command-line and Emacs components, then configure the mail store and database
 using the [[https://notmuchmail.org/doc/latest/notmuch-emacs.html][Notmuch Emacs manual]]. Emacsvox does not fetch or send mail,
 create the database, or replace Notmuch's commands. It adds structured speech
-to Hello, Search, and Show; Tree has more limited support, described below.
+to Hello, Search, Show and Tree.
 
 Follow this chapter to search, read, and manage mail with speech, then adjust
 which information is spoken automatically. The generated
@@ -33,9 +33,7 @@ complete command and option reference.
 
 Run ~M-x notmuch~ to open Hello. With the standard Emacsvox global maps
 loaded, ~C-' m~ runs =notmuch-search= directly and asks for a query.
-Emacsvox loads its integration with Notmuch. The feedback described here is
-then available in Hello, Search and Show; Tree has the limited support
-described under [[info:emacsvox#Notmuch Support Boundaries][Know the support boundaries]].
+Emacsvox loads its integration with Notmuch.
 
 Loading speech support does not alter mail, tags, files, or Notmuch
 configuration. Notmuch owns database, tag, archive, attachment, and composition
@@ -197,6 +195,43 @@ commands.
 Search defaults to authors, subject, relative date, matched and total message
 counts, and ordinary tags. Status tags assigned auditory cues are not repeated
 as words. [[Notmuch fields and privacy][Notmuch fields and privacy]] explains omission and ordering of sensitive fields.
+
+*** Follow replies in Tree view
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+From a search result, press ~M-RET~ to open the selected thread as a tree.
+From an open message in Show, press uppercase ~Z~ to enter Tree at that
+message. When the view opens, you hear the selected message. At the start
+of a conversation you hear the sender and subject. A standalone message
+reads as an ordinary row. If the conversation has replies, you hear your
+tree-entry cue once when you enter it. On a reply you hear its
+sender and whose message it answers, for example “Ben, replying to Alice”.
+A later reply to the same message says “Dan, another reply to Alice”, even
+if there are several messages between the two replies.
+
+Use ~n~ and ~p~ for messages matching the search, or uppercase ~N~ and ~P~
+to visit every message in either direction. Up and Down read the row you
+reach. Press ~RET~ to show the selected message. Tree uses your Search
+field settings for author names and subjects. Removing =authors= also
+omits the parent's name from reply announcements.
+
+You hear “Level 1” for a direct reply and “Level 2” for a reply to it.
+Emacsvox announces the level when it changes. Moving between replies at
+the same depth reads the new message without repeating the level. In the
+shared Trees settings at ~C-e H s Y~, press ~e~ to choose speech, an
+earcon or no indication on entry. Press ~l~ to adjust depth feedback.
+
+A message with replies says “expanded” when you can see them all. To fold
+replies, run ~M-x notmuch-tree-outline-mode~ in Tree view. On a message
+with replies, press ~TAB~ to cycle its branch. You hear “collapsed” when
+the replies are hidden, “partially expanded” when only some are visible,
+and “expanded” when all are visible. With auditory icons enabled, a branch
+with hidden messages plays the “ellipses” earcon at the start of its row
+announcement. You also hear it when ~TAB~ leaves replies hidden.
+~M-TAB~ cycles the whole view. To enable folding whenever you open Tree,
+customise =notmuch-tree-outline-enabled=.
 
 ** Read a thread and its MIME parts
 :PROPERTIES:
@@ -405,9 +440,8 @@ duplicating the feedback of nested tag or archive commands.
 #+cindex: automatic speech limits, Notmuch
 
 From a Notmuch buffer, press ~C-e S~ for focused speech settings, or reach it
-through ~C-e H j c~. The same menu is available from Hello, Search, Show, and
-Tree. Availability of settings in Tree does not add Tree-specific navigation
-or message formatting.
+through ~C-e H j c~. The same menu is available from Hello, Search, Show and
+Tree.
 
 ~c~ opens explained completion choices. Arrows browse without applying,
 ~RET~ applies and returns, and ~q~ cancels. ~?~ followed by a choice's key
@@ -466,7 +500,7 @@ alter Notmuch's database or its own display configuration.
 :TEXINFO_NODE: no
 :END:
 
-Automatic Search and Show summaries are bounded before speech and Aural history.
+Automatic Search, Show and Tree summaries are bounded before speech and Aural history.
 Defaults are 256 characters and 1,024 UTF-8 bytes per field, then 1,000
 characters and 4,096 bytes for the complete automatic presentation.
 
@@ -542,9 +576,9 @@ notification-device and logging settings separately from mail field choices.
   and explicit inspection have Notmuch-specific feedback.
 - Tree ::
 
-  Ordinary reading works, and presentation rules can identify the Notmuch
-  context. There are no specialised row summaries or feedback for Tree
-  navigation, tag changes, folding or background updates.
+  Threaded message navigation speaks the sender and reply relationship.
+  Folding a branch announces whether all, some, or none of its replies are visible.
+  Tag changes and background updates use ordinary Notmuch feedback.
 - Composition ::
 
   Standard Message mode owns composition. Speech after new-mail, reply,

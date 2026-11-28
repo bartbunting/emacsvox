@@ -27,7 +27,7 @@
 
 ;;; Commentary:
 ;;
-;; Speech access for Notmuch Hello, Search, and Show workflows.  The
+;; Speech access for Notmuch Hello, Search, Show and Tree workflows.  The
 ;; integration presents saved searches, asynchronous completion, semantic
 ;; result rows and messages, MIME parts, tag and archive outcomes, and message
 ;; visibility while leaving database and mail operations to Notmuch.
@@ -37,8 +37,8 @@
 ;; @ref{Notmuch Mail,,,emacsvox,Emacsvox User Manual} chapter for setup, keys,
 ;; privacy, inspection, support boundaries, and troubleshooting; the generated
 ;; emacsvox-notmuch section is the exhaustive command and option reference.
-;; Tree buffers receive semantic module context only.  Message composition is
-;; speech-enabled separately by `emacsvox-message'.
+;; Tree navigation describes the selected message and its reply relationship.
+;; Message composition is speech-enabled separately by `emacsvox-message'.
 ;; See https://notmuchmail.org/doc/latest/notmuch-emacs.html for Notmuch itself.
 
 ;;; Code:
@@ -51,6 +51,7 @@
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-notmuch)
+(require 'emacsvox-text-tree)
 (require 'subr-x)
 (require 'wid-edit)
 
@@ -73,6 +74,13 @@
 (declare-function notmuch-show-message-extent "notmuch-show" ())
 (declare-function notmuch-show-message-visible-p "notmuch-show" ())
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
+(declare-function notmuch-tree-clean-address "notmuch-tree" (address))
+(declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
+(defvar notmuch-tree-unthreaded)
+(defvar notmuch-tree-outline-mode)
+(defvar outline--cycle-buffer-state)
+(defvar emacsvox-speak-messages)
+(declare-function outline--cycle-state "outline" ())
 (declare-function notmuch-tag-format-tags "notmuch-tag"
                   (tags orig-tags &optional face))
 (defvar notmuch-archive-tags)
@@ -730,6 +738,208 @@ contains a named MIME attachment, add an attachment cue alongside speech."
             (,feedback))))
       (push (list target :after advice-function) emacsvox-notmuch--advice))))
 
+(defvar emacsvox-notmuch--tree-parent-sender nil
+  "Sender of the parent while Notmuch renders its immediate replies.")
+
+(defvar emacsvox-notmuch--tree-root-id nil
+  "Identity shared by the root and its replies while Notmuch renders them.")
+
+(defvar-local emacsvox-notmuch--tree-speech-context nil
+  "Root and depth of the last Tree row presented in this buffer.")
+
+(defun emacsvox-notmuch--tree-insert-around (original tree depth status first last)
+  "Keep the reply relationship supplied by Notmuch when ORIGINAL renders TREE."
+  (if notmuch-tree-unthreaded
+      (funcall original tree depth status first last)
+    ;; Outline level alone is ambiguous when a thread has multiple roots.
+    ;; Carry the parent's From field through the renderer's recursive call.
+    (let* ((message (car tree))
+           (emacsvox-notmuch--tree-root-id
+            (if (zerop depth) (make-symbol "notmuch-tree") emacsvox-notmuch--tree-root-id))
+           (row (append (list :emacsvox-root emacsvox-notmuch--tree-root-id)
+                        (unless (zerop depth)
+                          (list :emacsvox-reply-to emacsvox-notmuch--tree-parent-sender
+                                :emacsvox-reply-kind (if first 'first 'sibling)))
+                        message))
+           (emacsvox-notmuch--tree-parent-sender
+            (plist-get (plist-get message :headers) :From)))
+      (funcall original (cons row (cdr tree)) depth status first last))))
+
+(push '(notmuch-tree-insert-tree :around emacsvox-notmuch--tree-insert-around)
+      emacsvox-notmuch--advice)
+
+(defun emacsvox-notmuch--tree-sender (from)
+  "Return the spoken name from FROM when authors are enabled in list summaries."
+  (when (memq 'authors emacsvox-notmuch-search-result-fields)
+    (emacsvox-notmuch--annotate-field
+     (emacsvox-notmuch--field-string
+      from 'emacsvox-notmuch-message-from "author"
+      (lambda (text) (notmuch-sanitize (or (notmuch-tree-clean-address text) ""))))
+     'from)))
+
+(defun emacsvox-notmuch--tree-depth (message)
+  "Return MESSAGE's reply depth from its branch path."
+  ;; The final two elements draw the node itself, even on an independent root.
+  (when-let* ((path (plist-get message :tree-status)))
+    (- (length path) 2)))
+
+(defun emacsvox-notmuch--tree-describe (text message)
+  "Add tree entry and depth cues to TEXT for MESSAGE and remember this row."
+  (if-let* ((depth (emacsvox-notmuch--tree-depth message))
+            ;; A root is a reply tree only when the following row is its child.
+            ;; Notmuch can group independent roots at different outline levels.
+            ((or (> depth 0)
+                 (save-excursion
+                   (forward-line 1)
+                   (> (or (emacsvox-notmuch--tree-depth
+                           (notmuch-tree-get-message-properties)) 0) 0))))
+            (root (or (plist-get message :emacsvox-root)
+                      ;; Trees already open when speech support was loaded.
+                      (save-excursion
+                        (let ((row message))
+                          (while (and (> (or (emacsvox-notmuch--tree-depth row) 0) 0)
+                                      (zerop (forward-line -1)))
+                            (setq row (notmuch-tree-get-message-properties)))
+                          (and row (line-beginning-position)))))))
+      (let* ((previous (and (equal root (car emacsvox-notmuch--tree-speech-context))
+                            emacsvox-notmuch--tree-speech-context))
+             (row (propertize text 'emacsvox-text-tree-id root 'emacsvox-text-tree-depth depth))
+             (description (emacsvox-text-tree--describe row previous)))
+        (setq emacsvox-notmuch--tree-speech-context (cdr description))
+        (car description))
+    (setq emacsvox-notmuch--tree-speech-context nil)
+    text))
+
+(defun emacsvox-notmuch--tree-branch-state (message)
+  "Return the visible fold state of MESSAGE, or nil for a leaf."
+  (save-excursion
+    (when (zerop (forward-line 1))
+      (when-let* ((next (notmuch-tree-get-message-properties)))
+        (if (bound-and-true-p notmuch-tree-outline-mode)
+            ;; Use the same headings as TAB, including Notmuch's grouping of
+            ;; multiple roots in one thread.  Global folds can span headings.
+            (when (> (plist-get next :level) (plist-get message :level))
+              (if (invisible-p (point)) "collapsed"
+                (forward-line -1)
+                (if (eq (outline--cycle-state) 'headings-only)
+                    "partially expanded"
+                  "expanded")))
+          (when (> (emacsvox-notmuch--tree-depth next) (emacsvox-notmuch--tree-depth message))
+            "expanded"))))))
+
+(defun emacsvox-notmuch--tree-fold-icon (state)
+  "Return the leading hidden-content cue for folded branch STATE."
+  (when (member state '("collapsed" "partially expanded")) 'ellipses))
+
+(defun emacsvox-notmuch--tree-feedback ()
+  "Speak the selected Tree row and its relationship in one presentation."
+  (when (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded))
+    (if-let* ((message (notmuch-tree-get-message-properties)))
+        (let* ((headers (plist-get message :headers))
+               (sender (emacsvox-notmuch--tree-sender (plist-get headers :From)))
+               (kind (plist-get message :emacsvox-reply-kind))
+               (parent (emacsvox-notmuch--tree-sender (plist-get message :emacsvox-reply-to)))
+               (state (emacsvox-notmuch--tree-branch-state message))
+               (context
+                (cond
+                 (parent
+                  (concat (if (eq kind 'sibling) "another reply to " "replying to ") parent))
+                 ((eq kind 'sibling) (if sender "another reply" "Another reply"))
+                 (kind (if sender "reply" "Reply"))
+                 ((memq 'subject emacsvox-notmuch-search-result-fields)
+                  (emacsvox-notmuch--format-show-field 'subject message)))))
+          (emacsvox-notmuch--submit-content
+           (emacsvox-notmuch--tree-describe
+            (string-join (delq nil (list (or sender (unless context "Message")) context state))
+                         emacsvox-notmuch-search-field-separator)
+            message)
+           (emacsvox-notmuch-message-facts message 'focus-entered) 'navigation
+           (append (emacsvox-notmuch--leading-compatibility-actions
+                    (emacsvox-notmuch--tree-fold-icon state))
+                   (emacsvox-notmuch--status-compatibility-actions
+                    message emacsvox-notmuch-search-status-icons 'navigation))))
+      (setq emacsvox-notmuch--tree-speech-context nil)
+      (let ((line (string-trim (emacsvox-notmuch--current-line-content))))
+        (unless (string-empty-p line)
+          (emacsvox-notmuch--submit-text-feedback
+           (emacsvox-notmuch-thread-facts 'select 'focus-entered) 'navigation nil line))))))
+
+(defun emacsvox-notmuch--tree-cycle-around (target original &rest args)
+  "Announce the visibility change made by interactive TARGET via ORIGINAL and ARGS."
+  (if (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded)
+           (bound-and-true-p notmuch-tree-outline-mode) (ems-interactive-p target))
+      (prog1 (let ((emacsvox-speak-messages nil)) (apply original args))
+        (when-let* ((state
+                     (if (eq target 'outline-cycle-buffer)
+                         (cond ((car args) (format "Showing outline levels through %d" (car args)))
+                               ((eq outline--cycle-buffer-state 'top-level) "Threads collapsed")
+                               (t "All threads expanded"))
+                       (when-let* ((message (notmuch-tree-get-message-properties)))
+                         (or (emacsvox-notmuch--tree-branch-state message) "Nothing to fold here")))))
+          (emacsvox-notmuch--submit-text-feedback
+           (emacsvox-notmuch-thread-facts 'select 'visibility-changed)
+           'state-change (emacsvox-notmuch--tree-fold-icon state) state 'replaceable 'lane)))
+    (apply original args)))
+
+(defun emacsvox-notmuch--tree-cycle-branch (original &rest args)
+  "Speak the branch state after ORIGINAL cycles visibility with ARGS."
+  (apply #'emacsvox-notmuch--tree-cycle-around 'outline-cycle original args))
+
+(defun emacsvox-notmuch--tree-cycle-buffer (original &rest args)
+  "Speak the forest visibility after ORIGINAL cycles it with ARGS."
+  (apply #'emacsvox-notmuch--tree-cycle-around 'outline-cycle-buffer original args))
+
+(push '(outline-cycle :around emacsvox-notmuch--tree-cycle-branch) emacsvox-notmuch--advice)
+(push '(outline-cycle-buffer :around emacsvox-notmuch--tree-cycle-buffer) emacsvox-notmuch--advice)
+
+(emacsvox-notmuch--register-after-group
+ '(notmuch-tree-next-message notmuch-tree-prev-message
+   notmuch-tree-next-matching-message notmuch-tree-prev-matching-message
+   notmuch-tree-next-thread notmuch-tree-prev-thread
+   notmuch-tree-outline-next notmuch-tree-outline-previous
+   notmuch-tree-outline-next-thread notmuch-tree-outline-previous-thread)
+ #'emacsvox-notmuch--tree-feedback)
+
+(defvar-local emacsvox-notmuch--tree-entry-process nil
+  "Notmuch process rendering the Tree view opened interactively.")
+
+(defun emacsvox-notmuch--cancel-tree-entry ()
+  "Stop waiting to announce the initially selected Tree row."
+  (setq emacsvox-notmuch--tree-entry-process nil)
+  (remove-hook 'pre-command-hook #'emacsvox-notmuch--cancel-tree-entry t)
+  (remove-hook 'notmuch-tree-process-exit-functions #'emacsvox-notmuch--finish-tree-entry t))
+
+(defun emacsvox-notmuch--finish-tree-entry (process)
+  "Speak the initial Tree row after PROCESS renders the selected view."
+  (when (eq process emacsvox-notmuch--tree-entry-process)
+    (emacsvox-notmuch--cancel-tree-entry)
+    (when (and (eq (process-status process) 'exit) (zerop (process-exit-status process))
+               (eq (current-buffer) (window-buffer (selected-window)))
+               (not (input-pending-p)) (notmuch-tree-get-message-properties))
+      (emacsvox-notmuch--tree-feedback))))
+
+(defun emacsvox-notmuch--tree-entry ()
+  "Read the selected Tree row once when the view opened interactively."
+  (when (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded))
+    (if-let* ((process (get-buffer-process (current-buffer))))
+        (progn
+          (setq emacsvox-notmuch--tree-entry-process process)
+          (add-hook 'notmuch-tree-process-exit-functions
+                    #'emacsvox-notmuch--finish-tree-entry 90 t)
+          (add-hook 'pre-command-hook #'emacsvox-notmuch--cancel-tree-entry nil t))
+      (when (notmuch-tree-get-message-properties)
+        (emacsvox-notmuch--tree-feedback)))))
+
+(emacsvox-notmuch--register-after-group
+ '(notmuch-tree notmuch-tree-from-search-thread notmuch-tree-from-search-current-query
+   notmuch-tree-from-show-current-query)
+ #'emacsvox-notmuch--tree-entry)
+
+(defun emacsvox-notmuch--tree-line-navigation-p ()
+  "Return non-nil when ordinary line navigation is reading a threaded Tree."
+  (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded)
+       (eq emacsvox-aural-submission-occasion 'navigation)))
+
 (defun emacsvox-notmuch--open-feedback ()
   "Speak a newly opened Notmuch view."
   (emacsvox-notmuch--submit-text-feedback
@@ -875,18 +1085,21 @@ messages does not change their read state."
 
 (defun emacsvox--advice-emacsvox-speak-line-notmuch-around
     (original &rest arguments)
-  "Read the visible Notmuch row when point precedes it in folded text.
+  "Read the selected Tree message or the visible Show row in folded text.
 Physical line motion can leave point at the start of an invisible quote
 whose final newline precedes the next message's sender.  Preserve point
 and folding while presenting the visible row through the core path."
-  (if (and (eq major-mode 'notmuch-show-mode) (invisible-p (point)))
-      (save-excursion
-        (let ((origin (point)))
-          (while (and (< (point) (point-max)) (invisible-p (point)))
-            (goto-char (next-char-property-change (point))))
-          (when (eobp) (goto-char origin))
-          (apply original arguments)))
-    (apply original arguments)))
+  (cond
+   ((and (not (car arguments)) (emacsvox-notmuch--tree-line-navigation-p))
+    (emacsvox-notmuch--tree-feedback))
+   ((and (eq major-mode 'notmuch-show-mode) (invisible-p (point)))
+    (save-excursion
+      (let ((origin (point)))
+        (while (and (< (point) (point-max)) (invisible-p (point)))
+          (goto-char (next-char-property-change (point))))
+        (when (eobp) (goto-char origin))
+        (apply original arguments))))
+   (t (apply original arguments))))
 
 (push
  '(emacsvox-speak-line
@@ -895,8 +1108,10 @@ and folding while presenting the visible row through the core path."
 
 (defun emacsvox--advice-emacsvox-speak-visual-line-notmuch-around
     (original &rest arguments)
-  "Delegate Notmuch visual-line presentation to the atomic core path."
-  (apply original arguments))
+  "Speak the selected Tree message during visual-line navigation."
+  (if (emacsvox-notmuch--tree-line-navigation-p)
+      (emacsvox-notmuch--tree-feedback)
+    (apply original arguments)))
 
 (push
  '(emacsvox-speak-visual-line
@@ -1468,7 +1683,7 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
                     '((name . emacsvox-notmuch)))))))
 
 (dolist (feature
-         '(notmuch notmuch-hello notmuch-lib notmuch-search notmuch-show))
+         '(notmuch notmuch-hello notmuch-lib notmuch-search notmuch-show notmuch-tree outline))
   (eval `(with-eval-after-load ',feature
            (emacsvox-notmuch--install-advice))))
 

@@ -18046,7 +18046,7 @@ Functions you would like to run when network is disconnected:
 @node emacsvox-notmuch
 @section emacsvox-notmuch
 
-Speech access for Notmuch Hello, Search, and Show workflows.  The
+Speech access for Notmuch Hello, Search, Show and Tree workflows.  The
 integration presents saved searches, asynchronous completion, semantic
 result rows and messages, MIME parts, tag and archive outcomes, and message
 visibility while leaving database and mail operations to Notmuch.
@@ -18056,8 +18056,8 @@ limits, and search-completion policy.  See the
 @ref{Notmuch Mail,,,emacsvox,Emacsvox User Manual} chapter for setup, keys,
 privacy, inspection, support boundaries, and troubleshooting; the generated
 emacsvox-notmuch section is the exhaustive command and option reference.
-Tree buffers receive semantic module context only.  Message composition is
-speech-enabled separately by `emacsvox-message'.
+Tree navigation describes the selected message and its reply relationship.
+Message composition is speech-enabled separately by `emacsvox-message'.
 See https://notmuchmail.org/doc/latest/notmuch-emacs.html for Notmuch itself.
 
 @subsection emacsvox-notmuch Options
@@ -21230,6 +21230,7 @@ before-string, or after-string) is indicated with auditory icon
 ‘left’, ‘right’, or ‘more’ as appropriate.  These can then be
 spoken using command C-e M-l.
 
+This function has :around advice: ‘emacsvox--advice-emacsvox-speak-line-notmuch-around’.
 This function has :around advice: ‘emacsvox--advice-markdown-speak-line-around’.
 
 (fn &optional ARG)
@@ -21510,6 +21511,10 @@ Announce version information for running emacsvox.
 Speak the current screen row with configured continuation feedback.
 Complete source lines keep their ordinary boundary feedback.  Wrapped rows
 use independent first, middle and last cues in the same speech transaction.
+
+This function has :around advice: ‘emacsvox--advice-emacsvox-speak-visual-line-notmuch-around’.
+
+(fn)
 @end format
 @end deffn
 

@@ -2718,8 +2718,7 @@ command-line and Emacs components, then configure the mail store and
 database using the Notmuch Emacs manual
 (https://notmuchmail.org/doc/latest/notmuch-emacs.html).  Emacsvox does
 not fetch or send mail, create the database, or replace Notmuch's
-commands.  It adds structured speech to Hello, Search, and Show; Tree
-has more limited support, described below.
+commands.  It adds structured speech to Hello, Search, Show and Tree.
 
    Follow this chapter to search, read, and manage mail with speech,
 then adjust which information is spoken automatically.  The generated
@@ -2746,10 +2745,7 @@ File: emacsvox.info,  Node: Starting Notmuch,  Next: Notmuch Hello And Searches,
 
 Run ‘M-x notmuch’ to open Hello.  With the standard Emacsvox global maps
 loaded, ‘C-' m’ runs ‘notmuch-search’ directly and asks for a query.
-Emacsvox loads its integration with Notmuch.  The feedback described
-here is then available in Hello, Search and Show; Tree has the limited
-support described under *note Know the support boundaries:
-(emacsvox)Notmuch Support Boundaries.
+Emacsvox loads its integration with Notmuch.
 
    Loading speech support does not alter mail, tags, files, or Notmuch
 configuration.  Notmuch owns database, tag, archive, attachment, and
@@ -2877,6 +2873,44 @@ next and previous thread commands.
 message counts, and ordinary tags.  Status tags assigned auditory cues
 are not repeated as words.  *note Notmuch fields and privacy: Notmuch
 fields and privacy. explains omission and ordering of sensitive fields.
+
+10.3.1 Follow replies in Tree view
+----------------------------------
+
+From a search result, press ‘M-<RET>’ to open the selected thread as a
+tree.  From an open message in Show, press uppercase ‘Z’ to enter Tree
+at that message.  When the view opens, you hear the selected message.
+At the start of a conversation you hear the sender and subject.  A
+standalone message reads as an ordinary row.  If the conversation has
+replies, you hear your tree-entry cue once when you enter it.  On a
+reply you hear its sender and whose message it answers, for example
+“Ben, replying to Alice”.  A later reply to the same message says “Dan,
+another reply to Alice”, even if there are several messages between the
+two replies.
+
+   Use ‘n’ and ‘p’ for messages matching the search, or uppercase ‘N’
+and ‘P’ to visit every message in either direction.  Up and Down read
+the row you reach.  Press ‘<RET>’ to show the selected message.  Tree
+uses your Search field settings for author names and subjects.  Removing
+‘authors’ also omits the parent's name from reply announcements.
+
+   You hear “Level 1” for a direct reply and “Level 2” for a reply to
+it.  Emacsvox announces the level when it changes.  Moving between
+replies at the same depth reads the new message without repeating the
+level.  In the shared Trees settings at ‘C-e H s Y’, press ‘e’ to choose
+speech, an earcon or no indication on entry.  Press ‘l’ to adjust depth
+feedback.
+
+   A message with replies says “expanded” when you can see them all.  To
+fold replies, run ‘M-x notmuch-tree-outline-mode’ in Tree view.  On a
+message with replies, press ‘<TAB>’ to cycle its branch.  You hear
+“collapsed” when the replies are hidden, “partially expanded” when only
+some are visible, and “expanded” when all are visible.  With auditory
+icons enabled, a branch with hidden messages plays the “ellipses” earcon
+at the start of its row announcement.  You also hear it when ‘<TAB>’
+leaves replies hidden.  ‘M-<TAB>’ cycles the whole view.  To enable
+folding whenever you open Tree, customise
+‘notmuch-tree-outline-enabled’.
 
 
 File: emacsvox.info,  Node: Notmuch Messages And Attachments,  Next: Notmuch Tags And Archiving,  Prev: Notmuch Search Results,  Up: Notmuch Mail
@@ -3061,8 +3095,7 @@ File: emacsvox.info,  Node: Notmuch Speech And Privacy,  Next: Notmuch Support B
 
 From a Notmuch buffer, press ‘C-e S’ for focused speech settings, or
 reach it through ‘C-e H j c’.  The same menu is available from Hello,
-Search, Show, and Tree.  Availability of settings in Tree does not add
-Tree-specific navigation or message formatting.
+Search, Show and Tree.
 
    ‘c’ opens explained completion choices.  Arrows browse without
 applying, ‘<RET>’ applies and returns, and ‘q’ cancels.  ‘?’ followed by
@@ -3114,9 +3147,9 @@ configuration.
 10.6.2 Understand limits and full inspection
 --------------------------------------------
 
-Automatic Search and Show summaries are bounded before speech and Aural
-history.  Defaults are 256 characters and 1,024 UTF-8 bytes per field,
-then 1,000 characters and 4,096 bytes for the complete automatic
+Automatic Search, Show and Tree summaries are bounded before speech and
+Aural history.  Defaults are 256 characters and 1,024 UTF-8 bytes per
+field, then 1,000 characters and 4,096 bytes for the complete automatic
 presentation.
 
 ‘emacsvox-notmuch-automatic-field-character-limit’
@@ -3178,10 +3211,10 @@ Show
      Messages, HTML data tables, MIME parts, pages, visibility, tags,
      archiving, and explicit inspection have Notmuch-specific feedback.
 Tree
-     Ordinary reading works, and presentation rules can identify the
-     Notmuch context.  There are no specialised row summaries or
-     feedback for Tree navigation, tag changes, folding or background
-     updates.
+     Threaded message navigation speaks the sender and reply
+     relationship.  Folding a branch announces whether all, some, or
+     none of its replies are visible.  Tag changes and background
+     updates use ordinary Notmuch feedback.
 Composition
      Standard Message mode owns composition.  Speech after new-mail,
      reply, forward, or resume transitions belongs to
@@ -3802,9 +3835,8 @@ existing rules.  ‘l’ opens level feedback, where ‘s’ toggles spoken
 levels, ‘v’ chooses their voice, ‘t’ toggles a tone whose pitch follows
 depth, and ‘e’ chooses an earcon.  You can combine these level
 components.  They affect the indication rather than the item label.
-Earcons require auditory icons to be enabled.  These settings currently
-apply to recognised Agent Shell text trees, not ordinary outlines or
-file-tree packages.
+Earcons require auditory icons to be enabled.  Notmuch reply trees also
+use the entry and level settings.
 
    Choices remain pending until applied or saved.  Press ‘<SPC>’ in
 Trees or Level changes to open a sample tree with the pending feedback.
@@ -5630,271 +5662,3 @@ before they can speak.
      release engine_ to check that target.  Direct release assets remain
      available for maintenance/recovery, but the manager is the ordinary
      component-selection route.
-
-
-File: emacsvox.info,  Node: Trying Native Windows Emacsvox,  Next: Installing Omnivox From Source,  Prev: Installing An Omnivox Windows Release Under WSL2,  Up: Speech Backends
-
-14.4 Installing Native Windows Emacsvox
-=======================================
-
-Native Windows x64 is supported with Emacs 30.2 or newer.  A development
-Setup executable supplies an installation wizard.  Otherwise use the
-guided PowerShell installer from a Windows checkout.  The advanced
-manual route requires an existing native Emacs.  Neither Setup nor the
-guided installation requires WSL, Docker, Rust, or a system MSYS2
-installation.
-
-14.4.1 Using a Windows Setup Build
-----------------------------------
-
-Run the development Setup executable to install ‘Emacsvox Windows’ for
-your account.  The wizard identifies Emacsvox and its included
-Emacs/Omnivox versions.  No administrator privileges or network
-connection are required.  A desktop shortcut is optional; a Start menu
-group is created unless disabled for an unattended installation.  The
-final page explains startup/removal and offers Test speech for two
-announcements and Start Emacsvox.  Finish runs selected actions and
-closes Setup.
-
-   The default directory is ‘%LOCALAPPDATA%\Emacsvox\Desktop Dev’.
-Launch through Start or its shortcut.  Rerun Setup to repair missing
-files or upgrade a development build.  First close the Emacsvox session
-using that installation; Setup does not close it.  Locally edited
-application files prevent replacement so they can be preserved.
-
-   Windows Settings or the Start uninstall entry removes the application
-while retaining personal data by default.  Optional cleanup separately
-lists sizes for logs/cache, this Emacs profile (including welcome
-preference), and unused downloads in the shared Omnivox library.  Leave
-choices unchecked for reinstallation.  Shared palettes/settings outside
-the profile stay.  Unattended removal always preserves personal data.
-
-   Active voices, voices referenced by another profile, and files
-retained by a speech session stay with an explanation.  Disable and
-Apply active downloads, then close the sessions using them before
-cleanup.  Imported originals and system voices are never removed, and
-directory links are not followed.  Use the manual accompanying the Setup
-version you install.
-
-14.4.2 Guided Windows x64 Installation
---------------------------------------
-
-You need PowerShell 5.1 or newer, Git, network access, and working
-Windows audio with a speech voice.  Put the checkout on a local Windows
-drive, not a WSL or network path:
-
-     git clone https://github.com/bartbunting/emacsvox.git
-     Set-Location emacsvox
-     .\bin\emacsvox-install.ps1 -Role Desktop -Check
-     .\bin\emacsvox-install.ps1 -Role Desktop
-
-   Skip cloning for an existing checkout and inspect its branch/local
-changes before updating it.  The check reports selected Emacs and paths
-without downloads, configuration writes, or audio.
-
-   The installer reuses native Emacs 30.2 or newer.  For a
-checksum-verified complete GNU Emacs 31.1 Windows release, use:
-
-     .\bin\emacsvox-install.ps1 -DownloadEmacs -Check
-     .\bin\emacsvox-install.ps1 -DownloadEmacs
-
-   This includes runtime libraries without a compiler/MSYS2.
-Alternatively select a separately installed prebuilt Windows Emacs
-(https://www.gnu.org/software/emacs/download.html) with ‘-Emacs’ and its
-‘bin/emacs.exe’.  ‘-BuildEmacs’ explicitly builds 31.1 through a private
-MSYS2 UCRT64 toolchain; it can require several gigabytes and substantial
-downloading.  No source build begins without that choice.  The installer
-then prepares the pinned Omnivox core and Emacsvox, reusing installed
-components and verified cache on later runs.
-
-   ‘-Emacs "C:\path\to\Emacs\bin\emacs.exe"’ selects an existing
-executable.  Explicit ‘-Emacs’, environment ‘EMACS’, and ‘local.mk’ must
-agree and require native 30.2 or newer.  ‘-DownloadEmacs’ and
-‘-BuildEmacs’ choose their managed Emacs instead of saved/PATH
-selections, reuse a matching complete installation, and cannot replace
-an explicit choice.  Choose only one.
-
-   Per-user defaults are:
-
-   • Emacs, Omnivox, isolated profile, and logs under
-     ‘%LOCALAPPDATA%\Emacsvox\Native’.
-   • Private build tools under
-     ‘%LOCALAPPDATA%\Emacsvox\Toolchains\msys2-20260611’.
-   • Verified archives under ‘%LOCALAPPDATA%\Emacsvox\Downloads’.
-   • Data-only ‘native-install.json’ in the checkout, ignored by Git.
-
-   ‘-InstallRoot’, ‘-ToolchainRoot’, and ‘-CacheDirectory’ choose other
-local paths.  The MSYS2 tool path must have no spaces; set
-‘-ToolchainRoot’ if needed.  Checkout and Emacs paths may contain
-spaces.  Personal initialisation, system PATH, Windows services, and
-JAWS settings remain unchanged.
-
-   ‘-Offline -CacheDirectory "C:\path\to\archives"’ forbids downloads
-and verifies required cached archives before changes.  Missing/damaged
-archives stop it.  Offline supports prebuilt/existing Emacs, not
-‘-BuildEmacs’.  Read-only ‘-Check’ reports the plan without testing
-cached archives or playing audio.
-
-   Source archives are checksum-pinned.  MSYS2 compiler packages use
-signed rolling repositories, and installed versions are recorded.
-Managed source builds disable Lisp native compilation and include
-runtime DLLs, so launch needs no MSYS2 on PATH.
-
-   The final test opens a temporary native Emacs, verifies both streams,
-speaks two announcements, and closes that test.  Confirm both by
-listening.  After ‘-NoAudioCheck’, run the explicit check before using
-the installation:
-
-     .\bin\emacsvox.ps1 -Diagnose
-     .\bin\emacsvox.ps1 -Check
-     .\bin\emacsvox.ps1
-
-   The last command opens the isolated desktop with Windows speech by
-default.  ‘OMNIVOX_ENGINE’ remains an explicit selection for separately
-configured engines.  Native optional-engine installation, ARM64, and
-other native roles are not supplied by this guided installer.
-
-   After source updates, rerun it before launching.  It preserves source
-edits and refreshes compiled files.  Missing/stale compilation stops
-launch with that instruction.  Keep named build logs after failure.
-Inspect incomplete installations before moving or choosing another
-directory; unknown partial trees are not overwritten.
-
-   Muting JAWS speech does not disable its shortcuts.  If ‘M-<’ or ‘M->’
-is intercepted, try ‘JAWSKey+3’ before the key.
-
-14.4.3 Manual Native Installation
----------------------------------
-
-This route requires native Emacs 30.2 or newer already installed.  It
-does not acquire Emacs or replace the guided x64 checks.  Set
-‘$Emacsvox’ to the absolute checkout path and continue in one PowerShell
-window.
-
-  1. Download And Verify Omnivox
-
-     Set ‘$Platform’ for the host.  The normal Intel/AMD x64 example is:
-
-          $Version = "1.18.0"
-          $Platform = "windows-x64" # Use windows-arm64 only on Windows on ARM.
-          $DownloadDir = Join-Path $env:USERPROFILE "Downloads\omnivox-$Version"
-          $Archive = "omnivox-$Version-$Platform.zip"
-          $ReleaseUrl = "https://github.com/bartbunting/omnivox/releases/download/v$Version"
-
-          New-Item -ItemType Directory -Force $DownloadDir | Out-Null
-          $ArchivePath = Join-Path $DownloadDir $Archive
-          $ChecksumPath = Join-Path $DownloadDir "sha256sums.txt"
-          Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/$Archive" -OutFile $ArchivePath
-          Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/sha256sums.txt" -OutFile $ChecksumPath
-
-          $Pattern = '\s+\*?' + [regex]::Escape($Archive) + '$'
-          $ChecksumLine = Get-Content $ChecksumPath |
-            Where-Object { $_ -match $Pattern } |
-            Select-Object -First 1
-          if (-not $ChecksumLine) { throw "No published checksum for $Archive" }
-          $Expected = ($ChecksumLine -split '\s+')[0].ToLowerInvariant()
-          $Actual = (Get-FileHash -Algorithm SHA256 $ArchivePath).Hash.ToLowerInvariant()
-          if ($Actual -ne $Expected) { throw "Checksum mismatch for $Archive" }
-          Write-Host "Checksum OK: $Archive"
-
-     Do not extract/run unless the final line reports ‘Checksum OK’.
-     This unsigned Windows release may be rejected by policy; stop
-     rather than weakening security.  The existence of an ARM64 Omnivox
-     archive does not extend Emacsvox's supported native desktop beyond
-     x64.
-
-  2. Install And Check The Native Server
-
-     In the same PowerShell, extract everything beneath per-user
-     ‘LocalAppData’:
-
-          $InstallDir = Join-Path $env:LOCALAPPDATA "Emacsvox\Omnivox\releases\$Version-$Platform"
-          New-Item -ItemType Directory -Force $InstallDir | Out-Null
-          Expand-Archive -LiteralPath $ArchivePath -DestinationPath $InstallDir -Force
-          $Omnivox = Join-Path $InstallDir "omnivox.exe"
-
-          foreach ($Required in @(
-            $Omnivox,
-            (Join-Path $InstallDir "espeak-ng-data\phontab"),
-            (Join-Path $InstallDir "third-party-licenses\THIRD-PARTY-NOTICES.md")
-          )) {
-            if (-not (Test-Path -LiteralPath $Required -PathType Leaf)) {
-              throw "Incomplete Omnivox installation: $Required"
-            }
-          }
-
-          & $Omnivox --version
-          if ($LASTEXITCODE -ne 0) { throw "Omnivox version check failed" }
-          & $Omnivox --list-voices
-          if ($LASTEXITCODE -ne 0) { throw "Omnivox voice discovery failed" }
-          & $Omnivox --check
-          if ($LASTEXITCODE -ne 0) { throw "Omnivox audio check failed" }
-
-     Require version 1.18.0 or newer, at least one Windows voice, and
-     both tone and speech.  Keep executable, ‘espeak-ng-data’, and
-     ‘third-party-licenses’ together.  Do not copy/load
-     ‘omnivox-voices.el’ from the archive; that is the upstream
-     Emacspeak adapter, not Emacsvox's bundled one.
-
-  3. Start Native Emacsvox
-
-     Keep the window so ‘$Omnivox’ still identifies the verified binary.
-     Set ‘$Emacs’ to native ‘emacs.exe’ and ‘$Emacsvox’ if the checkout
-     was not set above:
-
-          $Emacs = "C:\path\to\emacs\bin\emacs.exe"
-          # If not set above, uncomment and edit the next line:
-          # $Emacsvox = "C:\path\to\emacsvox"
-
-          & $Emacs --version
-          if ($LASTEXITCODE -ne 0) { throw "Could not run native Emacs" }
-          $env:TTS_PROGRAM = $Omnivox
-          & $Emacs -Q --no-splash --load "$Emacsvox\lisp\emacsvox-setup.el"
-
-     Require Emacs 30.2 or newer.  Use ‘emacs.exe’ instead of
-     ‘runemacs.exe’ for first launch so startup errors remain in
-     PowerShell.  Direct setup loading is intentional: ‘bin/emacsvox’ is
-     POSIX; ‘bin/emacsvox.ps1’ is the guided native entry.
-
-  4. Verify Speech And Report Problems
-
-     Check the isolated native session:
-
-       1. Confirm the startup introduction/ready checkpoint is audible.
-          Note the working buffer's name with ‘C-e m’.
-       2. ‘C-h v tts-program <RET>’ should identify the verified
-          executable's absolute path.  Leave Help and return to the
-          working buffer by name with ‘C-x b’.
-       3. ‘M-x tts-speak-version <RET>’ speaks the version; ‘M-x
-          omnivox-list-voices <RET>’ displays Windows voices.  Finish
-          inspecting that list, then return to the working buffer and
-          confirm its name and mode.
-       4. ‘C-n’ and ‘C-p’ should speak the lines reached.  Press ‘C-e s’
-          to stop, then ‘C-e l’ to read again: stopping does not disable
-          later speech.  To test restarting separately, run ‘M-x
-          tts-restart <RET>’ and confirm that speech returns without
-          process errors.  Restarting is not needed after every Stop.
-       5. Toggle icons twice with ‘M-x emacsvox-toggle-icons <RET>’.  In
-          a session starting with icons enabled, the second toggle
-          restores them and plays an icon in addition to speech.
-          Preserve the initial preference when testing a customised
-          session.
-
-     If direct ‘--check’ fails, diagnose Omnivox/Windows audio first.
-     If it passes but the server cannot be found in Emacs, confirm the
-     same PowerShell's ‘$env:TTS_PROGRAM’ is absolute and ‘Test-Path
-     $env:TTS_PROGRAM’ returns ‘True’.  For a process that exits, retain
-     PowerShell errors, ‘*Messages*’, Windows version/architecture, and
-     full ‘emacs.exe --version’ and ‘omnivox.exe --version’.
-
-     Once speech works, put the same selection before setup in your init
-     file:
-
-          (setenv "TTS_PROGRAM"
-                  "C:/Users/NAME/AppData/Local/Emacsvox/Omnivox/releases/1.18.0-windows-x64/omnivox.exe")
-          (load-file "C:/path/to/emacsvox/lisp/emacsvox-setup.el")
-
-     Replace both paths.  This deliberately starts with an absolute
-     executable.  Adding its directory to ‘exec-path’ is optional until
-     selecting ‘omnivox’ by short name.  Native desktop support remains
-     x64; remote speech is a separate preview.

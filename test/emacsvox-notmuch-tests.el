@@ -284,6 +284,7 @@ Return the beginning of the inserted row."
 
 (ert-deftest emacsvox-notmuch-advice-is-current-and-direct ()
   "Current Notmuch targets use native advice directly."
+  (require 'outline)
   (dolist (entry emacsvox-notmuch--advice)
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
@@ -424,7 +425,7 @@ Return the beginning of the inserted row."
            "notification stream"
            "killing the owning search buffer"
            "emacsvox-aural-presentation-history-limit"
-           "no specialised row summaries"
+           "follow replies in tree view"
            "emacsvox-message"
            "renderer metadata"
            "process property"
@@ -3070,6 +3071,218 @@ Return the beginning of the inserted row."
                 "first"))))
         (when (buffer-live-p buffer)
           (kill-buffer buffer))))))
+
+(ert-deftest emacsvox-notmuch-tree-speaks-reply-relationships ()
+  "Real Tree keys speak each selected row once, with its actual parent."
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let ((inhibit-read-only t)
+            (notmuch-tree-target-msg "found")
+            (emacsvox-notmuch-search-result-fields '(authors subject))
+            spoken)
+        (cl-labels ((msg (sender &optional nonmatch)
+                      (list :id sender :match (not nonmatch) :date_relative "today"
+                            :headers (list :From (format "%s <%s@example.org>" sender sender)
+                                           :Subject "Lunch"))))
+          ;; Two roots in one thread, followed by an independent thread.
+          (notmuch-tree-insert-forest
+           (list (list (list (msg "Alice")
+                             (list (list (msg "Ben")
+                                         (list (list (msg "Cara" t))))
+                                   (list (msg "Dan"))))
+                       (list (msg "Eve")))
+                 (list (list (msg "Fred"))))))
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push (substring-no-properties text) spoken))))
+          (dolist (step '(("n" "Ben" "Tree. Level 1. Ben, replying to Alice, expanded")
+                          ("n" "Dan" "Dan, another reply to Alice")
+                          ("P" "Cara" "Level 2. Cara, replying to Ben")
+                          ("p" "Ben" "Level 1. Ben, replying to Alice, expanded")
+                          ("P" "Alice" "Root. Alice, Lunch, expanded")
+                          ("N" "Ben" "Level 1. Ben, replying to Alice, expanded")
+                          ("N" "Cara" "Level 2. Cara, replying to Ben")
+                          ("N" "Dan" "Level 1. Dan, another reply to Alice")
+                          ("N" "Eve" "Eve, Lunch")
+                          ("N" "Fred" "Fred, Lunch")))
+            (setq spoken nil)
+            (call-interactively (key-binding (car step)))
+            (should (equal (notmuch-tree-get-message-id t) (nth 1 step)))
+            (should (equal spoken (list (nth 2 step)))))
+          (setq spoken nil)
+          (notmuch-tree-prev-message)
+          (should-not spoken)
+          (let ((emacsvox-aural-submission-occasion 'navigation))
+            (emacsvox-speak-line)
+            (emacsvox-speak-visual-line)
+            (should (equal spoken '("Eve, Lunch" "Eve, Lunch"))))
+          (setq spoken nil)
+          (let ((emacsvox-notmuch-search-result-fields '(subject)))
+            (call-interactively (key-binding "P"))
+            (should (equal spoken '("Tree. Level 1. Another reply"))))
+          (goto-char (point-max))
+          (insert "End of search results.\n")
+          (forward-line -1)
+          (setq spoken nil)
+          (emacsvox-notmuch--tree-feedback)
+          (should (equal spoken '("End of search results.")))
+          (forward-line 1)
+          (setq spoken nil)
+          (emacsvox-notmuch--tree-feedback)
+          (emacsvox-notmuch--tree-feedback)
+          (should-not spoken))))))
+
+(ert-deftest emacsvox-notmuch-tree-fold-speech-follows-visible-replies ()
+  "TAB announces the actual branch visibility once, including partial folds."
+  (require 'notmuch-tree)
+  (require 'emacsvox-outline)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let ((inhibit-read-only t)
+            (notmuch-tree-target-msg "found")
+            (notmuch-tree-outline-visibility nil)
+            (emacsvox-notmuch-search-result-fields '(authors))
+            submission-args spoken)
+        (cl-labels ((msg (name &rest replies)
+                      (list (list :id name :match t :date_relative "today"
+                                  :headers (list :From name :Subject "Lunch"))
+                            replies))
+                    (visible (index)
+                      (save-excursion
+                        (goto-char (point-min))
+                        (forward-line index)
+                        (not (invisible-p (point)))))
+                    (queued-cues (text occasion enabled)
+                      (let* ((context (plist-put (emacsvox-aural-capture-context 'notmuch occasion)
+                                                 :icons-enabled enabled))
+                             (plans (emacsvox-aural--submission-plans-in
+                                     (emacsvox-aural-prepare-text
+                                      text (plist-get submission-args :facts) context
+                                      (emacsvox-aural--source-compatibility-actions
+                                       (plist-get submission-args :compatibility-actions)))))
+                             queued)
+                        (dolist (plan plans)
+                          (dolist (action (emacsvox-aural-concrete-plan-before plan))
+                            (cl-letf (((symbol-function 'emacsvox-queue-resource)
+                                       (lambda (_)
+                                         (push (list (if (eq plan (car plans)) 'first 'later)
+                                                     (emacsvox-aural-concrete-action-cue action))
+                                               queued))))
+                              (emacsvox-aural-queue-concrete-action
+                               action (emacsvox-aural-concrete-plan-context plan)))))
+                        (nreverse queued)))
+                    (press (key)
+                      (setq spoken nil)
+                      (call-interactively (key-binding (kbd key)))
+                      (when (display-graphic-p) (redisplay t))
+                      (nreverse spoken)))
+          (notmuch-tree-insert-forest
+           (list (list (msg "Alice" (msg "Ben" (msg "Cara")) (msg "Dan")))
+                 (list (msg "Eve"))))
+          (goto-char (point-min))
+          (notmuch-tree-outline-mode 1)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest args)
+                       (setq submission-args args)
+                       (push text spoken))))
+            (let ((emacsvox-aural-session-rules
+                   '((:id enter :match (:role tree-indicator :event tree-entered)
+                          :render (:content (:speak nil)
+                                   :before (:replace ((:id enter :kind cue :cue open-object))))))))
+              (forward-line 4)
+              (emacsvox-notmuch--tree-feedback)
+              (should (equal (car spoken) "Eve"))
+              (should-not (queued-cues (car spoken) 'navigation t))
+              (goto-char (point-min))
+              (emacsvox-notmuch--tree-feedback)
+              (should (equal (queued-cues (car spoken) 'navigation t) '((first open-object)))))
+            (dolist (step '(("collapsed" nil nil)
+                            ("partially expanded" t nil)
+                            ("expanded" t t)))
+              (let ((result (press "TAB"))
+                    (expected (unless (nth 2 step) '((first ellipses)))))
+                (should (equal result (list (car step))))
+                (should (equal (queued-cues (car result) 'state-change t) expected))
+                (should-not (queued-cues (car result) 'state-change nil)))
+              (should (eq (visible 1) (nth 1 step)))
+              (should (eq (visible 2) (nth 2 step)))
+              (should (visible 4))
+              (setq spoken nil)
+              (emacsvox-notmuch--tree-feedback)
+              (should (string-suffix-p (concat "Alice, " (car step)) (car spoken)))
+              (should (equal (queued-cues (car spoken) 'navigation t)
+                             (unless (nth 2 step) '((first ellipses))))))
+            (should (equal (press "M-TAB") '("Threads collapsed")))
+            (should-not (visible 1))
+            (emacsvox-notmuch--tree-feedback)
+            (should (equal (car spoken) "Alice, collapsed"))
+            (should (equal (press "M-TAB") '("All threads expanded")))
+            (should (visible 2))
+            (emacsvox-notmuch--tree-feedback)
+            (should (equal (car spoken) "Alice, expanded"))
+            (should (equal (press "M-TAB") '("All threads expanded")))
+            (should (visible 2))
+            (let* ((row (car (press "N")))
+                   (facts (get-text-property 0 'emacsvox-aural-facts row))
+                   (emacsvox-aural-session-rules
+                    '((:id depth-tone :match (:role tree-indicator :event tree-level-changed)
+                           :render (:content (:speak nil)
+                                    :before (:append ((:id depth :kind tone :pitch 440
+                                                          :duration 60)))))))
+                   (prepared (emacsvox-aural-prepare-text
+                              row (emacsvox-notmuch-message-facts
+                                   (notmuch-tree-get-message-properties) 'focus-entered)
+                              (emacsvox-aural-capture-context 'notmuch 'navigation)))
+                   (plans (emacsvox-aural--submission-plans-in prepared)))
+              (should (equal (plist-get facts :events) '(tree-level-changed)))
+              (should (eq 1 (plist-get facts :tree-depth)))
+              (should (eq 'tone (emacsvox-aural-concrete-action-kind
+                                 (car (emacsvox-aural-concrete-plan-before (car plans))))))
+              (should-not (emacsvox-aural-concrete-content-speak
+                           (emacsvox-aural-concrete-plan-content (car plans))))
+              (should (emacsvox-aural-concrete-content-speak
+                       (emacsvox-aural-concrete-plan-content (cadr plans)))))
+            (should (equal (press "N") '("Level 2. Cara, replying to Ben")))
+            (should (equal (press "TAB") '("Nothing to fold here")))
+            (should-not (queued-cues (car spoken) 'state-change t))))))))
+
+(ert-deftest emacsvox-notmuch-tree-entry-reads-only-the-untouched-selected-tree ()
+  "A delayed Tree entry belongs to its own process and the selected buffer."
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let ((buffer (current-buffer)) (presentations 0))
+        (cl-letf (((symbol-function 'get-buffer-process) (lambda (_) 'current))
+                  ((symbol-function 'process-status) (lambda (_) 'exit))
+                  ((symbol-function 'process-exit-status) (lambda (_) 0))
+                  ((symbol-function 'input-pending-p) #'ignore)
+                  ((symbol-function 'notmuch-tree-get-message-properties)
+                   (lambda () '(:id "selected")))
+                  ((symbol-function 'emacsvox-notmuch--tree-feedback)
+                   (lambda () (cl-incf presentations))))
+          (emacsvox-notmuch--tree-entry)
+          (emacsvox-notmuch--finish-tree-entry 'older)
+          (should (eq emacsvox-notmuch--tree-entry-process 'current))
+          (run-hooks 'pre-command-hook)
+          (emacsvox-notmuch--finish-tree-entry 'current)
+          (should (zerop presentations))
+          (emacsvox-notmuch--tree-entry)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (with-current-buffer buffer (emacsvox-notmuch--finish-tree-entry 'current)))
+          (should (zerop presentations))
+          (switch-to-buffer buffer)
+          (emacsvox-notmuch--tree-entry)
+          (emacsvox-notmuch--finish-tree-entry 'current)
+          (emacsvox-notmuch--finish-tree-entry 'current)
+          (should (= presentations 1)))))))
 
 (ert-deftest emacsvox-notmuch-show-reverses-across-closed-replies ()
   "Both directions keep the spoken message selected across closed replies."
