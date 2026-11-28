@@ -4967,11 +4967,12 @@ _Customize this voice_ provides optional per-choice settings.
 
 From ‘C-e H v p’, enter a palette with ‘<RET>’, select a voice and press
 ‘e’ to open its editor.  Press ‘m’ there for focused tuning.  This menu
-edits the same retained draft.  Up/down selects controls, left/right
-changes sections, and Shift-left/right adjusts relative rate, pitch,
-pitch range, or gain by one unit.  ‘<RET>’ enters an exact value.  ‘d’
-restores the selected adjustment to adapter default, or asks which one
-to reset.  Zero remains explicit.
+edits the same retained draft.  Up/down selects controls and left/right
+changes sections.  Shift-left/right adjusts average pitch by half a
+level and relative rate, pitch range or gain by one.  Press ‘<RET>’ to
+enter an exact value such as ‘4.2’ for average pitch.  ‘d’ restores the
+selected adjustment to adapter default, or asks which one to reset.
+Zero remains explicit.
 
    ‘f’ selects an existing fallback, ‘h’ returns to shared settings, and
 the title identifies scope.  For a fallback, ‘i’ inherits the shared
@@ -5039,16 +5040,24 @@ File: emacsvox.info,  Node: Changing A Palette Physical Voice,  Next: Voice Adju
 ---------------------------------------------
 
 Select a physical voice in _Browse voices_ or eSpeak _Voice variants_
-and press ‘V’.  Choose an existing personal palette or create one.
-Creation copies entries, adjustments, and fallbacks from your chosen
-source.  All effective names, including ‘default’ and inherited entries,
-are reviewed.
+and press ‘V’.  Choose the whole palette or its _Headings_ group.  A
+whole-palette review starts at ‘default’ and includes inherited voices.
+Creating a whole-palette copy also copies adjustments and fallbacks from
+the source.
 
-   The review starts at ‘default’.  Up/down selects rows, ‘O’ plays
-original, ‘P’ proposed, ‘B’ compares both, and ‘A’ compares
-representative voices.  ‘S’ stops; ‘x’ details descendants, retained
-fallbacks, and playback results.  An unavailable selected physical voice
-may cause fallback.
+   For headings, you can start directly in the palette manager (‘C-e H v
+p’).  Select a palette and press ‘H’ to choose a physical voice.  The
+review starts at ‘heading-1’ and covers eight levels.  Org uses all
+eight.  Markdown and rendered HTML use the first six.  Standard pitches
+rise from 3 to 6 in whole steps, then to 8 in half steps.  Each heading
+has 45% reverb.  Choosing a physical voice preserves each level's
+tuning, including your own edits.  A new headings-only palette inherits
+the other voices from its source.
+
+   Up/down selects rows, ‘O’ plays original, ‘P’ proposed, ‘B’ compares
+both, and ‘A’ compares representative voices.  ‘S’ stops; ‘x’ details
+descendants, retained fallbacks, and playback results.  An unavailable
+selected physical voice may cause fallback.
 
    If an entry already contains the exact physical choice, the review
 moves that choice to the front and preserves its tuning.  When several
@@ -5085,15 +5094,17 @@ File: emacsvox.info,  Node: Voice Adjustments,  Next: Voice Fallbacks,  Prev: Ch
 
 Change one field at a time and compare with ‘B’.  Portable controls are
 not measurements in Hertz or decibels, and equal values may sound
-different on different engines.  Most numeric fields use integer levels
-zero through nine; Relative Rate is the exception.
+different on different engines.  Most numeric fields use whole levels
+from zero through nine.
 
    • _Relative Rate_ ranges from -20 to 20.  Negative requests slower
      speech, positive faster, and zero leaves base rate unchanged.
      Engine-relative steps are not words per minute.  A stronger
      contextual value replaces rather than adds to this one.
-   • _Average Pitch_ requests lower or higher overall pitch.  Start with
-     a small contrast between voices for related content.
+   • _Average Pitch_ accepts decimals from 0 to 9.  Omnivox uses the
+     value you enter, so you can try ‘4.2’ between ‘4’ and ‘4.5’.
+     Standalone adapters with whole-level pitch tables round to the
+     nearest level, with ‘4.5’ rounding to ‘5’.
    • _Pitch Range_ requests less or more pitch variation; supported low
      settings can sound monotone and higher settings more varied.
    • _Stress_ requests emphasis according to the engine's
@@ -5106,8 +5117,10 @@ zero through nine; Relative Rate is the exception.
      where supported; output arrangement also matters.
    • _Low-pass Amount_ and _High-pass Amount_ remove high and low
      frequencies, respectively.  Zero is neutral and nine strongest.
-   • _Reverb_ adds reverberation, _Echo_ delayed repeats, and _Chorus_ a
-     doubled voice.  Zero disables each; higher values increase it.
+   • _Reverb_ adds reverberation and accepts decimals from 0 to 9.
+     Enter ‘4.05’ for 45%.  _Echo_ adds delayed repeats and _Chorus_ a
+     doubled voice.  Zero disables each effect and higher values
+     increase it.
    • _Portable Fallback Family_, where offered, is a compatibility hint.
      Use _Physical voice_ for an installed choice.  Family is outside
      complete Omnivox voice preview.

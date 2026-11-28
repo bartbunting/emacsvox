@@ -71,7 +71,9 @@
                     (or (memq (cadr key) scopes)
                         (and (eq (car key) 'bulk) (memq (nth 2 key) scopes))
                         (cl-intersection scopes (mapcar #'car (emacsvox-aural-voice-draft-watches draft))))
-                    (or (emacsvox-aural-voice-drafts--dirty-fields draft)
+                    (or (and (emacsvox-aural-voice-drafts--dirty-fields draft)
+                             (or (not (plist-get context :headings)) (not (eq (car key) 'base))
+                                 (assq (nth 2 key) emacsvox-aural--heading-voices)))
                         (and proposal (memq (emacsvox-aural-voice-save-state proposal)
                                             '(saving partial failed applying apply-failed)))))
            (push draft conflicts))))
@@ -104,7 +106,7 @@
          (files (emacsvox-aural-voice-bulk--files))
          (data (emacsvox-aural-voice-editing--bulk-physical
                 source destination (plist-get context :selector)
-                (format "Personal voices based on %s" source)))
+                (format "Personal voices based on %s" source) (plist-get context :headings)))
          (draft (plist-get context :draft)))
     (unless (and (equal inputs (emacsvox-aural-voice-bulk--inputs source destination))
                  (equal files (emacsvox-aural-voice-bulk--files)))
@@ -128,8 +130,9 @@
   (if (emacsvox-aural-voice-bulk--get :blocked)
       "Unfinished voice edits prevent preparation. r opens Resolve drafts; g refreshes after resolution"
     (let ((rows (emacsvox-aural-voice-bulk--get :rows)))
-    (format "%s across %s: %d named voices; %d added, %d promoted, %d already preferred; %d inherited or copied. %s"
+    (format "%s across %s%s: %d named voices; %d added, %d promoted, %d already preferred; %d inherited or copied. %s"
             (emacsvox-aural-voice-bulk--get :label)
+            (if (emacsvox-aural-voice-bulk--get :headings) "Headings in " "")
             (emacsvox-aural-voice-bulk--get :destination) (length rows)
             (cl-count 'added rows :key (lambda (row) (plist-get row :action)))
             (cl-count 'promoted rows :key (lambda (row) (plist-get row :action)))
@@ -153,7 +156,7 @@
                                             (unless (plist-get row :local) "; copy here"))))))
                   (emacsvox-aural-voice-bulk--get :rows)))
     (tabulated-list-print t)
-    (emacsvox-aural-ui-goto-row (or selected 'default))
+    (emacsvox-aural-ui-goto-row (or selected (caar tabulated-list-entries)))
     (move-to-column column)
     (setq header-line-format (emacsvox-aural-voice-bulk--summary))))
 
@@ -182,7 +185,8 @@
          (rows (emacsvox-aural-voice-bulk--get :rows))
          (names (if examples (cl-remove-if-not
                               (lambda (name) (cl-find name rows :key (lambda (row) (plist-get row :name))))
-                              '(default indent animate bolden))
+                              (if (plist-get context :headings) '(heading-1 heading-4 heading-5 heading-8)
+                                '(default indent animate bolden)))
                   (list (or (tabulated-list-get-id) (user-error "Choose a named voice")))))
          (snapshots (pcase which ('compare '(:original :proposed))
                           ('original '(:original)) (_ '(:proposed)))) entries)
@@ -262,7 +266,8 @@
                       (emacsvox-aural-voice-palettes--descendants (plist-get context :destination)))))
     (maphash
      (lambda (key editor)
-       (when (and (eq (car key) 'base) (memq (cadr key) scopes))
+       (when (and (eq (car key) 'base) (memq (cadr key) scopes)
+                  (or (not (plist-get context :headings)) (assq (nth 2 key) emacsvox-aural--heading-voices)))
          (let ((draft (plist-get editor :draft)))
            (unless (emacsvox-aural-voice-drafts--dirty-fields draft)
              (let* ((opened (emacsvox-aural-voice-editing--snapshot (cadr key) (nth 2 key)))
@@ -387,7 +392,7 @@
     map))
 
 (define-derived-mode emacsvox-aural-voice-bulk-mode emacsvox-aural-tabulated-mode "Palette-Voice-Review"
-  "Review a physical voice across every named voice before saving."
+  "Review a physical voice across a palette or its Headings group before saving."
   (emacsvox-aural-ui-configure-tabulated "palette voice review"
                                         #'emacsvox-aural-voice-bulk-speak
                                         #'emacsvox-aural-voice-bulk-refresh
@@ -423,16 +428,18 @@
     (emacsvox-aural-ui--pop-to-buffer buffer #'emacsvox-aural-voice-bulk--opening)
     buffer))
 
-(defun emacsvox-aural-voice-bulk--open (source destination selector label origin)
-  "Review SOURCE in DESTINATION using SELECTOR and LABEL, returning to ORIGIN."
-  (let* ((key (list 'bulk source destination selector))
+(defun emacsvox-aural-voice-bulk--open (source destination selector label origin &optional headings)
+  "Review SELECTOR and LABEL from SOURCE in DESTINATION, returning to ORIGIN.
+With HEADINGS, review only heading voices."
+  (let* ((key (append (list 'bulk source destination selector) (when headings '(headings))))
          (old (gethash key emacsvox-aural-voice-bulk--contexts))
          (previous (and old (emacsvox-aural-voice-draft-proposal (plist-get old :draft)))))
     (when (and previous (memq (emacsvox-aural-voice-save-state previous) '(saved applied superseded)))
       (setq old nil))
     (if old (emacsvox-aural-voice-bulk--show old)
       (let* ((draft (emacsvox-aural-voice-drafts--make :key key))
-             (context (list :draft draft :source source :destination destination :selector (copy-tree selector)
+             (context (list :draft draft :source source :destination destination :headings headings
+                            :selector (copy-tree selector)
                             :label label :origin (with-current-buffer origin (copy-marker (point)))
                             :buffer nil :preview-result nil :preview-generation 0
                             :refresh #'emacsvox-aural-voice-bulk--render
@@ -445,26 +452,48 @@
         (emacsvox-aural-voice-bulk--show context)))))
 
 (defun emacsvox-aural-voice-bulk-open (pair &optional origin)
-  "Choose a palette destination and review physical PAIR across all its voices.
+  "Review physical PAIR across a palette or its Headings group.
 ORIGIN is the browser to return to.  Opening or previewing writes nothing."
   (let* ((origin (or origin (current-buffer)))
-         (selector (list :kind 'exact :scope 'local :engine-id (plist-get (car pair) :engine-id)
-                         :voice-id (plist-get (cadr pair) :voice-id)))
-         (action (completing-read "Use voice across: "
-                                  '("Update an existing personal palette" "Create a new personal palette") nil t))
-         (copy (equal action "Create a new personal palette"))
+         (scopes '(("Update an existing personal palette")
+                   ("Create a new personal palette" new)
+                   ("Headings in an existing personal palette" headings)
+                   ("Headings in a new personal palette" headings new)))
+         (scope (cdr (assoc (completing-read "Use voice across: " scopes nil t) scopes)))
+         (headings (and (memq 'headings scope) t))
+         (copy (memq 'new scope))
          (ids (cl-remove-if (lambda (id)
                               (and (not copy) (emacsvox-aural-voice-palette-built-in
                                                (gethash id emacsvox-aural-voice-palette-registry))))
                             (hash-table-keys emacsvox-aural-voice-palette-registry))))
     (unless ids (user-error "No personal palettes; choose Create a new personal palette"))
-    (let* ((source (intern (completing-read (if copy "Copy voices and adjustments from: " "Update palette: ")
+    (let* ((source (intern (completing-read (cond ((and copy headings) "Inherit other voices from: ")
+                                                  (copy "Copy voices and adjustments from: ") (t "Update palette: "))
                                            (mapcar #'symbol-name ids) nil t nil nil
                                            (when (memq (emacsvox-aural-effective-voice-palette) ids)
                                              (symbol-name (emacsvox-aural-effective-voice-palette))))))
            (destination (if copy (emacsvox-aural-voice-palettes--read-new-id (format "%s-copy" source)) source)))
-      (emacsvox-aural-voice-bulk--open source destination selector
-                                     (emacsvox-aural-voice-workbench--pair-name pair) origin))))
+      (emacsvox-aural-voice-bulk--open
+       source destination (plist-get (emacsvox-aural-voice-editor--physical-candidate pair) :selector)
+       (emacsvox-aural-voice-workbench--pair-name pair) origin headings))))
+
+;;;###autoload
+(defun emacsvox-aural-voice-bulk-headings ()
+  "Choose a physical voice for the eight heading levels in this palette.
+Review the choices before saving. A built-in palette needs a personal child."
+  (interactive)
+  (let* ((source (or emacsvox-aural-voice-palette-previews-palette
+                     (emacsvox-aural-voice-palettes--at-point-or-read)))
+         (emacsvox-aural-voice-workbench-inventory (tts-voice-inventory))
+         (choices (emacsvox-aural-voice-workbench--physical-candidates)))
+    (unless choices (user-error "No available physical voices"))
+    (let* ((label (emacsvox-aural-ui--read-choice "Physical voice for Headings: " choices))
+           (pair (cdr (assoc label choices)))
+           (destination (if (emacsvox-aural-voice-palette-built-in (emacsvox-aural-voice-palette source))
+                            (emacsvox-aural-voice-palettes--read-new-id (format "%s-headings" source)) source)))
+      (emacsvox-aural-voice-bulk--open
+       source destination (plist-get (emacsvox-aural-voice-editor--physical-candidate pair) :selector)
+       (emacsvox-aural-voice-workbench--pair-name pair) (current-buffer) t))))
 
 ;;;###autoload
 (defun emacsvox-aural-voice-bulk-resume ()
@@ -472,8 +501,9 @@ ORIGIN is the browser to return to.  Opening or previewing writes nothing."
   (interactive)
   (let (choices)
     (maphash (lambda (_ context)
-               (push (cons (format "%s to %s: %s" (plist-get context :source)
-                                   (plist-get context :destination) (plist-get context :label)) context) choices))
+               (push (cons (format "%s%s to %s: %s" (if (plist-get context :headings) "Headings in " "")
+                                   (plist-get context :source) (plist-get context :destination)
+                                   (plist-get context :label)) context) choices))
              emacsvox-aural-voice-bulk--contexts)
     (unless choices (user-error "No retained palette voice reviews"))
     (emacsvox-aural-voice-bulk--show

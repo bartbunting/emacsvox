@@ -208,7 +208,7 @@ OPERATION is inherit, default or set.  Every other field and row is preserved."
       ('inherit (cl-remf patch dimension))
       ('default (setq patch (plist-put patch dimension nil)))
       ('set
-       (unless (integerp value) (emacsvox-aural--resource-error "Custom value must be an integer"))
+       (unless (numberp value) (emacsvox-aural--resource-error "Set requires a numeric value"))
        (setq patch (plist-put patch dimension value)))
       (_ (emacsvox-aural--resource-error "Unknown choice adjustment operation")))
     (setf (plist-get row :adjustments) (emacsvox-aural-routing--validate-choice-adjustments patch))

@@ -642,20 +642,23 @@
                      (:rate 0 9) (:gain 0 9) (:low-pass 0 9) (:high-pass 0 9)
                      (:pan 0 9) (:reverb 0 9) (:echo 0 9) (:chorus 0 9)))
     (pcase-let ((`(,key ,minimum ,maximum) fixture))
-      (dolist (value (list nil minimum 0 5 maximum))
+      (dolist (value (append (list nil minimum 0 5 maximum)
+                             (when (memq key '(:average-pitch :reverb)) '(0.5 1.0 4.05 4.2 4.25 4.5 8.99))))
         (let* ((style (list key value))
                (before (copy-tree style)))
           (should (eq style (emacsvox-aural-validate-voice-value style "voice")))
           (should (equal style before))))
-      (dolist (value (list (1- minimum) (1+ maximum) 1.0 "5" t :default '(5)))
+      (dolist (value (list (1- minimum) (1+ maximum)
+                           (if (memq key '(:average-pitch :reverb)) 9.01 1.0) "5" t :default '(5)))
         (should
          (equal
           (should-error
            (emacsvox-aural-validate-voice-value (list key value) "voice")
            :type 'emacsvox-aural-rule-error)
           (list 'emacsvox-aural-rule-error
-                (format "voice %s%S must be an integer from %s through %s, or nil: %S"
+                (format "voice %s%S must be %s from %s through %s, or nil: %S"
                         (if (eq key :rate) "legacy " "") key
+                        (if (memq key '(:average-pitch :reverb)) "a number" "an integer")
                         minimum maximum value))))))))
 
 (ert-deftest emacsvox-aural-rules-voice-preset-and-family-values ()
@@ -691,7 +694,7 @@
   (let* ((fixtures
           '((:preset 42 "voice :preset must be a non-keyword symbol or nil: 42")
             (:family 42 "voice :family must be a symbol, string, or nil: 42")
-            (:average-pitch 10 "voice :average-pitch must be an integer from 0 through 9, or nil: 10")
+            (:average-pitch 10 "voice :average-pitch must be a number from 0 through 9, or nil: 10")
             (:pitch-range 10 "voice :pitch-range must be an integer from 0 through 9, or nil: 10")
             (:stress 10 "voice :stress must be an integer from 0 through 9, or nil: 10")
             (:richness 10 "voice :richness must be an integer from 0 through 9, or nil: 10")
@@ -699,7 +702,7 @@
             (:low-pass 10 "voice :low-pass must be an integer from 0 through 9, or nil: 10")
             (:high-pass 10 "voice :high-pass must be an integer from 0 through 9, or nil: 10")
             (:pan 10 "voice :pan must be an integer from 0 through 9, or nil: 10")
-            (:reverb 10 "voice :reverb must be an integer from 0 through 9, or nil: 10")
+            (:reverb 10 "voice :reverb must be a number from 0 through 9, or nil: 10")
             (:echo 10 "voice :echo must be an integer from 0 through 9, or nil: 10")
             (:chorus 10 "voice :chorus must be an integer from 0 through 9, or nil: 10")
             (:rate-offset 21 "voice :rate-offset must be an integer from -20 through 20, or nil: 21")

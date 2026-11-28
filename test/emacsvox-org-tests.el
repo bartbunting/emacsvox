@@ -22,6 +22,19 @@
 
 ;; Verify that direct advice survives definition of lazily loaded Org commands.
 (require 'org-goto)
+
+(ert-deftest emacsvox-org-spoken-heading-uses-palette-level ()
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "******** Deep heading\n")
+    (goto-char (point-min))
+    (let* ((prepared (emacsvox-aural-prepare-text
+                      (emacsvox-org--line-content) (emacsvox-org-heading-facts)
+                      '(:module org :occasion navigation)))
+           (plan (emacsvox-aural-concrete-plan-at (string-match "Deep" prepared) prepared)))
+      (should (eq 'heading-8 (emacsvox-aural-concrete-content-voice-request
+                             (emacsvox-aural-concrete-plan-content plan))))
+      (should (eq 'voice-bolden (voice-setup-get-voice-for-face 'org-link))))))
 (require 'org-agenda)
 (require 'org-archive)
 (require 'org-capture)
@@ -1007,7 +1020,7 @@
         (should
          (equal
           matches
-          '(org-fragment-heading-section-cue
+          '(org-heading-1-voice org-fragment-heading-section-cue
             org-fragment-heading-level-label)))
         (should
          (string-match-p
@@ -1091,7 +1104,7 @@
           org-fragment-heading-section-cue-action)))
       (should
        (eq (emacsvox-aural-content-style-voice
-            (emacsvox-aural-render-plan-content plan)) 'default))
+            (emacsvox-aural-render-plan-content plan)) 'heading-3))
       (should
        (equal
         (emacsvox-aural-concrete-action-text

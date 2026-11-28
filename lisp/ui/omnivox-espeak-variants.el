@@ -185,7 +185,7 @@ Save to collection.  Opening it changes no saved data or startup settings."
 (autoload 'emacsvox-aural-voice-bulk-resume "emacsvox-aural-voice-bulk" nil t)
 
 (defun omnivox-espeak-variants-use-across-palette ()
-  "Review this exact base and variant across every named voice in a palette."
+  "Review this exact base and variant for a whole palette or its Headings group."
   (interactive)
   (let ((pair (omnivox-espeak-variants--pair)))
     (setq omnivox-espeak-variants--preview-token nil)

@@ -315,9 +315,10 @@ With no live workers, preserve DEFAULT. A live worker must negotiate exact text.
      :parameters
      (mapcar
       (lambda (dimension)
-        (if (eq dimension 'rate-offset)
-            (list dimension :type 'integer :minimum -20 :maximum 20 :default 0)
-          (list dimension :type 'integer :minimum 0 :maximum 9 :default 5)))
+        (pcase dimension
+          ('rate-offset (list dimension :type 'integer :minimum -20 :maximum 20 :default 0))
+          ('average-pitch (list dimension :type 'number :minimum 0 :maximum 9 :default 5))
+          (_ (list dimension :type 'integer :minimum 0 :maximum 9 :default 5))))
       dimensions))))
 
 (provide 'omnivox-inventory)

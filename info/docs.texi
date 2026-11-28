@@ -87,7 +87,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1782 commands and 270 options.
+This chapter documents a total of 1783 commands and 270 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -6105,12 +6105,22 @@ Compare representative original and proposed named voices.
 @end format
 @end deffn
 
+@subsubsection emacsvox-aural-voice-bulk-headings
+@deffn {Command} emacsvox-aural-voice-bulk-headings
+@findex emacsvox-aural-voice-bulk-headings
+
+@format
+Choose a physical voice for the eight heading levels in this palette.
+Review the choices before saving. A built-in palette needs a personal child.
+@end format
+@end deffn
+
 @subsubsection emacsvox-aural-voice-bulk-mode
 @deffn {Command} emacsvox-aural-voice-bulk-mode
 @findex emacsvox-aural-voice-bulk-mode
 
 @format
-Review a physical voice across every named voice before saving.
+Review a physical voice across a palette or its Headings group before saving.
 
 In addition to any hooks its parent mode
 ‘emacsvox-aural-tabulated-mode’ might have run, this mode runs the
@@ -6926,6 +6936,7 @@ RET		emacsvox-aural-voice-palette-previews-explain
 ?		emacsvox-aural-voice-palette-previews-help
 A		emacsvox-aural-voice-palette-previews-play-all
 E		emacsvox-aural-voice-palette-previews-edit
+H		emacsvox-aural-voice-bulk-headings
 N		emacsvox-aural-voice-palette-previews-new
 O		emacsvox-aural-voice-palette-previews-open-source
 P		emacsvox-aural-voice-palette-previews-play
@@ -7260,6 +7271,7 @@ RET		emacsvox-aural-voice-palettes-preview
 B		emacsvox-aural-voice-palettes-preview
 D		emacsvox-aural-voice-palettes-delete-entry
 E		emacsvox-aural-voice-palettes-edit-metadata
+H		emacsvox-aural-voice-bulk-headings
 N		emacsvox-aural-voice-palettes-create
 P		emacsvox-aural-voice-palettes-audition
 R		emacsvox-aural-voice-palettes-reset-entry
@@ -7670,7 +7682,7 @@ Open the common editor for a named voice or physical experiment.
 @findex emacsvox-aural-voice-workbench-use-across-palette
 
 @format
-Review the selected physical voice across every named voice in a palette.
+Review the selected physical voice for a whole palette or its Headings group.
 @end format
 @end deffn
 
@@ -12992,6 +13004,7 @@ Second interactive prefix arg toggles default value of this flag.
 The h2 is automatically spoken if there is no user activity.
 @end format
 @end deffn
+
 @subsubsection emacsvox-eww-next-h3
 @deffn {Command} emacsvox-eww-next-h3  (&optional speak)
 @findex emacsvox-eww-next-h3

@@ -4674,9 +4674,10 @@ choices are retained. Shared adjustments supply inherited fields;
 From @kbd{C-e H v p}@comma{} enter a palette with @kbd{@key{RET}}@comma{} select a voice and press @kbd{e}
 to open its editor. Press @kbd{m} there for focused tuning. This menu edits the
 same retained draft. Up/down
-selects controls@comma{} left/right changes sections@comma{} and Shift-left/right adjusts
-relative rate@comma{} pitch@comma{} pitch range@comma{} or gain by one unit. @kbd{@key{RET}} enters an exact
-value. @kbd{d} restores the selected adjustment to adapter default@comma{} or asks which
+selects controls and left/right changes sections. Shift-left/right adjusts
+average pitch by half a level and relative rate@comma{} pitch range or gain by one.
+Press @kbd{@key{RET}} to enter an exact value such as @code{4.2} for average pitch.
+@kbd{d} restores the selected adjustment to adapter default@comma{} or asks which
 one to reset. Zero remains explicit.
 
 @kbd{f} selects an existing fallback@comma{} @kbd{h} returns to shared settings@comma{} and the title
@@ -4736,11 +4737,19 @@ destination; see @ref{Keeping A Voice Experiment,Keep an Installed Voice Experim
 @subsection Use one physical voice across a palette
 
 Select a physical voice in @emph{Browse voices} or eSpeak @emph{Voice variants} and press
-@kbd{V}. Choose an existing personal palette or create one. Creation copies entries@comma{}
-adjustments@comma{} and fallbacks from your chosen source. All effective names@comma{}
-including @code{default} and inherited entries@comma{} are reviewed.
+@kbd{V}. Choose the whole palette or its @emph{Headings} group. A whole-palette review
+starts at @code{default} and includes inherited voices. Creating a whole-palette
+copy also copies adjustments and fallbacks from the source.
 
-The review starts at @code{default}. Up/down selects rows@comma{} @kbd{O} plays original@comma{}
+For headings@comma{} you can start directly in the palette manager (@kbd{C-e H v p}).
+Select a palette and press @kbd{H} to choose a physical voice. The review starts
+at @code{heading-1} and covers eight levels. Org uses all eight. Markdown and
+rendered HTML use the first six. Standard pitches rise from 3 to 6 in whole
+steps@comma{} then to 8 in half steps. Each heading has 45% reverb. Choosing a
+physical voice preserves each level's tuning@comma{} including your own edits.
+A new headings-only palette inherits the other voices from its source.
+
+Up/down selects rows@comma{} @kbd{O} plays original@comma{}
 @kbd{P} proposed@comma{} @kbd{B} compares both@comma{} and @kbd{A} compares representative voices.
 @kbd{S} stops; @kbd{x} details descendants@comma{} retained fallbacks@comma{} and playback results.
 An unavailable selected physical voice may cause fallback.
@@ -4775,8 +4784,7 @@ undoing its data or changing the selection.
 
 Change one field at a time and compare with @kbd{B}. Portable controls are not
 measurements in Hertz or decibels@comma{} and equal values may sound different on
-different engines. Most numeric fields use integer levels zero through nine;
-Relative Rate is the exception.
+different engines. Most numeric fields use whole levels from zero through nine.
 
 @itemize
 @item
@@ -4785,8 +4793,9 @@ positive faster@comma{} and zero leaves base rate unchanged. Engine-relative ste
 are not words per minute. A stronger contextual value replaces rather than
 adds to this one.
 @item
-@emph{Average Pitch} requests lower or higher overall pitch. Start with a small
-contrast between voices for related content.
+@emph{Average Pitch} accepts decimals from 0 to 9. Omnivox uses the value you
+enter@comma{} so you can try @code{4.2} between @code{4} and @code{4.5}. Standalone adapters with
+whole-level pitch tables round to the nearest level@comma{} with @code{4.5} rounding to @code{5}.
 @item
 @emph{Pitch Range} requests less or more pitch variation; supported low settings
 can sound monotone and higher settings more varied.
@@ -4804,8 +4813,9 @@ output arrangement also matters.
 @emph{Low-pass Amount} and @emph{High-pass Amount} remove high and low frequencies@comma{}
 respectively. Zero is neutral and nine strongest.
 @item
-@emph{Reverb} adds reverberation@comma{} @emph{Echo} delayed repeats@comma{} and @emph{Chorus} a doubled
-voice. Zero disables each; higher values increase it.
+@emph{Reverb} adds reverberation and accepts decimals from 0 to 9. Enter @code{4.05}
+for 45%. @emph{Echo} adds delayed repeats and @emph{Chorus} a doubled voice. Zero
+disables each effect and higher values increase it.
 @item
 @emph{Portable Fallback Family}@comma{} where offered@comma{} is a compatibility hint. Use
 @emph{Physical voice} for an installed choice. Family is outside complete Omnivox

@@ -517,7 +517,7 @@ aural/emacsvox-aural-spatial.elc: aural/emacsvox-aural.elc
 aural/emacsvox-aural-rules.elc: aural/emacsvox-aural.elc aural/emacsvox-aural-spatial.elc
 aural/emacsvox-aural-resources.elc: aural/emacsvox-aural.elc aural/emacsvox-aural-rules.elc
 aural/emacsvox-aural-schemes.elc: aural/emacsvox-aural-resources.elc
-aural/emacsvox-aural-routing-profiles.elc: aural/emacsvox-aural.elc
+aural/emacsvox-aural-routing-profiles.elc: aural/emacsvox-aural-rules.elc
 voices/emacsvox-aural-voice-data.elc: aural/emacsvox-aural-resources.elc aural/emacsvox-aural-routing-profiles.elc
 voices/emacsvox-aural-voice-runtime.elc: voices/emacsvox-aural-voice-data.elc aural/emacsvox-aural-schemes.elc
 voices/emacsvox-aural-voice-drafts.elc: voices/emacsvox-aural-voice-runtime.elc

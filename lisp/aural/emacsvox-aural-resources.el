@@ -445,8 +445,21 @@ themed overrides below an active sound pack."
      400 150 nil))
   "Built-in tones matching established nonverbal presentation signals.")
 
+(defconst emacsvox-aural--heading-voices
+  '((heading-1 . 3) (heading-2 . 4) (heading-3 . 5) (heading-4 . 6)
+    (heading-5 . 6.5) (heading-6 . 7) (heading-7 . 7.5) (heading-8 . 8))
+  "Headings group members and their standard pitch, in depth order.")
+
+(defun emacsvox-aural--heading-voice-rules (module levels)
+  "Return heading rules for the first LEVELS of MODULE."
+  (cl-loop for (name . _) in emacsvox-aural--heading-voices
+           for level from 1 to levels
+           collect (list :id (intern (format "%s-%s-voice" module name))
+                         :match (list :role 'heading :module module :level level)
+                         :render (list :content (list :voice name)))))
+
 (defconst emacsvox-aural-default-voice-entries
-  '((default . (:family nil :average-pitch nil :pitch-range nil
+  `((default . (:family nil :average-pitch nil :pitch-range nil
                :stress nil :richness nil))
     (animate . voice-animate)
     (animate-extra . voice-animate-extra)
@@ -459,6 +472,9 @@ themed overrides below an active sound pack."
     (brighten . voice-brighten)
     (brighten-extra . voice-brighten-extra)
     (brighten-medium . voice-brighten-medium)
+    ,@(cl-loop for (name . pitch) in emacsvox-aural--heading-voices
+               collect (list name :family nil :average-pitch pitch :pitch-range nil
+                             :stress nil :richness nil :reverb 4.05))
     (indent . voice-indent)
     (lighten . voice-lighten)
     (lighten-extra . voice-lighten-extra)

@@ -804,6 +804,19 @@
   (dolist (entry emacsvox-markdown--face-voice-map)
     (should (facep (car entry)))))
 
+(ert-deftest emacsvox-markdown-spoken-heading-uses-palette-level ()
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "###### Deep heading\n")
+    (goto-char (point-min))
+    (let* ((prepared (emacsvox-aural-prepare-text
+                      (emacsvox-markdown--get-heading-info)
+                      (emacsvox-markdown-facts-at-point 'markdown-heading-navigated 'structural)
+                      '(:module markdown :occasion navigation)))
+           (plan (emacsvox-aural-concrete-plan-at 0 prepared)))
+      (should (eq 'heading-6 (emacsvox-aural-concrete-content-voice-request
+                             (emacsvox-aural-concrete-plan-content plan)))))))
+
 (ert-deftest emacsvox-markdown-command-classification-is-semantic ()
   "Navigation, editing, visibility, and code editing have distinct events."
   (should

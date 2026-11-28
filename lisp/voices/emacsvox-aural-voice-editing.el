@@ -250,20 +250,25 @@ Keep every other complete record in order, including differently tuned matches."
       (cons (list :id (emacsvox-aural-voice-editing--new-id)
                   :selector selector :adjustments nil) rows))))
 
-(defun emacsvox-aural-voice-editing--bulk-physical (source destination selector summary)
+(defun emacsvox-aural-voice-editing--bulk-physical (source destination selector summary &optional headings)
   "Propose SELECTOR across SOURCE in DESTINATION with SUMMARY, without writes.
 Capture complete originals and proposed snapshots for private comparison.
 Existing destinations must be SOURCE itself and writable.  New destinations
-are independent copies.  All inherited entries become destination-owned."
+are independent copies.  With HEADINGS, change only the eight heading voices.
+A new headings-only destination inherits its other voices from SOURCE."
   (let* ((registry emacsvox-aural-voice-palette-registry)
          (record (or (gethash source registry) (user-error "Unknown source palette")))
          (existing (eq source destination))
          (prepared (emacsvox-aural-voice-data--prepare-resolution
                     source registry emacsvox-aural-routing--choice-sets nil))
-         (entries (plist-get prepared :entries))
+         (entries (if headings
+                      (cl-remove-if-not
+                       (lambda (item) (assq (car (plist-get item :entry)) emacsvox-aural--heading-voices))
+                       (plist-get prepared :entries))
+                    (plist-get prepared :entries)))
          (data (if existing (emacsvox-aural-voice-palette-data-form record)
                  (list :schema-version 3 :id destination :summary summary
-                       :routing 'owned :parent 'acss-default :entries nil)))
+                       :routing 'owned :parent (if headings source 'acss-default) :entries nil)))
          sets reviews)
     (when (if existing (emacsvox-aural-voice-palette-built-in record)
             (gethash destination registry))

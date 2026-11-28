@@ -179,7 +179,7 @@
      (emacsvox-aural-voice-workbench--engine-order-description))))
 
 (defun emacsvox-aural-voice-workbench-use-across-palette ()
-  "Review the selected physical voice across every named voice in a palette."
+  "Review the selected physical voice for a whole palette or its Headings group."
   (interactive)
   (unless (eq emacsvox-aural-voice-workbench-view 'physical)
     (user-error "Choose a physical voice in Browse voices first"))
@@ -548,7 +548,7 @@ when they remain unsaved."
       "v browses its voices directly; q returns to the engine.\n"
       "Physical voices are grouped by language; RET expands or collapses a heading.\n"
       "On a voice, RET plays a sample. P also previews; x shows details; t edits.\n"
-      "V reviews this physical voice across all voices in a new or existing palette.\n"
+      "V reviews this voice for Headings or all voices in a new or existing palette.\n"
       "Single-language lists start expanded. Groups and selected voices survive refresh.\n"
       "Column sorting keeps languages together and sorts the voices within them.\n"
       "n/p or up/down moves rows; left/right moves columns.\n"

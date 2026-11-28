@@ -420,7 +420,7 @@ useful in understanding how emacsvox works with a given package; thus,
 when learning to use the Emacs Web Browser (EWW), read the *Note
 (emacs)EWW:: documentation, then *Note emacsvox-eww::.
 
-   This chapter documents a total of 1782 commands and 270 options.
+   This chapter documents a total of 1783 commands and 270 options.
 
 * Menu:
 
@@ -5652,12 +5652,20 @@ services.
 
      Compare representative original and proposed named voices.
 
-2.73.1.8 emacsvox-aural-voice-bulk-mode
+2.73.1.8 emacsvox-aural-voice-bulk-headings
+...........................................
+
+ -- Command: emacsvox-aural-voice-bulk-headings
+
+     Choose a physical voice for the eight heading levels in this palette.
+     Review the choices before saving. A built-in palette needs a personal child.
+
+2.73.1.9 emacsvox-aural-voice-bulk-mode
 .......................................
 
  -- Command: emacsvox-aural-voice-bulk-mode
 
-     Review a physical voice across every named voice before saving.
+     Review a physical voice across a palette or its Headings group before saving.
 
      In addition to any hooks its parent mode
      ‘emacsvox-aural-tabulated-mode’ might have run, this mode runs the
@@ -5712,56 +5720,56 @@ services.
 
      C-M-i		backward-button
 
-2.73.1.9 emacsvox-aural-voice-bulk-original
-...........................................
+2.73.1.10 emacsvox-aural-voice-bulk-original
+............................................
 
  -- Command: emacsvox-aural-voice-bulk-original
 
      Play the original named voice.
 
-2.73.1.10 emacsvox-aural-voice-bulk-play
+2.73.1.11 emacsvox-aural-voice-bulk-play
 ........................................
 
  -- Command: emacsvox-aural-voice-bulk-play
 
      Play the proposed named voice with its complete fallback chain.
 
-2.73.1.11 emacsvox-aural-voice-bulk-refresh
+2.73.1.12 emacsvox-aural-voice-bulk-refresh
 ...........................................
 
  -- Command: emacsvox-aural-voice-bulk-refresh
 
      Rebuild the unsaved review from current saved inputs.
 
-2.73.1.12 emacsvox-aural-voice-bulk-resolve
+2.73.1.13 emacsvox-aural-voice-bulk-resolve
 ...........................................
 
  -- Command: emacsvox-aural-voice-bulk-resolve
 
      Open an unfinished draft that conflicts with this review.
 
-2.73.1.13 emacsvox-aural-voice-bulk-resume
+2.73.1.14 emacsvox-aural-voice-bulk-resume
 ..........................................
 
  -- Command: emacsvox-aural-voice-bulk-resume
 
      Resume a retained palette voice review or incomplete save.
 
-2.73.1.14 emacsvox-aural-voice-bulk-save
+2.73.1.15 emacsvox-aural-voice-bulk-save
 ........................................
 
  -- Command: emacsvox-aural-voice-bulk-save
 
      Save all reviewed voices and apply the palette to both speech streams.
 
-2.73.1.15 emacsvox-aural-voice-bulk-speak
+2.73.1.16 emacsvox-aural-voice-bulk-speak
 .........................................
 
  -- Command: emacsvox-aural-voice-bulk-speak
 
      Speak the selected named voice and proposed change.
 
-2.73.1.16 emacsvox-aural-voice-bulk-stop
+2.73.1.17 emacsvox-aural-voice-bulk-stop
 ........................................
 
  -- Command: emacsvox-aural-voice-bulk-stop
@@ -6377,6 +6385,7 @@ Accessible management for inherited, data-safe ACSS voice palettes.
      ?		emacsvox-aural-voice-palette-previews-help
      A		emacsvox-aural-voice-palette-previews-play-all
      E		emacsvox-aural-voice-palette-previews-edit
+     H		emacsvox-aural-voice-bulk-headings
      N		emacsvox-aural-voice-palette-previews-new
      O		emacsvox-aural-voice-palette-previews-open-source
      P		emacsvox-aural-voice-palette-previews-play
@@ -6645,6 +6654,7 @@ Accessible management for inherited, data-safe ACSS voice palettes.
      B		emacsvox-aural-voice-palettes-preview
      D		emacsvox-aural-voice-palettes-delete-entry
      E		emacsvox-aural-voice-palettes-edit-metadata
+     H		emacsvox-aural-voice-bulk-headings
      N		emacsvox-aural-voice-palettes-create
      P		emacsvox-aural-voice-palettes-audition
      R		emacsvox-aural-voice-palettes-reset-entry
@@ -6997,7 +7007,7 @@ preview, library integration, routing and apply.
 
  -- Command: emacsvox-aural-voice-workbench-use-across-palette
 
-     Review the selected physical voice across every named voice in a palette.
+     Review the selected physical voice for a whole palette or its Headings group.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench-apply,  Next: emacsvox-aural-voice-workbench-library,  Prev: emacsvox-aural-voice-workbench,  Up: Emacsvox Commands And Options

@@ -30,6 +30,7 @@
 ;;; Code:
 
 (require 'emacsvox-aural-voice-editing)
+(autoload 'emacsvox-aural-voice-bulk-headings "emacsvox-aural-voice-bulk" nil t)
 (declare-function emacsvox-aural-voice-editor--status-for "emacsvox-aural-voice-editor" (palette voice))
 (declare-function emacsvox-aural-voice-editor--invalidate "emacsvox-aural-voice-editor" (context))
 (declare-function emacsvox-aural-voice-editor-refresh "emacsvox-aural-voice-editor" ())
@@ -190,7 +191,8 @@
 (defun emacsvox-aural-voice-palettes--at-point-or-read (&optional prompt)
   "Return the palette at point, or read one using PROMPT."
   (or
-   (tabulated-list-get-id)
+   (and (derived-mode-p 'emacsvox-aural-voice-palettes-mode)
+        (tabulated-list-get-id))
    (intern
     (completing-read
      (or prompt "Voice palette: ")
@@ -1656,6 +1658,7 @@ A built-in voice opens a personal draft; save it to create a personal child."
       "SPC speak voice      t tune voice\n"
       "e also opens the voice editor; s also stops previews\n"
       "c copy voice         N new voice\n"
+      "H choose a physical voice for all eight heading levels\n"
       "r rename a custom voice and its mappings\n"
       "R reset to parent    d delete custom voice, with confirmation\n"
       "Copy saves a new voice, including owned choices and individual tuning.\n"
@@ -2092,6 +2095,7 @@ When SPEAK is non-nil, include the selected row's full description."
       "e edit voice         E edit summary and parent\n"
       "R reset voice to parent; D delete custom voice; d delete palette\n"
       "B browse voices      P audition palette; S stop\n"
+      "H choose a physical voice for all eight heading levels\n"
       "x explain voice; u known uses and descendants\n"
       "In the voice list, N creates and c copies a voice\n"
       "v view and validate  g refresh\n"
@@ -2177,6 +2181,7 @@ When SPEAK is non-nil, include the selected row's full description."
     buffer))
 
 (dolist (map (list emacsvox-aural-voice-palettes-mode-map emacsvox-aural-voice-palette-previews-mode-map))
+  (define-key map (kbd "H") #'emacsvox-aural-voice-bulk-headings)
   (define-key map (kbd "q") #'emacsvox-aural-voice-palettes--quit))
 
 (provide 'emacsvox-aural-voice-palettes)

@@ -43,6 +43,19 @@
   "Loading the integration does not recreate removed `eww-quit'."
   (should-not (fboundp 'eww-quit)))
 
+(ert-deftest emacsvox-eww-rendered-headings-use-palette-levels ()
+  (with-temp-buffer
+    (let ((shr-width 80) (shr-use-fonts nil))
+      (shr-insert-document '(div nil (h1 nil "First") (h6 nil "Sixth") (p nil "Body"))))
+    (let ((prepared (emacsvox-aural-prepare-text
+                     (emacsvox-aural-source-substring (point-min) (point-max))
+                     nil '(:voice-lock-enabled t))))
+      (dolist (expect '(("First" heading-1) ("Sixth" heading-6) ("Body" default)))
+        (let* ((pos (string-match (car expect) prepared))
+               (plan (emacsvox-aural-concrete-plan-at pos prepared)))
+          (should (eq (cadr expect) (emacsvox-aural-concrete-content-voice-request
+                                    (emacsvox-aural-concrete-plan-content plan)))))))))
+
 (ert-deftest emacsvox-eww-renderers-are-buffer-local ()
   "EWW renderers do not change links rendered by other SHR clients."
   (should

@@ -345,7 +345,7 @@ and TABLE gives the values along that dimension."
   (or family (setq family 'paul))
   (if value
       (aref (dectalk-css-get-code-table family 'average-pitch)
-            value)
+            (floor (+ value 0.5)))
     ""))
 
 ;;;   pitch range

@@ -447,7 +447,8 @@ last-registration-wins behavior."
          (const :tag "Unspecified" nil)
          (choice :tag "Average Pitch"
                  (const :tag "Unspecified" nil)
-                 (integer :tag "Number"))
+                 (number :tag "Pitch from 0 to 9"
+                         :match-alternatives ((lambda (value) (and (numberp value) (<= 0 value 9))))))
          (choice :tag "Pitch Range"
                  (const :tag "Unspecified" nil)
                  (integer :tag "Number"))

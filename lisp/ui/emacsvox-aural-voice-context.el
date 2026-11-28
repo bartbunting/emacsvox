@@ -88,8 +88,7 @@ Preserve all other fields, including existing explicit nil and preset resets."
       (let* ((answer (read-string (format "%s value (cancel to retain existing nil): " dimension)))
              (value (if (eq dimension 'family)
                         (progn (when (string-empty-p answer) (user-error "Enter a family")) (intern answer))
-                      (unless (string-match-p "\\`[+-]?[0-9]+\\'" answer) (user-error "Enter a whole number"))
-                      (string-to-number answer))))
+                      (emacsvox-aural-voice-editor--parse-level dimension answer))))
         (emacsvox-aural-voice-context--patch-field
          rule dimension 'set (emacsvox-aural-voice-tuner--stored-value dimension value))))))
 

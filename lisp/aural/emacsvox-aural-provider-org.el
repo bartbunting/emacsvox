@@ -267,11 +267,12 @@
                    emacsvox-aural-module-fragment-registry)
     (emacsvox-aural-register-module-fragment
      'org
-     '(:schema-version 1
+     `(:schema-version 1
        :id org-compatibility
        :summary "Compatibility presentation for semantic Org headings"
        :rules
-       ((:id org-heading-navigation-compatibility
+       (,@(emacsvox-aural--heading-voice-rules 'org 8)
+        (:id org-heading-navigation-compatibility
          :match
          (:role heading :module org :occasion navigation
           :org-action structure-navigation)

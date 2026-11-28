@@ -9696,42 +9696,46 @@ Function Index
                                                              (line   58)
 * emacsvox-aural-voice-bulk-examples <1>: emacsvox-aural-voice-bulk.
                                                              (line   59)
-* emacsvox-aural-voice-bulk-mode:        emacsvox-aural-voice-bulk.
+* emacsvox-aural-voice-bulk-headings:    emacsvox-aural-voice-bulk.
                                                              (line   65)
-* emacsvox-aural-voice-bulk-mode <1>:    emacsvox-aural-voice-bulk.
+* emacsvox-aural-voice-bulk-headings <1>: emacsvox-aural-voice-bulk.
                                                              (line   66)
+* emacsvox-aural-voice-bulk-mode:        emacsvox-aural-voice-bulk.
+                                                             (line   73)
+* emacsvox-aural-voice-bulk-mode <1>:    emacsvox-aural-voice-bulk.
+                                                             (line   74)
 * emacsvox-aural-voice-bulk-original:    emacsvox-aural-voice-bulk.
-                                                             (line  125)
-* emacsvox-aural-voice-bulk-original <1>: emacsvox-aural-voice-bulk.
-                                                             (line  126)
-* emacsvox-aural-voice-bulk-play:        emacsvox-aural-voice-bulk.
-                                                             (line  132)
-* emacsvox-aural-voice-bulk-play <1>:    emacsvox-aural-voice-bulk.
                                                              (line  133)
-* emacsvox-aural-voice-bulk-refresh:     emacsvox-aural-voice-bulk.
-                                                             (line  139)
-* emacsvox-aural-voice-bulk-refresh <1>: emacsvox-aural-voice-bulk.
+* emacsvox-aural-voice-bulk-original <1>: emacsvox-aural-voice-bulk.
+                                                             (line  134)
+* emacsvox-aural-voice-bulk-play:        emacsvox-aural-voice-bulk.
                                                              (line  140)
-* emacsvox-aural-voice-bulk-resolve:     emacsvox-aural-voice-bulk.
-                                                             (line  146)
-* emacsvox-aural-voice-bulk-resolve <1>: emacsvox-aural-voice-bulk.
+* emacsvox-aural-voice-bulk-play <1>:    emacsvox-aural-voice-bulk.
+                                                             (line  141)
+* emacsvox-aural-voice-bulk-refresh:     emacsvox-aural-voice-bulk.
                                                              (line  147)
-* emacsvox-aural-voice-bulk-resume:      emacsvox-aural-voice-bulk.
-                                                             (line  153)
-* emacsvox-aural-voice-bulk-resume <1>:  emacsvox-aural-voice-bulk.
+* emacsvox-aural-voice-bulk-refresh <1>: emacsvox-aural-voice-bulk.
+                                                             (line  148)
+* emacsvox-aural-voice-bulk-resolve:     emacsvox-aural-voice-bulk.
                                                              (line  154)
-* emacsvox-aural-voice-bulk-save:        emacsvox-aural-voice-bulk.
-                                                             (line  160)
-* emacsvox-aural-voice-bulk-save <1>:    emacsvox-aural-voice-bulk.
+* emacsvox-aural-voice-bulk-resolve <1>: emacsvox-aural-voice-bulk.
+                                                             (line  155)
+* emacsvox-aural-voice-bulk-resume:      emacsvox-aural-voice-bulk.
                                                              (line  161)
-* emacsvox-aural-voice-bulk-speak:       emacsvox-aural-voice-bulk.
-                                                             (line  167)
-* emacsvox-aural-voice-bulk-speak <1>:   emacsvox-aural-voice-bulk.
+* emacsvox-aural-voice-bulk-resume <1>:  emacsvox-aural-voice-bulk.
+                                                             (line  162)
+* emacsvox-aural-voice-bulk-save:        emacsvox-aural-voice-bulk.
                                                              (line  168)
-* emacsvox-aural-voice-bulk-stop:        emacsvox-aural-voice-bulk.
-                                                             (line  174)
-* emacsvox-aural-voice-bulk-stop <1>:    emacsvox-aural-voice-bulk.
+* emacsvox-aural-voice-bulk-save <1>:    emacsvox-aural-voice-bulk.
+                                                             (line  169)
+* emacsvox-aural-voice-bulk-speak:       emacsvox-aural-voice-bulk.
                                                              (line  175)
+* emacsvox-aural-voice-bulk-speak <1>:   emacsvox-aural-voice-bulk.
+                                                             (line  176)
+* emacsvox-aural-voice-bulk-stop:        emacsvox-aural-voice-bulk.
+                                                             (line  182)
+* emacsvox-aural-voice-bulk-stop <1>:    emacsvox-aural-voice-bulk.
+                                                             (line  183)
 * emacsvox-aural-voice-context-adjust:   emacsvox-aural-voice-context.
                                                              (line   16)
 * emacsvox-aural-voice-context-adjust <1>: emacsvox-aural-voice-context.
@@ -9945,185 +9949,185 @@ Function Index
 * emacsvox-aural-voice-palette-previews-mode <1>: emacsvox-aural-voice-palettes.
                                                              (line   60)
 * emacsvox-aural-voice-palette-previews-new: emacsvox-aural-voice-palettes.
-                                                             (line   95)
-* emacsvox-aural-voice-palette-previews-new <1>: emacsvox-aural-voice-palettes.
                                                              (line   96)
+* emacsvox-aural-voice-palette-previews-new <1>: emacsvox-aural-voice-palettes.
+                                                             (line   97)
 * emacsvox-aural-voice-palette-previews-next: emacsvox-aural-voice-palettes.
-                                                             (line  102)
-* emacsvox-aural-voice-palette-previews-next <1>: emacsvox-aural-voice-palettes.
                                                              (line  103)
+* emacsvox-aural-voice-palette-previews-next <1>: emacsvox-aural-voice-palettes.
+                                                             (line  104)
 * emacsvox-aural-voice-palette-previews-next-column: emacsvox-aural-voice-palettes.
-                                                             (line  109)
-* emacsvox-aural-voice-palette-previews-next-column <1>: emacsvox-aural-voice-palettes.
                                                              (line  110)
+* emacsvox-aural-voice-palette-previews-next-column <1>: emacsvox-aural-voice-palettes.
+                                                             (line  111)
 * emacsvox-aural-voice-palette-previews-open-manager: emacsvox-aural-voice-palettes.
-                                                             (line  116)
-* emacsvox-aural-voice-palette-previews-open-manager <1>: emacsvox-aural-voice-palettes.
                                                              (line  117)
+* emacsvox-aural-voice-palette-previews-open-manager <1>: emacsvox-aural-voice-palettes.
+                                                             (line  118)
 * emacsvox-aural-voice-palette-previews-open-source: emacsvox-aural-voice-palettes.
-                                                             (line  123)
-* emacsvox-aural-voice-palette-previews-open-source <1>: emacsvox-aural-voice-palettes.
                                                              (line  124)
+* emacsvox-aural-voice-palette-previews-open-source <1>: emacsvox-aural-voice-palettes.
+                                                             (line  125)
 * emacsvox-aural-voice-palette-previews-play: emacsvox-aural-voice-palettes.
-                                                             (line  130)
-* emacsvox-aural-voice-palette-previews-play <1>: emacsvox-aural-voice-palettes.
                                                              (line  131)
+* emacsvox-aural-voice-palette-previews-play <1>: emacsvox-aural-voice-palettes.
+                                                             (line  132)
 * emacsvox-aural-voice-palette-previews-play-all: emacsvox-aural-voice-palettes.
-                                                             (line  137)
-* emacsvox-aural-voice-palette-previews-play-all <1>: emacsvox-aural-voice-palettes.
                                                              (line  138)
+* emacsvox-aural-voice-palette-previews-play-all <1>: emacsvox-aural-voice-palettes.
+                                                             (line  139)
 * emacsvox-aural-voice-palette-previews-previous: emacsvox-aural-voice-palettes.
-                                                             (line  144)
-* emacsvox-aural-voice-palette-previews-previous <1>: emacsvox-aural-voice-palettes.
                                                              (line  145)
+* emacsvox-aural-voice-palette-previews-previous <1>: emacsvox-aural-voice-palettes.
+                                                             (line  146)
 * emacsvox-aural-voice-palette-previews-previous-column: emacsvox-aural-voice-palettes.
-                                                             (line  151)
-* emacsvox-aural-voice-palette-previews-previous-column <1>: emacsvox-aural-voice-palettes.
                                                              (line  152)
+* emacsvox-aural-voice-palette-previews-previous-column <1>: emacsvox-aural-voice-palettes.
+                                                             (line  153)
 * emacsvox-aural-voice-palette-previews-refresh: emacsvox-aural-voice-palettes.
-                                                             (line  158)
+                                                             (line  159)
 * emacsvox-aural-voice-palette-previews-refresh <1>: emacsvox-aural-voice-palettes.
-                                                             (line  160)
+                                                             (line  161)
 * emacsvox-aural-voice-palette-previews-rename: emacsvox-aural-voice-palettes.
-                                                             (line  168)
-* emacsvox-aural-voice-palette-previews-rename <1>: emacsvox-aural-voice-palettes.
                                                              (line  169)
+* emacsvox-aural-voice-palette-previews-rename <1>: emacsvox-aural-voice-palettes.
+                                                             (line  170)
 * emacsvox-aural-voice-palette-previews-reset: emacsvox-aural-voice-palettes.
-                                                             (line  175)
-* emacsvox-aural-voice-palette-previews-reset <1>: emacsvox-aural-voice-palettes.
                                                              (line  176)
+* emacsvox-aural-voice-palette-previews-reset <1>: emacsvox-aural-voice-palettes.
+                                                             (line  177)
 * emacsvox-aural-voice-palette-previews-set-text: emacsvox-aural-voice-palettes.
-                                                             (line  182)
-* emacsvox-aural-voice-palette-previews-set-text <1>: emacsvox-aural-voice-palettes.
                                                              (line  183)
+* emacsvox-aural-voice-palette-previews-set-text <1>: emacsvox-aural-voice-palettes.
+                                                             (line  184)
 * emacsvox-aural-voice-palette-previews-speak-current: emacsvox-aural-voice-palettes.
-                                                             (line  189)
-* emacsvox-aural-voice-palette-previews-speak-current <1>: emacsvox-aural-voice-palettes.
                                                              (line  190)
+* emacsvox-aural-voice-palette-previews-speak-current <1>: emacsvox-aural-voice-palettes.
+                                                             (line  191)
 * emacsvox-aural-voice-palette-previews-speak-current-cell: emacsvox-aural-voice-palettes.
-                                                             (line  196)
-* emacsvox-aural-voice-palette-previews-speak-current-cell <1>: emacsvox-aural-voice-palettes.
                                                              (line  197)
+* emacsvox-aural-voice-palette-previews-speak-current-cell <1>: emacsvox-aural-voice-palettes.
+                                                             (line  198)
 * emacsvox-aural-voice-palette-previews-stop: emacsvox-aural-voice-palettes.
-                                                             (line  203)
-* emacsvox-aural-voice-palette-previews-stop <1>: emacsvox-aural-voice-palettes.
                                                              (line  204)
+* emacsvox-aural-voice-palette-previews-stop <1>: emacsvox-aural-voice-palettes.
+                                                             (line  205)
 * emacsvox-aural-voice-palette-previews-tune: emacsvox-aural-voice-palettes.
-                                                             (line  210)
-* emacsvox-aural-voice-palette-previews-tune <1>: emacsvox-aural-voice-palettes.
                                                              (line  211)
+* emacsvox-aural-voice-palette-previews-tune <1>: emacsvox-aural-voice-palettes.
+                                                             (line  212)
 * emacsvox-aural-voice-palettes-activate: emacsvox-aural-voice-palettes.
-                                                             (line  217)
-* emacsvox-aural-voice-palettes-activate <1>: emacsvox-aural-voice-palettes.
                                                              (line  218)
+* emacsvox-aural-voice-palettes-activate <1>: emacsvox-aural-voice-palettes.
+                                                             (line  219)
 * emacsvox-aural-voice-palettes-audition: emacsvox-aural-voice-palettes.
-                                                             (line  224)
-* emacsvox-aural-voice-palettes-audition <1>: emacsvox-aural-voice-palettes.
                                                              (line  225)
+* emacsvox-aural-voice-palettes-audition <1>: emacsvox-aural-voice-palettes.
+                                                             (line  226)
 * emacsvox-aural-voice-palettes-backup:  emacsvox-aural-voice-palettes.
-                                                             (line  231)
-* emacsvox-aural-voice-palettes-backup <1>: emacsvox-aural-voice-palettes.
                                                              (line  232)
+* emacsvox-aural-voice-palettes-backup <1>: emacsvox-aural-voice-palettes.
+                                                             (line  233)
 * emacsvox-aural-voice-palettes-copy:    emacsvox-aural-voice-palettes.
-                                                             (line  238)
-* emacsvox-aural-voice-palettes-copy <1>: emacsvox-aural-voice-palettes.
                                                              (line  239)
+* emacsvox-aural-voice-palettes-copy <1>: emacsvox-aural-voice-palettes.
+                                                             (line  240)
 * emacsvox-aural-voice-palettes-create:  emacsvox-aural-voice-palettes.
-                                                             (line  245)
-* emacsvox-aural-voice-palettes-create <1>: emacsvox-aural-voice-palettes.
                                                              (line  246)
+* emacsvox-aural-voice-palettes-create <1>: emacsvox-aural-voice-palettes.
+                                                             (line  247)
 * emacsvox-aural-voice-palettes-delete:  emacsvox-aural-voice-palettes.
-                                                             (line  252)
-* emacsvox-aural-voice-palettes-delete <1>: emacsvox-aural-voice-palettes.
                                                              (line  253)
+* emacsvox-aural-voice-palettes-delete <1>: emacsvox-aural-voice-palettes.
+                                                             (line  254)
 * emacsvox-aural-voice-palettes-delete-entry: emacsvox-aural-voice-palettes.
-                                                             (line  259)
-* emacsvox-aural-voice-palettes-delete-entry <1>: emacsvox-aural-voice-palettes.
                                                              (line  260)
+* emacsvox-aural-voice-palettes-delete-entry <1>: emacsvox-aural-voice-palettes.
+                                                             (line  261)
 * emacsvox-aural-voice-palettes-describe: emacsvox-aural-voice-palettes.
-                                                             (line  266)
-* emacsvox-aural-voice-palettes-describe <1>: emacsvox-aural-voice-palettes.
                                                              (line  267)
+* emacsvox-aural-voice-palettes-describe <1>: emacsvox-aural-voice-palettes.
+                                                             (line  268)
 * emacsvox-aural-voice-palettes-edit-entry: emacsvox-aural-voice-palettes.
-                                                             (line  275)
-* emacsvox-aural-voice-palettes-edit-entry <1>: emacsvox-aural-voice-palettes.
                                                              (line  276)
+* emacsvox-aural-voice-palettes-edit-entry <1>: emacsvox-aural-voice-palettes.
+                                                             (line  277)
 * emacsvox-aural-voice-palettes-edit-metadata: emacsvox-aural-voice-palettes.
-                                                             (line  282)
-* emacsvox-aural-voice-palettes-edit-metadata <1>: emacsvox-aural-voice-palettes.
                                                              (line  283)
+* emacsvox-aural-voice-palettes-edit-metadata <1>: emacsvox-aural-voice-palettes.
+                                                             (line  284)
 * emacsvox-aural-voice-palettes-explain: emacsvox-aural-voice-palettes.
-                                                             (line  289)
-* emacsvox-aural-voice-palettes-explain <1>: emacsvox-aural-voice-palettes.
                                                              (line  290)
+* emacsvox-aural-voice-palettes-explain <1>: emacsvox-aural-voice-palettes.
+                                                             (line  291)
 * emacsvox-aural-voice-palettes-export:  emacsvox-aural-voice-palettes.
-                                                             (line  298)
-* emacsvox-aural-voice-palettes-export <1>: emacsvox-aural-voice-palettes.
                                                              (line  299)
+* emacsvox-aural-voice-palettes-export <1>: emacsvox-aural-voice-palettes.
+                                                             (line  300)
 * emacsvox-aural-voice-palettes-follow-baseline: emacsvox-aural-voice-palettes.
-                                                             (line  305)
-* emacsvox-aural-voice-palettes-follow-baseline <1>: emacsvox-aural-voice-palettes.
                                                              (line  306)
+* emacsvox-aural-voice-palettes-follow-baseline <1>: emacsvox-aural-voice-palettes.
+                                                             (line  307)
 * emacsvox-aural-voice-palettes-help:    emacsvox-aural-voice-palettes.
-                                                             (line  312)
-* emacsvox-aural-voice-palettes-help <1>: emacsvox-aural-voice-palettes.
                                                              (line  313)
+* emacsvox-aural-voice-palettes-help <1>: emacsvox-aural-voice-palettes.
+                                                             (line  314)
 * emacsvox-aural-voice-palettes-import:  emacsvox-aural-voice-palettes.
-                                                             (line  319)
-* emacsvox-aural-voice-palettes-import <1>: emacsvox-aural-voice-palettes.
                                                              (line  320)
+* emacsvox-aural-voice-palettes-import <1>: emacsvox-aural-voice-palettes.
+                                                             (line  321)
 * emacsvox-aural-voice-palettes-mode:    emacsvox-aural-voice-palettes.
-                                                             (line  326)
-* emacsvox-aural-voice-palettes-mode <1>: emacsvox-aural-voice-palettes.
                                                              (line  327)
+* emacsvox-aural-voice-palettes-mode <1>: emacsvox-aural-voice-palettes.
+                                                             (line  328)
 * emacsvox-aural-voice-palettes-next:    emacsvox-aural-voice-palettes.
-                                                             (line  364)
+                                                             (line  366)
 * emacsvox-aural-voice-palettes-next <1>: emacsvox-aural-voice-palettes.
-                                                             (line  365)
+                                                             (line  367)
 * emacsvox-aural-voice-palettes-next-column: emacsvox-aural-voice-palettes.
-                                                             (line  371)
+                                                             (line  373)
 * emacsvox-aural-voice-palettes-next-column <1>: emacsvox-aural-voice-palettes.
-                                                             (line  372)
+                                                             (line  374)
 * emacsvox-aural-voice-palettes-preview: emacsvox-aural-voice-palettes.
-                                                             (line  378)
+                                                             (line  380)
 * emacsvox-aural-voice-palettes-preview <1>: emacsvox-aural-voice-palettes.
-                                                             (line  379)
+                                                             (line  381)
 * emacsvox-aural-voice-palettes-previous: emacsvox-aural-voice-palettes.
-                                                             (line  387)
+                                                             (line  389)
 * emacsvox-aural-voice-palettes-previous <1>: emacsvox-aural-voice-palettes.
-                                                             (line  388)
+                                                             (line  390)
 * emacsvox-aural-voice-palettes-previous-column: emacsvox-aural-voice-palettes.
-                                                             (line  394)
+                                                             (line  396)
 * emacsvox-aural-voice-palettes-previous-column <1>: emacsvox-aural-voice-palettes.
-                                                             (line  395)
+                                                             (line  397)
 * emacsvox-aural-voice-palettes-refresh: emacsvox-aural-voice-palettes.
-                                                             (line  401)
+                                                             (line  403)
 * emacsvox-aural-voice-palettes-refresh <1>: emacsvox-aural-voice-palettes.
-                                                             (line  402)
+                                                             (line  404)
 * emacsvox-aural-voice-palettes-rename:  emacsvox-aural-voice-palettes.
-                                                             (line  410)
+                                                             (line  412)
 * emacsvox-aural-voice-palettes-rename <1>: emacsvox-aural-voice-palettes.
-                                                             (line  411)
+                                                             (line  413)
 * emacsvox-aural-voice-palettes-reset-entry: emacsvox-aural-voice-palettes.
-                                                             (line  417)
+                                                             (line  419)
 * emacsvox-aural-voice-palettes-reset-entry <1>: emacsvox-aural-voice-palettes.
-                                                             (line  418)
+                                                             (line  420)
 * emacsvox-aural-voice-palettes-speak-current: emacsvox-aural-voice-palettes.
-                                                             (line  424)
+                                                             (line  426)
 * emacsvox-aural-voice-palettes-speak-current <1>: emacsvox-aural-voice-palettes.
-                                                             (line  425)
+                                                             (line  427)
 * emacsvox-aural-voice-palettes-speak-current-cell: emacsvox-aural-voice-palettes.
-                                                             (line  431)
+                                                             (line  433)
 * emacsvox-aural-voice-palettes-speak-current-cell <1>: emacsvox-aural-voice-palettes.
-                                                             (line  432)
+                                                             (line  434)
 * emacsvox-aural-voice-palettes-use-at-startup: emacsvox-aural-voice-palettes.
-                                                             (line  438)
+                                                             (line  440)
 * emacsvox-aural-voice-palettes-use-at-startup <1>: emacsvox-aural-voice-palettes.
-                                                             (line  439)
+                                                             (line  441)
 * emacsvox-aural-voice-palettes-where-used: emacsvox-aural-voice-palettes.
-                                                             (line  445)
-* emacsvox-aural-voice-palettes-where-used <1>: emacsvox-aural-voice-palettes.
                                                              (line  447)
+* emacsvox-aural-voice-palettes-where-used <1>: emacsvox-aural-voice-palettes.
+                                                             (line  449)
 * emacsvox-aural-voice-workbench:        emacsvox-aural-voice-workbench.
                                                              (line   19)
 * emacsvox-aural-voice-workbench <1>:    emacsvox-aural-voice-workbench.

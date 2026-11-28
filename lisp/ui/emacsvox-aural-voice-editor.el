@@ -603,14 +603,41 @@ NEW prepares an explicit neutral voice, rejecting existing or reserved names."
                   (format "Changes kept. Preview unavailable: %s" (error-message-string err))))))
     (emacsvox-aural-voice-editor-speak)))
 
+(defun emacsvox-aural-voice-editor--parse-level (dimension input)
+  "Read a numeric DIMENSION value from the complete string INPUT."
+  (if (eq (plist-get (emacsvox-aural--voice-style-field dimension) :type) 'number)
+      (unless (string-match-p
+               (rx string-start (optional (any "+-"))
+                   (or (+ digit) (seq (* digit) "." (+ digit))) string-end)
+               input)
+        (user-error "Enter a number from 0 to 9"))
+    (unless (string-match-p (rx string-start (optional (any "+-")) (+ digit) string-end) input)
+      (user-error "Enter a whole number")))
+  (let ((value (string-to-number input)))
+    (if (and (floatp value) (<= 0 value 9) (= value (truncate value)))
+        (truncate value)
+      value)))
+
+(defun emacsvox-aural-voice-editor--step (dimension current delta)
+  "Move DELTA steps from displayed CURRENT within DIMENSION's bounds."
+  (let* ((field (emacsvox-aural--voice-style-field dimension))
+         (start (or current (if (memq dimension '(gain pan)) 5 0)))
+         ;; Keep decimal adjustments short enough to speak (e.g. 0.7 - 0.5).
+         (change (if (eq dimension 'average-pitch)
+                     (string-to-number (format "%.15g" (+ start (* delta 0.5))))
+                   (+ start delta)))
+         (next (max (plist-get field :minimum) (min (plist-get field :maximum) change))))
+    (if (= next (truncate next)) (truncate next) next)))
+
 (defun emacsvox-aural-voice-editor--set (dimension displayed)
   "Set DIMENSION from DISPLAYED control units, retaining stored cutoff semantics."
   (when (and displayed (not (eq dimension 'family)))
     (let* ((metadata (emacsvox-aural--voice-style-field dimension))
            (minimum (plist-get metadata :minimum))
            (maximum (plist-get metadata :maximum)))
-      (unless (and (integerp displayed) (<= minimum displayed maximum))
-        (user-error "Enter a whole number from %s to %s, or leave blank for adapter default"
+      (unless (emacsvox-aural--valid-voice-level-p metadata displayed)
+        (user-error "Enter %s from %s to %s, or leave blank for adapter default"
+                    (if (eq (plist-get metadata :type) 'number) "a number" "a whole number")
                     minimum maximum))))
   (if (emacsvox-aural-voice-editor--get :tuning-choice)
       (emacsvox-aural-voice-editor--set-choice
@@ -633,8 +660,7 @@ NEW prepares an explicit neutral voice, rejecting existing or reserved names."
          (input (if (equal action "Set value") (read-string (format "%s (blank for adapter default): " dimension)) ""))
          (value (unless (string-empty-p input)
                   (if (eq dimension 'family) (intern input)
-                    (unless (string-match-p "\\`[+-]?[0-9]+\\'" input) (user-error "Enter a whole number"))
-                    (string-to-number input)))))
+                    (emacsvox-aural-voice-editor--parse-level dimension input)))))
     (unless (and (eq context emacsvox-aural-voice-editor--context)
                  (equal choice (emacsvox-aural-voice-editor--get :tuning-choice))
                  (= revision (emacsvox-aural-voice-draft-revision (emacsvox-aural-voice-editor--draft))))
@@ -661,18 +687,15 @@ NEW prepares an explicit neutral voice, rejecting existing or reserved names."
         (button-activate button)
       (emacsvox-aural-ui--call-with-feedback 'button (lambda () (button-activate button))))))
 (defun emacsvox-aural-voice-editor-adjust (delta)
-  "Adjust the current field by DELTA in displayed units."
+  "Move the current field by DELTA steps."
   (let* ((dimension (or (get-text-property (point) 'voice-dimension) (user-error "Choose a numeric adjustment")))
          (style (emacsvox-aural-voice-editor--tuning-style (emacsvox-aural-voice-editor--working)
                                                      (emacsvox-aural-voice-editor--get :palette)))
          (value (plist-get style (emacsvox-aural--voice-dimension-key dimension))))
     (when (eq dimension 'family) (user-error "Press RET to choose a family"))
-    (let* ((metadata (emacsvox-aural--voice-style-field dimension))
-           (minimum (plist-get metadata :minimum))
-           (maximum (plist-get metadata :maximum))
-           (current (emacsvox-aural-voice-tuner--control-value dimension value))
-           (next (max minimum (min maximum (+ delta (or current (if (memq dimension '(gain pan)) 5 0)))))))
-      (if (equal current next)
+    (let* ((current (emacsvox-aural-voice-tuner--control-value dimension value))
+           (next (emacsvox-aural-voice-editor--step dimension current delta)))
+      (if (and current (= current next))
           (progn
             (emacsvox-aural-voice-editor-stop)
             (emacsvox-aural-ui-speak

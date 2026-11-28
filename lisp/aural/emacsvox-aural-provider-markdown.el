@@ -180,11 +180,12 @@
   "Semantic definitions owned by the Markdown integration.")
 
 (defconst emacsvox-markdown-aural-compatibility-fragment
-  '(:schema-version 1
+  `(:schema-version 1
     :id markdown-compatibility
     :summary "Compatibility cues for semantic Markdown presentation"
     :rules
-    ((:id markdown-line-separator-compatibility
+    (,@(emacsvox-aural--heading-voice-rules 'markdown 6)
+     (:id markdown-line-separator-compatibility
       :match
       (:role markdown-separator :module markdown :occasion navigation
        :markdown-navigation-kind line)

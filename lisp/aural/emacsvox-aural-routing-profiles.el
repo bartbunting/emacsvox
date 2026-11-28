@@ -35,6 +35,7 @@
 (require 'pp)
 (require 'subr-x)
 (require 'emacsvox-aural)
+(require 'emacsvox-aural-rules)
 
 (defvar emacsvox-user-directory (expand-file-name "~/.emacsvox/")
   "Directory for personal Emacsvox data, also declared by the preamble.")
@@ -875,9 +876,8 @@ the previous known-good profile."
    adjustments emacsvox-aural-routing--choice-dimensions nil)
   (cl-loop for (key value) on adjustments by #'cddr do
            (unless (or (null value)
-                       (and (integerp value)
-                            (if (eq key :rate-offset)
-                                (<= -20 value 20) (<= 0 value 9))))
+                       (emacsvox-aural--valid-voice-level-p
+                        (cdr (assq key emacsvox-aural--voice-style-fields)) value))
              (emacsvox-aural-routing--error "Invalid choice adjustment %S: %S" key value)))
   (copy-tree adjustments))
 

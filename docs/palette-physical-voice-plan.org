@@ -25,6 +25,23 @@ selection from [[file:adr/0020-on-demand-espeak-variants.org][ADR 0020]], native
 from [[file:adr/0026-palette-default-reading-voice.org][ADR 0026]]. Use current schema 3/4 readers and writers. No new storage or
 speech protocol, engine installation, or process restart is needed by this plan.
 
+* Headings group
+
+Listening accepted on 2026-11-29. The group has eight members, one for each
+heading level. Levels 1 through 8 use average pitches 3, 4, 5, 6, 6.5, 7,
+7.5 and 8 respectively. All eight use 45% reverb. Body text resumes its usual
+voice and effects. Replay the [[file:../prototypes/emacsvox-heading-voice-preview.el][listening prototype]] with
+~M-x emacsvox-heading-depth-preview~.
+
+The palette action lets you choose a physical voice once for the
+group while preserving each level's tuning. Org uses all eight members.
+Markdown and rendered HTML use the first six. Group membership follows heading
+level so that other text sharing a voice today, such as an Org link, keeps
+its own presentation.
+
+The palette stores reverb as =4.05= on its 0 to 9 scale and sends =0.45=
+to Omnivox. See [[file:manual/chapters/aural-presentation.org::*Use one physical voice across a palette][Use one physical voice across a palette]] for the review and save controls.
+
 * Choice and tuning rules
 
 Match only an exact selector with the same engine ID and physical voice ID.

@@ -70,7 +70,7 @@
 (defconst emacsvox-aural--voice-style-fields
   '((:preset :group preset :type preset)
     (:family :group acss :type family)
-    (:average-pitch :group acss :type integer :minimum 0 :maximum 9)
+    (:average-pitch :group acss :type number :minimum 0 :maximum 9)
     (:pitch-range :group acss :type integer :minimum 0 :maximum 9)
     (:stress :group acss :type integer :minimum 0 :maximum 9)
     (:richness :group acss :type integer :minimum 0 :maximum 9)
@@ -78,7 +78,7 @@
     (:low-pass :group post-synthesis :type integer :minimum 0 :maximum 9)
     (:high-pass :group post-synthesis :type integer :minimum 0 :maximum 9)
     (:pan :group post-synthesis :type integer :minimum 0 :maximum 9)
-    (:reverb :group post-synthesis :type integer :minimum 0 :maximum 9)
+    (:reverb :group post-synthesis :type number :minimum 0 :maximum 9)
     (:echo :group post-synthesis :type integer :minimum 0 :maximum 9)
     (:chorus :group post-synthesis :type integer :minimum 0 :maximum 9)
     (:rate-offset :group relative-rate :type integer :minimum -20 :maximum 20)
@@ -120,7 +120,8 @@ provenance; retain both orders when adding a field.")
 (defun emacsvox-aural-normalize-post-synthesis-value (dimension value)
   "Normalize portable DIMENSION VALUE for the post-synthesis wire.
 
-Portable values use integer levels zero through nine.  Gain and pan use level
+Portable levels range from zero through nine.  Reverb accepts decimals.
+Gain and pan use level
 five as their exact neutral point, while retaining zero and nine as the wire
 endpoints.  The other dimensions use the ordinary linear mapping."
   (when (numberp value)
@@ -129,7 +130,11 @@ endpoints.  The other dimensions use the ordinary linear mapping."
           (if (<= level 5.0)
               (/ level 10.0)
             (+ 0.5 (/ (- level 5.0) 8.0)))
-        (/ level 9.0)))))
+        (let ((normalized (/ level 9.0)))
+          ;; Keep decimal reverb settings such as 4.05 at their wire value 0.45.
+          (if (and (eq dimension 'reverb) (/= level (truncate level)))
+              (string-to-number (format "%.15g" normalized))
+            normalized))))))
 
 (defconst emacsvox-aural-rich-voice-dimensions
   (append emacsvox-aural-voice-dimensions
@@ -310,6 +315,11 @@ The returned plist belongs to the field table; callers must not modify it."
   (cdr (assq (emacsvox-aural--voice-dimension-key dimension)
              emacsvox-aural--voice-style-fields)))
 
+(defun emacsvox-aural--valid-voice-level-p (metadata value)
+  "Return non-nil if VALUE fits the type and range in numeric field METADATA."
+  (and (if (eq (plist-get metadata :type) 'number) (numberp value) (integerp value))
+       (<= (plist-get metadata :minimum) value (plist-get metadata :maximum))))
+
 (defun emacsvox-aural--validate-voice-style (style label)
   "Validate explicit voice STYLE described by LABEL and return STYLE."
   (unless (emacsvox-aural-voice-style-p style)
@@ -339,15 +349,16 @@ The returned plist belongs to the field table; callers must not modify it."
                (unless (or (symbolp value) (stringp value))
                  (emacsvox-aural--rule-error
                   "%s :family must be a symbol, string, or nil: %S" label value)))
-              ('integer
+              ((or 'integer 'number)
                (let ((minimum (plist-get metadata :minimum))
                      (maximum (plist-get metadata :maximum)))
-                 (unless (and (integerp value) (<= minimum value maximum))
+                 (unless (emacsvox-aural--valid-voice-level-p metadata value)
                    (emacsvox-aural--rule-error
-                    "%s %s%S must be an integer from %d through %d, or nil: %S"
+                    "%s %s%S must be %s from %d through %d, or nil: %S"
                     label
                     (if (eq (plist-get metadata :group) 'legacy-rate) "legacy " "")
-                    key minimum maximum value))))
+                    key (if (eq (plist-get metadata :type) 'number) "a number" "an integer")
+                    minimum maximum value))))
               (type (error "Unknown voice-style field type: %S" type))))))))
   style)
 
