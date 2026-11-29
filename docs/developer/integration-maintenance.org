@@ -1196,20 +1196,18 @@ that bounded test purpose and is not a model-distribution default.
 Maintainers testing tracked Emacsvox or Omnivox changes may use
 =make windows-omnivox-dev=.  That target records both worktree-diff hashes and
 labels the result as a development build.  It builds the RHVoice, Flite, and
-RuTTS companions but omits Piper, because the currently pinned Piper companion
-must not be mixed with later Omnivox source.  It also rejects
-=OMNIVOX_PIPER_MODEL=.  Advance the checked Piper companion and source commit
-together before these integrations enter the clean release path.  See
+RuTTS companions but omits Piper, because the release Piper companion must
+match its Omnivox source commit. It also rejects =OMNIVOX_PIPER_MODEL=. See
 =servers/omnivox-release/README.org= for the pinned toolchain, licensing,
 provenance, and restaging contract.
 
-To test Piper before that release-pin advance, commit and push a clean Omnivox
-revision and run its =Piper Native Validation= workflow.  Download the
+To test Piper on a newer Omnivox revision, push the committed changes and
+run the =Piper Native Validation= workflow for that commit. Download the
 =omnivox-piper-windows-x64= artifact, which contains the companion archive and
 =piper-sha256sums.txt=, then stage it with a reviewed model:
 
 #+begin_example
-OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE=/absolute/path/to/omnivox-1.18.0-piper-windows-x64.zip \
+OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE=/absolute/path/to/omnivox-1.19.0-piper-windows-x64.zip \
   OMNIVOX_PIPER_DEVELOPMENT_ARCHIVE_SHA256=64-character-sha256 \
   OMNIVOX_PIPER_MODEL=/absolute/path/to/voice.onnx \
   make windows-omnivox-piper-dev

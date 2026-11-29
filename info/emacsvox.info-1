@@ -629,7 +629,7 @@ installation.
 =============================
 
 Download the Emacsvox deb from a release that supplies one, or use a
-locally built development package.  Omnivox 1.18.0 also supplies an
+locally built development package.  Omnivox 1.19.0 also supplies an
 amd64 deb for supported Ubuntu systems.
 
    With a downloaded Emacsvox deb, install it using apt:
@@ -791,7 +791,7 @@ reported prerequisites, run:
 
    If you chose ‘--build-emacs’, include that option in the installation
 command.  It prepares the pinned stable Emacs for your user.  The
-installer then downloads and verifies the matching Omnivox 1.18.0
+installer then downloads and verifies the matching Omnivox 1.19.0
 Windows archive, records its path without editing a shell startup file,
 compiles Emacsvox, runs a diagnostic, and plays the final speech-server
 check.  Later runs reuse the Emacs build and verified downloads.
@@ -967,7 +967,7 @@ Emacsvox with your selected Emacs 30.2 or newer.
 
    On a matching GNU/Linux x86-64 host, or for a manual Mac
 installation, use the archive instructions in that section.  They verify
-the published 1.18.0 archive, keep its runtime data beside the
+the published 1.19.0 archive, keep its runtime data beside the
 executable, and add its versioned installation directory to ‘PATH’.
 Then run:
 
@@ -2863,18 +2863,18 @@ the current buffer unless their Help specifies a global prefix form.
           configuration-format checks matter even when the main
           installation uses a newer supported release.
 
-          The editor's ‘s’ saves pronunciation data.  With
-          independent-reload support, ‘R’ applies saved punctuation
-          while speech continues, reporting main and notification
-          results separately.  Failed reload leaves the working policy
-          in place.  Use ‘M-x omnivox-reload-preferences’ on a
-          supporting host to reload capital pitch, chunk size and saved
-          speech defaults together with punctuation.  For changes that
-          the host cannot reload, use ‘r’ to restart after confirmation.
-          The pinned Omnivox 1.18.0 release needs this restart for saved
-          punctuation.  Engine, model, routing and device changes have
-          their own controls.  In the parent Punctuation menu, ‘S’ saves
-          the selected level or profile through Customize.
+          The editor's ‘s’ saves pronunciation data.  With Omnivox
+          1.19.0, ‘R’ applies saved punctuation while speech continues,
+          reporting main and notification results separately.  Failed
+          reload leaves the working policy in place.  Use ‘M-x
+          omnivox-reload-preferences’ on a supporting host to reload
+          capital pitch, chunk size and saved speech defaults together
+          with punctuation.  For changes that the host cannot reload,
+          use ‘r’ to restart after confirmation.  Omnivox 1.18.0 needs
+          this restart for saved punctuation.  Engine, model, routing
+          and device changes have their own controls.  In the parent
+          Punctuation menu, ‘S’ saves the selected level or profile
+          through Customize.
 
           Reload keeps your current voice, rate and selected profile.
           Removing a profile that a worker is using rejects that

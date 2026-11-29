@@ -949,13 +949,13 @@ save a shared file with a format another selected executable cannot read.
 Capability and configuration-format checks matter even when the main installation
 uses a newer supported release.
 
-The editor's ~s~ saves pronunciation data. With independent-reload support,
+The editor's ~s~ saves pronunciation data. With Omnivox 1.19.0,
 ~R~ applies saved punctuation while speech continues, reporting main and
 notification results separately. Failed reload leaves the working policy in
 place. Use ~M-x omnivox-reload-preferences~ on a supporting host to reload
 capital pitch, chunk size and saved speech defaults together with punctuation.
 For changes that the host cannot reload, use ~r~ to restart after
-confirmation. The pinned Omnivox 1.18.0 release needs this restart for
+confirmation. Omnivox 1.18.0 needs this restart for
 saved punctuation. Engine, model, routing and device changes have their
 own controls. In the parent Punctuation menu, ~S~ saves the selected
 level or profile through Customize.

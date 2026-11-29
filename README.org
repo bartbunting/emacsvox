@@ -83,7 +83,7 @@ follow the [[file:docs/manual/chapters/installation.org::*Prepare the settings-m
    #+BEGIN_SRC sh
    ./bin/emacsvox
    #+END_SRC
-   Listen for “Emacsvox is ready”. You may hear an introduction or a sound
+   Listen for “Emacsvox is ready.” You may hear an introduction or a sound
    before that message. Press =C-n= and =C-p= in a text buffer to hear the
    lines you reach. Use =M-x tts-speak-version RET= to hear the live adapter
    version. With =C-h v tts-program RET=, check that its value is =omnivox=,
@@ -212,7 +212,7 @@ on Windows. Emacsvox requires Omnivox 1.18.0 or newer for named punctuation
 profiles, palette-aware character speech and editable engine configuration,
 alongside voice-library management, eSpeak variants, engine-specific voice
 controls, individual fallback tuning and complete voice previews. The guided
-installers pin the 1.18.0 core and matching optional engines. Upgrade an existing
+installers pin the 1.19.0 core and matching optional engines. Upgrade an existing
 Omnivox installation separately; updating Emacsvox does not replace your selected
 speech server. The
 [[file:docs/manual/chapters/speech-backends.org][Speech Backends guide]] owns the

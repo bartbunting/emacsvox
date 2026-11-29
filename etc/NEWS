@@ -15,9 +15,9 @@ Emacs 30.2's bundled Transient needs an upgrade through the Emacs package
 manager. Ubuntu 26.10 supplies the Debian package dependencies. On stock
 Ubuntu 26.04, use the source installer with the upgraded Transient.
 
-The supported Omnivox baseline is now 1.18.0. It supplies the expanded
-tone controls. Update Omnivox separately from Emacsvox. The guided
-installers use matching core and engine versions.
+The guided installers now use Omnivox 1.19.0 and matching optional
+engines. If you manage Omnivox separately, 1.18.0 remains the minimum
+supported version for the expanded tone controls.
 
 If your init file loads individual Emacsvox files by pathname, check those
 paths. Many libraries have moved into subdirectories of =lisp/=. The usual
@@ -140,19 +140,18 @@ and [[file:../examples/mermaid-diagrams.org][guided examples]].
 
 ** Speech output, recovery and diagnostics
 
-With a supporting local Omnivox build, you can reload saved punctuation
+With Omnivox 1.19.0 running locally, you can reload saved punctuation
 and speech preferences while reading continues. If main speech fails,
 =M-x tts-recover= uses its retained startup settings and keeps healthy
 notification speech running. =M-x tts-emergency-start= can bring up minimal
 local eSpeak speech when saved settings prevent normal startup.
 
-On supporting Windows Omnivox development builds, use =C-e H o n= to choose
+With Omnivox 1.19.0 on Windows or macOS, use =C-e H o n= to choose
 separate devices for main speech and notifications. Apply tries a device now.
 Save keeps it for startup. If an explicitly chosen headset disconnects,
 speech stops on that output. Supporting local workers can also switch
-notification channels while main speech continues. The macOS device menus
-await native verification. The pinned 1.18.0 release requires a restart
-to reload host preferences and lacks the device picker.
+notification channels while main speech continues. Listening checks for
+physical device switching and recovery on macOS remain open.
 
 Use =C-e H x= to explore Feedback Details as an outline. Expand a field
 to hear its original voice and cues or change how similar items sound.

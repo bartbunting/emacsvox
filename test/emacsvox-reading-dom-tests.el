@@ -36,7 +36,8 @@
   (with-temp-buffer
     (insert-file-contents
      (expand-file-name file emacsvox-test--reading-dom-root))
-    (emacs-lisp-mode)
+    ;; Use Lisp syntax without running speech hooks in the scan buffer.
+    (delay-mode-hooks (emacs-lisp-mode))
     (goto-char (point-min))
     (catch 'found
       (while (re-search-forward "\\_<dom-texts?\\_>" nil t)

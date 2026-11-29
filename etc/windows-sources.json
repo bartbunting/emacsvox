@@ -2,9 +2,9 @@
   "Schema": 1,
   "RuntimeSHA256": {
     "Emacs": "02856997d64c42e1e267b12b03ed67ff19a0599983e2f5871637077f7d12a92e",
-    "Omnivox": "8758b428f3bb7cc049865d222352cf553ac8f1e0f123c897f5c2e0cd2d72b905"
+    "Omnivox": "ebfe31e2e848ac3c4bec0aae74bf446ea57262fb4e6540ace9e708ffbd7395ed"
   },
-  "OmnivoxSourceCommit": "246e3b72013b4a8a25c18355d567e4cc8ed3fded",
+  "OmnivoxSourceCommit": "0376ecfa11e39598327f7d98a30946a0ca657d41",
   "Review": {
     "GNUWindowsSignatureFingerprint": "ECE77CF417C76C1ACFCE7C2B5B6135511580F007",
     "EmacsDependencyBinaryArchive": "emacs-31-deps.zip",
@@ -14,7 +14,7 @@
     "InnoNoticeURL": "https://raw.githubusercontent.com/jrsoftware/issrc/is-7_1_0/license.txt",
     "InnoNoticeSHA256": "2e5346868c2a18434489824e11d65c3031620f792fefc415d05f19cd441abf5c",
     "RustDependencyResolution": "librsvg and Wasmtime cargo metadata --locked --offline passed after applying the MSYS2 PKGBUILD changes; no DLL rebuild claimed",
-    "OmnivoxTGSpeechBoxSource": "Bundled helper provenance matches the TGSpeechBox corresponding-source archive: Omnivox 246e3b72013b4a8a25c18355d567e4cc8ed3fded; TGSpeechBox 25b0e1ae65fb87705f0870c724dc8c91f3abbeba. Runtime retains TGSpeechBox and eSpeak notices."
+    "OmnivoxTGSpeechBoxSource": "Bundled helper provenance matches the TGSpeechBox corresponding-source archive: Omnivox 0376ecfa11e39598327f7d98a30946a0ca657d41; TGSpeechBox 25b0e1ae65fb87705f0870c724dc8c91f3abbeba. Runtime retains TGSpeechBox and eSpeak notices."
   },
   "EmacsPackages": [
     {
@@ -7376,14 +7376,14 @@
       "SHA256": "3b74e671b98377f49abbbbba5c39156d18f9367117bb22f1051368af03278a4a"
     },
     {
-      "Path": "omnivox-1.18.0-piper-source.tar.gz",
-      "URL": "https://github.com/bartbunting/omnivox/releases/download/v1.18.0/omnivox-1.18.0-piper-source.tar.gz",
-      "SHA256": "1f045e77cb68a18d82618d09ae92c6eb7523789019d068ed85f7d3f702adb0cb"
+      "Path": "omnivox-1.19.0-piper-source.tar.gz",
+      "URL": "https://github.com/bartbunting/omnivox/releases/download/v1.19.0/omnivox-1.19.0-piper-source.tar.gz",
+      "SHA256": "0464a8fabb3eec54cae30716c66ed594b0e7a9b95a37728fb388b91c4997f3cd"
     },
     {
-      "Path": "omnivox-1.18.0-tgspeechbox-source.tar.gz",
-      "URL": "https://github.com/bartbunting/omnivox/releases/download/v1.18.0/omnivox-1.18.0-tgspeechbox-source.tar.gz",
-      "SHA256": "3cbbb4c62ff5ff51656836ad1f9822137435f180ac90b186a09065295bf4f2e1"
+      "Path": "omnivox-1.19.0-tgspeechbox-source.tar.gz",
+      "URL": "https://github.com/bartbunting/omnivox/releases/download/v1.19.0/omnivox-1.19.0-tgspeechbox-source.tar.gz",
+      "SHA256": "1ea021066c0d27003f8697c199954cba725aeaabd5fa4c68780984686073db6c"
     },
     {
       "Path": "wasmtime-tests/component-model-dac78059d47dadf3221a71548463fadb294412e3.tar.gz",
