@@ -303,13 +303,18 @@ Signal a user error when BUFFER is neither a shell nor an associated viewport."
       (unless (string-empty-p text) text))))
 
 (defun emacsvox-agent-shell--agent-name (state)
-  "Return the spoken agent name represented by STATE."
+  "Return the spoken agent name from STATE and the shell buffer's number."
   (when-let* ((name
                (emacsvox-agent-shell--nonempty-text
                 (map-nested-elt state '(:agent-config :buffer-name)))))
-    (if (string-match-p "\\bagent\\'" (downcase name))
-        name
-      (format "%s agent" name))))
+    (let ((label (if (string-match-p "\\bagent\\'" (downcase name))
+                     name
+                   (format "%s agent" name)))
+          (buffer-name (buffer-name)))
+      (save-match-data
+        (if (string-match (rx "<" (group (+ digit)) ">" string-end) buffer-name)
+            (format "%s session %s" label (match-string 1 buffer-name))
+          label)))))
 
 (defun emacsvox-agent-shell--context-percentage (state)
   "Return the displayed context percentage represented by STATE."

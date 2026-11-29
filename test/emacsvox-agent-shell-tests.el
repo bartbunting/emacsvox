@@ -1924,6 +1924,25 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             :cost nil
             :session-id "session-123")))))))
 
+(ert-deftest emacsvox-agent-shell-focus-distinguishes-numbered-sessions ()
+  "Switching between two sessions in one project should identify each shell."
+  (with-temp-buffer
+    (rename-buffer "Codex Agent @ cycle-test" t)
+    (let ((first (current-buffer))
+          (state '((:agent-config . ((:buffer-name . "Codex"))))))
+      (with-temp-buffer
+        (rename-buffer (buffer-name first) t)
+        (dolist (buffer (list first (current-buffer)))
+          (with-current-buffer buffer
+            (setq major-mode 'agent-shell-mode)
+            (setq-local agent-shell--state state)))
+        (cl-letf (((symbol-function 'agent-shell--project-name)
+                   (lambda () "cycle-test")))
+          (should (equal (emacsvox-agent-shell--brief-session-speech first)
+                         "Codex agent, cycle-test."))
+          (should (equal (emacsvox-agent-shell--brief-session-speech)
+                         "Codex agent session 2, cycle-test.")))))))
+
 (ert-deftest emacsvox-agent-shell-header-cost-follows-upstream-option ()
   "Full header speech should match optional upstream cost and rounding."
   (skip-unless (fboundp 'agent-shell--cost-indicator))
