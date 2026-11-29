@@ -1277,8 +1277,9 @@
           (list expected)))))))
 
 (ert-deftest emacsvox-org-presentation-options-queue-one-concrete-plan ()
-  "Enabled label and cue options queue with heading text end to end."
+  "Queue the level and cues before speaking the title in its heading voice."
   (let* ((emacsvox-aural-active-scheme 'default)
+         (emacsvox-aural-voice-palette-override 'acss-default)
          (emacsvox-aural-enabled-feature-fragments
           '(org-heading-level-labels org-heading-section-cues))
          (emacsvox-aural-user-rules nil)
@@ -1293,10 +1294,20 @@
           '(:module org :mode org-mode
             :mode-lineage (org-mode outline-mode)
             :occasion navigation))
+         (tts-voice-capabilities-function
+          (lambda () '(:adapter test :dimensions (average-pitch))))
+         (voice-setup--generated-acss-table (make-hash-table :test #'eq))
+         (voice-commands (make-hash-table :test #'eq))
          events)
     (cl-letf
-        (((symbol-function 'tts-get-voice-command)
-          (lambda (voice) (format "<%s>" voice)))
+        (((symbol-function 'tts-define-voice-from-acss)
+          (lambda (voice style)
+            (puthash voice (format "PITCH %s" (acss-average-pitch style))
+                     voice-commands)))
+         ((symbol-function 'tts-voice-defined-p)
+          (lambda (voice) (gethash voice voice-commands)))
+         ((symbol-function 'tts-get-voice-command)
+          (lambda (voice) (gethash voice voice-commands)))
          ((symbol-function 'tts-voice-reset-code)
           (lambda () "RESET"))
          ((symbol-function 'tts--protocol-queue-code)
@@ -1317,7 +1328,9 @@
         (cue "large-movement")
         (cue "section")
         (code "RESET")
-        (text "Title"))))))
+        (code "PITCH 3")
+        (text "Title")
+        (code "RESET"))))))
 
 (ert-deftest emacsvox-org-user-overrides-cover-every-context-axis ()
   "Org headings honor global, mode, derived-mode, module, and buffer rules."

@@ -301,6 +301,7 @@
              "done\n"))
           (dolist (file (list launcher filter program))
             (set-file-modes file #o700))
+          (setenv "OMNIVOX_PROGRAM" nil)
           (setenv "OMNIVOX_LOG_DIRECTORY" log-directory)
           (setenv "EMACSVOX_OMNIVOX_CONFIG_FILE"
                   (expand-file-name "missing-config" directory))
