@@ -552,8 +552,9 @@ command ignores these ordinary device preferences.
 
 Emacs can run on an SSH host while Omnivox, installed voices, and
 playback stay on your workstation.  This uses Omnivox 1.18.0's ‘--serve’
-and Emacsvox's remote transport.  Remote access remains a preview
-feature.
+and Emacsvox's remote transport.  This preview supports a whole Emacs
+session or an individual frame.  Both use the workstation service,
+private token and tunnel below.
 
    Create a private token on the workstation.  The tool refuses to
 overwrite or print an existing token:
@@ -590,10 +591,11 @@ Windows loopback; a WSL client under NAT reaches separate WSL loopback
 instead.  Windows SSH uses its Windows keys and host-trust
 configuration.
 
-   *note Installing Remote Emacsvox: Installing Remote Emacsvox.
-provides the remote-only installation and isolated launcher.  ‘--remote’
-configures transport before speech starts and needs no local Omnivox
-binary.  For personal configuration, set before startup:
+   For the *whole session*, follow *note Installing Remote Emacsvox:
+Installing Remote Emacsvox. to start the isolated launcher with
+‘--remote’.  It configures transport before speech starts and needs no
+local Omnivox binary.  For a personal configuration, set these variables
+before startup.
 
      (setq tts-program "omnivox"
            omnivox-remote-host "127.0.0.1"
@@ -604,15 +606,21 @@ binary.  For personal configuration, set before startup:
 omnivox-remote-status’ inspects, and ‘M-x omnivox-remote-disconnect’
 stops and suspends retries.  Reconnection refreshes voices/routing and
 discards unfinished speech.  Main and notification retain separate
-workers.  Only one Emacs session owns a service at a time.
+workers.  If main speech connects but the notification connection fails,
+you can keep reading while Emacsvox retries notifications.  Set
+‘omnivox-remote-auto-reconnect’ to nil to disable automatic retry.
+Status retains retry and error information.  Only one Emacs session owns
+a workstation service at a time.
 
-   To use a workstation for one frame, open that frame and run ‘M-x
-omnivox-remote-connect-frame’.  Enter the forwarded loopback address,
-the port on the Emacs host and the private token file on that host.  You
-can attach a second frame to another workstation using a separate
-forwarded port and that workstation's token.  In an Agent Shell buffer,
-run ‘M-x emacsvox-agent-shell-subscribe-frame’ on each frame that should
-hear replies and permission requests.
+   For *one frame* in a running Emacs session, select that frame and run
+‘M-x omnivox-remote-connect-frame’.  Enter the forwarded loopback
+address, the port on the Emacs host and the private token file on that
+host.  You can attach a second frame to another workstation using a
+separate forwarded port and that workstation's token.  Typing and
+navigation speak on the frame where you act.  To hear automatic replies
+and permission requests from the same Agent Shell conversation on both
+devices, follow *note Subscribe a frame to an Agent Shell conversation:
+agent-shell-frame-subscriptions.
 
    ‘M-x omnivox-remote-frame-status’ reports the selected frame's
 connection.  If either lane drops, the frame keeps accepting edits while
@@ -620,12 +628,6 @@ its speech is offline.  Automatic recovery opens a fresh pair, preserves
 the frame's subscriptions and accepts new output.  ‘M-x
 omnivox-remote-disconnect-frame’ closes that pair, cancels retries and
 returns the frame to ordinary speech.
-
-   If main connects but notification fails, main remains available while
-the missing connection retries.  Recovery does not replace working main
-speech.  ‘omnivox-remote-auto-reconnect’ set to nil disables automatic
-retry; explicit disconnect suspends it until another connection.  Status
-retains retry and error information.
 
    Keep service and forwarded endpoint on loopback; do not enable SSH
 ‘GatewayPorts’.  SSH encrypts the transport and the token excludes other
@@ -640,6 +642,26 @@ means no file-based icons.  For an occupied remote port, change the left
 side of ‘-R’ and match ‘omnivox-remote-port’.  Authentication failure
 indicates differing tokens or excessively broad file permissions; a busy
 service belongs to another connection.
+
+14.7.3 Use Emacs from an iPhone (prototype)
+-------------------------------------------
+
+The privately distributed Emacsvox Speech app opens a terminal frame in
+your running Emacs.  With VoiceOver and an external keyboard you can
+keep editing the same buffers.  The phone uses its installed voices and
+plays that frame's tones and earcons.  Your desktop keeps its usual
+speech output.
+
+   Start in the signed app's Diagnostics tab and activate _Test iPhone
+Voice_ to check local audio.  To connect, the phone needs SSH access to
+the Emacs host and a speech relay reachable over a private VPN.  Follow
+the iPhone setup guide
+(https://github.com/bartbunting/emacsvox/blob/master/prototypes/iphone-speech/README.org)
+for registration, host preparation and the first connection.  The copy
+matching a source checkout is ‘prototypes/iphone-speech/README.org’.
+With the native Omnivox worker connected, a web link followed from the
+phone frame opens on the phone.  Locking the phone releases its frame.
+When you return to the app, it can reconnect to your running session.
 
 
 File: emacsvox.info,  Node: Compatibility Speech Servers,  Next: Backend Diagnostics And Ownership,  Prev: Selecting And Checking Omnivox,  Up: Speech Backends
@@ -1157,6 +1179,8 @@ File: emacsvox.info,  Node: Finding Reading Tasks,  Next: Finding Editing Tasks,
    • *note Inspect a line, sentence or paragraph: Reading Without Moving
      Point.: choose the reading unit and preserve the editing position,
      with the limits of large requests explained.
+   • *note Read one screen row of a long line: wrapped-row-reading. and
+     choose which cues tell you where the line continues.
    • *note Read from here and recover my place: Reading From Point.: use
      ‘C-e i’ for supported tracked reading and understand stopping,
      repeated chunks and backend limitations.
@@ -1172,10 +1196,11 @@ File: emacsvox.info,  Node: Finding Reading Tasks,  Next: Finding Editing Tasks,
    • *note Find out what a key does: (emacsvox)Using Online Help.:
      inspect the binding in the current buffer rather than assuming a
      manual's default overrides your configuration.
-   • *note Read a table by row or column: (emacsvox)Reading Markdown And
-     Org Tables.: use the shared table reader for Markdown and Org.
-     *note Agent Shell tables: (emacsvox)Agent Shell Tables. have their
-     own contextual keys and spoken units.
+   • Read a table where you found it.  Choose *note Markdown or Org:
+     (emacsvox)Reading Markdown And Org Tables., *note an Agent Shell
+     response: (emacsvox)Agent Shell Tables., *note HTML mail in
+     Notmuch: notmuch-html-tables., or *note a web page in EWW:
+     eww-html-tables. for the keys that apply in that buffer.
    • *note Read a text tree in an agent response:
      agent-shell-text-trees.: move between recognised trees, hear their
      labels and choose entry, exit and depth indications.
@@ -1209,6 +1234,9 @@ File: emacsvox.info,  Node: Finding Editing Tasks,  Next: Finding Voice Tasks,  
    • *note Replace only the occurrences I choose: Reviewing Text
      Replacements.: limit the operation to a checked region and review
      each proposed change before saving.
+   • *note Hear a spelling suggestion letter by letter:
+     flyspell-corrections. before choosing a replacement for a flagged
+     word.
 
 
 File: emacsvox.info,  Node: Finding Voice Tasks,  Next: Finding Settings Tasks,  Prev: Finding Editing Tasks,  Up: Finding Tasks
@@ -1223,9 +1251,11 @@ File: emacsvox.info,  Node: Finding Voice Tasks,  Next: Finding Settings Tasks, 
    • *note Change my ordinary reading voice: (emacsvox)Editing Named
      Voices.: work with the palette's ‘default’ named voice.  Preview,
      saving, live selection, and startup selection are distinct.
-   • *note Change the voice used for headings: (emacsvox)Heading Voice
-     Walkthrough.: practise with a temporary buffer rule before making a
-     wider change.
+   • *note Use one voice for headings in Org, Markdown and HTML:
+     (emacsvox)Changing A Palette Physical Voice.  Each level keeps its
+     pitch and other tuning.  To change headings in just one buffer,
+     follow the *note temporary heading rule exercise: (emacsvox)Heading
+     Voice Walkthrough.
    • *note Try an installed voice without saving anything:
      (emacsvox)Previewing An Installed Voice.: follow the listening
      exercise through the current settings menus and return to your
@@ -1242,6 +1272,8 @@ File: emacsvox.info,  Node: Finding Voice Tasks,  Next: Finding Settings Tasks, 
    • *note Shape a feedback tone: spelling-tone-editor.: compare pitch,
      waveform and envelope in a private draft, then apply or save it for
      the intended cue.
+   • *note Hear when Caps Lock is on: caps-lock-feedback. while typing
+     in an X11 Emacs frame.
 
 
 File: emacsvox.info,  Node: Finding Settings Tasks,  Next: Finding Application Tasks,  Prev: Finding Voice Tasks,  Up: Finding Tasks
@@ -1273,6 +1305,9 @@ File: emacsvox.info,  Node: Finding Settings Tasks,  Next: Finding Application T
    • *note Enable or disable a Muggle: managed-muggles.: use ‘C-e H m’
      to manage entry keys, inspect conflicts, try a menu, and save
      explicit choices for later sessions.
+   • *note Send one frame's speech to a different workstation:
+     remote-frame-speech., or use *note the iPhone prototype:
+     iphone-speech-preview. to work in the same buffers from a phone.
 
 
 File: emacsvox.info,  Node: Finding Application Tasks,  Next: Finding Problem Tasks,  Prev: Finding Settings Tasks,  Up: Finding Tasks
@@ -1294,6 +1329,8 @@ File: emacsvox.info,  Node: Finding Application Tasks,  Next: Finding Problem Ta
    • *note Review a document and correct a word: Reviewing An Org
      Document.: reveal headings and body text, inspect a small edit, and
      save the intended version.
+   • *note Follow a path through a Mermaid flowchart:
+     mermaid-flowcharts. and retrace the branches you visit.
    • *note Read a web page: Opening A Web Page.: enter an address and
      identify the rendered browser buffer before using navigation keys.
    • *note Find information within a page: Navigating A Web Page.: use
@@ -1305,6 +1342,8 @@ File: emacsvox.info,  Node: Finding Application Tasks,  Next: Finding Problem Ta
      (emacsvox)Notmuch Speech And Privacy.: choose fields, bounds, and
      completion feedback.  Explicit full-detail reading bypasses
      automatic bounds.
+   • *note Hear who replied to whom in a mail thread:
+     notmuch-reply-tree. and fold a branch in Notmuch Tree.
    • *note Hear a terminal's completion candidates: (emacsvox)EAT
      Terminal Completion.: keep terminal-side completion separate from
      Emacs completion and inspect retained candidates when needed.
@@ -1312,6 +1351,8 @@ File: emacsvox.info,  Node: Finding Application Tasks,  Next: Finding Problem Ta
      Screen Review.: use EAT's frozen review for a retained screen.
      *note Term review: (emacsvox)Reviewing The Term Screen. follows a
      different, live-buffer model.
+   • *note Edit a file with Vim in a terminal: (emacsvox)Vim in EAT.,
+     locally or over SSH.
    • *note Enter a terminal password safely: (emacsvox)EAT Passwords And
      Privacy.: use EAT's protected input operation and understand why
      ordinary no-echo input is not the same boundary.
@@ -1319,6 +1360,8 @@ File: emacsvox.info,  Node: Finding Application Tasks,  Next: Finding Problem Ta
      (emacsvox)Reading Agent Responses.: explicitly inspect the
      successful response rather than changing the automatic speech
      policy.
+   • *note Return to an unanswered agent question: (emacsvox)Answering
+     Agent Questions. while reading a transcript or composing a draft.
    • *note Copy code from an agent response: (emacsvox)Agent Shell
      Source Blocks.: navigate to its source block and use the logical
      copy operation rather than selecting renderer padding.
@@ -3911,6 +3954,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * agent response, read in full:          Finding Application Tasks.
                                                               (line   6)
 * Agent Shell:                           Agent Shell.         (line   6)
+* Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
+                                                              (line  35)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -3927,7 +3972,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * attachments, Notmuch:                  Notmuch Messages And Attachments.
                                                               (line   6)
 * attack, decay, sustain and release:    Reading Scope And Punctuation.
-                                                              (line 441)
+                                                              (line 442)
 * Audio Desktop:                         Audio Desktop.       (line   6)
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
@@ -3956,15 +4001,15 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * cancel versus undo:                    Everyday Speech Commands.
                                                               (line   6)
 * Caps Lock announcements:               Reading Scope And Punctuation.
-                                                              (line 573)
+                                                              (line 574)
 * Caps Lock reminder tone:               Reading Scope And Punctuation.
-                                                              (line 573)
+                                                              (line 574)
 * captured source:                       Working Context Terms.
                                                               (line   6)
 * character echo:                        Controlling Echo.    (line   6)
 * character mode, Term:                  Term Input Modes.    (line   6)
 * character speech rate:                 Reading Scope And Punctuation.
-                                                              (line  41)
+                                                              (line  42)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -3978,7 +4023,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * code, copy from an agent response:     Finding Application Tasks.
                                                               (line   6)
 * column filtering:                      Reading Scope And Punctuation.
-                                                              (line  72)
+                                                              (line  73)
 * command reference:                     Emacsvox Keyboard Commands.
                                                               (line   6)
 * community support:                     Using Online Help.   (line 181)
@@ -4013,6 +4058,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * diagnostic logging, privacy:           Reporting Speech Problems.
                                                               (line   6)
+* diagrams, following a flowchart:       Browsing Structure.  (line  53)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -4067,12 +4113,16 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * finding:                               Context-Sensitive Interaction.
                                                               (line  58)
+* Flyspell, numbered corrections:        Reviewing An Org Document.
+                                                              (line  65)
 * forgot my settings:                    Settings Lost After Restart.
                                                               (line   6)
 * Forms mode:                            Desktop Applications.
                                                               (line  35)
 * frame, meaning:                        Working Context Terms.
                                                               (line   6)
+* frames, choosing a speech workstation: Selecting And Checking Omnivox.
+                                                              (line 180)
 * frozen EAT review:                     EAT Screen Review.   (line  46)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
@@ -4087,6 +4137,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Info, finding a task:                  Using This Manual.   (line   6)
 * integrations:                          Emacs Packages.      (line   6)
 * Introduction:                          Introduction.        (line   6)
+* iPhone, connecting to a running Emacs: Selecting And Checking Omnivox.
+                                                              (line 214)
 * isearch, finishing before editing:     Searching And Replacing Text.
                                                               (line   6)
 * key notation:                          Emacs Key Notation.  (line   6)
@@ -4109,6 +4161,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Magit:                                 Development Environment.
                                                               (line  36)
 * mail search, Notmuch:                  Notmuch Mail.        (line   6)
+* mail, following replies in Tree view:  Notmuch Search Results.
+                                                              (line  48)
 * mail, limit automatic speech:          Finding Application Tasks.
                                                               (line   6)
 * mailing list:                          Using Online Help.   (line 181)
@@ -4120,6 +4174,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * mark, meaning:                         Editing Terms.       (line   6)
 * menu items, reading by word or character: Returning From Settings.
                                                               (line  90)
+* Mermaid flowcharts:                    Browsing Structure.  (line  53)
 * message composition, Notmuch:          Notmuch Support Boundaries.
                                                               (line   6)
 * messaging:                             Messaging.           (line   6)
@@ -4133,7 +4188,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * move a paragraph:                      Finding Editing Tasks.
                                                               (line   6)
 * moving paragraphs:                     Moving Text Safely.  (line   6)
-* Muggles:                               Browsing Structure.  (line  52)
+* Muggles:                               Browsing Structure.  (line  75)
 * named voice, meaning:                  Presentation Resource Terms.
                                                               (line   6)
 * narrowing, meaning:                    Working Context Terms.
@@ -4141,7 +4196,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * newline, including in a selection:     Selecting Text With Speech.
                                                               (line   6)
 * nonprinting characters:                Reading Scope And Punctuation.
-                                                              (line  41)
+                                                              (line  42)
 * normal reading voice, choosing an operation: Choosing A Presentation Change.
                                                               (line   6)
 * notes, writing:                        Writing An Org Document.
@@ -4168,7 +4223,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * open a file:                           Finding Application Tasks.
                                                               (line   6)
 * ordinary reading voice:                Finding Voice Tasks. (line   6)
-* Org, heading navigation menu:          Browsing Structure.  (line  52)
+* Org, heading navigation menu:          Browsing Structure.  (line  75)
 * Org, writing a document:               Writing An Org Document.
                                                               (line   6)
 * OSC 52, EAT:                           EAT Clipboard Trust. (line   6)
@@ -4229,7 +4284,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * proofreading, spoken text:             Reading Without Moving Point.
                                                               (line   6)
 * quiet speech, settings menu:           Reading Scope And Punctuation.
-                                                              (line  41)
+                                                              (line  42)
 * read a web page:                       Finding Application Tasks.
                                                               (line   6)
 * read all from here:                    Reading From Point.  (line   6)
@@ -4253,7 +4308,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * remote terminal trust:                 EAT Clipboard Trust. (line   6)
 * repeated characters, cleanup:          Reading Scope And Punctuation.
-                                                              (line  72)
+                                                              (line  73)
 * replacement, controlling scope:        Reviewing Text Replacements.
                                                               (line   6)
 * reporting a problem:                   Finding Problem Tasks.
@@ -4303,7 +4358,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * settings, survive restart:             Finding Settings Tasks.
                                                               (line   6)
 * shared tone editor:                    Reading Scope And Punctuation.
-                                                              (line 341)
+                                                              (line 342)
 * shell command status:                  EAT Shell Integration.
                                                               (line   6)
 * shell commands, where to run:          Filenames And Example Commands.
@@ -4314,7 +4369,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * spatial presentation:                  Sounds And Space.    (line   6)
 * speech access, terminal:               EAT Terminal Access. (line   6)
 * speech chunking:                       Reading Scope And Punctuation.
-                                                              (line  72)
+                                                              (line  73)
 * speech engine preference:              Installed Voices And Engines.
                                                               (line   6)
 * speech engine, choosing:               Finding Voice Tasks. (line   6)
@@ -4329,7 +4384,9 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * speech worker, meaning:                Speech And Settings Terms.
                                                               (line   6)
 * spelling tone editor:                  Reading Scope And Punctuation.
-                                                              (line 341)
+                                                              (line 342)
+* spelling, hearing correction suggestions: Reviewing An Org Document.
+                                                              (line  65)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -4375,9 +4432,9 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * timeout, did anything change:          Finding Problem Tasks.
                                                               (line   6)
 * tone envelope, ADSR:                   Reading Scope And Punctuation.
-                                                              (line 441)
+                                                              (line 442)
 * tone presets:                          Reading Scope And Punctuation.
-                                                              (line 341)
+                                                              (line 342)
 * too much talking:                      Feedback Differs Between Buffers.
                                                               (line   6)
 * too much talking <1>:                  Finding Problem Tasks.

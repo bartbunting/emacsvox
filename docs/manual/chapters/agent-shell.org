@@ -183,10 +183,16 @@ confirmed values.  Background setting announcements identify the session.
 When grouped choices share a name, confirmation includes the group shown by
 Agent Shell's completion menu.
 
-Use ~M-x emacsvox-agent-shell-speak-header~ to hear the full session header.
+When you switch to a shell buffer, the brief announcement identifies the
+agent and project. If Emacs has numbered a second buffer for the same
+agent and project, you also hear its session number. For example, a Codex
+buffer ending in =<2>= is announced as “Codex agent session 2” followed
+by the project name.
+
+Use ~M-x emacsvox-agent-shell-speak-header~ for the full session header.
 When =agent-shell-show-cost-indicator= is enabled and the provider reports a
-positive cost, this includes the cumulative cost with Agent Shell's currency
-and rounding.  Brief announcements when entering a session stay concise.
+positive cost, the header includes the cumulative cost with Agent Shell's
+currency and rounding.
 
 ** Answer an agent's question
 :PROPERTIES:
@@ -281,6 +287,10 @@ session's level, including =auto=.  Press ~C-c C-S-q~ to run
 shared background default.
 ~M-x emacsvox-agent-shell-cycle-speech-level~ cycles toward less routine
 speech; use a prefix argument to restore =auto=.
+
+<<agent-shell-frame-subscriptions>>
+
+#+cindex: Agent Shell, hearing a conversation on two devices
 
 If two Emacs frames use separate speech servers, open the conversation in
 each frame and run ~M-x emacsvox-agent-shell-subscribe-frame~ in each.

@@ -56,15 +56,16 @@ offers the built-in levels and available named profiles.  In buffer
 scope, ‘r’ restores automatic mode policy.  Press ‘q’ to return to
 Speech settings.
 
-   The punctuation menu's ‘e’ opens the Omnivox pronunciation editor.
-In that editor, lowercase ‘s’ saves overrides on the speech host and
-lowercase ‘r’ restarts speech after confirmation.  Its ‘q’ returns to
-the same punctuation menu item, retaining the draft and selected
-character for reopening.
+   To change how a character sounds, press ‘e’ in the punctuation menu.
+In the Omnivox pronunciation editor, lowercase ‘s’ saves overrides on
+the speech host.  Capital ‘R’ reloads them on workers that support it.
+With Omnivox 1.18.0, use lowercase ‘r’ to restart speech after
+confirmation.  Press ‘q’ to return to the menu.  The editor remembers
+the draft and selected character.  See *note Save and activate
+pronunciation changes: activate-host-punctuation.
 
-   Capital ‘S’ in the punctuation menu has a different purpose: it saves
-the selected level or profile through Customize.  It does not save the
-pronunciation editor's host-side draft.
+   Capital ‘S’ in the punctuation menu saves the selected level or
+profile through Customize.
 
    ‘S’ in Speech settings saves displayed rate and punctuation as
 startup defaults.  Rate uses the backend's startup option.  Saving from
@@ -1412,18 +1413,19 @@ speech; they do not replace the application's own setup or preferences.
 *note Using Online Help: Using Online Help. explains menu Help and
 search.
 
-   This chapter is a guide to maintained workflows, not a claim that
-every module has a complete task guide.  The generated *note Emacsvox
-Commands And Options: (emacsvox-reference)Emacsvox Commands And Options.
-in the _Emacsvox Reference Manual_ records public commands and options.
-Consult both that reference and the application's manual when diagnosing
-a problem.
+   Start here to *note work with files: Working With Files., *note write
+and check a document: Document Authoring., or *note read a web page: Web
+Browsing.  If a task asks you to choose a filename or answer a question
+while reading, see *note Answer a prompt and return to your work:
+Answering Emacs Prompts.
 
-   The everyday guides below cover opening and copying files, writing
-and reviewing notes, and reading web pages.  They use existing speech
-settings.  Start with *note Answer a prompt and return to your work:
-Answering Emacs Prompts. if filename entry, completion or switching from
-the manual to a working buffer is unfamiliar.
+   For a longer session in one application, go directly to *note Notmuch
+Mail: Notmuch Mail., *note Agent Shell: Agent Shell., *note EAT: EAT
+Terminal Access., or *note Term: Running Terminal Based Applications.
+Each guide explains what you hear as you work and how to recover your
+place.  For other integrations, look up the module in the *note Emacsvox
+Reference Manual: (emacsvox-reference)Emacsvox Commands And Options. and
+use the application's own help for its editing commands.
 
    Earlier surveys of W3, Dismal, and scanner/OCR setup remain in the
 *note Historical Application Survey: (emacsvox-heritage)Emacs Packages.
@@ -1737,6 +1739,22 @@ itself restore the file on disk.  For a separate review version, use
 *note Save a separate working copy: Saving A Working Copy. rather than
 renaming the buffer and assuming that changed its destination.
 
+9.2.3 Choose a spelling correction
+----------------------------------
+
+With Flyspell mode active and the optional ‘flyspell-correct’ package
+installed, put point on a flagged word and press ‘C-x .’.  With native
+completion and Vertico enabled, you hear the prompt, the number of
+suggestions and the selected suggestion.  As you browse, each numbered
+suggestion gives its word, its quick key and then its spelling.  For
+example, if the first choice is _test_, you hear “test, one, t e s t”.
+Actions such as saving a word to the dictionary keep their own labels.
+
+   Press ‘<RET>’ on the replacement you want, then use ‘C-e l’ to hear
+the corrected sentence.  Press ‘C-g’ in the list to leave the word as
+written.  To change the cue you hear when reading past a flagged word,
+open ‘C-e H s f’ for _Spelling feedback_.
+
 
 File: emacsvox.info,  Node: Structured Editing,  Next: Browsing Structure,  Prev: Document Authoring,  Up: Emacs Packages
 
@@ -1802,12 +1820,35 @@ To change its timing, capture the navigation in Recent Feedback and use
    Counts preserve the configured character name without adding a plural
 ending.  At ‘all’ punctuation, the speech server names ‘*’, so an active
 Omnivox pronunciation of "asterisk" produces "3 asterisk".  Saved
-punctuation-editor changes take effect after restarting speech.
-Explicit word and partial-line reads at ‘some’ or ‘none’ use
+punctuation-editor changes take effect when you reload saved punctuation
+on a supporting Omnivox host or restart speech.  Explicit word and
+partial-line reads at ‘some’ or ‘none’ use
 ‘tts-character-to-speech-table’, the Emacs table also used for character
 reading.
 
-9.4.2 Use managed Muggles
+9.4.2 Follow a Mermaid flowchart
+--------------------------------
+
+A flowchart describes which steps connect and where a path branches or
+rejoins.  The experimental Mermaid explorer reads those connections from
+the diagram's source.  To try it in a source installation, you need
+Node.js 20 or newer and npm.  Run ‘make mermaid-deps’ once in the
+Emacsvox checkout you use.
+
+   Open ‘examples/mermaid-diagrams.org’ from that checkout.  Expand the
+first diagram heading and put point on its ‘flowchart LR’ line.  Run
+‘M-x emacsvox-mermaid-explore <RET>’.  A separate read-only buffer
+opens.  You hear the overview and the starting node.  At _Start_, press
+Right to follow the arrow to _Finish_.  Press ‘b’ to retrace that visit.
+
+   At a branch, Up and Down read the available connections.  Press
+‘<RET>’ to follow the one you selected, ‘e’ to hear how paths branch or
+rejoin, or ‘?’ for the explorer's keys.  Press ‘q’ to return to the
+document.  You can also start in a Mermaid source file or inside a
+Mermaid block in Org or Markdown.  An active region takes precedence
+over the block at point.
+
+9.4.3 Use managed Muggles
 -------------------------
 
 A Muggle is a temporary menu of related commands, implemented with
@@ -1971,7 +2012,7 @@ legacy keys.
 
 File: emacsvox.info,  Node: Reading Markdown And Org Tables,  Up: Browsing Structure
 
-9.4.3 Reading Markdown and Org tables
+9.4.4 Reading Markdown and Org tables
 -------------------------------------
 
 In a Markdown or Org table, press a Control-Meta arrow to enter table
@@ -2043,7 +2084,7 @@ with automatic entry as its initial policy.  It retains native Tab,
 Shift-Tab and Return actions and handles character movement within
 rendered cells; see *note Agent Shell: Agent Shell.
 
-9.4.4 Reading application lists
+9.4.5 Reading application lists
 -------------------------------
 
 In an application built on Tabulated List mode, use a Control-Meta arrow
@@ -2073,7 +2114,7 @@ last row.  A refresh ends reading; enter again to inspect the refreshed
 list.  Custom table printers, image-only cells, and duplicate column
 names are not supported by this reader.
 
-9.4.5 Choose table reading preferences
+9.4.6 Choose table reading preferences
 --------------------------------------
 
 Open ‘M-x emacsvox-table-settings’ from the buffer you want to
@@ -2152,7 +2193,7 @@ replacement or inheritance explicitly to resolve it.  Opening the page
 never rewrites configuration.  Advanced configuration lives in the
 ‘emacsvox-table-reader’ customisation group.
 
-9.4.6 Browsing CSV data
+9.4.7 Browsing CSV data
 -----------------------
 
 Use ‘emacsvox-table-find-csv-file’ to open a CSV file in the table
@@ -3445,11 +3486,16 @@ their confirmed values.  Background setting announcements identify the
 session.  When grouped choices share a name, confirmation includes the
 group shown by Agent Shell's completion menu.
 
-   Use ‘M-x emacsvox-agent-shell-speak-header’ to hear the full session
+   When you switch to a shell buffer, the brief announcement identifies
+the agent and project.  If Emacs has numbered a second buffer for the
+same agent and project, you also hear its session number.  For example,
+a Codex buffer ending in ‘<2>’ is announced as “Codex agent session 2”
+followed by the project name.
+
+   Use ‘M-x emacsvox-agent-shell-speak-header’ for the full session
 header.  When ‘agent-shell-show-cost-indicator’ is enabled and the
-provider reports a positive cost, this includes the cumulative cost with
-Agent Shell's currency and rounding.  Brief announcements when entering
-a session stay concise.
+provider reports a positive cost, the header includes the cumulative
+cost with Agent Shell's currency and rounding.
 
 
 File: emacsvox.info,  Node: Answering Agent Questions,  Next: Agent Shell Speech And Privacy,  Prev: Starting An Agent Shell Session,  Up: Agent Shell
@@ -5072,8 +5118,10 @@ selects the normal platform engine above.  Engine routing and optional
 Piper, Eloquence, or DECtalk support are later customisations, not
 prerequisites for first speech.
 
-   For Emacs running on a remote SSH host, see *note Remote Workstation
-Speech: Remote workstation speech setup.
+   If Emacs runs on another machine, choose where you will hear it.  Use
+*note remote workstation speech: Remote workstation speech setup. for a
+desktop running Omnivox.  To use a keyboard and VoiceOver on a phone,
+see *note the iPhone prototype: iphone-speech-preview.
 
 14.1.1 Version and capability requirements
 ------------------------------------------

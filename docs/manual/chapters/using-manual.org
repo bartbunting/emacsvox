@@ -187,8 +187,9 @@ to Emacsvox's settings menus.
 
 Try this lookup without changing your configuration:
 
-1. From a working buffer, press ~C-h i~ to open Info, ~d~ for its directory,
-   then ~m~. Enter =Emacsvox= and press ~RET~ to open this manual.
+1. From a working Emacsvox buffer, press ~C-e C-i~ to open this manual in
+   Info. If you already have Info open, press ~d~ for its directory, then
+   ~m~, enter =Emacsvox= and press ~RET~.
 2. Press ~i~, enter =ordinary reading voice=, and press ~RET~. The index
    takes you to the voice-task links. Read with your ordinary speech commands.
 3. Use ~TAB~ to reach /Change my ordinary reading voice/ and press ~RET~.
@@ -202,8 +203,8 @@ Try this lookup without changing your configuration:
    buffers during the exercise, ~C-x b~ also lets you select your original
    working buffer by name.
 
-If the directory has no Emacsvox entry, the manual is not yet discoverable by
-that Emacs session; follow [[info:emacsvox#Installation][Installation]] rather than guessing a file path.
+If the Info directory has no Emacsvox entry, ~C-e C-i~ opens the installed
+manual by its file path. If that also fails, check [[info:emacsvox#Installation][Installation]].
 In an Aural editor, ~C-c C-i~ opens its relevant manual topic, and ~i~ in
 that editor's Help opens the same topic.
 

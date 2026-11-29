@@ -86,11 +86,13 @@ See [[*Edit A Named Voice][Edit a named voice]] and [[*Inspect Or Adjust A Voice
 :TEXINFO_NODE: no
 :END:
 
-Use [[*Use one physical voice across a palette][the palette-wide review]] when you want a physical voice to be preferred
-across all its effective named entries while retaining their different
-adjustments. Review the proposed result for several entries before saving.
-This is a one-time edit, not a policy automatically inherited by future names.
-It is broader than editing =default=.
+If you would like headings to share a voice in Org, Markdown and rendered
+HTML, choose the /Headings/ group in the [[*Use one physical voice across a palette][palette voice review]].
+Each level keeps its own pitch and other adjustments. Choose the whole
+palette when you want the same physical voice for all its named entries,
+including ordinary reading. Compare several entries before saving.
+The review changes the entries it lists. Voices added later inherit their
+usual settings.
 
 *** Change how an engine is chosen
 :PROPERTIES:
@@ -1410,10 +1412,10 @@ Change one field at a time and compare with ~B~. Portable controls are not
 measurements in Hertz or decibels, and equal values may sound different on
 different engines. Most numeric fields use whole levels from zero through nine.
 
-- /Relative Rate/ ranges from -20 to 20. Negative requests slower speech,
-  positive faster, and zero leaves base rate unchanged. Engine-relative steps
-  are not words per minute. A stronger contextual value replaces rather than
-  adds to this one.
+- /Relative Rate/ ranges from -20 to 20. With Omnivox it adds points to
+  the current 0–100 rate. For example, at 75 an offset of -1 gives 74 and
+  +4 gives 79. Zero keeps the base rate. A stronger contextual value
+  replaces the voice's offset.
 - /Average Pitch/ accepts decimals from 0 to 9. Omnivox uses the value you
   enter, so you can try =4.2= between =4= and =4.5=. Standalone adapters with
   whole-level pitch tables round to the nearest level, with =4.5= rounding to =5=.
@@ -2308,14 +2310,15 @@ none, ~s~ for some or ~a~ for all punctuation. That menu's ~p~ offers the
 built-in levels and available named profiles. In buffer scope, ~r~ restores
 automatic mode policy. Press ~q~ to return to Speech settings.
 
-The punctuation menu's ~e~ opens the Omnivox pronunciation editor. In that
-editor, lowercase ~s~ saves overrides on the speech host and lowercase ~r~
-restarts speech after confirmation. Its ~q~ returns to the same punctuation
-menu item, retaining the draft and selected character for reopening.
+To change how a character sounds, press ~e~ in the punctuation menu. In
+the Omnivox pronunciation editor, lowercase ~s~ saves overrides on the
+speech host. Capital ~R~ reloads them on workers that support it. With
+Omnivox 1.18.0, use lowercase ~r~ to restart speech after confirmation.
+Press ~q~ to return to the menu. The editor remembers the draft and
+selected character. See [[activate-host-punctuation][Save and activate pronunciation changes]].
 
-Capital ~S~ in the punctuation menu has a different purpose: it saves the
-selected level or profile through Customize. It does not save the pronunciation
-editor's host-side draft.
+Capital ~S~ in the punctuation menu saves the selected level or profile
+through Customize.
 
 ~S~ in Speech settings saves displayed rate and punctuation as startup defaults.
 Rate uses the backend's startup option. Saving from buffer scope promotes those

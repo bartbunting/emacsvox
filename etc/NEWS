@@ -1,6 +1,4 @@
 #    -*- mode: org -*-
-Programming is the art of telling another human being what one wants
-the computer to do.   [[https://www.azquotes.com/quote/964459][(DEK)]]
 
 Emacsvox News -- History Of User-Visible Changes
 
@@ -12,237 +10,200 @@ Released notes are preserved in [[file:NEWS-2026.10.0][NEWS for Emacsvox 2026.10
 
 ** Before you upgrade
 
-Emacsvox requires Emacs 30.2 or newer and Transient 0.13.3 or newer. Emacs
-30.2's bundled Transient is too old for the settings menus.
+Emacsvox requires Emacs 30.2 or newer and Transient 0.13.3 or newer.
+Emacs 30.2's bundled Transient needs an upgrade through the Emacs package
+manager. Ubuntu 26.10 supplies the Debian package dependencies. On stock
+Ubuntu 26.04, use the source installer with the upgraded Transient.
 
-The supported Omnivox baseline is now 1.18.0, which supplies the expanded
-tone controls. Update Omnivox separately; updating Emacsvox does not replace
-an existing speech server. Guided installers use matching core and engine
-versions.
+The supported Omnivox baseline is now 1.18.0. It supplies the expanded
+tone controls. Update Omnivox separately from Emacsvox. The guided
+installers use matching core and engine versions.
 
-** Settings menus and search
+If your init file loads individual Emacsvox files by pathname, check those
+paths. Many libraries have moved into subdirectories of =lisp/=. The usual
+=lisp/emacsvox-setup.el= entry point and library names still work.
 
-=C-e H= brings together speech, voices, sounds, pronunciation, feedback
-rules and diagnostics. Find a setting with =C-e H /= or an action with
-=C-e H a=, using any part of its name. =C-e S= opens settings for the current
-application, including Agent Shell, EAT, EWW, Notmuch and Org, or general
-buffer settings when no application menu exists.
+** Find and change settings
 
-Menus show whether a change affects this buffer or saved defaults. You can
-also review changed settings, manage saved setups and resume unfinished
-drafts. Aural Home remains available with =M-x emacsvox-aural=; its old
-settings-menu entry has been removed.
+Press =C-e H= for all settings or =C-e S= for the current application's
+settings. Search by part of a name with =C-e H /= for a setting or
+=C-e H a= for an action. You can find changed settings, compare buffer and
+saved values, and reopen unfinished edits. The old Aural Home interface is
+still available through =M-x emacsvox-aural=.
 
-** Menu navigation and review
+Use arrows to browse choices and Enter to select one. Review an explanation
+by word or character. Returning from Help or a submenu restores your place.
+In a multiple-choice prompt, =C-e h= opens the full question and its choices.
 
-Use arrows to browse settings and Enter to activate the selected item.
-Choices explain their effect before you select them. You can review an
-item word by word or character by character, and choose whether movement
-wraps within a section, stops at its edges or continues across sections.
-Returning from Help, a submenu or exact number entry restores the control
-you used. Adjustments interrupt older announcements so you hear the current
-value and when you reach a limit.
+** Choose voices and hear heading levels
 
-** Speech and voice controls
+Org, Markdown and rendered HTML now share a Headings voice group. In
+=C-e H v p=, select a palette and press =H= to choose a voice for the
+group. Each level keeps its own tuning. The standard pitches rise in whole
+steps from 3 to 6, then in half steps to 8, with 45% reverb. Org uses all
+eight levels. Markdown and HTML use the first six.
 
-Speech rate and punctuation menus let you try buffer settings or save
-global defaults. Focused voice tuning offers previews, comparisons and undo
-for a voice's shared adjustments or one of its fallbacks. You can shorten
-comparison labels and adjust the overall pitch contrast between voices.
+The focused voice editor lets you tune, compare and undo changes to a
+named voice or one of its fallbacks. Shift-arrows change average pitch by
+half a level. Enter accepts an exact value such as 4.2. In the physical
+voice picker, =C-c C-p= auditions the highlighted voice while the picker
+stays open. Press =L= in the voice browser to choose which languages appear
+in browsing and search across your frames. Use =C-e H v o= to shorten
+spoken comparison labels or adjust the overall Omnivox pitch contrast.
 
-Settings also expose typing feedback, Voice Lock, local silence, earcons,
-notification routing and output volumes. Menu and input feedback remain
-audible when ordinary reading is quiet. Pronunciation dictionaries now load
-correctly on Emacs 31.
+** Reading, spelling and sounds
 
-Long passages start speaking sooner in sessions with many loaded packages.
+- In =C-e H s R w=, choose whether Up and Down read a whole source line
+  or one wrapped screen row. Optional cues mark the first, middle and last
+  rows. =C-e l= still reads the whole source line.
+- Speech settings bring together rate, punctuation, typing feedback, Voice
+  Lock and local silence. You can preview repeated-punctuation and column
+  filters, remember columns for a file, and choose where long passages split.
+  Menu and input feedback remain audible when ordinary reading is quiet.
+- When Flyspell offers a numbered correction through Vertico, you hear the
+  word, its quick key, then its spelling. For example, you hear “test,
+  three, t e s t”. During ordinary reading the spelling cue sounds at the
+  flagged word. =C-e H s f= lets you choose its tone, earcon or voice.
+- The shared tone editor covers capitalisation, indentation, spelling and
+  tree depth. Preview the waveform, pitch sweep, volume and timing, and
+  save combinations as presets. Indentation tones now play alongside speech
+  by default on supporting servers, thanks to Arkadiusz Świętnicki.
+- Open the recording library with =C-e H o l= to preview, import and assign
+  recordings to a personal sound pack, or try the bundled Accent pack.
+  With Omnivox, a recorded cue can play before, alongside or after speech.
+- Optional Caps Lock feedback announces state changes and can remind you
+  with a tone or speech as you type. Enable it with
+  =M-x emacsvox-caps-lock-mode=. It requires an X11 frame and =xset=,
+  including WSLg when it exposes the keyboard indicator.
 
-An optional delivery recorder captures one main or notification presentation
-for offline investigation. Use =M-x emacsvox-aural-record-next-delivery=,
-then inspect its status and explicitly export or cancel it. Captures are
-bounded, can contain speech text and paths, and do not enable logging.
-=M-x emacsvox-aural-reproduce-delivery= checks a saved capture without
-speaking it; a match confirms client construction, not audible playback.
+** Use Vim and interactive programs in EAT
 
-With a supporting Windows Omnivox development build, output settings offer
-separate physical devices for main and notification speech. Browse Transient
-choices with arrows and Enter to select without changing audio. Apply without
-restarting engines, then Save the applied choice
-for future sessions. Missing explicit devices never fall back to another output;
-recovery retains the confirmed choice. Other backends keep their existing routes.
+With Vim open in EAT, press =C-e q a= and choose Vim for that terminal.
+Hear mode changes, edits and yanks, search matches, completions, selections,
+folds and split-window destinations. Emacsvox reads substitution questions
+and numbered swap-file recovery choices. The profile also works with stock
+Vim over SSH or inside tmux. It follows the keys and visible terminal text.
 
-When notification output is unavailable, command errors and Quit feedback respect
-the device fallback policy. They no longer create abandoned main-speech workers
-that can block later recovery.
+EAT also speaks the selected item in supported arrow-key menus, including
+Expo prompts. Frozen screen review reads the row as you move. Submitting
+input interrupts old output, and normal speech resumes after menus close.
 
-Supporting local Omnivox workers also apply notification Left, Right and Both
-channels immediately, including tones and earcons. Main output retires only the
-notifier; choosing a separate route starts it without restarting main speech.
-Save separately to keep the route for startup. Older workers and other backends
-retain their restart controls.
+** Browse Agent Shell conversations
 
-Voice Workbench keeps the latest Apply result when older requests finish.
-Immediate failures are no longer announced as pending, and failed processes
-retain their original speech-lane labels. Errors in status hooks no longer
-prevent Apply or withhold its final result. Saved profiles and unsaved drafts
-remain available for recovery.
+- Choose Explicit input activation in =C-e S i= to keep navigation keys
+  available at the prompt. Enter starts editing. Leaving input preserves
+  your draft. Automatic input activation remains the default.
+- Press =C-c q= to jump to the newest unanswered question from the
+  transcript or a draft. Tab announces the question on entering a field,
+  then each choice and its state. Historical controls announce that they
+  have expired. Question forms require Agent Shell's experimental form
+  support.
+- With Agent Shell 0.94.1 or newer, =M-RET= at an empty prompt can steer
+  the last queued prompt into a running turn when the agent supports it.
+  =C-u RET= on a foldable fragment toggles the group and its children.
+  The minimum supported Agent Shell version remains 0.85.3.
+- Recognised text trees in plain-text code blocks speak the labels, depth
+  changes and return to ordinary text. Use =C-c ]= or =C-c [= and choose
+  Tree to jump between trees. =M-x emacsvox-agent-shell-tree-parent= takes
+  you to the current node's parent. Copying preserves the drawing.
+- Switching between numbered sessions in one project now identifies the
+  session, for example “Codex agent session 2”.
 
-** Reading filters
+** Read mail threads and tables
 
-Speech settings now let you edit repeated punctuation, ignored columns and
-where text is split for speech, with previews and session undo. Column
-filters can be saved for later visits to a file. Character speed and
-nonprinting-character controls are also available, along with an editor
-for character sets to leave unchanged during Unicode conversion. These
-settings affect speech without changing the document.
+In Notmuch Tree, hear who replied to whom, including when a later message
+is another reply to the same person. Depth changes use your tree feedback
+settings. With Notmuch Tree outline mode enabled, =TAB= cycles a branch
+and announces whether all, some or none of its replies are visible.
 
-** Wrapped-line reading
+Opening a thread in Show starts at the first open, unread message matching
+the search, in thread order, when one exists. Uppercase =J= folds or opens
+a quotation. =C-c C-q= hides or restores quotations throughout the current
+message so you can read interleaved replies.
 
-=C-e H s R w= lets you choose whether ordinary Up and Down read a whole
-source line or one wrapped screen row. Preview a choice, apply it to the
-buffer, or save mode-specific or global defaults. Optional sounds and
-spoken labels distinguish the first, middle and last rows of a wrapped
-line. =C-e l= still reads the whole source line; terminal and table
-navigation retain their own behaviour.
+Read rectangular HTML data tables directly in Notmuch mail, including
+wrapped cells. =C-e H s T= sets row or cell speech, titles, coordinates
+and automatic or on-demand entry across supported readers. Control-Meta
+arrows follow cells to the table edge. Press =q= to leave reading in
+place. EWW reads the displayed cell and retains headers when opening the
+table browser. Headerless tables keep their first row as data.
 
-** Tone editing
+** Explore Mermaid flowcharts
 
-Capitalisation, indentation, spelling and tree feedback share a tone editor.
-Adjust pitch, duration, volume, waveform, pitch sweeps and how a tone starts
-and fades. Preview the sound before keeping it, and save combinations as
-presets. Spelling and indentation tones can play before or alongside speech;
-recorded feedback cues also offer after-speech timing.
+The optional Mermaid explorer follows diagram connections with speech.
+Use =M-x emacsvox-mermaid-explore= in a Mermaid file, a Markdown fence,
+an Org source block or a selected region. Browse incoming and outgoing
+connections, follow a labelled branch, retrace a visit or find a route
+between two nodes. This experimental feature requires Node.js 20 or newer
+and the optional parser. See the [[file:../js/mermaid/README.org][setup instructions]]
+and [[file:../examples/mermaid-diagrams.org][guided examples]].
 
-** Recording library and sound packs
+** Speech output, recovery and diagnostics
 
-=C-e H o l= opens a library for browsing, importing and previewing recordings.
-Assign recordings to cues in a personal sound pack; saving copies the audio
-into the pack so moving the original does not break the assignment. The
-bundled Accent pack adds another set of feedback sounds.
+With a supporting local Omnivox build, you can reload saved punctuation
+and speech preferences while reading continues. If main speech fails,
+=M-x tts-recover= uses its retained startup settings and keeps healthy
+notification speech running. =M-x tts-emergency-start= can bring up minimal
+local eSpeak speech when saved settings prevent normal startup.
 
-Library browsing can play recordings before, alongside or after their names,
-or leave previewing to you. Alongside is the default; before and after
-require Omnivox.
+On supporting Windows Omnivox development builds, use =C-e H o n= to choose
+separate devices for main speech and notifications. Apply tries a device now.
+Save keeps it for startup. If an explicitly chosen headset disconnects,
+speech stops on that output. Supporting local workers can also switch
+notification channels while main speech continues. The macOS device menus
+await native verification. The pinned 1.18.0 release requires a restart
+to reload host preferences and lacks the device picker.
 
-** Indentation feedback
+Use =C-e H x= to explore Feedback Details as an outline. Expand a field
+to hear its original voice and cues or change how similar items sound.
+For offline diagnosis, =M-x emacsvox-aural-record-next-delivery= captures
+one presentation. Export it and use =M-x emacsvox-aural-reproduce-delivery=
+to inspect how Emacsvox prepared it. Exports can contain spoken text and
+local paths.
 
-Indentation tones now play alongside speech by default on supporting speech
-servers. Thanks to Arkadiusz Świętnicki for contributing this behaviour.
-=C-e d I= opens settings for spoken or tonal indentation, pitch changes with
-depth, timing and volume. Preview changes in the current buffer or save
-global defaults. Spoken-only indentation feedback is unchanged.
+** Use one Emacs session from multiple devices
 
-** Spelling feedback
+With the remote workstation preview, =M-x omnivox-remote-connect-frame=
+connects one frame to its own speech workstation. In Agent Shell, use
+=M-x emacsvox-agent-shell-subscribe-frame= in each frame that should hear
+replies and permission requests. Answering a request in one clears it in
+both. Typing and navigation feedback follow the frame where you act.
 
-Flyspell cues now occur at the misspelt word during reading. Moving into a
-flagged word gives its cue; moving within it does not repeat the cue.
-Opening a mail reply no longer triggers a burst of spelling sounds.
+The privately distributed Emacsvox Speech iPhone prototype opens a terminal
+frame in your running Emacs over SSH and a private VPN. With VoiceOver and
+an external keyboard, you can work in the same buffers, hear speech and cues
+on the phone, and open a web link on the device where you followed it.
+On connections that support it, Emacsvox sends the original Unicode text
+and Omnivox can select an installed voice for the requested language.
+See the [[file:../prototypes/iphone-speech/README.org][iPhone setup guide]].
 
-=C-e H s f= lets you combine voice changes, tones and earcons, preview a
-sample sentence and save your preferences. Turning off these cues leaves
-spell checking enabled.
+** Navigation menus and tutorial
 
-** Table settings and HTML mail tables
+=C-e H m= lets you enable and save individual Muggles, the small Hydra
+menus for navigation and editing. These include Org headings and tables,
+Outline, text navigation, Repeatable yank and Info summary. Enable the last
+two explicitly to use their bindings for =C-y=, =M-y= and Info's =?=.
 
-=C-e H s T= opens shared table settings for Markdown, Org, Agent Shell,
-Notmuch HTML mail and supported application lists. Choose row or cell
-speech, titles, coordinates and automatic or on-demand entry. Preview
-choices before applying them, and save common or mode-specific defaults.
+Open the manual with =C-e C-i= for a guided audio-desktop tutorial and
+practice document, task lookup and command reminders.
 
-Notmuch can now read recognised HTML data tables in place, including
-wrapped cells, while retaining link and attachment actions. Automatic entry
-is the default there and in Agent Shell; other readers start on demand.
-Control-Meta arrows enter reading explicitly. Pressing =q= leaves reading
-in place, and redraws respect that choice. Layout tables and merged cells
-in mail retain ordinary navigation.
+** Significant fixes
 
-** Text trees in Agent Shell
-
-Recognised trees in plain-text code blocks read as item labels without the
-drawing characters. Entry, exit and changes of level have separate cues;
-moving between siblings does not repeat the level. You can jump between
-trees through =C-c ]= and =C-c [= by choosing Tree. Copying retains the
-original characters; ambiguous diagrams keep ordinary reading.
-
-=C-e S Y= opens Trees settings. Combine spoken levels in a chosen voice,
-earcons and tones whose pitch follows depth. Entry and exit have their own
-choices. Edit the depth tone and try your changes by moving through
-a sample tree with arrow keys, then apply them to the buffer or session,
-or save them for later sessions.
-
-** Choose your Muggles menus
-
-Muggles are small navigation and editing menus with single-key commands.
-=C-e H m= lets you inspect, enable, disable and run them individually, then
-save your choices. The list covers Org headings and tables, text, Outline
-and View navigation, Repeatable yank, Info summary and Smartparens. Hydra
-is required; the Smartparens menu also needs Smartparens mode.
-
-Personal bindings are preserved. Enable Repeatable yank and Info summary
-explicitly to use =C-y=, =M-y= and Info's =?=; loading the older Muggles
-collection no longer takes over those standard keys by itself.
-
-** Browse at the Agent Shell prompt
-
-Emacsvox's Explicit input activation setting keeps navigation letters
-available when you reach the live prompt. Press Enter there to start
-editing; leaving input returns to browsing and keeps your draft. Choose
-this through =C-e S i=. Automatic input activation remains the default.
-Choose spoken or sound cues for entering and leaving editing.
-
-** Less repetition in Agent Shell questions
-
-In active question forms, Tab reads the question when you enter a field,
-then reads each choice and its state without repeating the question. Enter
-confirms the choice without repeating its heading. Returning to the field
-reads its heading again. Automatic hints for
-questions, permission choices, links and folded headings no longer speak
-over navigation feedback. Question forms remain an optional experimental
-Agent Shell feature.
-
-When expired question controls remain in the transcript, Tab retains their
-field-heading context and identifies them as expired. Historical navigation
-does not reactivate the form or offer instructions to submit an answer.
-
-** Agent Shell queue and group controls
-
-With Agent Shell 0.94.1 or newer, =M-RET= at an empty prompt can redirect the
-last queued prompt into a running turn, including while browsing. With the
-default routes, Agent Shell asks before sending it; the agent must support
-steering. An unsent draft remains protected.
-
-=C-u RET= on a foldable fragment toggles its whole group and children.
-Emacsvox gives one visibility indication for the affected group. These
-controls need 0.94.1; the integration's minimum remains 0.85.3.
-
-** Interactive terminal questions
-
-EAT recognises supported arrow-choice menus and announces the selected
-option, along with unanswered questions that follow. Output reading resumes
-after menu redraws and blank terminal padding. Horizontal drawing characters
-in separators are omitted from speech, and submitting input interrupts earlier
-terminal output.
-
-** Editing and navigation feedback
-
-Cutting and copying announce the region count promptly and interrupt older
-speech. Copying no longer waits for the visual blink. Magit reads the
-destination after staging or unstaging, and closing a buffer announces the
-buffer you return to, even when related buffers close together.
-
-Org agenda time rows omit decorative characters, and Markdown heading
-underlines no longer interrupt navigation with a speech error. Notmuch
-HTML links speak correctly, and attachment buttons also work from nearby
-whitespace.
-
-Opening a Notmuch thread selects the first matching open unread message in
-thread order. In Show, press uppercase =J= to fold a quotation or reopen it
-from its label. =C-c C-q= hides visible quotations throughout the current
-message so you can read interleaved replies. Press it again to restore them.
-
-** Tutorial and practice document
-
-The manual adds a guided audio-desktop tutorial with a practice document.
-Exercises cover reading, editing, settings and returning to your work.
-Task lookup and command reminders help you find the relevant instructions,
-and the settings menu links directly to the manual.
+- In Notmuch Show, uppercase =N= and =P= now keep their place on closed
+  messages when you reverse direction. Following an HTML link speaks its
+  label. You can activate a MIME control from the whitespace on its row.
+- Folding and reopening an Org subtree preserves descriptive link labels.
+  A partly visible subtree reports its fold state correctly. In Markdown,
+  moving between links reads the selected label, and repeated Backspace
+  interrupts stale speech as you delete or outdent.
+- Returning to the Gnus group buffer interrupts article speech. Cutting or
+  copying a region promptly announces its line count, and Magit announces the
+  destination after staging or unstaging.
+- Long shell output, heavily styled passages and repeated table navigation
+  are more responsive. A recording library scan limits the time spent
+  asking external programs for file durations.
+- Pronunciation dictionaries load correctly on Emacs 31. Opening a mail
+  reply avoids a burst of spelling sounds.
+- A failed or slow voice Apply can no longer replace a newer result in the
+  workbench. When notification output is unavailable, errors and Quit
+  feedback respect your fallback choice and main speech can recover.

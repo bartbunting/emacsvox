@@ -47,6 +47,8 @@ use [[*Terms used in this manual][Terms used in this manual]].
   reading without disabling feedback from subsequent commands.
 - [[*Read a short passage without moving point][Inspect a line, sentence or paragraph]]: choose the reading unit and
   preserve the editing position, with the limits of large requests explained.
+- [[wrapped-row-reading][Read one screen row of a long line]] and choose which cues tell you
+  where the line continues.
 - [[*Read from point, stop, and start again][Read from here and recover my place]]: use ~C-e i~ for supported tracked
   reading and understand stopping, repeated chunks and backend limitations.
 - [[info:emacsvox#Desktop Objects][Switch documents without closing my work]]: choose a buffer by name or cycle
@@ -57,9 +59,9 @@ use [[*Terms used in this manual][Terms used in this manual]].
   from killing a buffer or saving a file.
 - [[info:emacsvox#Using Online Help][Find out what a key does]]: inspect the binding in the current buffer rather
   than assuming a manual's default overrides your configuration.
-- [[info:emacsvox#Reading Markdown And Org Tables][Read a table by row or column]]: use the shared table reader for
-  Markdown and Org. [[info:emacsvox#Agent Shell Tables][Agent Shell tables]] have their own contextual keys and
-  spoken units.
+- Read a table where you found it. Choose [[info:emacsvox#Reading Markdown And Org Tables][Markdown or Org]],
+  [[info:emacsvox#Agent Shell Tables][an Agent Shell response]], [[notmuch-html-tables][HTML mail in Notmuch]], or [[eww-html-tables][a web page in EWW]]
+  for the keys that apply in that buffer.
 - [[agent-shell-text-trees][Read a text tree in an agent response]]: move between recognised trees,
   hear their labels and choose entry, exit and depth indications.
 - [[reading-filters][Skip repeated patterns or unwanted columns in speech]]: filter reading
@@ -93,6 +95,8 @@ use [[*Terms used in this manual][Terms used in this manual]].
   without assuming that Windows, WSL and terminal sessions work identically.
 - [[*Review replacements one at a time][Replace only the occurrences I choose]]: limit the operation to a checked
   region and review each proposed change before saving.
+- [[flyspell-corrections][Hear a spelling suggestion letter by letter]] before choosing a
+  replacement for a flagged word.
 
 ** Change voices and sounds
 :PROPERTIES:
@@ -111,8 +115,9 @@ use [[*Terms used in this manual][Terms used in this manual]].
   voice edit, a matching rule, a palette-wide change and an engine preference.
 - [[info:emacsvox#Editing Named Voices][Change my ordinary reading voice]]: work with the palette's =default= named
   voice. Preview, saving, live selection, and startup selection are distinct.
-- [[info:emacsvox#Heading Voice Walkthrough][Change the voice used for headings]]: practise with a temporary buffer rule
-  before making a wider change.
+- [[info:emacsvox#Changing A Palette Physical Voice][Use one voice for headings in Org, Markdown and HTML]]. Each level keeps
+  its pitch and other tuning. To change headings in just one buffer,
+  follow the [[info:emacsvox#Heading Voice Walkthrough][temporary heading rule exercise]].
 - [[info:emacsvox#Previewing An Installed Voice][Try an installed voice without saving anything]]: follow the listening
   exercise through the current settings menus and return to your source.
 - [[info:emacsvox#Speech Engine Preferences][Choose a preferred speech engine]]: change engine preference rather than
@@ -123,6 +128,7 @@ use [[*Terms used in this manual][Terms used in this manual]].
   rather than disabling all auditory icons.
 - [[spelling-tone-editor][Shape a feedback tone]]: compare pitch, waveform and envelope in a private
   draft, then apply or save it for the intended cue.
+- [[caps-lock-feedback][Hear when Caps Lock is on]] while typing in an X11 Emacs frame.
 
 ** Keep, inspect, or reverse settings
 :PROPERTIES:
@@ -153,6 +159,8 @@ use [[*Terms used in this manual][Terms used in this manual]].
   [[info:emacsvox#Output Volumes][Output volumes]] controls loudness separately.
 - [[managed-muggles][Enable or disable a Muggle]]: use ~C-e H m~ to manage entry keys, inspect
   conflicts, try a menu, and save explicit choices for later sessions.
+- [[remote-frame-speech][Send one frame's speech to a different workstation]], or use
+  [[iphone-speech-preview][the iPhone prototype]] to work in the same buffers from a phone.
 
 ** Work in an application
 :PROPERTIES:
@@ -182,6 +190,7 @@ use [[*Terms used in this manual][Terms used in this manual]].
   leaving the text in a disposable buffer.
 - [[*Review structure and correct text][Review a document and correct a word]]: reveal headings and body text,
   inspect a small edit, and save the intended version.
+- [[mermaid-flowcharts][Follow a path through a Mermaid flowchart]] and retrace the branches you visit.
 - [[*Open a page and establish your place][Read a web page]]: enter an address and identify the rendered browser
   buffer before using navigation keys.
 - [[*Read by heading, paragraph or search][Find information within a page]]: use its HTML structure or search the
@@ -190,14 +199,18 @@ use [[*Terms used in this manual][Terms used in this manual]].
   separate buffers and saved website bookmarks.
 - [[info:emacsvox#Notmuch Speech And Privacy][Limit the mail details spoken automatically]]: choose fields, bounds, and
   completion feedback. Explicit full-detail reading bypasses automatic bounds.
+- [[notmuch-reply-tree][Hear who replied to whom in a mail thread]] and fold a branch in Notmuch Tree.
 - [[info:emacsvox#EAT Terminal Completion][Hear a terminal's completion candidates]]: keep terminal-side completion
   separate from Emacs completion and inspect retained candidates when needed.
 - [[info:emacsvox#EAT Screen Review][Review terminal output without sending input]]: use EAT's frozen review for
   a retained screen. [[info:emacsvox#Reviewing The Term Screen][Term review]] follows a different, live-buffer model.
+- [[info:emacsvox#Vim in EAT][Edit a file with Vim in a terminal]], locally or over SSH.
 - [[info:emacsvox#EAT Passwords And Privacy][Enter a terminal password safely]]: use EAT's protected input operation and
   understand why ordinary no-echo input is not the same boundary.
 - [[info:emacsvox#Reading Agent Responses][Read the last completed agent response in full]]: explicitly inspect the
   successful response rather than changing the automatic speech policy.
+- [[info:emacsvox#Answering Agent Questions][Return to an unanswered agent question]] while reading a transcript or
+  composing a draft.
 - [[info:emacsvox#Agent Shell Source Blocks][Copy code from an agent response]]: navigate to its source block and use
   the logical copy operation rather than selecting renderer padding.
 

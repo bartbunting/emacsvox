@@ -12,37 +12,24 @@ features.
 
 * Choose Your Installation
 
-Native Windows x64 is supported with Emacs 30.2 or newer. Follow the
-[[file:docs/manual/chapters/speech-backends.org][native Windows installation guide]]
-using =bin/emacsvox-install.ps1= and =bin/emacsvox.ps1=; WSL is optional.
-The WSL2 route below remains supported. GNU/Linux users can also use the
-Debian packaging route described in the
-[[file:docs/manual/chapters/installation.org][installation chapter]], when a package is available.
+Choose the route for the machine where Emacs runs. Emacsvox needs Emacs
+30.2 or newer and Transient 0.13.3 or newer. If you use Emacs 30.2,
+follow the [[file:docs/manual/chapters/installation.org::*Prepare the settings-menu dependency][settings-menu dependency instructions]] before building.
 
-Remote Emacs with speech on a workstation remains a preview. Its setup is in
-the same installation chapter and the Speech Backends guide. It requires
-Omnivox 1.18.0 or newer, which includes the =--serve= option.
+- *GNU/Linux, macOS or WSL2 from source.* Follow the first-speech steps below.
+- *Debian or Ubuntu package.* If the release supplies a deb and your
+  distribution provides the dependencies, follow the [[file:docs/manual/chapters/installation.org::*Debian and Ubuntu package][package instructions]].
+- *Native Windows x64.* Follow the [[file:docs/manual/chapters/speech-backends.org::*Installing Native Windows Emacsvox][native Windows installation guide]]
+  for the PowerShell installer and launcher.
+- *Emacs on a remote Linux host.* The [[file:docs/manual/chapters/installation.org::*Installing On A Remote Linux Host][remote installation guide]] explains
+  the preview route for hearing that session on your workstation. The
+  workstation needs Omnivox 1.18.0 or newer with =--serve=.
 
 * Start Here: First Speech
 
-The guided WSL2 installer reuses Emacs 30.2 or newer. If it is missing, it
-checks the apt candidate and suggests a suitable package, or offers the pinned
-Emacs 31.1 source build through =--build-emacs=. No source build starts until
-you choose that option.
-
-This checklist is sufficient to reach first speech without an installed Info
-manual.  The
-[[https://bartbunting.github.io/emacsvox/Installation.html][Getting Started manual]]
-owns the complete explanations and recovery procedure; its checked-in source
-is [[file:docs/manual/chapters/installation.org][the installation chapter]].  Org
-remains the canonical maintained manual source.  GitHub Pages serves
-browser-readable HTML generated from a
-committed =master= revision and committed separately on =gh-pages=; the
-checked-in Info files provide the same manual inside Emacs.
-
-1. From a WSL terminal, clone Emacsvox below your Linux home directory.  The
-   checkout itself is the installation; there is no later copy step.  Avoid a
-   Windows-mounted path such as =/mnt/c= for the ordinary WSL2 build.
+1. In a terminal on GNU/Linux, macOS or WSL2, clone Emacsvox into your home
+   directory. You run Emacsvox from this checkout. Under WSL2 keep it on
+   the Linux filesystem, outside Windows-mounted paths such as =/mnt/c=.
    #+BEGIN_SRC sh
    mkdir -p ~/src
    cd ~/src
@@ -50,25 +37,21 @@ checked-in Info files provide the same manual inside Emacs.
    cd emacsvox
    #+END_SRC
 
-2. Under WSL2, inspect the short binary installation path and then run it:
+2. Install speech for your platform.
+
+   *WSL2.* Run the check first, then the guided installer.
    #+BEGIN_SRC sh
    ./bin/emacsvox-wsl-install --check
    ./bin/emacsvox-wsl-install
    #+END_SRC
-   The doctor changes nothing.  If build packages are missing, it prints one
-   =apt= command for you to review and run; then repeat the installer.  The
-   installer uses an existing Emacs 30.2 or newer when available. Otherwise,
-   follow its package suggestion or rerun with =--build-emacs=. It downloads
-   and verifies the matching Omnivox Windows release and records both paths without editing a shell
-   startup file, compiles Emacsvox, and finishes with an audible check.
+   The check reports missing packages and any =apt= command you need to
+   run. The installer uses an existing Emacs 30.2 or newer. If it cannot
+   find one, follow its package suggestion or use =--build-emacs= for
+   the pinned Emacs 31.1 source build. It verifies the matching Windows
+   Omnivox download, records the Emacs and Omnivox paths, and compiles
+   Emacsvox. Once you hear its test tone and speech, continue to step 3.
 
-   Once first speech works, =M-x emacsvox-omnivox-manage-components RET=
-   opens the spoken optional-engine release manager. It can
-   download, checksum-verify, and install matching Flite, RuTTS, Piper, and
-   TGSpeechBox modules per user.  Proprietary Eloquence, DECtalk,
-   and RHVoice runtimes and Piper voice models remain user supplied.
-
-   On macOS, install Emacs 30.2 or newer separately and use the
+   *macOS.* Install Emacs separately and use the
    [[https://github.com/bartbunting/homebrew-omnivox][official Homebrew tap]] for Omnivox:
    #+BEGIN_SRC sh
    brew install bartbunting/omnivox/omnivox
@@ -80,11 +63,13 @@ checked-in Info files provide the same manual inside Emacs.
    Later, use =brew update= and =brew upgrade omnivox=, then restart your
    Emacsvox session so both speech processes use the new version.
 
-   On GNU/Linux, or for manual Mac archive installation, follow the
+   *GNU/Linux.* Follow the
    [[https://bartbunting.github.io/emacsvox/Speech-Backends.html][Speech Backends guide]]
    ([[file:docs/manual/chapters/speech-backends.org][source]]) for the matching Omnivox
-   release.  All these routes require Emacs 30.2 or newer.  If a supported Emacs
-   is not the system =emacs=, set =EMACS= in the ignored =local.mk=.  Then run:
+   release. The guide also covers manual archive installation on macOS.
+
+   On GNU/Linux or macOS, build Emacsvox after installing Omnivox. If your
+   supported Emacs is not the system =emacs=, set =EMACS= in =local.mk=.
    #+BEGIN_SRC sh
    make check-emacs
    make bytecode
@@ -98,13 +83,11 @@ checked-in Info files provide the same manual inside Emacs.
    #+BEGIN_SRC sh
    ./bin/emacsvox
    #+END_SRC
-   Once Omnivox acknowledges the initial engine inventory, routing policy, and
-   logical voices, success includes the stable spoken checkpoint, ``Emacsvox
-   is ready.''  It therefore normally uses the restored routing policy.  An
-   earlier introduction and an auditory icon may also be heard, but neither is
-   the acceptance checkpoint.  Type
-   =M-x tts-speak-version RET= to hear the live adapter version.  Type
-   =C-h v tts-program RET=; its current value should name =omnivox=.
+   Listen for “Emacsvox is ready”. You may hear an introduction or a sound
+   before that message. Press =C-n= and =C-p= in a text buffer to hear the
+   lines you reach. Use =M-x tts-speak-version RET= to hear the live adapter
+   version. With =C-h v tts-program RET=, check that its value is =omnivox=,
+   then press =q= to leave Help.
 
 4. Only after that clean session works, add the following to your Emacs
    init file, replacing the example path with this checkout's absolute path:
@@ -112,8 +95,7 @@ checked-in Info files provide the same manual inside Emacs.
    (setenv "TTS_PROGRAM" "omnivox")
    (load-file "/path/to/emacsvox/lisp/emacsvox-setup.el")
    #+END_SRC
-   A normal customized start should speak the same ready message.  Use
-   =C-n= and =C-p= to try spoken line movement, and type
+   Your personal Emacs session should speak the same ready message. Type
    =M-x emacsvox-describe-emacsvox RET= for an overview.
 
 If =--diagnose= fails, correct the Emacs or backend path it reports.  If the
@@ -173,13 +155,17 @@ for more information.
 * Where To Go Next
 
 After first speech, continue with the browser-readable
-[[https://bartbunting.github.io/emacsvox/Basic-Usage.html][Basic Usage chapter]].
-The [[https://bartbunting.github.io/emacsvox/Audio-Desktop.html][Audio Desktop]]
-and [[https://bartbunting.github.io/emacsvox/Using-Online-Help.html][Online Help]]
-chapters explain the main interaction model and how to discover commands from
-inside Emacs.  Task guides cover maintained workflows such as
+[[https://bartbunting.github.io/emacsvox/Guided-Tutorial.html][guided tutorial]] to practise reading, editing and changing speech in a disposable
+document. In Emacs, =C-e C-i= opens the offline manual for your installed
+version. If you already use Emacs, [[https://bartbunting.github.io/emacsvox/Basic-Usage.html][Basic Usage]] explains everyday speech commands
+and [[https://bartbunting.github.io/emacsvox/Finding-Tasks.html][Find a task]] takes you straight to a procedure. Application guides include
 [[https://bartbunting.github.io/emacsvox/Notmuch-Mail.html][Notmuch Mail]]
 and [[https://bartbunting.github.io/emacsvox/Agent-Shell.html][Agent Shell]].
+
+On WSL2, =M-x emacsvox-omnivox-manage-components RET= opens the spoken
+manager for installing matching optional engines. The [[file:docs/manual/chapters/speech-backends.org][Speech Backends guide]]
+explains which modules it can install and which runtimes or voice models
+you need to supply.
 
 For exact, machine-generated details, use the
 [[https://bartbunting.github.io/emacsvox/reference/Emacsvox-Keymaps.html][key reference]]
@@ -532,7 +518,7 @@ source-edit, and export intent.  Its =org-action= attribute distinguishes
 navigation and lifecycle operations without hard-coding their presentation.
 Notmuch, Gnus, Dired, Magit, and Shell/Comint also expose workflow intent.
 The [[file:docs/manual/chapters/notmuch.org][Notmuch Mail workflow chapter]] covers setup,
-Hello/Search/Show tasks, asynchronous completion, keys, bounded automatic
+Hello, Search, Show and Tree, asynchronous completion, keys, bounded automatic
 speech, privacy and history controls, support boundaries, and troubleshooting.
 Routine Dired next/previous-file navigation speaks the entry without the
 redundant selection earcon; marking, unmarking, directory, and other state

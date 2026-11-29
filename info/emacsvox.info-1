@@ -513,9 +513,9 @@ Info buffer, not to Emacsvox's settings menus.
 
    Try this lookup without changing your configuration:
 
-  1. From a working buffer, press ‘C-h i’ to open Info, ‘d’ for its
-     directory, then ‘m’.  Enter ‘Emacsvox’ and press ‘<RET>’ to open
-     this manual.
+  1. From a working Emacsvox buffer, press ‘C-e C-i’ to open this manual
+     in Info.  If you already have Info open, press ‘d’ for its
+     directory, then ‘m’, enter ‘Emacsvox’ and press ‘<RET>’.
   2. Press ‘i’, enter ‘ordinary reading voice’, and press ‘<RET>’.  The
      index takes you to the voice-task links.  Read with your ordinary
      speech commands.
@@ -531,11 +531,11 @@ Info buffer, not to Emacsvox's settings menus.
      windows or switched buffers during the exercise, ‘C-x b’ also lets
      you select your original working buffer by name.
 
-   If the directory has no Emacsvox entry, the manual is not yet
-discoverable by that Emacs session; follow *note Installation:
-(emacsvox)Installation. rather than guessing a file path.  In an Aural
-editor, ‘C-c C-i’ opens its relevant manual topic, and ‘i’ in that
-editor's Help opens the same topic.
+   If the Info directory has no Emacsvox entry, ‘C-e C-i’ opens the
+installed manual by its file path.  If that also fails, check *note
+Installation: (emacsvox)Installation.  In an Aural editor, ‘C-c C-i’
+opens its relevant manual topic, and ‘i’ in that editor's Help opens the
+same topic.
 
    The following Info commands are useful during later lookups:
 
@@ -1249,11 +1249,15 @@ launching Emacs:
      export TTS_PROGRAM=omnivox
 
    Keep the explicit ‘load-file’ form for a changing source checkout.
-Its setup entry point can warn and prefer source when newer Lisp would
-otherwise be hidden by stale local byte-code.  A customised startup
-should speak the same ready message as the isolated launcher.  If it
-does not, remove or comment out the two init forms and return to the
-isolated launcher before another change.
+Setup adds the project's Lisp directories to the load path and can warn
+when local byte-code is stale.  If an older init file loads individual
+libraries by pathname, check their locations under ‘lisp/’.  After
+loading setup you can use ‘require’ with the library's feature name as
+before.
+
+   A customised startup should speak the same ready message as the
+isolated launcher.  If it does not, remove or comment out the two init
+forms and return to the isolated launcher before another change.
 
 
 File: emacsvox.info,  Node: Guided Tutorial,  Next: Basic Usage,  Prev: Installation,  Up: Top
@@ -2865,12 +2869,12 @@ the current buffer unless their Help specifies a global prefix form.
           results separately.  Failed reload leaves the working policy
           in place.  Use ‘M-x omnivox-reload-preferences’ on a
           supporting host to reload capital pitch, chunk size and saved
-          speech defaults together with punctuation.  Engine, model,
-          routing and audio-output changes need an explicit restart with
-          ‘r’.  Omnivox 1.18.0 needs that restart; version numbers alone
-          do not establish reload support.  By contrast, ‘S’ in the
-          parent Punctuation menu saves the selected level/profile
-          through Customize, not the host editor's draft.
+          speech defaults together with punctuation.  For changes that
+          the host cannot reload, use ‘r’ to restart after confirmation.
+          The pinned Omnivox 1.18.0 release needs this restart for saved
+          punctuation.  Engine, model, routing and device changes have
+          their own controls.  In the parent Punctuation menu, ‘S’ saves
+          the selected level or profile through Customize.
 
           Reload keeps your current voice, rate and selected profile.
           Removing a profile that a worker is using rejects that
@@ -3626,12 +3630,13 @@ and *note voice adjustments in context: Voices In Context.
 8.1.4 Prefer one physical voice throughout a palette
 ----------------------------------------------------
 
-Use *note the palette-wide review: Changing A Palette Physical Voice.
-when you want a physical voice to be preferred across all its effective
-named entries while retaining their different adjustments.  Review the
-proposed result for several entries before saving.  This is a one-time
-edit, not a policy automatically inherited by future names.  It is
-broader than editing ‘default’.
+If you would like headings to share a voice in Org, Markdown and
+rendered HTML, choose the _Headings_ group in the *note palette voice
+review: Changing A Palette Physical Voice.  Each level keeps its own
+pitch and other adjustments.  Choose the whole palette when you want the
+same physical voice for all its named entries, including ordinary
+reading.  Compare several entries before saving.  The review changes the
+entries it lists.  Voices added later inherit their usual settings.
 
 8.1.5 Change how an engine is chosen
 ------------------------------------
@@ -5103,10 +5108,10 @@ not measurements in Hertz or decibels, and equal values may sound
 different on different engines.  Most numeric fields use whole levels
 from zero through nine.
 
-   • _Relative Rate_ ranges from -20 to 20.  Negative requests slower
-     speech, positive faster, and zero leaves base rate unchanged.
-     Engine-relative steps are not words per minute.  A stronger
-     contextual value replaces rather than adds to this one.
+   • _Relative Rate_ ranges from -20 to 20.  With Omnivox it adds points
+     to the current 0–100 rate.  For example, at 75 an offset of -1
+     gives 74 and +4 gives 79.  Zero keeps the base rate.  A stronger
+     contextual value replaces the voice's offset.
    • _Average Pitch_ accepts decimals from 0 to 9.  Omnivox uses the
      value you enter, so you can try ‘4.2’ between ‘4’ and ‘4.5’.
      Standalone adapters with whole-level pitch tables round to the

@@ -387,8 +387,9 @@ Try this lookup without changing your configuration:
 
 @enumerate
 @item
-From a working buffer@comma{} press @kbd{C-h i} to open Info@comma{} @kbd{d} for its directory@comma{}
-then @kbd{m}. Enter @code{Emacsvox} and press @kbd{@key{RET}} to open this manual.
+From a working Emacsvox buffer@comma{} press @kbd{C-e C-i} to open this manual in
+Info. If you already have Info open@comma{} press @kbd{d} for its directory@comma{} then
+@kbd{m}@comma{} enter @code{Emacsvox} and press @kbd{@key{RET}}.
 @item
 Press @kbd{i}@comma{} enter @code{ordinary reading voice}@comma{} and press @kbd{@key{RET}}. The index
 takes you to the voice-task links. Read with your ordinary speech commands.
@@ -407,8 +408,8 @@ buffers during the exercise@comma{} @kbd{C-x b} also lets you select your origin
 working buffer by name.
 @end enumerate
 
-If the directory has no Emacsvox entry@comma{} the manual is not yet discoverable by
-that Emacs session; follow @ref{Installation,Installation,,emacsvox,} rather than guessing a file path.
+If the Info directory has no Emacsvox entry@comma{} @kbd{C-e C-i} opens the installed
+manual by its file path. If that also fails@comma{} check @ref{Installation,Installation,,emacsvox,}.
 In an Aural editor@comma{} @kbd{C-c C-i} opens its relevant manual topic@comma{} and @kbd{i} in
 that editor's Help opens the same topic.
 
@@ -1106,10 +1107,14 @@ A shell alternative is to export the server name before launching Emacs:
 export TTS_PROGRAM=omnivox
 @end example
 
-Keep the explicit @code{load-file} form for a changing source checkout. Its setup
-entry point can warn and prefer source when newer Lisp would otherwise be
-hidden by stale local byte-code. A customised startup should speak the same
-ready message as the isolated launcher. If it does not@comma{} remove or comment out
+Keep the explicit @code{load-file} form for a changing source checkout. Setup
+adds the project's Lisp directories to the load path and can warn when local
+byte-code is stale. If an older init file loads individual libraries by
+pathname@comma{} check their locations under @code{lisp/}. After loading setup you can
+use @code{require} with the library's feature name as before.
+
+A customised startup should speak the same ready message as the isolated
+launcher. If it does not@comma{} remove or comment out
 the two init forms and return to the isolated launcher before another change.
 
 @node Guided Tutorial
@@ -1945,6 +1950,8 @@ that command's documentation.
 
 @subsection Choose source lines or wrapped screen rows
 
+@anchor{wrapped-row-reading}
+
 @cindex visual lines, reading
 @cindex wrapped lines, continuation feedback
 @findex emacsvox-reading-settings
@@ -2669,6 +2676,8 @@ curly@comma{} and modifier apostrophes at @emph{all} without a configuration fil
 @anchor{Save And Activate Changes}Save And Activate Changes
 
 
+@anchor{activate-host-punctuation}
+
 Saving rejects a file or target changed since review and retains the draft for
 reconciliation. Other configuration is preserved. A named-profile-capable host
 writes Omnivox configuration version 4@comma{} unreadable by 1.16.0 and earlier. The
@@ -2682,10 +2691,11 @@ The editor's @kbd{s} saves pronunciation data. With independent-reload support@c
 notification results separately. Failed reload leaves the working policy in
 place. Use @kbd{M-x omnivox-reload-preferences} on a supporting host to reload
 capital pitch@comma{} chunk size and saved speech defaults together with punctuation.
-Engine@comma{} model@comma{} routing and audio-output changes need an explicit restart with @kbd{r}.
-Omnivox 1.18.0 needs that restart; version numbers alone do not establish reload
-support. By contrast@comma{} @kbd{S} in the parent Punctuation menu saves the selected
-level/profile through Customize@comma{} not the host editor's draft.
+For changes that the host cannot reload@comma{} use @kbd{r} to restart after
+confirmation. The pinned Omnivox 1.18.0 release needs this restart for
+saved punctuation. Engine@comma{} model@comma{} routing and device changes have their
+own controls. In the parent Punctuation menu@comma{} @kbd{S} saves the selected
+level or profile through Customize.
 
 Reload keeps your current voice@comma{} rate and selected profile. Removing a profile
 that a worker is using rejects that worker's update. A delayed or unavailable
@@ -3399,11 +3409,13 @@ See @ref{Editing Named Voices, , Edit a named voice} and @ref{Voices In Context,
 
 @subsection Prefer one physical voice throughout a palette
 
-Use @ref{Changing A Palette Physical Voice, , the palette-wide review} when you want a physical voice to be preferred
-across all its effective named entries while retaining their different
-adjustments. Review the proposed result for several entries before saving.
-This is a one-time edit@comma{} not a policy automatically inherited by future names.
-It is broader than editing @code{default}.
+If you would like headings to share a voice in Org@comma{} Markdown and rendered
+HTML@comma{} choose the @emph{Headings} group in the @ref{Changing A Palette Physical Voice, , palette voice review}.
+Each level keeps its own pitch and other adjustments. Choose the whole
+palette when you want the same physical voice for all its named entries@comma{}
+including ordinary reading. Compare several entries before saving.
+The review changes the entries it lists. Voices added later inherit their
+usual settings.
 
 @subsection Change how an engine is chosen
 
@@ -4793,10 +4805,10 @@ different engines. Most numeric fields use whole levels from zero through nine.
 
 @itemize
 @item
-@emph{Relative Rate} ranges from -20 to 20. Negative requests slower speech@comma{}
-positive faster@comma{} and zero leaves base rate unchanged. Engine-relative steps
-are not words per minute. A stronger contextual value replaces rather than
-adds to this one.
+@emph{Relative Rate} ranges from -20 to 20. With Omnivox it adds points to
+the current 0–100 rate. For example@comma{} at 75 an offset of -1 gives 74 and
++4 gives 79. Zero keeps the base rate. A stronger contextual value
+replaces the voice's offset.
 @item
 @emph{Average Pitch} accepts decimals from 0 to 9. Omnivox uses the value you
 enter@comma{} so you can try @code{4.2} between @code{4} and @code{4.5}. Standalone adapters with
@@ -5714,14 +5726,15 @@ none@comma{} @kbd{s} for some or @kbd{a} for all punctuation. That menu's @kbd{p
 built-in levels and available named profiles. In buffer scope@comma{} @kbd{r} restores
 automatic mode policy. Press @kbd{q} to return to Speech settings.
 
-The punctuation menu's @kbd{e} opens the Omnivox pronunciation editor. In that
-editor@comma{} lowercase @kbd{s} saves overrides on the speech host and lowercase @kbd{r}
-restarts speech after confirmation. Its @kbd{q} returns to the same punctuation
-menu item@comma{} retaining the draft and selected character for reopening.
+To change how a character sounds@comma{} press @kbd{e} in the punctuation menu. In
+the Omnivox pronunciation editor@comma{} lowercase @kbd{s} saves overrides on the
+speech host. Capital @kbd{R} reloads them on workers that support it. With
+Omnivox 1.18.0@comma{} use lowercase @kbd{r} to restart speech after confirmation.
+Press @kbd{q} to return to the menu. The editor remembers the draft and
+selected character. See @ref{activate-host-punctuation, , Save and activate pronunciation changes}.
 
-Capital @kbd{S} in the punctuation menu has a different purpose: it saves the
-selected level or profile through Customize. It does not save the pronunciation
-editor's host-side draft.
+Capital @kbd{S} in the punctuation menu saves the selected level or profile
+through Customize.
 
 @kbd{S} in Speech settings saves displayed rate and punctuation as startup defaults.
 Rate uses the backend's startup option. Saving from buffer scope promotes those
@@ -7030,16 +7043,15 @@ general buffer settings. @kbd{C-e H j} also provides integration settings and a
 chooser. These controls adjust speech; they do not replace the application's
 own setup or preferences. @ref{Using Online Help, , Using Online Help} explains menu Help and search.
 
-This chapter is a guide to maintained workflows@comma{} not a claim that every module
-has a complete task guide. The generated
-@ref{Emacsvox Commands And Options,Emacsvox Commands And Options,,emacsvox-reference,} in the @emph{Emacsvox Reference Manual} records
-public commands and options. Consult both that reference and the application's
-manual when diagnosing a problem.
+Start here to @ref{Working With Files, , work with files}@comma{} @ref{Document Authoring, , write and check a document}@comma{} or
+@ref{Web Browsing, , read a web page}. If a task asks you to choose a filename or answer a
+question while reading@comma{} see @ref{Answering Emacs Prompts, , Answer a prompt and return to your work}.
 
-The everyday guides below cover opening and copying files@comma{} writing and reviewing
-notes@comma{} and reading web pages. They use existing speech settings. Start with
-@ref{Answering Emacs Prompts, , Answer a prompt and return to your work} if filename entry@comma{} completion or
-switching from the manual to a working buffer is unfamiliar.
+For a longer session in one application@comma{} go directly to @ref{Notmuch Mail, , Notmuch Mail}@comma{}
+@ref{Agent Shell, , Agent Shell}@comma{} @ref{EAT Terminal Access, , EAT}@comma{} or @ref{Running Terminal Based Applications, , Term}. Each guide explains what you hear
+as you work and how to recover your place. For other integrations@comma{} look up
+the module in the @ref{Emacsvox Commands And Options,Emacsvox Reference Manual,,emacsvox-reference,} and use the application's
+own help for its editing commands.
 
 Earlier surveys of W3@comma{} Dismal@comma{} and scanner/OCR setup remain in the
 @ref{Emacs Packages,Historical Application Survey,,emacsvox-heritage,} in @emph{Emacspeak Heritage}. They describe their
@@ -7342,6 +7354,26 @@ contents. Undo also changes the buffer; it does not by itself restore the file
 on disk. For a separate review version@comma{} use @ref{Saving A Working Copy, , Save a separate working copy} rather
 than renaming the buffer and assuming that changed its destination.
 
+@subsection Choose a spelling correction
+
+@anchor{flyspell-corrections}
+
+@cindex spelling, hearing correction suggestions
+@cindex Flyspell, numbered corrections
+
+With Flyspell mode active and the optional @code{flyspell-correct} package
+installed@comma{} put point on a flagged word and press @kbd{C-x .}. With native
+completion and Vertico enabled@comma{} you hear the prompt@comma{} the number of
+suggestions and the selected suggestion. As you browse@comma{} each numbered
+suggestion gives its word@comma{} its quick key and then its spelling. For example@comma{}
+if the first choice is @emph{test}@comma{} you hear “test@comma{} one@comma{} t e s t”. Actions such
+as saving a word to the dictionary keep their own labels.
+
+Press @kbd{@key{RET}} on the replacement you want@comma{} then use @kbd{C-e l} to hear the
+corrected sentence. Press @kbd{C-g} in the list to leave the word as written.
+To change the cue you hear when reading past a flagged word@comma{} open
+@kbd{C-e H s f} for @emph{Spelling feedback}.
+
 @node Structured Editing
 @section Structured Editing And Templates
 
@@ -7401,9 +7433,36 @@ To change its timing@comma{} capture the navigation in Recent Feedback and use
 Counts preserve the configured character name without adding a plural ending.
 At @code{all} punctuation@comma{} the speech server names @code{*}@comma{} so an active Omnivox
 pronunciation of ``asterisk'' produces ``3 asterisk''. Saved punctuation-editor
-changes take effect after restarting speech. Explicit word and partial-line
+changes take effect when you reload saved punctuation on a supporting Omnivox
+host or restart speech. Explicit word and partial-line
 reads at @code{some} or @code{none} use @code{tts-character-to-speech-table}@comma{} the Emacs table
 also used for character reading.
+
+@subsection Follow a Mermaid flowchart
+
+@anchor{mermaid-flowcharts}
+
+@cindex diagrams, following a flowchart
+@cindex Mermaid flowcharts
+@findex emacsvox-mermaid-explore
+
+A flowchart describes which steps connect and where a path branches or
+rejoins. The experimental Mermaid explorer reads those connections from
+the diagram's source. To try it in a source installation@comma{} you need Node.js
+20 or newer and npm. Run @code{make mermaid-deps} once in the Emacsvox checkout
+you use.
+
+Open @code{examples/mermaid-diagrams.org} from that checkout. Expand the first
+diagram heading and put point on its @code{flowchart LR} line. Run
+@kbd{M-x emacsvox-mermaid-explore @key{RET}}. A separate read-only buffer opens.
+You hear the overview and the starting node. At @emph{Start}@comma{} press Right to
+follow the arrow to @emph{Finish}. Press @kbd{b} to retrace that visit.
+
+At a branch@comma{} Up and Down read the available connections. Press @kbd{@key{RET}} to
+follow the one you selected@comma{} @kbd{e} to hear how paths branch or rejoin@comma{} or
+@kbd{?} for the explorer's keys. Press @kbd{q} to return to the document. You can
+also start in a Mermaid source file or inside a Mermaid block in Org or
+Markdown. An active region takes precedence over the block at point.
 
 @subsection Use managed Muggles
 
@@ -7884,6 +7943,8 @@ the match. Repeat @kbd{C-s} while searching to find another occurrence. This is
 Control-s@comma{} not the unmodified @kbd{s} key used for a readable view. Search covers
 the current rendered buffer; it does not submit a web search or find text
 that was never loaded into the page.
+
+@anchor{eww-html-tables}
 
 Within a rectangular HTML table@comma{} @kbd{M-.} reads the cell at point. Use
 Control-Meta-up/down to follow its column and stop at the first or last row.
@@ -8461,6 +8522,10 @@ as words. @ref{Notmuch fields and privacy, , Notmuch fields and privacy} explain
 
 @subsection Follow replies in Tree view
 
+@anchor{notmuch-reply-tree}
+
+@cindex mail, following replies in Tree view
+
 From a search result@comma{} press @kbd{M-@key{RET}} to open the selected thread as a tree.
 From an open message in Show@comma{} press uppercase @kbd{Z} to enter Tree at that
 message. When the view opens@comma{} you hear the selected message. At the start
@@ -8591,6 +8656,8 @@ Notmuch's own plain-text citation buttons keep their expanded or collapsed
 state when you restore a quotation.
 
 @subsection Read a table in an HTML message
+
+@anchor{notmuch-html-tables}
 
 When you move into a supported data table@comma{} Emacsvox announces table reading@comma{}
 its dimensions and the current cell. The first row supplies column titles.
@@ -8988,10 +9055,16 @@ confirmed values.  Background setting announcements identify the session.
 When grouped choices share a name@comma{} confirmation includes the group shown by
 Agent Shell's completion menu.
 
-Use @kbd{M-x emacsvox-agent-shell-speak-header} to hear the full session header.
+When you switch to a shell buffer@comma{} the brief announcement identifies the
+agent and project. If Emacs has numbered a second buffer for the same
+agent and project@comma{} you also hear its session number. For example@comma{} a Codex
+buffer ending in @code{<2>} is announced as “Codex agent session 2” followed
+by the project name.
+
+Use @kbd{M-x emacsvox-agent-shell-speak-header} for the full session header.
 When @code{agent-shell-show-cost-indicator} is enabled and the provider reports a
-positive cost@comma{} this includes the cumulative cost with Agent Shell's currency
-and rounding.  Brief announcements when entering a session stay concise.
+positive cost@comma{} the header includes the cumulative cost with Agent Shell's
+currency and rounding.
 
 @node Answering Agent Questions
 @section Answer an agent's question
@@ -9074,6 +9147,10 @@ session's level@comma{} including @code{auto}.  Press @kbd{C-c C-S-q} to run
 shared background default.
 @kbd{M-x emacsvox-agent-shell-cycle-speech-level} cycles toward less routine
 speech; use a prefix argument to restore @code{auto}.
+
+@anchor{agent-shell-frame-subscriptions}
+
+@cindex Agent Shell, hearing a conversation on two devices
 
 If two Emacs frames use separate speech servers@comma{} open the conversation in
 each frame and run @kbd{M-x emacsvox-agent-shell-subscribe-frame} in each.
@@ -10548,8 +10625,9 @@ the normal platform engine above. Engine routing and optional Piper@comma{}
 Eloquence@comma{} or DECtalk support are later customisations@comma{} not prerequisites for
 first speech.
 
-For Emacs running on a remote SSH host@comma{} see
-@ref{Remote workstation speech setup, , Remote Workstation Speech}.
+If Emacs runs on another machine@comma{} choose where you will hear it. Use
+@ref{Remote workstation speech setup, , remote workstation speech} for a desktop running Omnivox. To use a
+keyboard and VoiceOver on a phone@comma{} see @ref{iphone-speech-preview, , the iPhone prototype}.
 
 @subsection Version and capability requirements
 
@@ -11666,7 +11744,8 @@ command ignores these ordinary device preferences.
 
 Emacs can run on an SSH host while Omnivox@comma{} installed voices@comma{} and playback stay
 on your workstation. This uses Omnivox 1.18.0's @code{--serve} and Emacsvox's remote
-transport. Remote access remains a preview feature.
+transport. This preview supports a whole Emacs session or an individual
+frame. Both use the workstation service@comma{} private token and tunnel below.
 
 Create a private token on the workstation. The tool refuses to overwrite or
 print an existing token:
@@ -11710,9 +11789,10 @@ When Omnivox runs on Windows@comma{} use Windows OpenSSH for the final connectio
 a WSL client under NAT reaches separate WSL loopback instead. Windows SSH uses
 its Windows keys and host-trust configuration.
 
-@ref{Installing Remote Emacsvox, , Installing Remote Emacsvox} provides the remote-only installation and isolated
-launcher. @code{--remote} configures transport before speech starts and needs no
-local Omnivox binary. For personal configuration@comma{} set before startup:
+For the @strong{whole session}@comma{} follow @ref{Installing Remote Emacsvox, , Installing Remote Emacsvox} to start the
+isolated launcher with @code{--remote}. It configures transport before speech
+starts and needs no local Omnivox binary. For a personal configuration@comma{}
+set these variables before startup.
 
 @lisp
 (setq tts-program "omnivox"
@@ -11724,28 +11804,31 @@ local Omnivox binary. For personal configuration@comma{} set before startup:
 @kbd{M-x omnivox-remote-connect} connects/retries@comma{} @kbd{M-x omnivox-remote-status}
 inspects@comma{} and @kbd{M-x omnivox-remote-disconnect} stops and suspends retries.
 Reconnection refreshes voices/routing and discards unfinished speech. Main and
-notification retain separate workers. Only one Emacs session owns a service
-at a time.
+notification retain separate workers. If main speech connects but the
+notification connection fails@comma{} you can keep reading while Emacsvox retries
+notifications. Set @code{omnivox-remote-auto-reconnect} to nil to disable
+automatic retry. Status retains retry and error information. Only one
+Emacs session owns a workstation service at a time.
 
-To use a workstation for one frame@comma{} open that frame and run
+@anchor{remote-frame-speech}
+
+@cindex frames, choosing a speech workstation
+@findex omnivox-remote-connect-frame
+
+For @strong{one frame} in a running Emacs session@comma{} select that frame and run
 @kbd{M-x omnivox-remote-connect-frame}. Enter the forwarded loopback address@comma{}
 the port on the Emacs host and the private token file on that host. You
 can attach a second frame to another workstation using a separate
-forwarded port and that workstation's token. In an Agent Shell buffer@comma{}
-run @kbd{M-x emacsvox-agent-shell-subscribe-frame} on each frame that should
-hear replies and permission requests.
+forwarded port and that workstation's token. Typing and navigation speak on
+the frame where you act. To hear automatic replies and permission requests
+from the same Agent Shell conversation on both devices@comma{} follow
+@ref{agent-shell-frame-subscriptions, , Subscribe a frame to an Agent Shell conversation}.
 
 @kbd{M-x omnivox-remote-frame-status} reports the selected frame's connection.
 If either lane drops@comma{} the frame keeps accepting edits while its speech
 is offline. Automatic recovery opens a fresh pair@comma{} preserves the frame's
 subscriptions and accepts new output. @kbd{M-x omnivox-remote-disconnect-frame}
 closes that pair@comma{} cancels retries and returns the frame to ordinary speech.
-
-If main connects but notification fails@comma{} main remains available while the
-missing connection retries. Recovery does not replace working main speech.
-@code{omnivox-remote-auto-reconnect} set to nil disables automatic retry; explicit
-disconnect suspends it until another connection. Status retains retry and error
-information.
 
 Keep service and forwarded endpoint on loopback; do not enable SSH
 @code{GatewayPorts}. SSH encrypts the transport and the token excludes other remote
@@ -11758,6 +11841,27 @@ and sound uploads are unsupported; no @code{--sound-root} means no file-based ic
 For an occupied remote port@comma{} change the left side of @code{-R} and match
 @code{omnivox-remote-port}. Authentication failure indicates differing tokens or
 excessively broad file permissions; a busy service belongs to another connection.
+
+@subsection Use Emacs from an iPhone (prototype)
+
+@anchor{iphone-speech-preview}
+
+@cindex iPhone, connecting to a running Emacs
+
+The privately distributed Emacsvox Speech app opens a terminal frame in
+your running Emacs. With VoiceOver and an external keyboard you can keep
+editing the same buffers. The phone uses its installed voices and plays
+that frame's tones and earcons. Your desktop keeps its usual speech output.
+
+Start in the signed app's Diagnostics tab and activate @emph{Test iPhone Voice}
+to check local audio. To connect@comma{} the phone needs SSH access to the Emacs
+host and a speech relay reachable over a private VPN@. Follow the
+@uref{https://github.com/bartbunting/emacsvox/blob/master/prototypes/iphone-speech/README.org, iPhone setup guide} for registration@comma{} host preparation and the first
+connection. The copy matching a source checkout is
+@code{prototypes/iphone-speech/README.org}. With the native Omnivox worker
+connected@comma{} a web link followed from the phone frame opens on the phone.
+Locking the phone releases its frame. When you return to the app@comma{} it can
+reconnect to your running session.
 
 @node Compatibility Speech Servers
 @section Compatibility Speech Servers
@@ -12249,6 +12353,9 @@ reading without disabling feedback from subsequent commands.
 @ref{Reading Without Moving Point, , Inspect a line@comma{} sentence or paragraph}: choose the reading unit and
 preserve the editing position@comma{} with the limits of large requests explained.
 @item
+@ref{wrapped-row-reading, , Read one screen row of a long line} and choose which cues tell you
+where the line continues.
+@item
 @ref{Reading From Point, , Read from here and recover my place}: use @kbd{C-e i} for supported tracked
 reading and understand stopping@comma{} repeated chunks and backend limitations.
 @item
@@ -12264,9 +12371,9 @@ from killing a buffer or saving a file.
 @ref{Using Online Help,Find out what a key does,,emacsvox,}: inspect the binding in the current buffer rather
 than assuming a manual's default overrides your configuration.
 @item
-@ref{Reading Markdown And Org Tables,Read a table by row or column,,emacsvox,}: use the shared table reader for
-Markdown and Org. @ref{Agent Shell Tables,Agent Shell tables,,emacsvox,} have their own contextual keys and
-spoken units.
+Read a table where you found it. Choose @ref{Reading Markdown And Org Tables,Markdown or Org,,emacsvox,}@comma{}
+@ref{Agent Shell Tables,an Agent Shell response,,emacsvox,}@comma{} @ref{notmuch-html-tables, , HTML mail in Notmuch}@comma{} or @ref{eww-html-tables, , a web page in EWW}
+for the keys that apply in that buffer.
 @item
 @ref{agent-shell-text-trees, , Read a text tree in an agent response}: move between recognised trees@comma{}
 hear their labels and choose entry@comma{} exit and depth indications.
@@ -12308,6 +12415,9 @@ without assuming that Windows@comma{} WSL and terminal sessions work identically
 @item
 @ref{Reviewing Text Replacements, , Replace only the occurrences I choose}: limit the operation to a checked
 region and review each proposed change before saving.
+@item
+@ref{flyspell-corrections, , Hear a spelling suggestion letter by letter} before choosing a
+replacement for a flagged word.
 @end itemize
 
 @node Finding Voice Tasks
@@ -12328,8 +12438,9 @@ voice edit@comma{} a matching rule@comma{} a palette-wide change and an engine p
 @ref{Editing Named Voices,Change my ordinary reading voice,,emacsvox,}: work with the palette's @code{default} named
 voice. Preview@comma{} saving@comma{} live selection@comma{} and startup selection are distinct.
 @item
-@ref{Heading Voice Walkthrough,Change the voice used for headings,,emacsvox,}: practise with a temporary buffer rule
-before making a wider change.
+@ref{Changing A Palette Physical Voice,Use one voice for headings in Org@comma{} Markdown and HTML,,emacsvox,}. Each level keeps
+its pitch and other tuning. To change headings in just one buffer@comma{}
+follow the @ref{Heading Voice Walkthrough,temporary heading rule exercise,,emacsvox,}.
 @item
 @ref{Previewing An Installed Voice,Try an installed voice without saving anything,,emacsvox,}: follow the listening
 exercise through the current settings menus and return to your source.
@@ -12345,6 +12456,8 @@ rather than disabling all auditory icons.
 @item
 @ref{spelling-tone-editor, , Shape a feedback tone}: compare pitch@comma{} waveform and envelope in a private
 draft@comma{} then apply or save it for the intended cue.
+@item
+@ref{caps-lock-feedback, , Hear when Caps Lock is on} while typing in an X11 Emacs frame.
 @end itemize
 
 @node Finding Settings Tasks
@@ -12381,6 +12494,9 @@ notifications play and distinguish selecting a route from restarting it.
 @item
 @ref{managed-muggles, , Enable or disable a Muggle}: use @kbd{C-e H m} to manage entry keys@comma{} inspect
 conflicts@comma{} try a menu@comma{} and save explicit choices for later sessions.
+@item
+@ref{remote-frame-speech, , Send one frame's speech to a different workstation}@comma{} or use
+@ref{iphone-speech-preview, , the iPhone prototype} to work in the same buffers from a phone.
 @end itemize
 
 @node Finding Application Tasks
@@ -12415,6 +12531,8 @@ leaving the text in a disposable buffer.
 @ref{Reviewing An Org Document, , Review a document and correct a word}: reveal headings and body text@comma{}
 inspect a small edit@comma{} and save the intended version.
 @item
+@ref{mermaid-flowcharts, , Follow a path through a Mermaid flowchart} and retrace the branches you visit.
+@item
 @ref{Opening A Web Page, , Read a web page}: enter an address and identify the rendered browser
 buffer before using navigation keys.
 @item
@@ -12427,17 +12545,24 @@ separate buffers and saved website bookmarks.
 @ref{Notmuch Speech And Privacy,Limit the mail details spoken automatically,,emacsvox,}: choose fields@comma{} bounds@comma{} and
 completion feedback. Explicit full-detail reading bypasses automatic bounds.
 @item
+@ref{notmuch-reply-tree, , Hear who replied to whom in a mail thread} and fold a branch in Notmuch Tree.
+@item
 @ref{EAT Terminal Completion,Hear a terminal's completion candidates,,emacsvox,}: keep terminal-side completion
 separate from Emacs completion and inspect retained candidates when needed.
 @item
 @ref{EAT Screen Review,Review terminal output without sending input,,emacsvox,}: use EAT's frozen review for
 a retained screen. @ref{Reviewing The Term Screen,Term review,,emacsvox,} follows a different@comma{} live-buffer model.
 @item
+@ref{Vim in EAT,Edit a file with Vim in a terminal,,emacsvox,}@comma{} locally or over SSH@.
+@item
 @ref{EAT Passwords And Privacy,Enter a terminal password safely,,emacsvox,}: use EAT's protected input operation and
 understand why ordinary no-echo input is not the same boundary.
 @item
 @ref{Reading Agent Responses,Read the last completed agent response in full,,emacsvox,}: explicitly inspect the
 successful response rather than changing the automatic speech policy.
+@item
+@ref{Answering Agent Questions,Return to an unanswered agent question,,emacsvox,} while reading a transcript or
+composing a draft.
 @item
 @ref{Agent Shell Source Blocks,Copy code from an agent response,,emacsvox,}: navigate to its source block and use
 the logical copy operation rather than selecting renderer padding.

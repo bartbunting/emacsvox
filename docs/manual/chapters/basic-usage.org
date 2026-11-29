@@ -215,6 +215,8 @@ that command's documentation.
 :TEXINFO_NODE: no
 :END:
 
+<<wrapped-row-reading>>
+
 #+cindex: visual lines, reading
 #+cindex: wrapped lines, continuation feedback
 #+findex: emacsvox-reading-settings
@@ -937,6 +939,8 @@ curly, and modifier apostrophes at /all/ without a configuration file.
 :TEXINFO_NODE: no
 :END:
 
+<<activate-host-punctuation>>
+
 Saving rejects a file or target changed since review and retains the draft for
 reconciliation. Other configuration is preserved. A named-profile-capable host
 writes Omnivox configuration version 4, unreadable by 1.16.0 and earlier. The
@@ -950,10 +954,11 @@ The editor's ~s~ saves pronunciation data. With independent-reload support,
 notification results separately. Failed reload leaves the working policy in
 place. Use ~M-x omnivox-reload-preferences~ on a supporting host to reload
 capital pitch, chunk size and saved speech defaults together with punctuation.
-Engine, model, routing and audio-output changes need an explicit restart with ~r~.
-Omnivox 1.18.0 needs that restart; version numbers alone do not establish reload
-support. By contrast, ~S~ in the parent Punctuation menu saves the selected
-level/profile through Customize, not the host editor's draft.
+For changes that the host cannot reload, use ~r~ to restart after
+confirmation. The pinned Omnivox 1.18.0 release needs this restart for
+saved punctuation. Engine, model, routing and device changes have their
+own controls. In the parent Punctuation menu, ~S~ saves the selected
+level or profile through Customize.
 
 Reload keeps your current voice, rate and selected profile. Removing a profile
 that a worker is using rejects that worker's update. A delayed or unavailable

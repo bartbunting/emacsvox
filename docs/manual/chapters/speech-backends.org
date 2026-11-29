@@ -50,8 +50,9 @@ the normal platform engine above. Engine routing and optional Piper,
 Eloquence, or DECtalk support are later customisations, not prerequisites for
 first speech.
 
-For Emacs running on a remote SSH host, see
-[[Remote workstation speech setup][Remote Workstation Speech]].
+If Emacs runs on another machine, choose where you will hear it. Use
+[[Remote workstation speech setup][remote workstation speech]] for a desktop running Omnivox. To use a
+keyboard and VoiceOver on a phone, see [[iphone-speech-preview][the iPhone prototype]].
 
 *** Version and capability requirements
 :PROPERTIES:
@@ -1170,7 +1171,8 @@ command ignores these ordinary device preferences.
 
 Emacs can run on an SSH host while Omnivox, installed voices, and playback stay
 on your workstation. This uses Omnivox 1.18.0's =--serve= and Emacsvox's remote
-transport. Remote access remains a preview feature.
+transport. This preview supports a whole Emacs session or an individual
+frame. Both use the workstation service, private token and tunnel below.
 
 Create a private token on the workstation. The tool refuses to overwrite or
 print an existing token:
@@ -1214,9 +1216,10 @@ When Omnivox runs on Windows, use Windows OpenSSH for the final connection:
 a WSL client under NAT reaches separate WSL loopback instead. Windows SSH uses
 its Windows keys and host-trust configuration.
 
-[[*Installing On A Remote Linux Host][Installing Remote Emacsvox]] provides the remote-only installation and isolated
-launcher. =--remote= configures transport before speech starts and needs no
-local Omnivox binary. For personal configuration, set before startup:
+For the *whole session*, follow [[*Installing On A Remote Linux Host][Installing Remote Emacsvox]] to start the
+isolated launcher with =--remote=. It configures transport before speech
+starts and needs no local Omnivox binary. For a personal configuration,
+set these variables before startup.
 
 #+begin_src emacs-lisp
 (setq tts-program "omnivox"
@@ -1228,28 +1231,31 @@ local Omnivox binary. For personal configuration, set before startup:
 ~M-x omnivox-remote-connect~ connects/retries, ~M-x omnivox-remote-status~
 inspects, and ~M-x omnivox-remote-disconnect~ stops and suspends retries.
 Reconnection refreshes voices/routing and discards unfinished speech. Main and
-notification retain separate workers. Only one Emacs session owns a service
-at a time.
+notification retain separate workers. If main speech connects but the
+notification connection fails, you can keep reading while Emacsvox retries
+notifications. Set =omnivox-remote-auto-reconnect= to nil to disable
+automatic retry. Status retains retry and error information. Only one
+Emacs session owns a workstation service at a time.
 
-To use a workstation for one frame, open that frame and run
+<<remote-frame-speech>>
+
+#+cindex: frames, choosing a speech workstation
+#+findex: omnivox-remote-connect-frame
+
+For *one frame* in a running Emacs session, select that frame and run
 ~M-x omnivox-remote-connect-frame~. Enter the forwarded loopback address,
 the port on the Emacs host and the private token file on that host. You
 can attach a second frame to another workstation using a separate
-forwarded port and that workstation's token. In an Agent Shell buffer,
-run ~M-x emacsvox-agent-shell-subscribe-frame~ on each frame that should
-hear replies and permission requests.
+forwarded port and that workstation's token. Typing and navigation speak on
+the frame where you act. To hear automatic replies and permission requests
+from the same Agent Shell conversation on both devices, follow
+[[agent-shell-frame-subscriptions][Subscribe a frame to an Agent Shell conversation]].
 
 ~M-x omnivox-remote-frame-status~ reports the selected frame's connection.
 If either lane drops, the frame keeps accepting edits while its speech
 is offline. Automatic recovery opens a fresh pair, preserves the frame's
 subscriptions and accepts new output. ~M-x omnivox-remote-disconnect-frame~
 closes that pair, cancels retries and returns the frame to ordinary speech.
-
-If main connects but notification fails, main remains available while the
-missing connection retries. Recovery does not replace working main speech.
-=omnivox-remote-auto-reconnect= set to nil disables automatic retry; explicit
-disconnect suspends it until another connection. Status retains retry and error
-information.
 
 Keep service and forwarded endpoint on loopback; do not enable SSH
 =GatewayPorts=. SSH encrypts the transport and the token excludes other remote
@@ -1262,6 +1268,30 @@ and sound uploads are unsupported; no =--sound-root= means no file-based icons.
 For an occupied remote port, change the left side of =-R= and match
 =omnivox-remote-port=. Authentication failure indicates differing tokens or
 excessively broad file permissions; a busy service belongs to another connection.
+
+*** Use Emacs from an iPhone (prototype)
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+<<iphone-speech-preview>>
+
+#+cindex: iPhone, connecting to a running Emacs
+
+The privately distributed Emacsvox Speech app opens a terminal frame in
+your running Emacs. With VoiceOver and an external keyboard you can keep
+editing the same buffers. The phone uses its installed voices and plays
+that frame's tones and earcons. Your desktop keeps its usual speech output.
+
+Start in the signed app's Diagnostics tab and activate /Test iPhone Voice/
+to check local audio. To connect, the phone needs SSH access to the Emacs
+host and a speech relay reachable over a private VPN. Follow the
+[[https://github.com/bartbunting/emacsvox/blob/master/prototypes/iphone-speech/README.org][iPhone setup guide]] for registration, host preparation and the first
+connection. The copy matching a source checkout is
+=prototypes/iphone-speech/README.org=. With the native Omnivox worker
+connected, a web link followed from the phone frame opens on the phone.
+Locking the phone releases its frame. When you return to the app, it can
+reconnect to your running session.
 
 ** Compatibility Speech Servers
 :PROPERTIES:

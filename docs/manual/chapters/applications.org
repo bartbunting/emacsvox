@@ -21,16 +21,15 @@ general buffer settings. ~C-e H j~ also provides integration settings and a
 chooser. These controls adjust speech; they do not replace the application's
 own setup or preferences. [[*Find Help While You Work][Using Online Help]] explains menu Help and search.
 
-This chapter is a guide to maintained workflows, not a claim that every module
-has a complete task guide. The generated
-[[info:emacsvox-reference#Emacsvox Commands And Options][Emacsvox Commands And Options]] in the /Emacsvox Reference Manual/ records
-public commands and options. Consult both that reference and the application's
-manual when diagnosing a problem.
+Start here to [[*Work with files and directories][work with files]], [[*Document Authoring][write and check a document]], or
+[[*Web Browsing With EWW][read a web page]]. If a task asks you to choose a filename or answer a
+question while reading, see [[*Answer a prompt and return to your work][Answer a prompt and return to your work]].
 
-The everyday guides below cover opening and copying files, writing and reviewing
-notes, and reading web pages. They use existing speech settings. Start with
-[[*Answer a prompt and return to your work][Answer a prompt and return to your work]] if filename entry, completion or
-switching from the manual to a working buffer is unfamiliar.
+For a longer session in one application, go directly to [[*Notmuch Mail][Notmuch Mail]],
+[[*Agent Shell][Agent Shell]], [[*Speech Access To EAT][EAT]], or [[*Term Terminal Access][Term]]. Each guide explains what you hear
+as you work and how to recover your place. For other integrations, look up
+the module in the [[info:emacsvox-reference#Emacsvox Commands And Options][Emacsvox Reference Manual]] and use the application's
+own help for its editing commands.
 
 Earlier surveys of W3, Dismal, and scanner/OCR setup remain in the
 [[info:emacsvox-heritage#Emacs Packages][Historical Application Survey]] in /Emacspeak Heritage/. They describe their
@@ -301,6 +300,29 @@ contents. Undo also changes the buffer; it does not by itself restore the file
 on disk. For a separate review version, use [[*Save a separate working copy][Save a separate working copy]] rather
 than renaming the buffer and assuming that changed its destination.
 
+*** Choose a spelling correction
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+<<flyspell-corrections>>
+
+#+cindex: spelling, hearing correction suggestions
+#+cindex: Flyspell, numbered corrections
+
+With Flyspell mode active and the optional =flyspell-correct= package
+installed, put point on a flagged word and press ~C-x .~. With native
+completion and Vertico enabled, you hear the prompt, the number of
+suggestions and the selected suggestion. As you browse, each numbered
+suggestion gives its word, its quick key and then its spelling. For example,
+if the first choice is /test/, you hear “test, one, t e s t”. Actions such
+as saving a word to the dictionary keep their own labels.
+
+Press ~RET~ on the replacement you want, then use ~C-e l~ to hear the
+corrected sentence. Press ~C-g~ in the list to leave the word as written.
+To change the cue you hear when reading past a flagged word, open
+~C-e H s f~ for /Spelling feedback/.
+
 ** Structured Editing And Templates
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Structured Editing
@@ -364,9 +386,39 @@ To change its timing, capture the navigation in Recent Feedback and use
 Counts preserve the configured character name without adding a plural ending.
 At =all= punctuation, the speech server names =*=, so an active Omnivox
 pronunciation of ``asterisk'' produces ``3 asterisk''. Saved punctuation-editor
-changes take effect after restarting speech. Explicit word and partial-line
+changes take effect when you reload saved punctuation on a supporting Omnivox
+host or restart speech. Explicit word and partial-line
 reads at =some= or =none= use =tts-character-to-speech-table=, the Emacs table
 also used for character reading.
+
+*** Follow a Mermaid flowchart
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+<<mermaid-flowcharts>>
+
+#+cindex: diagrams, following a flowchart
+#+cindex: Mermaid flowcharts
+#+findex: emacsvox-mermaid-explore
+
+A flowchart describes which steps connect and where a path branches or
+rejoins. The experimental Mermaid explorer reads those connections from
+the diagram's source. To try it in a source installation, you need Node.js
+20 or newer and npm. Run =make mermaid-deps= once in the Emacsvox checkout
+you use.
+
+Open =examples/mermaid-diagrams.org= from that checkout. Expand the first
+diagram heading and put point on its =flowchart LR= line. Run
+~M-x emacsvox-mermaid-explore RET~. A separate read-only buffer opens.
+You hear the overview and the starting node. At /Start/, press Right to
+follow the arrow to /Finish/. Press ~b~ to retrace that visit.
+
+At a branch, Up and Down read the available connections. Press ~RET~ to
+follow the one you selected, ~e~ to hear how paths branch or rejoin, or
+~?~ for the explorer's keys. Press ~q~ to return to the document. You can
+also start in a Mermaid source file or inside a Mermaid block in Org or
+Markdown. An active region takes precedence over the block at point.
 
 *** Use managed Muggles
 :PROPERTIES:
@@ -838,6 +890,8 @@ the match. Repeat ~C-s~ while searching to find another occurrence. This is
 Control-s, not the unmodified ~s~ key used for a readable view. Search covers
 the current rendered buffer; it does not submit a web search or find text
 that was never loaded into the page.
+
+<<eww-html-tables>>
 
 Within a rectangular HTML table, ~M-.~ reads the cell at point. Use
 Control-Meta-up/down to follow its column and stop at the first or last row.

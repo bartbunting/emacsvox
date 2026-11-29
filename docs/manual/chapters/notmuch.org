@@ -201,6 +201,10 @@ as words. [[Notmuch fields and privacy][Notmuch fields and privacy]] explains om
 :TEXINFO_NODE: no
 :END:
 
+<<notmuch-reply-tree>>
+
+#+cindex: mail, following replies in Tree view
+
 From a search result, press ~M-RET~ to open the selected thread as a tree.
 From an open message in Show, press uppercase ~Z~ to enter Tree at that
 message. When the view opens, you hear the selected message. At the start
@@ -355,6 +359,8 @@ state when you restore a quotation.
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
+
+<<notmuch-html-tables>>
 
 When you move into a supported data table, Emacsvox announces table reading,
 its dimensions and the current cell. The first row supplies column titles.
