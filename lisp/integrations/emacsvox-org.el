@@ -39,6 +39,7 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-table-reader)
+(require 'emacsvox-text-tree)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-org)
@@ -320,9 +321,29 @@ compatibility ICON."
   '((emacsvox-org--aural-heading-matcher))
   "Font-lock matcher that attaches semantic facts to Org headings.")
 
+(defun emacsvox-org--text-tree-bounds ()
+  "Return the body of a complete example block, including fenced examples."
+  (let ((element (org-element-at-point)))
+    (when (eq (org-element-type element) 'example-block)
+      (save-excursion
+        (goto-char (org-element-property :post-affiliated element))
+        (forward-line 1)
+        (let ((start (point))
+              (limit (org-element-property :end element))
+              (case-fold-search t))
+          (when (re-search-forward "^[ \t]*#\\+end_example[ \t]*$" limit t)
+            (let ((end (line-beginning-position)))
+              (goto-char start)
+              ;; Some examples quote a complete Markdown fence for copying.
+              (if (re-search-forward "^[ ]*\\(?:`\\{3,\\}\\|~\\{3,\\}\\)" end t)
+                  (emacsvox-text-tree--fence-body
+                   start (save-excursion (goto-char end) (line-beginning-position 0)))
+                (cons start end)))))))))
+
 (defun emacsvox-org-enable-aural-annotations ()
   "Enable semantic heading facts and Org module context in this buffer."
   (setq-local emacsvox-aural-module 'org)
+  (setq-local emacsvox-text-tree--document-bounds #'emacsvox-org--text-tree-bounds)
   (setq-local emacsvox-speak--reading-transform-function
               #'emacsvox-org--reading-text)
   (unless emacsvox-org-aural-annotation-enabled

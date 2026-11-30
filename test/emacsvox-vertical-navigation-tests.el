@@ -120,5 +120,36 @@
            (should (< (window-vscroll nil t) scrolled)))
          (should auto-window-vscroll))))))
 
+(ert-deftest emacsvox-navigation-graphical-document-tree ()
+  "Ordinary Org arrows speak one destination, including on wrapped branches."
+  (require 'emacsvox-org)
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((org-mode-hook (list #'emacsvox-org-enable-aural-annotations)))
+        (org-mode))
+      (switch-to-buffer (current-buffer))
+      (visual-line-mode 1)
+      (dolist (label (list (mapconcat #'identity (make-list (/ (window-body-width) 4) "branch") " ")
+                           (make-string (+ 5 (window-body-width)) ?a)))
+        (erase-buffer)
+        (insert "#+begin_example\nRoot\n├── " label "\n└── Two\n#+end_example\n")
+        (goto-char (point-min))
+        (redisplay t)
+        (let (speech)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push (string-trim text) speech))))
+            (let ((rows (count-screen-lines (point-min) (line-beginning-position 5))))
+              (execute-kbd-macro (vconcat (make-vector rows 'down) [up]))))
+          (setq speech (nreverse speech))
+          (should (equal (car speech) "Tree. Root"))
+          (should (string-prefix-p "Level 1." (nth 1 speech)))
+          ;; A long word can push the entire label onto subsequent rows.
+          (should (equal (replace-regexp-in-string
+                          " " "" (string-remove-prefix
+                                  "Level 1." (apply #'concat (butlast (cdr speech) 3))))
+                         (replace-regexp-in-string " " "" label)))
+          (should (equal (last speech 3)
+                         '("Two" "End of tree. #+end_example" "Tree. Level 1. Two"))))))))
+
 (provide 'emacsvox-vertical-navigation-tests)
 ;;; emacsvox-vertical-navigation-tests.el ends here

@@ -9,6 +9,13 @@ implementation checklists.
 
 * User experience
 
+** TODO Listen to drawn text trees in documents
+
+Use the [[file:../../examples/tree-examples.org][text tree examples]] to check ordinary Up and Down in Org example blocks,
+plain-text Markdown fences and standalone Text mode paragraphs. Listen for
+entry, changes of depth, siblings and exit with your Trees settings. Try a
+wrapped label and edit a branch before reading it again.
+
 ** TODO Listen to message navigation and quoted replies in Notmuch
 
 Thread entry at the first matching unread message has passed listening.

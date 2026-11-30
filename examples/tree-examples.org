@@ -1,0 +1,383 @@
+#+title: Exploring text trees with Emacsvox
+#+startup: overview
+
+* What tree support does
+
+Text trees use indentation and drawing characters to show a hierarchy.
+A root names the whole tree. Children sit one level below their parent;
+siblings share the same parent. Directory listings, navigation menus and
+project outlines often use this format.
+
+Emacsvox recognises complete text trees in Org example blocks, plain-text
+Markdown fences, standalone Text mode paragraphs and rendered Agent Shell responses.
+When you read them, speech omits the drawing prefixes and keeps the labels.
+It announces entry into a tree, changes of depth and departure from the tree.
+
+Ordinary line movement reads the nodes. In Agent Shell, you can also jump
+between trees. For diagrams with labelled connections and route finding,
+see the [[file:mermaid-diagrams.org][Mermaid examples]].
+
+The examples below build from a root with two children to deeper hierarchies,
+multiple roots and recognition boundaries. Expected speech assumes the default
+spoken tree indications. Your presentation rules may replace those indications
+with sounds or omit them while keeping item labels spoken.
+
+* How to try the examples
+
+In this Org file, expand the first numbered heading with =TAB=. Move Down
+from the opening Markdown fence to “Reading list”, then through its two
+children and onto the closing fence. Try moving Up again. The fences in
+these examples are included so you can also copy them into Markdown or
+Agent Shell. An Org example block can contain the drawing directly.
+
+For a quick listening trial without an agent response, run
+=M-x emacsvox-tree-settings= in Emacsvox and press =SPC=. This opens a built-in
+sample with entry, deeper levels, siblings, shallower levels and exit.
+Up and Down browse it; =SPC= or Return repeats the current line; =s= stops
+speech; =q= returns to the settings menu. Previewing does not apply preferences.
+The sample is fixed: it does not read the example at point in this document.
+
+To compare the same example in Agent Shell, have an agent reproduce it. Copy everything inside an example below, including its Markdown
+fence lines, and accompany it with this instruction:
+
+#+begin_quote
+Repeat this fenced block exactly in your response. Preserve its language,
+spaces, drawing characters and line breaks. Do not run it as a command.
+#+end_quote
+
+Copy the example's contents, not the surrounding Org =#+begin_example= and
+=#+end_example= lines. Wait until the response and its closing fence have
+rendered, then move into the response and read it with ordinary Up and Down.
+Text in the editable prompt is not the rendered response used for this trial.
+Check that the response preserved the example before judging recognition.
+
+Recognition accepts closed Markdown fences with no language, =text= or
+=plaintext=. A complete tree needs a root and at least two branch lines,
+consistent branch characters and fixed-width indentation using spaces.
+Programming-language fences and incomplete or ambiguous trees remain literal.
+No Mermaid parser or Node installation is needed for text-tree recognition.
+
+* 1. A root and two children
+
+This is a small recognised tree. Reading list is the root, at depth zero.
+Fiction and Reference are its children, both at depth one.
+
+#+name: tree-two-children
+#+begin_example
+```text
+Reading list
+├── Fiction
+└── Reference
+```
+#+end_example
+
+Read from the root down. With default feedback, listen for:
+
+- “Tree. Reading list” on entry.
+- “Level 1. Fiction” when you descend.
+- “Reference” on the next line, without another level announcement.
+
+Move back up to the root. Returning within the same tree announces “Root”
+before Reading list. Move out of the tree to hear “End of tree”. A blank
+line outside the tree also counts as leaving it.
+
+The drawing characters remain in the buffer. Character inspection and copying
+still expose the original text; cleanup affects the spoken copy.
+
+* 2. Children, grandchildren and siblings
+
+A deeper branch makes the difference between moving down a line and moving
+down a level audible. Two consecutive lines can be at the same depth.
+
+#+name: tree-nested
+#+begin_example
+```text
+Finance
+├── Cash forecast
+│   ├── Expected receipts
+│   └── Planned payments
+└── Planning
+```
+#+end_example
+
+Read from Finance to Planning. Expected receipts enters level two. Planned
+payments remains at level two, so the level should not repeat. Planning
+returns to level one, which should be announced.
+
+Reverse direction from Planning. Planned payments now announces level two;
+Expected receipts remains at that depth. Cash forecast announces level one.
+This is line navigation through the printed hierarchy: moving Up from Planning
+reaches the preceding line, Planned payments, rather than jumping to its parent.
+
+An independent reading that starts at Expected receipts announces entry and
+level two again. Successive line reading retains context, while a new reading
+must establish where it starts.
+
+* 3. An ASCII directory tree
+
+The same structure can use ASCII branch characters. Four-character branches
+such as =|-- = use four spaces, or a vertical bar followed by three spaces,
+for each indentation unit. Keep tabs out of the prefix.
+
+#+name: tree-ascii
+#+begin_example
+```plaintext
+project/
+|-- src/
+|   |-- main.el
+|   `-- helpers.el
+|-- test/
+|   `-- main-tests.el
+`-- README.org
+```
+#+end_example
+
+Listen for the filenames without the branch prefixes. Both main.el and
+helpers.el are at level two. Moving to test/ returns to level one, then
+main-tests.el descends to level two again.
+
+The slashes and filename extensions are part of the labels. Tree recognition
+does not open these paths or check whether they exist. It describes the text
+provided in the response.
+
+* 4. A deeper project outline
+
+This example reaches level three and then returns several levels at once.
+Depth describes position in the hierarchy, not how important an item is.
+
+#+name: tree-deep
+#+begin_example
+```text
+Release preparation
+├── Validation
+│   ├── Automated checks
+│   │   ├── Unit tests
+│   │   └── Integration tests
+│   └── Listening trials
+│       ├── Line navigation
+│       └── Continuous reading
+├── Documentation
+│   ├── User guide
+│   └── Release notes
+└── Packaging
+```
+#+end_example
+
+Read downward, then upward. Listen for level three at Unit tests, level two
+at Listening trials and level one at Documentation. A change directly from
+level three to level one should announce the destination level without
+inventing visits to the levels between them.
+
+Try remembering which parent contains Continuous reading. The spoken depth
+helps you track the hierarchy, but it does not repeat the full ancestor path
+on every line. Use ordinary line movement to revisit the surrounding labels.
+
+* 5. Labels with annotations and repeated names
+
+Tree cleanup removes recognised prefixes only. Descriptive annotations and
+symbols inside labels remain part of the spoken text.
+
+#+name: tree-labels
+#+begin_example
+```text
+Workspaces
+├── Personal
+│   ├── Overview
+│   └── Notes [local only]
+└── Shared
+    ├── Overview
+    └── Export A | B [opens another page]
+```
+#+end_example
+
+Both Overview labels should remain Overview. Text-tree support does not add
+identifiers to distinguish identical labels, so use depth and the surrounding
+parent labels to keep your place.
+
+Listen for the annotations on Notes and Export. The vertical bar inside
+Export A | B is label content, not a drawing prefix. Whether individual
+punctuation characters are spoken also depends on your punctuation settings.
+The annotation “opens another page” is descriptive text; reading it does not
+open anything.
+
+* 6. Two independent trees
+
+One response can contain several trees. Each root must have enough branch
+lines to be recognised independently.
+
+#+name: tree-forest
+#+begin_example
+```text
+Office
+├── Calendar
+└── Contacts
+
+Workshop
+├── Tools
+│   ├── Hand tools
+│   └── Power tools
+└── Supplies
+```
+#+end_example
+
+Read through the blank line between the trees. Listen for leaving Office and
+entering Workshop, followed by the appropriate level changes.
+
+In the rendered response, use =M-x emacsvox-agent-shell-next-tree= and
+=M-x emacsvox-agent-shell-previous-tree= to jump between roots. The navigation
+picker at =C-c ]= or =C-c [= also offers Tree. After a tree jump, =]= and =[=
+repeat tree movement; they also infer tree movement when point is inside a
+recognised tree. These are transcript navigation controls. At editable input,
+ordinary bracket characters remain input.
+
+Try jumping back to Office after visiting Hand tools. A tree jump speaks its
+destination root; it does not preserve a separate cursor within each subtree.
+
+* 7. Prose around a tree
+
+Separate prose paragraphs can share a plain-text block with a tree. Blank
+lines keep those paragraphs distinct from the complete hierarchy.
+
+#+name: tree-prose
+#+begin_example
+```text
+The following sections are available.
+
+Help centre
+├── Getting started
+├── Common questions
+└── Contact support
+
+Availability depends on your account.
+```
+#+end_example
+
+Read from the opening sentence through the tree and the closing note. The
+sentences should remain ordinary prose. The hierarchy should receive tree
+feedback, and the transition out should be announced.
+
+For a boundary experiment, ask for a second copy with the blank line before
+Availability removed. That paragraph becomes ambiguous: the trailing prose
+looks like another root without branches. The recogniser should leave that
+whole paragraph literal rather than clean just the apparent tree lines.
+
+* 8. Cases deliberately left literal
+
+These examples test recognition limits. “Literal” means tree-specific prefix
+cleanup and depth feedback do not apply. Normal punctuation and speech settings
+still affect how the text sounds.
+
+** A root with only one branch
+
+#+name: literal-one-branch
+#+begin_example
+```text
+Root
+└── Only child
+```
+#+end_example
+
+This is a possible hierarchy, but it does not meet the recogniser's minimum
+of two branch lines. It should not acquire tree feedback. The conservative
+minimum helps avoid treating unrelated punctuation as a complete tree.
+
+** A tree without its root
+
+#+name: literal-missing-root
+#+begin_example
+```text
+├── First item
+└── Second item
+```
+#+end_example
+
+These are only branch lines. The recogniser needs the root as well, so a
+partial copy like this remains literal.
+
+** Mixed branch alphabets
+
+#+name: literal-mixed
+#+begin_example
+```text
+Root
+├── First item
+`-- Second item
+```
+#+end_example
+
+A single tree must use consistent Unicode or ASCII branches. This mixture
+should remain literal. Different independent trees can each use their own
+consistent style.
+
+** A programming-language fence
+
+#+name: literal-language
+#+begin_example
+```python
+Root
+├── First item
+└── Second item
+```
+#+end_example
+
+The tree-shaped body is deliberately labelled as Python. It should retain ordinary line feedback in both Org and Agent Shell. This
+block is a recognition test, not a program to execute.
+
+Similarly, an unfinished fence remains literal while the response is streaming.
+Wait for the closing fence and rendering before checking a valid tree.
+
+* Adjust the feedback
+
+Run =M-x emacsvox-tree-settings= from the buffer you want to try. You can also
+open Trees with =C-e S Y= from Agent Shell or =C-e H s Y= from Speech settings.
+These settings control indications around recognised tree labels.
+
+- =e= chooses entry feedback and =x= chooses exit feedback. Choices include
+  speech, an earcon, both, a fixed tone, no indication, or existing rules.
+- =l= opens level feedback. There, =s= toggles spoken levels, =v= chooses their
+  voice, =t= toggles a tone whose pitch follows depth, and =e= chooses an earcon.
+  You can combine these components. Earcons require auditory icons to be enabled.
+- =SPC= in Trees or Level changes opens the built-in sample with pending choices.
+  Use Up and Down to compare siblings and depth changes. Press =q= to return
+  to the menu with the draft retained.
+
+For a first comparison, keep spoken levels enabled and add the depth tone.
+Listen to deeper and shallower movement in the sample. Then try the tone with
+spoken levels disabled. Check whether you can still follow the depth without
+losing the item labels.
+
+Capital =T= in Level changes opens the depth-tone editor. The initial mapping
+starts at 220 Hz, rises three semitones per level and stops at 1760 Hz. In the
+editor, =j= changes the rise per level and =m= sets the maximum pitch. A zero
+rise keeps the pitch fixed. =SPC= previews the root tone; capital =P= opens the
+sample with the draft tone privately enabled. Use the editor's =A= or =W= to
+keep its tone in the pending Trees draft, then return to Trees to apply it.
+Leaving the editor without keeping discards its edits.
+
+Choices remain pending until you apply or save them from Trees:
+
+- =A= applies them to the captured buffer only.
+- =E= applies them across the current Emacs session.
+- =W= saves personal rules for future sessions.
+- =D= discards pending choices. Closing Trees also discards unapplied choices.
+
+For a temporary listening trial, use the captured-buffer scope. Applied choices
+remain in effect when you close the menu; discarding a draft does not undo an
+application. Use existing rules removes this page's override at the scope where
+you apply it. Buffer and session overrides can still take precedence over saved
+personal rules.
+
+* What to record during a listening trial
+
+Note the example, whether you were in a document, transcript or viewport,
+the line where you started, the keys you pressed and the feedback you expected.
+Include any non-default tree settings.
+
+Check that entry is clear, siblings avoid repeated level announcements, deeper
+and shallower movement remain distinguishable, and leaving a tree is audible.
+Compare ordinary line reading with an independent reading started inside a
+tree. Confirm that annotations survive and copied text retains its drawing
+characters. For the deliberately literal examples, check that recognition does
+not invent a hierarchy.
+
+The maintained guide has further details under [[file:../docs/manual/chapters/agent-shell.org::agent-shell-text-trees][Read and customise text trees]].

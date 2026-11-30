@@ -30,6 +30,7 @@
     emacsvox-agent-shell-divider-graphical-bidirectional-speech
     emacsvox-agent-shell-table-graphical-line-entry-speaks-once
     emacsvox-agent-shell-table-graphical-wrapped-navigation
+    emacsvox-navigation-graphical-document-tree
     emacsvox-navigation-graphical-down-advances-and-speaks-once
     emacsvox-navigation-graphical-programmatic-movement-is-unchanged
     emacsvox-navigation-graphical-tall-image-keeps-partial-scrolling

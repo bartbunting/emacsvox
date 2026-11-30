@@ -46,6 +46,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-table-reader)
+(require 'emacsvox-text-tree)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-markdown)
@@ -54,6 +55,7 @@
 
 (defvar markdown-mode-map)
 (declare-function markdown-code-block-at-point-p "markdown-mode")
+(declare-function markdown-get-enclosing-fenced-block-construct "markdown-mode")
 (declare-function markdown-heading-at-point "markdown-mode")
 (declare-function markdown-outline-level "markdown-mode")
 (declare-function markdown-link-at-pos "markdown-mode")
@@ -519,8 +521,11 @@ but you won't hear the literal markup characters."
            (task clean)
            ((emacsvox-markdown--at-list-item-p)
             (concat "item " clean))
-           (t (or clean "")))))
+           (t (or clean ""))))
+         (tree (emacsvox-text-tree--document-line
+                text (line-beginning-position) (line-end-position) (or content ""))))
     (cond
+     (tree (emacsvox-markdown--submit-text tree facts 'navigation))
      (table-separator
       (emacsvox-markdown--submit-actions
        (emacsvox-markdown--merge-facts
@@ -859,9 +864,18 @@ When reading mode is active, strip markup from speech."
     (define-key markdown-mode-map (kbd "C-c C-s h") #'emacsvox-markdown-speak-heading)
     (define-key markdown-mode-map (kbd "C-c C-s r") #'emacsvox-markdown-reading-mode)))
 
+(defun emacsvox-markdown--text-tree-bounds ()
+  "Return the body of a closed plain-text fence at point."
+  (syntax-propertize (line-end-position))
+  (pcase (markdown-get-enclosing-fenced-block-construct)
+    (`(,(and (pred integerp) start) ,(and (pred integerp) end))
+     (emacsvox-text-tree--fence-body
+      start (save-excursion (goto-char end) (line-beginning-position))))))
+
 (defun emacsvox-markdown-mode-hook ()
   "Hook for markdown buffers."
   (setq-local emacsvox-aural-module 'markdown)
+  (setq-local emacsvox-text-tree--document-bounds #'emacsvox-markdown--text-tree-bounds)
   (when emacsvox-markdown-auto-reading-mode
     (emacsvox-markdown-reading-mode 1)))
 

@@ -897,5 +897,24 @@
         '(object-changed)))
       (should (eq (cadr submission) 'edit)))))
 
+(ert-deftest emacsvox-markdown-document-tree-fences ()
+  (dolist (reading '(nil t))
+    (dolist (case '(("```text" "```" t) ("~~~plaintext" "~~~" t)
+                    ("```" "```" t) ("```python" "```" nil) ("```text" "" nil)))
+      (with-temp-buffer
+        (markdown-mode)
+        (insert (car case) "\nRoot\n|-- One\n`-- Two\n" (cadr case))
+        (goto-char (point-min))
+        (forward-line 1)
+        (let ((emacsvox-markdown-reading-mode reading)
+              (this-command 'next-line) (last-command 'next-line)
+              spoken)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (content &rest _) (push content spoken))))
+            (dotimes (_ 3) (emacsvox-speak-line) (forward-line 1)))
+          (if (nth 2 case)
+              (should (equal (nreverse spoken) '("Tree. Root" "Level 1. One" "Two")))
+            (should-not (seq-some (lambda (s) (string-prefix-p "Tree." s)) spoken))))))))
+
 (provide 'emacsvox-markdown-tests)
 ;;; emacsvox-markdown-tests.el ends here

@@ -499,7 +499,7 @@ integrations/emacsvox-agent-shell.elc: \
 integrations/emacsvox-agent-shell-motion.elc integrations/emacsvox-agent-shell-presentation.elc \
 integrations/emacsvox-agent-shell-interaction.elc integrations/emacsvox-agent-shell-events.elc \
 integrations/emacsvox-agent-shell-tables.elc integrations/emacsvox-agent-shell-navigation.elc
-integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc
+integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
 integrations/emacsvox-eat-output.elc: integrations/emacsvox-eat-screen.elc
 integrations/emacsvox-eat-focus.elc: integrations/emacsvox-eat-output.elc
@@ -599,7 +599,7 @@ core/emacsvox-speak-navigation.elc: speech/tts-speak.elc aural/emacsvox-aural-so
 core/emacsvox-speak-filters.elc: speech/tts-speak.elc
 core/emacsvox-reading-lines.elc: aural/emacsvox-aural-submission.elc
 core/emacsvox-caps-lock.elc: aural/emacsvox-aural-submission.elc
-core/emacsvox-speak.elc: core/emacsvox-reading-lines.elc \
+core/emacsvox-speak.elc: core/emacsvox-text-tree.elc core/emacsvox-reading-lines.elc \
 core/emacsvox-speak-navigation.elc core/emacsvox-speak-status.elc \
 core/emacsvox-speak-windows.elc core/emacsvox-speak-time.elc \
 core/emacsvox-speak-messages.elc core/emacsvox-speak-completion.elc \

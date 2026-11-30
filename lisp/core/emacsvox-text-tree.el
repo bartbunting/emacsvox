@@ -199,5 +199,114 @@ This function has no state and leaves TEXT and its properties unchanged."
           (setq position next)))
       (cons (apply #'concat (nreverse parts)) context))))
 
+(defvar-local emacsvox-text-tree--document-bounds nil
+  "Function returning the eligible document body at point as (START . END).")
+
+(defvar-local emacsvox-text-tree--document-cache nil
+  "Last parsed body as (revision start end nodes), indexed by source line.")
+
+(defvar-local emacsvox-text-tree--document-context nil
+  "Tree identity and depth from the last document line read.")
+
+(defun emacsvox-text-tree--fence-body (start close)
+  "Return the body of a plain-text fence opening at START and ending at CLOSE.
+CLOSE is the beginning of the closing delimiter line."
+  (save-excursion
+    (goto-char start)
+    (when (looking-at "[ ]*\\(`\\{3,\\}\\|~\\{3,\\}\\)[ \t]*\\(?:text\\|plaintext\\)?[ \t]*$")
+      (let* ((fence (match-string-no-properties 1))
+             (closing (concat "^[ ]*" (regexp-quote fence)
+                              (regexp-quote (substring fence 0 1)) "*[ \t]*$"))
+             (body (line-beginning-position 2))
+             (limit (save-excursion (goto-char close) (pos-eol))))
+        (goto-char body)
+        (when (and (< body close) (re-search-forward closing limit t)
+                   (= (match-beginning 0) close))
+          (cons body close))))))
+
+(defun emacsvox-text-tree--paragraph-bounds ()
+  "Return the current blank-separated paragraph in a plain text buffer."
+  (let ((start (save-excursion
+                 (if (re-search-backward "^[ \t]*$" nil t)
+                     (line-beginning-position 2) (point-min))))
+        (end (save-excursion
+               (if (re-search-forward "^[ \t]*$" nil t)
+                   (line-beginning-position) (point-max)))))
+    (cons start end)))
+
+(defun emacsvox-text-tree--document-nodes (start end)
+  "Index recognised nodes between START and END by source line beginning."
+  (let ((index (make-hash-table :test #'eql)) root)
+    (dolist (node (emacsvox-text-tree--parse-paragraphs
+                   (buffer-substring-no-properties start end)))
+      (let ((line (+ start (plist-get node :start)))
+            (depth (plist-get node :depth)))
+        (when (zerop depth) (setq root line))
+        (puthash line (list root depth (+ start (plist-get node :label-start))) index)))
+    index))
+
+(defconst emacsvox-text-tree--line-motions
+  '(next-line previous-line next-logical-line previous-logical-line))
+
+(defun emacsvox-text-tree--document-body (position)
+  "Find or parse the eligible body containing source POSITION.
+Cache only one body and leave the source untouched."
+  (let ((tick (buffer-chars-modified-tick)))
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char position)
+        (beginning-of-line)
+        (unless (and (equal tick (car emacsvox-text-tree--document-cache))
+                     (<= (nth 1 emacsvox-text-tree--document-cache) position)
+                     (< position (nth 2 emacsvox-text-tree--document-cache)))
+          (setq emacsvox-text-tree--document-cache nil)
+          ;; Only branch lines and possible roots warrant a document lookup.
+          (when (or (looking-at-p "[ │|]*[├└|+`][-─]")
+                    (save-excursion
+                      (and (zerop (forward-line 1))
+                           (looking-at-p "[ │|]*[├└|+`][-─]"))))
+            (when-let* ((bounds (funcall (or emacsvox-text-tree--document-bounds
+                                             #'emacsvox-text-tree--paragraph-bounds)))
+                        (start (car bounds))
+                        (end (cdr bounds))
+                        ((<= start position)) ((< position end)))
+              (setq emacsvox-text-tree--document-cache
+                    (list tick start end (emacsvox-text-tree--document-nodes start end))))))
+        emacsvox-text-tree--document-cache))))
+
+(defun emacsvox-text-tree--document-node (position)
+  "Return the recognised node on the source line containing POSITION."
+  (when (or emacsvox-text-tree--document-bounds (eq major-mode 'text-mode))
+    (save-match-data
+      (when-let* ((cache (emacsvox-text-tree--document-body position)))
+        (gethash (save-excursion (goto-char position) (pos-bol)) (nth 3 cache))))))
+
+(defun emacsvox-text-tree--document-line (text start end &optional ordinary)
+  "Return tree feedback for TEXT read from START to END, or nil.
+Use ORDINARY for the destination after leaving a tree.  Retain context for
+successive line movements and preserve the source properties of each label."
+  (when (or emacsvox-text-tree--document-bounds (eq major-mode 'text-mode))
+    (save-match-data
+      (let* ((node (emacsvox-text-tree--document-node start))
+             (previous (and (memq this-command emacsvox-text-tree--line-motions)
+                            (memq last-command emacsvox-text-tree--line-motions)
+                            emacsvox-text-tree--document-context))
+             (result
+              (cond
+               ((and node (= (- end start) (length text)))
+                (let* ((prefix (max 0 (- (nth 2 node) start)))
+                       ;; A screen row can contain only the branch drawing.
+                       ;; Give its depth a span even before the label is visible.
+                       (label (if (>= prefix (length text)) (string ?\s)
+                                (substring text prefix))))
+                  (add-text-properties 0 (length label)
+                                       (list 'emacsvox-text-tree-id (car node)
+                                             'emacsvox-text-tree-depth (nth 1 node)) label)
+                  (emacsvox-text-tree--describe label previous)))
+               (previous (emacsvox-text-tree--describe (or ordinary text) previous)))))
+        (setq emacsvox-text-tree--document-context (cdr result))
+        (car result)))))
+
 (provide 'emacsvox-text-tree)
 ;;; emacsvox-text-tree.el ends here

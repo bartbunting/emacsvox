@@ -1036,5 +1036,22 @@
             (should (> (length (car submission)) 0))))
       (emacsvox--tracked-reading-cancel))))
 
+(ert-deftest emacsvox-speak-document-tree-paragraphs ()
+  (with-temp-buffer
+    (text-mode)
+    (insert "Prose\n\nRoot\n├── One\n└── Two\n\nMore prose")
+    (goto-char (point-min))
+    (forward-line 2)
+    (let ((this-command 'next-line) (last-command 'next-line) spoken)
+      (dotimes (_ 5)
+        (emacsvox-speak-line-with-speaker (lambda (s) (push s spoken)))
+        (forward-line 1))
+      (should (equal (nreverse spoken)
+                     '("Tree. Root" "Level 1. One" "Two" "End of tree. " "More prose"))))
+    (goto-char (point-min))
+    (search-forward "├")
+    (beginning-of-line)
+    (emacsvox-speak-line-with-speaker (lambda (s) (should (equal s "├── One"))) 1)))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here

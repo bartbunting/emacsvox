@@ -7,3 +7,10 @@ Maintained by Emacsvox Contributors.
 * Emacsvox Unreleased --- Current User-Visible Changes
 
 Released notes are preserved in [[file:NEWS-2026.11.0][NEWS for Emacsvox 2026.11.0]].
+
+** Read drawn text trees in documents
+
+Move Up or Down through a tree in an Org example block, a plain-text Markdown
+fence or a standalone paragraph in Text mode. Hear the labels and changes of
+depth using your Trees settings. Editing and copying preserve the drawing.
+Try the [[file:../examples/tree-examples.org][text tree examples]].

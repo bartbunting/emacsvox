@@ -48,6 +48,7 @@
 (require 'emacsvox-sounds)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-reading-lines)
+(require 'emacsvox-text-tree)
 (add-hook 'after-change-major-mode-hook #'emacsvox-reading-lines--apply-mode)
 (add-hook 'post-command-hook #'emacsvox-reading-lines--track-place)
 (require 'sox-gen)
@@ -545,6 +546,8 @@ interruption so native submissions can apply their complete delivery policy."
     (setq line
           (emacsvox-speak--reading-text
            line start end (if arg 'partial-line 'line)))
+    (unless (or arg emacsvox-speak-line-column-filter)
+      (setq line (or (emacsvox-text-tree--document-line line start end) line)))
     (when emacsvox-audio-indentation (setq indent (current-indentation)))
     (when (or (invisible-p end)
               (get-text-property start 'emacsvox-hidden-block))
@@ -790,11 +793,20 @@ use independent first, middle and last cues in the same speech transaction."
       (setq start (point))
       (end-of-visual-line)
       (setq end (point))
+      ;; At a hard wrap Emacs can put point on the row's last character.
+      ;; Include that character when taking a slice of a tree label.
+      (when (and (< end (pos-eol)) (emacsvox-text-tree--document-node start))
+        (let ((source-end (pos-eol)))
+          (goto-char start)
+          (when (= (vertical-motion 1) 1)
+            (setq end (min source-end (max end (point)))))))
       (setq point-facts (emacsvox-speak--point-facts orig start end))
       (setq line
             (emacsvox-speak--annotate-point
              (emacsvox-aural-source-substring start end)
              orig start end point-facts)))
+    (when-let* ((tree (emacsvox-text-tree--document-line line start end)))
+      (setq line tree condition nil))
     (setq row (emacsvox-speak--visual-row start end))
     (unless (or condition (eq (plist-get row :type) 'complete))
       ;; A wrapped row has one meaning; do not also emit the generic boundary.
