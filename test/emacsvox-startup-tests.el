@@ -574,6 +574,14 @@
       (should (eq tts-punctuation-mode 'some))
       (should (eq tts-punctuation-mode-override 'some)))))
 
+(defun emacsvox-startup-tests--start-with-profile ()
+  "Exercise startup with the profile supplied by the test."
+  (cl-letf (((symbol-function 'tts-initialize) #'ignore)
+            ((symbol-function 'emacsvox-aural-load-user-data) #'ignore)
+            ((symbol-function 'emacsvox-aural-load-routing-profiles) #'ignore)
+            ((symbol-function 'emacsvox-aural-validate-scheme-registry) #'ignore))
+    (emacsvox--initialize-speech-and-presentation)))
+
 (ert-deftest emacsvox-startup-applies-the-selected-presentation-profile ()
   "Startup restores the complete selected profile rather than only its ID."
   (with-temp-buffer
@@ -588,7 +596,7 @@
            ((symbol-function 'emacsvox-sounds-select-theme)
             (lambda (&rest _)
               (ert-fail "Selected profile unexpectedly used baseline fallback"))))
-        (should (eq (emacsvox--restore-startup-presentation) 'work)))
+        (should (eq (emacsvox-startup-tests--start-with-profile) 'work)))
       (should (equal applied (list 'work (current-buffer)))))))
 
 (ert-deftest emacsvox-startup-without-profile-selects-baseline-sound-pack ()
@@ -601,7 +609,7 @@
             (and (eq provider 'resource-pack) 'bart)))
          ((symbol-function 'emacsvox-sounds-select-theme)
           (lambda (pack) (setq selected pack))))
-      (should-not (emacsvox--restore-startup-presentation)))
+      (should-not (emacsvox-startup-tests--start-with-profile)))
     (should (eq selected 'bart))))
 
 (ert-deftest emacsvox-startup-profile-failure-warns-and-falls-back ()
@@ -620,11 +628,19 @@
          ((symbol-function 'display-warning)
           (lambda (type message &optional level _buffer-name)
             (setq warning (list type message level)))))
-      (should-not (emacsvox--restore-startup-presentation)))
+      (should-not (emacsvox-startup-tests--start-with-profile)))
     (should (eq selected 'chimes))
     (should (eq (car warning) 'emacsvox))
     (should (string-match-p "work.*Unavailable pack" (cadr warning)))
     (should (eq (caddr warning) :warning))))
+
+(ert-deftest emacsvox-startup-keeps-speech-when-saved-data-is-invalid ()
+  (let ((tts-program "omnivox") started)
+    (cl-letf (((symbol-function 'tts-initialize) (lambda () (setq started t)))
+              ((symbol-function 'emacsvox-aural-load-user-data)
+               (lambda () (error "Invalid saved settings"))))
+      (should-error (emacsvox--initialize-speech-and-presentation))
+      (should started))))
 
 (ert-deftest emacsvox-startup-protocol-readiness-schedules-bounded-fallback ()
   "Capability readiness schedules a bounded fallback announcement."

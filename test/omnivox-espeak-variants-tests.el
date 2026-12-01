@@ -5,6 +5,7 @@
 ;; Native catalogue boundaries and non-destructive desired selection.
 ;;; Code:
 (require 'ert)
+(require 'emacsvox-aural-schemes-tests)
 (require 'cl-lib)
 (require 'omnivox-espeak-variants)
 
@@ -170,6 +171,46 @@
                                               (plist-get (emacsvox-aural-read-user-data) :voice-palettes)
                                               :key (lambda (p) (plist-get p :id))) :entries)))))
        (kill-buffer source)))))
+
+(ert-deftest omnivox-espeak-variants-starts-with-saved-max-and-engine-order ()
+  "The first worker registration sees the saved variant and workstation policy."
+  (require 'emacsvox)
+  (emacsvox-test--with-isolated-schemes
+    (emacsvox-test--with-voice-save
+      (let ((tts-program "omnivox")
+            (emacsvox-aural-active-profile 'reading)
+            (process-environment (copy-sequence process-environment))
+            (kill-emacs-hook nil)
+            (omnivox-ready-hook nil)
+            (omnivox-initial-routing-ready-hook nil)
+            first-voice first-order)
+        (emacsvox-test--set-palette-default 'reading-owned "espeak:gmw/en-US+max" 5)
+        (emacsvox-aural-register-profile
+         '(:id reading :summary "Reading" :voice-palette reading-owned))
+        (emacsvox-aural-save-user-data)
+        (emacsvox-aural-register-routing-profile-data
+         '(:schema-version 2 :id workstation :summary "Local engines"
+           :engine-order ("espeak") :disabled-engines nil
+           :fallback (:allow-same-language t :global-default nil :engines ("espeak"))))
+        (setq emacsvox-aural-active-routing-profile 'workstation)
+        (emacsvox-aural-save-routing-profiles)
+        (setq emacsvox-aural-voice-palette-override nil
+              emacsvox-aural-active-profile nil
+              emacsvox-aural-routing--choice-sets nil
+              omnivox-engine-priority-ids nil)
+        (cl-letf (((symbol-function 'tts-initialize)
+                   (lambda ()
+                     (let* ((definition (omnivox--logical-definition-json "default" nil t))
+                            (choices (append (plist-get definition :preferences) nil)))
+                       (setq first-voice (plist-get (car choices) :voice_id)
+                             first-order omnivox-engine-priority-ids))
+                     (throw 'started t)))
+                  ((symbol-function 'tts-apply-voice-configuration)
+                   (lambda (&rest _) (ert-fail "Sent an apply before worker startup")))
+                  ((symbol-function 'emacsvox-sounds-select-theme) #'ignore))
+          (catch 'started (emacsvox)))
+        (should (equal first-voice "espeak:gmw/en-US+max"))
+        (should (equal first-order '("espeak")))))))
 
 (ert-deftest omnivox-espeak-variants-graphical-refresh-keeps-focus-and-parent ()
   (skip-unless (display-graphic-p))

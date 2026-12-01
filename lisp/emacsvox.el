@@ -477,32 +477,41 @@ the capability-ready route announces the bounded fallback checkpoint."
       (when val (require 'pip)))
   :group 'emacsvox)
 
-(defun emacsvox--restore-startup-presentation ()
-  "Apply the saved profile, or select the compatibility-baseline sound pack.
+(defun emacsvox--apply-startup-profile ()
+  "Apply the saved presentation profile.  Return its ID on success."
+  (when-let* ((profile (emacsvox-aural-current-profile-id)))
+    (condition-case err
+        (emacsvox-aural-apply-profile profile (current-buffer))
+      (error
+       (display-warning
+        'emacsvox
+        (format "Could not apply startup presentation profile %s: %s"
+                profile (error-message-string err))
+        :warning)
+       nil))))
 
-Return the applied profile ID, or nil when startup uses the baseline fallback.
-An invalid or unavailable saved profile produces a warning without preventing
-the rest of Emacsvox startup."
-  (if-let* ((profile (emacsvox-aural-current-profile-id)))
-      (condition-case error
-          (emacsvox-aural-apply-profile profile (current-buffer))
-        (error
-         (display-warning
-          'emacsvox
-          (format
-           "Could not apply startup presentation profile %s: %s"
-           profile (error-message-string error))
-          :warning)
-         (emacsvox-sounds-select-theme
-          (or
-           (emacsvox-aural-effective-scheme-provider 'resource-pack)
-           'chimes))
-         nil))
-    (emacsvox-sounds-select-theme
-     (or
-      (emacsvox-aural-effective-scheme-provider 'resource-pack)
-      'chimes))
-    nil))
+(defun emacsvox--initialize-speech-and-presentation ()
+  "Restore saved voices for speech startup and select the initial sound pack."
+  (let ((omnivox (tts--omnivox-program-p)) profile)
+    (unless omnivox (tts-initialize))
+    (unwind-protect
+        (let ((emacsvox-aural-voice-runtime--defer-apply
+               (or omnivox emacsvox-aural-voice-runtime--defer-apply)))
+          (emacsvox-aural-load-user-data)
+          (when-let* ((routing (emacsvox-aural-load-routing-profiles nil (not omnivox)))
+                      (id (and omnivox (plist-get routing :active-profile))))
+            (emacsvox-aural-routing--select-profile-policy id))
+          (emacsvox-aural-validate-scheme-registry)
+          ;; Omnivox plays its own cues once its workers start.
+          (let ((emacsvox-play-program (unless omnivox emacsvox-play-program)))
+            (setq profile (emacsvox--apply-startup-profile))))
+      ;; Each new worker registers the complete palette in its first handshake.
+      ;; Keep speech available if a saved settings file fails to load.
+      (when omnivox (tts-initialize)))
+    (unless profile
+      (emacsvox-sounds-select-theme
+       (or (emacsvox-aural-effective-scheme-provider 'resource-pack) 'chimes)))
+    profile))
 
 (defun emacsvox--startup-thread (name function)
   "Run FUNCTION in the owned background task NAME, returning its thread.
@@ -671,11 +680,7 @@ commands and options."
    'omnivox-initial-routing-ready-hook #'emacsvox--omnivox-routing-ready)
   (require 'emacsvox-welcome)
   (emacsvox-welcome--initialize)
-  (tts-initialize)
-  (emacsvox-aural-load-user-data)
-  (emacsvox-aural-load-routing-profiles nil t)
-  (emacsvox-aural-validate-scheme-registry)
-  (emacsvox--restore-startup-presentation)
+  (emacsvox--initialize-speech-and-presentation)
   (emacsvox-pronounce-load-dictionaries)
   (emacsvox--startup-thread
    'core-advice (lambda () (ems--fastload "emacsvox-advice")))

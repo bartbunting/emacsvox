@@ -42,7 +42,7 @@
   "Explicit palette bound while compiling or inspecting an inactive voice.")
 
 (defvar emacsvox-aural-voice-runtime--defer-apply nil
-  "Non-nil while a save coordinator owns acknowledged application.")
+  "Non-nil when the caller arranges registration of the updated voices.")
 
 (defvar emacsvox-aural-voice-runtime--last-snapshot nil
   "Owned palette state last observed by the configuration bridge.")

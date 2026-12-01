@@ -686,37 +686,33 @@ registered or activated."
         (delete-file temporary)))
     file))
 
+(defun emacsvox-aural-routing--select-profile-policy (id)
+  "Install the saved engine order and fallback settings for profile ID."
+  (let* ((entry (or (emacsvox-aural-routing-profile id)
+                    (emacsvox-aural-routing--error "Unknown routing profile: %S" id)))
+         (data (emacsvox-aural-routing-effective-profile-data
+                (emacsvox-aural-routing-profile-entry-data entry)))
+         (fallback (plist-get data :fallback)))
+    (when (fboundp 'emacsvox-aural-voice-runtime--validate)
+      (emacsvox-aural-voice-runtime--validate))
+    (setq omnivox-engine-priority-ids (copy-sequence (plist-get data :engine-order))
+          omnivox-fallback-engine-ids (copy-sequence (plist-get fallback :engines))
+          omnivox-disabled-engine-ids (copy-sequence (plist-get data :disabled-engines))
+          omnivox-global-default-selector
+          (and (plist-get fallback :global-default)
+               (emacsvox-aural-routing--selector-to-omnivox (plist-get fallback :global-default)))
+          omnivox-allow-same-language-fallback (plist-get fallback :allow-same-language)
+          emacsvox-aural-active-routing-profile id)))
+
 (defun emacsvox-aural-apply-routing-profile (&optional id callback)
   "Apply routing profile ID to adapter settings and live speech processes.
 
 CALLBACK receives the terminal adapter result.  The desired Emacs state is
 changed as one validated set before a server-backed adapter begins its
 generation-safe asynchronous apply."
-  (let* ((id (or id emacsvox-aural-active-routing-profile))
-         (entry (emacsvox-aural-routing-profile id)))
-    (unless entry
-      (emacsvox-aural-routing--error "Unknown routing profile: %S" id))
-    (let* ((data
-            (emacsvox-aural-routing-effective-profile-data
-             (emacsvox-aural-routing-profile-entry-data entry)))
-           (fallback (plist-get data :fallback))
-           (operation nil))
-      (when (fboundp 'emacsvox-aural-voice-runtime--validate)
-        (emacsvox-aural-voice-runtime--validate))
-      (setq operation (cl-incf emacsvox-aural-routing--apply-operation))
-      (setq omnivox-engine-priority-ids
-            (copy-sequence (plist-get data :engine-order))
-            omnivox-fallback-engine-ids
-            (copy-sequence (plist-get fallback :engines))
-            omnivox-disabled-engine-ids
-            (copy-sequence (plist-get data :disabled-engines))
-            omnivox-global-default-selector
-            (and (plist-get fallback :global-default)
-                 (emacsvox-aural-routing--selector-to-omnivox
-                  (plist-get fallback :global-default)))
-            omnivox-allow-same-language-fallback
-            (plist-get fallback :allow-same-language)
-            emacsvox-aural-active-routing-profile id)
+  (let ((id (or id emacsvox-aural-active-routing-profile)))
+    (emacsvox-aural-routing--select-profile-policy id)
+    (let ((operation (cl-incf emacsvox-aural-routing--apply-operation)))
       (emacsvox-aural-routing--publish-apply-status
        (list :status 'applying :profile-id id :started (current-time)))
       (condition-case error-data
