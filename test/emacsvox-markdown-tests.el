@@ -219,6 +219,21 @@
         (should-not (memq 'large-movement (plist-get (car presentations) :cues)))
         (should (eq (plist-get (car presentations) :operation) 'deletion))))))
 
+(ert-deftest emacsvox-markdown-backspace-inside-checkbox ()
+  "Restoring a checkbox speaks the deleted character once."
+  (dolist (text '("- [ ] Test" "- [x] Test"))
+    (with-temp-buffer
+      (markdown-mode)
+      (insert text)
+      (goto-char (point-min))
+      (search-forward "[")
+      (insert "q")
+      (let ((presentations (emacsvox-markdown-test--backspace 1)))
+        (should (equal (buffer-string) text))
+        (should (equal (mapcar (lambda (item) (plist-get item :text)) presentations)
+                       '("q")))
+        (should (eq (plist-get (car presentations) :operation) 'deletion))))))
+
 (ert-deftest emacsvox-markdown-backspace-real-outdent ()
   "Deleting a whole indentation level keeps structural outdent feedback."
   (with-temp-buffer

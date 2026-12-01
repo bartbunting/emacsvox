@@ -132,14 +132,14 @@
      :summary "A checkable item is complete"
      :owner markdown
      :roles (markdown-task)
-     :occasions (navigation continuous state-change inspection)
+     :occasions (navigation continuous state-change edit inspection)
      :phases (before content after))
     (unchecked
      :kind state
      :summary "A checkable item is incomplete"
      :owner markdown
      :roles (markdown-task)
-     :occasions (navigation continuous state-change inspection)
+     :occasions (navigation continuous state-change edit inspection)
      :phases (before content after))
     (markdown-heading-navigated
      :kind event
