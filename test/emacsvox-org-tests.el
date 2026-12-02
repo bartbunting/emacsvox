@@ -88,6 +88,55 @@
       (funcall (or command #'emacsvox-speak-line) arg))
     runs))
 
+(ert-deftest emacsvox-org-character-navigation-reads-visible-link-text ()
+  "Arrow feedback and point follow the displayed characters in both directions."
+  (dolist (descriptive '(t nil))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((source "x[[#one][Wa]][[#two][B]]y")
+               (visible (if descriptive "xWaBy" source))
+               (tts-stop-immediately nil)
+               spoken)
+          (insert source)
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (setq-local org-link-descriptive descriptive)
+          (font-lock-ensure)
+          (goto-char (point-min))
+          (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'emacsvox-speak-matching-paren) #'ignore)
+                    ((symbol-function 'emacsvox-speak-char)
+                     (lambda (prefix)
+                       (should prefix)
+                       (push (following-char) spoken))))
+            (dolist (key '([right] [left] "\C-f" "\C-b"))
+              (let ((letters (if (member key '([right] "\C-f"))
+                                 (substring visible 1)
+                               (substring (reverse visible) 1))))
+                (dolist (letter (string-to-list letters))
+                  (setq spoken nil)
+                  (execute-kbd-macro key)
+                  (should (equal spoken (list letter)))
+                  (should (eq letter (following-char))))))))))))
+
+(ert-deftest emacsvox-org-character-navigation-at-buffer-start ()
+  "A link at the start of the buffer has no preceding visible character."
+  (with-temp-buffer
+    (insert "[[#one][Water]]")
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (let ((tts-stop-immediately nil)
+          spoken)
+      (cl-letf (((symbol-function 'emacsvox-speak-char)
+                 (lambda (_) (push (following-char) spoken))))
+        ;; At column zero the cursor already displays W.
+        (call-interactively #'forward-char)
+        (call-interactively #'backward-char)
+        (should (equal (reverse spoken) '(?a ?W)))
+        (should-error (call-interactively #'backward-char) :type 'beginning-of-buffer)
+        (should (eq ?W (following-char)))))))
+
 (ert-deftest emacsvox-org-folding-preserves-link-speech ()
   "Opening a fold preserves Org's choice of literal or descriptive links."
   (dolist (style '(overlays text-properties))

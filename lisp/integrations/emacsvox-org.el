@@ -52,6 +52,42 @@
 (defvar emacsvox-speak-messages)
 (defvar emacsvox-eww-post-hook)
 
+;;; Character navigation:
+
+(defun emacsvox-org--skip-link-markup (backward)
+  "Move out of hidden Org link markup in the direction given by BACKWARD."
+  (when (and (eq (get-char-property (point) 'invisible) 'org-link)
+             (invisible-p (point))
+             (not (get-char-property (point) 'display)))
+    (if backward
+        (let ((begin (previous-single-char-property-change
+                      (1+ (point)) 'invisible nil (point-min))))
+          (when (= begin (point-min))
+            ;; The label is the first visible character in the buffer.
+            (goto-char (next-single-char-property-change (point) 'invisible))
+            (signal 'beginning-of-buffer nil))
+          (goto-char (1- begin)))
+      (goto-char (next-single-char-property-change (point) 'invisible)))))
+
+(dolist (command '(left-char right-char backward-char forward-char))
+  (let ((target command))
+    (advice-add
+     target :around
+     (lambda (move &optional count)
+       (if (and (eq ems--interactive-fn-name target)
+                (derived-mode-p 'org-mode)
+                org-link-descriptive
+                (= 1 (abs (or count 1))))
+           (progn
+             ;; Line navigation can leave point on the opening bracket.
+             (emacsvox-org--skip-link-markup nil)
+             (let ((start (point)))
+               (prog1 (funcall move count)
+                 (emacsvox-org--skip-link-markup (< (point) start)))))
+         (funcall move count)))
+     ;; Resolve the destination before the standard character feedback runs.
+     '((name . emacsvox-org-link-motion) (depth . 10)))))
+
 ;;;  Semantic aural presentation:
 
 (defvar-local emacsvox-org-aural-annotation-enabled nil
