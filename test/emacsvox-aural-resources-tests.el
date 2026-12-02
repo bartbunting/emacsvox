@@ -1016,7 +1016,7 @@
   "The default palette exposes the ACSS personalities and built-in styles."
   (let ((entries
          (emacsvox-aural-effective-voice-entries 'acss-default)))
-    (should (= (length entries) 35))
+    (should (= (length entries) 36))
     (cl-loop for level from 1 for pitch in '(3 4 5 6 6.5 7 7.5 8)
              for style = (alist-get (intern (format "heading-%d" level)) entries)
              do (should (= pitch (plist-get style :average-pitch)))
@@ -1026,6 +1026,8 @@
                    '(:family nil :average-pitch nil :pitch-range nil
                      :stress nil :richness nil)))
     (should (eq (alist-get 'bolden entries) 'voice-bolden))
+    (should (equal (emacsvox-aural-voice 'link)
+                   '(:family nil :average-pitch 4 :pitch-range nil :stress 6 :richness nil)))
     (should (eq (emacsvox-aural-voice 'smoothen) 'voice-smoothen))
     (should
      (equal

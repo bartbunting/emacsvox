@@ -832,6 +832,23 @@
       (should (eq 'heading-6 (emacsvox-aural-concrete-content-voice-request
                              (emacsvox-aural-concrete-plan-content plan)))))))
 
+(ert-deftest emacsvox-markdown-link-label-uses-shared-link-voice ()
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "[Pump](https://example.org)")
+    (font-lock-ensure)
+    (goto-char 2)
+    (dolist (prepared
+             (list (emacsvox-aural-prepare-text
+                    (emacsvox-aural-source-substring 2 6) nil '(:voice-lock-enabled t))
+                   (emacsvox-aural-prepare-text
+                    (emacsvox-markdown--link-text)
+                    '(:role markdown-link :events (markdown-link-navigated))
+                    '(:module markdown :occasion navigation))))
+      (should (eq 'link (emacsvox-aural-concrete-content-voice-request
+                         (emacsvox-aural-concrete-plan-content
+                          (emacsvox-aural-concrete-plan-at 0 prepared))))))))
+
 (ert-deftest emacsvox-markdown-command-classification-is-semantic ()
   "Navigation, editing, visibility, and code editing have distinct events."
   (should

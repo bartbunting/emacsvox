@@ -52,13 +52,28 @@
 (defvar emacsvox-speak-messages)
 (defvar emacsvox-eww-post-hook)
 
-;;; Character navigation:
+;;; Character and word navigation:
+
+(defun emacsvox-org--hidden-link-markup-p (pos)
+  "Return non-nil when POS is hidden by descriptive link display."
+  (and (eq (get-char-property pos 'invisible) 'org-link)
+       (invisible-p pos)
+       (not (get-char-property pos 'display))))
+
+(defun emacsvox-org--cue-link-entry (from)
+  "Play the button cue when motion from FROM enters a visible Org link."
+  ;; Org assigns the same link property to its target and its label.
+  (let ((link (get-text-property (point) 'htmlize-link)))
+    (when (and link (not (invisible-p (point)))
+               (not (eq link (get-text-property from 'htmlize-link))))
+      ;; The standalone cue can play alongside the ordinary character reader.
+      (let ((emacsvox-aural-submission-facts '(:role org-link :events (focus-entered))))
+        (emacsvox-aural-present-legacy-icon
+         'button (emacsvox-aural-capture-context 'org 'navigation))))))
 
 (defun emacsvox-org--skip-link-markup (backward)
   "Move out of hidden Org link markup in the direction given by BACKWARD."
-  (when (and (eq (get-char-property (point) 'invisible) 'org-link)
-             (invisible-p (point))
-             (not (get-char-property (point) 'display)))
+  (when (emacsvox-org--hidden-link-markup-p (point))
     (if backward
         (let ((begin (previous-single-char-property-change
                       (1+ (point)) 'invisible nil (point-min))))
@@ -83,10 +98,58 @@
              (emacsvox-org--skip-link-markup nil)
              (let ((start (point)))
                (prog1 (funcall move count)
-                 (emacsvox-org--skip-link-markup (< (point) start)))))
+                 (emacsvox-org--skip-link-markup (< (point) start))
+                 (emacsvox-org--cue-link-entry start))))
          (funcall move count)))
      ;; Resolve the destination before the standard character feedback runs.
      '((name . emacsvox-org-link-motion) (depth . 10)))))
+
+(defun emacsvox-org--next-word-markup ()
+  "Return hidden link markup between point and the end of the next word."
+  (let* ((end (save-excursion (forward-word 1) (point)))
+         (pos (text-property-any (point) end 'invisible 'org-link)))
+    (and pos (emacsvox-org--hidden-link-markup-p pos) pos)))
+
+(defun emacsvox-org--word-move (move count)
+  "Call MOVE for COUNT word steps, skipping hidden link targets."
+  (let ((step (if (< count 0) -1 1))
+        (origin (point))
+        (remaining (abs count))
+        (ems--interactive-fn-name nil)
+        (result t))
+    (while (and result (> remaining 0))
+      (let ((start (point)))
+        (setq result (funcall move step))
+        (cond
+         ((> (point) start)
+          ;; Forward word feedback reads the next word from this destination.
+          ;; Its source can start with punctuation or a newline before a link.
+          (let (markup)
+            (while (setq markup (emacsvox-org--next-word-markup))
+              (goto-char (next-single-char-property-change markup 'invisible)))
+            (skip-syntax-forward " ")))
+         ((< (point) start)
+          (while (and result (emacsvox-org--hidden-link-markup-p (point)))
+            (goto-char (previous-single-char-property-change
+                        (1+ (point)) 'invisible nil (point-min)))
+            (setq result (backward-word 1)))
+          (emacsvox-org--skip-link-markup nil)))
+        (when (= (point) start) (setq result nil))
+        (cl-decf remaining)))
+    (emacsvox-org--cue-link-entry origin)
+    result))
+
+(dolist (command '(left-word right-word backward-word forward-word))
+  (let ((target command))
+    (advice-add
+     target :around
+     (lambda (move &optional count)
+       (if (and (eq ems--interactive-fn-name target)
+                (derived-mode-p 'org-mode) org-link-descriptive
+                (/= (or count 1) 0))
+           (emacsvox-org--word-move move (or count 1))
+         (funcall move count)))
+     '((name . emacsvox-org-link-word-motion) (depth . 10)))))
 
 ;;;  Semantic aural presentation:
 
@@ -490,7 +553,7 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
     (org-level-6 heading-6)
     (org-level-7 heading-7)
     (org-level-8 heading-8)
-    (org-link voice-bolden)
+    (org-link link)
     (org-list-dt voice-bolden)
     (org-macro voice-smoothen)
     (org-meta-line voice-smoothen-medium)
@@ -2295,7 +2358,8 @@ while Org owns the single `open-object' cue confirming the transition."
            (apply original arguments)
          (let ((emacsvox-speak-messages nil))
            (prog1
-               (apply original arguments)
+               ;; Org uses the interactive call to request a description.
+               (apply #'funcall-interactively original arguments)
              (emacsvox-org--submit-text
               (emacsvox-org--line-content)
               (emacsvox-org--feedback-facts

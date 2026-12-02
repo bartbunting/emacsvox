@@ -203,7 +203,7 @@ Operational semantic contract version: =1=.
 | =capitalization-tone-pitch= | =attribute= | =core= | =number= | - | - | - | - | - | =before= | - | Capitalization tone pitch in Hz |
 | =capitalization-tone-shape= | =attribute= | =core= | - | - | - | - | - | - | =before= | - | Capitalization tone waveform, sweep and envelope |
 | =capitalization-tone-volume= | =attribute= | =core= | =number= | - | - | - | - | - | =before= | - | Individual capitalization tone gain from 0 to 1 |
-| =checked= | =state= | =markdown= | - | =markdown-task= | - | - | - | =navigation=, =continuous=, =state-change=, =inspection= | =before=, =content=, =after= | - | A checkable item is complete |
+| =checked= | =state= | =markdown= | - | =markdown-task= | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection= | =before=, =content=, =after= | - | A checkable item is complete |
 | =code-construct= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =edit=, =state-change=, =inspection= | =before=, =content=, =after= | - | A structural construct in source code |
 | =code-edit-kind= | =attribute= | =core= | =symbol= | =code-construct= | - | - | - | - | - | - | The editing operation applied to source code |
 | =code-navigation-kind= | =attribute= | =core= | =symbol= | =code-construct= | - | - | - | - | - | - | The language integration's kind of source navigation |
@@ -395,7 +395,7 @@ Operational semantic contract version: =1=.
 | =tree-indicator= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | A tree boundary or depth indication, separate from its item label |
 | =tree-level-changed= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | Reading moved to a different tree depth |
 | =tree-tone-pitch= | =attribute= | =core= | =number= | =tree-indicator= | - | - | - | - | - | - | Depth tone pitch in Hz, rising with tree depth |
-| =unchecked= | =state= | =markdown= | - | =markdown-task= | - | - | - | =navigation=, =continuous=, =state-change=, =inspection= | =before=, =content=, =after= | - | A checkable item is incomplete |
+| =unchecked= | =state= | =markdown= | - | =markdown-task= | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection= | =before=, =content=, =after= | - | A checkable item is incomplete |
 | =unread= | =state= | =core= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | An item has not yet been read |
 | =unstaged= | =state= | =magit= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A version-control change is not staged for commit |
 | =vcs-blame-chunk= | =role= | =magit= | - | - | - | - | - | =navigation=, =inspection= | =before=, =content=, =after= | - | One annotated source chunk in a version-control blame view |
@@ -656,6 +656,7 @@ Existing device-independent ACSS personalities
 | =lighten= | =voice-lighten= |
 | =lighten-extra= | =voice-lighten-extra= |
 | =lighten-medium= | =voice-lighten-medium= |
+| =link= | =:family=, =nil=, =:average-pitch=, =4=, =:pitch-range=, =nil=, =:stress=, =6=, =:richness=, =nil= |
 | =monotone= | =voice-monotone= |
 | =monotone-extra= | =voice-monotone-extra= |
 | =monotone-medium= | =voice-monotone-medium= |

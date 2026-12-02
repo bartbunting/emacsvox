@@ -227,7 +227,8 @@
        :occasion navigation)
       :render
       (:before
-       ((:id markdown-link-navigation-cue :kind cue :cue button))))
+       ((:id markdown-link-navigation-cue :kind cue :cue button))
+       :content (:voice link)))
      (:id markdown-structure-navigation-compatibility
       :match
       (:module markdown :event markdown-structure-navigated

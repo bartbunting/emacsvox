@@ -479,6 +479,7 @@ themed overrides below an active sound pack."
     (lighten . voice-lighten)
     (lighten-extra . voice-lighten-extra)
     (lighten-medium . voice-lighten-medium)
+    (link . (:family nil :average-pitch 4 :pitch-range nil :stress 6 :richness nil))
     (monotone . voice-monotone)
     (monotone-extra . voice-monotone-extra)
     (monotone-medium . voice-monotone-medium)
