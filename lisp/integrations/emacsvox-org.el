@@ -66,7 +66,6 @@
   (let ((link (get-text-property (point) 'htmlize-link)))
     (when (and link (not (invisible-p (point)))
                (not (eq link (get-text-property from 'htmlize-link))))
-      ;; The standalone cue can play alongside the ordinary character reader.
       (let ((emacsvox-aural-submission-facts '(:role org-link :events (focus-entered))))
         (emacsvox-aural-present-legacy-icon
          'button (emacsvox-aural-capture-context 'org 'navigation))))))
@@ -98,8 +97,7 @@
              (emacsvox-org--skip-link-markup nil)
              (let ((start (point)))
                (prog1 (funcall move count)
-                 (emacsvox-org--skip-link-markup (< (point) start))
-                 (emacsvox-org--cue-link-entry start))))
+                 (emacsvox-org--skip-link-markup (< (point) start)))))
          (funcall move count)))
      ;; Resolve the destination before the standard character feedback runs.
      '((name . emacsvox-org-link-motion) (depth . 10)))))
@@ -113,7 +111,6 @@
 (defun emacsvox-org--word-move (move count)
   "Call MOVE for COUNT word steps, skipping hidden link targets."
   (let ((step (if (< count 0) -1 1))
-        (origin (point))
         (remaining (abs count))
         (ems--interactive-fn-name nil)
         (result t))
@@ -136,7 +133,6 @@
           (emacsvox-org--skip-link-markup nil)))
         (when (= (point) start) (setq result nil))
         (cl-decf remaining)))
-    (emacsvox-org--cue-link-entry origin)
     result))
 
 (dolist (command '(left-word right-word backward-word forward-word))
@@ -150,6 +146,22 @@
            (emacsvox-org--word-move move (or count 1))
          (funcall move count)))
      '((name . emacsvox-org-link-word-motion) (depth . 10)))))
+
+;; The character reader interrupts even when it speaks an isolated letter.
+;; Send the sound on the main stream after the reader has issued its interrupt.
+(dolist (command '(left-char right-char backward-char forward-char
+                   left-word right-word backward-word forward-word))
+  (let ((target command))
+    (advice-add
+     target :around
+     (lambda (move &optional count)
+       (if (and (eq ems--interactive-fn-name target)
+                (derived-mode-p 'org-mode) org-link-descriptive)
+           (let ((from (point)))
+             (prog1 (funcall move count)
+               (emacsvox-org--cue-link-entry from)))
+         (funcall move count)))
+     '((name . emacsvox-org-link-entry) (depth . -10)))))
 
 ;;;  Semantic aural presentation:
 

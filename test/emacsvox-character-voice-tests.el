@@ -77,6 +77,37 @@
              :object-type 'plist :array-type 'list)
             writes))))
 
+(ert-deftest emacsvox-character-voice-org-link-cue-survives-navigation ()
+  "Entering a link sends its button sound after the navigation interrupt."
+  (require 'emacsvox-advice)
+  (require 'emacsvox-org)
+  (emacsvox-character-test--with-runtime
+   (with-temp-buffer
+     (let ((org-mode-hook nil) (after-change-major-mode-hook nil)) (org-mode))
+     (insert "Go [[#asset][DAB JET]] home")
+     (font-lock-ensure)
+     (let ((emacsvox-use-icons t)
+           (emacsvox-play-program nil)
+           (emacsvox-aural-submission-delivery-policy nil)
+           (tts-stop-immediately t))
+       (dolist (case '((forward-char "emacsvox_letter") (forward-word "emacsvox_timeline")))
+         (goto-char (point-min))
+         (when (eq (car case) 'forward-char) (search-forward "Go"))
+         (let (writes)
+           (cl-letf (((symbol-function 'process-send-string)
+                      (lambda (process bytes)
+                        (should (eq speaker process))
+                        (push bytes writes))))
+             (funcall-interactively (car case) 1))
+           (let* ((wire (apply #'concat (nreverse writes)))
+                  (speech (string-search (cadr case) wire))
+                  (sound (string-match "^p .*button\\.ogg" wire)))
+             (should (looking-at "DAB"))
+             (should speech)
+             (should sound)
+             (should (< speech sound))
+             (should-not (string-match "^s$" wire sound)))))))))
+
 (ert-deftest emacsvox-character-voice-letters-use-palette-on-each-lane ()
   (emacsvox-character-test--with-runtime
    (dolist (process (list speaker notification))
