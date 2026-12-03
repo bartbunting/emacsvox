@@ -113,6 +113,74 @@
     (should (= calls 1))
     (should-not inspected)))
 
+(ert-deftest emacsvox-message-waits-for-its-notification-lane ()
+  "A message displayed during registration can be announced normally later."
+  (require 'omnivox-voices)
+  (let* ((main (make-pipe-process :name "message-main" :noquery t))
+         (notify (make-pipe-process :name "message-notify" :noquery t))
+         (tts-speaker-process main) (tts-notify-process notify)
+         (tts-notification-device "default") (tts-punctuation-mode 'all)
+         (omnivox-initial-routing-ready-hook nil)
+         (omnivox-logical-voice-registration nil)
+         (emacsvox-speak-messages t) (inhibit-message nil)
+         (emacsvox-last-message nil) events)
+    (unwind-protect
+        (cl-letf (((symbol-function 'current-message) (lambda () "Starting"))
+                  ((symbol-function 'emacsvox-icon) (lambda (icon) (push icon events)))
+                  ((symbol-function 'tts-notify) (lambda (text &rest _) (push text events))))
+          (cl-flet ((show () (emacsvox--advice-message-around #'identity "Starting"))
+                    (ack (lane)
+                      (omnivox--accept-registration-response
+                       lane '(:type "logical_voices_registered") 1 '(:definitions []))))
+            (let ((tts--initializing t) (tts-speaker-process nil) (tts-notify-process nil))
+              (should (equal (show) "Starting"))
+              (should-not events))
+            (process-put main omnivox--control-capabilities-property
+                         '(:features ("logical_voice_registration")))
+            (ack main)
+            (emacsvox-aural-set-delivery-readiness notify 'pending)
+            (should (equal (show) "Starting"))
+            (process-put notify omnivox--control-capabilities-property
+                         '(:features ("logical_voice_registration")))
+            (emacsvox-aural-set-delivery-readiness notify 'ready)
+            (should (equal (show) "Starting"))
+            (should-not events)
+            (should-not emacsvox-last-message)
+            ;; Without a separate notifier the same message can use ready main speech.
+            (let ((tts-notify-process nil) (emacsvox-last-message nil))
+              (show)
+              (should (equal events '("Starting" key))))
+            (setq events nil)
+            (ack notify)
+            (emacsvox-aural-set-delivery-readiness main 'pending)
+            (show)
+            (show)
+            (should (equal events '("Starting" key)))))
+      (delete-process notify)
+      (delete-process main))))
+
+(ert-deftest emacsvox-message-feedback-failure-preserves-the-caller ()
+  "Speech failures leave the display result and previously spoken message intact."
+  (let ((emacsvox-speak-messages t) (inhibit-message nil)
+        (tts-notification-device "default") (tts-punctuation-mode 'all)
+        (emacsvox-last-message "Previous") (calls 0))
+    (dolist (failing '(icon notification))
+      (cl-letf (((symbol-function 'current-message) (lambda () "Starting"))
+                ((symbol-function 'emacsvox-icon)
+                 (lambda (_) (when (eq failing 'icon) (error "Cue unavailable"))))
+                ((symbol-function 'tts-notify)
+                 (lambda (text &rest _)
+                   (setq emacsvox-last-message text)
+                   (error "Notification unavailable"))))
+        (should (eq 'displayed
+                    (emacsvox--advice-message-around
+                     (lambda (&rest _) (cl-incf calls) 'displayed) "Starting")))
+        (should (equal emacsvox-last-message "Previous"))))
+    (should (= calls 2))
+    (should-error (emacsvox--advice-message-around
+                   (lambda () (signal 'args-out-of-range '(1 2))))
+                  :type 'args-out-of-range)))
+
 (ert-deftest emacsvox-command-quit-submits-one-replaceable-presentation ()
   "A command quit displays quietly and presents one bounded cue and message."
   (let ((emacsvox-last-message nil)

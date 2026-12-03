@@ -56,13 +56,43 @@
       (setq ems--message-filter (regexp-opt val)))
   :group 'emacsvox-speak)
 
+(defun emacsvox--message-lane-ready-p (_)
+  "Check startup readiness on the lane selected by `tts-notify-apply'."
+  (let ((lane tts-speaker-process))
+    (cond
+     ((not (processp lane)) (not tts--initializing))
+     ((emacsvox-aural-delivery-pending-p lane) nil)
+     ((process-get lane 'omnivox-library-accepted-registration) t)
+     (t (not (and (fboundp 'omnivox--process-supports-p)
+                  (omnivox--process-supports-p lane "logical_voice_registration")))))))
+
+(defun emacsvox--announce-message (text &optional echo-area)
+  "Announce TEXT when its notification lane is ready.
+For ECHO-AREA messages, play the key cue, speak all punctuation and use
+the existing Emacs message log."
+  (condition-case err
+      (when (tts-notify-apply #'emacsvox--message-lane-ready-p nil)
+        ;; Suppress a recursive copy while speaking.  Remember the message
+        ;; afterward because `tts-notify' updates the cache before delivery.
+        (let ((emacsvox-last-message text))
+          (if echo-area
+              (progn
+                (emacsvox-icon 'key)
+                (tts-with-punctuations 'all (tts-notify text 'dont-log)))
+            (tts-notify text)))
+        (setq emacsvox-last-message text))
+    (error
+     (let ((emacsvox-speak-messages nil))
+       (emacsvox-aural-diagnostic-log-event
+        'message-feedback-error :condition (car err) :error-message (error-message-string err))))))
+
 (defun emacsvox--advice-momentary-string-display-around
     (original &rest arguments)
   "Call ORIGINAL quietly after speaking its string and exit character."
   (let ((string (nth 0 arguments))
         (exit-character (nth 2 arguments)))
     (ems-with-messages-silenced
-      (tts-notify
+      (emacsvox--announce-message
        (format "%s Press %s to exit" string
                (if exit-character
                    (format "%c" exit-character)
@@ -100,10 +130,7 @@
              ;; Prompt readers cache their full text, including padding.
              (not (string= output (string-trim (or emacsvox-last-message ""))))
              (not (string-match ems--message-filter output)))
-          (setq emacsvox-last-message output)
-          (emacsvox-icon 'key)
-          (tts-with-punctuations 'all
-            (tts-notify output 'dont-log))))
+          (emacsvox--announce-message output t)))
       result)))
 
 (defun emacsvox--advice-minibuffer-message-around
@@ -125,7 +152,7 @@
   "Call ORIGINAL and speak its message or displayed buffer."
   (let ((result (emacsvox--message-around original arguments)))
     (when (bufferp result)
-      (tts-notify
+      (emacsvox--announce-message
        (format "Displayed message in buffer  %s" (nth 1 arguments))))
     result))
 
