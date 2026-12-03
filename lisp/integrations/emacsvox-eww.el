@@ -477,11 +477,16 @@
 (require 'emacsvox-we)
 (require 'emacsvox-google)
 (require 'empv "empv" 'no-error)
+(declare-function emacsvox-empv-play-url "emacsvox-empv" (url))
 (declare-function emacsvox-epub-eww
                   "emacsvox-epub" (epub-file &optional broken-ncx))
 (declare-function emacsvox-epub--filename "emacsvox-epub" (file))
 (declare-function
  emacsvox-m-player "emacsvox-m-player" (resource &optional play-list))
+(declare-function emacsvox-m-player-url "emacsvox-m-player" (url &optional playlist-p))
+(declare-function emacsvox-table-prepare-table-buffer "emacsvox-table-ui" (table buffer))
+(declare-function emacsvox-url-template-get "emacsvox-url-template" (key))
+(declare-function emacsvox-url-template-open "emacsvox-url-template" (ut))
 
 ;;; Appease Emacs-30:
 

@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 
 (let ((module
        (expand-file-name
@@ -15,6 +16,26 @@
         (file-name-directory (or load-file-name buffer-file-name)))))
   ;; Exercise source even when a compiled integration module exists.
   (load module nil nil))
+
+(ert-deftest emacsvox-eww-marks-upgrade-preserves-saved-position ()
+  "An ordinary save adds the Lisp header and preserves existing marks."
+  (ert-with-temp-directory directory
+    (let ((emacsvox-eww-marks-file (expand-file-name "eww-marks" directory))
+          emacsvox-eww-marks)
+      (with-temp-file emacsvox-eww-marks-file
+        (insert ";;; Auto-generated.\n\n"
+                "(setq emacsvox-eww-marks #s(hash-table test equal data "
+                "(\"Chapter\" #s(emacsvox-eww-mark epub \"sample.epub\" 42 \"Chapter\"))))\n"))
+      (emacsvox-eww-marks-load)
+      (let ((noninteractive nil))
+        (emacsvox-eww-marks-save))
+      (with-temp-buffer
+        (insert-file-contents emacsvox-eww-marks-file)
+        (should (eq t (alist-get 'lexical-binding (hack-local-variables-prop-line)))))
+      (setq emacsvox-eww-marks nil)
+      (let ((mark (gethash "Chapter" (emacsvox-eww-marks-load))))
+        (should (equal mark (make-emacsvox-eww-mark
+                             :type 'epub :book "sample.epub" :point 42 :name "Chapter")))))))
 
 (defconst emacsvox-test--eww-ui-after-targets
   '(eww-up-url eww-top-url eww-next-url eww-previous-url

@@ -39,6 +39,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-google)
 (require 'emacsvox-preamble)
+(declare-function helm-buffer-get "ext:helm-lib" ())
 
 ;;;  Setup Helm Hooks:
 

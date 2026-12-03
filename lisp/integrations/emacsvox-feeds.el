@@ -43,6 +43,7 @@
 (require 'url)
 (require 'eww)
 (require 'browse-url)
+(declare-function emacsvox-eww-autospeak "emacsvox-eww" ())
 
 ;;;   feed cache
 

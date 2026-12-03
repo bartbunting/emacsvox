@@ -58,6 +58,7 @@
 (require 'g-utils)
 (require 'emacsvox-we)
 (require 'emacsvox-xslt)
+(declare-function emacsvox-empv-play-file "emacsvox-empv" (file &optional _prefix))
 ;;; Appease Emacs-30:
 (declare-function
  emacsvox-websearch-google "emacsvox-websearch" (arg1 &optional arg2))

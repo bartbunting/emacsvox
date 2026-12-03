@@ -7,6 +7,25 @@
 (load "emacsvox-wizards" nil nil)
 (load "emacsvox-extras" nil nil)
 
+(ert-deftest emacsvox-wizards-color-at-point-without-color-names ()
+  "Report Emacs's colours when the optional naming library is absent."
+  (let ((features (remq 'name-this-color features))
+        (ems--color-table (make-hash-table :test #'equal))
+        (load-path nil))
+    (cl-letf (((symbol-function 'foreground-color-at-point) (lambda () "red"))
+              ((symbol-function 'background-color-at-point) (lambda () "blue")))
+      (should (string-suffix-p "red on blue" (emacsvox-wizards-color-at-point))))))
+
+(ert-deftest emacsvox-wizards-color-wheel-checks-before-prompting ()
+  "Explain the missing package before asking for a starting colour."
+  (let ((features (remq 'name-this-color features))
+        (load-path nil))
+    (cl-letf (((symbol-function 'read-color)
+               (lambda (&rest _) (ert-fail "Unexpected colour prompt"))))
+      (let ((err (should-error (call-interactively #'emacsvox-wizards-color-wheel)
+                               :type 'user-error)))
+        (should (string-match-p "name-this-color" (error-message-string err)))))))
+
 (ert-deftest emacsvox-wizards-voice-sampler-follows-the-active-palette ()
   "Named samples retain their identity instead of freezing legacy presets."
   (let ((buffer (generate-new-buffer " *voice-sampler-test*"))

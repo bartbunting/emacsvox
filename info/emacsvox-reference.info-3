@@ -4254,9 +4254,9 @@ Contains various wizards for the Emacsvox desktop.
  -- Command: emacsvox-wizards-color-wheel (start)
      ‘C-e x C-c’
 
-     Manipulate a simple color wheel and display the name and shade
-       of the resulting color.  Prompts for a color from which to
-       start exploration.
+     Explore color names and shades using the optional name-this-color package.
+     START is a list of red, green and blue values between zero and one.
+     When called interactively, prompt for the starting color.
 
      Keyboard Commands During Interaction:
      Up/Down: Increase/Decrement along current axis using specified step-size.

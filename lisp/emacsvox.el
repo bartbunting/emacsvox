@@ -62,6 +62,10 @@
 (require 'emacsvox-aural-provider-markdown)
 (require 'emacsvox-aural-provider-notmuch)
 
+(defvar Info-directory-list)
+(defvar Info-file-list-for-emacs)
+(declare-function info-initialize "info" ())
+
 ;;;   Customize groups
 
 (defgroup emacsvox nil
@@ -691,9 +695,8 @@ commands and options."
   (global-visual-line-mode -1)
   (emacsvox-reading-lines--refresh)
   (transient-mark-mode -1)
-  (unless (fboundp 'Info-initialize)
-    (require 'info)
-    (info-initialize))
+  (require 'info)
+  (info-initialize)
   (cl-pushnew emacsvox-info-directory Info-directory-list)
   (when emacsvox-wpctl
     (add-to-list

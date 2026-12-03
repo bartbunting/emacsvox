@@ -78,7 +78,6 @@
 (require 'org)
 (require 'emacsvox-preamble)
 (require 'emacsvox-we)
-(require 'name-this-color "name-this-color" 'no-error )
 (require 'color)
 (eval-when-compile
   (require 'calendar)
@@ -89,7 +88,6 @@
   (require 'find-dired)
   (require 'gweb)
   (require 'lisp-mnt)
-  (require 'name-this-color "name-this-color" 'no-error)
   (require 'org)
   (require 'shell)
   (require 'solar)
@@ -101,6 +99,13 @@
 
 ;;; Forward Decls:
 
+(declare-function emacsvox-forms-find-file "emacsvox-forms" (filename))
+(declare-function emacsvox-toggle-inaudible-or-comint-autospeak "emacsvox-comint" ())
+(declare-function ntc-name-this-color "ext:name-this-color" (color-code))
+(declare-function ntc-shade-this-color "ext:name-this-color" (color-code))
+(declare-function ntc--get-closest-color "ext:name-this-color" (color-code))
+(declare-function ntc--struct-name "ext:name-this-color" (color) t)
+(declare-function ntc--struct-shade "ext:name-this-color" (color) t)
 (declare-function org-table-previous-row "emacsvox-org" nil)
 (declare-function
  emacsvox-org-table-speak-current-element "emacsvox-org" nil)
@@ -1890,33 +1895,24 @@ With interactive prefix arg, set foreground and background color first."
 (defun ems--color-hex (color)
   "Return Hex value for color."
   (apply #'color-rgb-to-hex (append (color-name-to-rgb color) '(2))))
-(defvar ems--color-table (make-hash-table )
+(defvar ems--color-table (make-hash-table :test #'equal)
   "Table to memoize ntc color names.")
 
 (defun ems--color-name (color)
-  "Return a meaningful color-name using name-this-color if available.
-Otherwise just return  `color'."
+  "Return the name and shade of COLOR when available, or COLOR itself."
   (interactive "P")
-  
-  (cond
-   ((gethash color ems--color-table) (gethash color ems--color-table))
-   ((fboundp 'ntc-name-this-color)
-    (let* ((candidate (ntc--get-closest-color color))
-           (name (ntc--struct-name (cdr candidate)))
-           (shade (ntc--struct-shade (cdr candidate))))
-      (cond
-       ((string= name shade)
-        (puthash color name ems--color-table)
-        name)
-       (t
-        (let ((v (concat
-                  (propertize name 'personality 'voice-bolden)
-                  " shaded "
-                  (propertize shade 'personality 'voice-annotate))))
-          (puthash color v ems--color-table)
-          v)))))
-   (t (puthash color color ems--color-table)
-      color)))
+  (or (gethash color ems--color-table)
+      (if (require 'name-this-color nil t)
+          (let* ((match (cdr (ntc--get-closest-color color)))
+                 (name (ntc--struct-name match))
+                 (shade (ntc--struct-shade match)))
+            (puthash color
+                     (if (string= name shade) name
+                       (concat (propertize name 'personality 'voice-bolden)
+                               " shaded "
+                               (propertize shade 'personality 'voice-annotate)))
+                     ems--color-table))
+        color)))
 
 (defun emacsvox-wizards-frame-colors ()
   "Display frame's foreground/background color setting."
@@ -1947,7 +1943,6 @@ under point as either the foreground or background color."
 (defun emacsvox-wizards-color-at-point ()
   "Echo foreground/background color at point."
   (interactive)
-  (require 'name-this-color)
   (let ((weight (faces--attribute-at-point :weight))
         (slant (faces--attribute-at-point :slant))
         (family (faces--attribute-at-point :family)))
@@ -2015,9 +2010,9 @@ under point as either the foreground or background color."
 
 ;;;###autoload
 (defun emacsvox-wizards-color-wheel (start)
-  "Manipulate a simple color wheel and display the name and shade
-  of the resulting color.  Prompts for a color from which to
-  start exploration.
+  "Explore color names and shades using the optional name-this-color package.
+START is a list of red, green and blue values between zero and one.
+When called interactively, prompt for the starting color.
 
 Keyboard Commands During Interaction:
 Up/Down: Increase/Decrement along current axis using specified step-size.
@@ -2028,11 +2023,11 @@ n: Read color name from minibuffer.
 c: Complement  current color.
 s: Set stepsize to number read from minibuffer.
 q: Quit color wheel, after copying current hex value to kill-ring."
-  (interactive (list (color-name-to-rgb (read-color "Start Color: "))))
-  
-  (require 'name-this-color)
-  (unless (featurep 'name-this-color)
-    (error "This tool requires package name-this-color."))
+  (interactive '(nil))
+  (unless (require 'name-this-color nil t)
+    (user-error "The color wheel requires the name-this-color package"))
+  (unless start
+    (setq start (color-name-to-rgb (read-color "Start Color: "))))
   (setq start (mapcar #'(lambda (c) (round (* 255 c))) start))
   (let ((continue t)
         (colors '("red" "green" "blue"))
