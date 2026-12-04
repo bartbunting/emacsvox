@@ -5196,6 +5196,37 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (icon task-done)
           (icon warn-user)))))))
 
+(ert-deftest emacsvox-agent-shell-progress-skips-growing-tool-output ()
+  "Repeated progress updates should track status without reading their output."
+  (dolist (verbosity '(status summary full))
+    (with-temp-buffer
+      (let ((emacsvox-agent-shell-tool-output-verbosity verbosity))
+        (cl-letf (((symbol-function 'emacsvox-agent-shell--tool-output-text)
+                   (lambda (&rest _) (ert-fail "Inspected unfinished output"))))
+          (emacsvox-agent-shell-test--capture-events
+            (dolist (text '("First" "First and second"))
+              (emacsvox-agent-shell--handle-tool-call-update
+               (emacsvox-agent-shell-test--tool-call-event
+                "build" "in_progress" "Build" text)))))
+        (should (equal "in_progress"
+                       (gethash "build" emacsvox-agent-shell--tool-call-status-cache)))))))
+
+(ert-deftest emacsvox-agent-shell-terminal-output-survives-verbosity-change ()
+  "Switching to full speech should announce only a change to completed output."
+  (with-temp-buffer
+    (let ((emacsvox-agent-shell-tool-output-verbosity 'summary))
+      (cl-flet ((complete (text)
+                  (emacsvox-agent-shell--handle-tool-call-update
+                   (emacsvox-agent-shell-test--tool-call-event
+                    "build" "completed" "Build" text))))
+        (emacsvox-agent-shell-test--capture-events (complete "First result"))
+        (setq emacsvox-agent-shell-tool-output-verbosity 'full)
+        (should-not (emacsvox-agent-shell-test--capture-events
+                      (complete "First result")))
+        (should (member '(speak "Tool completed: Build. Output: Updated result")
+                        (emacsvox-agent-shell-test--capture-events
+                          (complete "Updated result"))))))))
+
 (ert-deftest emacsvox-agent-shell-tool-full-verbosity-speaks-output ()
   "Full verbosity should speak terminal text after its status summary."
   (let ((emacsvox-agent-shell-speak-tool-calls t)

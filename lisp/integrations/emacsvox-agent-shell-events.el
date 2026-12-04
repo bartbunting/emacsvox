@@ -169,7 +169,7 @@ available so a timer created by an older loaded version can finish safely.")
   "Hash table mapping tool call IDs to their last announced status.")
 
 (defvar-local emacsvox-agent-shell--tool-output-cache nil
-  "Output digests for tool calls still retained by Agent Shell.")
+  "Terminal output digests for tool calls still retained by Agent Shell.")
 
 (defvar-local emacsvox-agent-shell--permission-detail-cache nil
   "Snapshots of operations whose permissions are still pending.")
@@ -1157,22 +1157,15 @@ Returns one of: \\='agent-message, \\='user-message, \\='thought,
     (when texts (string-join texts "\n"))))
 
 (defun emacsvox-agent-shell--tool-call-feedback-text
-    (status description content)
-  "Return one spoken object for tool STATUS, DESCRIPTION, and CONTENT.
+    (status description output)
+  "Return speech for tool STATUS and DESCRIPTION with optional terminal OUTPUT.
 
 Return nil when the configured verbosity requests status cues only."
   (unless (eq emacsvox-agent-shell-tool-output-verbosity 'status)
-    (let ((announcement
-           (emacsvox-agent-shell--tool-call-announcement
-            status description)))
-      (if
-          (and
-           (eq emacsvox-agent-shell-tool-output-verbosity 'full)
-           (member status '("completed" "failed")))
-          (if-let* ((output
-                     (emacsvox-agent-shell--tool-output-text content)))
-              (format "%s Output: %s" announcement output)
-            announcement)
+    (let ((announcement (emacsvox-agent-shell--tool-call-announcement
+                         status description)))
+      (if (and output (eq emacsvox-agent-shell-tool-output-verbosity 'full))
+          (format "%s Output: %s" announcement output)
         announcement))))
 
 (defun emacsvox-agent-shell--handle-tool-call-update (event)
@@ -1196,16 +1189,19 @@ Return nil when the configured verbosity requests status cues only."
          (tool-call-id (map-elt data :tool-call-id))
          (tool-call (map-elt data :tool-call))
          (status (map-elt tool-call :status))
-         (output (or (emacsvox-agent-shell--tool-output-text
-                      (map-elt tool-call :output))
-                     (emacsvox-agent-shell--tool-output-text
-                      (map-elt tool-call :content))))
+         ;; Each progress event can carry the entire output so far.  Only
+         ;; terminal output participates in speech and duplicate detection.
+         (output (when (and tool-call-id (member status '("completed" "failed")))
+                   (or (emacsvox-agent-shell--tool-output-text
+                        (map-elt tool-call :output))
+                       (emacsvox-agent-shell--tool-output-text
+                        (map-elt tool-call :content)))))
          (digest (and output (secure-hash 'sha256 output))))
     (when (and tool-call-id status)
       (unless (hash-table-p emacsvox-agent-shell--tool-call-status-cache)
         (setq emacsvox-agent-shell--tool-call-status-cache
               (make-hash-table :test #'equal)))
-      (unless (hash-table-p emacsvox-agent-shell--tool-output-cache)
+      (when (and digest (not (hash-table-p emacsvox-agent-shell--tool-output-cache)))
         (setq emacsvox-agent-shell--tool-output-cache
               (make-hash-table :test #'equal)))
       (let* ((previous
@@ -1215,7 +1211,6 @@ Return nil when the configured verbosity requests status cues only."
              (output-changed
               (and digest
                    (eq emacsvox-agent-shell-tool-output-verbosity 'full)
-                   (member status '("completed" "failed"))
                    (not (equal digest
                                (gethash tool-call-id
                                         emacsvox-agent-shell--tool-output-cache))))))
