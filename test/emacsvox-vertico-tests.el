@@ -330,6 +330,26 @@
          (equal emacsvox-vertico--prev-candidate "candidate"))
         (should (= emacsvox-vertico--prev-index 2))))))
 
+(ert-deftest emacsvox-vertico-announces-when-selected-candidate-becomes-only-match ()
+  "Narrowing to the same candidate speaks it once each time it becomes unique."
+  (with-temp-buffer
+    (let ((vertico--index 0)
+          (vertico--base "")
+          (vertico--total 3)
+          (vertico--candidates '("emacs-version" "emacs-uptime" "emacs-init-time"))
+          (vertico--input '("emacs-" . 6))
+          spoken)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text spoken))))
+        (emacsvox--advice-vertico--exhibit-after)
+        (dolist (step '((2 nil) (1 ("emacs-version")) (1 nil)
+                        (2 nil) (1 ("emacs-version"))))
+          (setq spoken nil
+                vertico--total (car step)
+                vertico--candidates (take vertico--total '("emacs-version" "emacs-uptime")))
+          (emacsvox--advice-vertico--exhibit-after)
+          (should (equal spoken (cadr step))))))))
+
 (ert-deftest emacsvox-vertico-initial-candidate-includes-minibuffer-prompt ()
   "The first candidate follows its prompt in one spoken submission."
   (with-temp-buffer

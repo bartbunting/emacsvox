@@ -38,6 +38,7 @@
 (defvar vertico--index)
 (defvar vertico--input)
 (defvar vertico--metadata)
+(defvar vertico--total)
 (defvar emacsvox-flyspell--suggestion-count)
 ;;   Required modules:
 
@@ -65,6 +66,9 @@
 
 (defvar-local emacsvox-vertico--prev-index nil
   "Index of previously spoken candidate")
+
+(defvar-local emacsvox-vertico--prev-single-match-p nil
+  "Non-nil if the previous Vertico display had one match.")
 
 (defvar-local emacsvox-vertico--suppress-next-exhibit-p nil
   "Non-nil when a command already presented the next display update.")
@@ -255,15 +259,18 @@ feedback when an attempted exit is refused."
                    (length vertico--base)
                  vertico--base)
              0)))
-         (changed-p
-          (not (equal emacsvox-vertico--prev-candidate new-cand)))
+         (single-match-p (= vertico--total 1))
+         (present-text-p
+          (or (not (equal emacsvox-vertico--prev-candidate new-cand))
+              (and single-match-p (>= vertico--index 0)
+                   (not emacsvox-vertico--prev-single-match-p))))
          (suppress-p emacsvox-vertico--suppress-next-exhibit-p)
          (content
           (cond
            (initial-p
             (emacsvox-vertico--initial-candidate-content
              (emacsvox-vertico--candidate-speech new-cand)))
-           (changed-p (emacsvox-vertico--candidate-speech new-cand))))
+           (present-text-p (emacsvox-vertico--candidate-speech new-cand))))
          (icon
           (or navigation-icon
               (when
@@ -277,13 +284,14 @@ feedback when an attempted exit is refused."
          (not suppress-p)
          (or initial-p
              navigation-icon
-             (and changed-p (>= vertico--index 0))))
+             (and present-text-p (>= vertico--index 0))))
       (emacsvox-vertico--submit-candidate-feedback
        (emacsvox-vertico-candidate-facts)
        icon
        content))
     (setq-local emacsvox-vertico--prev-candidate new-cand
-                emacsvox-vertico--prev-index vertico--index)))
+                emacsvox-vertico--prev-index vertico--index
+                emacsvox-vertico--prev-single-match-p single-match-p)))
 
 (defconst emacsvox-vertico--advice
   '((vertico-insert :around emacsvox--advice-vertico-insert-around)
