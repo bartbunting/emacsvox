@@ -394,6 +394,24 @@ current buffer."
              value 'text-property property)))))
       (emacsvox-aural--normalize-source-face-records records))))
 
+(defun emacsvox-aural--mark-list-bullets (text start)
+  "Mark black-circle list items in the speech copy TEXT from START.
+Check the original line even when a selection begins or ends at the circle."
+  (when (string-search "●" text)
+    (save-excursion
+      (save-restriction
+        (widen)
+        (save-match-data
+          (goto-char start)
+          (forward-line 0)
+          (let ((limit (+ start (length text))))
+            (while (re-search-forward
+                    (rx line-start (* blank) (* ">" (* blank)) "●") limit t)
+              (when (and (> (point) start)
+                         (looking-at-p (rx (+ blank) (not (any blank "\n\r")))))
+                (let ((end (- (point) start)))
+                  (put-text-property (1- end) end 'emacsvox-list-bullet t text))))))))))
+
 (defun emacsvox-aural-source-substring (start end &optional buffer)
   "Copy START through END from BUFFER with source presentation snapshots.
 
@@ -439,6 +457,7 @@ without changing BUFFER."
              properties
              text))
           (setq position next)))
+      (emacsvox-aural--mark-list-bullets text (min start end))
       text)))
 
 (defun emacsvox-aural--string-face-snapshot (text position)

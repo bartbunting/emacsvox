@@ -1053,5 +1053,75 @@
     (beginning-of-line)
     (emacsvox-speak-line-with-speaker (lambda (s) (should (equal s "├── One"))) 1)))
 
+(defun emacsvox-speak-test--render-reading (reader &rest args)
+  "Return the speech chunks produced by calling READER with ARGS."
+  (let ((tts-stop-immediately nil)
+        (tts-handle-unicode nil)
+        chunks)
+    (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+              ((symbol-function 'tts--protocol-dispatch) #'ignore)
+              ((symbol-function 'tts--speak) #'tts--speak-transaction)
+              ((symbol-function 'tts-audio-format)
+               (lambda (start end)
+                 (push (buffer-substring-no-properties start end) chunks))))
+      (apply reader args))
+    (apply #'concat (nreverse chunks))))
+
+(ert-deftest emacsvox-speak-list-bullet-in-lines-regions-and-character-inspection ()
+  (with-temp-buffer
+    (let ((emacsvox-pronounce-table nil)
+          (original "> > ● Bring forms\nStatus ● active\n● Second item\n●joined\n●  \n• Item"))
+      (insert original)
+      (goto-char (point-min))
+      (should (string-suffix-p
+               "bullet Bring forms"
+               (emacsvox-speak-test--render-reading
+                #'emacsvox-speak-line-with-speaker #'tts-speak)))
+      (search-forward "●")
+      (backward-char)
+      (should (equal "black circle"
+                     (emacsvox-speak-test--render-reading #'emacsvox-speak-char)))
+      (should (equal "bullet" (emacsvox-speak-test--render-reading
+                               #'emacsvox-speak-region (point) (1+ (point)))))
+      (forward-line 1)
+      (search-forward "●")
+      (backward-char)
+      (let ((spoken (emacsvox-speak-test--render-reading
+                     #'emacsvox-speak-region (point) (point-max))))
+        (dolist (piece '("● active" "bullet Second item" "●joined" "• Item"))
+          (should (string-search piece spoken)))
+        (should (= 3 (cl-count ?● spoken))))
+      (goto-char (point-min))
+      (setq emacsvox-pronounce-table (make-hash-table :test #'equal))
+      (puthash "●" "my marker" emacsvox-pronounce-table)
+      (should (string-suffix-p
+               "my marker Bring forms"
+               (emacsvox-speak-test--render-reading
+                #'emacsvox-speak-line-with-speaker #'tts-speak)))
+      (should (equal original (buffer-string)))
+      (should-not (text-property-any (point-min) (point-max) 'emacsvox-list-bullet t)))))
+
+(ert-deftest emacsvox-speak-navigation-graphical-list-bullet-in-wrapped-line ()
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (visual-line-mode 1)
+      ;; Whichever column wraps, the next row starts with a mid-line circle.
+      (insert "● First " (mapconcat #'identity (make-list 120 "●") " ") " End")
+      (goto-char (point-min))
+      (redisplay t)
+      (let ((emacsvox-pronounce-table nil))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (tts-speak text))))
+          (let ((first (emacsvox-speak-test--render-reading #'emacsvox-speak-visual-line)))
+            (should (string-prefix-p "bullet First" first))
+            (should (string-search "●" first)))
+          (beginning-of-visual-line 2)
+          (should (> (point) (pos-bol)))
+          (let ((next (emacsvox-speak-test--render-reading #'emacsvox-speak-visual-line)))
+            (should (string-prefix-p "●" (string-trim-left next)))
+            (should-not (string-search "bullet" next))))))))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here
