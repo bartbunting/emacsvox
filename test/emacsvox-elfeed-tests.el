@@ -42,5 +42,28 @@
             'result))))
     (should (= calls 1))))
 
+(ert-deftest emacsvox-elfeed-entry-at-point-ignores-region ()
+  "Return the entry on the current line even when multiple lines are selected."
+  (let ((first (elfeed-entry--create :title "First"))
+        (second (elfeed-entry--create :title "Second")))
+    (with-temp-buffer
+      (setq-local elfeed-search-entries (list first second))
+      (dolist (entry elfeed-search-entries)
+        (insert (propertize (elfeed-entry-title entry) 'elfeed-entry entry) "\n"))
+      (forward-line -1)
+      (forward-char 2)
+      (let ((transient-mark-mode t))
+        (push-mark (point-min) t t)
+        (should (use-region-p))
+        (should (eq second (emacsvox-elfeed-entry-at-point))))
+      (goto-char (point-max))
+      (should-not (emacsvox-elfeed-entry-at-point)))))
+
+(ert-deftest emacsvox-elfeed-link-commands-on-empty-line ()
+  "Both article commands report when the search line has no entry."
+  (with-temp-buffer
+    (should (equal (emacsvox-elfeed-filter-entry-at-point) "No link under point."))
+    (should (equal (emacsvox-elfeed-eww-entry-at-point) "No link under point."))))
+
 (provide 'emacsvox-elfeed-tests)
 ;;; emacsvox-elfeed-tests.el ends here

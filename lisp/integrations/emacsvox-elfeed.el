@@ -138,11 +138,7 @@
 
 (defun emacsvox-elfeed-entry-at-point ()
   "Return entry at point."
-  
-  (let ((index  (- (line-number-at-pos (point)) elfeed-search--offset)))
-    (cond
-     ((>= index 0) (nth index elfeed-search-entries))
-     (t (error "No entry at point.")))))
+  (elfeed-search-selected t))
 
 (defun emacsvox-elfeed-speak-entry-at-point ()
   "Speak entry at point."
@@ -177,26 +173,23 @@
 (defun emacsvox-elfeed-filter-entry-at-point ()
   "Display current article after filtering."
   (interactive)
-  
-  (let* ((entry (emacsvox-elfeed-entry-at-point))
-         (link(elfeed-entry-link entry)))
-    (when (string=  "" emacsvox-we-recent-xpath-filter)
-      (setq emacsvox-we-recent-xpath-filter "//p"))
-    (cond
-     (entry (elfeed-untag  entry 'unread)
-            (emacsvox-we-xslt-filter
-             emacsvox-we-recent-xpath-filter link 'speak))
-     (t (message "No link under point.")))))
+  (if-let* ((entry (emacsvox-elfeed-entry-at-point)))
+      (progn
+        (when (string= "" emacsvox-we-recent-xpath-filter)
+          (setq emacsvox-we-recent-xpath-filter "//p"))
+        (elfeed-untag entry 'unread)
+        (emacsvox-we-xslt-filter
+         emacsvox-we-recent-xpath-filter (elfeed-entry-link entry) 'speak))
+    (message "No link under point.")))
 
 (defun emacsvox-elfeed-eww-entry-at-point ()
   "Display current article in EWW."
   (interactive)
-  (let* ((entry (emacsvox-elfeed-entry-at-point))
-         (link(elfeed-entry-link entry)))
-    (cond
-     (entry (elfeed-untag  entry 'unread)
-            (eww link))
-     (t (message "No link under point.")))))
+  (if-let* ((entry (emacsvox-elfeed-entry-at-point)))
+      (progn
+        (elfeed-untag entry 'unread)
+        (eww (elfeed-entry-link entry)))
+    (message "No link under point.")))
 
 ;;;  Silence warnings/errors
 
