@@ -17,5 +17,10 @@
     "react": "19.3.0",
     "react-native": "0.88.1",
     "ws": "8.23.0"
+  },
+  "overrides": {
+    "@expo/fingerprint@0.21.10": {
+      "minimatch": "11.0.10"
+    }
   }
 }
