@@ -1517,34 +1517,46 @@ Return the beginning of the inserted row."
          "… [body line shortened: 200000 characters omitted; "
          "C-c C-p gives full details]"))))))
 
-(ert-deftest emacsvox-notmuch-limits-visible-page-before-source-preparation ()
-  "Scrolled Show feedback copies no more than the total presentation budget."
-  (with-temp-buffer
-    (setq major-mode 'notmuch-show-mode)
-    (insert (make-string 200000 ?p))
-    (let ((source-substring
-           (symbol-function 'emacsvox-aural-source-substring))
-          copied
-          page)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-source-substring)
-            (lambda (start end &optional buffer)
-              (setq copied (- end start))
-              (funcall source-substring start end buffer))))
-        (setq page
-              (emacsvox-notmuch--bounded-source-range
-               (point-min) (point-max) "visible page"
-               emacsvox-notmuch-automatic-total-character-limit
-               emacsvox-notmuch-automatic-total-byte-limit)))
-      (should
-       (<= copied emacsvox-notmuch-automatic-total-character-limit))
-      (should
-       (<= (length page) emacsvox-notmuch-automatic-total-character-limit))
-      (should
-       (<=
-        (emacsvox-notmuch--utf8-byte-length page)
-        emacsvox-notmuch-automatic-total-byte-limit))
-      (should (string-match-p "visible page shortened" page)))))
+(ert-deftest emacsvox-notmuch-space-reads-complete-graphical-pages ()
+  "Consecutive Space commands submit all visible prose under either limit."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq major-mode 'notmuch-show-mode)
+      (use-local-map notmuch-show-mode-map)
+      (dotimes (line 300)
+        (insert (format "Line %03d. “This passage continues” — " line)
+                (propertize "[folded]" 'invisible t)
+                "here, after the quotation.\n"))
+      (put-text-property (point-min) (point-max) :notmuch-message-extent
+                         (cons (point-min) (point-max)))
+      (put-text-property (point-min) (1+ (point-min))
+                         :notmuch-message-properties '(:id "newsletter"))
+      (goto-char (point-min))
+      (set-window-start nil (point))
+      (redisplay t)
+      (dolist (limits '((128 nil) (nil 256)))
+        (let ((emacsvox-notmuch-automatic-total-character-limit (car limits))
+              (emacsvox-notmuch-automatic-total-byte-limit (cadr limits))
+              (old-start (window-start))
+              (old-end (window-end))
+              submissions)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push text submissions))))
+            (call-interactively (key-binding (kbd "SPC"))))
+          (redisplay t)
+          (let* ((start (window-start))
+                 (end (window-end))
+                 (expected (string-replace
+                            "[folded]" ""
+                            (buffer-substring-no-properties start end))))
+            (should (< old-start start))
+            (should (<= start old-end))
+            (should (< old-end end))
+            (should (> (length expected) 128))
+            (should (> (string-bytes expected) 256))
+            (should (equal submissions (list expected)))))))))
 
 (ert-deftest emacsvox-notmuch-show-position-speaks-ordinal-and-details ()
   "The manual position report combines thread position and message details."

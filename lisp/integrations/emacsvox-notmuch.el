@@ -1451,18 +1451,15 @@ the selected message changes; otherwise speak the visible window."
              (emacsvox-notmuch-thread-facts 'select 'focus-entered)
              'navigation 'select-object "End of thread"))
            (t
-            (emacsvox-notmuch--submit-content
-             (emacsvox-notmuch--bounded-source-range
-              (window-start (selected-window))
-              (window-end (selected-window) 'update)
-              "visible page"
-              emacsvox-notmuch-automatic-total-character-limit
-              emacsvox-notmuch-automatic-total-byte-limit)
-             '(:role message-part :message-part-kind page
-               :mail-action-kind scroll :events (focus-entered))
-             'navigation
-             (emacsvox-notmuch--leading-compatibility-actions
-              'scroll)))))))
+            ;; The next scroll can move past everything on this page.
+            (let ((emacsvox-notmuch--automatic-presentation-p nil))
+              (emacsvox-notmuch--submit-content
+               (emacsvox-notmuch--bounded-source-range
+                (window-start) (window-end nil 'update) "visible page" nil nil)
+               '(:role message-part :message-part-kind page
+                 :mail-action-kind scroll :events (focus-entered))
+               'navigation
+               (emacsvox-notmuch--leading-compatibility-actions 'scroll))))))))
     result))
 
 (defun emacsvox--advice-notmuch-show-advance-around
