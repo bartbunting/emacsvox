@@ -592,12 +592,39 @@
          (emacsvox-org-heading-facts)
          (emacsvox-test--org-context)))))))
 
+(ert-deftest emacsvox-org-sentence-keys-speak-only-the-destination-sentence ()
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "First sentence here.  Second sentence here.  Third one.")
+    (goto-char (point-min))
+    (dolist (step '(("M-e" "Second sentence here.") ("M-a" "First sentence here.")))
+      (let (spoken)
+        (cl-letf (((symbol-function 'tts-speak)
+                   (lambda (text) (push text spoken)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text spoken))))
+          (call-interactively (key-binding (kbd (car step)))))
+        (should (equal spoken (cdr step)))))))
+
+(ert-deftest emacsvox-org-sentence-keys-speak-only-the-destination-field ()
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Name  | Value |\n| Alpha | Bravo |\n")
+    (goto-char (point-min))
+    (search-forward "Alp")
+    (let ((emacsvox-org-table-after-movement-function
+           #'emacsvox-org-table-speak-column-header-and-element))
+      (dolist (step '(("M-e" "Name Alpha") ("M-e" "Value Bravo")
+                      ("M-a" "Value Bravo") ("M-a" "Name Alpha")))
+        (let ((submissions (emacsvox-test--capture-org-submissions
+                             (call-interactively (key-binding (kbd (car step)))))))
+          (should (equal (mapcar #'car submissions) (cdr step))))))))
+
 (defconst emacsvox-test--org-structure-after-targets
   '(org-next-item org-previous-item
     org-mark-ring-goto org-mark-ring-push
     org-next-visible-heading org-previous-visible-heading
     org-forward-heading-same-level org-backward-heading-same-level
-    org-backward-sentence org-forward-sentence
     org-backward-element org-forward-element
     org-next-block org-previous-block
     org-up-element org-down-element org-up-heading

@@ -632,7 +632,6 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
    org-mark-ring-goto org-mark-ring-push
    org-next-visible-heading org-previous-visible-heading
    org-forward-heading-same-level org-backward-heading-same-level
-   org-backward-sentence org-forward-sentence
    org-backward-element org-forward-element
    org-next-block org-previous-block
    org-up-element org-down-element org-up-heading
@@ -746,6 +745,22 @@ occasion.  EVENT defaults to `focus-entered'."
   "Present the configured Org table information after navigation."
   (let ((emacsvox-org--table-presentation-occasion 'navigation))
     (funcall emacsvox-org-table-after-movement-function)))
+
+;; Org's sentence keys call either a core sentence command or a table
+;; field command interactively.  Let the selected command own its feedback.
+(dolist (field-command '(org-table-beginning-of-field org-table-end-of-field))
+  (let ((target field-command))
+    (advice-add
+     target :around
+     (lambda (move &rest args)
+       (if (ems-interactive-p target)
+           (prog1
+               ;; Intermediate field moves also use the table reader.
+               (let ((emacsvox-org-table-after-movement-function #'ignore))
+                 (apply move args))
+             (save-excursion (emacsvox-org--present-table-after-movement)))
+         (apply move args)))
+     '((name . emacsvox)))))
 
 (defun emacsvox-org--table-cell-content ()
   "Return the trimmed current table cell, or nil outside a table."
