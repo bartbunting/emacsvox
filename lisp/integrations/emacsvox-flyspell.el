@@ -206,9 +206,32 @@ Voice feedback remains independent of the selected tone and earcon."
 (defvar emacsvox-flyspell--checking-unchanged-text nil
   "Non-nil during an automatic check with no pending text edits.")
 
+(defvar-local emacsvox-flyspell--sent-changes nil
+  "Pending Flyspell change records created by successful message sends.")
+
+(defun emacsvox-flyspell--mail-send (original &rest arguments)
+  "Call ORIGINAL with ARGUMENTS and mark send edits for quiet checking."
+  (let ((draft (current-buffer))
+        (before flyspell-changes))
+    (when-let* ((sent (apply original arguments)))
+      (when (buffer-live-p draft)
+        (with-current-buffer draft
+          ;; Flyspell pushes a distinct range for each change.  A later edit
+          ;; at the same position gets a new range and can still be heard.
+          (let ((changes flyspell-changes))
+            (while (and changes (not (eq changes before)))
+              (unless emacsvox-flyspell--sent-changes
+                (setq emacsvox-flyspell--sent-changes
+                      (make-hash-table :test #'eq :weakness 'key)))
+              (puthash (pop changes) t emacsvox-flyspell--sent-changes)))))
+      sent)))
+
+(with-eval-after-load 'message
+  (advice-add 'message-send :around #'emacsvox-flyspell--mail-send))
+
 (defun emacsvox-flyspell--automatic-check (original &rest arguments)
-  "Run ORIGINAL with ARGUMENTS without announcing mail setup changes.
-Keep checking and highlighting words when entering a composition buffer.
+  "Run ORIGINAL with ARGUMENTS and cue automatic spelling checks.
+Check and highlight mail setup and send edits quietly.
 Announce each misspelling at most once during an ordinary editing pass."
   (let* ((emacsvox-use-icons
           (and emacsvox-use-icons
@@ -239,6 +262,8 @@ Announce each misspelling at most once during an ordinary editing pass."
         (let ((emacsvox-flyspell--checking-unchanged-text nil))
           (emacsvox-flyspell--incorrect
            (overlay-start overlay) (overlay-end overlay) nil))))
+    (when (and emacsvox-flyspell--sent-changes (null flyspell-changes))
+      (setq emacsvox-flyspell--sent-changes nil))
     result))
 
 (advice-add 'flyspell-post-command-hook :around
@@ -295,6 +320,12 @@ Announce each misspelling at most once during an ordinary editing pass."
   "Cue a misspelling from START to END with corrections POSSIBLE.
 Leave Flyspell's highlighting intact, including for duplicate words."
   (when (and emacsvox-use-icons (not (eq possible 'doublon))
+             ;; Both automatic checkers leave the current change at the head
+             ;; of the queue while checking its word.
+             (not (and emacsvox-flyspell--reported-errors
+                       emacsvox-flyspell--sent-changes
+                       (gethash (car flyspell-changes)
+                                emacsvox-flyspell--sent-changes)))
              ;; Navigation can recheck the word on the line just left.
              ;; Keep its highlight, but do not repeat its editing alert.
              (not (and emacsvox-flyspell--checking-unchanged-text

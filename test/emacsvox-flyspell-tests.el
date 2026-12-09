@@ -264,6 +264,69 @@
       (when (process-live-p ispell-process) (delete-process ispell-process))
       (delete-directory message-directory t))))
 
+(ert-deftest emacsvox-flyspell-sent-mail-rechecks-restored-words-quietly ()
+  "Sending can rewrite a draft.  Only subsequent edits should cue."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (message-mode-hook nil)
+        (message-send-method-alist '((mail always always))) ; In-memory delivery.
+        (message-mail-alias-type nil) (message-buffer-list nil)
+        (emacsvox-use-icons t) (emacsvox-flyspell-use-tone t)
+        (emacsvox-flyspell-use-earcon nil))
+    (unwind-protect
+        (dolist (type-before-check '(nil t))
+          (with-temp-buffer
+            (message-mode)
+            (buffer-enable-undo)
+            (insert "From: Writer <writer@example.org>\n"
+                    "To: Reader <reader@example.org>\nSubject: Test\n"
+                    mail-header-separator "\n\nqzxq qzxv\n")
+            (let ((body (save-excursion (message-goto-body) (point)))
+                  (this-command 'message-send) cues)
+              ;; Org Msg replaces the draft for delivery, then undoes the export.
+              (setq-local message-send-hook
+                          (list (lambda ()
+                                  (delete-region body (point-max))
+                                  (goto-char body)
+                                  (insert "Prepared text.\n"))))
+              (setq-local message-sent-hook (list (lambda () (undo-boundary) (undo))))
+              (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                        ((symbol-function 'tts-speak) #'ignore)
+                        ((symbol-function 'emacsvox-aural-submit-actions)
+                         (lambda (&rest args)
+                           (when (eq (plist-get args :module) 'flyspell)
+                             (push (car flyspell-word) cues)))))
+                (flyspell-mode 1)
+                (flyspell-buffer)
+                (setq buffer-undo-list nil flyspell-changes nil)
+                (goto-char (point-min))
+                (flyspell-pre-command-hook)
+                (should (message-send))
+                (should (equal (buffer-substring-no-properties body (point-max))
+                               "\nqzxq qzxv\n"))
+                (should flyspell-changes)
+                (when type-before-check
+                  (cl-letf (((symbol-function 'input-pending-p) #'always))
+                    (flyspell-post-command-hook))
+                  (should flyspell-changes)
+                  (setq this-command 'newline)
+                  (goto-char body)
+                  (search-forward "qzxv")
+                  (flyspell-pre-command-hook)
+                  (replace-match "qzxy" t t)
+                  (delete-char 1)
+                  (insert "\n"))
+                (flyspell-post-command-hook)
+                (should-not flyspell-changes)
+                (should (equal cues (when type-before-check '("qzxy"))))
+                (dolist (word (list "qzxq" (if type-before-check "qzxy" "qzxv")))
+                  (goto-char body)
+                  (search-forward word)
+                  (should (seq-some #'flyspell-overlay-p
+                                    (overlays-at (1- (point))))))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
 (ert-deftest emacsvox-flyspell-editing-keeps-spelling-cues ()
   "Typing errors still cues in ordinary text and mail composition buffers."
   (skip-unless (executable-find "hunspell"))
