@@ -43,6 +43,7 @@
 (declare-function emacsvox-notmuch--field-string "emacsvox-notmuch-search" (value face &optional label transform))
 (declare-function emacsvox-notmuch--format-tags "emacsvox-notmuch-search" (result status-icons))
 (declare-function emacsvox-notmuch--leading-compatibility-actions "emacsvox-notmuch" (icon))
+(declare-function emacsvox-notmuch--limit-automatic-presentation "emacsvox-notmuch" (text))
 (declare-function emacsvox-notmuch--positive-limit "emacsvox-notmuch" (value))
 (declare-function emacsvox-notmuch--prepare-field-text "emacsvox-notmuch" (value label &optional transform))
 (declare-function emacsvox-notmuch--status-compatibility-actions "emacsvox-notmuch" (result status-icons occasion &optional include-attachments))
@@ -424,6 +425,25 @@ budgets covered the entire well-formed graph."
      emacsvox-notmuch-show-message-fields))
    emacsvox-notmuch-show-field-separator))
 
+(defvar-local emacsvox-notmuch--opening-page nil
+  "Landing position, first unread body position and buffer tick for paging.")
+
+(defun emacsvox-notmuch--remember-opening-page (line speech)
+  "Remember where explicit reading should resume after presenting LINE in SPEECH."
+  (let ((landing (point)))
+    (save-excursion
+      (forward-line 1)
+      (let ((start (point))
+            (end (line-end-position)))
+        ;; A shortened line or summary can omit body text.  Replay that
+        ;; line from its start.  Compare lengths before copying source.
+        (when (and (= (- end start) (length line))
+                   (equal line (buffer-substring-no-properties start end))
+                   (equal speech (emacsvox-notmuch--limit-automatic-presentation speech)))
+          (forward-line 1))
+        (setq emacsvox-notmuch--opening-page
+              (list landing (point) (buffer-chars-modified-tick)))))))
+
 (defun emacsvox-notmuch--submit-show-message
     (message body-line facts occasion
              &optional icon delivery-policy interruption-policy)
@@ -445,6 +465,8 @@ DELIVERY-POLICY and INTERRUPTION-POLICY, when non-nil, control delivery."
           (emacsvox-notmuch--status-compatibility-actions
            message emacsvox-notmuch-show-status-icons occasion t))
          delivery-policy interruption-policy)
+        (when (and body-line (eq major-mode 'notmuch-show-mode))
+          (emacsvox-notmuch--remember-opening-page body-line speech))
         speech)
     (emacsvox-notmuch--submit-text-feedback
      facts occasion icon nil delivery-policy interruption-policy)))
@@ -546,6 +568,7 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
 
 (defun emacsvox-notmuch--move-to-message-body ()
   "Select the sender row of a closed message or the body of an open one."
+  (setq emacsvox-notmuch--opening-page nil)
   (when (eq major-mode 'notmuch-show-mode)
     (when-let* ((message (notmuch-show-get-message-properties))
                 (headers-overlay (plist-get message :headers-overlay)))

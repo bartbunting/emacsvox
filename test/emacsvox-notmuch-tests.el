@@ -1517,6 +1517,49 @@ Return the beginning of the inserted row."
          "… [body line shortened: 200000 characters omitted; "
          "C-c C-p gives full details]"))))))
 
+(ert-deftest emacsvox-notmuch-space-from-search-reads-opening-page ()
+  "Search Return and consecutive Spaces cover a rendered message from line one."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-search-mode)
+      (let* ((subject "Paging regression")
+             (body (mapconcat (lambda (n) (format "Paragraph %03d." n))
+                              (number-sequence 1 180) "\n"))
+             (msg (list :id "newsletter" :match t :tags '("inbox") :date_relative "today"
+                        :headers (list :From "Reader" :Subject subject)
+                        :body (list (list :id 1 :content-type "text/plain" :content body))))
+             (notmuch-show-mark-read-tags nil)
+             (inhibit-read-only t)
+             show spoken)
+        (emacsvox-notmuch-test--insert-search-result
+         subject (list :thread "thread" :subject subject))
+        (goto-char (point-min))
+        (unwind-protect
+            (cl-letf (((symbol-function 'notmuch--run-show)
+                       (lambda (&rest _) (list (list (list msg)))))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (setq spoken text))))
+              (call-interactively (key-binding (kbd "RET")))
+              (should (eq major-mode 'notmuch-show-mode))
+              (setq show (current-buffer))
+              (should (string-match-p "Paragraph 001" spoken))
+              (redisplay t)
+              (let ((start (window-start)) (end (window-end)))
+                (call-interactively (key-binding " "))
+                (should (= start (window-start)))
+                (should (string-match-p "Paragraph 002" spoken))
+                (should-not (string-match-p "Paragraph 001" spoken))
+                (should (string-suffix-p
+                         (buffer-substring-no-properties (- end 8) end) spoken))
+                (call-interactively (key-binding " "))
+                (redisplay t)
+                (should (< start (window-start)))
+                (should (<= (window-start) end))
+                (should (< end (window-end)))))
+          (when (buffer-live-p show) (kill-buffer show)))))))
+
 (ert-deftest emacsvox-notmuch-space-reads-complete-graphical-pages ()
   "Consecutive Space commands submit all visible prose under either limit."
   (skip-unless (display-graphic-p))
@@ -3350,8 +3393,8 @@ Return the beginning of the inserted row."
       (cl-letf
           (((symbol-function 'emacsvox-notmuch--current-show-message-id)
             (lambda () (pop message-ids)))
-           ((symbol-function 'emacsvox-notmuch-speak-show-message)
-            (lambda (&optional _message) (push 'message events))))
+           ((symbol-function 'emacsvox-notmuch--show-navigation-feedback)
+            (lambda () (push 'message events))))
         (should
          (eq
           (emacsvox--advice-notmuch-show-advance-around

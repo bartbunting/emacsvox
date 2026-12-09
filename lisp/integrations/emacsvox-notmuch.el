@@ -1433,34 +1433,50 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
    :around emacsvox--advice-notmuch-show-save-attachments-around)
  emacsvox-notmuch--advice)
 
+(defun emacsvox-notmuch--read-page (start end)
+  "Speak visible text between START and END.  Return t when a page was read."
+  (when (< start end)
+    (let* ((emacsvox-notmuch--automatic-presentation-p nil)
+           (text (emacsvox-notmuch--bounded-source-range
+                  start end "visible page" nil nil)))
+      (when (string-match-p "[^[:space:]]" text)
+        (emacsvox-notmuch--submit-content
+         text '(:role message-part :message-part-kind page
+                :mail-action-kind scroll :events (focus-entered))
+         'navigation (emacsvox-notmuch--leading-compatibility-actions 'scroll))
+        t))))
+
+(defun emacsvox-notmuch--read-opening-page ()
+  "Read the remainder of a newly selected message's first screen once."
+  (pcase (prog1 emacsvox-notmuch--opening-page
+           (setq emacsvox-notmuch--opening-page nil))
+    (`(,landing ,start ,tick)
+     (when (and (= landing (point)) (= tick (buffer-chars-modified-tick)))
+       (emacsvox-notmuch--read-page
+        (max start (window-start))
+        (min (cdr (notmuch-show-message-extent)) (window-end nil t)))))))
+
 (defun emacsvox-notmuch--show-reading-around (target original arguments)
-  "Provide state-aware reading feedback for TARGET.
-Call ORIGINAL once with ARGUMENTS.  Speak a semantic summary when
-the selected message changes; otherwise speak the visible window."
-  (let ((before-message (emacsvox-notmuch--current-show-message-id))
-        (result (apply original arguments)))
-    (when (ems-interactive-p target)
-      (when (eq major-mode 'notmuch-show-mode)
-        (let ((after-message
-               (emacsvox-notmuch--current-show-message-id)))
-          (cond
-           ((not (equal before-message after-message))
-            (emacsvox-notmuch-speak-show-message))
-           ((and (eq target 'notmuch-show-advance) (eobp))
-            (emacsvox-notmuch--submit-text-feedback
-             (emacsvox-notmuch-thread-facts 'select 'focus-entered)
-             'navigation 'select-object "End of thread"))
-           (t
-            ;; The next scroll can move past everything on this page.
-            (let ((emacsvox-notmuch--automatic-presentation-p nil))
-              (emacsvox-notmuch--submit-content
-               (emacsvox-notmuch--bounded-source-range
-                (window-start) (window-end nil 'update) "visible page" nil nil)
-               '(:role message-part :message-part-kind page
-                 :mail-action-kind scroll :events (focus-entered))
-               'navigation
-               (emacsvox-notmuch--leading-compatibility-actions 'scroll))))))))
-    result))
+  "Read the opening screen or report where ORIGINAL takes interactive TARGET."
+  (cond
+   ((not (eq target ems--interactive-fn-name)) (apply original arguments))
+   ((and (not (eq target 'notmuch-show-rewind)) (emacsvox-notmuch--read-opening-page))
+    (ems-interactive-p target)
+    nil)
+   (t
+    (setq emacsvox-notmuch--opening-page nil)
+    (let ((before-message (emacsvox-notmuch--current-show-message-id))
+          (result (apply original arguments)))
+      (when (and (ems-interactive-p target) (eq major-mode 'notmuch-show-mode))
+        (cond
+         ((not (equal before-message (emacsvox-notmuch--current-show-message-id)))
+          (emacsvox-notmuch--show-navigation-feedback))
+         ((and (eq target 'notmuch-show-advance) (eobp))
+          (emacsvox-notmuch--submit-text-feedback
+           (emacsvox-notmuch-thread-facts 'select 'focus-entered)
+           'navigation 'select-object "End of thread"))
+         (t (emacsvox-notmuch--read-page (window-start) (window-end nil t)))))
+      result))))
 
 (defun emacsvox--advice-notmuch-show-advance-around
     (original &rest arguments)

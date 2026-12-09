@@ -36,6 +36,7 @@
     emacsvox-navigation-graphical-tall-image-keeps-partial-scrolling
     emacsvox-eat-graphical-output-survives-scrolling
     emacsvox-notmuch-space-reads-complete-graphical-pages
+    emacsvox-notmuch-space-from-search-reads-opening-page
     emacsvox-notmuch-html-table-graphical-wrapped-cells
     emacsvox-notmuch-tree-fold-speech-follows-visible-replies
     emacsvox-notmuch-toggle-html-quotations
