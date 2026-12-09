@@ -2225,6 +2225,33 @@ Return the beginning of the inserted row."
         '((icon save-object)
           (speak "Saved attachment report.pdf")))))))
 
+(ert-deftest emacsvox-notmuch-declined-overwrite-keeps-file-and-speech-quiet ()
+  "Declining an overwrite through either save key produces no success cue."
+  (with-temp-buffer
+    (let ((button (emacsvox-notmuch-test--insert-part-row 2))
+          (file (make-temp-file "notmuch-attachment-" nil nil "original"))
+          (notmuch-show-part-button-default-action 'notmuch-show-save-part)
+          (refusals 0) spoken)
+      (unwind-protect
+          (cl-letf (((symbol-function 'notmuch-show-current-part-handle)
+                     (lambda (&rest _)
+                       (mm-make-handle (generate-new-buffer " *test part*")
+                                       '("application/pdf") nil nil
+                                       '(attachment (filename . "report.pdf")))))
+                    ((symbol-function 'read-file-name) (lambda (&rest _) file))
+                    ((symbol-function 'yes-or-no-p)
+                     (lambda (&rest _) (cl-incf refusals) nil))
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (&rest args) (push args spoken))))
+            (goto-char (button-start button))
+            (dolist (key '(". s" "RET"))
+              (call-interactively (key-binding (kbd key))))
+            (should (= refusals 2))
+            (should-not spoken)
+            (should (equal (with-temp-buffer (insert-file-contents file) (buffer-string))
+                           "original")))
+        (delete-file file)))))
+
 (ert-deftest emacsvox-notmuch-show-view-part-confirms-filename ()
   "Viewing one part confirms the attachment that was opened."
   (with-temp-buffer

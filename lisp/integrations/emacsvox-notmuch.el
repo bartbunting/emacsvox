@@ -1306,7 +1306,8 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
           (emacsvox-notmuch--part-at-point (button-at (point)))))
         (result (apply original arguments)))
     (when (and part (not emacsvox-notmuch--part-default-feedback-owner)
-               (ems-interactive-p target))
+               (ems-interactive-p target)
+               (or (not (eq action 'save)) result))
       (emacsvox-notmuch--part-action-feedback action part))
     result))
 
@@ -1387,7 +1388,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
          ((not (eq hidden-before hidden-after))
           (emacsvox-notmuch--part-visibility-feedback
            hidden-after part))
-         ((eq action 'notmuch-show-save-part)
+         ((and (eq action 'notmuch-show-save-part) result)
           (emacsvox-notmuch--part-action-feedback 'save part))
          ((memq action
                 '(notmuch-show-view-part
