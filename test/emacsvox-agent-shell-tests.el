@@ -11369,6 +11369,53 @@ Return speech events plus the target character.  DIRECTION is `forward' or
          (delete-process process)
          (emacsvox-agent-shell--buffer-cleanup))))))
 
+(ert-deftest emacsvox-agent-shell-restored-responses-and-tool-speech ()
+  "Read the newest saved answer and announce only newly arriving tools."
+  (dolist (ending '(answered unanswered tools-only))
+    (emacsvox-agent-shell-test--with-current-session
+      (let ((agent-shell-session-restore-verbosity 'full)
+            (emacsvox-agent-shell-tool-output-verbosity 'full)
+            (emacsvox-agent-shell-speak-tool-calls t)
+            (comint-last-input-start (copy-marker (point-min)))
+            (comint-last-input-end (copy-marker (point-min)))
+            (expected (pcase ending
+                        ('answered "Second saved answer.")
+                        ('unanswered "First saved answer.")
+                        (_ "No agent response available.")))
+            spoken)
+        (cl-labels
+            ((message-chunk (kind text)
+               `((sessionUpdate . ,kind) (content (type . "text") (text . ,text))))
+             (tool-call (id)
+               `((sessionUpdate . "tool_call") (toolCallId . ,id)
+                 (title . "File read") (kind . "read") (status . "pending")))
+             (notification (update)
+               `((method . "session/update") (params (update . ,update)))))
+          (map-put! agent-shell--state :supports-session-load t)
+          (map-put! agent-shell--state :pending-restore (agent-shell--make-pending-restore))
+          (dolist (update (append (list (message-chunk "user_message_chunk" "Read a file")
+                                        (tool-call "saved-tool"))
+                                  (unless (eq ending 'tools-only)
+                                    (list (message-chunk "agent_message_chunk" "First saved answer.")
+                                          (message-chunk "user_message_chunk" "Read another file")))
+                                  (when (eq ending 'answered)
+                                    (list (message-chunk "agent_message_chunk" "Second saved answer.")))))
+            (agent-shell--append-restore-notification agent-shell--state (notification update)))
+          (cl-letf (((symbol-function 'emacsvox-agent-shell--notify-event)
+                     (lambda (text &rest _) (push text spoken))))
+            (agent-shell--render-pending-restore agent-shell--state)
+            (agent-shell--emit-event :event 'session-restored)
+            (should-not spoken)
+            (should (equal expected
+                           (cadr (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                               (emacsvox-agent-shell-speak-last-response))))))
+            (should (string-suffix-p expected
+                                     (cadr (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                                         (emacsvox-agent-shell-speak-response-overview))))))
+            (agent-shell--on-notification :state agent-shell--state
+                                          :acp-notification (notification (tool-call "new-tool")))
+            (should (equal spoken '("Tool pending: File read.")))))))))
+
 (ert-deftest emacsvox-agent-shell-tool-output-ignores-empty-and-nontext-blocks ()
   "Empty or nontext ACP blocks must not recurse or suppress neighbouring text."
   (let ((max-lisp-eval-depth 200))

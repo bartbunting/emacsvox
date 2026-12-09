@@ -1219,6 +1219,10 @@ Return nil when the configured verbosity requests status cues only."
         (when digest
           (puthash tool-call-id digest emacsvox-agent-shell--tool-output-cache))
         (when (and emacsvox-agent-shell-speak-tool-calls
+                   (not (seq-some (lambda (request)
+                                    (equal (map-elt request :method) "session/load"))
+                                  (map-elt (bound-and-true-p agent-shell--state)
+                                           :active-requests)))
                    (emacsvox-agent-shell--speech-level-at-least-p 'full)
                    (member status
                            '("pending" "in_progress" "completed" "failed"))

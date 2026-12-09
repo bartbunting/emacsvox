@@ -67,7 +67,7 @@
 (defvar agent-shell-ui--fold-toggle-state)
 (declare-function agent-shell-copy-source-block-at-point
                   "agent-shell" (&optional pos))
-(declare-function agent-shell-goto-last-interaction "agent-shell" ())
+(declare-function shell-maker-next-command-and-response "shell-maker" (&optional backwards &rest options))
 (declare-function agent-shell-interaction-at-point "agent-shell" ())
 (declare-function agent-shell-markdown-source-block-at-point
                   "agent-shell-markdown" (&optional pos))
@@ -196,11 +196,18 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
   (save-excursion
     (condition-case nil
         (progn
-          (agent-shell-goto-last-interaction)
-          (when-let* ((interaction
-                       (agent-shell-interaction-at-point))
-                      (response (map-elt interaction :response)))
-            (emacsvox-agent-shell--agent-answer-from-response response)))
+          ;; Replayed prompts precede the live draft. The last-input marker
+          ;; can still point at the very first restored turn.
+          (goto-char (point-max))
+          (let ((answer (emacsvox-agent-shell--agent-answer-from-response
+                         (map-elt (agent-shell-interaction-at-point) :response)))
+                previous)
+            (while (and (not answer)
+                        (or (null previous) (< (point) previous)))
+              (setq previous (point)
+                    answer (emacsvox-agent-shell--agent-answer-from-response
+                            (cdr (shell-maker-next-command-and-response t)))))
+            answer))
       (error nil))))
 
 (defun emacsvox-agent-shell--response-in-progress-p (shell-buffer)
