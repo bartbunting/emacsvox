@@ -108,6 +108,19 @@ When supplied, ELIGIBLE runs in each frame with the source buffer current."
   (let ((emacsvox-agent-shell--speech-audience (emacsvox-agent-shell--subscribers)))
     (funcall original event)))
 
+(defun emacsvox-agent-shell--frame-tool-speech-enabled (original)
+  ;; Collect terminal output once if a subscriber can hear it.
+  (if (not emacsvox-agent-shell--speech-audience)
+      (funcall original)
+    (let ((audience emacsvox-agent-shell--speech-audience)
+          (emacsvox-agent-shell--speech-audience nil)
+          (source (current-buffer)))
+      (seq-some (lambda (entry)
+                  (and (frame-live-p (car entry))
+                       (with-selected-frame (car entry)
+                         (with-current-buffer source (funcall original)))))
+                audience))))
+
 (defun emacsvox-agent-shell--frame-announcement (original facts occasion icon text &optional policy)
   (if (not emacsvox-agent-shell--speech-audience)
       (funcall original facts occasion icon text policy)
@@ -219,6 +232,7 @@ When supplied, ELIGIBLE runs in each frame with the source buffer current."
     (emacsvox-agent-shell--processing-cue emacsvox-agent-shell--frame-processing-cue)
     (emacsvox-agent-shell--announce-session-failure emacsvox-agent-shell--frame-session-update)
     (emacsvox-agent-shell--present-tool-update emacsvox-agent-shell--frame-session-update)
+    (emacsvox-agent-shell--tool-speech-enabled-p emacsvox-agent-shell--frame-tool-speech-enabled)
     (emacsvox-agent-shell--notify-event emacsvox-agent-shell--frame-notification)
     (emacsvox-agent-shell--submit-icon-feedback emacsvox-agent-shell--frame-feedback)
     (tts-stop emacsvox-agent-shell--protected-frame-stop 10)))

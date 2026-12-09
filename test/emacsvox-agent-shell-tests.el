@@ -11461,6 +11461,30 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (should-not (string-match-p "Example account" header)))))
       (should (equal spoken '("Agent sign-in required." "Agent sign-in required."))))))
 
+(ert-deftest emacsvox-agent-shell-tool-output-only-processed-for-full-speech ()
+  "Keep status history while muted and speak previously unheard output once."
+  (emacsvox-agent-shell-test--with-current-session
+    (let ((event '((:data (:tool-call-id . "read")
+                          (:tool-call (:title . "Read") (:status . "completed")
+                                      (:output . "Finished reading")))))
+          (extract (symbol-function 'emacsvox-agent-shell--tool-output-text))
+          (extractions 0) spoken)
+      (cl-letf (((symbol-function 'emacsvox-agent-shell--tool-output-text)
+                 (lambda (content) (cl-incf extractions) (funcall extract content)))
+                ((symbol-function 'emacsvox-agent-shell--notify-event)
+                 (lambda (text &rest _) (push text spoken))))
+        (dolist (settings '((nil full full) (t quiet full) (t full status) (t full summary)))
+          (pcase-let ((`(,emacsvox-agent-shell-speak-tool-calls
+                         ,emacsvox-agent-shell-speech-level
+                         ,emacsvox-agent-shell-tool-output-verbosity) settings))
+            (emacsvox-agent-shell--present-tool-update event)))
+        (should (zerop extractions))
+        (should (equal "completed" (gethash "read" emacsvox-agent-shell--tool-call-status-cache)))
+        (should-not emacsvox-agent-shell--tool-output-cache)
+        (let ((emacsvox-agent-shell-tool-output-verbosity 'full))
+          (dotimes (_ 2) (emacsvox-agent-shell--present-tool-update event)))
+        (should (equal spoken '("Tool completed: Read. Output: Finished reading")))))))
+
 (ert-deftest emacsvox-agent-shell-tool-output-ignores-empty-and-nontext-blocks ()
   "Empty or nontext ACP blocks must not recurse or suppress neighbouring text."
   (let ((max-lisp-eval-depth 200))

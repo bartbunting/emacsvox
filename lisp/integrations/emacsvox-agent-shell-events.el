@@ -887,12 +887,15 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
   "Discard announcement history for tool calls no longer retained upstream.
 Unfinished tools and their group siblings can outlive a turn.  Keep their
 status and terminal-output digests so late updates remain deduplicated."
-  (let ((retained (map-elt (bound-and-true-p agent-shell--state) :tool-calls)))
-    (dolist (cache (list emacsvox-agent-shell--tool-call-status-cache
-                        emacsvox-agent-shell--tool-output-cache))
-      (when (hash-table-p cache)
+  (when-let* ((caches (seq-filter #'hash-table-p
+                                  (list emacsvox-agent-shell--tool-call-status-cache
+                                        emacsvox-agent-shell--tool-output-cache))))
+    (let ((retained (make-hash-table :test #'equal)))
+      (dolist (entry (map-elt (bound-and-true-p agent-shell--state) :tool-calls))
+        (puthash (car entry) t retained))
+      (dolist (cache caches)
         (maphash (lambda (id _)
-                   (unless (assoc id retained)
+                   (unless (gethash id retained)
                      (remhash id cache)))
                  cache)))
     (when (and (hash-table-p emacsvox-agent-shell--tool-output-cache)
@@ -1215,6 +1218,13 @@ Return nil when the configured verbosity requests status cues only."
           (format "%s Output: %s" announcement output)
         announcement))))
 
+(defun emacsvox-agent-shell--tool-speech-enabled-p ()
+  "Whether a current tool update could be announced to this audience."
+  (and emacsvox-agent-shell-speak-tool-calls
+       (not (seq-some (lambda (request) (equal (map-elt request :method) "session/load"))
+                      (map-elt (bound-and-true-p agent-shell--state) :active-requests)))
+       (emacsvox-agent-shell--speech-level-at-least-p 'full)))
+
 (defun emacsvox-agent-shell--handle-tool-call-update (event)
   "Collect renderer output or present the public tool update EVENT."
   (emacsvox-agent-shell--observe-permission-details event)
@@ -1225,7 +1235,8 @@ Return nil when the configured verbosity requests status cues only."
                   (plist-get emacsvox-agent-shell--rendering-tool-update :id))
            (eq emacsvox-agent-shell-tool-output-verbosity 'full)
            (member (map-nested-elt event '(:data :tool-call :status))
-                   '("completed" "failed")))
+                   '("completed" "failed"))
+           (emacsvox-agent-shell--tool-speech-enabled-p))
       (setf (plist-get emacsvox-agent-shell--rendering-tool-update :event)
             (copy-tree event))
     (emacsvox-agent-shell--present-tool-update event)))
@@ -1236,9 +1247,11 @@ Return nil when the configured verbosity requests status cues only."
          (tool-call-id (map-elt data :tool-call-id))
          (tool-call (map-elt data :tool-call))
          (status (map-elt tool-call :status))
+         (audible (emacsvox-agent-shell--tool-speech-enabled-p))
          ;; Each progress event can carry the entire output so far.  Only
          ;; terminal output participates in speech and duplicate detection.
-         (output (when (and tool-call-id (member status '("completed" "failed")))
+         (output (when (and audible (eq emacsvox-agent-shell-tool-output-verbosity 'full)
+                            tool-call-id (member status '("completed" "failed")))
                    (or (emacsvox-agent-shell--tool-output-text
                         (map-elt tool-call :output))
                        (emacsvox-agent-shell--tool-output-text
@@ -1257,7 +1270,6 @@ Return nil when the configured verbosity requests status cues only."
              (status-changed (not (equal status previous)))
              (output-changed
               (and digest
-                   (eq emacsvox-agent-shell-tool-output-verbosity 'full)
                    (not (equal digest
                                (gethash tool-call-id
                                         emacsvox-agent-shell--tool-output-cache))))))
@@ -1265,12 +1277,7 @@ Return nil when the configured verbosity requests status cues only."
                  emacsvox-agent-shell--tool-call-status-cache)
         (when digest
           (puthash tool-call-id digest emacsvox-agent-shell--tool-output-cache))
-        (when (and emacsvox-agent-shell-speak-tool-calls
-                   (not (seq-some (lambda (request)
-                                    (equal (map-elt request :method) "session/load"))
-                                  (map-elt (bound-and-true-p agent-shell--state)
-                                           :active-requests)))
-                   (emacsvox-agent-shell--speech-level-at-least-p 'full)
+        (when (and audible
                    (member status
                            '("pending" "in_progress" "completed" "failed"))
                    (or status-changed output-changed))
