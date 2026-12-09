@@ -1,0 +1,174 @@
+#+TITLE: Agent Shell compatibility and speech review
+#+DATE: 2026-12-09
+
+* Compatibility
+
+Agent Shell's latest tag on December 9 was =v0.99.13=. Upstream main declared
+=0.99.14= at =065448f84=. Both worked with Emacsvox at =f2a5e6850= when
+paired with ACP 0.20.3. All 74 functions in the integration's main advice
+list were present and advised. The first upgrade step is to refresh the
+Agent Shell and ACP test pins together. Starting the newer Agent Shell with
+the existing ACP pin stops with a request for ACP 0.20.1 or newer.
+[[https://github.com/xenodium/agent-shell/tags][Upstream tags]] and
+[[https://github.com/xenodium/agent-shell/blob/065448f84feb6a769ff9e6dcbf63a64e1c906578/agent-shell.el#L7-L8][upstream package requirements]].
+
+| Environment                       | Agent Shell | ACP    | Shell Maker |
+|-----------------------------------+-------------+--------+-------------|
+| Emacsvox integration test lock    | 0.97.3      | 0.19.1 | 0.98.3      |
+| Code loaded in the running Emacs  | 0.99.10     | 0.20.3 | 0.98.5      |
+| Isolated upstream tag check       | 0.99.13     | 0.20.3 | 0.98.3      |
+| Isolated upstream main checks     | 0.99.14     | 0.20.3 | 0.98.3 and 0.98.5 |
+
+The source file used by the running session had advanced to 0.99.14 on disk.
+The version already loaded in memory was 0.99.10. The candidate checks used
+fresh Emacs processes with the dependency paths verified.
+[[file:../../test/integration-dependencies.json::13][Integration dependency lock]].
+
+* Speech and navigation findings
+
+** Restore reads the first saved response as the latest
+
+Accept the saved-session offer from =M-x agent-shell= for a conversation
+with two completed turns. Both answers appear in the transcript. =C-c r=
+reads the first answer and =C-c R= describes that same answer. The replay
+leaves =comint-last-input-start= at the beginning of the buffer. Emacsvox
+uses that marker to find a response and caches the first match on restore.
+This also reproduced on the pinned 0.97.3 and the installed 0.99.10.
+
+Use the last completed answer in replay order. Cover two completed turns, a
+final unanswered prompt, and a conversation with only tool output. Run the
+reader and overview against the restored transcript so both commands prove
+which answer they found. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::881][Restore handler]] and
+[[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::194][rendered answer lookup]].
+
+** Restoring history announces old tool calls as current work
+
+With foreground speech and tool output both set to Full, restoring a saved
+file read announced it as pending, then completed, including its old output.
+Both announcements occurred before a new request. Upstream replays the
+saved events through the usual handlers while a session-load request is active.
+
+Suppress automatic tool announcements during replay while retaining the state
+needed for later updates. Check that the first new tool call after restore is
+announced once. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::1171][Tool update handling]] and
+[[https://github.com/xenodium/agent-shell/blob/065448f84feb6a769ff9e6dcbf63a64e1c906578/agent-shell.el#L8848-L8869][upstream replay dispatch]].
+
+** A failed session is hard to identify or navigate by speech
+
+When the provider refused to load a saved session, Agent Shell recorded the
+reason, removed the input prompt, and displayed recovery commands. With general
+Emacs message speech off, Emacsvox submitted no failure announcement. Reading the
+header gave just the agent and project. Previous-error navigation from the end
+of the transcript also missed the failure. The rendered block ID ends in
+=-failed= and the Emacsvox matcher looks for =failed-=.
+
+Read the recorded failure in the explicit header, classify the failure block
+for =e= and =E=, and announce the failure once with a recovery command.
+[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::344][Header state]],
+[[file:../../lisp/integrations/emacsvox-agent-shell-render.el::246][error classification]], and
+[[https://github.com/xenodium/agent-shell/blob/065448f84feb6a769ff9e6dcbf63a64e1c906578/agent-shell.el#L9027-L9044][upstream failure rendering]].
+
+** A Quiet frame receives another frame's startup cue
+
+Subscribe two graphical frames with separate speech destinations to the same
+session. Show the shell in one frame and a different buffer in the other.
+With foreground Full and background Quiet, both received the progress cue on
+startup. With foreground Quiet and background Full, neither received it.
+The event handler chooses a level once and sends the cue to the subscribers.
+Apply the level for each destination before sending its cue.
+[[file:../../lisp/integrations/emacsvox-agent-shell-events.el::909][Lifecycle cues]] and
+[[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::177][frame focus selection]].
+
+** Unsubscribing one frame can silence a pending update for another
+
+With two frames sharing a desktop speech process, an unsolicited agent update
+was spoken once while both subscribed. When the most recent subscriber left
+between queuing and delivery, the pending update disappeared. A subsequent
+update reached the remaining subscriber. Delivery marks the shared speech
+destination as used before checking whether the first frame is still subscribed.
+Check eligibility before counting a destination as served and retain one
+delivery per shared speech process. [[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::58][Destination iteration]] and
+[[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::166][deferred update delivery]].
+
+** The spoken header omits the signed-out state
+
+An =auth/status_update= reporting =unauthenticated= rendered an Account
+entry. Emacsvox submitted no announcement for the transition and the explicit
+header omitted the authentication state. Announce when sign-in becomes
+necessary and include the state in the header. Leave account identifiers for
+explicit inspection. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::865][Lifecycle handling]] and
+[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::344][header state]].
+
+* Keyboard compatibility
+
+Effective binding checks covered shell and viewport navigation, idle and busy
+prompt editing, table entry and exit, repeat commands, permission and question
+controls, and the viewport Help transient. In the viewport, =t= still moves to
+the next table and =? t= still reaches the upstream thought-level command.
+At an inline permission request, =RET=, =y=, =!=, =v=, and =C-c C-c= reached
+their upstream handlers. The review found no new binding conflict.
+
+The new upstream image-link behavior also worked under X11. Pressing =RET=
+on a rendered link to a local PNG opened the file in Image mode and Emacsvox
+announced its filename once. [[https://github.com/xenodium/agent-shell/commit/f66b582a5a25b3a4be9b7b9cb1079da18537ad29][Upstream image-link change]].
+
+The automated overlap check does miss some active keys. Its key walker accepts
+command symbols and skips filtered =menu-item= entries. It listed only =C-c i=
+and =C-c e= in Emacsvox's Explicit input map, omitting =RET=, =<return>= and
+=M-<=. Extend the check to cover filtered entries and test their effective
+bindings in each state where the filter changes the result.
+[[file:../../test/emacsvox-agent-shell-tests.el::588][Key walker]],
+[[file:../../test/emacsvox-agent-shell-tests.el::12259][overlap test]], and
+[[file:../../lisp/integrations/emacsvox-agent-shell-motion.el::241][input bindings]].
+
+* Measured opportunities to reduce latency
+
+These are elapsed times from local, synthetic workloads with compiled
+Emacsvox on Emacs 31.0.90. They locate work on the Emacs event loop.
+
+- *Skip unused tool output.* Twelve terminal updates carrying 2 MiB each
+  took 234 ms with tool speech off. The same calls without output took
+  1.7 ms. Emacsvox extracted the output and recorded its SHA-256 digest.
+  Defer that work until the output can affect speech. Preserve status changes
+  and test switching to Full between updates.
+  [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::1186][Terminal tool output]].
+- *Bound block preview work.* A navigation jump with a 160-character preview
+  took 2.7 ms for an 8 KiB body and 99 ms for a 512 KiB body. The reader
+  normalizes the entire body before shortening it. Build the preview and
+  omission count without allocating a second complete body. Keep explicit
+  full reading available. [[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::414][Block text]] and
+  [[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::1371][navigation speech]].
+- *Reuse table positions while responses stream.* Five reads of an unchanged
+  501-row table took 0.07 ms in total. Appending prose after the table before
+  each read forced five rebuilds and took 37 ms. Track changes affecting table
+  content, positions, width, or narrowing. Include edits before the table so
+  cached cell positions stay accurate. [[file:../../lisp/integrations/emacsvox-agent-shell-tables.el::191][Table index]].
+- *Decode escaped table cells in one pass.* A synthetic rendered cell with
+  100, 500, and 1,000 escaped characters took 3, 185, and 650 ms respectively.
+  Each replacement rebuilds the string. Preserve text properties and display
+  positions while collecting decoded spans once. Normal Markdown cells with
+  escaped pipes and inline code already gave the correct spoken text.
+  [[file:../../lisp/integrations/emacsvox-agent-shell-tables.el::82][Cell decoding]].
+- *Index retained tool IDs once.* Pruning speech history against 1,000, 2,500,
+  and 5,000 retained tools took 7, 50, and 200 ms. Each cached tool searches
+  the retained list. Use a set for membership and keep pending tools and their
+  group siblings eligible for later updates.
+  [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::849][Tool history pruning]].
+
+* Verification and limits
+
+All 406 Agent Shell tests passed across batch and graphical runs. Batch ran
+391 and skipped 15 graphical cases. A separate X11 run exercised all 15,
+plus one case shared with batch. The latest tag ran on Emacs 31.0.90.
+Upstream main ran on both Emacs 30.2 and 31.0.90.
+
+The broader integration suite passed 836 of 837 tests with both the repository
+lock and the candidate lock. In both runs the same Notmuch overwrite-refusal
+test expected two refusals and observed one. All 28 graphical integration
+tests passed with each lock. [[file:../../test/emacsvox-notmuch-tests.el::2285][Notmuch test]].
+
+The restore checks used a local ACP process that exchanged protocol messages
+with Agent Shell and replayed synthetic turns and tool calls. The frame checks
+used graphical Emacs under X11. These checks captured speech submissions and
+cue routing. Actual playback, native macOS and Windows, and provider-specific
+sign-in flows remain outside the verification.

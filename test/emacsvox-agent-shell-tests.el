@@ -594,7 +594,10 @@ With ALL, include private and shared Emacsvox commands for conflict auditing."
         (let (bindings)
           (map-keymap
            (lambda (event binding)
-             (let ((key (vconcat prefix (vector event))))
+             (let ((key (vconcat prefix (vector event)))
+                   (binding (if (eq (car-safe binding) 'menu-item)
+                                (nth 2 binding)
+                              binding)))
                (cond
                 ((keymapp binding)
                  (setq bindings (nconc bindings (walk binding key))))
@@ -12191,6 +12194,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-explicit-input-upstream-bindings ()
   "Input entry keys are free upstream; conditional RET leaves contextual actions."
+  (let ((bindings (emacsvox-agent-shell-test--public-key-bindings
+                   emacsvox-agent-shell--input-map t)))
+    (dolist (key '("RET" "<return>" "M-<"))
+      (should (assoc key bindings))))
   (dolist (map '(agent-shell-mode-map shell-maker-mode-map
                  agent-shell-viewport-view-mode-map agent-shell-viewport-edit-mode-map
                  agent-shell-ui-fragment-map agent-shell-list-edit-mode-map
@@ -12198,6 +12205,9 @@ Return speech events plus the target character.  DIRECTION is `forward' or
     (dolist (key '("C-c i" "C-c e"))
       (should-not (commandp (lookup-key (symbol-value map) (kbd key))))))
   (emacsvox-agent-shell-test--with-explicit-input
+    (goto-char (point-max))
+    (dolist (key '("RET" "<return>"))
+      (should (eq (key-binding (kbd key)) 'emacsvox-agent-shell-edit-input)))
     (let ((inhibit-read-only t))
       (goto-char (point-min))
       (insert-before-markers "Earlier response\n"))
@@ -12288,7 +12298,21 @@ Return speech events plus the target character.  DIRECTION is `forward' or
     (should
      (equal
       (sort overlap (lambda (a b) (string< (prin1-to-string a) (prin1-to-string b))))
-      '((emacsvox-agent-shell--speech-control-map
+      ;; Return activates Explicit input only at the live prompt. Elsewhere
+      ;; these upstream actions keep their bindings, including on inline controls.
+      '((emacsvox-agent-shell--input-map
+         agent-shell-elicitation-map "RET" agent-shell-elicitation-act)
+        (emacsvox-agent-shell--input-map
+         agent-shell-elicitation-preview-map "RET" agent-shell-elicitation-act)
+        (emacsvox-agent-shell--input-map
+         agent-shell-list-edit-mode-map "RET" agent-shell-list-edit-newline)
+        (emacsvox-agent-shell--input-map
+         agent-shell-markdown--blockquote-map "RET" agent-shell-markdown-copy-blockquote-at-point)
+        (emacsvox-agent-shell--input-map agent-shell-mode-map "RET" comint-send-input)
+        (emacsvox-agent-shell--input-map
+         agent-shell-ui-fragment-map "RET" agent-shell-ui-toggle-fragment)
+        (emacsvox-agent-shell--input-map shell-maker-mode-map "RET" comint-send-input)
+        (emacsvox-agent-shell--speech-control-map
          agent-shell-viewport-view-mode-map "t" agent-shell-viewport-set-session-thought-level)
         (emacsvox-agent-shell--table-navigation-map
          agent-shell-mode-map "r" agent-shell-quote-region)
