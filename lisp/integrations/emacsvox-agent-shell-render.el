@@ -243,6 +243,7 @@ inference isolated here and let renderer-owned group provenance beat IDs."
    ((and (stringp qualified-id)
          (string-match-p "-plan\\'" qualified-id))
     'plan)
+   ((equal qualified-id "bootstrapping-failed") 'error)
    ((and (stringp qualified-id)
          (string-match-p
           "\\(?:failed-\\|Error\\|out-of-turn-acp-bug\\|[Uu]nhandled\\)"

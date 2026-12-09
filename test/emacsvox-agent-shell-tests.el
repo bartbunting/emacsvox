@@ -1917,6 +1917,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (emacsvox-agent-shell--header-state)
           '(:agent "Codex agent"
             :project "emacsvox-support"
+            :failure nil :auth nil
             :busy t
             :viewport-position nil
             :viewport-status nil
@@ -11415,6 +11416,50 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (agent-shell--on-notification :state agent-shell--state
                                           :acp-notification (notification (tool-call "new-tool")))
             (should (equal spoken '("Tool pending: File read.")))))))))
+
+(ert-deftest emacsvox-agent-shell-failed-startup-is-spoken-and-navigable ()
+  "Both startup failure paths give one reason, recovery and an error block."
+  (dolist (resuming '(nil t))
+    (emacsvox-agent-shell-test--with-current-session
+      (let ((emacsvox-agent-shell-signal-processing t)
+            (recovery (if resuming "agent-shell-reload" "agent-shell-restart"))
+            spoken)
+        (cl-letf (((symbol-function 'emacsvox-agent-shell--deliver-announcement)
+                   (lambda (_facts _occasion _icon text &rest _) (push text spoken))))
+          (if resuming
+              (progn
+                (map-put! agent-shell--state :resume-session-id "saved")
+                (agent-shell--fail-shell "Session unavailable"))
+            (funcall (agent-shell--make-bootstrap-failure-handler
+                      :state agent-shell--state :shell-buffer (current-buffer)
+                      :failure "Could not start agent")
+                     '((message . "Session unavailable")) nil)))
+        (should (= (length spoken) 1))
+        (dolist (text (list (car spoken)
+                            (cadr (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                                (emacsvox-agent-shell-speak-header))))))
+          (should (string-match-p "Session unavailable" text))
+          (should (string-match-p recovery text)))
+        (should (eq 'error (plist-get (emacsvox-agent-shell--block-location-in-direction
+                                        'error 'backward (point-max)) :type)))))))
+
+(ert-deftest emacsvox-agent-shell-sign-in-transitions-and-header ()
+  "Announce each sign-in requirement once and keep account details private."
+  (emacsvox-agent-shell-test--with-current-session
+    (let ((emacsvox-agent-shell-signal-processing t) spoken)
+      (cl-letf (((symbol-function 'emacsvox-agent-shell--deliver-announcement)
+                 (lambda (_facts _occasion _icon text &rest _) (push text spoken))))
+        (dolist (state '("unauthenticated" "unauthenticated" "authenticated" "unauthenticated"))
+          (agent-shell--on-notification
+           :state agent-shell--state :acp-notification
+           `((method . "auth/status_update")
+             (params (state . ,state) (accounts . [((label . "Example account"))]))))
+          (let ((header (cadr (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                            (emacsvox-agent-shell-speak-header))))))
+            (should (string-match-p (if (equal state "authenticated") "Signed in" "Sign-in required")
+                                    header))
+            (should-not (string-match-p "Example account" header)))))
+      (should (equal spoken '("Agent sign-in required." "Agent sign-in required."))))))
 
 (ert-deftest emacsvox-agent-shell-tool-output-ignores-empty-and-nontext-blocks ()
   "Empty or nontext ACP blocks must not recurse or suppress neighbouring text."

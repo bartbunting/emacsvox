@@ -392,6 +392,10 @@ accessors where agent-shell provides them."
              :agent (or (emacsvox-agent-shell--agent-name state)
                         (emacsvox-agent-shell--session-label shell-buffer))
              :project project
+             :failure (emacsvox-agent-shell--failure-description state)
+             :auth (pcase (map-nested-elt state '(:auth-status :state))
+                     ("unauthenticated" "Sign-in required")
+                     ("authenticated" "Signed in"))
              :busy busy
              :viewport-position position
              :viewport-status status
@@ -429,6 +433,7 @@ accessors where agent-shell provides them."
           (list
            (plist-get state :agent)
            (plist-get state :project)
+           (when (plist-get state :failure) "session failed")
            (when-let* ((position (plist-get state :viewport-position)))
              (format "viewport %s" position))
            (or (plist-get state :viewport-status)
@@ -466,6 +471,9 @@ indicator; retain current agent-shell thresholds as a compatibility fallback."
            (when-let* ((project (plist-get state :project)))
              (propertize (format "Project %s" project)
                          'face 'agent-shell-session-directory))
+           (when-let* ((failure (plist-get state :failure)))
+             (propertize failure 'face 'agent-shell-error))
+           (plist-get state :auth)
            (when (and (plist-get state :busy)
                       (not (plist-get state :viewport-status)))
              (propertize "Busy" 'face 'agent-shell-warning))

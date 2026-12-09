@@ -83,6 +83,9 @@
 (defvar emacsvox-agent-shell-speak-permissions)
 (defvar emacsvox-agent-shell-speak-tool-calls)
 (defvar emacsvox-agent-shell-signal-processing)
+(defvar agent-shell--state)
+(defvar emacsvox-speak-messages)
+(declare-function agent-shell--prompt-input "agent-shell-prompt" ())
 (defvar emacsvox-agent-shell-processing-start-icon)
 (defvar emacsvox-agent-shell-processing-end-icon)
 (defvar emacsvox-agent-shell--push-active-p)
@@ -768,6 +771,40 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
   (remove-hook 'change-major-mode-hook
                #'emacsvox-agent-shell--permission-event-cleanup t))
 
+(defvar emacsvox-agent-shell--bootstrap-failure nil)
+(defvar-local emacsvox-agent-shell--last-auth-state nil)
+
+(defun emacsvox-agent-shell--bootstrap-failure-callback (callback)
+  "Let the final session failure describe errors raised inside CALLBACK."
+  (lambda (&rest args)
+    (let ((emacsvox-agent-shell--bootstrap-failure t))
+      (apply callback args))))
+
+(defun emacsvox-agent-shell--failure-description (state)
+  "Describe the session failure and recovery command in STATE."
+  (when-let* ((reason (map-elt state :failure)))
+    (format "Session failed. %s. %s" (string-remove-suffix "." (string-trim reason))
+            (if (map-elt state :resume-session-id)
+                "M-x agent-shell-reload retries this session"
+              "M-x agent-shell-restart starts a new session"))))
+
+(defun emacsvox-agent-shell--fail-shell-around (original failure)
+  "Announce FAILURE and recovery once after ORIGINAL marks the shell failed."
+  (if (not emacsvox-agent-shell-signal-processing)
+      (funcall original failure)
+    (let ((draft (agent-shell--prompt-input))
+          (emacsvox-speak-messages nil))
+      (prog1 (funcall original failure)
+        (emacsvox-agent-shell--announce-session-failure draft)))))
+
+(defun emacsvox-agent-shell--announce-session-failure (draft)
+  "Speak the recorded failure and whether the shell preserved DRAFT."
+  (emacsvox-agent-shell--deliver-announcement
+   (emacsvox-agent-shell--presentation-facts 'agent-error 'processing-failed)
+   'notification 'warn-user
+   (concat (emacsvox-agent-shell--failure-description agent-shell--state) "."
+           (when draft " Unsent input copied to the kill ring."))))
+
 (defun emacsvox-agent-shell--speak-agent-error (event)
   "Announce the ACP error described by lifecycle EVENT."
   (let* ((data (map-elt event :data))
@@ -870,6 +907,15 @@ status and terminal-output digests so late updates remain deduplicated."
     ;; `turn-complete' is the semantic boundary: no network-pause timer is
     ;; allowed to deliver a partial response.
     (pcase event-type
+      ('init-started (setq emacsvox-agent-shell--last-auth-state nil))
+      ('auth-status-update
+       (let ((status (map-nested-elt event '(:data :auth-status :state))))
+         (when (and emacsvox-agent-shell-signal-processing
+                    (equal status "unauthenticated")
+                    (not (equal status emacsvox-agent-shell--last-auth-state)))
+           (emacsvox-agent-shell--deliver-announcement
+            '(:role agent-session) 'notification 'warn-user "Agent sign-in required."))
+         (setq emacsvox-agent-shell--last-auth-state status)))
       ((or 'elicitation-request 'elicitation-response)
        (emacsvox-agent-shell--question-event event))
       ('session-selected
@@ -921,7 +967,8 @@ status and terminal-output digests so late updates remain deduplicated."
         ('turn-complete
          (emacsvox-agent-shell--speak-turn-completion event))
         ('error
-         (emacsvox-agent-shell--speak-agent-error event))))))
+         (unless emacsvox-agent-shell--bootstrap-failure
+           (emacsvox-agent-shell--speak-agent-error event)))))))
 
 (defun emacsvox-agent-shell--lifecycle-event-setup ()
   "Subscribe the current agent-shell buffer to lifecycle events."
@@ -933,6 +980,7 @@ status and terminal-output digests so late updates remain deduplicated."
 
 (defun emacsvox-agent-shell--lifecycle-event-cleanup ()
   "Remove the current buffer's lifecycle event subscription."
+  (setq emacsvox-agent-shell--last-auth-state nil)
   (when emacsvox-agent-shell--lifecycle-subscription
     (agent-shell-unsubscribe
      :subscription emacsvox-agent-shell--lifecycle-subscription)

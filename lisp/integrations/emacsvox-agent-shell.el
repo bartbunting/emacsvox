@@ -1264,7 +1264,10 @@ Return non-nil when point represents one of those semantic items."
 ;;;  Enable/Disable support:
 
 (defconst emacsvox-agent-shell--advice-list
-  '((agent-shell-markdown-open-link-at-point :around
+  '((agent-shell--fail-shell :around emacsvox-agent-shell--fail-shell-around)
+    (agent-shell--make-bootstrap-failure-handler :filter-return
+     emacsvox-agent-shell--bootstrap-failure-callback)
+    (agent-shell-markdown-open-link-at-point :around
      emacsvox-agent-shell--open-link-at-point-around)
     (agent-shell-markdown--apply-link-properties :around
      emacsvox-agent-shell--question-link-properties-around)
