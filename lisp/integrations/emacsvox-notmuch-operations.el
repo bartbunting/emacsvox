@@ -36,12 +36,14 @@
 
 ;; Cross-module declarations.
 (declare-function emacsvox-notmuch--leading-compatibility-actions "emacsvox-notmuch" (icon))
+(declare-function emacsvox-notmuch--move-to-message-body "emacsvox-notmuch-show" ())
 (declare-function emacsvox-notmuch--prepare-field-text "emacsvox-notmuch" (value label &optional transform))
 (declare-function emacsvox-notmuch--status-compatibility-actions "emacsvox-notmuch" (result status-icons occasion &optional include-attachments))
 (declare-function emacsvox-notmuch--submit-content "emacsvox-notmuch" (text facts occasion compatibility-actions &optional delivery-policy interruption-policy))
 (declare-function emacsvox-notmuch--submit-text-feedback "emacsvox-notmuch" (facts occasion icon text &optional delivery-policy interruption-policy))
 (declare-function emacsvox-notmuch--view-summary "emacsvox-notmuch" nil)
 (declare-function emacsvox-notmuch-format-search-result "emacsvox-notmuch-search" (result))
+(declare-function emacsvox-notmuch-format-part "emacsvox-notmuch-show" (part))
 (declare-function emacsvox-notmuch-format-show-message "emacsvox-notmuch-show" (message))
 (declare-function emacsvox-notmuch-message-facts "emacsvox-notmuch" (message &optional event))
 (defvar emacsvox-notmuch-search-status-icons)
@@ -478,6 +480,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
   "Report OUTCOME for archiving OBJECT and any destination MOVED to.
 When UNARCHIVE is non-nil, report the reverse operation."
   (let* ((show-message-p (eq major-mode 'notmuch-show-mode))
+         (part (and moved show-message-p (emacsvox-notmuch--move-to-message-body)))
          (item
           (and
            (or (eq outcome 'changed) moved)
@@ -535,7 +538,8 @@ When UNARCHIVE is non-nil, report the reverse operation."
     (when (or confirmation destination-summary)
       (emacsvox-notmuch--submit-content
        (string-join
-        (delq nil (list confirmation destination-summary))
+             (delq nil (list confirmation destination-summary
+                             (and part (emacsvox-notmuch-format-part part))))
         "\n")
        facts 'state-change actions))))
 

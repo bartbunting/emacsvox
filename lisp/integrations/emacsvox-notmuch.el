@@ -1474,8 +1474,8 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
   "Read the remainder of a newly selected message's first screen once."
   (pcase (prog1 emacsvox-notmuch--opening-page
            (setq emacsvox-notmuch--opening-page nil))
-    (`(,landing ,start ,tick)
-     (when (and (= landing (point)) (= tick (buffer-chars-modified-tick)))
+    (`(,landing . ,start)
+     (when (and (= landing (point)) (< landing start))
        (emacsvox-notmuch--read-page
         (max start (window-start))
         (min (cdr (notmuch-show-message-extent)) (window-end nil t)))))))

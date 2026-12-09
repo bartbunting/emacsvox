@@ -1565,6 +1565,8 @@ Return the beginning of the inserted row."
               (should (eq major-mode 'notmuch-show-mode))
               (setq show (current-buffer))
               (should (string-match-p "Paragraph 001" spoken))
+              ;; Marking a message read redraws its sender line after entry.
+              (notmuch-show-set-tags '("inbox" "seen"))
               (redisplay t)
               (let ((start (window-start)) (end (window-end)))
                 (call-interactively (key-binding " "))
@@ -1579,6 +1581,27 @@ Return the beginning of the inserted row."
                 (should (<= (window-start) end))
                 (should (< end (window-end)))))
           (when (buffer-live-p show) (kill-buffer show)))))))
+
+(ert-deftest emacsvox-notmuch-space-includes-a-shortened-or-unspoken-first-line ()
+  "Space includes the first body line after a shortened preview or archive."
+  (dolist (entry '(short-preview archive))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (notmuch-show-mode)
+        (emacsvox-notmuch-test--insert-quote-mail
+         "Destination" '((:id 1 :content-type "text/plain" :content "First body line.\nSecond body line.")))
+        (goto-char (point-min))
+        (let ((emacsvox-notmuch-automatic-total-character-limit 12)
+              (emacsvox-notmuch-show-message-fields '(subject)) spoken)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push text spoken))))
+            (if (eq entry 'archive)
+                (emacsvox-notmuch--archive-feedback 'thread nil 'changed t)
+              (emacsvox-notmuch--show-feedback))
+            (should-not (string-match-p "First body line" (car spoken)))
+            (call-interactively (key-binding " "))
+            (should (string-match-p "First body line\\.\n *Second body line" (car spoken)))))))))
 
 (ert-deftest emacsvox-notmuch-space-reads-complete-graphical-pages ()
   "Consecutive Space commands submit all visible prose under either limit."
