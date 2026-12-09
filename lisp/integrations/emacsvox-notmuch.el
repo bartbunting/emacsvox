@@ -78,6 +78,7 @@
 (declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
 (defvar notmuch-tree-unthreaded)
 (defvar notmuch-tree-outline-mode)
+(defvar notmuch-hello-thousands-separator)
 (defvar outline--cycle-buffer-state)
 (defvar emacsvox-speak-messages)
 (declare-function outline--cycle-state "outline" ())
@@ -960,26 +961,38 @@ contains a named MIME attachment, add an attachment cue alongside speech."
     (save-excursion
       (goto-char start)
       (skip-chars-backward " \t")
-      (let ((end (point)))
-        (skip-chars-backward "^ \t\n")
-        (unless (= (point) end)
-          (substring-no-properties
-           (emacsvox-notmuch--bounded-source-substring
-            (point) end "message count")))))))
+      (let* ((end (point))
+             (separator notmuch-hello-thousands-separator)
+             (number (concat "[0-9]+\\(?:" (regexp-quote separator) "[0-9]\\{3\\}\\)*"))
+             (begin (previous-single-char-property-change
+                     end 'button nil (line-beginning-position))))
+        ;; Each column starts after the preceding widget. Its label may
+        ;; itself end in digits.
+        (save-restriction
+          (narrow-to-region begin end)
+          (goto-char (point-min))
+          (when (re-search-forward (concat number "\\'") nil t)
+            (let ((text (emacsvox-notmuch--bounded-source-substring
+                         (match-beginning 0) end "message count")))
+              (if (and (not (string-empty-p separator))
+                       (string-match-p (concat "\\`" number "\\'") text))
+                  (string-replace separator "" text)
+                text))))))))
 
 (defun emacsvox-notmuch--hello-widget-summary ()
   "Speak the Notmuch Hello widget at point."
-  (when-let* ((widget (widget-at (point)))
-              (value (widget-value widget))
-              (label
-               (emacsvox-notmuch--prepare-field-text
-                value "widget label")))
-    (let* ((count
+  (when-let* ((widget (widget-at (point))))
+    (let* ((label (emacsvox-notmuch--prepare-field-text (widget-value widget) "widget label"))
+           (search-field (and (eq (widget-type widget) 'editable-field)
+                              (eq (widget-get widget :action) 'notmuch-hello-search)))
+           (count
             (and
              (widget-get widget :notmuch-search-terms)
              (emacsvox-notmuch--hello-widget-count widget)))
            (summary
             (cond
+             (search-field (if label (concat "Search field, " label) "Search field"))
+             ((null label) nil)
              (count
               (format
                "%s, %s %s"
@@ -990,14 +1003,13 @@ contains a named MIME attachment, add an attachment cue alongside speech."
              ((eq (widget-type widget) 'link)
               (format "%s link" label))
              (t label))))
-      (emacsvox-notmuch--submit-text-feedback
-       (list
-        :role 'message-part
-        :message-part-kind
-        (if (eq (widget-type widget) 'link) 'link 'button)
-        :mail-action-kind 'select
-        :events '(focus-entered))
-       'navigation 'item summary))))
+      (when summary
+        (emacsvox-notmuch--submit-text-feedback
+         (append (if search-field '(:role field)
+                   (list :role 'message-part :message-part-kind
+                         (if (eq (widget-type widget) 'link) 'link 'button)))
+                 '(:mail-action-kind select :events (focus-entered)))
+         'navigation 'item summary)))))
 
 (defun emacsvox-notmuch--hello-widget-navigation-around
     (target original arguments)

@@ -550,6 +550,26 @@ Return the beginning of the inserted row."
         (nreverse events)
         '((icon item) (speak "inbox, 42 messages")))))))
 
+(ert-deftest emacsvox-notmuch-hello-speaks-formatted-counts-and-empty-search ()
+  "Tab identifies an empty editor and reads grouped counts as whole numbers."
+  (dolist (separator '(" " "," "." " " ""))
+    (with-temp-buffer
+      (notmuch-hello-mode)
+      (let ((inhibit-read-only t)
+            (notmuch-hello-thousands-separator separator)
+            spoken)
+        (notmuch-hello-insert-search)
+        (notmuch-hello-insert-buttons
+         '((:name "Review 123" :query "tag:x" :count 13456)
+           (:name "Next" :query "tag:y" :count 1234567)))
+        (widget-setup)
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text spoken))))
+          (dotimes (_ 3) (call-interactively (key-binding (kbd "TAB")))))
+        (should (equal (nreverse spoken)
+                       '("Search field" "Review 123, 13456 messages" "Next, 1234567 messages")))))))
+
 (ert-deftest emacsvox-notmuch-hello-widget-label-is-bounded ()
   "Automatic Hello navigation does not submit an arbitrary widget label."
   (with-temp-buffer
