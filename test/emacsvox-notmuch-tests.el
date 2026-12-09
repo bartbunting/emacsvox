@@ -3801,6 +3801,34 @@ Return the beginning of the inserted row."
               (should-not
                (plist-get arguments :compatibility-actions)))))))))
 
+(ert-deftest emacsvox-notmuch-search-tag-comparison-follows-the-selected-thread ()
+  "Compare one selected row directly and recover its identity after a reorder."
+  (with-temp-buffer
+    (setq major-mode 'notmuch-search-mode)
+    (let* ((one '(:thread "one" :tags nil))
+           (two (list :thread "two" :tags '("work")))
+           (three '(:thread "three" :tags nil))
+           (_ (emacsvox-notmuch-test--insert-search-result "First" one))
+           (start (emacsvox-notmuch-test--insert-search-result "Second" two))
+           (snapshot (emacsvox-notmuch--capture-tag-snapshot
+                      'notmuch-search-tag (list '("+done") start start)))
+           (get-result (symbol-function 'notmuch-search-get-result))
+           visited)
+      (emacsvox-notmuch-test--insert-search-result "Third" three)
+      (setf (plist-get two :tags) '("done" "work"))
+      (cl-letf (((symbol-function 'notmuch-search-get-result)
+                 (lambda (&optional pos)
+                   (let ((row (funcall get-result pos)))
+                     (push (plist-get row :thread) visited)
+                     row))))
+        (should (equal (plist-get (emacsvox-notmuch--tag-snapshot-result snapshot) :changes)
+                       '("+done")))
+        (should (equal (delete-dups visited) '("two"))))
+      (put-text-property start (+ start (length "Second\n")) 'notmuch-search-result three)
+      (put-text-property (+ start (length "Second\n")) (point-max) 'notmuch-search-result two)
+      (should (equal (plist-get (emacsvox-notmuch--tag-snapshot-result snapshot) :changes)
+                     '("+done"))))))
+
 (ert-deftest emacsvox-notmuch-search-tag-union-cannot-prove-message-changes ()
   "A multi-message thread can already display a tag held by one message."
   (dolist (case '((notmuch-search-add-tag "+work" "Tag changes applied")

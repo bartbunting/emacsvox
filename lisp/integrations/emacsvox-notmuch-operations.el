@@ -275,6 +275,8 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
        (list
         :buffer (current-buffer)
         :kind 'search
+        :begin (copy-marker beginning)
+        :end (copy-marker end t)
         :identifiable
         (cl-every (lambda (entry) (plist-get entry :id)) entries)
         :entries entries)))
@@ -305,12 +307,17 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
       (let ((state (make-hash-table :test #'equal)))
         (pcase (plist-get snapshot :kind)
           ('search
-           (notmuch-search-foreach-result (point-min) (point-max)
-             (lambda (position)
-               (when-let* ((result (notmuch-search-get-result position))
-                           (id (plist-get result :thread)))
-                 (puthash
-                  id (copy-sequence (plist-get result :tags)) state)))))
+           (let ((collect (lambda (position)
+                            (when-let* ((result (notmuch-search-get-result position))
+                                        (id (plist-get result :thread)))
+                              (puthash id (plist-get result :tags) state)))))
+             (notmuch-search-foreach-result
+              (plist-get snapshot :begin) (plist-get snapshot :end) collect)
+             ;; A refresh may have reordered the rows during the command.
+             (when (cl-some (lambda (entry)
+                              (eq 'missing (gethash (plist-get entry :id) state 'missing)))
+                            (plist-get snapshot :entries))
+               (notmuch-search-foreach-result (point-min) (point-max) collect))))
           ('show
            (notmuch-show-mapc
             (lambda ()
@@ -327,6 +334,7 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
           (plist-get snapshot :identifiable)
           (emacsvox-notmuch--current-tag-state snapshot)))
         (missing (make-symbol "missing-tag-target"))
+        (seen (make-hash-table :test #'equal))
         (available t)
         changes)
     (if (not state)
@@ -340,8 +348,11 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
               ;; Removing a tag from only the matches can leave the union intact.
               (when (plist-get entry :partial)
                 (setq delta (cl-remove-if (lambda (op) (string-prefix-p "-" op)) delta)))
-              (setq changes (append changes delta)))))))
-    (list :available available :changes (delete-dups changes)
+              (dolist (op delta)
+                (unless (gethash op seen)
+                  (puthash op t seen)
+                  (push op changes))))))))
+    (list :available available :changes (nreverse changes)
           :uncertain (cl-some (lambda (entry) (plist-get entry :uncertain))
                               (plist-get snapshot :entries)))))
 
