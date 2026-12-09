@@ -37,6 +37,7 @@
     emacsvox-eat-graphical-output-survives-scrolling
     emacsvox-notmuch-space-reads-complete-graphical-pages
     emacsvox-notmuch-space-from-search-reads-opening-page
+    emacsvox-notmuch-search-in-another-frame-keeps-results-private
     emacsvox-notmuch-html-table-graphical-wrapped-cells
     emacsvox-notmuch-tree-fold-speech-follows-visible-replies
     emacsvox-notmuch-toggle-html-quotations

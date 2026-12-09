@@ -4990,6 +4990,40 @@ Return the beginning of the inserted row."
             (should (= (point) second-point))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
+(ert-deftest emacsvox-notmuch-search-in-another-frame-keeps-results-private ()
+  "A background frame gets only its generic completion on the original endpoint."
+  (skip-unless (display-graphic-p))
+  (let ((origin (selected-frame)) (other (make-frame)))
+    (unwind-protect
+        (save-window-excursion
+          (select-frame-set-input-focus origin)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq major-mode 'notmuch-search-mode)
+            (emacsvox-notmuch-test--insert-search-result
+             "Private subject" emacsvox-notmuch-test--search-result)
+            (goto-char (point-min))
+            (let* ((buffer (current-buffer))
+                   (properties
+                    `((,emacsvox-notmuch--search-process-property
+                       . (:kind search :destination (,origin)))))
+                   (emacsvox-notmuch--tracked-search-process 'process)
+                   notices)
+              (select-frame-set-input-focus other)
+              (emacsvox-notmuch-test--with-fake-search-process
+                  ('process buffer properties 'exit 0)
+                (cl-letf (((symbol-function 'input-pending-p) #'ignore)
+                          ((symbol-function 'emacsvox-aural-submit)
+                           (lambda (&rest _) (ert-fail "Private result reached main speech")))
+                          ((symbol-function 'emacsvox-aural-submit-notification)
+                           (lambda (text &rest _) (push (list (selected-frame) text) notices))))
+                  (emacsvox--advice-notmuch-search-process-filter-after 'process "")
+                  (emacsvox-notmuch--finish-search-process 'process)))
+              (should (equal notices (list (list origin "Search complete, 1 thread"))))
+              (should (eq (selected-frame) other)))))
+      (select-frame-set-input-focus origin)
+      (delete-frame other))))
+
 (ert-deftest emacsvox-notmuch-background-search-notification-is-generic ()
   "Background completion omits query and message metadata from notifications."
   (let ((buffer (generate-new-buffer " *emacsvox-notmuch-background-test*"))

@@ -63,6 +63,9 @@
 (defvar-local emacsvox-notmuch--tracked-search-process nil
   "User-owned Notmuch process currently tracked in this search buffer.")
 
+(defvar emacsvox-notmuch--search-foreground-window nil
+  "Selected window before a search callback switched frames for speech.")
+
 (defun emacsvox-notmuch--search-result-count (&optional buffer)
   "Count structured Notmuch search results in BUFFER."
   (with-current-buffer (or buffer (current-buffer))
@@ -102,7 +105,8 @@ refresh command."
   "Return non-nil when BUFFER is displayed in the selected window."
   (and
    (buffer-live-p buffer)
-   (window-live-p (selected-window))
+   (or (null emacsvox-notmuch--search-foreground-window)
+       (eq emacsvox-notmuch--search-foreground-window (selected-window)))
    (eq buffer (window-buffer (selected-window)))))
 
 (defun emacsvox-notmuch--call-for-search (state function &rest args)
@@ -112,8 +116,10 @@ refresh command."
          (endpoint (cdr destination)))
     (when (and (frame-live-p frame)
                (eq endpoint (emacsvox-frame-speech-endpoint frame)))
-      (with-selected-frame frame
-        (apply #'emacsvox-frame-speech-call endpoint function args)))))
+      (let ((emacsvox-notmuch--search-foreground-window
+             (or emacsvox-notmuch--search-foreground-window (selected-window))))
+        (with-selected-frame frame
+          (apply #'emacsvox-frame-speech-call endpoint function args))))))
 
 (defun emacsvox-notmuch--search-summary (kind count)
   "Return a generic completed-search summary for KIND with COUNT results."
