@@ -2301,8 +2301,10 @@ Return the beginning of the inserted row."
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (&rest args) (push args spoken))))
             (goto-char (button-start button))
-            (dolist (key '(". s" "RET"))
-              (call-interactively (key-binding (kbd key))))
+            (save-window-excursion
+              (switch-to-buffer (current-buffer))
+              (dolist (key '(". s" "RET"))
+                (execute-kbd-macro (kbd key))))
             (should (= refusals 2))
             (should-not spoken)
             (should (equal (with-temp-buffer (insert-file-contents file) (buffer-string))
