@@ -3407,6 +3407,40 @@ Return the beginning of the inserted row."
           (emacsvox-notmuch--finish-tree-entry 'current)
           (should (= presentations 1)))))))
 
+(ert-deftest emacsvox-notmuch-tree-explicit-open-announces-message-once ()
+  "Explicit split and full-window opens speak once. Automatic previews stay quiet."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((tree (current-buffer))
+             (notmuch-show-mark-read-tags nil)
+             (emacsvox-notmuch-show-message-fields '(subject))
+             (msg '(:id "reply" :match t :tags ("inbox") :date_relative "today"
+                    :headers (:From "Reader" :Subject "Reply")
+                    :body ((:id 1 :content-type "text/plain" :content "Reply body."))))
+             show spoken)
+        (let ((inhibit-read-only t)) (insert (propertize "Reply\n" :notmuch-message-properties msg)))
+        (goto-char (point-min))
+        (unwind-protect
+            (cl-letf (((symbol-function 'notmuch--run-show) (lambda (&rest _) (copy-tree msg)))
+                      ((symbol-function 'notmuch-tree-show-out) #'ignore)
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text spoken))))
+              (setq show (notmuch-tree-show-message nil))
+              (should (buffer-live-p show))
+              (should-not spoken)
+              (call-interactively (key-binding (kbd "RET")))
+              (should (eq tree (current-buffer)))
+              (should (equal spoken '("Reply\nReply body.")))
+              (setq spoken nil)
+              (let ((current-prefix-arg '(4))) (call-interactively (key-binding (kbd "RET"))))
+              (setq show (current-buffer))
+              (should (eq major-mode 'notmuch-show-mode))
+              (should (equal spoken '("Reply\nReply body."))))
+          (when (and (buffer-live-p show) (not (eq show tree))) (kill-buffer show)))))))
+
 (ert-deftest emacsvox-notmuch-show-reverses-across-closed-replies ()
   "Both directions keep the spoken message selected across closed replies."
   (save-window-excursion

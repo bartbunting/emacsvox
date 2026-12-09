@@ -1113,8 +1113,22 @@ and folding while presenting the visible row through the core path."
  emacsvox-notmuch--advice)
 
 (emacsvox-notmuch--register-after-group
- '(notmuch-show notmuch-search-show-thread)
+ '(notmuch-search-show-thread)
  #'emacsvox-notmuch--show-feedback)
+
+(defun emacsvox--advice-notmuch-show-result (buffer)
+  "Announce BUFFER when Show or an explicit Tree command opens it."
+  (when (and (buffer-live-p buffer)
+             (memq ems--interactive-fn-name
+                   '(notmuch-show notmuch-tree-show-message
+                     notmuch-tree-show-message-in notmuch-tree-show-message-out))
+             (ems-interactive-p ems--interactive-fn-name))
+    ;; In split view this runs in the message pane before Tree regains focus.
+    (with-current-buffer buffer (emacsvox-notmuch--show-feedback)))
+  buffer)
+
+(push '(notmuch-show :filter-return emacsvox--advice-notmuch-show-result)
+      emacsvox-notmuch--advice)
 
 (defun emacsvox-notmuch--navigation-feedback ()
   "Speak the Notmuch search result selected by navigation."
