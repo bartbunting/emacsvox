@@ -83,18 +83,20 @@
   "Decode renderer escape placeholders in a copy of CELL.
 Table metadata is captured before the renderer's final escape decoding.
 Decode after splitting cells so an escaped pipe stays inside its cell."
-  (let ((value (copy-sequence cell)))
-    (dotimes (index (length value))
-      (when-let* ((literal (get-text-property index 'agent-shell-markdown-escaped value)))
-        (when (characterp literal)
-          (setq value
-                (concat (substring value 0 index)
-                        (apply #'propertize (char-to-string literal)
-                               (text-properties-at index value))
-                        (substring value (1+ index))))
-          (remove-text-properties index (1+ index)
-                                  '(agent-shell-markdown-escaped nil) value))))
-    value))
+  (let ((start 0) (length (length cell)) parts)
+    (while (< start length)
+      (let* ((literal (get-text-property start 'agent-shell-markdown-escaped cell))
+             (end (if (characterp literal)
+                      (next-property-change start cell length)
+                    (next-single-property-change start 'agent-shell-markdown-escaped cell length))))
+        (if (characterp literal)
+            (let ((span (make-string (- end start) literal)))
+              (set-text-properties 0 (length span) (text-properties-at start cell) span)
+              (remove-text-properties 0 (length span) '(agent-shell-markdown-escaped nil) span)
+              (push span parts))
+          (push (substring cell start end) parts))
+        (setq start end)))
+    (apply #'concat (nreverse parts))))
 
 (defun emacsvox-agent-shell--markdown-table-parse-row (row)
   "Return the logical cells parsed from Markdown table ROW.
@@ -169,6 +171,15 @@ Markdown renderer."
 (defvar-local emacsvox-agent-shell--rendered-table-cache nil
   "The last rendered table, valid only within its source and display revision.")
 
+(defun emacsvox-agent-shell--table-index-before-change (begin _end)
+  "Discard cell positions for edits before or inside the indexed table."
+  (when-let* ((cache emacsvox-agent-shell--rendered-table-cache))
+    ;; A renderer can inhibit change hooks. An unobserved revision also
+    ;; invalidates our positions, even if this edit is safely past the table.
+    (when (or (/= (caar cache) (buffer-modified-tick))
+              (<= begin (cdr (nth 2 cache))))
+      (setq emacsvox-agent-shell--rendered-table-cache nil))))
+
 (defun emacsvox-agent-shell--index-table (source region)
   "Match logical rows in SOURCE to displayed cell starts in REGION."
   (let* ((starts (emacsvox-agent-shell--markdown-table-cell-starts region))
@@ -191,7 +202,8 @@ Markdown renderer."
 (defun emacsvox-agent-shell--rendered-table ()
   "Return the complete table containing point for this revision and window width."
   (when-let* ((source (get-text-property (point) 'agent-shell-markdown-table-source)))
-    (let* ((key (list (buffer-modified-tick) (point-min) (point-max) (window-body-width)))
+    (let* ((key (list (buffer-modified-tick) (window-body-width)
+                      (when (buffer-narrowed-p) (cons (point-min) (point-max)))))
            (cache emacsvox-agent-shell--rendered-table-cache)
            (region (nth 2 cache)))
       (if (and (eq source (cadr cache)) (equal key (car cache))
@@ -199,6 +211,8 @@ Markdown renderer."
           (nth 3 cache)
         (setq region (emacsvox-agent-shell--markdown-table-region-at-point))
         (let ((table (emacsvox-agent-shell--index-table source region)))
+          (add-hook 'before-change-functions #'emacsvox-agent-shell--table-index-before-change nil t)
+          (add-hook 'after-change-functions #'emacsvox-agent-shell--table-navigation-invalidate nil t)
           (setq emacsvox-agent-shell--rendered-table-cache (list key source region table))
           table)))))
 
@@ -795,6 +809,10 @@ In a viewport, q now resumes its ordinary bury-buffer action."
 (defun emacsvox-agent-shell--table-navigation-invalidate (begin end _old-length)
   "Suspend table keys when the changed BEGIN..END range affects this table.
 Streaming elsewhere in the transcript must not interrupt table navigation."
+  (when emacsvox-agent-shell--rendered-table-cache
+    (if (> begin (cdr (nth 2 emacsvox-agent-shell--rendered-table-cache)))
+        (setcar (car emacsvox-agent-shell--rendered-table-cache) (buffer-modified-tick))
+      (setq emacsvox-agent-shell--rendered-table-cache nil)))
   (when emacsvox-agent-shell--table-navigation-active
     (let ((region emacsvox-agent-shell--table-navigation-region))
       (when (or (not region)
@@ -899,6 +917,7 @@ Streaming elsewhere in the transcript must not interrupt table navigation."
                #'emacsvox-agent-shell--table-navigation-post-command t)
   (remove-hook 'after-change-functions
                #'emacsvox-agent-shell--table-navigation-invalidate t)
+  (remove-hook 'before-change-functions #'emacsvox-agent-shell--table-index-before-change t)
   (remove-hook 'kill-buffer-hook
                #'emacsvox-agent-shell--table-navigation-cleanup t)
   (remove-hook 'change-major-mode-hook

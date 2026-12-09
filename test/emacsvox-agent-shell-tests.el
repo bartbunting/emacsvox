@@ -11485,6 +11485,41 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (dotimes (_ 2) (emacsvox-agent-shell--present-tool-update event)))
         (should (equal spoken '("Tool completed: Read. Output: Finished reading")))))))
 
+(ert-deftest emacsvox-agent-shell-streaming-after-table-reuses-cell-positions ()
+  "Keep the table index through trailing edits and rebuild displaced positions."
+  (emacsvox-agent-shell-test--with-rendered-table
+      "Intro\n| Name | Count |\n|---|---|\n| Apple | 2 |\nTail\n"
+    (goto-char (point-min))
+    (search-forward "Apple")
+    (let* ((cell (point-marker))
+           (table (emacsvox-agent-shell--rendered-table))
+           (first (car (plist-get table :positions))))
+      (goto-char (point-max)) (insert "More prose")
+      (goto-char cell)
+      (should (eq table (emacsvox-agent-shell--rendered-table)))
+      (save-excursion (goto-char (point-min)) (insert "New\n"))
+      (setq table (emacsvox-agent-shell--rendered-table))
+      (should (= (+ first 4) (car (plist-get table :positions))))
+      (save-restriction
+        (narrow-to-region (car (plist-get table :region)) (cdr (plist-get table :region)))
+        (should-not (eq table (emacsvox-agent-shell--rendered-table))))
+      (let ((before (emacsvox-agent-shell--rendered-table)))
+        (with-silent-modifications (put-text-property (1- (point)) (point) 'face 'bold))
+        (save-excursion (goto-char (point-max)) (insert " again"))
+        (should-not (eq before (emacsvox-agent-shell--rendered-table)))))))
+
+(ert-deftest emacsvox-agent-shell-table-cell-decoding-keeps-independent-properties ()
+  "Escapes of different widths keep their faces and leave source cells intact."
+  (let* ((source (concat "A" (propertize "xx" 'agent-shell-markdown-escaped ?| 'face 'bold)
+                         (propertize "x" 'agent-shell-markdown-escaped ?λ 'face 'italic) "Z"))
+         (value (emacsvox-agent-shell--table-cell-value source)))
+    (should (equal value "A||λZ"))
+    (should (eq (get-text-property 2 'face value) 'bold))
+    (should (eq (get-text-property 3 'face value) 'italic))
+    (should-not (text-property-not-all 0 (length value) 'agent-shell-markdown-escaped nil value))
+    (should (equal source "AxxxZ"))
+    (should (eq (get-text-property 3 'agent-shell-markdown-escaped source) ?λ))))
+
 (ert-deftest emacsvox-agent-shell-tool-output-ignores-empty-and-nontext-blocks ()
   "Empty or nontext ACP blocks must not recurse or suppress neighbouring text."
   (let ((max-lisp-eval-depth 200))
