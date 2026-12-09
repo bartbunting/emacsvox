@@ -114,7 +114,8 @@
 (defun emacsvox-agent-shell--input-unlock ()
   "Restore the buffer protection owned by explicit browsing."
   (when emacsvox-agent-shell--input-read-only-saved
-    (setq buffer-read-only (car emacsvox-agent-shell--input-read-only-saved)
+    (setq buffer-read-only (or (car emacsvox-agent-shell--input-read-only-saved)
+                               (and (map-elt (bound-and-true-p agent-shell--state) :failure) t))
           emacsvox-agent-shell--input-read-only-saved nil)))
 
 (defun emacsvox-agent-shell--input-sync ()
@@ -310,6 +311,7 @@ Only relax protection owned by this integration, for the duration of the call."
   (let ((inhibit-read-only (or inhibit-read-only
                                (and emacsvox-agent-shell--input-active
                                     emacsvox-agent-shell--input-read-only-saved
+                                    (not (map-elt (bound-and-true-p agent-shell--state) :failure))
                                     (not (car emacsvox-agent-shell--input-read-only-saved))))))
     (apply original args)))
 

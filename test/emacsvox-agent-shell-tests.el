@@ -11442,8 +11442,11 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (dolist (resuming '(nil t))
     (emacsvox-agent-shell-test--with-current-session
       (let ((emacsvox-agent-shell-signal-processing t)
+            (emacsvox-agent-shell--speech-control-active t)
+            (emacsvox-agent-shell-input-activation 'explicit)
             (recovery (if resuming "agent-shell-reload" "agent-shell-restart"))
             spoken)
+        (emacsvox-agent-shell--input-sync)
         (cl-letf (((symbol-function 'emacsvox-agent-shell--deliver-announcement)
                    (lambda (_facts _occasion _icon text &rest _) (push text spoken))))
           (if resuming
@@ -11454,6 +11457,9 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                       :state agent-shell--state :shell-buffer (current-buffer)
                       :failure "Could not start agent")
                      '((message . "Session unavailable")) nil)))
+        (let ((emacsvox-agent-shell-input-activation 'automatic))
+          (emacsvox-agent-shell--input-sync)
+          (should buffer-read-only))
         (should (= (length spoken) 1))
         (dolist (text (list (car spoken)
                             (cadr (assq 'speak (emacsvox-agent-shell-test--capture-events
