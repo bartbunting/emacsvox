@@ -1687,6 +1687,20 @@ Return the beginning of the inserted row."
     (should (< (length automatic) (length filename)))
     (should (string-search filename full))))
 
+(ert-deftest emacsvox-notmuch-show-inspection-reads-message-details-in-prose ()
+  "Rendered MIME metadata covering body text does not make it a part control."
+  (with-temp-buffer
+    (notmuch-show-mode)
+    (emacsvox-notmuch-test--insert-quote-mail
+     "Newsletter" '((:id 1 :content-type "text/plain" :content "Middle of the article.")))
+    (emacsvox-notmuch-test--find-text "Middle")
+    (should (get-text-property (point) :notmuch-part))
+    (let ((emacsvox-notmuch-show-message-fields '(subject)) spoken)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (content &rest _) (setq spoken content))))
+        (call-interactively (key-binding (kbd "C-c C-p"))))
+      (should (equal spoken "Message 1 of 1, Newsletter")))))
+
 (ert-deftest emacsvox-notmuch-show-inspection-reveals-full-part-filename ()
   "C-c C-p on a MIME part bypasses automatic filename truncation."
   (with-temp-buffer
@@ -1694,7 +1708,7 @@ Return the beginning of the inserted row."
     (let* ((filename (make-string 2000 ?f))
            (part (list :filename filename :content-type "application/pdf"))
            spoken)
-      (insert-text-button "attachment" 'action #'ignore)
+      (insert-text-button "attachment" 'type 'notmuch-show-part-button-type)
       (put-text-property (point-min) (point-max) :notmuch-part part)
       (goto-char (point-min))
       (cl-letf
@@ -2826,15 +2840,19 @@ Return the beginning of the inserted row."
         (put-text-property
          (button-start attachment-button) (button-end attachment-button)
          :notmuch-part
-         '(:content-type "application/pdf" :filename "report.pdf"))
+         emacsvox-notmuch-test--attachment)
         (let ((message (list :headers-overlay headers-overlay :message-visible t))
-              (extent (cons (point-min) (point-max))))
+              (extent (cons (point-min) (point-max))) spoken)
           (goto-char (point-min))
           (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
                      (lambda () message))
                     ((symbol-function 'notmuch-show-message-extent)
-                     (lambda () extent)))
-            (emacsvox-notmuch--move-to-message-body))
+                     (lambda () extent))
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push text spoken))))
+            (emacsvox-notmuch--show-feedback))
+          (should (= 1 (length spoken)))
+          (should (string-suffix-p "Attachment report.pdf, application/pdf, 58 KiB" (car spoken)))
           (should (= (point) (button-start attachment-button))))))))
 
 (ert-deftest emacsvox-notmuch-search-navigation-speaks-selected-result ()
@@ -2979,7 +2997,7 @@ Return the beginning of the inserted row."
           (((symbol-function 'emacsvox-notmuch--current-show-message-id)
             (lambda () (pop message-ids)))
            ((symbol-function 'emacsvox-notmuch--move-to-message-body)
-            (lambda () (push 'body events)))
+            (lambda () (push 'body events) nil))
            ((symbol-function 'emacsvox-notmuch--landed-body-line)
             (lambda () "Message body"))
            ((symbol-function 'emacsvox-notmuch-speak-show-message)

@@ -508,10 +508,14 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
                   (substring-no-properties line)))
               line)))))))
 
-(defun emacsvox-notmuch--speak-landed-message (&optional message)
+(defun emacsvox-notmuch--landing-description (part)
+  "Describe the fallback MIME control PART or the visible body line."
+  (if part (emacsvox-notmuch-format-part part) (emacsvox-notmuch--landed-body-line)))
+
+(defun emacsvox-notmuch--speak-landed-message (&optional message part)
   "Speak MESSAGE summary and the visible body text reached at point."
   (emacsvox-notmuch-speak-show-message
-   message (emacsvox-notmuch--landed-body-line)))
+   message (emacsvox-notmuch--landing-description part)))
 
 (defun emacsvox-notmuch--show-message-position ()
   "Return the current message position and thread size as a cons cell."
@@ -535,7 +539,10 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
   (when-let* ((message (notmuch-show-get-message-properties))
               (position (emacsvox-notmuch--show-message-position)))
     (let* ((emacsvox-notmuch--automatic-presentation-p nil)
-           (part (emacsvox-notmuch--part-at-point))
+           (button (or (button-at (point)) (emacsvox-notmuch--part-button-on-row)))
+           (part (and button (eq (button-type button) 'notmuch-show-part-button-type)
+                      (not (invisible-p (button-start button)))
+                      (emacsvox-notmuch--part-at-point button)))
            (details
             (if part
                 (emacsvox-notmuch-format-part part)
@@ -567,13 +574,13 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
       (plist-get (notmuch-show-get-message-properties) :id))))
 
 (defun emacsvox-notmuch--move-to-message-body ()
-  "Select the sender row of a closed message or the body of an open one."
+  "Select the sender or body.  Return MIME metadata when landing on a control."
   (setq emacsvox-notmuch--opening-page nil)
   (when (eq major-mode 'notmuch-show-mode)
     (when-let* ((message (notmuch-show-get-message-properties))
                 (headers-overlay (plist-get message :headers-overlay)))
       (if (not (plist-get message :message-visible))
-          (goto-char (car (notmuch-show-message-extent)))
+          (progn (goto-char (car (notmuch-show-message-extent))) nil)
         (let ((limit (1- (cdr (notmuch-show-message-extent))))
               first-part-button
               first-leaf-button
@@ -615,11 +622,10 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
                   t)))
              (t (setq found t))))
           (if found
-              (forward-line -1)
-            (when-let* ((fallback
-                         (or first-leaf-button first-part-button)))
-              (goto-char fallback)))
-          (point))))))
+              (progn (forward-line -1) nil)
+            (when-let* ((fallback (or first-leaf-button first-part-button)))
+              (goto-char fallback)
+              (emacsvox-notmuch--part-at-point))))))))
 
 (defun emacsvox-notmuch--part-at-point (&optional button)
   "Return the Notmuch MIME part at point or on BUTTON."

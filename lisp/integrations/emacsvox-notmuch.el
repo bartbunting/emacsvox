@@ -1069,19 +1069,13 @@ messages does not change their read state."
 
 (defun emacsvox-notmuch--show-feedback ()
   "Speak the selected message in a newly opened thread."
-  (emacsvox-notmuch--move-to-message-body)
-  (let* ((message
-          (and
-           (eq major-mode 'notmuch-show-mode)
-           (notmuch-show-get-message-properties)))
-         (facts
-         (and
-           message
-           (emacsvox-notmuch-message-facts message 'message-opened))))
-    (emacsvox-notmuch--submit-show-message
-     message
-     (emacsvox-notmuch--landed-body-line)
-     facts 'state-change 'open-object 'replaceable 'lane)))
+  (when (eq major-mode 'notmuch-show-mode)
+    (let* ((part (emacsvox-notmuch--move-to-message-body))
+           (message (notmuch-show-get-message-properties)))
+      (emacsvox-notmuch--submit-show-message
+       message (emacsvox-notmuch--landing-description part)
+       (emacsvox-notmuch-message-facts message 'message-opened)
+       'state-change 'open-object 'replaceable 'lane))))
 
 (defun emacsvox--advice-emacsvox-speak-line-notmuch-around
     (original &rest arguments)
@@ -1190,8 +1184,7 @@ boundary when the selected thread does not change."
 
 (defun emacsvox-notmuch--show-navigation-feedback ()
   "Select and speak the Notmuch message body reached by navigation."
-  (emacsvox-notmuch--move-to-message-body)
-  (emacsvox-notmuch--speak-landed-message))
+  (emacsvox-notmuch--speak-landed-message nil (emacsvox-notmuch--move-to-message-body)))
 
 (defun emacsvox-notmuch--end-of-thread-feedback ()
   "Select the current body and announce the end of its thread."
