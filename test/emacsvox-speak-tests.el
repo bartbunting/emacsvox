@@ -938,6 +938,38 @@
               #'emacsvox--tracked-reading-pre-command pre-command-hook))))
       (emacsvox--tracked-reading-cancel))))
 
+(ert-deftest emacsvox-speak-rest-of-buffer-skips-folded-passages ()
+  "Folded source creates no playback requests and point follows visible speech."
+  (let ((tts-speaker-process 'speaker) (tts-program "windows-outloud")
+        (identifier 0) callback spoken)
+    (unwind-protect
+        (cl-letf (((symbol-function 'process-live-p) (lambda (_) t))
+                  ((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'tts-speak-tracked)
+                   (lambda (text completed)
+                     (push (string-trim text) spoken)
+                     (setq callback completed)
+                     (cl-incf identifier))))
+          (with-temp-buffer
+            (setq buffer-invisibility-spec '(folded))
+            (insert "Before.\n")
+            (let ((start (point)))
+              (dotimes (_ 140) (insert "Hidden sentence.\n"))
+              (overlay-put (make-overlay start (point)) 'invisible 'folded))
+            (let ((visible (point)))
+              (insert (propertize "After.\n" 'invisible 'inactive-category)
+                      (propertize "Hidden tail." 'invisible 'folded))
+              (goto-char (point-min))
+              (emacsvox-speak-rest-of-buffer)
+              (funcall callback identifier 'completed)
+              (should (= (point) visible))
+              (funcall callback identifier 'completed)
+              (should (equal (nreverse spoken) '("Before." "After.")))
+              (should (= (point) (point-max)))
+              (should-not emacsvox--tracked-reading-session))))
+      (emacsvox--tracked-reading-cancel))))
+
 (ert-deftest emacsvox-speak-rest-of-buffer-interrupts-at-current-chunk ()
   "The next user command stops speech at the current chunk's source start."
   (let ((tts-speaker-process 'speaker)
