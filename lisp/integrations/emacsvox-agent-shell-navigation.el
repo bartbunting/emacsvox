@@ -510,7 +510,7 @@ Discard renderer metadata so prepared tree speech is not described twice."
 
 (defun emacsvox-agent-shell--map-visible-block-text (start end function &optional bounded)
   "Pass visible speech spans from START to END to FUNCTION in display order.
-With BOUNDED, process long visible spans in chunks while preserving tree context."
+With BOUNDED, process long spans in chunks and preserve tree context."
   (let ((position start) tree-context)
     (while (< position end)
       (let ((boundary (next-single-char-property-change position 'invisible nil end)))

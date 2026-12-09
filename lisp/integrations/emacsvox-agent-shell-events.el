@@ -172,7 +172,9 @@ available so a timer created by an older loaded version can finish safely.")
   "Hash table mapping tool call IDs to their last announced status.")
 
 (defvar-local emacsvox-agent-shell--tool-output-cache nil
-  "Terminal output digests for tool calls still retained by Agent Shell.")
+  "Terminal output history for retained tools.
+Full speech stores a digest. Other levels retain the provider's output and
+content references for comparison if Full is subsequently enabled.")
 
 (defvar-local emacsvox-agent-shell--permission-detail-cache nil
   "Snapshots of operations whose permissions are still pending.")
@@ -886,7 +888,7 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
 (defun emacsvox-agent-shell--prune-tool-feedback-caches ()
   "Discard announcement history for tool calls no longer retained upstream.
 Unfinished tools and their group siblings can outlive a turn.  Keep their
-status and terminal-output digests so late updates remain deduplicated."
+status and terminal-output history so late updates remain deduplicated."
   (when-let* ((caches (seq-filter #'hash-table-p
                                   (list emacsvox-agent-shell--tool-call-status-cache
                                         emacsvox-agent-shell--tool-output-cache))))
@@ -1218,6 +1220,11 @@ Return nil when the configured verbosity requests status cues only."
           (format "%s Output: %s" announcement output)
         announcement))))
 
+(defun emacsvox-agent-shell--terminal-output (payload)
+  "Return speech text from a tool's (OUTPUT . CONTENT) PAYLOAD."
+  (or (emacsvox-agent-shell--tool-output-text (car payload))
+      (emacsvox-agent-shell--tool-output-text (cdr payload))))
+
 (defun emacsvox-agent-shell--tool-speech-enabled-p ()
   "Whether a current tool update could be announced to this audience."
   (and emacsvox-agent-shell-speak-tool-calls
@@ -1248,35 +1255,35 @@ Return nil when the configured verbosity requests status cues only."
          (tool-call (map-elt data :tool-call))
          (status (map-elt tool-call :status))
          (audible (emacsvox-agent-shell--tool-speech-enabled-p))
-         ;; Each progress event can carry the entire output so far.  Only
-         ;; terminal output participates in speech and duplicate detection.
-         (output (when (and audible (eq emacsvox-agent-shell-tool-output-verbosity 'full)
-                            tool-call-id (member status '("completed" "failed")))
-                   (or (emacsvox-agent-shell--tool-output-text
-                        (map-elt tool-call :output))
-                       (emacsvox-agent-shell--tool-output-text
-                        (map-elt tool-call :content)))))
-         (digest (and output (secure-hash 'sha256 output))))
+         (full (and audible (eq emacsvox-agent-shell-tool-output-verbosity 'full)))
+         (payload (when (and tool-call-id (member status '("completed" "failed")))
+                    (let ((output (map-elt tool-call :output)) (content (map-elt tool-call :content)))
+                      (when (or output content) (cons output content)))))
+         (output (when (and full payload) (emacsvox-agent-shell--terminal-output payload)))
+         (digest (and output (secure-hash 'sha256 output)))
+         (history (or digest (and (not full) payload))))
     (when (and tool-call-id status)
       (unless (hash-table-p emacsvox-agent-shell--tool-call-status-cache)
         (setq emacsvox-agent-shell--tool-call-status-cache
               (make-hash-table :test #'equal)))
-      (when (and digest (not (hash-table-p emacsvox-agent-shell--tool-output-cache)))
+      (when (and history (not (hash-table-p emacsvox-agent-shell--tool-output-cache)))
         (setq emacsvox-agent-shell--tool-output-cache
               (make-hash-table :test #'equal)))
       (let* ((previous
               (gethash tool-call-id
                        emacsvox-agent-shell--tool-call-status-cache))
              (status-changed (not (equal status previous)))
+             (last-output (and digest (gethash tool-call-id emacsvox-agent-shell--tool-output-cache)))
              (output-changed
               (and digest
-                   (not (equal digest
-                               (gethash tool-call-id
-                                        emacsvox-agent-shell--tool-output-cache))))))
+                   (not (if (consp last-output)
+                            (or (equal payload last-output)
+                                (equal output (emacsvox-agent-shell--terminal-output last-output)))
+                          (equal digest last-output))))))
         (puthash tool-call-id status
                  emacsvox-agent-shell--tool-call-status-cache)
-        (when digest
-          (puthash tool-call-id digest emacsvox-agent-shell--tool-output-cache))
+        (when history
+          (puthash tool-call-id history emacsvox-agent-shell--tool-output-cache))
         (when (and audible
                    (member status
                            '("pending" "in_progress" "completed" "failed"))

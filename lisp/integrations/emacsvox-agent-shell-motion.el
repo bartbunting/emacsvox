@@ -45,6 +45,7 @@
 (require 'emacsvox-agent-shell-navigation)
 
 (defvar comint-last-prompt)
+(declare-function shell-maker-busy "shell-maker" ())
 (defvar agent-shell-busy-submit-reroute-function)
 (defvar emacsvox-show-point)
 (defvar ems--speak-max-length)

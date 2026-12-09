@@ -7233,12 +7233,11 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (goto-char (point-min))
             (search-forward text)
             (backward-char 1)
-            (emacsvox-agent-shell-test--capture-events
-              (execute-kbd-macro (kbd "J")))
-            (should (string-match-p
-                     "First answer"
-                     (plist-get (emacsvox-agent-shell--fragment-location-at-position
-                                 (point)) :body)))))))))
+            (let ((events (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "J")))))
+              (should (string-match-p "First answer" (cadr (assq 'speak events)))))
+            (should (equal "turn-1-agent_message_chunk"
+                           (map-elt (get-text-property (point) 'agent-shell-ui-state)
+                                    :qualified-id)))))))))
 
 (ert-deftest emacsvox-agent-shell-letter-navigation-finds-rendered-content ()
   "Letters skip whole headings, links, and source blocks in either view."
@@ -11439,6 +11438,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-failed-startup-is-spoken-and-navigable ()
   "Both startup failure paths give one reason, recovery and an error block."
+  (skip-unless (fboundp 'agent-shell--fail-shell))
   (dolist (resuming '(nil t))
     (emacsvox-agent-shell-test--with-current-session
       (let ((emacsvox-agent-shell-signal-processing t)
@@ -11471,6 +11471,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-sign-in-transitions-and-header ()
   "Announce each sign-in requirement once and keep account details private."
+  (skip-unless (fboundp 'agent-shell--make-auth-status))
   (emacsvox-agent-shell-test--with-current-session
     (let ((emacsvox-agent-shell-signal-processing t) spoken)
       (cl-letf (((symbol-function 'emacsvox-agent-shell--deliver-announcement)
@@ -11488,7 +11489,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (equal spoken '("Agent sign-in required." "Agent sign-in required."))))))
 
 (ert-deftest emacsvox-agent-shell-tool-output-only-processed-for-full-speech ()
-  "Keep status history while muted and speak previously unheard output once."
+  "Skip muted output processing and announce newly changed output once."
   (emacsvox-agent-shell-test--with-current-session
     (let ((event '((:data (:tool-call-id . "read")
                           (:tool-call (:title . "Read") (:status . "completed")
@@ -11506,10 +11507,13 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (emacsvox-agent-shell--present-tool-update event)))
         (should (zerop extractions))
         (should (equal "completed" (gethash "read" emacsvox-agent-shell--tool-call-status-cache)))
-        (should-not emacsvox-agent-shell--tool-output-cache)
         (let ((emacsvox-agent-shell-tool-output-verbosity 'full))
-          (dotimes (_ 2) (emacsvox-agent-shell--present-tool-update event)))
-        (should (equal spoken '("Tool completed: Read. Output: Finished reading")))))))
+          (emacsvox-agent-shell--present-tool-update event)
+          (should-not spoken)
+          (let ((updated (copy-tree event)))
+            (setf (alist-get :output (alist-get :tool-call (alist-get :data updated))) "Updated result")
+            (dotimes (_ 2) (emacsvox-agent-shell--present-tool-update updated))))
+        (should (equal spoken '("Tool completed: Read. Output: Updated result")))))))
 
 (ert-deftest emacsvox-agent-shell-streaming-after-table-reuses-cell-positions ()
   "Keep the table index through trailing edits and rebuild displaced positions."
