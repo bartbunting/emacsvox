@@ -5884,6 +5884,26 @@ Return speech events plus the target character.  DIRECTION is `forward' or
        "alpha beta gamma delta")
       "alpha beta gamma [block truncated; 6 characters omitted]"))))
 
+(ert-deftest emacsvox-agent-shell-long-block-preview-matches-visible-speech ()
+  "Chunk boundaries preserve visible words, presentation facts and the omission count."
+  (with-temp-buffer
+    (insert (propertize "First" 'emacsvox-aural-facts '(:role heading)) "\n"
+            (make-string 4090 ?x) "  \n\t"
+            (propertize "hidden" 'invisible t) "next  "
+            (propertize (make-string 5000 ?a) 'emacsvox-agent-shell-diff-heading 'label)
+            "  end  ")
+    (let* ((body (cons (point-min) (point-max)))
+           (full (let ((emacsvox-agent-shell-block-navigation-max-characters nil))
+                   (emacsvox-agent-shell--block-navigation-body-text body))))
+      (dolist (limit '(16 4097 6200 12000))
+        (let* ((emacsvox-agent-shell-block-navigation-max-characters limit)
+               (preview (emacsvox-agent-shell--block-navigation-body-text body)))
+          (should (equal-including-properties preview
+                                              (emacsvox-agent-shell--block-navigation-body-text full)))
+          (should (equal (get-text-property 0 'emacsvox-aural-facts preview) '(:role heading)))))
+      (should (string-match-p "next File: a+" full))
+      (should-not (string-match-p "hidden" full)))))
+
 (ert-deftest emacsvox-agent-shell-block-body-limit-can-be-disabled ()
   "A nil navigation limit should retain the complete normalized body."
   (let ((emacsvox-agent-shell-block-navigation-max-characters nil))

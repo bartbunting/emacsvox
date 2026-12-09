@@ -418,32 +418,62 @@ Discard renderer metadata so prepared tree speech is not described twice."
         (setq offset next)))
     plain))
 
-(defun emacsvox-agent-shell--block-navigation-body-text (text)
-  "Return normalized block body TEXT for semantic navigation speech."
-  (when text
-    (let ((plain
-           (string-trim
-            (replace-regexp-in-string
-             "[[:space:]]+" " " (emacsvox-agent-shell--plain-text-with-facts text)))))
-      (unless (string-empty-p plain)
-        (let ((limit
-               emacsvox-agent-shell-block-navigation-max-characters))
-          (if (and (integerp limit)
-                   (> limit 0)
-                   (> (length plain) limit))
-              (let* ((prefix (substring plain 0 limit))
-                     (word-start
-                      (unless (eq (aref plain limit) ?\s)
-                        (string-match
-                         "[[:space:]][^[:space:]]*\\'" prefix)))
-                     (cut (or word-start limit))
-                     (preview
-                      (string-trim-right (substring prefix 0 cut))))
-                (concat
-                 preview
-                 (format " [block truncated; %d characters omitted]"
-                         (- (length plain) (length preview)))))
-            plain))))))
+(defun emacsvox-agent-shell--bounded-block-preview (body limit)
+  "Read up to LIMIT characters of normalized BODY and count the omitted text."
+  (let ((total 0) (kept 0) trailing-space pieces)
+    (cl-labels
+        ((collect (text)
+           ;; Count collapsed whitespace throughout, but retain only the
+           ;; prefix and its following character for the word-boundary test.
+           (let* ((end (length text))
+                  (start (if (and (or (zerop total) trailing-space)
+                                  (string-match "\\`[[:space:]]+" text))
+                             (match-end 0) 0)))
+             (when (< start end)
+               (let ((count (- end start)) (pos start))
+                 (while (string-match "[[:space:]][[:space:]]+" text pos)
+                   (cl-decf count (- (match-end 0) (match-beginning 0) 1))
+                   (setq pos (match-end 0)))
+                 (cl-incf total count)
+                 (setq trailing-space (string-match-p "[[:space:]]" text (1- end)))
+                 (when (<= kept limit)
+                   (let* ((plain (replace-regexp-in-string
+                                  "[[:space:]]+" " " (emacsvox-agent-shell--plain-text-with-facts
+                                                      (substring text start))))
+                          (size (min count (- (1+ limit) kept))))
+                     (push (substring plain 0 size) pieces)
+                     (cl-incf kept size))))))))
+      (if (consp body)
+          (emacsvox-agent-shell--map-visible-block-text (car body) (cdr body) #'collect t)
+        (let ((pos 0))
+          (while (< pos (length body))
+            (let ((end (min (length body) (+ pos 4096))))
+              (collect (substring body pos end))
+              (setq pos end))))))
+    (when trailing-space (cl-decf total))
+    (when (> total 0)
+      (let ((prefix (apply #'concat (nreverse pieces))))
+        (if (<= total limit)
+            (substring prefix 0 total)
+          (let* ((word-start (unless (eq (aref prefix limit) ?\s)
+                               (string-match " [^ ]*\\'" (substring prefix 0 limit))))
+                 (preview (string-trim-right (substring prefix 0 (or word-start limit)))))
+            (format "%s [block truncated; %d characters omitted]"
+                    preview (- total (length preview)))))))))
+
+(defun emacsvox-agent-shell--block-navigation-body-text (body)
+  "Normalize BODY for speech. BODY is a string or visible buffer bounds."
+  (when body
+    (let ((limit emacsvox-agent-shell-block-navigation-max-characters))
+      (if (and (integerp limit) (> limit 0))
+          (emacsvox-agent-shell--bounded-block-preview body limit)
+        (when-let* ((text (if (consp body)
+                              (emacsvox-agent-shell--visible-block-text (car body) (cdr body))
+                            body))
+                    (plain (string-trim (replace-regexp-in-string
+                                         "[[:space:]]+" " " (emacsvox-agent-shell--plain-text-with-facts text))))
+                    ((not (string-empty-p plain))))
+          plain)))))
 
 (defun emacsvox-agent-shell--block-section-text (start end section)
   "Return semantic speech text for fragment SECTION between START and END."
@@ -478,31 +508,41 @@ Discard renderer metadata so prepared tree speech is not described twice."
         (setq position next)))
     result))
 
+(defun emacsvox-agent-shell--map-visible-block-text (start end function &optional bounded)
+  "Pass visible speech spans from START to END to FUNCTION in display order.
+With BOUNDED, process long visible spans in chunks while preserving tree context."
+  (let ((position start) tree-context)
+    (while (< position end)
+      (let ((boundary (next-single-char-property-change position 'invisible nil end)))
+        (unless (invisible-p position)
+          (let ((visible-start position))
+            (while (< position boundary)
+              (let* ((next (if bounded (min boundary (+ position 4096)) boundary))
+                     (span (buffer-substring position next)))
+                ;; A split within one diff label must say “File” only once.
+                (when (and (> position visible-start)
+                           (eq (get-text-property (1- position) 'emacsvox-agent-shell-diff-heading) 'label)
+                           (eq (get-text-property 0 'emacsvox-agent-shell-diff-heading span) 'label))
+                  (remove-text-properties
+                   0 (next-single-property-change 0 'emacsvox-agent-shell-diff-heading span (length span))
+                   '(emacsvox-agent-shell-diff-heading nil) span))
+                (let ((description
+                       (emacsvox-text-tree--describe
+                        (emacsvox-agent-shell--diff-headings-for-speech
+                         (emacsvox-agent-shell--without-table-borders-for-speech span))
+                        tree-context)))
+                  (setq tree-context (cdr description))
+                  (funcall function (car description)))
+                (setq position next)))))
+        (setq position boundary)))))
+
 (defun emacsvox-agent-shell--visible-block-text (start end)
   "Return complete visible block text between START and END."
   (when (and start end (< start end))
-    (let ((position start)
-          parts tree-context)
-      (while (< position end)
-        (let ((next
-               (or
-                (next-single-char-property-change
-                 position 'invisible nil end)
-                end)))
-          (unless (invisible-p position)
-            ;; Keep renderer provenance until decorative table borders have
-            ;; been removed; plain copies cannot distinguish them from data.
-            (let ((description
-                   (emacsvox-text-tree--describe
-                    (emacsvox-agent-shell--diff-headings-for-speech
-                     (emacsvox-agent-shell--without-table-borders-for-speech
-                      (buffer-substring position next)))
-                    tree-context)))
-              (setq tree-context (cdr description))
-              (push (emacsvox-agent-shell--plain-text-with-facts (car description))
-                    parts)))
-          (setq position next)))
-      (let ((text (string-trim (string-join (nreverse parts)))))
+    (let (parts)
+      (emacsvox-agent-shell--map-visible-block-text
+       start end (lambda (span) (push (emacsvox-agent-shell--plain-text-with-facts span) parts)))
+      (let ((text (string-trim (apply #'concat (nreverse parts)))))
         (unless (string-empty-p text) text)))))
 
 (defun emacsvox-agent-shell--fragment-visibility (start end state)
@@ -531,20 +571,14 @@ Discard renderer metadata so prepared tree speech is not described twice."
          (label
           (emacsvox-agent-shell--concise-block-text
            (string-join (delq nil (list left right)) " ")))
-         (body-range
-          (emacsvox-agent-shell--block-section-range start end 'body))
-         (body
-          (if body-range
-              (emacsvox-agent-shell--visible-block-text
-               (car body-range) (cdr body-range))
-            (when (eq type 'user-prompt)
-              (emacsvox-agent-shell--visible-block-text start end)))))
+         (body-range (or (emacsvox-agent-shell--block-section-range start end 'body)
+                         (when (eq type 'user-prompt) (cons start end)))))
     (list :position start
           :end end
           :type type
           :state state
           :label label
-          :body body
+          :body-range body-range
           :visibility visibility
           :fold-state
           (when indicator
@@ -609,9 +643,7 @@ face list."
                (list :position position
                      :end body-end
                      :type 'user-prompt
-                     :body
-                     (emacsvox-agent-shell--visible-block-text
-                      position body-end))
+                     :body-range (cons position body-end))
                locations))
             (setq position next)))))
     (nreverse locations)))
@@ -877,9 +909,7 @@ Older renderers without that tag retain their contiguous source range."
         (push (list :position response
                     :end (point-max)
                     :type 'agent-response
-                    :body
-                    (emacsvox-agent-shell--visible-block-text
-                     response (point-max)))
+                    :body-range (cons response (point-max)))
               locations)))
     (sort (emacsvox-agent-shell--deduplicate-block-locations locations)
           (lambda (left right)
@@ -979,7 +1009,7 @@ Inline emphasis or links within a heading do not split its destination."
                     (emacsvox-agent-shell--heading-position-p end))
           (setq end (1+ end)))
         (list :position start :end end :type 'heading
-              :body (emacsvox-agent-shell--visible-block-text start end))))))
+              :body-range (cons start end))))))
 
 (defun emacsvox-agent-shell--link-location-at-position (position)
   "Return the visible rendered link containing POSITION, if any."
@@ -987,8 +1017,7 @@ Inline emphasis or links within a heading do not split its destination."
     (when-let* ((range (emacsvox-agent-shell--property-range-at-position
                        'agent-shell-markdown-url position)))
       (list :position (car range) :end (cdr range) :type 'link
-            :body (emacsvox-agent-shell--visible-block-text
-                   (car range) (cdr range))))))
+            :body-range range))))
 
 (defun emacsvox-agent-shell--property-location-in-direction
     (property location-function direction origin &optional end-boundary)
@@ -1033,8 +1062,7 @@ END-BOUNDARY is non-nil."
     (list :position start
           :end end
           :type 'user-prompt
-          :body
-          (emacsvox-agent-shell--visible-block-text start end))))
+          :body-range (cons start end))))
 
 (defun emacsvox-agent-shell--prompt-location-from-match (property match)
   "Return a user-prompt location for PROPERTY search MATCH."
@@ -1143,9 +1171,7 @@ END-BOUNDARY is non-nil."
       (list :position response
             :end (point-max)
             :type 'agent-response
-            :body
-            (emacsvox-agent-shell--visible-block-text
-             response (point-max))))))
+            :body-range (cons response (point-max))))))
 
 (defun emacsvox-agent-shell--block-location-in-direction
     (type direction origin)
@@ -1381,7 +1407,7 @@ the legacy fallback when its local boundary metadata is incomplete."
          (label (plist-get location :label))
          (body
           (emacsvox-agent-shell--block-navigation-body-text
-           (plist-get location :body)))
+           (or (plist-get location :body-range) (plist-get location :body))))
          (fallback
           (or label
               (emacsvox-agent-shell--block-type-label
