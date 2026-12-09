@@ -3765,6 +3765,8 @@ Return the beginning of the inserted row."
              backend-calls
              submissions)
         (setf (plist-get result :thread) "thread:one"
+              (plist-get result :total) 1
+              (plist-get result :matched) 1
               (plist-get result :tags) '("work")
               (plist-get result :orig-tags) '("work"))
         (let ((start
@@ -3798,6 +3800,28 @@ Return the beginning of the inserted row."
               (should-not (plist-get facts :events))
               (should-not
                (plist-get arguments :compatibility-actions)))))))))
+
+(ert-deftest emacsvox-notmuch-search-tag-union-cannot-prove-message-changes ()
+  "A multi-message thread can already display a tag held by one message."
+  (dolist (case '((notmuch-search-add-tag "+work" "Tag changes applied")
+                  (notmuch-search-tag-all "-work" "Tag changes applied")
+                  (notmuch-search-remove-tag "-absent" "Tags unchanged")))
+    (with-temp-buffer
+      (setq major-mode 'notmuch-search-mode)
+      (let ((result (copy-tree emacsvox-notmuch-test--search-result))
+            (target (car case)) spoken)
+        (setf (plist-get result :thread) "mixed"
+              (plist-get result :matched) 1
+              (plist-get result :total) 2)
+        (emacsvox-notmuch-test--insert-rendered-search-result result)
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'notmuch-search-find-stable-query-region)
+                   (lambda (&rest _) "thread:mixed"))
+                  ((symbol-function 'notmuch-tag) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text spoken))))
+          (funcall-interactively target (list (cadr case))))
+        (should (equal spoken (list (nth 2 case))))))))
 
 (ert-deftest emacsvox-notmuch-search-region-reports-only-actual-tag-delta ()
   "A mixed Search region reports tags changed on at least one target."

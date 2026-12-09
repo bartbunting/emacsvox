@@ -50,6 +50,7 @@
 (declare-function notmuch-interactive-region "notmuch-lib" ())
 (declare-function notmuch-search-foreach-result "notmuch" (beg end fn))
 (declare-function notmuch-search-get-result "notmuch" (&optional pos))
+(declare-function notmuch-tag-change-list "notmuch-tag" (tags &optional reverse))
 (declare-function notmuch-show-get-message-properties "notmuch-show" ())
 (declare-function notmuch-show-mapc "notmuch-show" (function))
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
@@ -224,12 +225,23 @@ search result."
                       (notmuch-interactive-region)))
           (cons region-beginning region-end))))))
 
-(defun emacsvox-notmuch--search-tag-snapshot-entry (position)
-  "Capture the Search result at POSITION for tag-state comparison."
+(defun emacsvox-notmuch--search-tag-snapshot-entry (position operations only-matched)
+  "Capture tag evidence at POSITION for OPERATIONS, respecting ONLY-MATCHED."
   (when-let* ((result (notmuch-search-get-result position)))
-    (list
-     :id (plist-get result :thread)
-     :tags (copy-sequence (plist-get result :tags)))))
+    (let* ((tags (plist-get result :tags))
+           (total (plist-get result :total))
+           (partial (and only-matched
+                         (not (and total (equal total (plist-get result :matched)))))))
+      ;; Search displays the union across the thread.  A displayed tag can
+      ;; belong to any message, including one outside a matched-only change.
+      (list :id (plist-get result :thread) :tags (copy-sequence tags)
+            :partial partial
+            :uncertain
+            (and (not (equal total 1))
+                 (cl-some (lambda (op)
+                            (and (or partial (string-prefix-p "+" op))
+                                 (member (substring op 1) tags)))
+                          operations))))))
 
 (defun emacsvox-notmuch--show-tag-snapshot-entry ()
   "Capture the current Show message for tag-state comparison."
@@ -248,12 +260,16 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
     ('notmuch-search-mode
      (pcase-let ((`(,beginning . ,end)
                    (emacsvox-notmuch--search-tag-bounds target arguments))
+                  (operations (if (eq target 'notmuch-search-archive-thread)
+                                  (notmuch-tag-change-list notmuch-archive-tags (car arguments))
+                                (car arguments)))
+                  (only-matched (or (eq target 'notmuch-search-tag-all) (nth 3 arguments)))
                   (entries nil))
        (notmuch-search-foreach-result beginning end
          (lambda (position)
            (when-let* ((entry
                         (emacsvox-notmuch--search-tag-snapshot-entry
-                         position)))
+                         position operations only-matched)))
              (push entry entries))))
        (setq entries (nreverse entries))
        (list
@@ -319,12 +335,15 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
         (let ((current (gethash (plist-get entry :id) state missing)))
           (if (eq current missing)
               (setq available nil)
-            (setq changes
-                  (append
-                   changes
-                   (emacsvox-notmuch--tag-differences
-                    (plist-get entry :tags) current)))))))
-    (list :available available :changes (delete-dups changes))))
+            (let ((delta (emacsvox-notmuch--tag-differences (plist-get entry :tags) current)))
+              ;; Notmuch redraws the row as if all messages were changed.
+              ;; Removing a tag from only the matches can leave the union intact.
+              (when (plist-get entry :partial)
+                (setq delta (cl-remove-if (lambda (op) (string-prefix-p "-" op)) delta)))
+              (setq changes (append changes delta)))))))
+    (list :available available :changes (delete-dups changes)
+          :uncertain (cl-some (lambda (entry) (plist-get entry :uncertain))
+                              (plist-get snapshot :entries)))))
 
 (defun emacsvox-notmuch--tag-unchanged-feedback ()
   "Report that an interactive Notmuch tag command changed no tags."
@@ -347,13 +366,18 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
                     (emacsvox-notmuch--tag-snapshot-result snapshot))
                    (changes (plist-get outcome :changes)))
               (when (plist-get outcome :available)
-                (if changes
+                (cond
+                 (changes
                     (pcase mode
                       ('notmuch-search-mode
                        (emacsvox-notmuch--tag-feedback changes))
                       ('notmuch-show-mode
-                       (emacsvox-notmuch--show-tag-feedback changes)))
-                  (emacsvox-notmuch--tag-unchanged-feedback))))))
+                       (emacsvox-notmuch--show-tag-feedback changes))))
+                 ((plist-get outcome :uncertain)
+                  (emacsvox-notmuch--submit-text-feedback
+                   '(:role message-thread :mail-action-kind tag)
+                   'state-change nil "Tag changes applied"))
+                 (t (emacsvox-notmuch--tag-unchanged-feedback)))))))
         result))))
 
 (defun emacsvox-notmuch--tag-state-around (target original arguments)
@@ -423,6 +447,8 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
       (setf (alist-get 'observed emacsvox-notmuch--archive-context) t)
       (unless (plist-get outcome :available)
         (setf (alist-get 'complete emacsvox-notmuch--archive-context) nil))
+      (when (plist-get outcome :uncertain)
+        (setf (alist-get 'uncertain emacsvox-notmuch--archive-context) t))
       (when (plist-get outcome :changes)
         (setf (alist-get 'changed emacsvox-notmuch--archive-context) t)))))
 
@@ -431,6 +457,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
   (cond
    ((not (alist-get 'configured context)) 'not-configured)
    ((alist-get 'changed context) 'changed)
+   ((alist-get 'uncertain context) 'applied)
    ((and (alist-get 'observed context)
          (alist-get 'complete context))
     'unchanged)))
@@ -455,6 +482,7 @@ When UNARCHIVE is non-nil, report the reverse operation."
               "%s %s"
               (if unarchive "Unarchived" "Archived")
               (symbol-name object)))
+            ('applied "Archive tags applied")
             ('unchanged "Archive tags unchanged")
             ('not-configured "Archive tags are not configured")))
          (item-summary
@@ -519,6 +547,7 @@ instead of producing their own feedback."
             (list
              (cons 'configured (and notmuch-archive-tags t))
              (cons 'observed nil)
+             (cons 'uncertain nil)
              (cons 'complete t)
              (cons 'changed nil))))))
     (if (not context)
