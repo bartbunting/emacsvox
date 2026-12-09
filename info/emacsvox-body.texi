@@ -8396,9 +8396,9 @@ operations; Emacsvox presents the result of the action you invoke.
 @cindex saved searches, Notmuch
 @cindex widgets, Notmuch Hello
 
-Moving among Hello widgets speaks each saved search's label and displayed
-message count@comma{} or identifies the button or link reached. Use these common
-Hello commands:
+Moving among Hello widgets speaks each saved search's label and message
+count. When you reach the search field@comma{} you hear “Search field” followed
+by any query already there.
 
 @table @kbd
 @item TAB
@@ -8441,11 +8441,11 @@ Completion reports the final thread count on the notification stream without
 repeating that result. If completion occurs before an early result could be
 announced@comma{} it reports the count and result at point@comma{} or a zero-thread summary.
 
-If you navigate@comma{} invoke another command@comma{} or leave before completion@comma{} the later
-announcement is only a generic count on the notification stream. It does not
-reread the selected row or disclose the query@comma{} sender@comma{} recipients@comma{} subject@comma{}
-tags@comma{} or attachment metadata. Killing the owning search buffer silently
-cancels that delivery.
+If you navigate@comma{} invoke another command in the search@comma{} or switch to
+another buffer or frame before results arrive@comma{} you hear only a generic
+count on the notification stream. The query@comma{} sender@comma{} recipients@comma{} subject@comma{}
+tags@comma{} and attachment details stay private. Killing the owning search buffer
+cancels delivery.
 
 @enumerate
 @item
@@ -8538,9 +8538,10 @@ if there are several messages between the two replies.
 
 Use @kbd{n} and @kbd{p} for messages matching the search@comma{} or uppercase @kbd{N} and @kbd{P}
 to visit every message in either direction. Up and Down read the row you
-reach. Press @kbd{@key{RET}} to show the selected message. Tree uses your Search
-field settings for author names and subjects. Removing @code{authors} also
-omits the parent's name from reply announcements.
+reach. Press @kbd{@key{RET}} to open and hear the selected message. In split view@comma{}
+keyboard focus stays in Tree. Tree uses your Search field settings for
+author names and subjects. Removing @code{authors} also omits the parent's name
+from reply announcements.
 
 You hear “Level 1” for a direct reply and “Level 2” for a reply to it.
 Emacsvox announces the level when it changes. Moving between replies at
@@ -8573,6 +8574,11 @@ skipping hidden alternative bodies. When no body text is visible@comma{} point f
 back to a leaf MIME-part button where possible. That button announces a
 bounded filename@comma{} content type@comma{} and size.
 
+To read continuously@comma{} press @kbd{C-e i} on a speech server that supports
+@ref{Reading From Point,tracked reading,,emacsvox,}. It reads from point to the end of the Show buffer@comma{} which
+can include several messages. It skips folded quotations. To read one
+screen at a time@comma{} use @kbd{@key{SPC}}.
+
 Line reading speaks a visible sender row even if the preceding message ends
 with folded quoted text; it does not unfold the quote. In a short graphical
 window@comma{} Down advances through ordinary body text before speaking the next
@@ -8602,9 +8608,12 @@ Run @code{notmuch-show-next-message}@comma{} including closed messages.
 @item P
 Run @code{notmuch-show-previous-message}@comma{} including closed messages.
 @item SPC
-Run @code{notmuch-show-advance-and-archive}. Within a message@comma{} speech reads the
-newly visible page; at a message transition it reads the new message;
-at the thread end it reports the actual archive outcome and destination.
+Read the rest of the opening screen in place if it contains unread text.
+If the opening summary shortened the first body line@comma{} reading resumes
+at the start of that line. Subsequent presses run
+@code{notmuch-show-advance-and-archive} and read the newly visible page.
+At a message boundary you hear the next message. At the end of the
+thread you hear the archive result and destination.
 @item DEL
 Run @code{notmuch-show-rewind} and read the resulting page or message.
 @item RET
@@ -8635,7 +8644,8 @@ Run @code{notmuch-show-save-attachments}. Speech confirms when the command
 returns@comma{} but Notmuch exposes no per-attachment result here. The
 confirmation therefore cannot distinguish partial skips.
 @item . s
-Run @code{notmuch-show-save-part} on the current MIME part.
+Run @code{notmuch-show-save-part} on the current MIME part. You hear the
+save confirmation once the file has been written.
 @item . v
 Run @code{notmuch-show-view-part}.
 @item . o
@@ -8645,7 +8655,9 @@ Run @code{notmuch-show-choose-mime-of-part}.
 @end table
 
 These are the ordinary Show bindings. Table reading temporarily changes the
-reading keys described below. Viewing@comma{} saving@comma{} overwriting@comma{} or launching a
+reading keys described below. If a message movement key reaches the start
+or end of the thread@comma{} you hear the boundary and keep your reading position.
+Viewing@comma{} saving@comma{} overwriting@comma{} or launching a
 MIME part is an explicit Notmuch operation. Navigation and detail inspection never open an attachment or an
 external viewer by themselves.
 
@@ -8696,10 +8708,12 @@ table support was loaded needs a refresh before it has cell navigation.
 @cindex tags, Notmuch
 @cindex archiving, Notmuch
 
-Emacsvox compares displayed tags before and after an interactive change and
-reports actual additions and removals. Adding an existing tag or removing an
-absent tag reports ``Tags unchanged''. Errors and cancelled commands do not
-produce success feedback.
+Emacsvox compares displayed tags before and after an interactive change.
+In Show@comma{} adding a tag the message already has or removing an absent tag
+reports “Tags unchanged”. A Search row lists tags held by any message in
+the thread. If just one of two messages has a tag@comma{} applying it to both
+leaves the displayed list the same. You hear “Tag changes applied” when
+the row cannot tell you which messages changed.
 
 These Show commands receive result-aware feedback:
 
@@ -8716,9 +8730,11 @@ Run @code{notmuch-show-archive-message-then-next-or-next-thread}.
 Run @code{notmuch-show-archive-thread-then-next}.
 @end table
 
-Archive feedback distinguishes a real change@comma{} unchanged archive tags@comma{} and an
-unset @code{notmuch-archive-tags}. Movement wrappers combine the result instead of
-duplicating the feedback of nested tag or archive commands.
+Archiving reports the change@comma{} whether the archive tags were already in
+the requested state@comma{} or whether @code{notmuch-archive-tags} is unset. When a
+Search row cannot establish the change@comma{} you hear “Archive tags applied”.
+If the command moves to another message or thread@comma{} you also hear the
+destination.
 
 @node Notmuch Speech And Privacy
 @section Choose fields@comma{} status@comma{} and privacy
