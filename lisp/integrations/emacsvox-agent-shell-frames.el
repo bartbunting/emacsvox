@@ -55,7 +55,9 @@ A non-nil return means the transport owns playback. A nil TEXT resolves KEY.")
                                              (or buffer (current-buffer)))
            when (frame-live-p frame) collect (cons frame (emacsvox-frame-speech-endpoint frame))))
 
-(defun emacsvox-agent-shell--each-destination (audience deliver)
+(defun emacsvox-agent-shell--each-destination (audience deliver &optional eligible)
+  "Call DELIVER once per speech destination with an eligible frame in AUDIENCE.
+When supplied, ELIGIBLE runs in each frame with the source buffer current."
   (let ((source (current-buffer)) (emacsvox-agent-shell--speech-audience nil) seen)
     (dolist (entry audience)
       (let ((frame (car entry)) (endpoint (cdr entry)))
@@ -69,7 +71,8 @@ A non-nil return means the transport owns playback. A nil TEXT resolves KEY.")
                      endpoint
                      (lambda ()
                        (let ((lanes (cons tts-speaker-process tts-notify-process)))
-                         (unless (member lanes seen)
+                         (when (and (not (member lanes seen))
+                                    (or (not eligible) (funcall eligible frame)))
                            (push lanes seen)
                            (funcall deliver frame))))))))
             ;; A disconnected transport must not abort the ACP event or silence
@@ -82,18 +85,26 @@ A non-nil return means the transport owns playback. A nil TEXT resolves KEY.")
        (lambda (_frame) (apply original args)))
     (apply original args)))
 
+(defun emacsvox-agent-shell--frame-full-p (_frame)
+  (emacsvox-agent-shell--speech-level-at-least-p 'full))
+
+(defun emacsvox-agent-shell--frame-processing-cue (original facts icon)
+  (if emacsvox-agent-shell--speech-audience
+      (emacsvox-agent-shell--each-destination
+       emacsvox-agent-shell--speech-audience
+       (lambda (_frame) (funcall original facts icon)) #'emacsvox-agent-shell--frame-full-p)
+    (funcall original facts icon)))
+
 (defun emacsvox-agent-shell--frame-notification (original text facts &rest args)
   (if (not emacsvox-agent-shell--speech-audience)
       (apply original text facts args)
     (emacsvox-agent-shell--each-destination
      emacsvox-agent-shell--speech-audience
-     (lambda (_frame)
-       (when (or (not (eq 'agent-tool (plist-get facts :role)))
-                 (emacsvox-agent-shell--speech-level-at-least-p 'full))
-         (apply original text facts args))))))
+     (lambda (_frame) (apply original text facts args))
+     (when (eq 'agent-tool (plist-get facts :role)) #'emacsvox-agent-shell--frame-full-p))))
 
-(defun emacsvox-agent-shell--frame-tool-update (original event)
-  ;; The upstream renderer can finish processing this event after emit-event returns.
+(defun emacsvox-agent-shell--frame-session-update (original event)
+  ;; Failure and tool rendering can finish outside the upstream event dispatch.
   (let ((emacsvox-agent-shell--speech-audience (emacsvox-agent-shell--subscribers)))
     (funcall original event)))
 
@@ -169,9 +180,8 @@ A non-nil return means the transport owns playback. A nil TEXT resolves KEY.")
     (lambda (body)
       (if audience
           (emacsvox-agent-shell--each-destination
-           audience (lambda (frame)
-                      (when (memq frame emacsvox-agent-shell--speech-subscribers)
-                        (funcall deliver body))))
+           audience (lambda (_frame) (funcall deliver body))
+           (lambda (frame) (memq frame emacsvox-agent-shell--speech-subscribers)))
         (emacsvox-frame-speech-call nil deliver body)))))
 
 (defun emacsvox-agent-shell--frame-focused (original &optional buffer)
@@ -206,7 +216,9 @@ A non-nil return means the transport owns playback. A nil TEXT resolves KEY.")
     (emacsvox-agent-shell--speak-content emacsvox-agent-shell--frame-feedback)
     (emacsvox-agent-shell--speak-turn-completion emacsvox-agent-shell--frame-feedback)
     (emacsvox-agent-shell--question-event emacsvox-agent-shell--frame-feedback)
-    (emacsvox-agent-shell--present-tool-update emacsvox-agent-shell--frame-tool-update)
+    (emacsvox-agent-shell--processing-cue emacsvox-agent-shell--frame-processing-cue)
+    (emacsvox-agent-shell--announce-session-failure emacsvox-agent-shell--frame-session-update)
+    (emacsvox-agent-shell--present-tool-update emacsvox-agent-shell--frame-session-update)
     (emacsvox-agent-shell--notify-event emacsvox-agent-shell--frame-notification)
     (emacsvox-agent-shell--submit-icon-feedback emacsvox-agent-shell--frame-feedback)
     (tts-stop emacsvox-agent-shell--protected-frame-stop 10)))

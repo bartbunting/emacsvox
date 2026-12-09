@@ -899,6 +899,11 @@ status and terminal-output digests so late updates remain deduplicated."
                (zerop (hash-table-count emacsvox-agent-shell--tool-output-cache)))
       (setq emacsvox-agent-shell--tool-output-cache nil))))
 
+(defun emacsvox-agent-shell--processing-cue (facts icon)
+  "Submit the lifecycle ICON under FACTS at Full speech."
+  (when (emacsvox-agent-shell--speech-level-at-least-p 'full)
+    (emacsvox-agent-shell--submit-icon-feedback facts 'notification icon)))
+
 (defun emacsvox-agent-shell--handle-lifecycle-event (event)
   "Provide semantic processing feedback for public Agent Shell EVENT."
   (let ((event-type (map-elt event :event))
@@ -955,15 +960,9 @@ status and terminal-output digests so late updates remain deduplicated."
     (when emacsvox-agent-shell-signal-processing
       (pcase event-type
         ((or 'init-started 'input-submitted)
-         (when (emacsvox-agent-shell--speech-level-at-least-p 'full)
-           (emacsvox-agent-shell--submit-icon-feedback
-            facts 'notification
-            emacsvox-agent-shell-processing-start-icon)))
+         (emacsvox-agent-shell--processing-cue facts emacsvox-agent-shell-processing-start-icon))
         ('init-finished
-         (when (emacsvox-agent-shell--speech-level-at-least-p 'full)
-           (emacsvox-agent-shell--submit-icon-feedback
-            facts 'notification
-            emacsvox-agent-shell-processing-end-icon)))
+         (emacsvox-agent-shell--processing-cue facts emacsvox-agent-shell-processing-end-icon))
         ('turn-complete
          (emacsvox-agent-shell--speak-turn-completion event))
         ('error

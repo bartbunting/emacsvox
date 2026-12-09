@@ -13858,6 +13858,70 @@ Return speech events plus the target character.  DIRECTION is `forward' or
     (should-error (emacsvox-agent-shell-enable) :type 'user-error)))
 
 
+(ert-deftest emacsvox-agent-shell-graphical-frame-processing-cues ()
+  "A processing cue reaches the subscriber whose selected window qualifies."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-agent-shell-frames)
+  (let* ((front (selected-frame)) (back (make-frame))
+         (front-process (make-pipe-process :name "front speech" :noquery t))
+         (back-process (make-pipe-process :name "back speech" :noquery t)))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (let ((shell (current-buffer)) destinations)
+              (setq major-mode 'agent-shell-mode)
+              (setq-local agent-shell--state (agent-shell--make-state :buffer shell)
+                          emacsvox-agent-shell-speech-level 'auto)
+              (set-window-buffer (frame-selected-window front) shell)
+              (emacsvox-frame-speech-attach front front-process)
+              (emacsvox-frame-speech-attach back back-process)
+              (emacsvox-agent-shell-subscribe-frame shell front)
+              (emacsvox-agent-shell-subscribe-frame shell back)
+              (emacsvox-agent-shell--lifecycle-event-setup)
+              (cl-letf (((symbol-function 'emacsvox-aural-submit-actions)
+                         (lambda (&rest _) (push tts-speaker-process destinations))))
+                (dolist (focused '(t nil))
+                  (let ((emacsvox-agent-shell-foreground-speech-level (if focused 'full 'quiet))
+                        (emacsvox-agent-shell-background-speech-level (if focused 'quiet 'full)))
+                    (dolist (event '(init-started init-finished))
+                      (setq destinations nil)
+                      (agent-shell--emit-event :event event)
+                      (should (equal destinations
+                                     (list (if focused front-process back-process)))))))))))
+      (emacsvox-frame-speech-detach front)
+      (emacsvox-frame-speech-detach back)
+      (delete-frame back)
+      (delete-process front-process)
+      (delete-process back-process))))
+
+(ert-deftest emacsvox-agent-shell-graphical-pending-shared-speech ()
+  "A pending update still reaches a subscriber sharing the desktop speaker."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-agent-shell-frames)
+  (let ((first (selected-frame)) (second (make-frame)))
+    (unwind-protect
+        (save-window-excursion
+          (emacsvox-agent-shell-test--with-current-session
+            (let ((shell (current-buffer)) (emacsvox-agent-shell-speech-delay 60) spoken)
+              (set-window-buffer (frame-selected-window first) shell)
+              (set-window-buffer (frame-selected-window second) shell)
+              (emacsvox-agent-shell-subscribe-frame shell first)
+              (emacsvox-agent-shell-subscribe-frame shell second)
+              (cl-letf (((symbol-function 'tts-notify-process) #'ignore)
+                        ((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (dolist (body '("Both subscribed" "One remaining"))
+                  (emacsvox-agent-shell-test--render-response-section
+                   :namespace-id "out-of-turn" :block-id (concat body "-agent_message_chunk")
+                   :body body :create-new t)
+                  (when (equal body "One remaining")
+                    (emacsvox-agent-shell-unsubscribe-frame shell second))
+                  (cancel-timer emacsvox-agent-shell--out-of-turn-speech-timer)
+                  (emacsvox-agent-shell--deliver-out-of-turn-pending shell)))
+              (should (equal (nreverse spoken)
+                             '("Agent update: Both subscribed" "Agent update: One remaining"))))))
+      (delete-frame second))))
+
 (ert-deftest emacsvox-agent-shell-pending-question-graphical-frames ()
   "Each frame jumps and speaks independently in a shared conversation."
   (skip-unless (display-graphic-p))

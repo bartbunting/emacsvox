@@ -23,6 +23,8 @@
     emacsvox-agent-shell-diff-headings-graphical-navigation
     emacsvox-agent-shell-question-graphical-controls
     emacsvox-agent-shell-pending-question-graphical-frames
+    emacsvox-agent-shell-graphical-frame-processing-cues
+    emacsvox-agent-shell-graphical-pending-shared-speech
     emacsvox-agent-shell-streamed-output-graphical-reading
     emacsvox-agent-shell-live-input-graphical-visual-speech
     emacsvox-agent-shell-live-input-graphical-wrapped-speech
