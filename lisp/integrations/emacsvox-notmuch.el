@@ -1187,15 +1187,13 @@ boundary when the selected thread does not change."
   (emacsvox-notmuch--speak-landed-message nil (emacsvox-notmuch--move-to-message-body)))
 
 (defun emacsvox-notmuch--end-of-thread-feedback ()
-  "Select the current body and announce the end of its thread."
-  (emacsvox-notmuch--move-to-message-body)
+  "Announce the end of the current thread."
   (emacsvox-notmuch--submit-text-feedback
    (emacsvox-notmuch-thread-facts 'select 'focus-entered)
    'navigation 'select-object "End of thread"))
 
 (defun emacsvox-notmuch--beginning-of-thread-feedback ()
-  "Select the current body and announce the beginning of its thread."
-  (emacsvox-notmuch--move-to-message-body)
+  "Announce the beginning of the current thread."
   (emacsvox-notmuch--submit-text-feedback
    (emacsvox-notmuch-thread-facts 'select 'focus-entered)
    'navigation 'select-object "Beginning of thread"))
@@ -1205,9 +1203,12 @@ boundary when the selected thread does not change."
 BACKWARD means to start from the top of the current message."
   (if (not (and (eq major-mode 'notmuch-show-mode) (ems-interactive-p target)))
       (apply original arguments)
-    (let ((origin (point))
-          (buffer (current-buffer))
-          (before-id (emacsvox-notmuch--current-show-message-id)))
+    (let* ((origin (point-marker))
+           (buffer (current-buffer))
+           (window (and (eq buffer (window-buffer)) (selected-window)))
+           (start (and window (copy-marker (window-start window))))
+           (vscroll (and window (window-vscroll window t)))
+           (before-id (emacsvox-notmuch--current-show-message-id)))
       (when backward (notmuch-show-move-to-message-top))
       (let ((result (apply original arguments)))
         (when (eq major-mode 'notmuch-show-mode)
@@ -1220,6 +1221,9 @@ BACKWARD means to start from the top of the current message."
                             (not (notmuch-show-message-visible-p)))))
               (progn
                 (goto-char origin)
+                (when (and (window-live-p window) (eq buffer (window-buffer window)))
+                  (set-window-start window start t)
+                  (set-window-vscroll window vscroll t))
                 (if backward
                     (emacsvox-notmuch--beginning-of-thread-feedback)
                   (emacsvox-notmuch--end-of-thread-feedback)))

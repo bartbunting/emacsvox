@@ -3054,8 +3054,7 @@ Return the beginning of the inserted row."
         (should
          (equal
           (nreverse events)
-          '((body)
-            (icon select-object)
+          '((icon select-object)
             (speak "End of thread"))))))))
 
 (ert-deftest emacsvox-notmuch-show-previous-navigation-announces-thread-start ()
@@ -3096,9 +3095,33 @@ Return the beginning of the inserted row."
          (equal
           (nreverse events)
           '((top)
-            (body)
             (icon select-object)
             (speak "Beginning of thread"))))))))
+
+(ert-deftest emacsvox-notmuch-boundary-preserves-the-reading-window ()
+  "A failed move from the middle of a message preserves point and the viewport."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-show-mode)
+      (emacsvox-notmuch-test--insert-quote-mail
+       "Only message"
+       (list (list :id 1 :content-type "text/plain"
+                   :content (mapconcat #'number-to-string (number-sequence 1 200) "\n"))))
+      (emacsvox-notmuch-test--find-text "110")
+      (forward-char 2)
+      (recenter)
+      (redisplay t)
+      (let ((origin (point)) (start (window-start)) said)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (setq said text))))
+          (dolist (key '("p" "n" "P" "N"))
+            (call-interactively (key-binding key))
+            (redisplay t)
+            (should (equal said (if (member key '("p" "P")) "Beginning of thread" "End of thread")))
+            (should (= origin (point)))
+            (should (= start (window-start)))))))))
 
 (ert-deftest emacsvox-notmuch-show-navigation-can-return-from-message-bodies ()
   "Previous navigation should cross messages after body positioning."
