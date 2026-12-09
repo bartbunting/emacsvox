@@ -9078,6 +9078,9 @@ buffer ending in @code{<2>} is announced as “Codex agent session 2” followed
 by the project name.
 
 Use @kbd{M-x emacsvox-agent-shell-speak-header} for the full session header.
+If the agent reports its sign-in state@comma{} the header tells you whether you are
+signed in. When sign-in becomes necessary@comma{} processing feedback announces it
+once. You can inspect the Account entry in the transcript for account details.
 When @code{agent-shell-show-cost-indicator} is enabled and the provider reports a
 positive cost@comma{} the header includes the cumulative cost with Agent Shell's
 currency and rounding.
@@ -9288,9 +9291,10 @@ Run @code{emacsvox-agent-shell-speak-response-overview}.  It reports line@comma{
 heading@comma{} source-block@comma{} and table counts plus a bounded opening preview.
 @end table
 
-These commands remain usable at @code{notify} and @code{quiet}.  If no turn has
-completed@comma{} they say that no completed response is available rather than
-presenting a streaming partial or failed answer.
+These commands remain usable at @code{notify} and @code{quiet}. After restoring a saved
+session@comma{} both use the most recent answer in the restored history@comma{} including
+when the last prompt is unanswered. Historical tool calls stay quiet during
+restore. If the history contains no answer@comma{} both commands tell you so.
 
 @node Agent Shell Transcript Navigation
 @section Navigate transcript blocks
@@ -9615,6 +9619,11 @@ Agent Shell interrupt.  A failed or interrupted partial response is not cached
 as complete.  Press @kbd{C-c r} for the preceding completed response@comma{} or
 @kbd{C-c R} for its overview.  Read the error block in the transcript for the
 provider's details and edit the live prompt before resubmitting.
+
+If Agent Shell cannot start or restore a session@comma{} the transcript becomes
+read-only. Processing feedback announces the reason and the recovery command.
+You can hear them again in the full session header or reach the failure with
+@kbd{e} or @kbd{E}. Use @kbd{M-x agent-shell-reload} when offered to retry a saved session.
 
 Use @kbd{M-x agent-shell-restart} when Agent Shell itself needs a fresh process
 for the same project.  Use @kbd{M-x emacsvox-agent-shell-enable} to reinstall
@@ -14431,23 +14440,25 @@ Use @kbd{M-x emacsvox-agent-shell-enable} to reinstall speech hooks after
 deliberately disabling them or while testing live integration changes.
 
 The minimum supported Agent Shell is 0.85.3. The integration pins target
-Agent Shell 0.97.3 at @code{83b22ac}@comma{} Shell Maker 0.98.3 at @code{cba42ef}@comma{} and
-ACP 0.19.1 at @code{0b4240f}. A personal
-package upgrade does not refresh @code{test/integration-dependencies.json} or its
-prepared tree. When the preparer rejects a changed lock@comma{} choose a fresh
-@code{TEST_DEPS_DIR} and pass the same directory to preparation and both integration
-gates; preserve the old directory until it is no longer needed.
+Agent Shell 0.99.14 at @code{065448f}@comma{} Shell Maker 0.98.3 at @code{cba42ef}@comma{} and
+ACP 0.20.3 at @code{041470e}. This Agent Shell requires ACP 0.20.1 or newer.
+To test a package upgrade@comma{} update @code{test/integration-dependencies.json} and
+prepare it in a fresh @code{TEST_DEPS_DIR}. Pass that directory to both integration
+gates. You can reuse the earlier directory for compatibility checks.
 
 For every pin refresh@comma{} compare all Emacsvox navigation@comma{} speech-control@comma{} table@comma{}
 and repeat keys against shell and viewport maps@comma{} inherited Shell Maker maps@comma{}
-list editing@comma{} inline actions@comma{} permission and question controls@comma{} and transients. Verify
-effective keys in real prompt and transcript contexts. The scoped overrides are: viewport @kbd{t} discovers tables; table @kbd{r} reads
-rows instead of quoting or replying; viewport table @kbd{c} reads columns and @kbd{a}
-selects table speech instead of continuing or repeating a reply. The table @kbd{k}
-copy prefix takes precedence over Emacsvox's source-block jump. These preserve
-consistent reading keys; the displaced commands remain available through
-@kbd{M-x} as documented in the Agent Shell user chapter. Prompt letters remain
-literal input@comma{} and repeat navigation must release unrelated keys.
+list editing@comma{} inline actions@comma{} permission and question controls@comma{} and transients.
+Include filtered bindings and check where they take effect. In Explicit input@comma{}
+Return activates the live prompt and still invokes actions on transcript controls.
+Verify effective keys in real prompt and transcript contexts. In viewport view
+mode @kbd{t} discovers tables and @kbd{? t} opens the upstream thought-level selector.
+During table reading@comma{} @kbd{r} reads a row@comma{} @kbd{c} reads a column and @kbd{a} selects
+table speech. The table @kbd{k} copy prefix takes precedence over Emacsvox's
+source-block jump. The Agent Shell user chapter gives the @kbd{M-x} commands for
+quoting@comma{} replying@comma{} continuing and repeating a reply while reading a table.
+Prompt letters remain literal input@comma{} and repeat navigation must release
+unrelated keys.
 
 Empty-input override submission may reroute queued input while explicit input
 activation is browsing; nonempty drafts retain the edit requirement. Upstream
@@ -14542,7 +14553,10 @@ The integration uses three deliberately different contract layers:
 
 The lifecycle subscription currently consumes @code{init-started}@comma{}
 @code{init-finished}@comma{} @code{session-selected}@comma{} @code{session-restored}@comma{} @code{input-submitted}@comma{}
-@code{turn-complete}@comma{} @code{error}@comma{} @code{elicitation-request}@comma{} and @code{elicitation-response}.
+@code{turn-complete}@comma{} @code{error}@comma{} @code{auth-status-update}@comma{} @code{elicitation-request}@comma{} and
+@code{elicitation-response}. A failed startup can finish without an error event.
+On versions with @code{agent-shell--fail-shell}@comma{} its recorded reason and available
+recovery command supply the announcement and the explicit header.
 Dedicated subscriptions consume
 @code{permission-request}@comma{} @code{permission-response}@comma{} and @code{tool-call-update}.  Add new
 semantic behaviour at the public event layer when Agent Shell exposes it; keep
@@ -14574,8 +14588,10 @@ Current Agent Shell omits rendered Codex @code{rawOutput} and textual diffs from
 @code{tool-call-update}.  A narrow @code{agent-shell--on-notification} adapter joins that
 public event to the body rendered during the same call@comma{} matching both the
 owning buffer and qualified fragment ID@.  Full tool speech is submitted after
-rendering returns.  Output digests and lifecycle statuses are tracked separately
-so late output is spoken without repeating identical updates.  Renderer IDs
+rendering returns. Track status separately from output. While output speech
+is off@comma{} keep references to the provider payload until the tool leaves the
+session history. Compare it on demand if Full is enabled later. This keeps an
+identical completion quiet and makes changed output available immediately. Renderer IDs
 without a matching public event do not authorise tool feedback.
 
 Until upstream exposes public steering and push lifecycle events@comma{} small

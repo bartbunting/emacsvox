@@ -940,23 +940,25 @@ Use ~M-x emacsvox-agent-shell-enable~ to reinstall speech hooks after
 deliberately disabling them or while testing live integration changes.
 
 The minimum supported Agent Shell is 0.85.3. The integration pins target
-Agent Shell 0.97.3 at =83b22ac=, Shell Maker 0.98.3 at =cba42ef=, and
-ACP 0.19.1 at =0b4240f=. A personal
-package upgrade does not refresh =test/integration-dependencies.json= or its
-prepared tree. When the preparer rejects a changed lock, choose a fresh
-=TEST_DEPS_DIR= and pass the same directory to preparation and both integration
-gates; preserve the old directory until it is no longer needed.
+Agent Shell 0.99.14 at =065448f=, Shell Maker 0.98.3 at =cba42ef=, and
+ACP 0.20.3 at =041470e=. This Agent Shell requires ACP 0.20.1 or newer.
+To test a package upgrade, update =test/integration-dependencies.json= and
+prepare it in a fresh =TEST_DEPS_DIR=. Pass that directory to both integration
+gates. You can reuse the earlier directory for compatibility checks.
 
 For every pin refresh, compare all Emacsvox navigation, speech-control, table,
 and repeat keys against shell and viewport maps, inherited Shell Maker maps,
-list editing, inline actions, permission and question controls, and transients. Verify
-effective keys in real prompt and transcript contexts. The scoped overrides are: viewport ~t~ discovers tables; table ~r~ reads
-rows instead of quoting or replying; viewport table ~c~ reads columns and ~a~
-selects table speech instead of continuing or repeating a reply. The table ~k~
-copy prefix takes precedence over Emacsvox's source-block jump. These preserve
-consistent reading keys; the displaced commands remain available through
-~M-x~ as documented in the Agent Shell user chapter. Prompt letters remain
-literal input, and repeat navigation must release unrelated keys.
+list editing, inline actions, permission and question controls, and transients.
+Include filtered bindings and check where they take effect. In Explicit input,
+Return activates the live prompt and still invokes actions on transcript controls.
+Verify effective keys in real prompt and transcript contexts. In viewport view
+mode ~t~ discovers tables and ~? t~ opens the upstream thought-level selector.
+During table reading, ~r~ reads a row, ~c~ reads a column and ~a~ selects
+table speech. The table ~k~ copy prefix takes precedence over Emacsvox's
+source-block jump. The Agent Shell user chapter gives the ~M-x~ commands for
+quoting, replying, continuing and repeating a reply while reading a table.
+Prompt letters remain literal input, and repeat navigation must release
+unrelated keys.
 
 Empty-input override submission may reroute queued input while explicit input
 activation is browsing; nonempty drafts retain the edit requirement. Upstream
@@ -1041,7 +1043,10 @@ The integration uses three deliberately different contract layers:
 
 The lifecycle subscription currently consumes =init-started=,
 =init-finished=, =session-selected=, =session-restored=, =input-submitted=,
-=turn-complete=, =error=, =elicitation-request=, and =elicitation-response=.
+=turn-complete=, =error=, =auth-status-update=, =elicitation-request=, and
+=elicitation-response=. A failed startup can finish without an error event.
+On versions with =agent-shell--fail-shell=, its recorded reason and available
+recovery command supply the announcement and the explicit header.
 Dedicated subscriptions consume
 =permission-request=, =permission-response=, and =tool-call-update=.  Add new
 semantic behaviour at the public event layer when Agent Shell exposes it; keep
@@ -1073,8 +1078,10 @@ Current Agent Shell omits rendered Codex =rawOutput= and textual diffs from
 =tool-call-update=.  A narrow =agent-shell--on-notification= adapter joins that
 public event to the body rendered during the same call, matching both the
 owning buffer and qualified fragment ID.  Full tool speech is submitted after
-rendering returns.  Output digests and lifecycle statuses are tracked separately
-so late output is spoken without repeating identical updates.  Renderer IDs
+rendering returns. Track status separately from output. While output speech
+is off, keep references to the provider payload until the tool leaves the
+session history. Compare it on demand if Full is enabled later. This keeps an
+identical completion quiet and makes changed output available immediately. Renderer IDs
 without a matching public event do not authorise tool feedback.
 
 Until upstream exposes public steering and push lifecycle events, small

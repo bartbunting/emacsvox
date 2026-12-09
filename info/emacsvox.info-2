@@ -3506,9 +3506,12 @@ a Codex buffer ending in ‘<2>’ is announced as “Codex agent session 2”
 followed by the project name.
 
    Use ‘M-x emacsvox-agent-shell-speak-header’ for the full session
-header.  When ‘agent-shell-show-cost-indicator’ is enabled and the
-provider reports a positive cost, the header includes the cumulative
-cost with Agent Shell's currency and rounding.
+header.  If the agent reports its sign-in state, the header tells you
+whether you are signed in.  When sign-in becomes necessary, processing
+feedback announces it once.  You can inspect the Account entry in the
+transcript for account details.  When ‘agent-shell-show-cost-indicator’
+is enabled and the provider reports a positive cost, the header includes
+the cumulative cost with Agent Shell's currency and rounding.
 
 
 File: emacsvox.info,  Node: Answering Agent Questions,  Next: Agent Shell Speech And Privacy,  Prev: Starting An Agent Shell Session,  Up: Agent Shell
@@ -3741,9 +3744,11 @@ These commands work from the shell and its associated viewports:
      line, heading, source-block, and table counts plus a bounded
      opening preview.
 
-   These commands remain usable at ‘notify’ and ‘quiet’.  If no turn has
-completed, they say that no completed response is available rather than
-presenting a streaming partial or failed answer.
+   These commands remain usable at ‘notify’ and ‘quiet’.  After
+restoring a saved session, both use the most recent answer in the
+restored history, including when the last prompt is unanswered.
+Historical tool calls stay quiet during restore.  If the history
+contains no answer, both commands tell you so.
 
 
 File: emacsvox.info,  Node: Agent Shell Transcript Navigation,  Next: Agent Shell Source Blocks,  Prev: Reading Agent Responses,  Up: Agent Shell
@@ -4092,6 +4097,12 @@ Agent Shell interrupt.  A failed or interrupted partial response is not
 cached as complete.  Press ‘C-c r’ for the preceding completed response,
 or ‘C-c R’ for its overview.  Read the error block in the transcript for
 the provider's details and edit the live prompt before resubmitting.
+
+   If Agent Shell cannot start or restore a session, the transcript
+becomes read-only.  Processing feedback announces the reason and the
+recovery command.  You can hear them again in the full session header or
+reach the failure with ‘e’ or ‘E’.  Use ‘M-x agent-shell-reload’ when
+offered to retry a saved session.
 
    Use ‘M-x agent-shell-restart’ when Agent Shell itself needs a fresh
 process for the same project.  Use ‘M-x emacsvox-agent-shell-enable’ to

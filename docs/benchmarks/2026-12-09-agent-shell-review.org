@@ -1,6 +1,42 @@
 #+TITLE: Agent Shell compatibility and speech review
 #+DATE: 2026-12-09
 
+* Results after the fixes
+
+The test lock now pairs Agent Shell 0.99.14 with ACP 0.20.3. Repeating the
+two-turn restore through =M-x agent-shell= read the final answer with both
+response commands and produced no historical tool announcements. A refused
+restore gave one failure announcement, the recovery command in the header,
+and a reachable error block. Graphical checks exercised both frame-routing
+cases. The keyboard overlap check now includes filtered input bindings.
+
+The table compares the original workloads below with the same workloads
+after the fixes, using compiled Emacsvox on Emacs 31.0.90. Timings are
+elapsed milliseconds from individual local runs.
+
+| Workload                                         | Before | After |
+|--------------------------------------------------+--------+-------|
+| 12 muted tool completions with 2 MiB of output   |    234 |  0.03 |
+| Jump to a 512 KiB block with a 160-character cap |     99 |   8.1 |
+| Five table reads interleaved with prose appends  |     37 |  0.06 |
+| Decode 1,000 adjacent identical cell escapes     |    650 |  0.01 |
+| Prune speech history with 5,000 retained tools   |    200 |  0.93 |
+
+The full pinned integration suite passed all 844 batch and 30 graphical
+tests on Emacs 30.2 and 31.0.90. Both source and compiled integration runs
+passed on 31.0.90. The compiled Agent Shell tests also passed with the
+0.99.13 tag and Shell Maker 0.98.5. The dedicated frame speech gate passed
+with Omnivox 1.19.2 workers using null audio output. The Notmuch overwrite
+test now sends keyboard events for both saves. Its former failure depended
+on a preceding mouse event.
+
+On the older supported Agent Shell 0.85.3, running the entire current suite
+reproduced the same 13 failures as the pre-change checkout. They cover newer
+advice targets, keys, links and steering. Separate compiled checks on that
+version passed for restore, output deduplication, table indexing, block
+navigation, graphical question controls and frame routing. The findings below
+describe the original checkout.
+
 * Compatibility
 
 Agent Shell's latest tag on December 9 was =v0.99.13=. Upstream main declared
@@ -38,8 +74,8 @@ This also reproduced on the pinned 0.97.3 and the installed 0.99.10.
 Use the last completed answer in replay order. Cover two completed turns, a
 final unanswered prompt, and a conversation with only tool output. Run the
 reader and overview against the restored transcript so both commands prove
-which answer they found. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::881][Restore handler]] and
-[[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::194][rendered answer lookup]].
+which answer they found. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--handle-lifecycle-event][Restore handler]] and
+[[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::(defun emacsvox-agent-shell--rendered-latest-agent-answer][rendered answer lookup]].
 
 ** Restoring history announces old tool calls as current work
 
@@ -50,7 +86,7 @@ saved events through the usual handlers while a session-load request is active.
 
 Suppress automatic tool announcements during replay while retaining the state
 needed for later updates. Check that the first new tool call after restore is
-announced once. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::1171][Tool update handling]] and
+announced once. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--handle-tool-call-update][Tool update handling]] and
 [[https://github.com/xenodium/agent-shell/blob/065448f84feb6a769ff9e6dcbf63a64e1c906578/agent-shell.el#L8848-L8869][upstream replay dispatch]].
 
 ** A failed session is hard to identify or navigate by speech
@@ -64,8 +100,8 @@ of the transcript also missed the failure. The rendered block ID ends in
 
 Read the recorded failure in the explicit header, classify the failure block
 for =e= and =E=, and announce the failure once with a recovery command.
-[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::344][Header state]],
-[[file:../../lisp/integrations/emacsvox-agent-shell-render.el::246][error classification]], and
+[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--header-state][Header state]],
+[[file:../../lisp/integrations/emacsvox-agent-shell-render.el::(defun emacsvox-agent-shell--semantic-block-type][error classification]], and
 [[https://github.com/xenodium/agent-shell/blob/065448f84feb6a769ff9e6dcbf63a64e1c906578/agent-shell.el#L9027-L9044][upstream failure rendering]].
 
 ** A Quiet frame receives another frame's startup cue
@@ -76,8 +112,8 @@ With foreground Full and background Quiet, both received the progress cue on
 startup. With foreground Quiet and background Full, neither received it.
 The event handler chooses a level once and sends the cue to the subscribers.
 Apply the level for each destination before sending its cue.
-[[file:../../lisp/integrations/emacsvox-agent-shell-events.el::909][Lifecycle cues]] and
-[[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::177][frame focus selection]].
+[[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--handle-lifecycle-event][Lifecycle cues]] and
+[[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::(defun emacsvox-agent-shell--frame-focused][frame focus selection]].
 
 ** Unsubscribing one frame can silence a pending update for another
 
@@ -87,8 +123,8 @@ between queuing and delivery, the pending update disappeared. A subsequent
 update reached the remaining subscriber. Delivery marks the shared speech
 destination as used before checking whether the first frame is still subscribed.
 Check eligibility before counting a destination as served and retain one
-delivery per shared speech process. [[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::58][Destination iteration]] and
-[[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::166][deferred update delivery]].
+delivery per shared speech process. [[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::(defun emacsvox-agent-shell--each-destination][Destination iteration]] and
+[[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::(defun emacsvox-agent-shell--frame-out-of-turn-receiver][deferred update delivery]].
 
 ** The spoken header omits the signed-out state
 
@@ -96,8 +132,8 @@ An =auth/status_update= reporting =unauthenticated= rendered an Account
 entry. Emacsvox submitted no announcement for the transition and the explicit
 header omitted the authentication state. Announce when sign-in becomes
 necessary and include the state in the header. Leave account identifiers for
-explicit inspection. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::865][Lifecycle handling]] and
-[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::344][header state]].
+explicit inspection. [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--handle-lifecycle-event][Lifecycle handling]] and
+[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--header-state][header state]].
 
 * Keyboard compatibility
 
@@ -117,9 +153,9 @@ command symbols and skips filtered =menu-item= entries. It listed only =C-c i=
 and =C-c e= in Emacsvox's Explicit input map, omitting =RET=, =<return>= and
 =M-<=. Extend the check to cover filtered entries and test their effective
 bindings in each state where the filter changes the result.
-[[file:../../test/emacsvox-agent-shell-tests.el::588][Key walker]],
-[[file:../../test/emacsvox-agent-shell-tests.el::12259][overlap test]], and
-[[file:../../lisp/integrations/emacsvox-agent-shell-motion.el::241][input bindings]].
+[[file:../../test/emacsvox-agent-shell-tests.el::(defun emacsvox-agent-shell-test--public-key-bindings][Key walker]],
+[[file:../../test/emacsvox-agent-shell-tests.el::(ert-deftest emacsvox-agent-shell-upstream-binding-overlap-is-reviewed][overlap test]], and
+[[file:../../lisp/integrations/emacsvox-agent-shell-motion.el::(defvar emacsvox-agent-shell--input-map][input bindings]].
 
 * Measured opportunities to reduce latency
 
@@ -131,29 +167,29 @@ Emacsvox on Emacs 31.0.90. They locate work on the Emacs event loop.
   1.7 ms. Emacsvox extracted the output and recorded its SHA-256 digest.
   Defer that work until the output can affect speech. Preserve status changes
   and test switching to Full between updates.
-  [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::1186][Terminal tool output]].
+  [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--present-tool-update][Terminal tool output]].
 - *Bound block preview work.* A navigation jump with a 160-character preview
   took 2.7 ms for an 8 KiB body and 99 ms for a 512 KiB body. The reader
   normalizes the entire body before shortening it. Build the preview and
   omission count without allocating a second complete body. Keep explicit
-  full reading available. [[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::414][Block text]] and
-  [[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::1371][navigation speech]].
+  full reading available. [[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::(defun emacsvox-agent-shell--block-navigation-body-text][Block text]] and
+  [[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::(defun emacsvox-agent-shell--block-location-speech][navigation speech]].
 - *Reuse table positions while responses stream.* Five reads of an unchanged
   501-row table took 0.07 ms in total. Appending prose after the table before
   each read forced five rebuilds and took 37 ms. Track changes affecting table
   content, positions, width, or narrowing. Include edits before the table so
-  cached cell positions stay accurate. [[file:../../lisp/integrations/emacsvox-agent-shell-tables.el::191][Table index]].
+  cached cell positions stay accurate. [[file:../../lisp/integrations/emacsvox-agent-shell-tables.el::(defun emacsvox-agent-shell--rendered-table][Table index]].
 - *Decode escaped table cells in one pass.* A synthetic rendered cell with
   100, 500, and 1,000 escaped characters took 3, 185, and 650 ms respectively.
   Each replacement rebuilds the string. Preserve text properties and display
   positions while collecting decoded spans once. Normal Markdown cells with
   escaped pipes and inline code already gave the correct spoken text.
-  [[file:../../lisp/integrations/emacsvox-agent-shell-tables.el::82][Cell decoding]].
+  [[file:../../lisp/integrations/emacsvox-agent-shell-tables.el::(defun emacsvox-agent-shell--table-cell-value][Cell decoding]].
 - *Index retained tool IDs once.* Pruning speech history against 1,000, 2,500,
   and 5,000 retained tools took 7, 50, and 200 ms. Each cached tool searches
   the retained list. Use a set for membership and keep pending tools and their
   group siblings eligible for later updates.
-  [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::849][Tool history pruning]].
+  [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--prune-tool-feedback-caches][Tool history pruning]].
 
 * Verification and limits
 
@@ -165,7 +201,7 @@ Upstream main ran on both Emacs 30.2 and 31.0.90.
 The broader integration suite passed 836 of 837 tests with both the repository
 lock and the candidate lock. In both runs the same Notmuch overwrite-refusal
 test expected two refusals and observed one. All 28 graphical integration
-tests passed with each lock. [[file:../../test/emacsvox-notmuch-tests.el::2285][Notmuch test]].
+tests passed with each lock. [[file:../../test/emacsvox-notmuch-tests.el::(ert-deftest emacsvox-notmuch-declined-overwrite-keeps-file-and-speech-quiet][Notmuch test]].
 
 The restore checks used a local ACP process that exchanged protocol messages
 with Agent Shell and replayed synthetic turns and tool calls. The frame checks
