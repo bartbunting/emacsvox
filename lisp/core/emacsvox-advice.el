@@ -695,6 +695,14 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  '((name . emacsvox)))
 
 (advice-add
+ 'what-line :around #'emacsvox--advice-what-line-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'count-lines-page :around #'emacsvox--advice-count-lines-page-around
+ '((name . emacsvox)))
+
+(advice-add
  'display-message-or-buffer :around
  #'emacsvox--advice-display-message-or-buffer-around
  '((name . emacsvox)))

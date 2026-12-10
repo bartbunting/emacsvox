@@ -147,6 +147,24 @@ the existing Emacs message log."
   "Call ORIGINAL and speak a new message."
   (emacsvox--message-around original arguments))
 
+(defun emacsvox--line-report-around (command original arguments)
+  "Speak the report returned by ORIGINAL when COMMAND is requested interactively."
+  (if (ems-interactive-p command)
+      (let* ((emacsvox-speak-messages nil)
+             (report (apply original arguments)))
+        (setq emacsvox-last-message report)
+        (emacsvox-aural-submit report :occasion 'navigation)
+        report)
+    (apply original arguments)))
+
+(defun emacsvox--advice-what-line-around (original &rest arguments)
+  "Speak the current line number, including the narrowed line number."
+  (emacsvox--line-report-around 'what-line original arguments))
+
+(defun emacsvox--advice-count-lines-page-around (original &rest arguments)
+  "Speak the page line count and the counts before and after point."
+  (emacsvox--line-report-around 'count-lines-page original arguments))
+
 (defun emacsvox--advice-display-message-or-buffer-around
     (original &rest arguments)
   "Call ORIGINAL and speak its message or displayed buffer."
