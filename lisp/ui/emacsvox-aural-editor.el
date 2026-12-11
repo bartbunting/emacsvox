@@ -42,6 +42,9 @@
 
 (declare-function emacsvox-speak-help "emacsvox-speak" ())
 (declare-function tts-speak "tts-speak" (text))
+(declare-function emacsvox-tone-editor--data "emacsvox-tone-editor" (pitch duration volume shape))
+(declare-function emacsvox-tone-editor--shape "emacsvox-tone-editor" (data))
+(declare-function emacsvox-tone-editor--open "emacsvox-tone-editor" (context provider))
 
 (defvar-local emacsvox-aural-editor-scope nil
   "Scope edited by the current aural editor buffer.")
@@ -205,6 +208,12 @@
         (add-text-properties
          start (point) (text-properties-at 0 (emacsvox-aural-ui--expansion-text " " expanded)))))
     (when (and container expanded)
+      (when (and (integerp key) (eq (plist-get value :kind) 'tone))
+        (if (emacsvox-aural-editor--static-tone-p value)
+            (emacsvox-aural-editor--panel-row (list 'design-tone path) "  Design tone"
+                                              "RET opens a private tone draft")
+          (emacsvox-aural-editor--panel-row (list 'field path) "  Tone expressions"
+                                            "Edit the individual fields below")))
       (cond
        ((eq key :match) (emacsvox-aural-editor--panel-match rule))
        ((memq key '(:voice :speak)) (emacsvox-aural-editor--panel-choices rule path))
@@ -1079,6 +1088,87 @@ LABEL identifies the speech or cue being edited."
       (list 'field path)))
     (_ (user-error "Move to a setting first; RET toggles matching criteria"))))
 
+(defun emacsvox-aural-editor--static-tone-p (action)
+  "Return non-nil when ACTION has tone values the designer can audition."
+  (and (or (emacsvox-aural-tone (plist-get action :tone))
+           (and (numberp (plist-get action :pitch)) (numberp (plist-get action :duration))))
+       (numberp (or (plist-get action :volume) 1))
+       (not (eq (car-safe (plist-get action :shape)) :fact))))
+
+(defun emacsvox-aural-editor--tone-data (action)
+  "Read the audible values of a literal or named tone ACTION."
+  (let ((named (emacsvox-aural-tone (plist-get action :tone))))
+    (emacsvox-tone-editor--data
+     (if named (emacsvox-aural-tone-pitch named) (plist-get action :pitch))
+     (if named (emacsvox-aural-tone-duration named) (plist-get action :duration))
+     (* 100 (or (plist-get action :volume) 1)) (plist-get action :shape))))
+
+(defun emacsvox-aural-editor--tone-action (action data)
+  "Apply designer DATA to a copy of ACTION, preserving inherited settings."
+  (let ((original (emacsvox-aural-editor--tone-data action))
+        (result (copy-tree action)))
+    (unless (and (= (plist-get original :pitch) (plist-get data :pitch))
+                 (= (plist-get original :duration) (plist-get data :duration)))
+      (cl-remf result :tone)
+      (setq result (plist-put result :pitch (plist-get data :pitch))
+            result (plist-put result :duration (plist-get data :duration))))
+    (unless (= (plist-get original :volume) (plist-get data :volume))
+      (setq result (plist-put result :volume (/ (plist-get data :volume) 100.0))))
+    (unless (equal (emacsvox-tone-editor--shape original) (emacsvox-tone-editor--shape data))
+      (setq result (plist-put result :shape (emacsvox-tone-editor--shape data))))
+    result))
+
+(defun emacsvox-aural-editor--design-tone (rule path)
+  "Design the tone at PATH in working RULE."
+  (require 'emacsvox-tone-editor)
+  (let* ((editor (current-buffer))
+         (source (or (emacsvox-aural-inspection-source-buffer) editor))
+         (id (plist-get rule :id))
+         (action (emacsvox-aural-editor--path-value rule path))
+         (opening (emacsvox-aural-editor--tone-data action))
+         (working (lambda ()
+                    (unless (buffer-live-p editor) (user-error "The rule editor has closed"))
+                    (with-current-buffer editor
+                      (let ((current (cl-find id emacsvox-aural-editor-rules
+                                              :key (lambda (item) (plist-get item :id)))))
+                        (unless (and current (equal action (emacsvox-aural-editor--path-value current path)))
+                          (user-error "The tone action changed. Reopen it in the rule editor"))
+                        current)))))
+    (emacsvox-tone-editor--open
+     (list :source source)
+     (list :label (format "Tone %s in rule %s" (plist-get action :id) id)
+           :read (lambda (&optional original)
+                   (if original (copy-tree opening) (emacsvox-aural-editor--tone-data action)))
+           :apply-label "Stage tone in working rule" :apply-message "Tone staged in working rule"
+           :save-label (if (memq emacsvox-aural-editor-scope '(buffer session))
+                           "Apply all working rules" "Save all working rules")
+           :save-message "Working rules applied"
+           :apply-help "Stage the tone in this rule. The parent editor holds the draft."
+           :save-help "Commit all current working rules to the scope shown in the parent editor."
+           :apply (lambda (data save)
+                    (let* ((current (funcall working))
+                           (tone (emacsvox-aural-editor--tone-action action data)))
+                      (with-current-buffer editor
+                        (unless (emacsvox-aural-editor--panel-goto (list 'rule id))
+                          (user-error "Reopen the working rule before applying the tone"))
+                        (emacsvox-aural-editor--panel-update
+                         (emacsvox-aural-editor--path-set current path tone) (list 'design-tone path))
+                        (setq action tone)
+                        (when save (emacsvox-aural-editor-save)))))
+           :preview (lambda (data sample)
+                      (let* ((current (funcall working))
+                             (tone (emacsvox-aural-editor--tone-action action data))
+                             (rule-data (emacsvox-aural-editor--path-set current path tone))
+                             (compiled (emacsvox-aural-compile-rule rule-data 'user)))
+                        (with-current-buffer source
+                          (pcase-let* ((`(,facts ,context) (emacsvox-aural-editor--rule-example compiled))
+                                       (render (if sample (emacsvox-aural-resolve facts context (list compiled))
+                                                 (emacsvox-aural--make-render-plan
+                                                  :before (list (emacsvox-aural--compile-action tone id 'before 0 'object))
+                                                  :content (emacsvox-aural--make-content-style :speak nil)))))
+                            (emacsvox-aural-preview-play-plan
+                             (emacsvox-aural-compile-plan render facts context))))))))))
+
 (defun emacsvox-aural-editor-edit-rule ()
   "Expand the selected rule's settings, or edit just the selected panel field."
   (interactive)
@@ -1097,6 +1187,7 @@ LABEL identifies the speech or cue being edited."
           (emacsvox-aural-ui--announce-expansion
            emacsvox-aural-editor--panel-rule (symbol-name id)))
       (pcase field
+        (`(design-tone ,path) (emacsvox-aural-editor--design-tone rule path))
         (`(field ,path)
          (let ((value (emacsvox-aural-editor--path-value rule path)))
            (if (or (memq (car (last path)) '(:match :content :before :after :space :voice :speak))
