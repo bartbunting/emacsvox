@@ -345,6 +345,7 @@ Timing, voices, earcons and shared tone volume stay unchanged."
 
 (dolist (entry '((emacsvox-tone-editor--apply . :apply-help)
                  (emacsvox-tone-editor--save . :save-help)
+                 (emacsvox-tone-editor--reset . :reset-help)
                  (emacsvox-tone-editor--current . :current-help)))
   (put (car entry) 'function-documentation
        `(emacsvox-tone-editor--action-help ',(car entry) ,(cdr entry))))
@@ -357,7 +358,7 @@ Use Preview to hear it, then Apply or Save and apply if you want to keep it."
   (let ((state (emacsvox-tone-editor--state)))
     (setf (plist-get state :draft)
           (funcall (plist-get (plist-get state :provider) :read) t)))
-  (emacsvox-tone-editor--say "Draft reset to factory defaults"))
+  (emacsvox-tone-editor--say (emacsvox-tone-editor--label :reset-message "Draft reset to factory defaults")))
 
 (defun emacsvox-tone-editor--back ()
   "Return and discard unapplied draft edits.  Applied and saved values remain."
@@ -615,7 +616,7 @@ belong to the parent menu; shared main-tone volume belongs in Output settings."
    ("L" "Load preset into draft" emacsvox-tone-editor-presets :transient transient--do-stack)
    ("N" "Save draft as named preset" emacsvox-tone-editor--save-preset :transient t)]
   ["Apply and save"
-   ("R" "Reset draft to factory defaults" emacsvox-tone-editor--reset :transient t)
+   ("R" (lambda () (emacsvox-tone-editor--label :reset-label "Reset draft to factory defaults")) emacsvox-tone-editor--reset :transient t)
    ("A" (lambda () (emacsvox-tone-editor--label :apply-label "Apply for session")) emacsvox-tone-editor--apply :transient t)
    ("W" (lambda () (emacsvox-tone-editor--label :save-label "Save and apply tone defaults")) emacsvox-tone-editor--save :transient t)]
   ["Finish"

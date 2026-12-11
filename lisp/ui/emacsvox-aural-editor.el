@@ -1139,10 +1139,15 @@ LABEL identifies the speech or cue being edited."
      (list :label (format "Tone %s in rule %s" (plist-get action :id) id)
            :read (lambda (&optional original)
                    (if original (copy-tree opening) (emacsvox-aural-editor--tone-data action)))
+           :reset-label "Restore tone as opened" :reset-message "Restored opening tone in draft"
+           :reset-help "Restore the values this action had when you opened the designer."
+           :current-label "Play staged rule tone"
+           :current-help "Hear the action currently staged in the parent rule."
            :apply-label "Stage tone in working rule" :apply-message "Tone staged in working rule"
            :save-label (if (memq emacsvox-aural-editor-scope '(buffer session))
                            "Apply all working rules" "Save all working rules")
-           :save-message "Working rules applied"
+           :save-message (if (memq emacsvox-aural-editor-scope '(buffer session))
+                             "Working rules applied" "Working rules saved")
            :apply-help "Stage the tone in this rule. The parent editor holds the draft."
            :save-help "Commit all current working rules to the scope shown in the parent editor."
            :apply (lambda (data save)
@@ -1159,7 +1164,7 @@ LABEL identifies the speech or cue being edited."
                       (let* ((current (funcall working))
                              (tone (emacsvox-aural-editor--tone-action action data))
                              (rule-data (emacsvox-aural-editor--path-set current path tone))
-                             (compiled (emacsvox-aural-compile-rule rule-data 'user)))
+                             (compiled (emacsvox-aural-compile-rule (plist-put rule-data :enabled t) 'user)))
                         (with-current-buffer source
                           (pcase-let* ((`(,facts ,context) (emacsvox-aural-editor--rule-example compiled))
                                        (render (if sample (emacsvox-aural-resolve facts context (list compiled))
