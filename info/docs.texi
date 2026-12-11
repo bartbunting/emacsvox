@@ -87,7 +87,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1783 commands and 270 options.
+This chapter documents a total of 1783 commands and 272 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -22258,6 +22258,34 @@ nil
 
 @end defvar
 
+@defvar {User Option} emacsvox-indentation-duration-tone-base
+@verbatim
+Base milliseconds before adding the duration for each indentation column.
+@end verbatim
+
+Default Value:
+@verbatim
+
+50
+
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-indentation-duration-tone-per-column
+@verbatim
+Milliseconds each column adds to a duration-coded indentation tone.
+@end verbatim
+
+Default Value:
+@verbatim
+
+20
+
+@end verbatim
+
+@end defvar
+
 @defvar {User Option} emacsvox-indentation-pitch-tone-base
 @verbatim
 Pitch in hertz for the first nonzero indentation column.
@@ -24455,6 +24483,7 @@ Move to the next entry and speak the same column.
 @subsubsection emacsvox-tabulated-list-previous-row
 @deffn {Command} emacsvox-tabulated-list-previous-row
 @findex emacsvox-tabulated-list-previous-row
+
 @format
 Move to the previous entry and speak the same column.
 @end format

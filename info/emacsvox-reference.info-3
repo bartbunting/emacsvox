@@ -521,6 +521,22 @@ activation in its established order.
      nil
 
 
+ -- Variable: User Option emacsvox-indentation-duration-tone-base
+     Base milliseconds before adding the duration for each indentation column.
+
+     Default Value:
+
+     50
+
+
+ -- Variable: User Option emacsvox-indentation-duration-tone-per-column
+     Milliseconds each column adds to a duration-coded indentation tone.
+
+     Default Value:
+
+     20
+
+
  -- Variable: User Option emacsvox-indentation-pitch-tone-base
      Pitch in hertz for the first nonzero indentation column.
 
@@ -2154,6 +2170,7 @@ provide commands for intelligent spoken output
 ..............................................
 
  -- Command: emacsvox-tabulated-list-previous-row
+
      Move to the previous entry and speak the same column.
 
 2.304.1.3 emacsvox-tabulated-list-speak-cell
@@ -12702,9 +12719,9 @@ Function Index
 * emacsvox-tabulated-list-previous-row <1>: emacsvox-tabulated-list.
                                                              (line   23)
 * emacsvox-tabulated-list-speak-cell:    emacsvox-tabulated-list.
-                                                             (line   28)
+                                                             (line   29)
 * emacsvox-tabulated-list-speak-cell <1>: emacsvox-tabulated-list.
-                                                             (line   30)
+                                                             (line   31)
 * emacsvox-tar-speak-file-date:          emacsvox-tar.       (line   14)
 * emacsvox-tar-speak-file-date <1>:      emacsvox-tar.       (line   15)
 * emacsvox-tar-speak-file-permissions:   emacsvox-tar.       (line   21)
