@@ -11,10 +11,10 @@
     },
     {
       "name": "acp",
-      "commit": "041470ecff003630e03f061584d41071c36f0124",
-      "url": "https://codeload.github.com/xenodium/acp.el/tar.gz/041470ecff003630e03f061584d41071c36f0124",
-      "sha256": "283fe1c2f47d5338eb79f8cbcbe5b64b1b60a74182d77d47cd88de0cd82f28dc",
-      "archive_root": "acp.el-041470ecff003630e03f061584d41071c36f0124",
+      "commit": "d88257acea098a4777366a42c177a27f0b2ca103",
+      "url": "https://codeload.github.com/xenodium/acp.el/tar.gz/d88257acea098a4777366a42c177a27f0b2ca103",
+      "sha256": "36e6ff135eaf0a2221dc181db9c427713e520c1c41c5fa1ea93e269634aa9a54",
+      "archive_root": "acp.el-d88257acea098a4777366a42c177a27f0b2ca103",
       "subdirectory": "."
     },
     {
@@ -27,10 +27,10 @@
     },
     {
       "name": "agent-shell",
-      "commit": "065448f84feb6a769ff9e6dcbf63a64e1c906578",
-      "url": "https://codeload.github.com/xenodium/agent-shell/tar.gz/065448f84feb6a769ff9e6dcbf63a64e1c906578",
-      "sha256": "c89b7fde73e0d25ca76597756e1bfb13398279045bc7c7e552d12f1225edaf85",
-      "archive_root": "agent-shell-065448f84feb6a769ff9e6dcbf63a64e1c906578",
+      "commit": "59d2cd72e0c176eb8cfed147e61fd23a9faaf678",
+      "url": "https://codeload.github.com/xenodium/agent-shell/tar.gz/59d2cd72e0c176eb8cfed147e61fd23a9faaf678",
+      "sha256": "382a2a63e9ca6a21acf839ec1babdd50361d245e5d9ba698f21e1b04232c03f3",
+      "archive_root": "agent-shell-59d2cd72e0c176eb8cfed147e61fd23a9faaf678",
       "subdirectory": ".",
       "excluded_paths": [
         "CLAUDE.md",

@@ -869,19 +869,21 @@ Return non-nil when point represents one of those semantic items."
      ((when-let* ((image-position
                    (emacsvox-agent-shell--image-position-at-point)))
         (setq position image-position)
-        (let* ((label
+        (let* ((document (get-text-property position 'agent-shell-markdown-image-document))
+               (label
                 (or
                  (emacsvox-agent-shell--item-label-at
                   'display image-position)
-                 "Image"))
+                 (if document "Document" "Image")))
                (action
                 (string-remove-suffix
                  "."
                  (emacsvox-agent-shell--item-action-sentence
-                  image-position "open image"))))
+                  image-position (if document "open document" "open image")))))
           (setq speech
-                (format "%s, image. %s; plus, minus, or zero to resize."
-                        label action)))))
+                (format "%s, %s. %s; plus, minus, or zero to resize."
+                        label (if document "document preview" "image")
+                        (if document (string-remove-suffix (concat ": " label) action) action))))))
      ((and (get-text-property position 'agent-shell-markdown-url)
            (emacsvox-agent-shell--image-link-at-p position))
       (let ((label
@@ -944,7 +946,11 @@ Return non-nil when point represents one of those semantic items."
         (progn
           (setq handled-p t)
           (emacsvox-agent-shell--table-exit 'forward))
-      (apply original-function arguments))
+      (let ((ems--interactive-fn-name
+             (when interactive-p 'agent-shell-list-edit-indent-line)))
+        (prog1 (apply original-function arguments)
+          (when (and interactive-p (null ems--interactive-fn-name))
+            (setq handled-p t)))))
     ;; Plain n self-inserts at a live prompt; a text change is not navigation.
     (when (and interactive-p
                (not handled-p)
@@ -981,7 +987,11 @@ Return non-nil when point represents one of those semantic items."
         (progn
           (setq handled-p t)
           (emacsvox-agent-shell--table-exit 'backward))
-      (apply original-function arguments))
+      (let ((ems--interactive-fn-name
+             (when interactive-p 'agent-shell-list-edit-dedent-line)))
+        (prog1 (apply original-function arguments)
+          (when (and interactive-p (null ems--interactive-fn-name))
+            (setq handled-p t)))))
     ;; Plain p self-inserts at a live prompt; a text change is not navigation.
     (when (and interactive-p
                (not handled-p)
@@ -1034,49 +1044,61 @@ Return non-nil when point represents one of those semantic items."
 
 ;;;  Viewport Mode Integration
 
+(defun emacsvox-agent-shell--element-copy-feedback (result)
+  "Speak an element's confirmation RESULT for interactive context-sensitive copy."
+  ;; M-w calls the element command from Lisp. The region path goes directly
+  ;; through 'kill-ring-save' and already has standard Emacsvox feedback.
+  (when (and (ems-interactive-p 'agent-shell-copy-dwim)
+             (not emacsvox-speak-messages) (stringp result))
+    (emacsvox-agent-shell--submit-text-feedback
+     result '(:events (agent-content-copied)) 'state-change 'yank-object))
+  result)
+
+(defun emacsvox-agent-shell--list-feedback (newline-p)
+  "Describe the resulting list item after an edit or a NEWLINE-P continuation."
+  (let* ((item (agent-shell-list-edit--at-item))
+         (kind (or (map-elt item :type) 'none))
+         (indent (current-indentation))
+         (marker (map-elt item :marker)))
+    (emacsvox-agent-shell--submit-text-feedback
+     (pcase kind
+       ('none "List ended.")
+       ('numbered (format "Item %s, indentation %d." marker indent))
+       (_ (format "Bullet, indentation %d." indent)))
+     (emacsvox-agent-shell--presentation-facts
+      'agent-prompt-editor
+      (cond ((not item) 'agent-list-ended)
+            (newline-p 'agent-list-item-created)
+            (t 'agent-list-indentation-changed))
+      nil (append (list :agent-list-kind kind :agent-list-indent indent)
+                  (when marker (list :agent-list-marker marker))))
+     'edit)))
+
 (defun emacsvox-agent-shell--list-edit-around (original arguments command)
   "Describe the structure changed by list-edit COMMAND through ORIGINAL."
   (if (not (ems-interactive-p command))
       (apply original arguments)
-    (let ((before (agent-shell-list-edit--at-item))
-          (tick (buffer-chars-modified-tick)))
-      (if (and (not before)
-               (memq command '(agent-shell-list-edit-newline
-                               agent-shell-list-edit-indent-line)))
-          ;; These paths delegate to ordinary editing or completion.  Let
-          ;; their native advice own line echo and completion feedback.
-          (let ((ems--interactive-fn-name
-                 (if (eq command 'agent-shell-list-edit-newline)
-                     'newline 'indent-for-tab-command)))
+    (let ((tick (buffer-chars-modified-tick)))
+      (if (not (agent-shell-list-edit--at-item))
+          (let ((ems--interactive-fn-name 'indent-for-tab-command))
             (apply original arguments))
         (prog1 (apply original arguments)
           (unless (= tick (buffer-chars-modified-tick))
-            (let* ((item (agent-shell-list-edit--at-item))
-                   (kind (or (map-elt item :type) 'none))
-                   (indent (current-indentation))
-                   (marker (map-elt item :marker))
-                   (newline-p (eq command 'agent-shell-list-edit-newline))
-                   (ended (and before (not item)))
-                   (event (cond (ended 'agent-list-ended)
-                                (newline-p 'agent-list-item-created)
-                                (t 'agent-list-indentation-changed))))
-              (emacsvox-agent-shell--submit-text-feedback
-               (cond
-                (ended "List ended.")
-                ((eq kind 'numbered)
-                 (format "Item %s, indentation %d." marker indent))
-                ((eq kind 'bullet) (format "Bullet, indentation %d." indent))
-                (t "New line."))
-               (emacsvox-agent-shell--presentation-facts
-                'agent-prompt-editor event nil
-                (append (list :agent-list-kind kind :agent-list-indent indent)
-                        (when marker (list :agent-list-marker marker))))
-               'edit))))))))
+            (emacsvox-agent-shell--list-feedback nil)))))))
 
-(defun emacsvox-agent-shell--list-newline-around (original &rest arguments)
-  "Speak list continuation or exit after ORIGINAL inserts a newline."
-  (emacsvox-agent-shell--list-edit-around
-   original arguments 'agent-shell-list-edit-newline))
+(defun emacsvox-agent-shell--list-continue-around (original &rest arguments)
+  "Describe changes made by ORIGINAL in the typed-newline hook."
+  (let ((tick (buffer-chars-modified-tick)))
+    (prog1 (apply original arguments)
+      (when (and (eq last-command-event ?\n)
+                 (or (derived-mode-p 'agent-shell-mode)
+                     (bound-and-true-p agent-shell-list-edit-mode))
+                 (/= tick (buffer-chars-modified-tick)))
+        ;; The structural announcement owns this newline's edit feedback.
+        (when (memq ems--interactive-fn-name
+                    '(newline newline-and-indent electric-newline-and-maybe-indent))
+          (setq ems--interactive-fn-name nil))
+        (emacsvox-agent-shell--list-feedback t)))))
 
 (defun emacsvox-agent-shell--list-indent-around (original &rest arguments)
   "Speak the list indentation produced by ORIGINAL."
@@ -1274,11 +1296,15 @@ Return non-nil when point represents one of those semantic items."
     (agent-shell-markdown--style-source-blocks :after emacsvox-agent-shell--mark-text-trees)
     (agent-shell--diff-box :filter-return emacsvox-agent-shell--mark-diff-heading)
     (agent-shell--typing-at-prompt-p :filter-return emacsvox-agent-shell--input-typing-p)
+    (agent-shell--editing-list-at-prompt-p :filter-return emacsvox-agent-shell--input-typing-p)
+    (agent-shell-copy-link-url-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
+    (agent-shell-copy-source-block-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
+    (agent-shell-markdown-copy-table-cell-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
+    (agent-shell-markdown-copy-blockquote-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
     (agent-shell-submit :around emacsvox-agent-shell--input-submit-around)
     (agent-shell-submit-override :around emacsvox-agent-shell--input-submit-override-around)
     (agent-shell-elicitation--make-text :around emacsvox-agent-shell--question-render-around)
     (agent-shell-elicitation-act :around emacsvox-agent-shell--question-action-around)
-    (agent-shell-elicitation-toggle-preview :around emacsvox-agent-shell--question-action-around)
     (agent-shell-elicitation-interrupt :around emacsvox-agent-shell--question-action-around)
     (agent-shell-elicitation-next-field :around emacsvox-agent-shell--question-navigation-around)
     (agent-shell-elicitation-previous-field :around emacsvox-agent-shell--question-navigation-around)
@@ -1299,8 +1325,7 @@ Return non-nil when point represents one of those semantic items."
      emacsvox-agent-shell--prompt-enqueued-after)
     (agent-shell-experimental--send-steering :after
      emacsvox-agent-shell--steering-sent-after)
-    (agent-shell-list-edit-newline :around
-     emacsvox-agent-shell--list-newline-around)
+    (agent-shell-list-edit-continue-item :around emacsvox-agent-shell--list-continue-around)
     (agent-shell-list-edit-indent-line :around
      emacsvox-agent-shell--list-indent-around)
     (agent-shell-list-edit-dedent-line :around
@@ -1412,11 +1437,11 @@ Return non-nil when point represents one of those semantic items."
         (advice-remove target function)))))
 
 (defun emacsvox-agent-shell-enable ()
-  "Enable Emacsvox support for Agent Shell 0.85.3 or newer."
+  "Enable Emacsvox support for Agent Shell 1.0.4 or newer."
   (interactive)
   (unless (and (boundp 'agent-shell--version)
-               (version<= "0.85.3" agent-shell--version))
-    (user-error "Emacsvox requires Agent Shell 0.85.3 or newer"))
+               (version<= "1.0.4" agent-shell--version))
+    (user-error "Emacsvox requires Agent Shell 1.0.4 or newer"))
   (emacsvox-agent-shell--upgrade-response-monitoring)
   (emacsvox-agent-shell--install-advice)
   ;; Remove hooks installed by earlier versions before installing the

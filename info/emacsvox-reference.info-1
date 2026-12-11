@@ -1301,7 +1301,7 @@ agent-shell itself.
 
  -- Command: emacsvox-agent-shell-enable
 
-     Enable Emacsvox support for Agent Shell 0.85.3 or newer.
+     Enable Emacsvox support for Agent Shell 1.0.4 or newer.
 
 2.17.2 emacsvox-agent-shell Options
 -----------------------------------
@@ -1795,7 +1795,6 @@ order.  Load through 'emacsvox-agent-shell'.
 ............................................
 
  -- Command: emacsvox-agent-shell-previous-tree
-
      Move to the previous recognized text tree and speak its root.
      Use the existing bracket repeat map for further tree movement.
 

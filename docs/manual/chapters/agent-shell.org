@@ -12,7 +12,7 @@ Agent Shell is an Emacs package for interactive AI-agent sessions. Emacsvox
 adds speech and structured navigation to its prompts, responses, permissions,
 and other activity. Agent Shell remains responsible for providers, sessions,
 prompt editing, and permission decisions. Install and configure Agent Shell
-using [[https://github.com/xenodium/agent-shell][its own documentation]]; Emacsvox requires version 0.85.3 or newer.
+using [[https://github.com/xenodium/agent-shell][its own documentation]]. Emacsvox supports Agent Shell 1.0.4 or newer.
 
 This chapter follows a session from writing a prompt through receiving and
 reviewing an answer, then explains speech choices and recovery. The generated
@@ -115,9 +115,12 @@ continues to give its current state.
 
 The dedicated viewport prompt editor always opens ready for typing, regardless
 of the inline input setting. ~M-x agent-shell-prompt-compose~ transfers the
-inline draft to that editor. Continuing a list announces its bullet or next
-number and indentation.  Indenting and dedenting announce the new indentation;
-leaving an empty list item announces that the list ended.
+inline draft to that editor. Press Return there to continue a bullet or
+numbered list. In an editable shell prompt, ~C-j~ continues the list. You
+hear the new bullet or number and its indentation. Press ~TAB~ or ~S-TAB~
+to change the indentation. Continuing an
+empty item ends the list. When browsing a protected draft, ~TAB~ and ~S-TAB~
+still navigate.
 
 *** Follow a response and steer a running turn
 :PROPERTIES:
@@ -149,7 +152,7 @@ supported by the provider, follow the same completed-response speech policy.
 :TEXINFO_NODE: no
 :END:
 
-With Agent Shell 0.94.1 or newer, you can redirect the most recently queued
+You can redirect the most recently queued
 prompt into the running turn. Leave the live prompt empty and press ~M-RET~
 (=agent-shell-submit-override=). With the default queue and steering routes,
 Agent Shell asks before steering that prompt; earlier prompts stay queued.
@@ -184,12 +187,11 @@ When grouped choices share a name, confirmation includes the group shown by
 Agent Shell's completion menu.
 
 When you switch to a shell buffer, the brief announcement identifies the
-agent and project. If Emacs has numbered a second buffer for the same
-agent and project, you also hear its session number. For example, a Codex
-buffer ending in =<2>= is announced as “Codex agent session 2” followed
-by the project name.
+agent and project, followed by a short version of the session title when
+available. If Emacs numbered the original shell buffer, you also hear its
+session number, even after the buffer takes the conversation's title.
 
-Use ~M-x emacsvox-agent-shell-speak-header~ for the full session header.
+Use ~M-x emacsvox-agent-shell-speak-header~ for the full session header and title.
 If the agent reports its sign-in state, the header tells you whether you are
 signed in. When sign-in becomes necessary, processing feedback announces it
 once. You can inspect the Account entry in the transcript for account details.
@@ -222,20 +224,23 @@ If no question is waiting, Emacsvox says “No pending question” and keeps
 your place.
 
 Use ~TAB~ and ~S-TAB~ to move between controls in the shell or viewport.
-Emacsvox reads the field name and whether it is required when entering a field.
-Moving between choices in that field reads the choice and its state without
-repeating the question. Returning from outside the field announces its heading
-again. Press ~RET~ to select an option, toggle a checkbox, or edit a
-text or number field. Changes are confirmed after they take effect, without
-repeating the heading when you stay in the same question. When an option has
-a preview, ~?~ opens or closes it; opening it reads its contents.
-The preview key applies only to controls that offer a preview.
+On entering a field, you hear its question or field name and whether it is
+required. Moving between choices reads the choice and its state. Agent Shell
+1.0.5 opens the form on its first control and can preselect the first option.
+When the form places you on an answer, you hear its state. Press ~RET~ to
+choose an option, toggle a checkbox, or edit a text or number field.
+In 1.0.5, pressing Return on a selected option can clear it. Emacsvox tells
+you when the last answer is required. On an empty /Other/ checkbox, Return
+asks for your text. Press it again to clear your text when the form permits.
 
-An option containing a link still uses ~RET~ to select the option, including
-when point is on the link. To follow the link without selecting the option,
-move onto its linked text and press ~C-u RET~. Emacsvox reads both actions when
-you navigate to that link. Links in the question text or expanded previews
-use ordinary ~RET~ to open.
+Selecting an option with an inline preview reads the preview and displays it
+below the option. You can inspect an unselected option's preview with ~C-h .~
+(=display-local-help=).
+
+On linked text inside an answer, ~RET~ acts on the answer. To follow the link
+without changing the answer, press ~C-u RET~. Emacsvox reads both actions when
+you reach the link. Links in the question text open with ~RET~. Inline
+previews display their contents as source text.
 
 Choose /Submit/ to send the answers or /Decline/ to decline the question.
 Missing required answers are reported without announcing successful submission.
@@ -452,9 +457,9 @@ cue; leaving and returning to the heading plays it again. The optional block
 visibility cue replaces this default cue. Reading the current line with
 ~C-e l~ continues to indicate hidden content.
 
-Press ~RET~ on a foldable heading to toggle that fragment. With Agent Shell
-0.94.1 or newer, ~C-u RET~ toggles its entire group and sets every child to the
-same state. From an ungrouped fragment it toggles that fragment alone. Emacsvox
+Press ~RET~ on a foldable heading to toggle that fragment. ~C-u RET~
+toggles its entire group and sets every child to the same state. From an
+ungrouped fragment it toggles that fragment alone. Emacsvox
 presents one visibility change for the affected group: expansion reads the
 group's name and state, while collapse uses the configured visibility cue.
 Collapsing a group from a child moves point to the group heading.
@@ -464,6 +469,11 @@ On a rendered blockquote, Emacsvox announces the copy action and previews the
 first line. Press ~RET~ to copy the whole quote. On a link or source-block
 copy control inside the quote, ~RET~ acts on that item. Up and Down cross a
 rendered divider inside a quote in one step.
+
+~M-w~ copies the active region or the innermost link, table cell, source
+block, or quotation at point. You hear confirmation even with message speech
+turned off. When you navigate to a rendered document preview, Emacsvox
+identifies it and reads its destination once. Press ~RET~ to open the original document.
 
 #+attr_texinfo: :indic kbd :compact t
 - h / H ::

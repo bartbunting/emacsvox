@@ -939,9 +939,9 @@ including real displayed-window reading for both advance paths.
 Use ~M-x emacsvox-agent-shell-enable~ to reinstall speech hooks after
 deliberately disabling them or while testing live integration changes.
 
-The minimum supported Agent Shell is 0.85.3. The integration pins target
-Agent Shell 0.99.14 at =065448f=, Shell Maker 0.98.3 at =cba42ef=, and
-ACP 0.20.3 at =041470e=. This Agent Shell requires ACP 0.20.1 or newer.
+The minimum supported Agent Shell is 1.0.4 at =31e768a=. The integration pins target
+Agent Shell 1.0.5 at =59d2cd7=, Shell Maker 0.98.3 at =cba42ef=, and
+ACP 0.21.1 at =d88257a=. This Agent Shell requires ACP 0.21.1 or newer.
 To test a package upgrade, update =test/integration-dependencies.json= and
 prepare it in a fresh =TEST_DEPS_DIR=. Pass that directory to both integration
 gates. You can reuse the earlier directory for compatibility checks.
@@ -964,9 +964,8 @@ Empty-input override submission may reroute queued input while explicit input
 activation is browsing; nonempty drafts retain the edit requirement. Upstream
 owns reroute confirmation and recovery. Recursive fragment feedback resolves
 the group before comparing visibility, so a folded child cannot hide a group
-change. Link feedback follows upstream's shorter action wording while retaining
-explicit URL inspection and filtering only redundant cursor hints. Tests cover
-both the current wording and older supported renderers.
+change. Link feedback uses the renderer's action wording, preserves explicit URL
+inspection and filters redundant cursor hints.
 
 *** Internal ownership and renderer tests
 :PROPERTIES:
@@ -1039,13 +1038,13 @@ The integration uses three deliberately different contract layers:
 |---+---+---|
 | Public structured API | =agent-shell-subscribe-to=, =agent-shell-unsubscribe=, =agent-shell-status=, and =agent-shell-shell-buffer=; lifecycle, permission, and tool events | Primary authority for processing, completion, errors, permission urgency, and tool status. The public turn boundary triggers inspection of renderer-owned response sections. Event and response data is treated as untrusted content and bounded before automatic Aural submission. |
 | Experimental renderer metadata | =agent-shell-ui-state=, =agent-shell-ui-section=, rendered Markdown table/source properties, and renderer-owned faces | Feature-detected navigation and presentation input. Renderer group provenance outranks provider-controlled IDs; prose and IDs cannot manufacture structured permission or lifecycle authority. |
-| Private compatibility fallback | The aggregate =agent-shell--state=, viewport position helpers, configuration access on 0.85.3, and face, prompt, or ID inference | Kept in narrow adapter functions for the supported minimum or incomplete renderers. A missing optional detail may reduce header or navigation richness but must not create a permission action or completed response. |
+| Private compatibility fallback | The aggregate =agent-shell--state=, viewport position helpers, and face, prompt, or ID inference | Kept in narrow adapter functions for the supported minimum or incomplete renderers. A missing optional detail may reduce header or navigation richness but must not create a permission action or completed response. |
 
 The lifecycle subscription currently consumes =init-started=,
 =init-finished=, =session-selected=, =session-restored=, =input-submitted=,
 =turn-complete=, =error=, =auth-status-update=, =elicitation-request=, and
 =elicitation-response=. A failed startup can finish without an error event.
-On versions with =agent-shell--fail-shell=, its recorded reason and available
+The reason recorded by =agent-shell--fail-shell= and the available
 recovery command supply the announcement and the explicit header.
 Dedicated subscriptions consume
 =permission-request=, =permission-response=, and =tool-call-update=.  Add new
@@ -1055,22 +1054,20 @@ renderer and private fallbacks isolated and covered by compatibility tests.
 Question feedback resolves control identity from renderer properties and values
 from the owning shell's =:elicitations= state. Navigation and actions work in
 both shell and viewport buffers. Public question events govern automatic
-request and response announcements; action advice confirms edits and previews.
+request and response announcements. Action advice confirms edits and reads
+selected inline previews. Agent Shell 1.0.5 also places point on the first
+control and protects the last answer to a required question.
 No new key overrides are installed. The upstream feature stays opt-in.
 
-Configuration access uses =agent-shell-config-options= and
-=agent-shell-initialized-p= when available. The 0.85.3 fallback reads normalised
-private options and checks the initialisation pipeline flags. Startup defaults
-must not be announced as user changes. Verify the minimum at =f44c96b= as well
-as the pinned version, including source and compiled speech and graphical form
-controls. Use separate prepared dependency directories for each version.
+Read settings with =agent-shell-config-options= after =agent-shell-initialized-p=
+reports readiness. The public =config-option-update= event confirms changes.
+Snapshots suppress startup inventory and duplicate notifications. Use upstream
+completion labels to distinguish choices with the same name in different groups.
 
-The lifecycle subscription also observes =config-option-update=.  Configuration
-snapshots suppress initial inventory and duplicate callback/event confirmation.
-Recent Agent Shell versions emit this event on successful setting requests too;
-the callback fallback remains for older versions and shares the same snapshot
-cache. Confirmations reuse upstream completion labels when available so grouped
-choices with identical names remain distinguishable.
+Verify both the tagged minimum and the pinned version in separate dependency
+directories. Exercise keyboard input, submitted speech and graphical forms with
+source and compiled Emacsvox. On 1.0.4, Tab reaches the first choice. On 1.0.5,
+the form can open on a selected choice.
 Late tool details are compared only for permissions established by a public
 =permission-request= event, and their snapshots are removed on resolution.
 

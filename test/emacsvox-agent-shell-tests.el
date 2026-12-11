@@ -447,10 +447,9 @@
                          ,event-log)))))
                  ((symbol-function 'message)
                   (lambda (format-string &rest arguments)
-                    (push (list 'message
-                                (apply #'format-message
-                                       format-string arguments))
-                          ,event-log)))
+                    (let ((text (apply #'format-message format-string arguments)))
+                      (push (list 'message text) ,event-log)
+                      text)))
                  ((symbol-function 'emacsvox-agent-shell--session-focused-p)
                   (lambda (&optional _buffer) t)))
          ,@body
@@ -1917,7 +1916,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (emacsvox-agent-shell--header-state)
           '(:agent "Codex agent"
             :project "emacsvox-support"
-            :failure nil :auth nil
+            :title nil :failure nil :auth nil
             :busy t
             :viewport-position nil
             :viewport-status nil
@@ -1949,7 +1948,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-header-cost-follows-upstream-option ()
   "Full header speech should match optional upstream cost and rounding."
-  (skip-unless (fboundp 'agent-shell--cost-indicator))
   (with-temp-buffer
     (setq major-mode 'agent-shell-mode)
     (dolist (case '((nil 0.4237 "USD" nil)
@@ -5452,10 +5450,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (eq (nth 3 (car presentations)) 'agent-shell))
       (should (eq (nth 4 (car presentations)) 'navigation)))))
 
-(defun emacsvox-agent-shell-test--link-action (legacy-action)
-  "Return the upstream link verb, retaining LEGACY-ACTION before simplification."
-  (if (fboundp 'agent-shell-markdown--link-verb) legacy-action "open"))
-
 (ert-deftest emacsvox-agent-shell-link-opening-announces-file-buffer ()
   "Return announces each file type once, including an already displayed file."
   (require 'emacsvox-advice)
@@ -5567,9 +5561,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
      (equal
       (emacsvox-agent-shell-test--capture-events
         (emacsvox-agent-shell--semantic-item-feedback))
-      `((icon item)
-        (speak ,(format "docs, link. Press Return to %s."
-                        (emacsvox-agent-shell-test--link-action "open in browser"))))))
+      '((icon item)
+        (speak "docs, link. Press Return to open."))))
     (should (string-match-p ems--message-filter
                             "Press RET to open in browser"))
     (emacsvox-agent-shell--restore-message-filter))
@@ -5581,9 +5574,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
      (equal
       (emacsvox-agent-shell-test--capture-events
         (emacsvox-agent-shell--semantic-item-feedback))
-      `((icon item)
-        (speak ,(format "diagram, image. Press Return to %s."
-                        (emacsvox-agent-shell-test--link-action "open image in browser"))))))
+      '((icon item)
+        (speak "diagram, image. Press Return to open."))))
     (emacsvox-agent-shell--restore-message-filter))
   (with-temp-buffer
     (insert "architecture diagram")
@@ -5692,9 +5684,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                        (lambda (function) (eq function (nth 1 case)))))
               (funcall (nth 0 case)
                        (lambda (&rest _) (goto-char destination)))))
-          `((icon item)
-            (speak ,(format "docs, link. Press Return to %s."
-                            (emacsvox-agent-shell-test--link-action "open in browser"))))))))))
+          '((icon item)
+            (speak "docs, link. Press Return to open."))))))))
 
 (ert-deftest emacsvox-agent-shell-permission-button-advice-observes-boundary ()
   "Interactive choice navigation should speak moves but not failed moves."
@@ -6852,14 +6843,13 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (emacsvox-agent-shell-test--capture-events
           (call-interactively
            #'emacsvox-agent-shell-copy-source-block))
-        '((message "Copied code block")
+        '((message "Code block copied")
           (icon yank-object)
           (speak "Copied source block"))))
       (should (equal (current-kill 0) "(message \"hello\")\n(+ 1 2)")))))
 
 (ert-deftest emacsvox-agent-shell-adjacent-source-blocks-stay-distinct ()
   "Read, copy, and navigation must select each adjacent rendered block."
-  (skip-unless (fboundp 'agent-shell-markdown--separate-source-blocks))
   (dolist (bodies '(("echo one" "echo two") ("echo same" "echo same")))
     (dolist (streamed '(nil t))
       (with-temp-buffer
@@ -7275,10 +7265,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                 (should (equal speech
                                (list (list 'speak
                                            (if (member (car case) '("l" "L"))
-                                               (format "%s, link. Press Return to %s."
-                                                       (nth 1 case)
-                                                       (emacsvox-agent-shell-test--link-action
-                                                        "open in browser"))
+                                               (format "%s, link. Press Return to open." (nth 1 case))
                                              (nth 2 case))))))))
           (should (equal-including-properties source (buffer-string)))))))))
 
@@ -7286,10 +7273,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   "Link keys speak one action, keeping sensor hints visible and alerts audible."
   (require 'emacsvox-advice)
   (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
-    (dolist (case '(("l" "https://example.com" "open in browser")
-                    ("L" "https://example.com" "open in browser")
-                    ("l" nil "open file")
-                    ("L" nil "open file")))
+    (dolist (case '(("l" "https://example.com")
+                    ("L" "https://example.com")
+                    ("l" nil)
+                    ("L" nil)))
       (save-window-excursion
         (with-temp-buffer
           (switch-to-buffer (current-buffer))
@@ -7337,8 +7324,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                               ((symbol-function 'set-transient-map) #'ignore))
                       (execute-kbd-macro (kbd (car case)))
                       (should (equal echoed
-                                     (concat "Press RET to "
-                                             (emacsvox-agent-shell-test--link-action (nth 2 case)) ": "
+                                     (concat "Press RET to open: "
                                              (get-text-property
                                               (point) 'agent-shell-markdown-url))))
                       (should (equal ems--message-filter "Decrypting"))
@@ -7346,9 +7332,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (should (equal (seq-filter (lambda (event) (eq (car event) 'notify)) events)
                            '((notify "Agent needs approval"))))
             (should (equal (seq-filter (lambda (event) (eq (car event) 'speak)) events)
-                           (list (list 'speak (format "docs, link. Press Return to %s."
-                                                      (emacsvox-agent-shell-test--link-action
-                                                       (nth 2 case)))))))))))))
+                           (list (list 'speak "docs, link. Press Return to open."))))))))))
 
 (ert-deftest emacsvox-agent-shell-link-entry-silences-url-notifications ()
   "Ordinary motion reads links without a second voice; copying stays audible."
@@ -7402,14 +7386,14 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                               (with-temp-buffer (cursor-sensor--detect window)))
                           (execute-kbd-macro (kbd key)))
                         (should (equal (get-text-property (point) 'agent-shell-markdown-url) url))
-                        (should (string-suffix-p url echoed))
+                        (should (equal echoed (concat "Press RET to open: " url)))
                         (should (equal ems--message-filter "Decrypting"))
                         (call-interactively #'display-local-help)
                         (call-interactively #'agent-shell-copy-link-url-at-point)
                         (message "Agent needs approval"))))
               (should (equal (seq-filter (lambda (event) (eq (car event) 'notify)) events)
                              (list (list 'notify (help-at-pt-kbd-string))
-                                   (list 'notify (concat "Copied URL: " url))
+                                   (list 'notify (concat "Link copied: " url))
                                    '(notify "Agent needs approval"))))
               (unless (equal key "redisplay")
                 (ert-info ((format "%s in %s" key mode))
@@ -8571,8 +8555,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                              (current-buffer)))
                  status)))
       (dolist (case `((ready submitted)
-                      (busy ,(unless (fboundp 'agent-shell--busy-submit) 'queued))
-                      (blocked ,(unless (fboundp 'agent-shell--busy-submit) 'queued))
+                      (busy nil)
+                      (blocked nil)
                       (unknown nil)))
         (setq status (car case))
         (should
@@ -8931,7 +8915,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                      "Codex")))))
 
 (ert-deftest emacsvox-agent-shell-header-prefers-public-session-id ()
-  "Use the resolved shell's public ID, retaining only an older-release fallback."
+  "Read the resolved shell's public ID, including an unset ID."
   (with-temp-buffer
     (setq major-mode 'agent-shell-mode)
     (setq-local agent-shell--state '((:session . ((:id . "private-id")))))
@@ -8946,10 +8930,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (should (eq called (current-buffer))))
       (cl-letf (((symbol-function 'agent-shell-session-id)
                  (lambda (&rest _) nil)))
-        (should-not (plist-get (emacsvox-agent-shell--header-state) :session-id)))
-      (cl-letf (((symbol-function 'agent-shell-session-id) nil))
-        (should (equal (plist-get (emacsvox-agent-shell--header-state) :session-id)
-                       "private-id"))))))
+        (should-not (plist-get (emacsvox-agent-shell--header-state) :session-id))))))
 
 (ert-deftest emacsvox-agent-shell-chat-quoted-marker-remains-content ()
   "Only Shell Maker's property-authenticated marker should be suppressed."
@@ -11438,7 +11419,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-failed-startup-is-spoken-and-navigable ()
   "Both startup failure paths give one reason, recovery and an error block."
-  (skip-unless (fboundp 'agent-shell--fail-shell))
   (dolist (resuming '(nil t))
     (emacsvox-agent-shell-test--with-current-session
       (let ((emacsvox-agent-shell-signal-processing t)
@@ -11471,7 +11451,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-sign-in-transitions-and-header ()
   "Announce each sign-in requirement once and keep account details private."
-  (skip-unless (fboundp 'agent-shell--make-auth-status))
   (emacsvox-agent-shell-test--with-current-session
     (let ((emacsvox-agent-shell-signal-processing t) spoken)
       (cl-letf (((symbol-function 'emacsvox-agent-shell--deliver-announcement)
@@ -11576,8 +11555,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
              (emacsvox-agent-shell--table-navigation-setup)
              (should (eq (key-binding (kbd "C-e S")) 'emacsvox-settings-for-buffer))
              (dolist (map '(emacsvox-agent-shell--table-navigation-map
-                            agent-shell-ui-fragment-map agent-shell-elicitation-map
-                            agent-shell-elicitation-preview-map))
+                            agent-shell-ui-fragment-map agent-shell-elicitation-map))
                (let ((overriding-local-map (symbol-value map)))
                  (should (eq (key-binding (kbd "C-e S")) 'emacsvox-settings-for-buffer)))))))))))
 
@@ -11600,7 +11578,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-empty-prompt-reroute-preserves-input ()
   "Reroute queued input without opening a draft or bypassing upstream checks."
-  (skip-unless (boundp 'agent-shell-busy-submit-reroute-function))
   (dolist (editing '(nil t))
     (dolist (outcome '(accepted cancelled failed changed-queue finished unsupported empty-queue))
       (ert-info ((format "editing %S, outcome %S" editing outcome))
@@ -11735,11 +11712,11 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (dolist (map '(agent-shell-mode-map shell-maker-mode-map
                  agent-shell-viewport-view-mode-map agent-shell-viewport-edit-mode-map
                  agent-shell-ui-fragment-map agent-shell-list-edit-mode-map
-                 agent-shell-elicitation-map agent-shell-elicitation-preview-map))
+                 agent-shell-elicitation-map))
     (should-not (commandp (lookup-key (symbol-value map) (kbd "M-<")))))
   (emacsvox-agent-shell-test--with-explicit-input
     (should (eq (key-binding (kbd "M-<")) 'beginning-of-buffer))
-    (dolist (map '(agent-shell-elicitation-map agent-shell-elicitation-preview-map
+    (dolist (map '(agent-shell-elicitation-map
                    agent-shell-ui-fragment-map))
       (let ((overriding-local-map (symbol-value map)))
         (should (eq (key-binding (kbd "M-<")) 'beginning-of-buffer))))
@@ -12382,7 +12359,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (dolist (map '(agent-shell-mode-map shell-maker-mode-map
                  agent-shell-viewport-view-mode-map agent-shell-viewport-edit-mode-map
                  agent-shell-ui-fragment-map agent-shell-list-edit-mode-map
-                 agent-shell-elicitation-map agent-shell-elicitation-preview-map))
+                 agent-shell-elicitation-map))
     (dolist (key '("C-c i" "C-c e"))
       (should-not (commandp (lookup-key (symbol-value map) (kbd key))))))
   (emacsvox-agent-shell-test--with-explicit-input
@@ -12396,7 +12373,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
     (should (eq (key-binding (kbd "RET"))
                 (let ((emacsvox-agent-shell--input-active nil))
                   (key-binding (kbd "RET")))))
-    (dolist (map '(agent-shell-elicitation-map agent-shell-elicitation-preview-map
+    (dolist (map '(agent-shell-elicitation-map
                    agent-shell-ui-fragment-map))
       (let ((overriding-local-map (symbol-value map)))
         (should (eq (key-binding (kbd "RET"))
@@ -12405,7 +12382,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-persistent-prompt-keeps-navigation-keys-editable ()
   "Busy live prompts insert navigation letters; transcript keys navigate."
-  (skip-unless (fboundp 'agent-shell--point-in-live-input-p))
   (dolist (busy '(nil t))
     (dolist (key '("[" "]" "t" "T" "h" "H" "k" "K"
                    "u" "U" "l" "L" "e" "E" "j" "J" "n" "p" "S"))
@@ -12460,8 +12436,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                           agent-shell-viewport-edit-mode-map
                           agent-shell-ui-fragment-map
                           agent-shell-list-edit-mode-map
-                          agent-shell-elicitation-map
-                          agent-shell-elicitation-preview-map))
+                          agent-shell-elicitation-map))
         (dolist (entry (append
                        (emacsvox-agent-shell-test--public-key-bindings
                         (symbol-value own) t)
@@ -12483,10 +12458,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       ;; these upstream actions keep their bindings, including on inline controls.
       '((emacsvox-agent-shell--input-map
          agent-shell-elicitation-map "RET" agent-shell-elicitation-act)
-        (emacsvox-agent-shell--input-map
-         agent-shell-elicitation-preview-map "RET" agent-shell-elicitation-act)
-        (emacsvox-agent-shell--input-map
-         agent-shell-list-edit-mode-map "RET" agent-shell-list-edit-newline)
         (emacsvox-agent-shell--input-map
          agent-shell-markdown--blockquote-map "RET" agent-shell-markdown-copy-blockquote-at-point)
         (emacsvox-agent-shell--input-map agent-shell-mode-map "RET" comint-send-input)
@@ -12680,7 +12651,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-viewport-submit-reports-actual-busy-route ()
   "Normal, override and custom busy routes report queueing or steering once."
-  (skip-unless (fboundp 'agent-shell--busy-submit))
   (dolist (keep-composing '(nil t))
     (dolist (case '((agent-shell-busy-submit-queue t nil queued)
                     (agent-shell-busy-submit-steer t nil steered)
@@ -12762,7 +12732,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-late-tool-status-stays-deduplicated ()
   "Unchanged background tool status stays quiet across successful or failed turns."
-  (skip-unless (fboundp 'agent-shell--unfinished-tool-calls))
   (dolist (lifecycle '(turn-complete error))
     (emacsvox-agent-shell-test--with-current-session
       (let ((emacsvox-agent-shell-tool-output-verbosity 'summary)
@@ -12809,7 +12778,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-late-tool-output-keeps-retained-group-history ()
   "Retained siblings suppress duplicate output while changed output still speaks."
-  (skip-unless (fboundp 'agent-shell--unfinished-tool-calls))
   (emacsvox-agent-shell-test--with-current-session
     (let ((emacsvox-agent-shell-tool-output-verbosity 'full)
           (emacsvox-agent-shell-signal-processing nil)
@@ -13010,23 +12978,25 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-current-list-editor-speaks-structure ()
   "Actual interactive list commands announce changed structure and no-ops stay quiet."
-  (dolist (case '(("- task" agent-shell-list-edit-newline "Bullet, indentation 0." "- task\n- ")
-                  ("2. task" agent-shell-list-edit-newline "Item 3, indentation 0." "2. task\n3. ")
-                  ("- " agent-shell-list-edit-newline "List ended." "\n")
-                  ("- task" agent-shell-list-edit-indent-line "Bullet, indentation 2." "  - task")
-                  ("  - task" agent-shell-list-edit-dedent-line "Bullet, indentation 0." "- task")
-                  ("- task" agent-shell-list-edit-dedent-line nil "- task")))
+  (dolist (case '(("- task" "RET" "Bullet, indentation 0." "- task\n- ")
+                  ("2. task" "RET" "Item 3, indentation 0." "2. task\n3. ")
+                  ("- " "RET" "List ended." "\n")
+                  ("- task" "TAB" "Bullet, indentation 2." "  - task")
+                  ("  - task" "<backtab>" "Bullet, indentation 0." "- task")
+                  ("- task" "<backtab>" nil "- task")))
     (with-temp-buffer
+      (switch-to-buffer (current-buffer))
       (insert (nth 0 case))
       (agent-shell-list-edit-mode 1)
       (let ((events (emacsvox-agent-shell-test--capture-events
-                      (funcall-interactively (nth 1 case)))))
+                      (execute-kbd-macro (kbd (nth 1 case))))))
         (should (equal (buffer-string) (nth 3 case)))
-        (should (equal events (when (nth 2 case) (list (list 'speak (nth 2 case))))))))))
+        (should (equal (assq-delete-all 'message events)
+                       (when (nth 2 case) (list (list 'speak (nth 2 case))))))))))
 
 (ert-deftest emacsvox-agent-shell-queue-announces-start-and-pause ()
   "Queue feedback reflects actual single or merged submissions and paused work."
-  (dolist (merge (if (boundp 'agent-shell-prompt-queue-merge) '(nil t) '(nil)))
+  (dolist (merge '(nil t))
     (emacsvox-agent-shell-test--with-current-session
       (setq-local emacsvox-agent-shell-speech-level 'notify)
       (setf (alist-get :pending-prompts agent-shell--state) '("first" "second"))
@@ -13059,8 +13029,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                     '((:id . "model") (:name . "Model") (:current-value . "a/shared")
                       (:options . (((:value . "a/shared") (:name . "Shared") (:group . "A"))
                                    ((:value . "b/shared") (:name . "Shared") (:group . "B")))))))
-           (expected (if (fboundp 'agent-shell--config-option-value-choices)
-                         "Model: Shared (B)." "Model: Shared.")))
+           (expected "Model: Shared (B)."))
       (emacsvox-agent-shell--observe-config-options (list option) nil)
       (setf (alist-get :current-value option) "b/shared")
       (let ((events
@@ -13085,9 +13054,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                 ((symbol-function 'agent-shell--update-header-and-mode-line) #'ignore)
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (text &rest args) (push (cons text args) submissions))))
-        (if (fboundp 'agent-shell-set-config-option-value)
-            (agent-shell-set-config-option-value :id "effort" :value "high")
-          (agent-shell--config-option-set-thought-level-id :thought-level-id "high"))
+        (agent-shell-set-config-option-value :id "effort" :value "high")
         (should-not submissions)
         (funcall callback nil)
         (agent-shell--emit-event :event 'config-option-update
@@ -13206,7 +13173,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (= (current-column) 2))
       (should
        (equal (emacsvox-agent-shell-test--capture-events
-                (funcall-interactively 'agent-shell-list-edit-newline))
+                (funcall-interactively (key-binding (kbd "RET"))))
               (cadr ordinary-events)))
       (should (equal (buffer-string) "  \n")))))
 
@@ -13425,6 +13392,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         \"destination\": {
           \"type\": \"string\",
           \"title\": \"Destination\",
+          \"default\": \"remote\",
           \"oneOf\": [
             {
               \"const\": \"local\",
@@ -13586,14 +13554,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (= 1 (length speech)))
       (should (string-prefix-p "Local, selected" (car speech)))
       (should-not (string-match-p "Destination" (car speech)))
-      (should (string-match-p "Preview collapsed" (car speech))))
-    (let ((speech (emacsvox-agent-shell-test--question-speech
-                   (emacsvox-agent-shell-test--capture-events
-                     (execute-kbd-macro (kbd "?"))))))
-      (should (= 2 (length speech)))
-      (should-not (string-match-p "Destination" (car speech)))
-      (should (string-match-p "Preview expanded" (car speech)))
-      (should (equal (cadr speech) "Keep files on this machine.")))
+      (should (string-match-p "Keep files on this machine" (car speech))))
     (emacsvox-agent-shell-test--question-goto 'toggle "backup")
     (dotimes (index 2)
       (let ((speech (emacsvox-agent-shell-test--question-speech
@@ -13657,7 +13618,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                   (should (string-match-p "C-u Return to open link" (car speech))))
                 (should (eq (key-binding (kbd "RET")) 'agent-shell-elicitation-act))
                 (should (eq (key-binding [mouse-1]) 'agent-shell-elicitation-act))
-                (should (eq (key-binding (kbd "?")) 'agent-shell-elicitation-toggle-preview))
                 (should (string-match-p "C-u RET opens link" (get-text-property (point) 'help-echo)))
                 (let (hint)
                   (cl-letf (((symbol-function 'message) (lambda (format &rest args) (setq hint (apply #'format format args)))))
@@ -13672,7 +13632,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                   (should-not speech))
                 (should (equal visited '("https://example.invalid/choice")))
                 (setq form (cadr (emacsvox-agent-shell--question-at-point)))
-                (should-not (map-nested-elt form '(:values "destination")))
+                (should (equal "remote" (map-nested-elt form '(:values "destination"))))
                 (let ((speech (emacsvox-agent-shell-test--question-speech
                                (emacsvox-agent-shell-test--capture-events
                                  (execute-kbd-macro
@@ -13712,16 +13672,16 @@ Return speech events plus the target character.  DIRECTION is `forward' or
               (should (equal (buffer-file-name) file))
               (should (equal speech (list (buffer-name)))))
             (with-current-buffer shell
-              (should-not (map-nested-elt
-                           (cadr (emacsvox-agent-shell--question-at-point))
-                           '(:values "destination"))))))
+              (should (equal "remote" (map-nested-elt
+                                      (cadr (emacsvox-agent-shell--question-at-point))
+                                      '(:values "destination")))))))
       (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
       (delete-file file))))
 
-(ert-deftest emacsvox-agent-shell-question-preview-links-still-open ()
-  "Links in expanded previews keep their ordinary action and leave answers alone."
+(ert-deftest emacsvox-agent-shell-question-inline-preview-keeps-literal-markdown ()
+  "Inline preview text renders as code, including any literal Markdown links."
   (emacsvox-agent-shell-test--with-question
-    (let ((request (emacsvox-agent-shell-test--question-request)) visited)
+    (let ((request (emacsvox-agent-shell-test--question-request)))
       (setf (map-elt (map-nested-elt
                       (aref (map-nested-elt request '(params requestedSchema properties destination oneOf)) 0)
                       '(_meta _claude/askUserQuestionOption))
@@ -13731,16 +13691,11 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (agent-shell--on-request :state agent-shell--state :acp-request request))
       (emacsvox-agent-shell-test--question-goto 'select "destination" "local")
       (emacsvox-agent-shell-test--capture-events
-        (execute-kbd-macro (kbd "?")))
+        (execute-kbd-macro (kbd "RET")))
       (goto-char (point-min))
-      (let ((url (text-property-search-forward 'agent-shell-markdown-url "https://example.invalid/preview" #'equal)))
-        (should url)
-        (goto-char (prop-match-beginning url))
-        (should-not (get-text-property (point) 'agent-shell-elicitation-control))
-        (should (eq (key-binding (kbd "RET")) 'agent-shell-markdown-open-link-at-point))
-        (cl-letf (((symbol-function 'browse-url) (lambda (url &rest _) (push url visited))))
-          (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "RET"))))
-        (should (equal visited '("https://example.invalid/preview")))))))
+      (should-not (text-property-search-forward 'agent-shell-markdown-url "https://example.invalid/preview" #'equal))
+      (search-forward "the reference")
+      (should (get-text-property (point) 'agent-shell-markdown-source-block-body)))))
 
 (ert-deftest emacsvox-agent-shell-question-navigation-shell-and-viewport ()
   "Both item navigation paths identify the question field and current state."
@@ -13770,7 +13725,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                            (emacsvox-agent-shell-test--capture-events
                              (execute-kbd-macro (kbd "TAB"))))))
               (should (= 1 (length speech)))
-              (should (string-match-p "Remote, unselected" (car speech)))
+              (should (string-match-p "Remote, selected" (car speech)))
               (should-not (string-match-p "Destination" (car speech))))
             (let ((speech (emacsvox-agent-shell-test--question-speech
                            (emacsvox-agent-shell-test--capture-events
@@ -13843,9 +13798,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 (ert-deftest emacsvox-agent-shell-question-failure-and-cancellation ()
   "Missing required values and cancelled edits do not announce success."
   (emacsvox-agent-shell-test--with-question
-    (emacsvox-agent-shell-test--capture-events
-      (agent-shell--on-request :state agent-shell--state
-                              :acp-request (emacsvox-agent-shell-test--question-request)))
+    (let ((request (emacsvox-agent-shell-test--question-request)))
+      (setf (map-elt (map-nested-elt request '(params requestedSchema)) 'required) ["note"])
+      (emacsvox-agent-shell-test--capture-events
+        (agent-shell--on-request :state agent-shell--state :acp-request request)))
     (emacsvox-agent-shell-test--question-goto 'submit)
     (let ((events (emacsvox-agent-shell-test--capture-events
                     (should-error (call-interactively #'agent-shell-elicitation-act)
@@ -13943,8 +13899,9 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-rejects-unsupported-version ()
   "An older Agent Shell fails with an actionable version message."
-  (let ((agent-shell--version "0.85.2"))
-    (should-error (emacsvox-agent-shell-enable) :type 'user-error)))
+  (let ((agent-shell--version "1.0.3"))
+    (should (equal (should-error (emacsvox-agent-shell-enable) :type 'user-error)
+                   '(user-error "Emacsvox requires Agent Shell 1.0.4 or newer")))))
 
 
 (ert-deftest emacsvox-agent-shell-graphical-frame-processing-cues ()
@@ -14047,15 +14004,18 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                               :acp-request (emacsvox-agent-shell-test--question-request)))
     (redisplay t)
     (should (pos-visible-in-window-p (point)))
-    (should (string-match-p "Choose a destination" (ems--this-line)))
-    (let ((speech (emacsvox-agent-shell-test--question-speech
-                   (emacsvox-agent-shell-test--capture-events
-                     (execute-kbd-macro (kbd "TAB RET ?"))))))
-      (redisplay t)
-      (should (pos-visible-in-window-p (point)))
-      (should (seq-some (lambda (text) (string-match-p "Local, selected" text)) speech))
-      (should (= 1 (seq-count (lambda (text) (string-match-p "Destination" text)) speech)))
-      (should (member "Keep files on this machine." speech)))
+    (let* ((at-control (get-text-property (point) 'agent-shell-elicitation-control))
+           (keys (if at-control "RET" "TAB RET")))
+      (if (fboundp 'agent-shell-elicitation--keep-required-answered)
+          (should (equal (map-elt at-control :value) "local"))
+        (should (string-match-p "Choose a destination" (ems--this-line))))
+      (let ((speech (emacsvox-agent-shell-test--question-speech
+                     (emacsvox-agent-shell-test--capture-events
+                       (execute-kbd-macro (kbd keys))))))
+        (redisplay t)
+        (should (pos-visible-in-window-p (point)))
+        (should (seq-some (lambda (text) (string-match-p "Local, selected" text)) speech))
+        (should (seq-some (lambda (text) (string-match-p "Keep files on this machine" text)) speech))))
     (agent-shell-elicitation--clear :state agent-shell--state)
     (emacsvox-agent-shell-test--question-goto 'select "destination" "local")
     (backward-char)
@@ -14067,6 +14027,231 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (= 1 (length speech)))
       (should (string-match-p "Destination.*Local.*expired" (car speech)))
       (should-not (string-match-p "Press Return" (car speech))))))
+
+(ert-deftest emacsvox-agent-shell-inline-list-keys-respect-editing ()
+  "Tab navigates a protected list and typed newlines continue an editable one."
+  (require 'emacsvox-advice)
+  (dolist (busy '(nil t))
+    (emacsvox-agent-shell-test--with-explicit-input
+      (let ((inhibit-read-only t))
+        (goto-char (point-max))
+        (insert "\n  - task"))
+      (cl-letf (((symbol-function 'shell-maker-busy) (lambda () busy)))
+        (dolist (key '("TAB" "<backtab>"))
+          (goto-char (point-max))
+          (let ((draft (buffer-string)))
+            (should (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                   (execute-kbd-macro (kbd key)))))
+            (should (equal draft (buffer-string)))))
+        ;; The shell fixture builds the prompt without starting an ACP process.
+        (add-hook 'post-self-insert-hook #'agent-shell--continue-list-item nil t)
+        (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "C-c i")))
+        (goto-char (point-max))
+        (dolist (step '(("TAB" "Bullet, indentation 4." "    - task")
+                        ("<backtab>" "Bullet, indentation 2." "  - task")
+                        ("C-j" "Bullet, indentation 2." "  - ")
+                        ("C-j" "List ended." "")))
+          (let ((events (emacsvox-agent-shell-test--capture-events
+                          (execute-kbd-macro (kbd (car step))))))
+            (should (equal (emacsvox-agent-shell-test--question-speech events)
+                           (list (nth 1 step))))
+            (should (equal (ems--this-line) (nth 2 step)))))
+        (execute-kbd-macro "np")
+        (should (string-suffix-p "np" (buffer-string)))
+        (let ((kill-ring '("- pasted\n1. pasted")) (kill-ring-yank-pointer nil))
+          (let ((events (emacsvox-agent-shell-test--capture-events
+                          (execute-kbd-macro (kbd "C-y")))))
+            (should (string-suffix-p "np- pasted\n1. pasted" (buffer-string)))
+            (should-not (seq-some (lambda (text) (string-match-p "indentation\\|List ended" text))
+                                  (emacsvox-agent-shell-test--question-speech events)))))))))
+
+(ert-deftest emacsvox-agent-shell-copy-region-and-element-feedback ()
+  "Contextual copy confirms an element once and leaves region feedback intact."
+  (require 'emacsvox-advice)
+  (save-window-excursion
+    (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (setq major-mode mode)
+        (use-local-map (symbol-value (intern (format "%s-map" mode))))
+        (insert "[Docs](https://example.org)\n")
+        (agent-shell-markdown-replace-markup :force t)
+        (goto-char (point-min))
+        (let ((kill-ring nil) (kill-ring-yank-pointer nil))
+          (dolist (emacsvox-speak-messages '(nil t))
+            (let* ((events (emacsvox-agent-shell-test--capture-events
+                             (execute-kbd-macro (kbd "M-w"))))
+                   (confirmation (list 'message "Link copied: https://example.org")))
+              (should (equal (car kill-ring) "https://example.org"))
+              (should (= 1 (cl-count confirmation events :test #'equal)))
+              ;; Capturing 'message' records the echo that owns enabled speech.
+              (should (equal (emacsvox-agent-shell-test--question-speech events)
+                             (unless emacsvox-speak-messages (cdr confirmation))))))
+          (push-mark (point) nil t)
+          (forward-char 2)
+          (let* ((transient-mark-mode t) (mark-active t) (emacsvox-speak-messages nil)
+                 (events (emacsvox-agent-shell-test--capture-events
+                           (execute-kbd-macro (kbd "M-w"))))
+                 (speech (emacsvox-agent-shell-test--question-speech events)))
+            (should (equal (car kill-ring) "Do"))
+            (should (= (length speech) 1))
+            (should (string-match-p "region.*copied" (car speech)))))))))
+
+(ert-deftest emacsvox-agent-shell-copy-rendered-elements ()
+  "M-w copies each supported element and speaks one confirmation."
+  (require 'emacsvox-advice)
+  (save-window-excursion
+    (dolist (case '(("| Name |\n|---|\n| Orbit |\n" "Orbit" "Orbit" "Table cell copied")
+                    ("```elisp\n(+ 2 2)\n```\n" "(+ 2 2)" "(+ 2 2)" "Code block copied")
+                    ("> Quoted text\n" "Quoted text" "Quoted text" "Blockquote copied")))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (setq major-mode 'agent-shell-mode)
+        (use-local-map agent-shell-mode-map)
+        (insert (nth 0 case))
+        (agent-shell-markdown-replace-markup :complete t)
+        (goto-char (point-min))
+        (search-forward (nth 1 case))
+        (backward-char)
+        (let ((emacsvox-speak-messages nil) (kill-ring nil) (kill-ring-yank-pointer nil))
+          (let ((events (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "M-w")))))
+            (should (equal (current-kill 0) (nth 2 case)))
+            (should (equal (emacsvox-agent-shell-test--question-speech events)
+                           (list (nth 3 case))))))))))
+
+(ert-deftest emacsvox-agent-shell-titled-session-keeps-its-number ()
+  "An automatically titled shell keeps its original session number in speech."
+  (emacsvox-agent-shell-test--with-current-session
+    (setf (map-elt agent-shell--state :base-buffer-name) "Claude @ sample<2>"
+          (map-elt (map-elt agent-shell--state :agent-config) :buffer-name) "Claude")
+    (cl-letf (((symbol-function 'agent-shell--project-name) (lambda () "sample")))
+      (dolist (title '("Read logs" "Fix tests"))
+        (setf (map-elt (map-elt agent-shell--state :session) :title) title)
+        (rename-buffer (agent-shell-buffer-name-with-title "Claude" "sample") t)
+        (let ((header (emacsvox-agent-shell--header-state)))
+          (should (equal (emacsvox-agent-shell--format-brief-header header)
+                         (format "Claude agent session 2, sample, %s." title)))
+          (should (string-match-p (regexp-quote title)
+                                  (emacsvox-agent-shell--format-full-header header))))))))
+
+(ert-deftest emacsvox-agent-shell-question-initial-answer-and-description ()
+  "Read the displayed question and respect required answers on both form layouts."
+  (emacsvox-agent-shell-test--with-question
+    (let* ((request (emacsvox-agent-shell-test--question-request))
+           (fields (map-nested-elt request '(params requestedSchema properties)))
+           (question "Which machine should receive the backup?"))
+      (setf (map-elt fields 'destination)
+            (cons (cons 'description question) (map-delete (map-elt fields 'destination) 'default)))
+      (let ((speech (emacsvox-agent-shell-test--question-speech
+                     (emacsvox-agent-shell-test--capture-events
+                       (agent-shell--on-request :state agent-shell--state :acp-request request)))))
+        (if (fboundp 'agent-shell-elicitation--keep-required-answered)
+            (progn
+              (should (seq-some (lambda (text)
+                                  (and (string-match-p (regexp-quote question) text)
+                                       (string-match-p "Local, selected.*An answer is required" text)))
+                                speech))
+              (should-error (execute-kbd-macro (kbd "RET")) :type 'user-error))
+          (let* ((events (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "TAB"))))
+                 (choice (car (emacsvox-agent-shell-test--question-speech events))))
+            (should (string-match-p (regexp-quote question) choice))
+            (should (string-match-p "Local, unselected" choice))
+            (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "RET"))))))
+      (should (equal "local" (map-nested-elt agent-shell--state
+                                              '(:elicitations 123 :values "destination"))))
+      ;; The inline preview's source block is a separate navigation stop.
+      (let ((events (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "TAB")))))
+        (should (assq 'speak events))
+        (should-not (get-text-property (point) 'agent-shell-elicitation-control)))
+      (let ((speech (emacsvox-agent-shell-test--question-speech
+                     (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "TAB"))))))
+        (should (string-match-p "Remote, unselected" (car speech)))))))
+
+(ert-deftest emacsvox-agent-shell-question-other-answer-action ()
+  "Clearing the Other checkbox preserves the selected radio answer."
+  (emacsvox-agent-shell-test--with-question
+    (let* ((request (emacsvox-agent-shell-test--question-request))
+           (schema (map-nested-elt request '(params requestedSchema)))
+           (custom `((type . "string") (title . "Other")
+                     (_meta (,agent-shell-elicitation--custom-answer-meta-key
+                             (questionId . "destination"))))))
+      (push (cons 'destination_custom custom) (alist-get 'properties schema))
+      (emacsvox-agent-shell-test--capture-events
+        (agent-shell--on-request :state agent-shell--state :acp-request request))
+      (emacsvox-agent-shell-test--question-goto 'custom)
+      (cl-letf (((symbol-function 'agent-shell-elicitation--read-value)
+                 (lambda (&rest _) "archive")))
+        (let* ((events (emacsvox-agent-shell-test--capture-events
+                         (execute-kbd-macro (kbd "RET"))))
+               (speech (car (emacsvox-agent-shell-test--question-speech events))))
+          (should (string-match-p "archive.*Return to clear" speech))
+          (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "RET")))
+          (let ((values (map-nested-elt agent-shell--state '(:elicitations 123 :values))))
+            (should-not (map-elt values "destination_custom"))
+            (should (equal (map-elt values "destination") "remote"))))))))
+
+(ert-deftest emacsvox-agent-shell-question-selected-optional-answer ()
+  "Describe whether pressing Return on the selected radio clears or keeps it."
+  (emacsvox-agent-shell-test--with-question
+    (let* ((request (emacsvox-agent-shell-test--question-request))
+           (schema (map-nested-elt request '(params requestedSchema)))
+           (can-clear (fboundp 'agent-shell-elicitation--keep-required-answered)))
+      (setf (map-elt schema 'required) [])
+      (emacsvox-agent-shell-test--capture-events
+        (agent-shell--on-request :state agent-shell--state :acp-request request))
+      (emacsvox-agent-shell-test--question-goto 'select "destination" "remote")
+      (let ((spoken (car (apply #'emacsvox-agent-shell--question-presentation
+                                (emacsvox-agent-shell--question-at-point)))))
+        (should (string-match-p (if can-clear "Remote, selected.*Return to clear"
+                                  "Remote, selected.*Choose another option") spoken)))
+      (let* ((events (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "RET"))))
+             (speech (emacsvox-agent-shell-test--question-speech events)))
+        (should (= (length speech) 1))
+        (should (string-match-p (if can-clear "Remote, unselected" "Remote, selected") (car speech)))
+        (should (equal (map-nested-elt agent-shell--state '(:elicitations 123 :values "destination"))
+                       (unless can-clear "remote")))))))
+
+(ert-deftest emacsvox-agent-shell-document-preview-graphical-feedback ()
+  "Bare and labelled previews speak one destination and open the original file."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((dir (make-temp-file "emacsvox-document-" t))
+           (pdf (expand-file-name "sample.pdf" dir))
+           (agent-shell-markdown-document-preview-handlers
+            (list (list (cons :command (expand-file-name invocation-name invocation-directory))
+                        '(:extensions "pdf")
+                        (cons :save
+                              (lambda (_file out)
+                                (let ((coding-system-for-write 'no-conversion))
+                                  (write-region
+                                   (base64-decode-string
+                                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC")
+                                   nil out nil 'silent))
+                                t))))))
+      (unwind-protect
+          (progn
+            (write-region "%PDF-1.4" nil pdf nil 'silent)
+            (dolist (markup (list pdf (format "![Budget](%s)" pdf)))
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (setq major-mode 'agent-shell-mode)
+                (use-local-map agent-shell-mode-map)
+                (insert markup "\n")
+                (agent-shell-markdown-replace-markup :force t :image-cache-directory dir)
+                (goto-char (point-min))
+                (should (get-text-property (point) 'agent-shell-markdown-image-document))
+                (let* ((events (emacsvox-agent-shell-test--capture-events
+                                 (emacsvox-agent-shell--semantic-item-feedback)))
+                       (speech (car (emacsvox-agent-shell-test--question-speech events))))
+                  (should (string-match-p "document preview" speech))
+                  (should (= 2 (length (split-string speech (regexp-quote pdf)))))
+                  (when (string-prefix-p "!" markup) (should (string-prefix-p "Budget" speech))))
+                (let (opened)
+                  (cl-letf (((symbol-function 'agent-shell-markdown-visit-file)
+                             (lambda (&rest args) (setq opened (plist-get args :file)))))
+                    (execute-kbd-macro (kbd "RET")))
+                  (should (equal pdf opened))))))
+        (delete-directory dir t)))))
 
 (ert-deftest emacsvox-agent-shell-question-facts-compile ()
   "Question semantics survive the real aural validation and compilation path."
