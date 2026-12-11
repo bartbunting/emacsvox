@@ -253,6 +253,10 @@ Disconnect and press Control+C in the separate test launchers to finish.
 :CUSTOM_ID: reproduce-the-wsl-checks
 :END:
 
+Build current Emacsvox byte-code with =make bytecode= in the repository
+root. Build =SessionProbe= using the [[file:README.org::*Reproduce routing and the hosted build][SSH client build instructions]] before
+running the frame check.
+
 #+begin_src sh
 cd "$(git rev-parse --show-toplevel)/prototypes/iphone-speech"
 npm test
@@ -267,6 +271,9 @@ WSL with two synthetic voices, controllable speech durations and real
 Omnivox effect PCM. The frame test uses a temporary OpenSSH listener and
 a disposable graphical Emacs. Staging builds the pinned Rust commit for
 arm64 iPhone and arm64 Simulator and checks every bundled sound digest.
+On 12 December 2026, all 42 JavaScript tests passed. Swift imported both
+staged targets. The routed frame check interrupted speech, kept desktop
+and phone speech independent, and reconnected to the same buffer and point.
 A hosted Xcode build and physical listening qualify Apple playback,
 voice availability and keyboard focus. Standalone =emacsvox_tone= version
 1 supports insert and overlay. Timeline playback supports marker positions,
