@@ -5900,6 +5900,12 @@ tones. The individual level affects rising-pitch indentation only;
 duration-coded tones still use the shared level. Plain left/right changes
 sections and @kbd{@key{SPC}} previews indentation.
 
+For @emph{Duration tone} and @emph{Spoken column and duration tone}@comma{} @kbd{B} sets the
+base duration and @kbd{C} sets the milliseconds added per column. With the
+default 50 ms base and 20 ms per column@comma{} four columns play for 130 ms.
+Set the per-column value to zero for a constant duration. @kbd{@key{SPC}} previews
+four columns in the selected scope.
+
 @kbd{t} opens pitch-tone settings: base pitch@comma{} rise per column@comma{} maximum pitch@comma{}
 requested duration and individual volume. Shift-left/right adjusts; @kbd{@key{RET}}
 enters exactly. @kbd{@key{SPC}} previews four columns without changing presentation or enabling feedback.
@@ -6045,6 +6051,13 @@ settings and the five line-condition menus open this editor with capital @kbd{E}
 Wrapped-row feedback@comma{} @ref{caps-lock-feedback, , Caps Lock reminders} and @ref{agent-shell-text-trees, , tree level feedback} also use it;
 Caps Lock settings opens it with @kbd{e}@comma{} and the tree's Level changes menu uses
 capital @kbd{T}. The title identifies the cue and scope.
+In a personal rule@comma{} expand a tone under @emph{Before content} or @emph{After content}
+and open @emph{Design tone}. @kbd{@key{SPC}} plays the tone alone and @kbd{P} previews the rule.
+@kbd{A} stages the edit in that rule. @kbd{W} commits all working rules to the
+parent editor's scope. A named tone keeps its reference when you change
+only its volume or shape. Changing its pitch or duration gives this action
+its own values. For a tone calculated from facts@comma{} edit its fields in the
+rule panel.
 Waveform@comma{} pitch sweep and envelope controls accompany pitch@comma{} duration and
 individual volume. Adjustments affect only a private draft until you apply
 or save it using the destination's labelled actions. For trees@comma{} those actions

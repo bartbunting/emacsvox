@@ -226,6 +226,12 @@ punctuation default.
      duration-coded tones still use the shared level.  Plain left/right
      changes sections and ‘<SPC>’ previews indentation.
 
+     For _Duration tone_ and _Spoken column and duration tone_, ‘B’ sets
+     the base duration and ‘C’ sets the milliseconds added per column.
+     With the default 50 ms base and 20 ms per column, four columns play
+     for 130 ms.  Set the per-column value to zero for a constant
+     duration.  ‘<SPC>’ previews four columns in the selected scope.
+
      ‘t’ opens pitch-tone settings: base pitch, rise per column, maximum
      pitch, requested duration and individual volume.  Shift-left/right
      adjusts; ‘<RET>’ enters exactly.  ‘<SPC>’ previews four columns
@@ -381,12 +387,19 @@ punctuation default.
      reminders: caps-lock-feedback. and *note tree level feedback:
      agent-shell-text-trees. also use it; Caps Lock settings opens it
      with ‘e’, and the tree's Level changes menu uses capital ‘T’.  The
-     title identifies the cue and scope.  Waveform, pitch sweep and
-     envelope controls accompany pitch, duration and individual volume.
-     Adjustments affect only a private draft until you apply or save it
-     using the destination's labelled actions.  For trees, those actions
-     keep the tone in the pending Trees draft; return to Trees to apply
-     or save that draft.
+     title identifies the cue and scope.  In a personal rule, expand a
+     tone under _Before content_ or _After content_ and open _Design
+     tone_.  ‘<SPC>’ plays the tone alone and ‘P’ previews the rule.
+     ‘A’ stages the edit in that rule.  ‘W’ commits all working rules to
+     the parent editor's scope.  A named tone keeps its reference when
+     you change only its volume or shape.  Changing its pitch or
+     duration gives this action its own values.  For a tone calculated
+     from facts, edit its fields in the rule panel.  Waveform, pitch
+     sweep and envelope controls accompany pitch, duration and
+     individual volume.  Adjustments affect only a private draft until
+     you apply or save it using the destination's labelled actions.  For
+     trees, those actions keep the tone in the pending Trees draft;
+     return to Trees to apply or save that draft.
 
      The exercise below uses global spelling at ‘C-e H s f E’.  Its
      timing stays in Spelling feedback at ‘C-e H s f m’; voice, earcon

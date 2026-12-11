@@ -185,7 +185,7 @@ Other deferred choices need a concrete use case before implementation:
   Finding a row, selecting a voice and running an action have different effects.
 - Decide which remaining controls need a dedicated preview or useful scopes;
   keep advanced options in Customize or their specialist editor where suitable.
-- Review adjustable duration-coded indentation, dictionary draft/Apply behaviour,
+- Review dictionary draft/Apply behaviour,
   cross-store Changed settings reconciliation and Muggle context rules as
   separate designs. None is authorised merely by appearing in this plan.
 - Parent and sibling tree navigation remain proposals; the existing tree

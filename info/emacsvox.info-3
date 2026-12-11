@@ -3976,7 +3976,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * attachments, Notmuch:                  Notmuch Messages And Attachments.
                                                               (line   6)
 * attack, decay, sustain and release:    Reading Scope And Punctuation.
-                                                              (line 442)
+                                                              (line 455)
 * Audio Desktop:                         Audio Desktop.       (line   6)
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
@@ -4005,9 +4005,9 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * cancel versus undo:                    Everyday Speech Commands.
                                                               (line   6)
 * Caps Lock announcements:               Reading Scope And Punctuation.
-                                                              (line 574)
+                                                              (line 587)
 * Caps Lock reminder tone:               Reading Scope And Punctuation.
-                                                              (line 574)
+                                                              (line 587)
 * captured source:                       Working Context Terms.
                                                               (line   6)
 * character echo:                        Controlling Echo.    (line   6)
@@ -4362,7 +4362,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * settings, survive restart:             Finding Settings Tasks.
                                                               (line   6)
 * shared tone editor:                    Reading Scope And Punctuation.
-                                                              (line 342)
+                                                              (line 348)
 * shell command status:                  EAT Shell Integration.
                                                               (line   6)
 * shell commands, where to run:          Filenames And Example Commands.
@@ -4388,7 +4388,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * speech worker, meaning:                Speech And Settings Terms.
                                                               (line   6)
 * spelling tone editor:                  Reading Scope And Punctuation.
-                                                              (line 342)
+                                                              (line 348)
 * spelling, hearing correction suggestions: Reviewing An Org Document.
                                                               (line  65)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
@@ -4436,9 +4436,9 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * timeout, did anything change:          Finding Problem Tasks.
                                                               (line   6)
 * tone envelope, ADSR:                   Reading Scope And Punctuation.
-                                                              (line 442)
+                                                              (line 455)
 * tone presets:                          Reading Scope And Punctuation.
-                                                              (line 342)
+                                                              (line 348)
 * too much talking:                      Feedback Differs Between Buffers.
                                                               (line   6)
 * too much talking <1>:                  Finding Problem Tasks.
