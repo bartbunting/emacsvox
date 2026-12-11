@@ -49,13 +49,13 @@
                   "emacsvox-agent-shell-presentation" (role &optional event states attributes))
 (declare-function emacsvox-agent-shell--deliver-announcement
                   "emacsvox-agent-shell-presentation" (facts occasion icon text &optional delivery-policy))
+(declare-function emacsvox-agent-shell--session-focused-p
+                  "emacsvox-agent-shell-presentation" (&optional buffer))
 (declare-function emacsvox-agent-shell--session-buffer
                   "emacsvox-agent-shell-presentation" (&optional buffer))
 (declare-function emacsvox-agent-shell--nonempty-text "emacsvox-agent-shell-presentation" (value))
 (declare-function emacsvox-agent-shell--submit-text-feedback
                   "emacsvox-agent-shell-presentation" (text facts occasion &optional icon delivery-policy replacement-key))
-(declare-function agent-shell-elicitation--preview-open-p "agent-shell-elicitation" (elicitation key value))
-(declare-function agent-shell-elicitation--option-preview-at "agent-shell-elicitation" (elicitation key value))
 (declare-function agent-shell-markdown-open-link-at-point "agent-shell-markdown" (&optional pos))
 (defvar agent-shell--state)
 
@@ -68,7 +68,8 @@
 (declare-function agent-shell-status "agent-shell" t)
 (declare-function agent-shell-initialized-p "agent-shell" t)
 (declare-function agent-shell-config-options "agent-shell" t)
-(declare-function agent-shell--config-options "agent-shell" (state))
+(declare-function agent-shell--config-option-value-choices "agent-shell-config" (option))
+(declare-function agent-shell--config-option-value-name "agent-shell-config" (option value))
 (declare-function shell-maker-busy "shell-maker" ())
 (declare-function agent-shell--flush-stream-render "agent-shell" (state))
 (declare-function emacsvox-agent-shell--begin-response-turn
@@ -132,6 +133,12 @@ Link metadata remains available for explicit opening with a prefix."
 (defvar emacsvox-agent-shell--question-navigation-origin nil
   "Question control where the current explicit navigation began.")
 
+(defun emacsvox-agent-shell--question-heading (field key)
+  "Return the question text shown for FIELD, falling back to its KEY."
+  (or (and (memq (map-elt field :type) '(single-select multi-select))
+           (emacsvox-agent-shell--nonempty-text (map-elt field :description)))
+      (map-elt field :title) key "Question"))
+
 (defun emacsvox-agent-shell--question-render-around (original form)
   "Retain field headings in ORIGINAL's rendered FORM for historical reading.
 Store only plain heading text on the rendered controls, never live form state."
@@ -147,7 +154,7 @@ Store only plain heading text on the rendered controls, never live form state."
         (when control
           (put-text-property
            position end 'emacsvox-agent-shell-question-heading
-           (substring-no-properties (or (map-elt field :title) key "Question")) text))
+           (substring-no-properties (emacsvox-agent-shell--question-heading field key)) text))
         (setq position end)))
     text))
 
@@ -219,15 +226,24 @@ and leave point and any unsent draft in place."
            (string-trim (ems--this-line)))
        '(:role agent-question) 'navigation 'item))))
 
-(defun emacsvox-agent-shell--question-presentation (control form field)
-  "Return speech and semantic facts for CONTROL in FORM and FIELD."
+(defun emacsvox-agent-shell--question-clear-hint (form key &optional remaining)
+  "Describe clearing an answer to KEY in FORM with REMAINING choices."
+  (condition-case nil
+      (progn
+        (when (fboundp 'agent-shell-elicitation--keep-required-answered)
+          (agent-shell-elicitation--keep-required-answered form key remaining))
+        "Press Return to clear.")
+    (user-error "An answer is required.")))
+
+(defun emacsvox-agent-shell--question-presentation (control form field &optional occasion)
+  "Return speech and semantic facts for CONTROL in FORM and FIELD on OCCASION."
   (let* ((action (map-elt control :action))
          (key (map-elt control :key))
          (value (map-elt control :value))
          (current (map-nested-elt form (list :values key)))
          (option (seq-find (lambda (option) (equal value (map-elt option :value)))
                            (map-elt field :options)))
-         (label (or (map-elt field :title) key "Question"))
+         (label (emacsvox-agent-shell--question-heading field key))
          (same-field (and key
                           (equal key (map-elt
                                       emacsvox-agent-shell--question-navigation-origin :key))
@@ -236,7 +252,6 @@ and leave point and any unsent draft in place."
                                   emacsvox-agent-shell--question-navigation-origin :id))))
          (requirement (if (map-elt field :required) 'required 'optional))
          (preview (map-elt option :preview))
-         (opened (and preview (agent-shell-elicitation--preview-open-p form key value)))
          (selection
           (pcase action
             ('select (if (equal value current) 'selected 'unselected))
@@ -248,10 +263,6 @@ and leave point and any unsent draft in place."
           (pcase action
             ('submit "Submit answers. Press Return to submit.")
             ('decline "Decline question. Press Return to decline.")
-            ('preview (format "%s preview, %s. Press Return to %s."
-                              (or (map-elt option :title) value label)
-                              (if opened "expanded" "collapsed")
-                              (if opened "close" "open")))
             (_ (format "%s%s. %s%s"
                        (if same-field "" (format "%s, %s. " label requirement))
                        (pcase action
@@ -261,13 +272,27 @@ and leave point and any unsent draft in place."
                                           (if (eq selection 'empty) "empty" current)))
                          (_ (format "%s" (if (eq selection 'empty) "empty" current))))
                        (pcase action
-                         ('select "Press Return to select.")
-                         ('toggle "Press Return to toggle.")
+                         ('select (cond ((eq selection 'unselected) "Press Return to select.")
+                                        ((fboundp 'agent-shell-elicitation--keep-required-answered)
+                                         (emacsvox-agent-shell--question-clear-hint form key))
+                                        (t "Choose another option to change your answer.")))
+                         ('custom (if (eq selection 'filled)
+                                      (emacsvox-agent-shell--question-clear-hint form key)
+                                    "Press Return to enter an answer."))
+                         ('toggle
+                          (if (and value (eq selection 'checked)
+                                   (fboundp 'agent-shell-elicitation--keep-required-answered))
+                              (emacsvox-agent-shell--question-clear-hint form key (remove value current))
+                            "Press Return to toggle."))
                          (_ "Press Return to edit."))
-                       (if preview
-                           (format " Preview %s; question mark to %s."
-                                   (if opened "expanded" "collapsed")
-                                   (if opened "close" "open")) ""))))))
+                       (cond
+                        ((null preview) "")
+                        ((memq selection '(selected checked))
+                         (if (eq occasion 'state-change)
+                             (concat " Preview: " preview)
+                           " Preview shown below."))
+                        (t (substitute-command-keys
+                            " Preview available with \\[display-local-help]."))))))))
     (when (get-text-property (point) 'agent-shell-markdown-url)
       (setq speech (concat speech " C-u Return to open link.")))
     (list speech
@@ -282,7 +307,7 @@ and leave point and any unsent draft in place."
   "Speak the question control at point for OCCASION, returning non-nil."
   (when-let* ((presentation
               (if-let* ((data (emacsvox-agent-shell--question-at-point)))
-                  (apply #'emacsvox-agent-shell--question-presentation data)
+                  (apply #'emacsvox-agent-shell--question-presentation (append data (list occasion)))
                 (emacsvox-agent-shell--expired-question-presentation))))
     (let ((facts (cadr presentation)))
       (when (eq occasion 'state-change)
@@ -294,12 +319,12 @@ and leave point and any unsent draft in place."
 (defun emacsvox-agent-shell--question-navigation-around (original &rest arguments)
   "Run ORIGINAL with ARGUMENTS and speak the destination control once.
 Omit the field heading when moving between controls in the same question."
-  (let* ((interactive-p
-          (or (ems-interactive-p 'agent-shell-elicitation-next-field)
-              (ems-interactive-p 'agent-shell-elicitation-previous-field)
-              (ems-interactive-p 'agent-shell-elicitation-jump-to-latest-form)))
+  (let* ((jump (ems-interactive-p 'agent-shell-elicitation-jump-to-latest-form))
+         (interactive-p
+          (or jump (ems-interactive-p 'agent-shell-elicitation-next-field)
+              (ems-interactive-p 'agent-shell-elicitation-previous-field)))
          (emacsvox-agent-shell--question-navigation-origin
-          (unless (ems-interactive-p 'agent-shell-elicitation-jump-to-latest-form)
+          (unless jump
             (get-text-property (point) 'agent-shell-elicitation-control)))
          (result (apply original arguments)))
     (when (and result interactive-p)
@@ -314,7 +339,6 @@ On a linked control, a prefixed action opens the link without changing answers."
   (let ((act-interactive (ems-interactive-p 'agent-shell-elicitation-act)))
     (cond
      ((not (or act-interactive
-               (ems-interactive-p 'agent-shell-elicitation-toggle-preview)
                (ems-interactive-p 'agent-shell-elicitation-interrupt)))
       (apply original arguments))
      ((and act-interactive current-prefix-arg
@@ -326,22 +350,12 @@ On a linked control, a prefixed action opens the link without changing answers."
              (before (emacsvox-agent-shell--question-at-point))
              (control (car before))
              (emacsvox-agent-shell--question-navigation-origin control)
-             (action (map-elt control :action))
-             (preview-command (eq this-command 'agent-shell-elicitation-toggle-preview))
              (ems--message-filter
               (concat "\\(?:" ems--message-filter "\\|\\`\\(?:Answer sent\\|Declined\\)\\'\\)")))
         (prog1 (apply original arguments)
           (when-let* ((after (emacsvox-agent-shell--question-at-point))
                       ((eq (map-elt (cadr after) :status) 'pending)))
-            (emacsvox-agent-shell--question-feedback 'state-change)
-            (when (or preview-command (eq action 'preview))
-              (let* ((form (cadr after))
-                     (key (map-elt control :key))
-                     (value (map-elt control :value))
-                     (preview (agent-shell-elicitation--option-preview-at form key value)))
-                (when (and preview (agent-shell-elicitation--preview-open-p form key value))
-                  (emacsvox-agent-shell--submit-text-feedback
-                   preview '(:role agent-question) 'inspection)))))))))))
+            (emacsvox-agent-shell--question-feedback 'state-change))))))))
 
 (defun emacsvox-agent-shell--question-event (event)
   "Present question EVENT with session speech policy and semantic facts."
@@ -367,6 +381,15 @@ On a linked control, a prefixed action opens the link without changing answers."
                    ('accept "Answers sent.")
                    ('decline "Question declined.")
                    (_ "Question cancelled.")))))
+    (when (and request (emacsvox-agent-shell--speech-level-at-least-p 'notify)
+               (emacsvox-agent-shell--session-focused-p))
+      ;; A newly rendered form may place point directly on a selected answer.
+      (with-current-buffer (window-buffer (selected-window))
+        (when-let* (((derived-mode-p 'agent-shell-mode 'agent-shell-viewport-view-mode))
+                    (landing (emacsvox-agent-shell--question-at-point))
+                    ((eq (cadr landing) form)))
+          (setq text (concat text " " (car (apply #'emacsvox-agent-shell--question-presentation
+                                                  landing)))))))
     (cond
      (emacsvox-agent-shell--question-command-active
       (emacsvox-agent-shell--submit-text-feedback text facts 'state-change 'select-object))
@@ -409,33 +432,10 @@ On a linked control, a prefixed action opens the link without changing answers."
         emacsvox-agent-shell--permission-detail-cache nil
         emacsvox-agent-shell--config-option-cache nil))
 
-(defun emacsvox-agent-shell--initialized-p ()
-  "Return non-nil when the owning shell has finished initialization.
-Use the public readiness API on 0.86.1 and the pipeline flags on 0.85.3."
-  (if (fboundp 'agent-shell-initialized-p)
-      (agent-shell-initialized-p)
-    (and (map-elt agent-shell--state :initialized)
-         (map-nested-elt agent-shell--state '(:session :id))
-         (or (not (map-elt agent-shell--state :needs-authentication))
-             (map-elt agent-shell--state :authenticated))
-         (cl-every
-          (lambda (pair)
-            (let ((default (map-nested-elt agent-shell--state
-                                           (list :agent-config (car pair)))))
-              (or (not default) (not (funcall default))
-                  (map-elt agent-shell--state (cdr pair)))))
-          '((:default-model-id . :set-model)
-            (:default-session-mode-id . :set-session-mode)
-            (:default-config-options . :set-config-options))))))
-
 (defun emacsvox-agent-shell--config-options ()
-  "Read normalized config options, preferring the public API when ready."
-  (when (boundp 'agent-shell--state)
-    (if (fboundp 'agent-shell-config-options)
-        (when (and (derived-mode-p 'agent-shell-mode)
-                   (emacsvox-agent-shell--initialized-p))
-          (agent-shell-config-options))
-      (agent-shell--config-options agent-shell--state))))
+  "Return the current shell's normalized settings once initialization finishes."
+  (when (and (derived-mode-p 'agent-shell-mode) (agent-shell-initialized-p))
+    (agent-shell-config-options)))
 
 (defun emacsvox-agent-shell--observe-config-options (options announce)
   "Remember OPTIONS and, when ANNOUNCE is non-nil, speak changed values.
@@ -452,13 +452,10 @@ Newly advertised options establish a baseline; they are not value changes."
       (when (and announce id (not (eq previous missing))
                  (not (equal previous value)))
         (let ((name (or (map-elt option :name) id))
-              (label (or (and (fboundp 'agent-shell--config-option-value-choices)
-                              (car (seq-find
-                                    (lambda (choice)
-                                      (equal value (map-elt (cdr choice) :value)))
-                                    (agent-shell--config-option-value-choices option))))
-                         (and (fboundp 'agent-shell--config-option-value-name)
-                              (agent-shell--config-option-value-name option value))
+              (label (or (car (seq-find (lambda (choice)
+                                       (equal value (map-elt (cdr choice) :value)))
+                                     (agent-shell--config-option-value-choices option)))
+                         (agent-shell--config-option-value-name option value)
                          (format "%s" value))))
           (emacsvox-agent-shell--notify-event
            (format "%s: %s." name label)
@@ -490,7 +487,7 @@ Newly advertised options establish a baseline; they are not value changes."
      (if (memq result '(declined detached)) 'warn-user 'select-object))))
 
 (defun emacsvox-agent-shell--send-request-around (original &rest arguments)
-  "Adapt missing steering and config-success events around ORIGINAL.
+  "Present steering outcomes and setting confirmations around ORIGINAL.
 Only structured request methods establish authority.  Preserve the original
 callbacks, arguments, return values, and transport behavior."
   (let* ((method (map-nested-elt (plist-get arguments :request) '(:method)))
@@ -503,7 +500,7 @@ callbacks, arguments, return values, and transport behavior."
              (success (plist-get arguments :on-success))
              (failure (plist-get arguments :on-failure))
              (setting-message-regexp
-              (when setting
+              (when (and setting (with-current-buffer buffer (agent-shell-initialized-p)))
                 (concat "\\`"
                         (regexp-opt
                          (append '("Model" "Session mode" "Thought level")
@@ -512,10 +509,7 @@ callbacks, arguments, return values, and transport behavior."
                                                (let ((name (map-elt option :name)))
                                                  (and (stringp name) name)))
                                              (emacsvox-agent-shell--config-options)))))
-                        ": ")))
-             (announce-setting
-              (with-current-buffer buffer
-                (emacsvox-agent-shell--initialized-p))))
+                        ": "))))
         (when setting
           (with-current-buffer buffer
             (emacsvox-agent-shell--observe-config-options
@@ -533,18 +527,14 @@ callbacks, arguments, return values, and transport behavior."
                              "submitted" outcome))
                         (emacsvox-agent-shell--setting-callback-active setting)
                         (ems--message-filter
-                         (if (and setting announce-setting)
+                         (if setting-message-regexp
                              (concat "\\(?:" ems--message-filter "\\|"
                                      setting-message-regexp "\\)")
                            ems--message-filter)))
                    (when success (apply success response))
-                   (when (emacsvox-agent-shell--callback-current-p buffer generation)
+                   (when (and steering (emacsvox-agent-shell--callback-current-p buffer generation))
                      (with-current-buffer buffer
-                       (if steering
-                           (emacsvox-agent-shell--steering-feedback
-                            steering-outcome)
-                         (emacsvox-agent-shell--observe-config-options
-                          (emacsvox-agent-shell--config-options) announce-setting))))))))
+                       (emacsvox-agent-shell--steering-feedback steering-outcome)))))))
         (when steering
           (setq arguments
                 (plist-put
@@ -598,10 +588,8 @@ callbacks, arguments, return values, and transport behavior."
                  (when emacsvox-agent-shell--push-active-p
                    (unwind-protect
                        (let ((emacsvox-aural-submission-lane 'notification))
-                         ;; Recent Agent Shell versions batch streamed text.
                          ;; Collect the final batch before the next queued turn.
-                         (when (fboundp 'agent-shell--flush-stream-render)
-                           (agent-shell--flush-stream-render state))
+                         (agent-shell--flush-stream-render state)
                          (emacsvox-agent-shell--handle-lifecycle-event
                           '((:event . turn-complete)
                             (:data . ((:stop-reason . "end_turn"))))))

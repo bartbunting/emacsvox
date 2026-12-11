@@ -54,7 +54,13 @@
 (declare-function agent-shell--context-usage-face
                   "agent-shell-usage" (percentage))
 (declare-function agent-shell-shell-buffer "agent-shell" t)
+(declare-function agent-shell-session-title "agent-shell" t)
 (declare-function agent-shell-session-id "agent-shell" t)
+(declare-function agent-shell-viewport--position "agent-shell-viewport" t)
+(declare-function agent-shell--project-name "agent-shell-project" ())
+(declare-function agent-shell-get-model-name "agent-shell" (state))
+(declare-function agent-shell-get-mode-name "agent-shell" (state))
+(declare-function agent-shell-get-thought-level-name "agent-shell" (state))
 (declare-function shell-maker-busy "shell-maker" ())
 (declare-function agent-shell--cost-indicator "agent-shell-usage" ())
 (defvar agent-shell--state)
@@ -310,7 +316,7 @@ Signal a user error when BUFFER is neither a shell nor an associated viewport."
     (let ((label (if (string-match-p "\\bagent\\'" (downcase name))
                      name
                    (format "%s agent" name)))
-          (buffer-name (buffer-name)))
+          (buffer-name (or (map-elt state :base-buffer-name) (buffer-name))))
       (save-match-data
         (if (string-match (rx "<" (group (+ digit)) ">" string-end) buffer-name)
             (format "%s session %s" label (match-string 1 buffer-name))
@@ -332,11 +338,8 @@ easy to detect and adapt."
   (when (derived-mode-p 'agent-shell-viewport-view-mode
                         'agent-shell-viewport-edit-mode)
     (when-let* ((position
-                 (or (and (boundp 'agent-shell-viewport--position-cache)
-                          agent-shell-viewport--position-cache)
-                     (and (fboundp 'agent-shell-viewport--position)
-                          (ignore-errors
-                            (agent-shell-viewport--position)))))
+                 (or agent-shell-viewport--position-cache
+                     (ignore-errors (agent-shell-viewport--position))))
                 (current (map-elt position :current))
                 (total (map-elt position :total)))
       (format "%s of %s" current total))))
@@ -369,14 +372,12 @@ accessors where agent-shell provides them."
                      (and (boundp 'agent-shell--state)
                           agent-shell--state)))
           (let* ((busy
-                  (or (and (fboundp 'shell-maker-busy)
-                           (ignore-errors (shell-maker-busy)))
+                  (or (ignore-errors (shell-maker-busy))
                       (eq 'busy
                           (map-nested-elt state '(:heartbeat :status)))))
                  (project
                   (emacsvox-agent-shell--nonempty-text
-                   (and (fboundp 'agent-shell--project-name)
-                        (ignore-errors (agent-shell--project-name)))))
+                   (ignore-errors (agent-shell--project-name))))
                  (status
                   (when viewport-p
                     (cond
@@ -392,6 +393,8 @@ accessors where agent-shell provides them."
              :agent (or (emacsvox-agent-shell--agent-name state)
                         (emacsvox-agent-shell--session-label shell-buffer))
              :project project
+             :title (emacsvox-agent-shell--nonempty-text
+                     (agent-shell-session-title :shell-buffer shell-buffer))
              :failure (emacsvox-agent-shell--failure-description state)
              :auth (pcase (map-nested-elt state '(:auth-status :state))
                      ("unauthenticated" "Sign-in required")
@@ -401,29 +404,21 @@ accessors where agent-shell provides them."
              :viewport-status status
              :model
              (emacsvox-agent-shell--nonempty-text
-              (and (fboundp 'agent-shell-get-model-name)
-                   (ignore-errors (agent-shell-get-model-name state))))
+              (ignore-errors (agent-shell-get-model-name state)))
              :thought-level
              (emacsvox-agent-shell--nonempty-text
-              (and (fboundp 'agent-shell-get-thought-level-name)
-                   (ignore-errors
-                     (agent-shell-get-thought-level-name state))))
+              (ignore-errors (agent-shell-get-thought-level-name state)))
              :mode
              (emacsvox-agent-shell--nonempty-text
-              (and (fboundp 'agent-shell-get-mode-name)
-                   (ignore-errors (agent-shell-get-mode-name state))))
+              (ignore-errors (agent-shell-get-mode-name state)))
              :context-percentage
              (emacsvox-agent-shell--context-percentage state)
              :cost
-             (and (fboundp 'agent-shell--cost-indicator)
-                  (ignore-errors (agent-shell--cost-indicator)))
+             (ignore-errors (agent-shell--cost-indicator))
              :session-id
              (when (bound-and-true-p agent-shell-show-session-id)
                (emacsvox-agent-shell--nonempty-text
-                (if (fboundp 'agent-shell-session-id)
-                    (ignore-errors
-                      (agent-shell-session-id :shell-buffer shell-buffer))
-                  (map-nested-elt state '(:session :id))))))))))))
+                (agent-shell-session-id :shell-buffer shell-buffer))))))))))
 
 (defun emacsvox-agent-shell--format-brief-header (state)
   "Return a concise focus announcement for semantic header STATE."
@@ -433,6 +428,8 @@ accessors where agent-shell provides them."
           (list
            (plist-get state :agent)
            (plist-get state :project)
+           (when-let* ((title (plist-get state :title)))
+             (truncate-string-to-width (car (split-string title "\n")) 50 nil nil "…"))
            (when (plist-get state :failure) "session failed")
            (when-let* ((position (plist-get state :viewport-position)))
              (format "viewport %s" position))
@@ -440,18 +437,6 @@ accessors where agent-shell provides them."
                (and (plist-get state :busy) "busy"))))))
     (when parts
       (concat (mapconcat #'identity parts ", ") "."))))
-
-(defun emacsvox-agent-shell--header-context-face (percentage)
-  "Return agent-shell's semantic face for context PERCENTAGE.
-Use the guarded private helper when available so speech follows the graphical
-indicator; retain current agent-shell thresholds as a compatibility fallback."
-  (if (fboundp 'agent-shell--context-usage-face)
-      (agent-shell--context-usage-face percentage)
-    ;; Preserve useful contrast with agent-shell releases predating the helper.
-    (cond
-     ((>= percentage 85) 'agent-shell-error)
-     ((>= percentage 60) 'agent-shell-warning)
-     (t 'agent-shell-success))))
 
 (defun emacsvox-agent-shell--header-status-face (status)
   "Return the semantic viewport face for spoken STATUS."
@@ -471,6 +456,8 @@ indicator; retain current agent-shell thresholds as a compatibility fallback."
            (when-let* ((project (plist-get state :project)))
              (propertize (format "Project %s" project)
                          'face 'agent-shell-session-directory))
+           (when-let* ((title (plist-get state :title)))
+             (propertize title 'face 'agent-shell-session-title))
            (when-let* ((failure (plist-get state :failure)))
              (propertize failure 'face 'agent-shell-error))
            (plist-get state :auth)
@@ -498,7 +485,7 @@ indicator; retain current agent-shell thresholds as a compatibility fallback."
              (propertize
               (format "Context %d percent" percentage)
               'face
-              (emacsvox-agent-shell--header-context-face percentage)))
+              (agent-shell--context-usage-face percentage)))
            (when-let* ((cost (plist-get state :cost)))
              (propertize (format "Cost %s" cost)
                          'face 'agent-shell-secondary))

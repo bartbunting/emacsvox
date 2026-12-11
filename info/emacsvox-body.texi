@@ -8904,7 +8904,7 @@ Agent Shell is an Emacs package for interactive AI-agent sessions. Emacsvox
 adds speech and structured navigation to its prompts@comma{} responses@comma{} permissions@comma{}
 and other activity. Agent Shell remains responsible for providers@comma{} sessions@comma{}
 prompt editing@comma{} and permission decisions. Install and configure Agent Shell
-using @uref{https://github.com/xenodium/agent-shell, its own documentation}; Emacsvox requires version 0.85.3 or newer.
+using @uref{https://github.com/xenodium/agent-shell, its own documentation}. Emacsvox supports Agent Shell 1.0.4 or newer.
 
 This chapter follows a session from writing a prompt through receiving and
 reviewing an answer@comma{} then explains speech choices and recovery. The generated
@@ -9012,9 +9012,12 @@ continues to give its current state.
 
 The dedicated viewport prompt editor always opens ready for typing@comma{} regardless
 of the inline input setting. @kbd{M-x agent-shell-prompt-compose} transfers the
-inline draft to that editor. Continuing a list announces its bullet or next
-number and indentation.  Indenting and dedenting announce the new indentation;
-leaving an empty list item announces that the list ended.
+inline draft to that editor. Press Return there to continue a bullet or
+numbered list. In an editable shell prompt@comma{} @kbd{C-j} continues the list. You
+hear the new bullet or number and its indentation. Press @kbd{@key{TAB}} or @kbd{S-@key{TAB}}
+to change the indentation. Continuing an
+empty item ends the list. When browsing a protected draft@comma{} @kbd{@key{TAB}} and @kbd{S-@key{TAB}}
+still navigate.
 
 @subsection Follow a response and steer a running turn
 
@@ -9040,7 +9043,7 @@ supported by the provider@comma{} follow the same completed-response speech poli
 
 @subsection Work with queued prompts
 
-With Agent Shell 0.94.1 or newer@comma{} you can redirect the most recently queued
+You can redirect the most recently queued
 prompt into the running turn. Leave the live prompt empty and press @kbd{M-@key{RET}}
 (@code{agent-shell-submit-override}). With the default queue and steering routes@comma{}
 Agent Shell asks before steering that prompt; earlier prompts stay queued.
@@ -9072,12 +9075,11 @@ When grouped choices share a name@comma{} confirmation includes the group shown 
 Agent Shell's completion menu.
 
 When you switch to a shell buffer@comma{} the brief announcement identifies the
-agent and project. If Emacs has numbered a second buffer for the same
-agent and project@comma{} you also hear its session number. For example@comma{} a Codex
-buffer ending in @code{<2>} is announced as “Codex agent session 2” followed
-by the project name.
+agent and project@comma{} followed by a short version of the session title when
+available. If Emacs numbered the original shell buffer@comma{} you also hear its
+session number@comma{} even after the buffer takes the conversation's title.
 
-Use @kbd{M-x emacsvox-agent-shell-speak-header} for the full session header.
+Use @kbd{M-x emacsvox-agent-shell-speak-header} for the full session header and title.
 If the agent reports its sign-in state@comma{} the header tells you whether you are
 signed in. When sign-in becomes necessary@comma{} processing feedback announces it
 once. You can inspect the Account entry in the transcript for account details.
@@ -9106,20 +9108,23 @@ If no question is waiting@comma{} Emacsvox says “No pending question” and ke
 your place.
 
 Use @kbd{@key{TAB}} and @kbd{S-@key{TAB}} to move between controls in the shell or viewport.
-Emacsvox reads the field name and whether it is required when entering a field.
-Moving between choices in that field reads the choice and its state without
-repeating the question. Returning from outside the field announces its heading
-again. Press @kbd{@key{RET}} to select an option@comma{} toggle a checkbox@comma{} or edit a
-text or number field. Changes are confirmed after they take effect@comma{} without
-repeating the heading when you stay in the same question. When an option has
-a preview@comma{} @kbd{?} opens or closes it; opening it reads its contents.
-The preview key applies only to controls that offer a preview.
+On entering a field@comma{} you hear its question or field name and whether it is
+required. Moving between choices reads the choice and its state. Agent Shell
+1.0.5 opens the form on its first control and can preselect the first option.
+When the form places you on an answer@comma{} you hear its state. Press @kbd{@key{RET}} to
+choose an option@comma{} toggle a checkbox@comma{} or edit a text or number field.
+In 1.0.5@comma{} pressing Return on a selected option can clear it. Emacsvox tells
+you when the last answer is required. On an empty @emph{Other} checkbox@comma{} Return
+asks for your text. Press it again to clear your text when the form permits.
 
-An option containing a link still uses @kbd{@key{RET}} to select the option@comma{} including
-when point is on the link. To follow the link without selecting the option@comma{}
-move onto its linked text and press @kbd{C-u @key{RET}}. Emacsvox reads both actions when
-you navigate to that link. Links in the question text or expanded previews
-use ordinary @kbd{@key{RET}} to open.
+Selecting an option with an inline preview reads the preview and displays it
+below the option. You can inspect an unselected option's preview with @kbd{C-h .}
+(@code{display-local-help}).
+
+On linked text inside an answer@comma{} @kbd{@key{RET}} acts on the answer. To follow the link
+without changing the answer@comma{} press @kbd{C-u @key{RET}}. Emacsvox reads both actions when
+you reach the link. Links in the question text open with @kbd{@key{RET}}. Inline
+previews display their contents as source text.
 
 Choose @emph{Submit} to send the answers or @emph{Decline} to decline the question.
 Missing required answers are reported without announcing successful submission.
@@ -9309,9 +9314,9 @@ cue; leaving and returning to the heading plays it again. The optional block
 visibility cue replaces this default cue. Reading the current line with
 @kbd{C-e l} continues to indicate hidden content.
 
-Press @kbd{@key{RET}} on a foldable heading to toggle that fragment. With Agent Shell
-0.94.1 or newer@comma{} @kbd{C-u @key{RET}} toggles its entire group and sets every child to the
-same state. From an ungrouped fragment it toggles that fragment alone. Emacsvox
+Press @kbd{@key{RET}} on a foldable heading to toggle that fragment. @kbd{C-u @key{RET}}
+toggles its entire group and sets every child to the same state. From an
+ungrouped fragment it toggles that fragment alone. Emacsvox
 presents one visibility change for the affected group: expansion reads the
 group's name and state@comma{} while collapse uses the configured visibility cue.
 Collapsing a group from a child moves point to the group heading.
@@ -9321,6 +9326,11 @@ On a rendered blockquote@comma{} Emacsvox announces the copy action and previews
 first line. Press @kbd{@key{RET}} to copy the whole quote. On a link or source-block
 copy control inside the quote@comma{} @kbd{@key{RET}} acts on that item. Up and Down cross a
 rendered divider inside a quote in one step.
+
+@kbd{M-w} copies the active region or the innermost link@comma{} table cell@comma{} source
+block@comma{} or quotation at point. You hear confirmation even with message speech
+turned off. When you navigate to a rendered document preview@comma{} Emacsvox
+identifies it and reads its destination once. Press @kbd{@key{RET}} to open the original document.
 
 @table @kbd
 @item h / H
@@ -14439,9 +14449,9 @@ including real displayed-window reading for both advance paths.
 Use @kbd{M-x emacsvox-agent-shell-enable} to reinstall speech hooks after
 deliberately disabling them or while testing live integration changes.
 
-The minimum supported Agent Shell is 0.85.3. The integration pins target
-Agent Shell 0.99.14 at @code{065448f}@comma{} Shell Maker 0.98.3 at @code{cba42ef}@comma{} and
-ACP 0.20.3 at @code{041470e}. This Agent Shell requires ACP 0.20.1 or newer.
+The minimum supported Agent Shell is 1.0.4 at @code{31e768a}. The integration pins target
+Agent Shell 1.0.5 at @code{59d2cd7}@comma{} Shell Maker 0.98.3 at @code{cba42ef}@comma{} and
+ACP 0.21.1 at @code{d88257a}. This Agent Shell requires ACP 0.21.1 or newer.
 To test a package upgrade@comma{} update @code{test/integration-dependencies.json} and
 prepare it in a fresh @code{TEST_DEPS_DIR}. Pass that directory to both integration
 gates. You can reuse the earlier directory for compatibility checks.
@@ -14464,9 +14474,8 @@ Empty-input override submission may reroute queued input while explicit input
 activation is browsing; nonempty drafts retain the edit requirement. Upstream
 owns reroute confirmation and recovery. Recursive fragment feedback resolves
 the group before comparing visibility@comma{} so a folded child cannot hide a group
-change. Link feedback follows upstream's shorter action wording while retaining
-explicit URL inspection and filtering only redundant cursor hints. Tests cover
-both the current wording and older supported renderers.
+change. Link feedback uses the renderer's action wording@comma{} preserves explicit URL
+inspection and filters redundant cursor hints.
 
 @enumerate
 @item
@@ -14547,7 +14556,7 @@ The integration uses three deliberately different contract layers:
 @tab @code{agent-shell-ui-state}@comma{} @code{agent-shell-ui-section}@comma{} rendered Markdown table/source properties@comma{} and renderer-owned faces
 @tab Feature-detected navigation and presentation input. Renderer group provenance outranks provider-controlled IDs; prose and IDs cannot manufacture structured permission or lifecycle authority.
 @item Private compatibility fallback
-@tab The aggregate @code{agent-shell--state}@comma{} viewport position helpers@comma{} configuration access on 0.85.3@comma{} and face@comma{} prompt@comma{} or ID inference
+@tab The aggregate @code{agent-shell--state}@comma{} viewport position helpers@comma{} and face@comma{} prompt@comma{} or ID inference
 @tab Kept in narrow adapter functions for the supported minimum or incomplete renderers. A missing optional detail may reduce header or navigation richness but must not create a permission action or completed response.
 @end multitable
 
@@ -14555,7 +14564,7 @@ The lifecycle subscription currently consumes @code{init-started}@comma{}
 @code{init-finished}@comma{} @code{session-selected}@comma{} @code{session-restored}@comma{} @code{input-submitted}@comma{}
 @code{turn-complete}@comma{} @code{error}@comma{} @code{auth-status-update}@comma{} @code{elicitation-request}@comma{} and
 @code{elicitation-response}. A failed startup can finish without an error event.
-On versions with @code{agent-shell--fail-shell}@comma{} its recorded reason and available
+The reason recorded by @code{agent-shell--fail-shell} and the available
 recovery command supply the announcement and the explicit header.
 Dedicated subscriptions consume
 @code{permission-request}@comma{} @code{permission-response}@comma{} and @code{tool-call-update}.  Add new
@@ -14565,22 +14574,20 @@ renderer and private fallbacks isolated and covered by compatibility tests.
 Question feedback resolves control identity from renderer properties and values
 from the owning shell's @code{:elicitations} state. Navigation and actions work in
 both shell and viewport buffers. Public question events govern automatic
-request and response announcements; action advice confirms edits and previews.
+request and response announcements. Action advice confirms edits and reads
+selected inline previews. Agent Shell 1.0.5 also places point on the first
+control and protects the last answer to a required question.
 No new key overrides are installed. The upstream feature stays opt-in.
 
-Configuration access uses @code{agent-shell-config-options} and
-@code{agent-shell-initialized-p} when available. The 0.85.3 fallback reads normalised
-private options and checks the initialisation pipeline flags. Startup defaults
-must not be announced as user changes. Verify the minimum at @code{f44c96b} as well
-as the pinned version@comma{} including source and compiled speech and graphical form
-controls. Use separate prepared dependency directories for each version.
+Read settings with @code{agent-shell-config-options} after @code{agent-shell-initialized-p}
+reports readiness. The public @code{config-option-update} event confirms changes.
+Snapshots suppress startup inventory and duplicate notifications. Use upstream
+completion labels to distinguish choices with the same name in different groups.
 
-The lifecycle subscription also observes @code{config-option-update}.  Configuration
-snapshots suppress initial inventory and duplicate callback/event confirmation.
-Recent Agent Shell versions emit this event on successful setting requests too;
-the callback fallback remains for older versions and shares the same snapshot
-cache. Confirmations reuse upstream completion labels when available so grouped
-choices with identical names remain distinguishable.
+Verify both the tagged minimum and the pinned version in separate dependency
+directories. Exercise keyboard input@comma{} submitted speech and graphical forms with
+source and compiled Emacsvox. On 1.0.4@comma{} Tab reaches the first choice. On 1.0.5@comma{}
+the form can open on a selected choice.
 Late tool details are compared only for permissions established by a public
 @code{permission-request} event@comma{} and their snapshots are removed on resolution.
 

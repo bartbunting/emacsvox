@@ -203,7 +203,7 @@ From the transcript, move to the end of the live draft.  In Explicit mode,
        (list (emacsvox-aural-compatibility-icon 'agent-input-off))))))
 
 (defun emacsvox-agent-shell--input-typing-p (typing)
-  "Keep upstream character TYPING only while input is editable."
+  "Allow upstream prompt editing when TYPING is enabled and input is editable."
   (and typing (not (emacsvox-agent-shell--input-browsing-p))))
 
 (defun emacsvox-agent-shell--input-return-filter (command)
@@ -1095,20 +1095,18 @@ and therefore do not pass through the text transformation hook."
         (control (get-text-property position 'agent-shell-elicitation-control))
         (map (get-text-property position 'keymap)))
     (cond
-     ((stringp url)
-      (concat "\\`Press .+ to open\\(?: in browser\\| file\\)?: "
-              (regexp-quote url) "\\'"))
      (control
       (when-let* ((verbs
                    (pcase (map-elt control :action)
-                     ('select '("pick this option"))
+                     ('select '("pick this option" "clear this option"))
                      ('toggle '("toggle" "toggle this option" "toggle this checkbox"))
                      ('read '("edit this field"))
-                     ('custom '("type your own answer"))
-                     ('preview '("show this preview" "hide this preview"))
+                     ('custom '("type your own answer" "clear this answer"))
                      ('submit '("submit this form"))
                      ('decline '("decline this form")))))
         (concat "\\`Press .+ to " (regexp-opt verbs) "\\'")))
+     ((stringp url)
+      (concat "\\`Press .+ to open: " (regexp-quote url) "\\'"))
      ((and (keymapp map)
            (eq (lookup-key map (kbd "RET")) 'agent-shell-ui-toggle-fragment))
       "\\`Press .+ to toggle\\'"))))

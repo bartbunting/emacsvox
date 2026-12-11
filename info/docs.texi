@@ -1027,7 +1027,7 @@ Disable Emacsvox support for agent-shell.
 @findex emacsvox-agent-shell-enable
 
 @format
-Enable Emacsvox support for Agent Shell 0.85.3 or newer.
+Enable Emacsvox support for Agent Shell 1.0.4 or newer.
 @end format
 @end deffn
 
@@ -1653,7 +1653,6 @@ At an editable prompt, a directly bound character key inserts itself instead.
 @subsubsection emacsvox-agent-shell-previous-tree
 @deffn {Command} emacsvox-agent-shell-previous-tree
 @findex emacsvox-agent-shell-previous-tree
-
 @format
 Move to the previous recognized text tree and speak its root.
 Use the existing bracket repeat map for further tree movement.
@@ -14229,7 +14228,6 @@ Default Value:
 @end verbatim
 
 @end defvar
-
 @defvar {User Option} emacsvox-flyspell-tone-timing
 @verbatim
 When to play spelling tones during reading.
@@ -24457,7 +24455,6 @@ Move to the next entry and speak the same column.
 @subsubsection emacsvox-tabulated-list-previous-row
 @deffn {Command} emacsvox-tabulated-list-previous-row
 @findex emacsvox-tabulated-list-previous-row
-
 @format
 Move to the previous entry and speak the same column.
 @end format

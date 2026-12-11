@@ -22,6 +22,7 @@
     emacsvox-agent-shell-explicit-input-graphical-prompt-label
     emacsvox-agent-shell-diff-headings-graphical-navigation
     emacsvox-agent-shell-question-graphical-controls
+    emacsvox-agent-shell-document-preview-graphical-feedback
     emacsvox-agent-shell-pending-question-graphical-frames
     emacsvox-agent-shell-graphical-frame-processing-cues
     emacsvox-agent-shell-graphical-pending-shared-speech

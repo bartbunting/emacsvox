@@ -1,0 +1,181 @@
+#+TITLE: Agent Shell 1.0 compatibility review
+#+DATE: 2026-12-12
+
+* Outcome
+
+Emacsvox now requires the tagged Agent Shell 1.0.4. The integration tests
+pin Agent Shell 1.0.5 at =59d2cd7= and ACP 0.21.1 at =d88257a=. The new
+minimum supplies inline question previews, typed-newline list continuation,
+context-sensitive copy, public session titles and public settings access.
+This retires the separate preview toggle, dedicated list-newline command
+and private initialization and settings paths. Agent Shell 1.0.5 also
+preselects answers and protects the last answer to a required question.
+Emacsvox reads the state and action supplied by each supported form.
+
+The fixes cover editing and browsing a list, session identification, copy
+confirmations and graphical document previews. See the
+[[file:../manual/chapters/agent-shell.org][Agent Shell guide]] for the keyboard behaviour.
+The findings and counts below describe Emacsvox before these changes.
+
+** Verification after the fixes
+
+On Emacs 31.0.90 the full integration gates passed with Emacsvox loaded
+from source and again from byte-code. Each run passed 851 batch tests
+and 31 graphical tests. In separate fresh processes, compiled Emacsvox passed
+405 Agent Shell batch tests and 19 graphical checks against both the
+1.0.4 tag and the installed 1.0.5 package. The tag ran with ACP 0.20.3 and
+Shell Maker 0.98.3. The installed package ran with ACP 0.21.1 and Shell
+Maker 0.98.5. Compiled Emacsvox on Emacs 30.2 passed the same Agent Shell
+checks with both versions. Each graphical run covered all 18 cases skipped
+in batch and one additional shared check.
+
+Loading the former 0.99.14 pin produced the 1.0.4 minimum-version error.
+The keymap comparison found 11 intentional overlaps on both supported
+versions. Checks covered protected and editable drafts, the thought-level
+transient, question controls, table navigation and copying. The graphical
+document test used a fixture image and verified the original file target.
+Speech checks captured submitted text and cues. Live listening and provider
+sessions were outside these checks.
+
+* Findings before the fixes
+
+Fix structured-question feedback and list editing before adopting Agent Shell
+1.0.5 in the integration lock. Both affect the running profile. Session titles
+also change how Emacsvox can distinguish two conversations in the same project.
+This review covers the 33 commits from the December 9 pin through upstream
+main at =59d2cd7=. The latest tag was =v1.0.4= at =31e768a=.
+[[https://github.com/xenodium/agent-shell/compare/065448f84feb6a769ff9e6dcbf63a64e1c906578...59d2cd72e0c176eb8cfed147e61fd23a9faaf678][Upstream comparison]].
+
+** A previewed answer can change before Emacsvox signals an error
+
+In a two-choice form, select Remote, then select Local, an option with a
+preview. Agent Shell stores Local. While confirming the change, Emacsvox
+calls the removed =agent-shell-elicitation--preview-open-p= and signals
+=void-function=. Moving onto an option with a preview can also fail.
+Repeating Return to recover can clear an optional answer or hit required-field
+validation. On 1.0.5 the form already opens on its first control and a radio
+option can already be selected.
+
+Agent Shell now displays the selected option's preview inline. On an
+unselected option it offers the preview through local help. The separate
+preview map and its =?= toggle have gone. Update the spoken state, action
+hint, and manual together. Preserve the toggle on versions that supply it.
+Cover keyboard navigation from the initial position, selection followed by
+feedback, and an intervening preview code block on the way to the next
+control. Keep the selected-window behaviour of Emacsvox's =C-c q=.
+[[file:../../lisp/integrations/emacsvox-agent-shell-interaction.el::(defun emacsvox-agent-shell--question-presentation][Question speech]],
+[[https://github.com/xenodium/agent-shell/commit/866cf9371fde66d0e465b7bd7845c1c66ce7d35f][preview and form changes]],
+[[https://github.com/xenodium/agent-shell/commit/697b06a118b9fd822e4a03deaff71d0fb399a7cd][initial focus and values]].
+
+On field entry, also read the question displayed above its options. In a
+form with the field title “Destination” and the displayed question “Which
+machine should receive the backup?”, the control reader spoke “Destination,
+required. Remote, unselected.” It omitted the question. Use the description
+when upstream presents it as the question, and keep subsequent options short.
+
+** Return on a filled Other answer clears it
+
+Fill the Other checkbox with “archive”. Emacsvox says “Press Return to edit.”
+Pressing Return immediately removes the text. The accompanying radio choice
+stays selected. Speak the actual action for an empty or filled checkbox,
+and for a selected radio option that can be cleared. Exercise the required
+field case separately. The older form renderer opens an editor on the filled
+companion, so it still needs the edit hint.
+[[file:../../lisp/integrations/emacsvox-agent-shell-interaction.el::(defun emacsvox-agent-shell--question-presentation][Action hints]].
+
+** Tab tries to edit a protected draft, and list continuation loses speech
+
+With Explicit input activation, browse an inline draft ending in a list
+item. Press =TAB=, or =S-TAB= on an indented item. The pin navigates. On
+1.0.5 both keys reach upstream indentation and signal =buffer-read-only=.
+The draft survives. This reproduced with idle and busy prompt state.
+Gate upstream's list-editing decision on Emacsvox's browse state. Keep
+indentation available when editing, and keep =n= and =p= literal there.
+
+In the viewport editor, press Return after “2. step”. Both versions insert
+“3. ”. Only the pin announces “Item 3, indentation 0.” Continuing a bullet
+and leaving an empty item also lose their structural announcements. Upstream
+replaced the advised newline command with a post-insertion hook and a shared
+continuation function. Observe the resulting edit in both editors. Test
+actual keys, ordinary newlines and paste, with one announcement per list
+change. Preserve the existing command advice for older versions.
+[[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--list-edit-around][List feedback]],
+[[https://github.com/xenodium/agent-shell/commit/f54758b9d70b6623c79ffa93e1160fe6de30cd2e][viewport newline handling]],
+[[https://github.com/xenodium/agent-shell/commit/77aad2938d1474c64976083a1729a093e48731d6][inline list editing]].
+
+** Spoken headers lose the distinction between titled sessions
+
+Two Claude sessions in project “sample” had the titles “Fix tests” and
+“Read logs”. Both brief headers said “Claude agent, sample.” Both full
+headers said “Claude agent. Project sample.” Upstream's default name uses
+the title once available and drops the original numeric suffix. Emacsvox
+looks at the end of the current buffer name for that number. Use the stable
+base name for the session number and expose the title in explicit header
+reading. Retain a concise distinction on focus and the existing fallback
+for packages without the new title accessor.
+[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--agent-name][Spoken session identity]],
+[[https://github.com/xenodium/agent-shell/commit/6706294f323a194d876b8bfc84122e8a4870732f][upstream naming policy]].
+
+* Other upstream changes
+
+- =M-w= copied a link URL in both the shell and viewport. With message
+  speech off, element copying produced only an echo-area message. Copying
+  an active region still produced the usual cue and spoken confirmation.
+  Add confirmation for element copying with message speech off and avoid
+  double feedback when it is on. Two existing failures only reflect changed
+  upstream wording for URL and code-block copies.
+  [[https://github.com/xenodium/agent-shell/commit/684d5841b54f3d1346b0ed62a92fcc22bab0f004][Context-sensitive copying]].
+- A PDF preview in graphical Emacs was announced as an image. For a bare
+  path, Emacsvox read the path twice. Return targeted the original PDF.
+  Use the renderer's =agent-shell-markdown-image-document= property to say
+  “document preview” and speak its destination once. This check used a
+  fixture page image and intercepted file opening. Native converters and
+  external viewers were outside the check.
+  [[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--semantic-item-feedback][Item feedback]],
+  [[https://github.com/xenodium/agent-shell/commit/838d9b597305014c14ad54894a64e308a5006a8b][document previews]].
+- Quick Prompt submitted its text through Shell Maker in a protected shell
+  fixture. Session rename constructed the ACP request and accepted the
+  returned title. The new Command Code provider, built-in system prompt and
+  rendered tool-input truncation revealed no additional Emacsvox change
+  on source review. Provider processes and accounts were outside the review.
+  Existing permission, restored-response, tool-speech, table and steering
+  checks passed.
+
+* Bindings, pins and verification
+
+Across the navigation, speech-control, table, repeat and input maps, the
+overlap count fell from 13 to 11. Both removed entries were Return bindings,
+one for list editing and one for the separate preview map. No new static
+overlap appeared. The Explicit browse failure comes from changed behaviour
+inside the existing Tab command. In a viewport, =t= still navigated tables
+and =? t= reached thought-level selection. Table copy prefixes, inline
+permission actions and literal prompt letters passed their effective-key checks.
+Update the overlap test to enumerate available maps while retaining explicit
+expectations for both generations.
+
+Emacsvox was at =ae59aa7b0=. The live session reported Agent Shell 1.0.5,
+ACP 0.21.1 and Shell Maker 0.98.5 from installed byte-code. The previous
+test pin used ACP 0.20.3. Upgrade Agent Shell and ACP together after the
+fixes. Agent Shell 1.0.5 checks for ACP 0.21.1 at startup. Shell Maker 0.98.3
+was sufficient to reproduce the candidate results. Retain coverage for the
+old renderer and confirm the fixes with the minimum supported Agent Shell
+before raising the primary pin.
+[[file:../../test/integration-dependencies.json][Current lock]],
+[[https://github.com/xenodium/agent-shell/commit/59d2cd72e0c176eb8cfed147e61fd23a9faaf678][upstream dependency requirements]].
+
+| Agent Shell      | ACP    | Shell Maker | Emacs   | Batch pass / fail | Graphical pass / fail |
+|------------------+--------+-------------+---------+-------------------+-----------------------|
+| 0.99.14 pin      | 0.20.3 | 0.98.3      | 31.0.90 |           398 / 0 |                18 / 0 |
+| 1.0.4 tag        | 0.21.1 | 0.98.3      | 31.0.90 |          384 / 14 |                17 / 1 |
+| 1.0.5 installed  | 0.21.1 | 0.98.5      | 31.0.90 |          381 / 17 |                17 / 1 |
+| 0.99.14 pin      | 0.20.3 | 0.98.3      | 30.2    |           398 / 0 |                18 / 0 |
+| 1.0.5 source     | 0.21.1 | 0.98.3      | 30.2    |          381 / 17 |                17 / 1 |
+
+Fresh processes ran the three Agent Shell test suites with isolated home
+directories. Each batch run skipped 17 graphical cases. The X11 selection
+included all 17 and one case shared with batch. The graphical failure was
+the question-controls test on both newer versions. The 1.0.5 source and
+installed packages produced the same 17 batch failures on Emacs 31.0.90.
+Focused keyboard probes also reproduced the form, list and header findings
+with compiled Emacsvox. Speech observations capture submitted text and cues.
+Physical playback and live provider turns remain unverified.

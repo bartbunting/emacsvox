@@ -71,8 +71,7 @@
                   "emacsvox-agent-shell-presentation" (text facts &optional icon occasion))
 (declare-function emacsvox-agent-shell--interaction-cleanup
                   "emacsvox-agent-shell-interaction" ())
-(declare-function emacsvox-agent-shell--initialized-p
-                  "emacsvox-agent-shell-interaction" ())
+(declare-function agent-shell-initialized-p "agent-shell" t)
 (declare-function emacsvox-agent-shell--config-options
                   "emacsvox-agent-shell-interaction" ())
 (declare-function emacsvox-agent-shell--observe-config-options
@@ -949,7 +948,7 @@ status and terminal-output history so late updates remain deduplicated."
       ('config-option-update
        (emacsvox-agent-shell--observe-config-options
         (map-nested-elt event '(:data :config-options))
-        (emacsvox-agent-shell--initialized-p)))
+        (agent-shell-initialized-p)))
       ('init-finished
        (emacsvox-agent-shell--observe-config-options
         (emacsvox-agent-shell--config-options) nil))

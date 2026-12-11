@@ -8,6 +8,13 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.11.0][NEWS for Emacsvox 2026.11.0]].
 
+** Agent Shell now requires version 1.0.4 or newer
+
+Update Agent Shell before enabling its Emacsvox integration. Question choices
+announce their state and inline previews. List editing announces indentation
+and continuation in both prompt editors. Session headers include the title,
+and copying a rendered element confirms the action with message speech off.
+
 ** Read drawn text trees in documents
 
 Move Up or Down through a tree in an Org example block, a plain-text Markdown
