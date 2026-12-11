@@ -507,8 +507,7 @@ adjusts Volume by five percentage points.  Space previews the indentation settin
     (lambda () "Play the indentation tone at the same time as the line is spoken."
       (interactive) (emacsvox-indentation--set 'emacsvox-indentation-tone-timing 'overlay "Tone alongside speech"))
     :inapt-if-not emacsvox-indentation--tonal-p :transient t)
-   ("t" "Pitch-tone settings" emacsvox-indentation-tone :transient transient--do-stack)]
-  ["Duration-coded tone"
+   ("t" "Pitch-tone settings" emacsvox-indentation-tone :transient transient--do-stack)
    ("B" (lambda () (emacsvox-indentation--tone-label 'emacsvox-indentation--duration-base)) emacsvox-indentation--duration-base :transient t)
    ("C" (lambda () (emacsvox-indentation--tone-label 'emacsvox-indentation--duration-step)) emacsvox-indentation--duration-step :transient t)]
   ["Tone levels"
