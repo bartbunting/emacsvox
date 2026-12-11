@@ -15,6 +15,8 @@
   (declare (indent 0) (debug t))
   `(let* ((symbols '(emacsvox-audio-indentation emacsvox-indentation-presentation
                     emacsvox-indentation-tone-timing tts-main-tone-volume
+                    emacsvox-indentation-duration-tone-base
+                    emacsvox-indentation-duration-tone-per-column
                     emacsvox-indentation-pitch-tone-base
                     emacsvox-indentation-pitch-tone-semitones-per-column
                     emacsvox-indentation-pitch-tone-maximum
@@ -30,6 +32,8 @@
            (set-default 'emacsvox-indentation-presentation 'spoken)
            (set-default 'emacsvox-indentation-tone-timing 'overlay)
            (set-default 'tts-main-tone-volume 50)
+           (set-default 'emacsvox-indentation-duration-tone-base 50)
+           (set-default 'emacsvox-indentation-duration-tone-per-column 20)
            (set-default 'emacsvox-indentation-pitch-tone-base 250.0)
            (set-default 'emacsvox-indentation-pitch-tone-semitones-per-column 1.0)
            (set-default 'emacsvox-indentation-pitch-tone-maximum 2000.0)
@@ -154,6 +158,8 @@
                        (emacsvox-indentation-presentation . spoken)
                        (emacsvox-indentation-tone-timing . overlay)
                        (tts-main-tone-volume . 50)
+                       (emacsvox-indentation-duration-tone-base . 50)
+                       (emacsvox-indentation-duration-tone-per-column . 20)
                        (emacsvox-indentation-pitch-tone-base . 250.0)
                        (emacsvox-indentation-pitch-tone-semitones-per-column . 1.0)
                        (emacsvox-indentation-pitch-tone-maximum . 2000.0)
@@ -161,6 +167,21 @@
                        (emacsvox-indentation-pitch-tone-volume . 100)
                        (emacsvox-indentation-pitch-tone-shape :waveform sine)))))
     (should (eq emacsvox-indentation-presentation 'pitch-tone))))
+
+(ert-deftest emacsvox-indentation-duration-controls-preview-the-selected-scope ()
+  (emacsvox-test--with-indentation-menu
+    (setq-local emacsvox-indentation-duration-tone-base 80)
+    (setq-local emacsvox-indentation-duration-tone-per-column 3)
+    (should (= 92 (cdr (emacsvox-speak--indentation-tone-values 4 'duration-tone))))
+    (emacsvox-indentation--scope)
+    (emacsvox-indentation--tone-edit 'emacsvox-indentation--duration-base 1)
+    (emacsvox-indentation--tone-edit 'emacsvox-indentation--duration-step -1)
+    (emacsvox-indentation--tone-reset)
+    (cl-letf (((symbol-function 'emacsvox-speak--preview-indentation-presentation)
+               (lambda ()
+                 (should (= 131 (cdr (emacsvox-speak--indentation-tone-values 4 'spoken-duration-tone)))))))
+      (emacsvox-indentation--preview))
+    (should (= 92 (cdr (emacsvox-speak--indentation-tone-values 4 'duration-tone))))))
 
 (ert-deftest emacsvox-indentation-menu-saved-defaults-reload ()
   "Saved settings restore through Customize without persisting local choices."

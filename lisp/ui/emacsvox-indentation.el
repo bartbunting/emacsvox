@@ -120,6 +120,8 @@ With PITCH-TONE, preview rising pitch even if another presentation is selected."
         (rise (emacsvox-indentation--value 'emacsvox-indentation-pitch-tone-semitones-per-column))
         (maximum (emacsvox-indentation--value 'emacsvox-indentation-pitch-tone-maximum))
         (duration (emacsvox-indentation--value 'emacsvox-indentation-pitch-tone-duration))
+        (duration-base (emacsvox-indentation--value 'emacsvox-indentation-duration-tone-base))
+        (duration-step (emacsvox-indentation--value 'emacsvox-indentation-duration-tone-per-column))
         (volume (emacsvox-indentation--value 'emacsvox-indentation-pitch-tone-volume))
         (shape (emacsvox-indentation--value 'emacsvox-indentation-pitch-tone-shape)))
     (with-current-buffer (emacsvox-indentation--source)
@@ -132,17 +134,25 @@ With PITCH-TONE, preview rising pitch even if another presentation is selected."
             (emacsvox-indentation-pitch-tone-semitones-per-column rise)
             (emacsvox-indentation-pitch-tone-maximum maximum)
             (emacsvox-indentation-pitch-tone-duration duration)
+            (emacsvox-indentation-duration-tone-base duration-base)
+            (emacsvox-indentation-duration-tone-per-column duration-step)
             (emacsvox-indentation-pitch-tone-volume volume)
             (emacsvox-indentation-pitch-tone-shape shape))
         (emacsvox-speak--preview-indentation-presentation)))))
 
-(defconst emacsvox-indentation--tone-controls
+(defconst emacsvox-indentation--pitch-controls
   '((emacsvox-indentation--base emacsvox-indentation-pitch-tone-base "Base pitch" "Hz" 25 1)
     (emacsvox-indentation--rise emacsvox-indentation-pitch-tone-semitones-per-column "Rise per column" "semitones" 0.25 0)
     (emacsvox-indentation--maximum emacsvox-indentation-pitch-tone-maximum "Maximum pitch" "Hz" 100 1)
     (emacsvox-indentation--duration emacsvox-indentation-pitch-tone-duration "Requested duration" "milliseconds" 10 0)
     (emacsvox-indentation--tone-volume emacsvox-indentation-pitch-tone-volume "Pitch-tone volume" "percent" 5 0))
   "Pitch-tone controls: command, option, label, units, step, and lower bound.")
+
+(defconst emacsvox-indentation--tone-controls
+  (append emacsvox-indentation--pitch-controls
+          '((emacsvox-indentation--duration-base emacsvox-indentation-duration-tone-base "Base duration" "milliseconds" 5 1)
+            (emacsvox-indentation--duration-step emacsvox-indentation-duration-tone-per-column "Added per column" "milliseconds" 1 0)))
+  "Numeric controls for both indentation tone presentations.")
 
 (defun emacsvox-indentation--tone-label (command)
   "Describe pitch-tone COMMAND and any duration floor."
@@ -159,10 +169,12 @@ With PITCH-TONE, preview rising pitch even if another presentation is selected."
          (symbol (nth 1 control))
          (current (emacsvox-indentation--value symbol))
          (minimum (nth 5 control))
+         (milliseconds (equal (nth 3 control) "milliseconds"))
          (maximum (pcase command
                     ('emacsvox-indentation--base
                      (emacsvox-indentation--value 'emacsvox-indentation-pitch-tone-maximum))
-                    ('emacsvox-indentation--tone-volume 100)))
+                    ('emacsvox-indentation--tone-volume 100)
+                    ((or 'emacsvox-indentation--duration-base 'emacsvox-indentation--duration-step) 60000)))
          (minimum (if (eq command 'emacsvox-indentation--maximum)
                       (emacsvox-indentation--value 'emacsvox-indentation-pitch-tone-base)
                     minimum))
@@ -182,11 +194,11 @@ With PITCH-TONE, preview rising pitch even if another presentation is selected."
                     (transient--goto-button suffix))))))))
     (unless (and (numberp value) (= (- value value) 0)
                  (>= value minimum) (or (null maximum) (<= value maximum))
-                 (or (not (eq command 'emacsvox-indentation--duration)) (integerp value)))
+                 (or (not milliseconds) (integerp value)))
       (user-error "%s must be finite, at least %s%s%s"
                   (nth 2 control) minimum
                   (if maximum (format ", at most %s" maximum) "")
-                  (if (eq command 'emacsvox-indentation--duration) ", and an integer" "")))
+                  (if milliseconds ", and an integer" "")))
     (emacsvox-indentation--set
      symbol value
      (concat (when (and direction (= current value))
@@ -221,12 +233,24 @@ volume still scales this level. S saves global defaults through Customize."
   "Restore the four bundled pitch-tone values in the displayed scope."
   (interactive)
   (with-current-buffer (emacsvox-indentation--source)
-    (dolist (control emacsvox-indentation--tone-controls)
+    (dolist (control emacsvox-indentation--pitch-controls)
       (let* ((symbol (nth 1 control))
              (value (eval (car (get symbol 'standard-value)) t)))
         (if (cdr (emacsvox-indentation--state)) (set-default symbol value)
           (set (make-local-variable symbol) value)))))
   (emacsvox-indentation--say "Restored bundled pitch-tone settings. Not saved."))
+
+(defun emacsvox-indentation--duration-base ()
+  "Set the starting duration in milliseconds for fixed-pitch indentation.
+Each column adds to this base. Shift arrows adjust it by five milliseconds."
+  (interactive)
+  (emacsvox-indentation--tone-edit 'emacsvox-indentation--duration-base))
+
+(defun emacsvox-indentation--duration-step ()
+  "Set the milliseconds each column adds to fixed-pitch indentation.
+Zero gives every depth the same duration. Shift arrows adjust by one millisecond."
+  (interactive)
+  (emacsvox-indentation--tone-edit 'emacsvox-indentation--duration-step))
 
 (defun emacsvox-indentation--tone-preview ()
   "Preview four columns as a pitch tone without changing the chosen presentation."
@@ -388,6 +412,8 @@ Switch to Global defaults before saving; buffer-local choices are not saved."
     (user-error "Switch to Global defaults before saving"))
   (dolist (symbol '(emacsvox-audio-indentation emacsvox-indentation-presentation
                    emacsvox-indentation-tone-timing tts-main-tone-volume
+                   emacsvox-indentation-duration-tone-base
+                   emacsvox-indentation-duration-tone-per-column
                    emacsvox-indentation-pitch-tone-base
                    emacsvox-indentation-pitch-tone-semitones-per-column
                    emacsvox-indentation-pitch-tone-maximum
@@ -482,6 +508,9 @@ adjusts Volume by five percentage points.  Space previews the indentation settin
       (interactive) (emacsvox-indentation--set 'emacsvox-indentation-tone-timing 'overlay "Tone alongside speech"))
     :inapt-if-not emacsvox-indentation--tonal-p :transient t)
    ("t" "Pitch-tone settings" emacsvox-indentation-tone :transient transient--do-stack)]
+  ["Duration-coded tone"
+   ("B" (lambda () (emacsvox-indentation--tone-label 'emacsvox-indentation--duration-base)) emacsvox-indentation--duration-base :transient t)
+   ("C" (lambda () (emacsvox-indentation--tone-label 'emacsvox-indentation--duration-step)) emacsvox-indentation--duration-step :transient t)]
   ["Tone levels"
    ("l" (lambda () (emacsvox-indentation--tone-label 'emacsvox-indentation--tone-volume)) emacsvox-indentation--tone-volume :transient t)
    ("v" (lambda () (format "Shared tone volume: %d percent" (default-value 'tts-main-tone-volume)))

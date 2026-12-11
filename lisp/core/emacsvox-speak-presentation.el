@@ -235,11 +235,15 @@ pitch still rises with indentation; duration-coded tones remain unchanged."
   :type 'plist
   :group 'emacsvox-aural)
 
-(defconst emacsvox-speak--indentation-duration-tone-base 50
-  "Base duration in milliseconds for duration-coded indentation tones.")
+(defcustom emacsvox-indentation-duration-tone-base 50
+  "Base milliseconds before adding the duration for each indentation column."
+  :type 'natnum
+  :group 'emacsvox-aural)
 
-(defconst emacsvox-speak--indentation-duration-tone-per-column 20
-  "Milliseconds added per indentation column in duration-coded tones.")
+(defcustom emacsvox-indentation-duration-tone-per-column 20
+  "Milliseconds each column adds to a duration-coded indentation tone."
+  :type 'natnum
+  :group 'emacsvox-aural)
 
 (defun emacsvox-speak--blank-line-tone-duration ()
   "Return the registered blank-line tone duration in milliseconds."
@@ -265,9 +269,9 @@ pitch still rises with indentation; duration-coded tones remain unchanged."
     ((or 'duration-tone 'spoken-duration-tone)
      (cons
       emacsvox-speak--indentation-duration-tone-pitch
-      (+
-       emacsvox-speak--indentation-duration-tone-base
-       (* emacsvox-speak--indentation-duration-tone-per-column columns))))
+      (min 60000
+           (+ (max 1 emacsvox-indentation-duration-tone-base)
+              (* (max 0 emacsvox-indentation-duration-tone-per-column) columns)))))
     ((or 'pitch-tone 'spoken-pitch-tone)
      (cons
       (emacsvox-speak--indentation-pitch columns)
