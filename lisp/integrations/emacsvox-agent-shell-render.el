@@ -511,7 +511,9 @@ tools, and other semantic fragments.  Use the complete text as a compatibility
 fallback only when RESPONSE has no agent-shell semantic fragment properties."
   (when (stringp response)
     (let ((position 0)
-          (end (length response))
+          ;; A restored exchange can include the live prompt and its draft.
+          (end (or (text-property-any 0 (length response) 'field 'prompt response)
+                   (length response)))
           semantic-p
           bodies)
       (while (< position end)
@@ -543,7 +545,7 @@ fallback only when RESPONSE has no agent-shell semantic fragment properties."
       (cond
        (bodies (string-join (nreverse bodies) "\n"))
        ((not semantic-p)
-        (let ((plain (string-trim response)))
+        (let ((plain (string-trim (substring response 0 end))))
           (unless (string-empty-p plain) plain)))))))
 
 (provide 'emacsvox-agent-shell-render)

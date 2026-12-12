@@ -69,8 +69,6 @@
 
 (declare-function agent-shell-copy-source-block-at-point
                   "agent-shell" (&optional pos))
-(declare-function agent-shell-goto-last-interaction "agent-shell" ())
-(declare-function agent-shell-interaction-at-point "agent-shell" ())
 (declare-function agent-shell-markdown-source-block-at-point
                   "agent-shell-markdown" (&optional pos))
 ;; These public entry points are `cl-defun' keyword APIs.  A value of t keeps

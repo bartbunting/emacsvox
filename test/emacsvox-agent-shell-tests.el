@@ -2885,7 +2885,12 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           '((:qualified-id . "turn-1-agent_thought_chunk"))
           'agent-shell-ui-section 'body)))
     (should-not
-     (emacsvox-agent-shell--agent-answer-from-response thought-only))))
+     (emacsvox-agent-shell--agent-answer-from-response thought-only)))
+  (let ((draft (concat (propertize "Agent> " 'field 'prompt) "unfinished draft")))
+    (should-not (emacsvox-agent-shell--agent-answer-from-response draft))
+    (should (equal (emacsvox-agent-shell--agent-answer-from-response
+                    (concat "Legacy answer\n" draft))
+                   "Legacy answer"))))
 
 (ert-deftest emacsvox-agent-shell-response-overview-is-structural-and-bounded ()
   "Response overview should count structure and read only a bounded opening."
@@ -3000,12 +3005,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (cl-letf
               (((symbol-function 'emacsvox-agent-shell--session-buffer)
                 (lambda (&optional _buffer) shell))
-               ((symbol-function 'agent-shell-goto-last-interaction)
+               ((symbol-function 'shell-maker-history)
                 (lambda ()
                   (should (eq (current-buffer) shell))
-                  (goto-char (point-max))))
-               ((symbol-function 'agent-shell-interaction-at-point)
-                (lambda () `((:response . ,response)))))
+                  (list (cons "Question" response)))))
             (dolist (buffer (list shell viewport))
               (with-current-buffer buffer
                 (let ((point-before (point))
@@ -3039,10 +3042,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (with-temp-buffer
     (setq major-mode 'agent-shell-mode)
     (let ((position (point)))
-      (cl-letf (((symbol-function 'agent-shell-goto-last-interaction)
-                 (lambda () nil))
-                ((symbol-function 'agent-shell-interaction-at-point)
-                 (lambda () nil)))
+      (cl-letf (((symbol-function 'shell-maker-history) (lambda () nil)))
         (dolist (command '(emacsvox-agent-shell-speak-last-response
                            emacsvox-agent-shell-speak-response-overview))
           (should
@@ -8538,9 +8538,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (should-not
    (seq-remove (lambda (entry) (fboundp (car entry)))
                emacsvox-agent-shell--advice-list))
-  (dolist (function '(agent-shell-goto-last-interaction
-                      agent-shell-interaction-at-point))
-    (should (fboundp function)))
+  (should (fboundp 'shell-maker-history))
   (should-not (assq 'agent-shell--update-fragment
                     emacsvox-agent-shell--advice-list)))
 

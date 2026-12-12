@@ -67,8 +67,7 @@
 (defvar agent-shell-ui--fold-toggle-state)
 (declare-function agent-shell-copy-source-block-at-point
                   "agent-shell" (&optional pos))
-(declare-function shell-maker-next-command-and-response "shell-maker" (&optional backwards &rest options))
-(declare-function agent-shell-interaction-at-point "agent-shell" ())
+(declare-function shell-maker-history "shell-maker" ())
 (declare-function agent-shell-markdown-source-block-at-point
                   "agent-shell-markdown" (&optional pos))
 (declare-function agent-shell-status "agent-shell" t)
@@ -193,22 +192,9 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
 
 (defun emacsvox-agent-shell--rendered-latest-agent-answer ()
   "Return the latest rendered answer from the current Agent Shell buffer."
-  (save-excursion
-    (condition-case nil
-        (progn
-          ;; Replayed prompts precede the live draft. The last-input marker
-          ;; can still point at the very first restored turn.
-          (goto-char (point-max))
-          (let ((answer (emacsvox-agent-shell--agent-answer-from-response
-                         (map-elt (agent-shell-interaction-at-point) :response)))
-                previous)
-            (while (and (not answer)
-                        (or (null previous) (< (point) previous)))
-              (setq previous (point)
-                    answer (emacsvox-agent-shell--agent-answer-from-response
-                            (cdr (shell-maker-next-command-and-response t)))))
-            answer))
-      (error nil))))
+  ;; Reading history preserves point and avoids interactive prompt feedback.
+  (cl-loop for (_prompt . response) in (reverse (ignore-errors (shell-maker-history)))
+           thereis (emacsvox-agent-shell--agent-answer-from-response response)))
 
 (defun emacsvox-agent-shell--response-in-progress-p (shell-buffer)
   "Return non-nil when SHELL-BUFFER has an incomplete agent turn."
