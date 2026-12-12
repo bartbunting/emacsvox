@@ -247,7 +247,7 @@ use their existing isolated-letter behavior."
        (plist-get (tts-voice-capabilities) :language-selection)
        'logical-voices)
     (user-error
-     "Omnivox routes language through logical voices; run M-x emacsvox-aural-voice-workbench")))
+     "Omnivox uses logical voices. Run M-x emacsvox-set-reading-language")))
 
 (defun tts--protocol-next-language (&optional say_it)
   (tts--require-legacy-language-protocol)
@@ -700,17 +700,18 @@ Uses a 5ms fade-in and fade-out. "
     (tts--protocol-tone pitch duration force)))
 
 (defun tts-set-language (lang)
-  "Set language. If your server supports it, also set the synthesis
- voice, using the syntax language:voice , where language can be
- omitted.  Adapters with logical-voice language routing reject this
- legacy global operation with an actionable error."
-  (interactive "sEnter language: \n")
-  
-  (when (process-live-p tts-speaker-process)
-    (unless (eq tts-speaker-process (tts-notify-process))
-      (let ((tts-speaker-process (tts-notify-process)))
-        (tts--protocol-set-language lang nil)))
-    (tts--protocol-set-language lang (called-interactively-p 'interactive))))
+  "Set the reading language for this buffer with Omnivox.
+Other adapters use their own language or language:voice syntax."
+  (interactive (list (if (eq (plist-get (tts-voice-capabilities) :language-selection) 'logical-voices)
+                         (omnivox-language--read "Buffer reading language (empty to inherit): ")
+                       (read-string "Enter language: "))))
+  (if (eq (plist-get (tts-voice-capabilities) :language-selection) 'logical-voices)
+      (emacsvox-set-reading-language lang)
+    (when (process-live-p tts-speaker-process)
+      (unless (eq tts-speaker-process (tts-notify-process))
+        (let ((tts-speaker-process (tts-notify-process)))
+          (tts--protocol-set-language lang nil)))
+      (tts--protocol-set-language lang (called-interactively-p 'interactive)))))
 
 (defun tts-set-next-language ()
   "Switch to next legacy language.
@@ -2885,6 +2886,10 @@ Keep character pronunciation, rate and pitch handling in the speech server."
                (omnivox--choice-tuning-supported-p tts-speaker-process)
                (omnivox--process-supports-p tts-speaker-process "palette_letter_v1"))
           (tts--palette-letter letter)
+        (when (and (or emacsvox-reading-language (plist-get emacsvox-aural-submission-context :reading-language))
+                   (not (eq emacsvox-aural-submission-lane 'notification)))
+          (omnivox-language--unsupported
+           (or emacsvox-aural-submission-context (emacsvox-aural-capture-context))))
         (tts--protocol-sync-capitalization-presentation)
         (tts--protocol-set-character-scale tts-character-scale)
         (tts--protocol-letter letter)))))
@@ -2908,7 +2913,8 @@ Keep character pronunciation, rate and pitch handling in the speech server."
 
 (defun tts-notify-apply (func text)
   " Applies func to text with tts-speaker-process set to notification stream."
-  (let ((target (tts-notify-process)))
+  (let ((target (tts-notify-process))
+        (emacsvox-aural-submission-lane 'notification))
     (if (null target)
         (when (omnivox-audio-devices--fallback-p) (funcall func text))
       (if (eq target tts-speaker-process)

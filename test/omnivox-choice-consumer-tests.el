@@ -181,5 +181,79 @@
    (should-not (cl-some (lambda (write) (string-match-p "emacsvox_timeline" (cdr write))) writes))
    (should-not (gethash 1 tts--marker-dispatches))))
 
+(ert-deftest omnivox-reading-language-is-frozen-at-source-and-scoped-to-foreground ()
+  (omnivox-choice-consumer-test--with-speech
+   (let ((tts-voice-capabilities-function (lambda () '(:adapter omnivox :language-selection logical-voices)))
+         (emacsvox-language-voice-preferences
+          '(("fr-CA" pause ((exact "fr-CA" (("espeak" "ca"))) (range "fr" nil))))))
+     (dolist (worker (list speaker notification))
+       (process-put worker omnivox--control-capabilities-property
+                    (list :features (cons "presentation_timeline_v8"
+                                          (plist-get (process-get worker omnivox--control-capabilities-property)
+                                                     :features)))))
+     (with-temp-buffer
+       (tts-set-language "FR-ca")
+       (let ((context (emacsvox-aural-capture-context)))
+         (emacsvox-set-reading-language "de")
+         (let ((emacsvox-aural-submission-context context))
+           (tts-speak "Bonjour")
+           (tts-notify "Notice" t)))
+       (emacsvox-set-reading-language "")
+       (tts-speak "Ordinary"))
+     (let* ((docs (mapcar #'omnivox-choice-consumer-test--timeline (reverse writes)))
+            (request (plist-get (car docs) :language)))
+       (should (equal (mapcar (lambda (d) (plist-get d :protocol_version)) docs) '(8 4 4)))
+       (should (equal (plist-get request :requested) "FR-ca"))
+       (should (equal (plist-get request :on_missing) "pause"))
+       (should (equal (mapcar (lambda (tier) (plist-get tier :tag)) (plist-get request :tiers))
+                      '("fr-CA" "fr")))
+       (should (equal (plist-get (car (plist-get request :tiers)) :voices)
+                      '((:engine_id "espeak" :voice_id "ca"))))
+       (should-not (cl-some (lambda (d) (plist-member d :language)) (cdr docs)))))))
+
+(ert-deftest omnivox-reading-language-older-workers-honor-exhaustion-mode ()
+  (omnivox-choice-consumer-test--with-speech
+   (let ((tts-voice-capabilities-function (lambda () '(:adapter omnivox :language-selection logical-voices)))
+         (emacsvox-language-voice-preferences '(("fr" pause ((range "fr" nil))))) notices)
+     (with-temp-buffer
+       (emacsvox-set-reading-language "fr")
+       (should-error (tts-speak "Strict") :type 'user-error)
+       (should-not writes)
+       (setq emacsvox-language-voice-preferences nil)
+       (cl-letf (((symbol-function 'tts-notify) (lambda (msg &rest _) (push msg notices))))
+         (tts-speak "First")
+         (tts-speak "Second"))
+       (should (= 1 (length notices)))
+       (should (string-search "usual voice" (car notices)))
+       (should (= 2 (length writes)))))))
+
+(ert-deftest omnivox-reading-language-completions-use-whole-subtags-and-host-voice-ids ()
+  (cl-letf (((symbol-function 'tts-voice-inventory)
+             (lambda () '(:engines ((:engine-id "test"
+                                     :voices ((:voice-id "ca" :display-name "One" :language "fr-CA")
+                                              (:voice-id "odd" :display-name "Two" :language "frr"))))))))
+    (should-not (omnivox-language--voice-choices "fr" 'exact))
+    (should (equal (mapcar #'cdr (omnivox-language--voice-choices "FR" 'range)) '(("test" "ca"))))
+    (should-error (omnivox-language--request "fr-*") :type 'user-error)
+    (should (equal (mapcar (lambda (tier) (plist-get tier :matching))
+                           (plist-get (omnivox-language--request "fr") :tiers)) '("exact" "range")))))
+
+(ert-deftest omnivox-reading-language-editor-saves-the-picked-order ()
+  (let ((emacsvox-language-voice-preferences '(("de" usual ((exact "de" nil)))))
+        (tags '("fr" "")) (answers '("Exact tag" "Second" "First" "Include regional and script variants"
+                                      "Announce and pause")) saved)
+    (cl-letf (((symbol-function 'omnivox-language--read) (lambda (&rest _) (pop tags)))
+              ((symbol-function 'omnivox-language--voice-choices)
+               (lambda (tag _) (when (equal tag "fr-CA") '(("First" "a" "1") ("Second" "b" "2")))))
+              ((symbol-function 'completing-read) (lambda (&rest _) (pop answers)))
+              ((symbol-function 'custom-file) (lambda (&optional _) nil))
+              ((symbol-function 'customize-save-variable)
+               (lambda (symbol value &rest _) (setq saved (cons symbol value)))))
+      (emacsvox-edit-language-voices "fr-CA")
+      (should (equal saved
+                     '(emacsvox-language-voice-preferences
+                       ("fr-CA" pause ((exact "fr-CA" (("b" "2") ("a" "1"))) (range "fr" nil)))
+                       ("de" usual ((exact "de" nil)))))))))
+
 (provide 'omnivox-choice-consumer-tests)
 ;;; omnivox-choice-consumer-tests.el ends here

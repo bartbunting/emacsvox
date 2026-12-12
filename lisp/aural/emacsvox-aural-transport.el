@@ -83,7 +83,8 @@
 (declare-function omnivox--choice-current-registration "omnivox-voices" (process))
 (declare-function omnivox--choice-provenance "omnivox-voices" (snapshot logical))
 (declare-function omnivox--choice-tuning-supported-p "omnivox-voices" (process))
-(declare-function omnivox--prepare-choice-dispatch "omnivox-voices" (owner snapshot spans))
+(declare-function omnivox--process-supports-p "omnivox-voices" (process feature))
+(declare-function omnivox--prepare-choice-dispatch "omnivox-voices" (owner snapshot spans &optional reading-context))
 (declare-function emacsvox-aural-replay--attach "emacsvox-aural-replay"
                   (owner snapshot built runs capture associations))
 (declare-function omnivox--choice-span-projection "omnivox-choice-codec" (registration logical request balance))
@@ -1230,6 +1231,11 @@ Signal a clear installation error when negotiation found an older version."
           emacsvox-aural--delivery-entry-kind emacsvox-aural--named-queue-active-p)
       (funcall function)
     (let* ((emacsvox-aural--named-queue-active-p t)
+           (reading-context
+            (when (or emacsvox-reading-language (plist-get emacsvox-aural-submission-context :reading-language))
+              (let ((context (or emacsvox-aural-submission-context (emacsvox-aural-capture-context))))
+                (when-let* ((request (plist-get context :reading-language)))
+                  (list :reading-language request :source-buffer (plist-get context :source-buffer))))))
            (palette (emacsvox-aural-effective-voice-palette))
            (owned (and (symbolp name)
                        (emacsvox-aural-voice-runtime--owned name palette)))
@@ -1247,7 +1253,7 @@ Signal a clear installation error when negotiation found an older version."
                                  :voice-request (emacsvox-aural-compiled-voice-request compiled)
                                  :voice-style (emacsvox-aural-compiled-voice-style compiled)))))
            (data (list :name name :owned owned :run (and plan (list plan text nil nil))
-                       :entries nil :complete nil))
+                       :entries nil :complete nil :reading-context reading-context))
            (print-circle t) (print-length nil) (print-level nil)
            (bytes (tts--dispatch-data-bytes data))
            (prior emacsvox-aural--delivery-transaction-entries)
@@ -1972,11 +1978,34 @@ when the recorded plans have no speech span and require legacy lowering."
                                                 :submission) -1)))
           (process-put owner emacsvox-aural--queue-limitation-property diagnostic))))))
 
+(defvar emacsvox-aural--reading-context nil
+  "Frozen source of a foreground language request during final delivery.")
+
+(defun emacsvox-aural--reading-context (runs named)
+  "Return the frozen reading context of speaking RUNS and NAMED queue entries."
+  (unless (eq emacsvox-aural-submission-lane 'notification)
+    (let (source untagged)
+      (cl-flet ((observe (context)
+                  (let ((request (plist-get context :reading-language)))
+                    (cond ((null request) (setq untagged t))
+                          ((null source) (setq source context))
+                          ((not (equal request (plist-get source :reading-language)))
+                           (setq untagged t))))))
+        (dolist (item named) (observe (plist-get item :reading-context)))
+        (dolist (run runs)
+          (when (emacsvox-aural--timeline-run-has-speech-p run)
+            (observe (emacsvox-aural-concrete-plan-context (car run)))))
+        (unless (or named runs) (observe emacsvox-aural-submission-context)))
+      (when (and source untagged)
+        (user-error "Submit speech from different reading languages separately"))
+      source)))
+
 (defun emacsvox-aural--finalize-structured-delivery
     (owner generation entries effects runs)
   "Select one representation for OWNER's complete captured ENTRIES and RUNS."
   (emacsvox-aural--delivery-note :stage 'selection :delivery-sequence generation)
   (let* ((named (emacsvox-aural--named-queue-records))
+         (emacsvox-aural--reading-context (emacsvox-aural--reading-context runs named))
          (reason (and named (or (emacsvox-aural--queue-shape-reason entries named)
                                 (emacsvox-aural--named-queue-proof-reason owner))))
          selected)
@@ -1997,6 +2026,12 @@ when the recorded plans have no speech span and require legacy lowering."
              (lambda (entry)
                (eq (emacsvox-aural--delivery-entry-kind entry) 'structured))
              (car selected))
+      (when (and emacsvox-aural--reading-context
+                 (or runs named (cl-some (lambda (entry)
+                                           (string-match-p "\\`\\(?:q \\|l \\|tts_say \\)"
+                                                           (emacsvox-aural--delivery-entry-command entry)))
+                                         entries)))
+        (omnivox-language--unsupported emacsvox-aural--reading-context))
       ;; Inserted cues have no legacy command.  Reject inaccurate previews
       ;; before submission; ordinary delivery retains the surrounding speech.
       (if (seq-some #'cdr emacsvox-aural--inserted-cues)
@@ -2058,6 +2093,11 @@ Capture and wire bounds remain owned by their existing validators."
             (progn
               (emacsvox-aural--delivery-note :selection 'compatibility :reason 'no-speech)
               (emacsvox-aural--finalize-legacy-delivery entries effects))
+          (when-let* ((language (plist-get emacsvox-aural--reading-context :reading-language)))
+            (if (and snapshot (omnivox--process-supports-p owner "presentation_timeline_v8"))
+                (setcar built (append (plist-put (car built) :protocol_version 8)
+                                      (list :language language)))
+              (omnivox-language--unsupported emacsvox-aural--reading-context)))
           (emacsvox-aural--delivery-note :selection 'structured :reason nil
                                         :version (plist-get (car built) :protocol_version)
                                         :stage 'binding)
@@ -2082,7 +2122,9 @@ interruption; a prior candidate or placeholder ID never authorises a write."
              tts--marker-event-function tts--tracked-completion-function bindings)))
          (actual-id (car registration)))
     (when snapshot
-      (omnivox--prepare-choice-dispatch (nth 2 registration) snapshot span-index))
+      (omnivox--prepare-choice-dispatch
+       (nth 2 registration) snapshot span-index
+       (and (plist-get envelope :language) emacsvox-aural--reading-context)))
     (when emacsvox-aural--history-captured-plans
       (require 'emacsvox-aural-replay)
       (emacsvox-aural-replay--attach

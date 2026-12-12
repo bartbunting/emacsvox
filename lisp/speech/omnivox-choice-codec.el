@@ -243,9 +243,10 @@ effective values."
            (index-key (pcase kind
                         ("explicit_alternative" :preference_index)
                         ("preferred_engine" :preferred_index)
+                        ("language_tier" :tier_index)
                         ("fallback_engine" :fallback_index))))
       (unless (member kind '("preferred" "explicit_alternative" "same_language_on_requested_engine"
-                             "preferred_engine" "global_default" "fallback_engine"))
+                             "preferred_engine" "global_default" "fallback_engine" "language_tier"))
         (error "Invalid individual choice resolution reason"))
       (omnivox--choice-object-keys reason (if index-key (list :reason index-key) '(:reason)))
       (when index-key

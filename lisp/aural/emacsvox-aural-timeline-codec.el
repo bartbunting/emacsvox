@@ -36,6 +36,7 @@
 (require 'subr-x)
 (require 'emacsvox-aural-concrete)
 (require 'omnivox-choice-codec)
+(require 'omnivox-language)
 
 (defvar emacsvox-aural--isolated-letter nil
   "Non-nil while delivering one negotiated palette-aware character.")
@@ -191,14 +192,34 @@ the authoritative check after punctuation and split-cap preprocessing."
                span-id window-total
                emacsvox-aural--timeline-max-actions-per-speech-window))))))))
 
+(defun emacsvox-aural--validate-reading-language (request)
+  "Check the required version-eight REQUEST before interruption or a write."
+  (omnivox--choice-object-keys request '(:requested :tiers :on_missing))
+  (let ((tiers (plist-get request :tiers)) (count 0))
+    (unless (and (omnivox-language--tag-p (plist-get request :requested))
+                 (member (plist-get request :on_missing) '("usual" "pause"))
+                 (vectorp tiers) (<= 1 (length tiers) 16))
+      (error "Invalid reading language request"))
+    (cl-loop for tier across tiers do
+             (omnivox--choice-object-keys tier '(:tag :matching :voices))
+             (let ((voices (plist-get tier :voices)))
+               (unless (and (omnivox-language--tag-p (plist-get tier :tag))
+                            (member (plist-get tier :matching) '("exact" "range"))
+                            (vectorp voices) (<= (cl-incf count (length voices)) 32))
+                 (error "Invalid reading language tier"))
+               (mapc #'omnivox--choice-physical-id voices)))))
+
 (defun emacsvox-aural--validate-structured-timeline (envelope)
-  "Validate a version-3 through version-7 ENVELOPE before transport."
-  (unless (memq (plist-get envelope :protocol_version) '(3 4 5 6 7))
+  "Validate a version-3 through version-8 ENVELOPE before transport."
+  (unless (memq (plist-get envelope :protocol_version) '(3 4 5 6 7 8))
     (emacsvox-aural--transport-error
-     "Structured delivery requires timeline protocol versions 3 through 7"))
-  (when (memq (plist-get envelope :protocol_version) '(4 5 6 7))
+     "Structured delivery requires timeline protocol versions 3 through 8"))
+  (when (= (plist-get envelope :protocol_version) 8)
+    (emacsvox-aural--validate-reading-language (plist-get envelope :language)))
+  (when (memq (plist-get envelope :protocol_version) '(4 5 6 7 8))
     (omnivox--choice-object-keys
      envelope (append '(:protocol_version :generation :dispatch_id :registry_generation :delivery_policy :spans :actions)
+                      (when (= 8 (plist-get envelope :protocol_version)) '(:language))
                       (when (equal (plist-get envelope :delivery_policy) "replaceable") '(:replacement_key))))
     (unless (member (plist-get envelope :delivery_policy) '("ordered" "urgent" "replaceable"))
       (emacsvox-aural--transport-error "Invalid layered delivery policy"))
@@ -206,11 +227,11 @@ the authoritative check after punctuation and split-cap preprocessing."
       (omnivox--choice-string (plist-get envelope :replacement_key)
                               emacsvox-aural--timeline-replacement-key-max-bytes)))
   (dolist (field (append '(:generation :dispatch_id)
-                         (when (memq (plist-get envelope :protocol_version) '(4 5 6 7)) '(:registry_generation))))
+                         (when (memq (plist-get envelope :protocol_version) '(4 5 6 7 8)) '(:registry_generation))))
     (unless
         (let ((value (plist-get envelope field)))
           (and (integerp value) (> value 0)
-               (or (not (memq (plist-get envelope :protocol_version) '(4 5 6 7)))
+               (or (not (memq (plist-get envelope :protocol_version) '(4 5 6 7 8)))
                    (<= value (1- (expt 2 64))))))
       (emacsvox-aural--transport-error
        "Structured timeline %S must be a positive integer" field)))
@@ -233,12 +254,12 @@ the authoritative check after punctuation and split-cap preprocessing."
        "Structured timeline exceeds %d actions"
        emacsvox-aural--timeline-max-actions))
     (dolist (wrapper spans)
-      (let* ((v4 (memq (plist-get envelope :protocol_version) '(4 5 6 7)))
+      (let* ((v4 (memq (plist-get envelope :protocol_version) '(4 5 6 7 8)))
              (span (if v4 (plist-get wrapper :span) wrapper)))
         (when v4
           (omnivox--choice-object-keys wrapper '(:mode :span))
           (unless (member (plist-get wrapper :mode)
-                          (if (memq (plist-get envelope :protocol_version) '(5 6 7))
+                          (if (memq (plist-get envelope :protocol_version) '(5 6 7 8))
                               '("legacy" "layered" "engine_layered") '("legacy" "layered")))
             (emacsvox-aural--transport-error "Unknown layered span mode"))
           (when (member (plist-get wrapper :mode) '("layered" "engine_layered"))
@@ -347,7 +368,7 @@ the authoritative check after punctuation and split-cap preprocessing."
     (if emacsvox-aural--isolated-letter
         (let* ((spans (plist-get envelope :spans))
                (span (and (= (length spans) 1) (aref spans 0))))
-          (unless (and (memq (plist-get envelope :protocol_version) '(4 5 6 7))
+          (unless (and (memq (plist-get envelope :protocol_version) '(4 5 6 7 8))
                        (member (plist-get span :mode) '("layered" "engine_layered"))
                        (= (length (plist-get (plist-get span :span) :text)) 1)
                        (zerop (length (plist-get envelope :actions)))

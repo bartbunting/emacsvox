@@ -594,6 +594,22 @@
                   (should (equal (oref (button-get (button-at (point)) 'button-data) key) "n"))))
             (when transient--prefix (execute-kbd-macro (kbd "C-q")))))))))
 
+(ert-deftest emacsvox-aural-menu-graphical-reading-language-uses-source-buffer ()
+  "The language shortcut targets the document that opened the speech menu."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (emacsvox-test--with-aural-menu
+      (switch-to-buffer source)
+      (local-set-key (kbd "<f8>") #'emacsvox-aural-menu-speech)
+      (let ((transient--prefix nil) (transient-show-menu t) (tags '("fr-CA" "")))
+        (unwind-protect
+            (cl-letf (((symbol-function 'omnivox-language--read) (lambda (&rest _) (pop tags))))
+              (execute-kbd-macro (kbd "<f8> l"))
+              (should (equal (buffer-local-value 'emacsvox-reading-language source) "fr-CA"))
+              (execute-kbd-macro (kbd "l"))
+              (should-not (local-variable-p 'emacsvox-reading-language source)))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
+
 (ert-deftest emacsvox-aural-menu-graphical-submenu-return-targets ()
   "Nested shortcuts restore their own entries, including delayed parent display."
   (skip-unless (display-graphic-p))

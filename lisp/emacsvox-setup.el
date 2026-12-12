@@ -86,6 +86,7 @@
     "speech/swiftmac-voices.el"
     "speech/omnivox-control-codec.el"
     "speech/omnivox-choice-codec.el"
+    "speech/omnivox-language.el"
     "ui/omnivox-espeak-variants.el"
     "speech/omnivox-parameters-codec.el"
     "speech/omnivox-parameters.el"

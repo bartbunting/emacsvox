@@ -420,7 +420,7 @@ useful in understanding how emacsvox works with a given package; thus,
 when learning to use the Emacs Web Browser (EWW), read the *Note
 (emacs)EWW:: documentation, then *Note emacsvox-eww::.
 
-   This chapter documents a total of 1783 commands and 272 options.
+   This chapter documents a total of 1785 commands and 274 options.
 
 * Menu:
 
@@ -783,6 +783,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * omnivox-engine-settings:: Local engine startup settings.
 * omnivox-espeak-variants:: Bundled eSpeak variant selection.
 * omnivox-inventory:: Omnivox inventory and capabilities.
+* omnivox-language:: Reading languages and preferred voices.
 * omnivox-library:: Local installed voices and Apply.
 * omnivox-library-apply:: Coordinate voice-library activation.
 * omnivox-library-runtime:: Native voice library runtime.
@@ -1795,6 +1796,7 @@ order.  Load through 'emacsvox-agent-shell'.
 ............................................
 
  -- Command: emacsvox-agent-shell-previous-tree
+
      Move to the previous recognized text tree and speak its root.
      Use the existing bracket repeat map for further tree movement.
 

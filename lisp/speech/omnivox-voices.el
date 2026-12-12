@@ -649,18 +649,23 @@ Return non-nil when LINE is a control event, including a malformed one."
           (process-put process 'tts--dispatch-metadata-bytes used)
           (setf (tts--dispatch-owner-context owner) context))))))
 
-(defun omnivox--prepare-choice-dispatch (owner snapshot spans)
+(defun omnivox--prepare-choice-dispatch (owner snapshot spans &optional reading-context)
   "Attach frozen SNAPSHOT and compact SPANS to inactive OWNER within budget."
   ;; Copy and size before touching shared state. Re-read reservations afterward:
   ;; a nested operation may have retained or released this same snapshot.
   (let* ((process (tts--dispatch-owner-process owner))
          (version (omnivox--choice-registration-version snapshot))
-         (context (list :protocol-version version :registration snapshot
+         (context (append (when reading-context
+                            (list :reading-language-tag (plist-get (plist-get reading-context :reading-language) :requested)
+                                  :reading-language-source (plist-get reading-context :source-buffer)
+                                  :reading-language-endpoint (bound-and-true-p emacsvox-frame-speech--active)))
+                          (list :protocol-version version :registration snapshot
                         :lane (if (eq process tts-notify-process) 'notification 'main)
                         :spans (tts--dispatch-copy-data spans)
-                        :last-started nil :observations nil :truncated nil))
+                        :last-started nil :observations nil :truncated nil)))
          (print-circle t) (print-length nil) (print-level nil)
-         (span-bytes (+ (string-bytes (prin1-to-string (plist-get context :spans)))
+         (span-bytes (+ (if reading-context (+ 64 (string-bytes (plist-get context :reading-language-tag))) 0)
+                        (string-bytes (prin1-to-string (plist-get context :spans)))
                         (* (1+ omnivox--choice-observation-limit)
                            (if (memq version '(5 6 7)) omnivox--choice-receipt-limit omnivox--choice-observation-bytes))))
          (snapshot-bytes
@@ -953,6 +958,7 @@ Return non-nil for every marker-prefixed line, including malformed records."
          (unless (or (and (fboundp 'omnivox-library--handle-line)
                           (omnivox-library--handle-line owner line))
                      (omnivox--handle-control-line owner line)
+                     (omnivox-language--handle-line owner line)
                      (omnivox--handle-marker-line owner line))
            (omnivox--forward-process-output owner (concat line "\n"))))
        omnivox--maximum-event-line-bytes)

@@ -5446,7 +5446,34 @@ voices across engines.  Direct view shortcuts remain available.
 * Walkthrough Keep An Installed Voice Experiment: Keeping A Voice Experiment.  Place an experiment in a named voice and verify the saved combination.
 * Set Shared Engine Preferences: Speech Engine Preferences.  Choose engine order and distinguish it from explicit palette choices.
 
-8.9.1 Find and filter installed voices
+8.9.1 Choose a reading language
+-------------------------------
+
+To hear a document in another language, open it and run ‘M-x
+emacsvox-set-reading-language’.  Enter a tag such as ‘fr’ for French or
+‘fr-CA’ for Canadian French.  Clear the entry to return to the default.
+With a prefix argument, the command saves the default reading language
+for buffers that inherit it.  You can also choose _Reading language_
+under _Speech settings_.  A buffer override lasts until you clear it or
+close the buffer.  Notifications keep their usual voices.
+
+   Run ‘M-x emacsvox-edit-language-voices’ to save a fallback order.
+For example, enter ‘fr-CA’, choose _Exact tag_, and pick your preferred
+voices in order.  Empty voice input allows any other matching voice.  At
+the next language prompt you can enter ‘fr’ and choose _Include regional
+and script variants_ to allow other French voices.  Empty language input
+finishes the list.  Choose whether to hear a notice and continue in your
+usual voice, or hear a notice and pause that reading.  You can review or
+reorder the saved entries with ‘M-x customize-option’ on
+‘emacsvox-language-voice-preferences’.
+
+   Without saved preferences, ‘fr’ tries an exact French tag and then
+its regional voices.  A regional request such as ‘fr-CA’ tries that
+exact tag.  A named palette role with an explicit physical voice keeps
+its assignment.  A worker with an older speech protocol follows your
+choice to continue or pause and reports the limitation.
+
+8.9.2 Find and filter installed voices
 --------------------------------------
 
 Press ‘L’ in _Voices and engines_ or in the voice browser to choose the
@@ -5502,7 +5529,7 @@ Apply_, ‘2’ returns to downloads for previewing or editing.  Engine
 overrides may prevent confirmation; _Active_ and engine details still
 report health and usability.  ‘C’ clears the quick filter as well.
 
-8.9.2 Distinguish installation, enablement, and active speech
+8.9.3 Distinguish installation, enablement, and active speech
 -------------------------------------------------------------
 
 A voice can be installed without being ready to speak.  _Installed_
@@ -5540,7 +5567,7 @@ explaining the problem.  _Routing policy: allowed_ permits selection; it
 does not install the runtime.  An engine being disabled, unhealthy or
 temporarily failed are also distinct conditions.
 
-8.9.3 Compare samples and interpret the result
+8.9.4 Compare samples and interpret the result
 ----------------------------------------------
 
 ‘A’ auditions available matching voices in displayed order, skipping
@@ -5566,7 +5593,7 @@ describe adapter claims, not a listening test of every parameter.
 
 File: emacsvox.info,  Node: Physical Voice Experiments,  Next: Keeping A Voice Experiment,  Up: Installed Voices And Engines
 
-8.9.4 Experiment With An Installed Voice
+8.9.5 Experiment With An Installed Voice
 ----------------------------------------
 
 ‘t’ on a physical voice opens an experiment with that exact
@@ -5608,7 +5635,7 @@ scope/fallback order.  Choosing it has not saved.
 
 File: emacsvox.info,  Node: Keeping A Voice Experiment,  Next: Speech Engine Preferences,  Prev: Physical Voice Experiments,  Up: Installed Voices And Engines
 
-8.9.5 Walkthrough: Keep An Installed Voice Experiment
+8.9.6 Walkthrough: Keep An Installed Voice Experiment
 -----------------------------------------------------
 
 Create ‘reading-demo’ as in *note Make a personal reading palette:
@@ -5650,7 +5677,7 @@ adjustments with the row.
 
 File: emacsvox.info,  Node: Speech Engine Preferences,  Prev: Keeping A Voice Experiment,  Up: Installed Voices And Engines
 
-8.9.6 Set Shared Engine Preferences
+8.9.7 Set Shared Engine Preferences
 -----------------------------------
 
 Engine preference is global, not buffer-local.  In ‘C-e H v’, ‘e’
@@ -5936,118 +5963,3 @@ capability still apply.  Use Customize's Apply or Save actions
 deliberately.  To return to built-in behaviour, choose _Normal_ in
 Direction mapping and save if you also want to replace a saved custom
 function.
-
-
-File: emacsvox.info,  Node: Personal Sound Packs,  Prev: Spatial Presentation Controls,  Up: Sounds And Space
-
-8.10.6 Inspect And Maintain A Personal Sound Pack
--------------------------------------------------
-
-In the manager, ‘o’ opens the directory and ‘g’ rescans.  For a
-discovered personal pack, ‘e’ edits summary, parent, coverage profiles,
-and default spatialisation.  Built-ins are read-only.  Editing metadata
-saves immediately; this is not a retained voice-editor draft.
-
-   Coverage profiles declare cue sets for validation, not working
-Presentation Profiles.  Native assets belong to the pack; effective ones
-include inherited and fallback cues.  Validation and details explain
-those sources.
-
-   Use the cue browser's ‘a’ to replace a cue from the recording
-library.  Its _Availability_ distinguishes explicit assignments from
-native files and inherited sounds.  Assigned recordings show their names
-in ‘Recording / file’; row speech includes the name and provider.  The
-manager does not record or edit audio, or create a pack through a
-wizard.  For a new personal pack directory, see *note Authoring Sound
-Packs: (emacsvox)Authoring Sound Packs. in the Developer Guide.
-
-8.10.7 Browse recordings and assign them to cues
-------------------------------------------------
-
-Open ‘C-e H o l’ for the recording library, or run ‘M-x
-emacsvox-sound-library’.  The default directory is
-‘~/.emacsvox/sounds/library/’; change it through ‘M-x customize-option
-<RET> emacsvox-sound-library-directory <RET>’.  Put Ogg, WAV, MP3 or
-FLAC files there, optionally in collection subdirectories, then press
-‘g’ to rescan.  ‘i’ imports a copy into a named collection and leaves
-its source intact.  Adding files does not create cues or assign them to
-events.
-
-   Up and Down move between recordings and, by default, play each
-recording alongside its row announcement.  Left and Right read names,
-collections, durations and known assignments without replaying the
-recording.  ‘<SPC>’ or ‘P’ replays the current recording and ‘S’ stops.
-
-   To change automatic playback, open _Library preview_ with ‘C-e H o
-L’, or choose it from the library's ‘C-c C-a’ Actions menu.  Choose
-_Off_, _Before announcement_, _Alongside announcement_ or _After
-announcement_.  Arrows explain choices without applying them; ‘<RET>’
-applies the selected choice to all library buffers.  ‘S’ saves it across
-restarts and ‘q’ returns.  Off still allows explicit replay with ‘<SPC>’
-or ‘P’.  Before and After require Omnivox timeline support: Before
-finishes the recording before speaking; After finishes speaking before
-playing the recording.  Moving again cancels the previous sequence.
-Alongside also supports external audio players, which control their own
-playback.
-
-   ‘/’ filters names and collections; an empty search restores all rows.
-‘u’ filters recordings without saved assignments; it also keeps pending
-choices visible so you can review them.  Duration is shown when the
-optional ‘ffprobe’ program is available.  Playback still depends on your
-audio backend.  Identical file bytes appear once, even under several
-names.
-
-   To assign several sounds in a writable personal pack:
-
-  1. Select a recording in the library and press ‘a’ to choose the
-     destination pack and cue.  This queues the recording without
-     saving.  Alternatively, open ‘C-e H o p’, select the pack, then
-     ‘<RET>’ for its cues.  Find the cue and press ‘a’ to open the
-     library, then ‘<RET>’ to queue a recording.
-  2. The row shows and speaks _Pending_ with the pack and cue.  ‘<SPC>’
-     previews the row; ‘C’ plays the saved sound for the current cue.
-     Browse and press ‘<RET>’ to replace that cue's pending choice.
-     Saved cue assignments stay unchanged.
-  3. To assign another cue, select another recording and press ‘a’
-     again.  Choose the cue; the pack stays the same.  You stay in the
-     same buffer, and earlier choices remain pending.  Repeat for as
-     many cues as needed.  The header shows the current cue and the
-     number of pending changes.
-  4. Press ‘W’ to save all pending changes together.  Their status
-     becomes _Saved_.  Speech confirms the number of assignments, the
-     pack and whether it is active.  An active pack uses the saved
-     sounds; an inactive pack stays inactive.
-  5. Press ‘q’ to return to the opening menu or cue row.  This discards
-     any changes still pending and announces how many were discarded.
-     Saved assignments stay in place.  Reopen the library to choose a
-     different pack.
-
-   A recording can serve several cues.  Its row lists each pending and
-saved assignment separately.  Replacing one pending choice leaves the
-other cues' choices intact.  Until Save, an old recording still shows
-its saved assignment because that is the sound currently used.
-
-   To restore inheritance, open that cue's assignment and press ‘R’.
-This queues Reset to parent alongside any other pending changes.  ‘W’
-saves them together, skipping that cue's local assignment and revealing
-its parent or fallback while retaining original audio files.  Select and
-save another recording to replace it again.  If the pack or a candidate
-changes while pending, Save refuses the stale edit and leaves the whole
-batch unsaved.  Cancel, refresh and reopen it.
-
-   Saved assignments copy audio into the pack.  Renaming or removing the
-library source cannot break that copy.  To move a pack, copy its whole
-directory and retain its parent packs; the library is not required for
-playback.  Older filename-based packs continue to work.  A saved
-assignment takes precedence over their local file for that cue.
-
-   ‘o’ opens the library directory for file management.  ‘d’ deletes the
-selected library file after confirmation, refusing recordings assigned
-in known packs or pending in the current buffer.  Assignment reporting
-covers configured packs, not copies elsewhere.  Original imports outside
-the library and audio copied into packs remain intact.
-
-   This browser does not upload audio to a remote speech host.  Personal
-library paths outside the configured workstation sound root cannot be
-previewed through the remote resource route.  Use local playback for
-those recordings; remote resource installation remains a separate task.

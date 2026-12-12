@@ -552,6 +552,14 @@ as the default across restarts; mode policies still take precedence."
     (emacsvox-aural-menu--source context)
     (transient-setup 'emacsvox-aural-menu-punctuation nil nil :scope context)))
 
+(defun emacsvox-aural-menu--reading-language ()
+  "Choose a language for foreground reading in the selected scope.
+Empty input restores inheritance in a buffer or the usual voice at global scope."
+  (interactive)
+  (let ((global (not (emacsvox-aural-menu--local-scope-p))))
+    (with-current-buffer (emacsvox-aural-menu--source (emacsvox-aural-menu--context))
+      (let ((current-prefix-arg global)) (call-interactively #'emacsvox-set-reading-language)))))
+
 ;;;###autoload
 (transient-define-prefix emacsvox-aural-menu-speech (&optional global)
   "Choose speech settings for the source buffer or global defaults.
@@ -577,6 +585,9 @@ When opened from the Emacsvox menu, share its selected scope."
   ["Menu navigation"
    ("n" "Menu navigation (global)" emacsvox-aural-menu-navigation
     :transient transient--do-stack)]
+  ["Reading language"
+   ("l" "Reading language (empty to inherit)" emacsvox-aural-menu--reading-language :transient t)
+   ("v" "Preferred voices and fallback order by language" emacsvox-edit-language-voices :transient t)]
   ["Save and finish"
    ("S" "Save displayed rate and punctuation as startup defaults"
     emacsvox-aural-menu--save-speech :transient t)

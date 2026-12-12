@@ -1726,6 +1726,36 @@ to logical, style, or engine views, or pressing ~v~ from a voice list. Explicit
 filters remain; ~C~ clears them to show voices across engines. Direct view
 shortcuts remain available.
 
+*** Choose a reading language
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+#+cindex: reading language, per buffer
+
+To hear a document in another language, open it and run
+~M-x emacsvox-set-reading-language~. Enter a tag such as =fr= for French
+or =fr-CA= for Canadian French. Clear the entry to return to the default.
+With a prefix argument, the command saves the default reading language for
+buffers that inherit it. You can also choose /Reading language/ under
+/Speech settings/. A buffer override lasts until you clear it or close
+the buffer. Notifications keep their usual voices.
+
+Run ~M-x emacsvox-edit-language-voices~ to save a fallback order. For
+example, enter =fr-CA=, choose /Exact tag/, and pick your preferred voices
+in order. Empty voice input allows any other matching voice. At the next
+language prompt you can enter =fr= and choose /Include regional and script
+variants/ to allow other French voices. Empty language input finishes the
+list. Choose whether to hear a notice and continue in your usual voice,
+or hear a notice and pause that reading. You can review or reorder the
+saved entries with ~M-x customize-option~ on
+=emacsvox-language-voice-preferences=.
+
+Without saved preferences, =fr= tries an exact French tag and then its
+regional voices. A regional request such as =fr-CA= tries that exact tag.
+A named palette role with an explicit physical voice keeps its assignment.
+A worker with an older speech protocol follows your choice to continue or
+pause and reports the limitation.
+
 *** Find and filter installed voices
 :PROPERTIES:
 :TEXINFO_NODE: no

@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 388 loaded; 0 intentionally omitted.
+@c Modules: 389 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -64,22 +64,22 @@
 @c Loaded: integrations/light.elc integrations/omaps.elc integrations/sox.elc integrations/tetris.elc integrations/xbacklight.elc
 @c Loaded: speech/dectalk-voices.elc speech/emacsvox-frame-speech.elc speech/emacsvox-windows-speech.elc speech/espeak-voices.elc speech/mac-voices.elc
 @c Loaded: speech/omnivox-audio-channels.elc speech/omnivox-audio-devices.elc speech/omnivox-choice-codec.elc speech/omnivox-control-codec.elc speech/omnivox-discovery.elc
-@c Loaded: speech/omnivox-engine-settings.elc speech/omnivox-inventory.elc speech/omnivox-library-apply.elc speech/omnivox-library-runtime.elc speech/omnivox-native-codec.elc
-@c Loaded: speech/omnivox-native-guard.elc speech/omnivox-parameters-codec.elc speech/omnivox-parameters.elc speech/omnivox-preferences.elc speech/omnivox-preview.elc
-@c Loaded: speech/omnivox-punctuation-profiles.elc speech/omnivox-remote.elc speech/omnivox-voices.elc speech/outloud-voices.elc speech/pip.elc
-@c Loaded: speech/plain-voices.elc speech/swiftmac-voices.elc speech/tts-lifecycle.elc speech/tts-queue-state.elc speech/tts-speak.elc
-@c Loaded: speech/tts-voice-api.elc speech/voice-setup.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc
-@c Loaded: ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc
-@c Loaded: ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc
-@c Loaded: ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc
-@c Loaded: ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc
-@c Loaded: ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc
-@c Loaded: ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc
-@c Loaded: ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc
-@c Loaded: ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc
-@c Loaded: ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc
-@c Loaded: voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
+@c Loaded: speech/omnivox-engine-settings.elc speech/omnivox-inventory.elc speech/omnivox-language.elc speech/omnivox-library-apply.elc speech/omnivox-library-runtime.elc
+@c Loaded: speech/omnivox-native-codec.elc speech/omnivox-native-guard.elc speech/omnivox-parameters-codec.elc speech/omnivox-parameters.elc speech/omnivox-preferences.elc
+@c Loaded: speech/omnivox-preview.elc speech/omnivox-punctuation-profiles.elc speech/omnivox-remote.elc speech/omnivox-voices.elc speech/outloud-voices.elc
+@c Loaded: speech/pip.elc speech/plain-voices.elc speech/swiftmac-voices.elc speech/tts-lifecycle.elc speech/tts-queue-state.elc
+@c Loaded: speech/tts-speak.elc speech/tts-voice-api.elc speech/voice-setup.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc
+@c Loaded: ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc
+@c Loaded: ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc
+@c Loaded: ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc
+@c Loaded: ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc
+@c Loaded: ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc
+@c Loaded: ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc
+@c Loaded: ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc
+@c Loaded: ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc
+@c Loaded: ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc
+@c Loaded: voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -87,7 +87,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1783 commands and 272 options.
+This chapter documents a total of 1785 commands and 274 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -449,6 +449,7 @@ This chapter documents a total of 1783 commands and 272 options.
 * omnivox-engine-settings:: Local engine startup settings.
 * omnivox-espeak-variants:: Bundled eSpeak variant selection.
 * omnivox-inventory:: Omnivox inventory and capabilities.
+* omnivox-language:: Reading languages and preferred voices.
 * omnivox-library:: Local installed voices and Apply.
 * omnivox-library-apply:: Coordinate voice-library activation.
 * omnivox-library-runtime:: Native voice library runtime.
@@ -1653,6 +1654,7 @@ At an editable prompt, a directly bound character key inserts itself instead.
 @subsubsection emacsvox-agent-shell-previous-tree
 @deffn {Command} emacsvox-agent-shell-previous-tree
 @findex emacsvox-agent-shell-previous-tree
+
 @format
 Move to the previous recognized text tree and speak its root.
 Use the existing bracket repeat map for further tree movement.
@@ -14228,6 +14230,7 @@ Default Value:
 @end verbatim
 
 @end defvar
+
 @defvar {User Option} emacsvox-flyspell-tone-timing
 @verbatim
 When to play spelling tones during reading.
@@ -29000,6 +29003,73 @@ Normalize observed engine and voice inventories for the generic voice API.
 Read capability and process snapshots without requesting or applying changes.
 The voice adapter owns negotiation, response handling and cached observations.
 
+@node omnivox-language
+@section omnivox-language
+
+Freeze the reading buffer's policy before speech moves to a scratch buffer.
+
+@subsection Omnivox-Language Commands
+
+@subsubsection emacsvox-edit-language-voices
+@deffn {Command} emacsvox-edit-language-voices  (language)
+@findex emacsvox-edit-language-voices
+
+@format
+Replace the preferred voices, language tiers and fallback action for LANGUAGE.
+Pick voices in priority order. Empty voice input finishes a tier. Quit with
+C-g before choosing the fallback action to keep the previous settings.
+
+(fn LANGUAGE)
+@end format
+@end deffn
+
+@subsubsection emacsvox-set-reading-language
+@deffn {Command} emacsvox-set-reading-language  (language &optional global)
+@findex emacsvox-set-reading-language
+
+@format
+Set LANGUAGE for this buffer.  Empty input restores its inherited default.
+With a prefix argument GLOBAL, save the default for ordinary reading.
+
+(fn LANGUAGE &optional GLOBAL)
+@end format
+@end deffn
+
+@subsection omnivox-language Options
+
+@defvar {User Option} emacsvox-language-voice-preferences
+@verbatim
+Ordered voice and language preferences for each requested reading language.
+Each entry has the form (LANGUAGE ON-MISSING TIERS).  Each tier contains
+(MATCHING TAG VOICES).  Omnivox tries the listed (ENGINE-ID VOICE-ID) pairs
+in order, then other eligible voices matching that tier.  With MATCHING
+set to range, fr also matches fr-CA.  ON-MISSING is usual or pause.
+@end verbatim
+
+Default Value:
+@verbatim
+
+nil
+
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-reading-language
+@verbatim
+Language tag for ordinary foreground reading with Omnivox.
+Nil uses the usual palette.  A buffer can override or inherit this default.
+@end verbatim
+
+Default Value:
+@verbatim
+
+nil
+
+@end verbatim
+
+@end defvar
+
 @node omnivox-library
 @section omnivox-library
 
@@ -30124,10 +30194,8 @@ Argument S specifies the syntax class.
 @findex tts-set-language
 
 @format
-Set language. If your server supports it, also set the synthesis
- voice, using the syntax language:voice , where language can be
- omitted.  Adapters with logical-voice language routing reject this
- legacy global operation with an actionable error.
+Set the reading language for this buffer with Omnivox.
+Other adapters use their own language or language:voice syntax.
 
 (fn LANG)
 @end format

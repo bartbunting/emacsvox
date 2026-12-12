@@ -4406,7 +4406,7 @@
       (dolist
           (operation
            (list
-            (lambda () (tts-set-language "fr"))
+            (lambda () (tts--protocol-set-language "fr" nil))
             #'tts-set-next-language
             #'tts-set-previous-language
             (lambda () (tts-set-preferred-language "fr" "fr-FR"))))
