@@ -32,6 +32,8 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'message)
 (require 'mml)
 (require 'subr-x)
@@ -128,16 +130,31 @@
       (message-fetch-field header))))
 
 (defun emacsvox-message--attachment-count ()
-  "Return the number of named MML parts in the current message."
+  "Count attachments in the draft without expanding MML or reading files."
   (save-excursion
     (save-restriction
       (widen)
-      (goto-char (point-min))
-      (let ((count 0))
-        (while (re-search-forward
-                "^<#part[ \t][^\n]*\\bfilename=" nil t)
-          (setq count (1+ count)))
-        count))))
+      (message-goto-body)
+      (with-syntax-table mml-syntax-table
+        (let ((count 0))
+          (while (re-search-forward "^<#\\(?:part\\|external\\)[ \t\n]" nil t)
+            ;; Skip incomplete tags while the user is composing a message.
+            (when-let* ((tag (save-excursion
+                               (goto-char (match-beginning 0))
+                               (ignore-errors
+                                 (and (scan-sexps (point) 1) (mml-read-tag))))))
+              (let ((disposition (alist-get 'disposition (cdr tag))))
+                (when (if disposition
+                          (equal (downcase disposition) "attachment")
+                        (or (assq 'filename tag) (assq 'buffer tag)))
+                  (cl-incf count)))))
+          count)))))
+
+(defun emacsvox-message--field (kind text &optional empty)
+  "Mark TEXT as a compose field of KIND, optionally EMPTY."
+  (propertize text emacsvox-aural-facts-property
+              (append (list :role 'field :field-kind kind)
+                      (when empty '(:states (empty))))))
 
 (defun emacsvox-message-speak-compose-status ()
   "Speak sender, recipients, subject, attachments, and point location."
@@ -151,30 +168,30 @@
           (list
            "Compose message"
            (if (string-empty-p (or from ""))
-               "From address unspecified"
-             (format "From %s" from))
+               (emacsvox-message--field 'from "From address unspecified" t)
+             (emacsvox-message--field 'from (format "From %s" from)))
            (if (string-empty-p (or to ""))
-               "No primary recipients"
-             (format "To %s" to))
+               (emacsvox-message--field 'to "No primary recipients" t)
+             (emacsvox-message--field 'to (format "To %s" to)))
            (if (string-empty-p (or subject ""))
-               "No subject"
-             (format "Subject %s" subject)))))
-    (unless (string-empty-p (or cc ""))
-      (setq parts (append parts (list (format "C C %s" cc)))))
-    (setq
-     parts
-     (append
-      parts
-      (list
-       (if (zerop attachments)
-           "No attachments"
-         (format "%d %s"
-                 attachments
-                 (if (= attachments 1) "attachment" "attachments")))
-       (if (message-point-in-header-p)
-           "Point is in the headers"
-         "Point is in the message body"))))
-    (tts-speak (mapconcat #'identity parts ". "))))
+               (emacsvox-message--field 'subject "No subject" t)
+             (emacsvox-message--field 'subject (format "Subject %s" subject)))
+           (unless (string-empty-p (or cc ""))
+             (emacsvox-message--field 'cc (format "C C %s" cc)))
+           (if (zerop attachments)
+               (emacsvox-message--field 'attachments "No attachments" t)
+             (emacsvox-message--field
+              'attachments
+              (format "%d %s" attachments
+                      (if (= attachments 1) "attachment" "attachments"))))
+           (if (message-point-in-header-p)
+               "Point is in the headers"
+             "Point is in the message body"))))
+    (emacsvox-aural-submit
+     (string-join (delq nil parts) ". ")
+     :module 'message :occasion 'inspection
+     :facts (append '(:role message)
+                    (when (> attachments 0) '(:states (has-attachments)))))))
 
 (define-key
  message-mode-map (kbd "C-c C-f C-p")

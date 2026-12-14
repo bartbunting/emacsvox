@@ -161,10 +161,19 @@
      "disposition=attachment>\n"
      "<#/part>\n")
     (goto-char (point-max))
-    (let (spoken)
-      (cl-letf (((symbol-function 'tts-speak)
-                 (lambda (text) (setq spoken text))))
+    (let (spoken options)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args) (setq spoken text options args))))
         (emacsvox-message-speak-compose-status))
+      (should (eq (plist-get options :occasion) 'inspection))
+      (should (eq (plist-get options :module) 'message))
+      (should (equal (plist-get options :facts)
+                     '(:role message :states (has-attachments))))
+      (dolist (field '(("To Della" to) ("Subject Status" subject)
+                       ("1 attachment" attachments)))
+        (should (equal (get-text-property (string-match (car field) spoken)
+                                          emacsvox-aural-facts-property spoken)
+                       (list :role 'field :field-kind (cadr field)))))
       (should
        (equal
         spoken
@@ -247,6 +256,24 @@
       '((stop all)
         (icon select-object)
         (speak "beginning of line"))))))
+
+(ert-deftest emacsvox-posting-message-counts-attachment-parts-in-a-draft ()
+  "Count buffer and file attachments once each and ignore inline content."
+  (with-temp-buffer
+    (setq major-mode 'message-mode)
+    (insert "Subject: Sample\n" mail-header-separator "\n\n"
+            "<#part filename=\"logo.png\" disposition=inline>\n<#/part>\n"
+            "<#part type=\"text/plain\" description=\"filename=example\">\n")
+    (should (zerop (emacsvox-message--attachment-count)))
+    (insert "<#part type=\"text/plain\" buffer=demo.txt disposition=attachment>\n"
+            "<#/part>\n")
+    (should (= 1 (emacsvox-message--attachment-count)))
+    (insert "<#part type=\"text/plain\"\n filename=\"two words.txt\" "
+            "disposition=\"attachment\">\n<#/part>\n<#part type=")
+    (let ((draft (buffer-string)))
+      (should (= 2 (emacsvox-message--attachment-count)))
+      (should (eobp))
+      (should (equal (buffer-string) draft)))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
