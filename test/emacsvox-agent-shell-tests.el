@@ -10768,6 +10768,28 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (string-match-p "Tree. Root\nLevel 1. First\nSecond" spoken))
       (should-not (string-match-p "|--" spoken)))))
 
+(ert-deftest emacsvox-agent-shell-response-navigation-omits-source-copy-control ()
+  "Read the language and literal code without the rendered copy button."
+  (with-temp-buffer
+    (setq major-mode 'agent-shell-mode)
+    (setq-local agent-shell-section-functions nil)
+    (insert "Transcript\n")
+    (emacsvox-agent-shell-test--render-response-section
+     :namespace-id "copy-test" :block-id "1-agent_message_chunk"
+     :body "Before\n\n```bash\necho '⧉'\n```\n\nAfter")
+    (let ((source (buffer-string)))
+      (should (string-match-p "bash ⧉" source))
+      (dolist (limit '(4096 nil))
+        (goto-char (point-max))
+        (let* ((emacsvox-agent-shell-block-navigation-max-characters limit)
+               (events (emacsvox-agent-shell-test--capture-events
+                         (cl-letf (((symbol-function 'set-transient-map) #'ignore))
+                           (emacsvox-agent-shell-previous-response))))
+               (speech (cadr (assq 'speak events))))
+          (should (equal (split-string speech)
+                         '("Before" "bash" "echo" "'⧉'" "After")))))
+      (should (equal-including-properties source (buffer-string))))))
+
 (ert-deftest emacsvox-agent-shell-response-navigation-omits-table-borders ()
   "Real response navigation and continuous speech omit rendered table chrome."
   (dolist (unicode '(nil t))

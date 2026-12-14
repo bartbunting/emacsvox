@@ -512,13 +512,12 @@ With BOUNDED, process long spans in chunks and preserve tree context."
                   (remove-text-properties
                    0 (next-single-property-change 0 'emacsvox-agent-shell-diff-heading span (length span))
                    '(emacsvox-agent-shell-diff-heading nil) span))
-                (let ((description
-                       (emacsvox-text-tree--describe
-                        (emacsvox-agent-shell--diff-headings-for-speech
-                         (emacsvox-agent-shell--without-table-borders-for-speech span))
-                        tree-context)))
+                (let ((description (emacsvox-text-tree--describe span tree-context)))
                   (setq tree-context (cdr description))
-                  (funcall function (car description)))
+                  ;; Filter controls before the collector drops renderer properties.
+                  (funcall function
+                           (emacsvox-agent-shell--remove-visual-chrome-for-speech
+                            (car description))))
                 (setq position next)))))
         (setq position boundary)))))
 
