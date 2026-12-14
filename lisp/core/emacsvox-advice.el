@@ -1218,12 +1218,24 @@ to ORIGINAL unchanged."
  #'emacsvox--advice-describe-keymap-filter-return
  '((name . emacsvox)))
 
+(advice-add
+ 'what-cursor-position :around #'emacsvox--advice-what-cursor-position-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'describe-char :around #'emacsvox--advice-describe-char-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'describe-text-properties :around #'emacsvox--advice-describe-text-properties-around
+ '((name . emacsvox)))
+
 (emacsvox-advice--define-interactive-after-advice
     (describe-function describe-variable describe-symbol
      describe-face describe-font
-     describe-text-properties describe-syntax
+     describe-syntax
      describe-package
-     describe-char describe-char-after describe-character-set
+     describe-char-after describe-character-set
      describe-chars-in-region
      describe-coding-system describe-current-coding-system
      describe-current-coding-system-briefly

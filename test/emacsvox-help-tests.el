@@ -35,6 +35,9 @@
      emacsvox--advice-describe-key-filter-return)
     (describe-keymap :filter-return
      emacsvox--advice-describe-keymap-filter-return)
+    (what-cursor-position :around emacsvox--advice-what-cursor-position-around)
+    (describe-char :around emacsvox--advice-describe-char-around)
+    (describe-text-properties :around emacsvox--advice-describe-text-properties-around)
     (apropos-follow :after
      emacsvox--advice-apropos-follow-after)
     (help-with-tutorial :after
@@ -50,9 +53,9 @@
 (defconst emacsvox-test--help-description-targets
   '(describe-function describe-variable describe-symbol
     describe-face describe-font
-    describe-text-properties describe-syntax
+    describe-syntax
     describe-package
-    describe-char describe-char-after describe-character-set
+    describe-char-after describe-character-set
     describe-chars-in-region
     describe-coding-system describe-current-coding-system
     describe-current-coding-system-briefly
@@ -333,6 +336,43 @@
           (should
            (equal observations (list (list help-buffer 1)))))
       (kill-buffer help-buffer))))
+
+(ert-deftest emacsvox-help-protects-character-details-in-masked-fields ()
+  "Cursor reports and automatic Help reading can reveal a masked character."
+  (require 'eww)
+  (require 'wid-edit)
+  (dolist (kind '(password widget plain))
+    (dolist (cmd '(describe-char describe-text-properties what-cursor-position))
+      (ert-info ((format "%s in %s" cmd kind))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (pcase kind
+              ('password
+               (eww-form-text '(input ((type . "password") (value . "Trial")))))
+              ('widget
+               (widget-create 'editable-field :secret ?* :value "Trial")
+               (widget-setup))
+              ('plain (insert "Trial")))
+            (goto-char (point-min))
+            (let ((emacsvox-speak-messages t) (emacsvox-last-message nil)
+                  (help-window-select t)
+                  notifications help)
+              (cl-letf (((symbol-function 'tts-notify)
+                         (lambda (text &rest _) (push text notifications)))
+                        ((symbol-function 'emacsvox-speak-help)
+                         (lambda () (setq help t)))
+                        ((symbol-function 'emacsvox-icon) #'ignore))
+                (call-interactively cmd))
+              (cond
+               ((eq kind 'plain)
+                (should (eq help (not (eq cmd 'what-cursor-position))))
+                (should-not (member "hidden password" notifications)))
+               (t
+                (should-not help)
+                (should (= 1 (length notifications)))
+                (should (string-prefix-p "hidden password" (car notifications)))
+                (should-not (string-search "Char:" (car notifications))))))))))))
 
 (provide 'emacsvox-help-tests)
 ;;; emacsvox-help-tests.el ends here

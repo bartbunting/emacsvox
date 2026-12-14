@@ -57,6 +57,40 @@
   "Call ORIGINAL with Help window messages silenced."
   (ems-with-messages-silenced (apply original arguments)))
 
+(defun emacsvox--character-report-around (command original arguments)
+  "Run ORIGINAL with ARGUMENTS and protect COMMAND's automatic feedback.
+Check the source before Help takes focus.  Character details include the
+code point, nearby display text and even masked widget properties."
+  (cond
+   ((not (ems-interactive-p command)) (apply original arguments))
+   ((or (emacsvox-aural--password-at-p (point))
+        (get-text-property (point) 'secret))
+    (let ((report (if (eq command 'what-cursor-position)
+                      (format "hidden password, point %d, column %d"
+                              (point) (current-column))
+                    "hidden password")))
+      (prog1
+          ;; Keep the native result and Help buffer.  Messages loses the
+          ;; protection when it logs the formatted character description.
+          (let ((emacsvox-speak-messages nil)
+                (message-log-max nil))
+            (apply original arguments))
+        (tts-notify report))))
+   ((eq command 'what-cursor-position) (apply original arguments))
+   (t (prog1 (apply original arguments) (emacsvox-speak-help)))))
+
+(defun emacsvox--advice-what-cursor-position-around (original &rest arguments)
+  "Keep masked characters out of cursor reports."
+  (emacsvox--character-report-around 'what-cursor-position original arguments))
+
+(defun emacsvox--advice-describe-char-around (original &rest arguments)
+  "Read character Help unless it gives away a masked character."
+  (emacsvox--character-report-around 'describe-char original arguments))
+
+(defun emacsvox--advice-describe-text-properties-around (original &rest arguments)
+  "Read property Help unless it gives away a masked value."
+  (emacsvox--character-report-around 'describe-text-properties original arguments))
+
 (defun emacsvox--describe-key-filter-return (target result)
   "Announce interactive key help and return RESULT unchanged.
 TARGET identifies the key-description command."
