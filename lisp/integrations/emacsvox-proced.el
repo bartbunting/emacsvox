@@ -36,15 +36,25 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
+(require 'emacsvox-aural-transport)
+(require 'emacsvox-speak-messages)
+
+(defvar proced-header-line)
+(defvar proced-grammar-alist)
+(defvar proced-process-alist)
+(defvar proced-mode-map)
+(defvar emacsvox-last-message)
 
 ;;;  Variables
 
 (defvar emacsvox-proced-minibuffer-history nil
   "History variable to track minibuffer usage in proced.")
 
-(defvar emacsvox-proced-fields nil
+(defvar-local emacsvox-proced-fields nil
   "Association list holding field-name . column-position pairs.")
-(defvar emacsvox-proced-process-cache nil
+(defvar-local emacsvox-proced-process-cache nil
   "Cache of processes that are displayed.")
 
 ;;;  Helpers and actions
@@ -58,7 +68,7 @@
         (start 0)
         (end 0))
     (setq start (string-match "[A-Za-z%]" header))
-    (while (and (<  end (length header))
+    (while (and start (< end (length header))
                 (setq end (string-match " " header start)))
       (setq next (string-match "[A-Za-z%]" header end))
       (push
@@ -66,10 +76,10 @@
              (cons start (1- next)))
        positions)
       (setq start next))
-    (push
-     (cons (substring header start)
-           (cons start  (window-width)))
-     positions)
+    (when start
+      (push (cons (substring header start)
+                  (cons start (window-width)))
+            positions))
     (setq emacsvox-proced-fields
           (nreverse positions))))
 
@@ -236,37 +246,93 @@
 
 (add-hook 'proced-mode-hook #'emacsvox-proced-add-keys)
 
+(defun emacsvox-proced--row-position ()
+  "Return a position bearing the current row's PID, skipping the mark column."
+  (text-property-not-all (line-beginning-position) (line-end-position)
+                         'proced-pid nil))
+
+(defun emacsvox-proced--process-label (process)
+  "Return a completion label with the identity and summary field of PROCESS."
+  (let* ((pid (car process))
+         (args (alist-get 'args (cdr process)))
+         (command (alist-get 'comm (cdr process)))
+         (key (cond
+               ((and (stringp args) (not (string-blank-p args))
+                     (text-property-any 0 (length proced-header-line)
+                                        'proced-key 'args proced-header-line))
+                'args)
+               ((and (stringp command) (not (string-blank-p command))) 'comm)
+               (t 'pid))))
+    (propertize (pcase key
+                  ('args (substring-no-properties args))
+                  ('comm (substring-no-properties command))
+                  ('pid (number-to-string pid)))
+                'proced-key key 'proced-pid pid)))
+
 (defun emacsvox-proced-update-process-cache ()
-  "Updated display cache "
-  
-  (let ((cache nil))
-    (save-excursion
-      (goto-char (point-min))
-      (while (not (eobp))
-        (goto-char (+ (line-beginning-position)
-                      (car (emacsvox-proced-field-to-position "Args"))))
-        (push
-         (buffer-substring-no-properties (point)
-                                         (line-end-position))
-         cache)
-        (forward-line 1))
-      (setq emacsvox-proced-process-cache (nreverse cache)))))
+  "Cache the displayed processes and distinguish repeated names by PID."
+  (let ((counts (make-hash-table :test #'equal))
+        (names (mapcar #'emacsvox-proced--process-label proced-process-alist)))
+    (dolist (name names)
+      (cl-incf (gethash name counts 0)))
+    (setq emacsvox-proced-process-cache
+          (mapcar
+           (lambda (name)
+             (when (> (gethash name counts) 1)
+               (let ((suffix (format " (PID %d)" (get-text-property 0 'proced-pid name))))
+                 ;; A literal command line can already include this suffix.
+                 (while (gethash name counts)
+                   (setq name (concat name suffix)))))
+             name)
+           names))))
+
+(defun emacsvox-proced--present (name key value occasion)
+  "Echo NAME and VALUE and present the field identified by KEY on OCCASION."
+  (let ((text (format "%s: %s" name value)))
+    (prog1 (let ((emacsvox-speak-messages nil)) (message "%s" text))
+      (when (and emacsvox-speak-messages (not inhibit-message)
+                 (not (and ems--message-filter
+                           (string-match-p ems--message-filter text))))
+        (tts-with-punctuations 'all
+          (emacsvox-aural-submit
+           text :module 'proced :occasion occasion
+           :facts (append (list :role 'field :field-kind key)
+                          (when (eq occasion 'navigation)
+                            '(:events (focus-entered))))))
+        (setq emacsvox-last-message text)))))
+
+(defun emacsvox-proced--visit (position)
+  "Move to a verified process POSITION and announce its summary."
+  (let* ((pid (get-text-property position 'proced-pid))
+         (label (seq-find (lambda (entry)
+                            (eq pid (get-text-property 0 'proced-pid entry)))
+                          emacsvox-proced-process-cache))
+         (key (and label (get-text-property 0 'proced-key label))))
+    (unless label (user-error "Process no longer listed"))
+    (goto-char position)
+    (skip-chars-forward " \t" (line-end-position))
+    (emacsvox-proced--present
+     (cadr (assq key proced-grammar-alist)) key
+     (substring-no-properties label) 'navigation)))
 
 (defun emacsvox-proced-jump-to-process (name)
   "Jump to process by name."
   (interactive
-   (list
-    (completing-read
-     "Jump to process: "
-     emacsvox-proced-process-cache)))
-  
-  (let ((pos (cl-position name  emacsvox-proced-process-cache
-                          :test #'string-equal)))
-    (cond
-     (pos
-      (forward-line (1+ pos))
-      (emacsvox-proced-speak-this-field))
-     (t (error "Can't find %s" name)))))
+   (let ((choices emacsvox-proced-process-cache))
+     (unless choices (user-error "No processes listed"))
+     (let ((name (completing-read "Jump to process: " choices nil t)))
+       ;; A timer can refresh the listing while completion is active.
+       (unless (equal-including-properties
+                (car (member name choices))
+                (car (member name emacsvox-proced-process-cache)))
+         (user-error "Process list changed.  Choose the process again"))
+       (list name))))
+  (let* ((entry (car (member name emacsvox-proced-process-cache)))
+         (pid (and entry (get-text-property 0 'proced-pid entry)))
+         (position (and pid (text-property-any (point-min) (point-max)
+                                               'proced-pid pid))))
+    (unless position (user-error "Process no longer listed"))
+    (emacsvox-proced--visit position)))
 
 ;;;  Advice interactive commands:
 
@@ -348,26 +414,26 @@
 
 ;;;  additional commands:
 
+(defun emacsvox-proced--move (step)
+  "Move STEP lines only if the destination contains a process."
+  (let ((position (save-excursion
+                    (when (zerop (forward-line step))
+                      (emacsvox-proced--row-position)))))
+    (unless position
+      (user-error (cond ((not emacsvox-proced-process-cache) "No processes listed")
+                        ((< step 0) "On first process")
+                        (t "On last process"))))
+    (emacsvox-proced--visit position)))
+
 (defun emacsvox-proced-next-line ()
-  "Move to next line and speak a summary."
+  "Move to the next process and speak a summary."
   (interactive)
-  (goto-char (line-end-position))
-  (cond
-   ((eobp) (error "On last line."))
-   (t (forward-line 1)
-      (skip-syntax-forward " ")
-      (emacsvox-proced-speak-field 'args))))
+  (emacsvox-proced--move 1))
 
 (defun emacsvox-proced-previous-line ()
-  "Move to next line and speak a summary."
+  "Move to the previous process and speak a summary."
   (interactive)
-  (goto-char (line-beginning-position))
-  (cond
-   ((bobp) (error "On first line"))
-   (t (forward-line -1)
-      (beginning-of-line)
-      (skip-syntax-forward " ")
-      (emacsvox-proced-speak-field 'args))))
+  (emacsvox-proced--move -1))
 
 (provide 'emacsvox-proced)
 
