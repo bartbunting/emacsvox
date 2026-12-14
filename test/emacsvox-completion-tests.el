@@ -174,35 +174,41 @@
       '((icon select-object) (speak "history entry"))))))
 
 (ert-deftest emacsvox-completion-navigation-speaks-selection ()
-  "Completion-list navigation speaks the newly selected completion."
-  (let ((ems--interactive-fn-name 'next-completion)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-get-current-completion)
-               (lambda () "selected item"))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-next-completion-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) (speak "selected item"))))))
+  "Each movement submits one replaceable selection with its own cue."
+  (dolist (case '((next-completion emacsvox--advice-next-completion-after select-object)
+                  (minibuffer-next-completion
+                   emacsvox--advice-minibuffer-next-completion-after item)
+                  (tmm-goto-completions emacsvox--advice-tmm-goto-completions-after help)))
+    (let ((ems--interactive-fn-name (car case)) events)
+      (cl-letf (((symbol-function 'emacsvox-get-current-completion)
+                 (lambda () "selected item"))
+                ((symbol-function 'emacsvox-aural--submit-content)
+                 (lambda (text actions)
+                   (push (list text emacsvox-aural-submission-module
+                               emacsvox-aural-submission-occasion
+                               emacsvox-aural-submission-delivery-policy
+                               emacsvox-aural-submission-facts
+                               (mapcar #'emacsvox-aural-compatibility-action-value actions))
+                         events)
+                   nil)))
+        (funcall (cadr case)))
+      (should (equal events
+                     (list (list "selected item" 'completion 'navigation 'replaceable
+                                 '(:role candidate :states (selected) :events (focus-entered))
+                                 (list (nth 2 case)))))))))
 
 (ert-deftest emacsvox-switch-to-completions-preserves-unconditional-feedback ()
   "Switching to completions announces the selection for every call."
   (let (events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-get-current-completion)
+    (cl-letf (((symbol-function 'emacsvox-get-current-completion)
                (lambda () "first completion"))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (text &rest args)
+                 (push (cons text (mapcar #'emacsvox-aural-compatibility-action-value
+                                          (plist-get args :compatibility-actions)))
+                       events))))
       (emacsvox--advice-switch-to-completions-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) (speak "first completion"))))))
+    (should (equal events '(("first completion" select-object))))))
 
 (ert-deftest emacsvox-hippie-expand-advice-calls-original-once ()
   "Interactive expansion calls once, preserves its result, then speaks."
