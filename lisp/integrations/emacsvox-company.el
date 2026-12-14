@@ -50,6 +50,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-speak-messages)
 (declare-function company-call-backend "company" (&rest args))
@@ -73,6 +74,12 @@
   "Return the selected Company candidate, if any."
   (when company-selection (nth company-selection company-candidates)))
 
+(defun emacsvox-company--candidate-facts (event index)
+  "Describe a Company candidate at INDEX for EVENT."
+  (append (list :role 'candidate :events (list event))
+          (when (natnump index)
+            (list :states '(selected) :completion-index index))))
+
 (defun emacsvox-company-speak-this ()
   "Echo the Company selection and speak it when message speech is enabled."
   (when-let* ((candidate (ems-company-current)))
@@ -88,7 +95,9 @@
                  (not (and ems--message-filter
                            (string-match-p ems--message-filter text))))
         (tts-with-punctuations 'all
-          (emacsvox-aural-submit text :module 'company :occasion 'navigation))
+          (emacsvox-aural-submit
+           text :module 'company :occasion 'navigation
+           :facts (emacsvox-company--candidate-facts 'focus-entered company-selection)))
         (setq emacsvox-last-message text)))))
 
 ;;;  Emacsvox Front-End For Company:
@@ -107,18 +116,35 @@
            (setq emacsvox-company--last-selection selection)
            (when candidate (emacsvox-company-speak-this))))))))
 
+(defvar emacsvox-company--accepted-index nil
+  "Index of the candidate being inserted during this completion.")
+
+(defun emacsvox--advice-company-finish-around (original candidate)
+  "Remember CANDIDATE's index while ORIGINAL clears the list and runs hooks."
+  (let ((emacsvox-company--accepted-index
+         (if (eq candidate (ems-company-current))
+             company-selection
+           ;; A numbered choice can differ from the highlighted row.
+           (cl-position candidate company-candidates :test #'eq))))
+    (funcall original candidate)))
+
 (defun emacsvox-company--finished (candidate)
   "Confirm insertion of CANDIDATE after Company accepts it."
   (if (and (ems-interactive-p 'company-complete-selection)
            (not (string-empty-p candidate)))
       (emacsvox-aural-submit
        candidate :module 'company :occasion 'state-change
+       :facts (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index)
        :interruption-policy 'lane
        :compatibility-actions
        (list (emacsvox-aural-compatibility-icon 'close-object)))
     (emacsvox-icon 'close-object)
     (when (ems-interactive-p 'company-complete-tooltip-row)
-      (emacsvox-speak-line))))
+      (let ((emacsvox-aural-submission-module 'company)
+            (emacsvox-aural-submission-occasion 'state-change)
+            (emacsvox-aural-submission-facts
+             (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index)))
+        (emacsvox-speak-line)))))
 
 ;;;  Advice Interactive Commands:
 
@@ -134,7 +160,8 @@
     (with-current-buffer doc-buffer (tts-speak (buffer-string)))))
 
 (defconst emacsvox-company--advice
-  '((company-show-doc-buffer :before
+  '((company-finish :around emacsvox--advice-company-finish-around)
+    (company-show-doc-buffer :before
      emacsvox--advice-company-show-doc-buffer-before))
   "Current Company targets and their native advice functions.")
 

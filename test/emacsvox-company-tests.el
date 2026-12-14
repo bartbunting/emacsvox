@@ -152,5 +152,34 @@
           (emacsvox--advice-company-show-doc-buffer-before))))
     (should (equal spoken "Documentation"))))
 
+(ert-deftest emacsvox-company-acceptance-retains-index-after-list-cleanup ()
+  "Use the accepted index once and keep it out of the next cancelled list."
+  (emacsvox-company-test--with-feedback events
+    (let (reports)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args)
+                   (push (list text (plist-get args :facts)) reports))))
+        (company-begin-with '("jordan" "joseph"))
+        (company-call-frontends 'post-command)
+        (company-select-next)
+        (company-call-frontends 'post-command)
+        (call-interactively #'company-complete-selection)
+        (should-not company-candidates)
+        (should (equal (buffer-string) "joseph"))
+        (insert " ")
+        (company-begin-with '("alpha" "beta"))
+        (company-call-frontends 'post-command)
+        (company-abort))
+      (should
+       (equal (nreverse reports)
+              '(("jordan" (:role candidate :events (focus-entered)
+                          :states (selected) :completion-index 0))
+                ("joseph" (:role candidate :events (focus-entered)
+                          :states (selected) :completion-index 1))
+                ("joseph" (:role candidate :events (accepted)
+                          :states (selected) :completion-index 1))
+                ("alpha" (:role candidate :events (focus-entered)
+                         :states (selected) :completion-index 0))))))))
+
 (provide 'emacsvox-company-tests)
 ;;; emacsvox-company-tests.el ends here
