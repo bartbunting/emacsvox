@@ -90,7 +90,8 @@ are passed through unchanged."
 (defun emacsvox--present-deletion (target text)
   "Announce TEXT removed by TARGET, using the character reader for one key."
   (cond
-   ((text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+   ((or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+        (text-property-not-all 0 (length text) 'secret nil text))
     (tts-speak "dot"))
    ((and (= (length text) 1)
          (memq target '(delete-char delete-forward-char delete-backward-char
@@ -98,7 +99,7 @@ are passed through unchanged."
     (emacsvox-speak-edit-operation 'deletion)
     (emacsvox-speak-this-char (aref text 0)))
    (t
-    (let ((line-kill (memq target '(kill-line kill-whole-line))))
+    (let ((line-kill (memq target '(kill-line kill-whole-line widget-kill-line))))
       (emacsvox-aural-submit
        text :occasion 'edit :facts '(:edit-operation deletion)
        :delivery-policy (when line-kill 'replaceable)

@@ -37,6 +37,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'voice-setup)
 (require 'wid-edit)
 
@@ -534,15 +535,19 @@ Returns a string with appropriate personality."
  'widget-backward :after #'emacsvox--advice-widget-backward-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-widget-kill-line-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'widget-kill-line)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-current-kill 0)
-    (emacsvox-speak-edit-operation 'deletion)))
+(defun emacsvox--advice-widget-kill-line-around (original &rest arguments)
+  "Report the part deleted from the field by ORIGINAL with ARGUMENTS.
+When the next line starts inside the field, Widget delegates to the
+interactive line kill, which already reports its own deletion."
+  (let ((field (widget-field-find (point)))
+        (emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module 'widget)))
+    (if (and field (< (widget-field-end field) (line-beginning-position 2)))
+        (emacsvox--deletion-around 'widget-kill-line original arguments)
+      (apply original arguments))))
 
 (advice-add
- 'widget-kill-line :after #'emacsvox--advice-widget-kill-line-after
+ 'widget-kill-line :around #'emacsvox--advice-widget-kill-line-around
  '((name . emacsvox)))
 
 ;;;   activating widgets:

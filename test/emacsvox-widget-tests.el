@@ -38,7 +38,7 @@
      :after emacsvox--advice-widget-end-of-line-after)
     (widget-forward :after emacsvox--advice-widget-forward-after)
     (widget-backward :after emacsvox--advice-widget-backward-after)
-    (widget-kill-line :after emacsvox--advice-widget-kill-line-after)
+    (widget-kill-line :around emacsvox--advice-widget-kill-line-around)
     (widget-setup :after emacsvox--advice-widget-setup-after))
   "Directly migrated Widget motion and setup advice.")
 
@@ -121,37 +121,48 @@
       (nreverse events)
       '((icon item) (summary next-widget))))))
 
-(ert-deftest emacsvox-widget-kill-line-preserves-feedback-order ()
-  "Widget line killing presents its existing feedback in order."
-  (let ((ems--interactive-fn-name 'widget-kill-line)
-        events)
-    (cl-letf
-        (((symbol-function 'emacsvox-icon)
-          (lambda (icon) (push (list 'icon icon) events)))
-         ((symbol-function 'emacsvox-speak-current-kill)
-          (lambda (index) (push (list 'kill index) events)))
-         ((symbol-function 'emacsvox-speak-edit-operation)
-          (lambda (operation)
-            (push (list 'edit operation) events))))
-      (emacsvox--advice-widget-kill-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon delete-object) (kill 0) (edit deletion))))))
+(ert-deftest emacsvox-widget-kill-line-reports-only-actual-deletions ()
+  "Exercise both the field and delegated line kills, including an empty kill."
+  (dolist (case '(("Story" 1 nil "S" "tory")
+                  ("Story" 5 nil "Story" nil)
+                  ("Story\nLine" 1 nil "S\nLine" "tory")
+                  ("Story" 2 t "St" "dot")))
+    (pcase-let ((`(,value ,offset ,masked ,remaining ,expected) case))
+      (with-temp-buffer
+        (let* ((field (widget-create 'editable-field :secret (and masked ?*)
+                                     :value value))
+               (kill-ring (list "unrelated")) (kill-ring-yank-pointer kill-ring)
+               (last-command nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               speech)
+          (widget-setup)
+          (goto-char (+ (widget-field-start field) offset))
+          (cl-letf (((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (should (eq emacsvox-aural-submission-module 'widget))
+                       (push (list (substring-no-properties text)
+                                   (plist-get emacsvox-aural-submission-facts
+                                              :edit-operation)
+                                   emacsvox-aural-submission-interruption-policy)
+                             speech))))
+            (call-interactively 'widget-kill-line))
+          (should (equal (widget-value field) remaining))
+          (should (equal speech
+                         (cond
+                          (masked '(("dot" nil none)))
+                          (expected (list (list expected 'deletion 'lane)))))))))))
 
 (ert-deftest emacsvox-widget-kill-line-is-quiet-programmatically ()
-  "Programmatic Widget line killing does not present feedback."
-  (let ((ems--interactive-fn-name nil)
-        feedback)
-    (cl-letf
-        (((symbol-function 'emacsvox-icon)
-          (lambda (&rest _) (setq feedback t)))
-         ((symbol-function 'emacsvox-speak-current-kill)
-          (lambda (&rest _) (setq feedback t)))
-         ((symbol-function 'emacsvox-speak-edit-operation)
-          (lambda (&rest _) (setq feedback t))))
-      (emacsvox--advice-widget-kill-line-after))
-    (should-not feedback)))
+  "Programmatic field editing must leave speech alone."
+  (with-temp-buffer
+    (let ((field (widget-create 'editable-field :value "Example"))
+          (interprogram-cut-function nil) (kill-ring nil))
+      (widget-setup)
+      (goto-char (widget-field-start field))
+      (cl-letf (((symbol-function 'tts--speak)
+                 (lambda (&rest _) (ert-fail "Unexpected field announcement"))))
+        (widget-kill-line))
+      (should (equal (widget-value field) "")))))
 
 (ert-deftest emacsvox-widget-setup-preserves-emacsvox-bindings ()
   "Widget setup restores Emacsvox bindings in both field keymaps."
