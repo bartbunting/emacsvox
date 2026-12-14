@@ -347,7 +347,8 @@ TARGET identifies the case command, and ACTION describes its result."
       (let ((start (save-excursion (backward-word 1) (point)))
             result)
         (setq result (apply original arguments))
-        (tts-speak (buffer-substring start (point)))
+        (unless (emacsvox-speak--password-edit (1- (point)) (point))
+          (tts-speak (buffer-substring start (point))))
         result)
     (apply original arguments)))
 

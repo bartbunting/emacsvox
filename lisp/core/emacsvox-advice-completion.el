@@ -40,6 +40,9 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 
+(declare-function emacsvox-speak--password-edit "emacsvox-speak-characters"
+                  (position &optional insertion-end))
+
 (defun emacsvox--advice-pcomplete-list-after (&rest _)
   "Announce an interactive PComplete listing."
   (when (ems-interactive-p 'pcomplete-list)
@@ -65,7 +68,8 @@ positions.  ARGUMENTS are passed to ORIGINAL unchanged."
            (skip-syntax-backward backward-syntax)
            (point))))
     (let ((result (apply original arguments)))
-      (when (ems-interactive-p target)
+      (when (and (ems-interactive-p target)
+                 (not (emacsvox-speak--password-edit (1- (point)) (point))))
         (funcall speaker start (point))
         (emacsvox-icon 'complete))
       result)))
@@ -105,10 +109,11 @@ ARGUMENTS are passed to ORIGINAL unchanged."
             result)
         (ems-with-messages-silenced
           (setq result (apply original arguments))
-          (emacsvox-icon 'complete)
-          (if (< start (point))
-              (tts-speak (buffer-substring start (point)))
-            (tts-speak (word-at-point))))
+          (unless (emacsvox-speak--password-edit (1- (point)) (point))
+            (emacsvox-icon 'complete)
+            (if (< start (point))
+                (tts-speak (buffer-substring start (point)))
+              (tts-speak (word-at-point)))))
         result)
     (apply original arguments)))
 
@@ -146,10 +151,11 @@ ARGUMENTS are passed to ORIGINAL unchanged."
         (ems-with-messages-silenced
           (emacsvox-kill-buffer-carefully "*Completions*")
           (setq result (apply original arguments))
-          (if (> (point) prior)
-              (tts-with-punctuations
-               'all (tts-speak (buffer-substring (point) prior)))
-            (emacsvox-speak-completions-if-available)))
+          (unless (emacsvox-aural--password-input-start)
+            (if (> (point) prior)
+                (tts-with-punctuations
+                 'all (tts-speak (buffer-substring (point) prior)))
+              (emacsvox-speak-completions-if-available))))
         result)
     (apply original arguments)))
 
@@ -164,11 +170,11 @@ ARGUMENTS are passed to ORIGINAL unchanged."
         result)
     (ems-with-messages-silenced
       (setq result (apply original arguments))
-      (if (> (point) prior)
-          (tts-with-punctuations
-           'all
-           (tts-speak (buffer-substring prior (point))))
-        (emacsvox-speak-completions-if-available)))
+      (unless (emacsvox-speak--password-edit (1- (point)) (point))
+        (if (> (point) prior)
+            (tts-with-punctuations
+             'all (tts-speak (buffer-substring prior (point))))
+          (emacsvox-speak-completions-if-available))))
     result))
 
 (defun emacsvox-advice-completion--present-candidate (icon)
@@ -218,15 +224,15 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 
 (defun emacsvox-advice-completion--history ()
   "Speak the history or completion element just inserted."
-  (emacsvox-icon 'select-object)
-  (tts-with-punctuations
-   'all
-   (tts-speak
-    (or (minibuffer-contents)
-        (emacsvox-get-current-completion))))
-  (when
-      (fboundp 'emacsvox-vertico--note-minibuffer-content-presented)
-    (emacsvox-vertico--note-minibuffer-content-presented)))
+  (unless (emacsvox-aural--password-input-start)
+    (emacsvox-icon 'select-object)
+    (tts-with-punctuations
+     'all
+     (tts-speak
+      (or (minibuffer-contents)
+          (emacsvox-get-current-completion))))
+    (when (fboundp 'emacsvox-vertico--note-minibuffer-content-presented)
+      (emacsvox-vertico--note-minibuffer-content-presented))))
 
 (defun emacsvox-advice-completion--minibuffer-candidate ()
   "Speak the newly selected minibuffer completion."
@@ -235,8 +241,9 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 
 (defun emacsvox-advice-completion--expansion ()
   "Speak the expanded dabbrev text."
-  (accept-process-output)
-  (tts-with-punctuations 'all (tts-speak dabbrev--last-expansion)))
+  (unless (emacsvox-speak--password-edit (1- (point)) (point))
+    (accept-process-output)
+    (tts-with-punctuations 'all (tts-speak dabbrev--last-expansion))))
 
 (defun emacsvox-advice-completion--candidate ()
   "Speak the newly selected completion."

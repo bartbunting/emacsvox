@@ -342,13 +342,15 @@ Pass SHOW-HELP and LONG-FORM to the native reader."
     (should (equal emacsvox-read-char-prompt-cache "Continue?"))
     (should-not events)))
 
-(defun emacsvox-test--read-password (keys &optional confirm default)
+(defun emacsvox-test--read-password (keys &optional confirm default setup)
   "Read a synthetic password using KEYS, CONFIRM and DEFAULT.
+Run optional SETUP in the minibuffer.
 Return the reader's result and the speech and stop events in order."
   (require 'auth-source)
   (let ((global-map (copy-keymap global-map))
         (read-passwd-map (copy-keymap read-passwd-map))
-        (minibuffer-setup-hook '(emacsvox-minibuffer-setup-hook))
+        (minibuffer-setup-hook (append (when setup (list setup))
+                                       '(emacsvox-minibuffer-setup-hook)))
         (minibuffer-exit-hook nil)
         (pre-command-hook nil)
         (post-command-hook nil)
@@ -381,6 +383,42 @@ Return the reader's result and the speech and stop events in order."
       (save-window-excursion
         (execute-kbd-macro (vconcat (kbd "C-c p") (kbd keys)))))
     (list result (nreverse events))))
+
+(ert-deftest emacsvox-read-passwd-history-protects-default-on-recall ()
+  "Recalling a default triggers the normal masked edit feedback only."
+  (dolist (command '(next-history-element next-line-or-history-element))
+    (pcase-let ((`(,result ,events)
+                 (emacsvox-test--read-password
+                  "<f7> RET" nil "MangoSample"
+                  (lambda () (define-key read-passwd-map [f7] command)))))
+      (should (equal result "MangoSample"))
+      (should (member '(notify "dot") events))
+      (should-not (string-match-p "MangoSample" (prin1-to-string events))))))
+
+(ert-deftest emacsvox-read-passwd-completion-and-expansion-stay-masked ()
+  "Completing or expanding hidden input must never echo the result."
+  (require 'dabbrev)
+  (require 'hippie-exp)
+  (dolist (case '((expand-abbrev "MangoSample" "MangoSample")
+                  (completion-at-point "Mango" "MangoSample")
+                  (complete-symbol "Mango" "MangoSample")
+                  (dabbrev-expand "MangoSample Mango" "MangoSample MangoSample")
+                  (hippie-expand "MangoSample Mango" "MangoSample MangoSample")))
+    (pcase-let* ((`(,command ,input ,expected) case)
+                 (`(,result ,events)
+                  (emacsvox-test--read-password
+                   (concat (string-replace " " " SPC " input) " <f7> RET") nil nil
+                   (lambda ()
+                     (define-key read-passwd-map [f7] command)
+                     (setq-local local-abbrev-table (make-abbrev-table)
+                                 hippie-expand-try-functions-list '(try-expand-dabbrev)
+                                 dabbrev-check-all-buffers nil
+                                 completion-at-point-functions
+                                 (list (lambda ()
+                                         (list (minibuffer-prompt-end) (point)
+                                               '("MangoSample")))))))))
+      (should (equal result expected))
+      (should-not (string-match-p "Mango" (prin1-to-string events))))))
 
 (ert-deftest emacsvox-read-passwd-opening-and-navigation-preserve-prompt ()
   "An empty password prompt survives setup and navigation without dots."
