@@ -9277,6 +9277,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (skip-unless (display-graphic-p))
   (skip-unless (require 'agent-shell-chat-mode nil t))
   (dolist (response (list "RESPONSE is ready."
+                         (concat "RESPONSE" (apply #'concat
+                                                   (make-list 15 "abcdefghijklmnopqrstuvwxyz")))
                          (concat "RESPONSE "
                                  (apply #'concat (make-list 100 "word "))
                                  "END")))
@@ -9341,6 +9343,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (should downward)
           (should (equal (nreverse downward) upward))
           (should (string-prefix-p "Codex. RESPONSE" (car upward)))
+          (unless (string-search " " response)
+            (should (equal (apply #'concat upward) (concat "Codex. " response))))
           (should (equal-including-properties
                    response (buffer-substring-no-properties
                              response-start (+ response-start (length response))))))))))

@@ -481,5 +481,30 @@
                                       (line-beginning-position) (line-end-position)) :type)))))
         (kill-buffer buffer)))))
 
+(ert-deftest emacsvox-speak-navigation-graphical-hard-wrap-and-transform ()
+  "Join hard-wrapped payloads exactly and transform only complete lines."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (visual-line-mode 1)
+      (let ((source (apply #'concat (make-list 20 "abcdefghijklmnopqrstuvwxyz")))
+            (emacsvox-speak--reading-transform-function
+             (lambda (text _start _end unit)
+               (if (eq unit 'line) (concat "Complete " text) text)))
+            rows)
+        (insert source "\nHeading\n")
+        (goto-char (point-min))
+        (redisplay t)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push (substring-no-properties text) rows))))
+          (while (<= (point) (length source))
+            (emacsvox-speak-visual-line)
+            (should (= (vertical-motion 1) 1)))
+          (should (> (length rows) 1))
+          (should (equal (apply #'concat (nreverse rows)) source))
+          (emacsvox-speak-visual-line)
+          (should (equal (car rows) "Complete Heading")))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

@@ -361,6 +361,20 @@ before speaking.  Confirmation applies only to the current reading.")
    ((string-match-p emacsvox-decoration-rule line) 'decorative)
    ((string-match-p emacsvox-unspeakable-rule line) 'unspeakable)))
 
+(defun emacsvox-speak--visual-row-end (start)
+  "Return the exclusive end of the displayed row starting at START.
+At a hard wrap, the cursor stops on the last character.  Use the next
+row's start to include that character, without crossing the newline."
+  (save-excursion
+    (end-of-visual-line)
+    (let ((end (point)) (limit (pos-eol)))
+      (if (or (<= end start) (>= end limit) (memq (char-after end) '(?\s ?\t)))
+          end
+        (goto-char start)
+        (if (= (vertical-motion 1) 1)
+            (max end (min limit (point)))
+          end)))))
+
 (defun emacsvox-speak--visual-line-condition ()
   "Return the blank condition at the current visual line, or nil.
 
@@ -373,8 +387,8 @@ boundary as a blank line."
            (physical-end (line-end-position)))
       (beginning-of-visual-line)
       (let ((start (point)))
-        (end-of-visual-line)
-        (let ((line (buffer-substring-no-properties start (point))))
+        (let ((line (buffer-substring-no-properties
+                     start (emacsvox-speak--visual-row-end start))))
           (cond
            ((string-empty-p line)
             (let ((physical-line
@@ -793,23 +807,17 @@ use independent first, middle and last cues in the same speech transaction."
     (save-excursion
       (beginning-of-visual-line)
       (setq start (point))
-      (end-of-visual-line)
-      (setq end (point))
-      ;; At a hard wrap Emacs can put point on the row's last character.
-      ;; Include that character when taking a slice of a tree label.
-      (when (and (< end (pos-eol)) (emacsvox-text-tree--document-node start))
-        (let ((source-end (pos-eol)))
-          (goto-char start)
-          (when (= (vertical-motion 1) 1)
-            (setq end (min source-end (max end (point)))))))
+      (setq end (emacsvox-speak--visual-row-end start))
       (setq point-facts (emacsvox-speak--point-facts orig start end))
       (setq line
             (emacsvox-speak--annotate-point
              (emacsvox-aural-source-substring start end)
              orig start end point-facts)))
+    (setq row (emacsvox-speak--visual-row start end))
+    (when (eq (plist-get row :type) 'complete)
+      (setq line (emacsvox-speak--reading-text line start end 'line)))
     (when-let* ((tree (emacsvox-text-tree--document-line line start end)))
       (setq line tree condition nil))
-    (setq row (emacsvox-speak--visual-row start end))
     (unless (or condition (eq (plist-get row :type) 'complete))
       ;; A wrapped row has one meaning; do not also emit the generic boundary.
       (setq compatibility-actions nil))

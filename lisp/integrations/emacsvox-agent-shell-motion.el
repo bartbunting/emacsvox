@@ -532,8 +532,7 @@ ending at SOURCE-START labels the content that follows it."
     (let ((inhibit-field-text-motion t))
       (beginning-of-visual-line)
       (let ((start (point)))
-        (end-of-visual-line)
-        (cons start (point))))))
+        (cons start (emacsvox-speak--visual-row-end start))))))
 
 (defun emacsvox-agent-shell--displayed-divider-source-bounds ()
   "Return source bounds of a rendered Markdown divider at point.
@@ -966,7 +965,7 @@ a positive argument to the advised command."
                   (response-bounds
                    (emacsvox-agent-shell--response-row-source-bounds
                     (emacsvox-agent-shell--visual-line-source-bounds)))
-                  ((> origin-point (cdr response-bounds)))
+                  ((>= origin-point (cdr response-bounds)))
                   ((< (point) (car response-bounds))))
         (goto-char (car response-bounds)))
       (let (previous padding)
