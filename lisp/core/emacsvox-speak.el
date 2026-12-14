@@ -327,12 +327,9 @@ Match patterns beg and end define the extent; optional arg
 
 (defconst emacsvox-unspeakable-rule
   "^[^[:alnum:]]+$"
-  "Pattern to match lines of special chars.
-This is a regular expression that matches lines containing only
-non-alphanumeric characters for the current locale.
-emacsvox will generate a tone
-instead of speaking such lines when punctuation mode is set
-to some.")
+  "Match lines without letters or numbers in the current locale.
+With some punctuation, Emacsvox speaks symbols that have an enabled
+speech name.  Other matching lines use the appropriate line cue.")
 
 (defvar-local ems--speak-max-length 512
   "Length above which nontext lines require confirmation.

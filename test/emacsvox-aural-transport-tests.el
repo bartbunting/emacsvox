@@ -3912,14 +3912,18 @@ write.  State synchronization lines in a combined write are ignored."
 
 (ert-deftest emacsvox-speak-line-detects-semantic-conditions-in-order ()
   "Line classification preserves blank and punctuation-policy precedence."
-  (let ((tts-punctuation-mode 'some))
+  (let ((tts-punctuation-mode 'some)
+        (emacsvox-emoji-naming-enabled t)
+        (emacsvox-emoji-approved-sequences t))
     (dolist
         (case
          '(("" empty)
            (" \t" whitespace-only)
            ("---" separator)
            ("!@#" decorative)
-           ("☃" unspeakable)
+           ("☃" nil)
+           ;; A private-use character has no speech name.
+           ("\uE000" unspeakable)
            ("text" nil)))
       (should
        (eq
@@ -3931,7 +3935,7 @@ write.  State synchronization lines in a combined write are ignored."
      (eq
       (emacsvox-speak--line-condition " ")
       'whitespace-only))
-    (dolist (line '("---" "!@#" "☃"))
+    (dolist (line '("---" "!@#" "☃" "\uE000"))
       (should-not (emacsvox-speak--line-condition line)))))
 
 (ert-deftest emacsvox-speak-blank-lines-ignore-mode-syntax ()
@@ -4668,6 +4672,8 @@ write.  State synchronization lines in a combined write are ignored."
               (emacsvox-aural-presentation-history nil)
               (emacsvox-aural-submission-facts
                '(:role heading :content "stale object text"))
+              ;; With naming off, a lone snowman uses the unspeakable tone.
+              (emacsvox-emoji-naming-enabled nil)
               (emacsvox-aural-submission-context nil)
               (emacsvox-aural-submission-module nil)
               (emacsvox-aural-submission-occasion nil)
