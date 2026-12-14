@@ -21,11 +21,7 @@
   (should
    (equal
     (help-function-arglist 'company-show-doc-buffer t)
-    '(&optional toggle-auto-update)))
-  (should-not
-   (advice-member-p
-    #'emacsvox--advice-company-complete-tooltip-row-after
-    'company-complete-number)))
+    '(&optional toggle-auto-update))))
 
 (ert-deftest emacsvox-company-advice-is-directly-registered ()
   "Company advice uses native advice directly."
@@ -33,37 +29,113 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-company-completion-feedback-is-target-aware ()
-  "Only matching interactive completion speaks."
-  (let ((ems--interactive-fn-name 'company-complete-tooltip-row)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push text events))))
-      (emacsvox--advice-company-complete-selection-before)
-      (emacsvox--advice-company-complete-tooltip-row-after))
-    (should (equal events '(line)))))
+(defmacro emacsvox-company-test--with-feedback (events &rest body)
+  "Run BODY in a Company buffer, recording feedback in reverse order in EVENTS."
+  (declare (indent 1))
+  `(with-temp-buffer
+     (let ((company-frontends '(emacsvox-company-frontend))
+           (company-idle-delay nil)
+           (emacsvox-speak-messages t)
+           (emacsvox-last-message nil)
+           (,events nil))
+       (company-mode 1)
+       (cl-letf (((symbol-function 'emacsvox-icon)
+                  (lambda (icon) (push icon ,events)))
+                 ((symbol-function 'emacsvox-aural-submit)
+                  (lambda (text &rest options)
+                    (dolist (action (plist-get options :compatibility-actions))
+                      (push (emacsvox-aural-compatibility-action-value action) ,events))
+                    (push (list (plist-get options :occasion) text) ,events)))
+                 ((symbol-function 'emacsvox-speak-line)
+                  (lambda () (push 'line ,events))))
+         ,@body))))
+
+(ert-deftest emacsvox-company-address-completion-speaks-changes-once ()
+  "Filtering an unchanged address stays quiet and acceptance confirms it once."
+  (emacsvox-company-test--with-feedback events
+    (insert "To: jo")
+    (company-begin-with '("jordan@example.invalid" "joseph@example.invalid") 2)
+    (company-call-frontends 'post-command)
+    (insert "r")
+    (let ((this-command 'self-insert-command)) (company-post-command))
+    (company-call-frontends 'post-command)
+    (should (equal (reverse events) '(open-object (navigation "jordan@example.invalid"))))
+    (delete-char -1)
+    (let ((this-command 'delete-backward-char)) (company-post-command))
+    (company-select-next)
+    (company-call-frontends 'post-command)
+    (call-interactively #'company-complete-selection)
+    (should (equal (buffer-string) "To: joseph@example.invalid"))
+    (should-not company-candidates)
+    (should (equal (reverse events)
+                   '(open-object (navigation "jordan@example.invalid")
+                     (navigation "joseph@example.invalid")
+                     close-object (state-change "joseph@example.invalid"))))))
+
+(ert-deftest emacsvox-company-filtering-changes-the-first-match ()
+  "A different candidate in the same row is announced once."
+  (emacsvox-company-test--with-feedback events
+    (insert "jo")
+    (company-begin-with '("jordan" "joseph") 2)
+    (company-call-frontends 'post-command)
+    (insert "s")
+    (let ((this-command 'self-insert-command)) (company-post-command))
+    (company-call-frontends 'post-command)
+    (company-abort)
+    (should (equal (reverse events)
+                   '(open-object (navigation "jordan") (navigation "joseph"))))))
+
+(ert-deftest emacsvox-company-no-selection-and-cancel ()
+  "Unselected and cancelled lists have no acceptance feedback."
+  (emacsvox-company-test--with-feedback events
+    (let ((company-selection-default nil))
+      (dotimes (_ 2)
+        (company-begin-with '("alpha" "beta"))
+        (company-call-frontends 'post-command)
+        (call-interactively #'company-complete-selection)
+        (should-not company-selection)
+        (company-set-selection 0)
+        (company-call-frontends 'post-command)
+        (company-abort)))
+    (should (equal (buffer-string) ""))
+    (should (equal (reverse events)
+                   '(open-object (navigation "alpha") open-object (navigation "alpha"))))))
+
+(ert-deftest emacsvox-company-numbered-row-confirms-the-inserted-line ()
+  "A numbered selection reads the line once even if a different row had focus."
+  (emacsvox-company-test--with-feedback events
+    (insert "To: ")
+    (company-begin-with '("alpha" "beta"))
+    (let ((last-command-event ?2))
+      (call-interactively #'company-complete-tooltip-row))
+    (should (equal (buffer-string) "To: beta"))
+    (should (equal (reverse events) '(close-object line)))))
 
 (ert-deftest emacsvox-company-metadata-retains-annotation ()
-  "Completion metadata retains its annotated speaking personality."
-  (let ((company-selection 0)
-        (company-candidates '("candidate"))
-        spoken)
-    (cl-letf (((symbol-function 'company-fetch-metadata)
-               (lambda () "metadata"))
-              ((symbol-function 'message)
-               (lambda (text &rest _) (setq spoken text))))
-      (emacsvox-company-speak-this))
-    (should (equal spoken "candidate metadata"))
-    (should-not (get-text-property 0 'personality spoken))
-    (should
-     (eq
-      (get-text-property
-       (1+ (length "candidate")) 'personality spoken)
-      'voice-annotate))))
+  "The visible echo preserves literal text and metadata without a second cue."
+  (emacsvox-company-test--with-feedback events
+    (let ((company-selection 0)
+          (company-candidates '("50%"))
+          echoed)
+      (cl-letf (((symbol-function 'company-fetch-metadata) (lambda () "metadata"))
+                ((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (should-not emacsvox-speak-messages)
+                   (setq echoed (apply #'format fmt args)))))
+        (emacsvox-company-speak-this)
+        (should (equal events '((navigation "50% metadata"))))
+        (let ((spoken (cadar events)))
+          (should (equal-including-properties echoed spoken))
+          (should-not (get-text-property 0 'personality spoken))
+          (should (eq (get-text-property 4 'personality spoken) 'voice-annotate)))
+        (let ((emacsvox-speak-messages nil))
+          (setq echoed nil events nil)
+          (emacsvox-company-speak-this)
+          (should (equal echoed "50% metadata"))
+          (should-not events))
+        (let ((ems--message-filter "metadata"))
+          (emacsvox-company-speak-this)
+          (should-not events))))))
 
 (ert-deftest emacsvox-company-doc-advice-handles-buffer-position-pair ()
   "Company documentation may return a buffer-position pair."

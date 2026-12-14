@@ -44,11 +44,14 @@
 
 (defvar company-candidates)
 (defvar company-selection)
+(defvar emacsvox-last-message)
 
 ;;   Required modules:
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+(require 'emacsvox-speak-messages)
 (declare-function company-call-backend "company" (&rest args))
 (declare-function company-fetch-metadata "company" nil)
 
@@ -63,40 +66,61 @@
    (company-template-field voice-smoothen)))
 
 ;;;  Helpers:
+(defvar-local emacsvox-company--last-selection 'closed
+  "Last presented (INDEX . CANDIDATE), nil for no selection, or `closed'.")
+
 (defun ems-company-current ()
-  "Helper: Return current selection in company."
-  
-  (nth company-selection company-candidates))
+  "Return the selected Company candidate, if any."
+  (when company-selection (nth company-selection company-candidates)))
 
 (defun emacsvox-company-speak-this ()
-  "Formatting rule for speaking company selection."
-  (let ((metadata (company-fetch-metadata)))
-    (when metadata
-      (setq metadata
-            (propertize metadata 'personality 'voice-annotate)))
-    (message (concat (ems-company-current) " " metadata))))
+  "Echo the Company selection and speak it when message speech is enabled."
+  (when-let* ((candidate (ems-company-current)))
+    (let* ((metadata (company-fetch-metadata))
+           (text (if (and metadata (not (string-empty-p metadata)))
+                     (concat candidate " "
+                             (propertize metadata 'personality 'voice-annotate))
+                   candidate)))
+      (let ((emacsvox-speak-messages nil))
+        (message "%s" text))
+      (when (and emacsvox-speak-messages (not inhibit-message)
+                 (not (string-empty-p text))
+                 (not (and ems--message-filter
+                           (string-match-p ems--message-filter text))))
+        (tts-with-punctuations 'all
+          (emacsvox-aural-submit text :module 'company :occasion 'navigation))
+        (setq emacsvox-last-message text)))))
 
 ;;;  Emacsvox Front-End For Company:
 
 (defun emacsvox-company-frontend (command)
-  "Emacsvox front-end for Company."
+  "Present the first visible Company list and changes to its selection."
   (cl-case command
-    (pre-command nil)
-    (post-command (emacsvox-icon 'help)
-                  (emacsvox-company-speak-this))
-    (hide nil)))
+    ((show hide) (setq emacsvox-company--last-selection 'closed))
+    (post-command
+     (when company-candidates
+       (let* ((candidate (ems-company-current))
+              (selection (and candidate (cons company-selection candidate))))
+         (unless (equal selection emacsvox-company--last-selection)
+           (when (eq emacsvox-company--last-selection 'closed)
+             (emacsvox-icon 'open-object))
+           (setq emacsvox-company--last-selection selection)
+           (when candidate (emacsvox-company-speak-this))))))))
+
+(defun emacsvox-company--finished (candidate)
+  "Confirm insertion of CANDIDATE after Company accepts it."
+  (if (and (ems-interactive-p 'company-complete-selection)
+           (not (string-empty-p candidate)))
+      (emacsvox-aural-submit
+       candidate :module 'company :occasion 'state-change
+       :interruption-policy 'lane
+       :compatibility-actions
+       (list (emacsvox-aural-compatibility-icon 'close-object)))
+    (emacsvox-icon 'close-object)
+    (when (ems-interactive-p 'company-complete-tooltip-row)
+      (emacsvox-speak-line))))
 
 ;;;  Advice Interactive Commands:
-
-(defun emacsvox--advice-company-complete-selection-before (&rest _)
-  "Speak the selection."
-  (when (ems-interactive-p 'company-complete-selection)
-    (emacsvox-icon 'select-object) (tts-speak (ems-company-current))))
-
-(defun emacsvox--advice-company-complete-tooltip-row-after (&rest _)
-  "Speak what we completed."
-  (when (ems-interactive-p 'company-complete-tooltip-row)
-    (emacsvox-speak-line)))
 
 (defun emacsvox--advice-company-show-doc-buffer-before (&rest _)
   "Speak."
@@ -110,11 +134,7 @@
     (with-current-buffer doc-buffer (tts-speak (buffer-string)))))
 
 (defconst emacsvox-company--advice
-  '((company-complete-selection :before
-     emacsvox--advice-company-complete-selection-before)
-    (company-complete-tooltip-row :after
-     emacsvox--advice-company-complete-tooltip-row-after)
-    (company-show-doc-buffer :before
+  '((company-show-doc-buffer :before
      emacsvox--advice-company-show-doc-buffer-before))
   "Current Company targets and their native advice functions.")
 
@@ -133,12 +153,7 @@
   
   (when (boundp 'company-frontends)
     (cl-pushnew 'emacsvox-company-frontend company-frontends))
-  (add-hook
-   'company-completion-started-hook
-   #'(lambda (&rest _ignore) (emacsvox-icon 'open-object)))
-  (add-hook
-   'company-completion-finished-hook
-   #'(lambda (&rest _ignore) (emacsvox-icon 'close-object))))
+  (add-hook 'company-completion-finished-hook #'emacsvox-company--finished))
 
 (with-eval-after-load 'company
   (emacsvox-company--install-advice)
