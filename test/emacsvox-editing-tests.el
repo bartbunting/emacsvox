@@ -99,6 +99,8 @@
                   (kill-sentence 1 1 "First.  Stay." "First." "  Stay.")
                   (kill-sentence 1 1 "One\ntwo.  Stay." "One\ntwo." "  Stay.")
                   (kill-sexp 2 1 "(a) (b) (c)" "(a) (b)" " (c)")
+                  (kill-line nil 2 "abc\ndef" "bc" "a\ndef")
+                  (kill-line 1 2 "abc\ndef" "bc\n" "adef")
                   (kill-whole-line -1 7 "def\nabc" "\nabc" "def")
                   (kill-whole-line 1 3 "abc\ndef" "abc\n" "def")))
     (pcase-let ((`(,command ,count ,position ,input ,removed ,remaining) case))
@@ -119,6 +121,24 @@
             (call-interactively command))
           (should (equal (buffer-string) remaining))
           (should (equal spoken (list removed))))))))
+
+(ert-deftest emacsvox-editing-line-kills-interrupt-main-speech-once ()
+  "Line kills replace earlier main speech and announce the complete deletion."
+  (dolist (command '(kill-line kill-whole-line))
+    (with-temp-buffer
+      (insert "alpha\nbeta\n")
+      (goto-char (point-min))
+      (let ((current-prefix-arg 1) (last-command nil)
+            (kill-ring nil) (interprogram-cut-function nil) reports)
+        (cl-letf (((symbol-function 'tts--speak)
+                   (lambda (text)
+                     (push (list text emacsvox-aural-submission-lane
+                                 emacsvox-aural-submission-delivery-policy
+                                 emacsvox-aural-submission-interruption-policy)
+                           reports))))
+          (call-interactively command))
+        (should (equal (car kill-ring) "alpha\n"))
+        (should (equal reports '(("alpha\n" main replaceable lane))))))))
 
 (ert-deftest emacsvox-editing-deletion-is-quiet-on-failure-or-no-change ()
   (with-temp-buffer

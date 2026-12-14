@@ -98,11 +98,14 @@ are passed through unchanged."
     (emacsvox-speak-edit-operation 'deletion)
     (emacsvox-speak-this-char (aref text 0)))
    (t
-    (emacsvox-aural-submit
-     text :occasion 'edit :facts '(:edit-operation deletion)
-     :compatibility-actions
-     (when (memq target '(kill-sexp kill-sentence kill-line kill-whole-line))
-       (list (emacsvox-aural-compatibility-icon 'delete-object)))))))
+    (let ((line-kill (memq target '(kill-line kill-whole-line))))
+      (emacsvox-aural-submit
+       text :occasion 'edit :facts '(:edit-operation deletion)
+       :delivery-policy (when line-kill 'replaceable)
+       :interruption-policy (when line-kill 'lane)
+       :compatibility-actions
+       (when (or line-kill (memq target '(kill-sexp kill-sentence)))
+         (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
 
 (defun emacsvox--deletion-around (target original arguments)
   "Call ORIGINAL with ARGUMENTS and report the deletion made by TARGET.

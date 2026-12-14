@@ -109,8 +109,8 @@
 	(:text "alpha " :point 7 :mark nil :mark-active nil :modified
 	       t :kill-ring ("beta")))
  (:name kill-line :events
-	((icon delete-object) (tone 500 75 force) (stop nil)
-	 (speak (:text "alpha")))
+	((stop nil) (icon delete-object) (tone 500 75 force)
+	 (speak (:text "alpha\n")))
 	:value nil :state
 	(:text "beta\n" :point 1 :mark nil :mark-active nil :modified
 	       t :kill-ring ("alpha\n")))
