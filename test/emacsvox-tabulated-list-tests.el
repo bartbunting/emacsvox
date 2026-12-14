@@ -363,5 +363,35 @@
         (goto-char (point-min))
         (should (equal "Changed" (plist-get (emacsvox-tabulated-list--snapshot) :data)))))))
 
+(ert-deftest emacsvox-tabulated-list-reads-repeated-and-empty-headings-by-position ()
+  "Preserve column identity on inspection, movement and shared reading."
+  (dolist (heading '("Value" ""))
+    (emacsvox-tabulated-list-test--with-reader
+      (setq tabulated-list-format
+            (vector '("Name" 6 nil) (list heading 5 nil :pad-right 2)
+                    (list heading 5 nil))
+            tabulated-list-padding 2
+            tabulated-list-entries '((a ["A" "100" "200"])
+                                     (b ["B" "300" "400"])
+                                     (c ["C" "500" ""])))
+      (tabulated-list-print)
+      (goto-char (point-min))
+      (search-forward "200")
+      (backward-char)
+      (emacsvox-tabulated-list-speak-cell)
+      (should (equal (caar spoken) "200"))
+      (should (equal (plist-get (emacsvox-tabulated-list--snapshot) :data) "200"))
+      (emacsvox-tabulated-list-next-row)
+      (should (looking-at "400"))
+      (should (equal (caar spoken) "400"))
+      (should (= (plist-get (emacsvox-tabulated-list--snapshot) :column-index) 2))
+      (save-excursion
+        (forward-line)
+        (should (= (line-end-position)
+                   (aref (emacsvox-tabulated-list--column-starts) 2))))
+      (search-backward "300")
+      (emacsvox-tabulated-list-previous-row)
+      (should (equal (caar spoken) "100")))))
+
 (provide 'emacsvox-tabulated-list-tests)
 ;;; emacsvox-tabulated-list-tests.el ends here

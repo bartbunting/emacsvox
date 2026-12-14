@@ -77,11 +77,50 @@
         (apply #'emacsvox-aural-submit-actions arguments)
       (apply #'emacsvox-aural-submit content arguments))))
 
+(defun emacsvox-tabulated-list--column-starts ()
+  "Return the positions of the printed columns on this row in display order."
+  (save-excursion
+    (let* ((inhibit-field-text-motion t)
+           (end (line-end-position))
+           (count (length tabulated-list-format))
+           (starts (make-vector count nil)))
+      (beginning-of-line)
+      (dotimes (index count)
+        (let* ((spec (elt tabulated-list-format index))
+               (name (car spec))
+               (start (text-property-any (point) end 'tabulated-list-column-name name)))
+          (cond
+           (start
+            (aset starts index start)
+            (goto-char start)
+            (if (and (< (1+ index) count)
+                     (eq name (car (elt tabulated-list-format (1+ index)))))
+                ;; Adjacent cells sharing the same string object have no
+                ;; property boundary.  Include the printer's right padding.
+                (move-to-column (+ (current-column) (cadr spec)
+                                   (or (plist-get (nthcdr 3 spec) :pad-right) 1)))
+              (goto-char (next-single-property-change
+                          start 'tabulated-list-column-name nil end))))
+           ((and (= index (1- count))
+                 (equal "" (emacsvox-tabulated-list--label
+                            (elt (tabulated-list-get-entry) index))))
+            (aset starts index end)))))
+      starts)))
+
 (defun emacsvox-tabulated-list--column-at-point ()
   "Return the printed column, treating padding as part of the nearest cell."
-  (or (cl-position (get-text-property (point) 'tabulated-list-column-name)
-                   tabulated-list-format :test #'equal :key #'car)
-      (if (eolp) (1- (length tabulated-list-format)) 0)))
+  (let* ((name (get-text-property (point) 'tabulated-list-column-name))
+         (first (cl-position name tabulated-list-format :test #'equal :key #'car)))
+    (cond
+     ((null first) (if (eolp) (1- (length tabulated-list-format)) 0))
+     ((not (cl-position name tabulated-list-format :start (1+ first)
+                        :test #'equal :key #'car))
+      first)
+     (t
+      (let ((starts (emacsvox-tabulated-list--column-starts)))
+        (unless (cl-every #'integerp starts)
+          (user-error "Cannot distinguish columns with the same heading"))
+        (emacsvox-table-reader--index-at starts (point)))))))
 
 (defun emacsvox-tabulated-list-speak-cell (&optional movement-icon)
   "Speak the current cell with optional MOVEMENT-ICON."
@@ -116,20 +155,14 @@
   "Move to the same column of the next visible entry in DIRECTION."
   (let* ((inhibit-field-text-motion t)
          (column (emacsvox-tabulated-list--column-at-point))
-         (name (car (elt tabulated-list-format column)))
          (destination
           (save-excursion
             (beginning-of-line)
             (catch 'cell
               (while (zerop (forward-line direction))
                 (when (and (tabulated-list-get-entry) (not (invisible-p (point))))
-                  (throw 'cell
-                         (or (text-property-any (point) (line-end-position)
-                                                'tabulated-list-column-name name)
-                             (when (and (= column (1- (length tabulated-list-format)))
-                                        (equal "" (emacsvox-tabulated-list--label
-                                                   (elt (tabulated-list-get-entry) column))))
-                               (line-end-position))))))))))
+                  (throw 'cell (aref (emacsvox-tabulated-list--column-starts)
+                                     column))))))))
     (unless destination
       (user-error "%s" (if (> direction 0) "No next entry" "No previous entry")))
     (goto-char destination)
@@ -176,8 +209,6 @@
   "Index visible printed entries using TITLES, without calling a producer."
   (let (rows positions starts ends)
     (catch 'unsupported
-      (unless (= (length titles) (length (delete-dups (copy-sequence titles))))
-        (throw 'unsupported nil))
       (save-excursion
         (goto-char (point-min))
         (while (< (point) (point-max))
@@ -187,19 +218,15 @@
                  (entry (tabulated-list-get-entry)))
             (when (and entry (not (invisible-p start)))
               (let ((values (mapcar #'emacsvox-tabulated-list--label entry))
-                    cells)
-                (unless (and (= (length values) (length titles)) (cl-every #'stringp values))
+                    (cells (emacsvox-tabulated-list--column-starts)))
+                (unless (and (= (length values) (length titles))
+                             (cl-every #'stringp values)
+                             (cl-every (lambda (pos) (and pos (not (invisible-p pos)))) cells))
                   (throw 'unsupported nil))
-                (cl-loop for title in titles for value in values for column from 0 do
-                         (let ((pos (or (text-property-any start end 'tabulated-list-column-name title)
-                                        (when (and (= column (1- (length titles))) (equal value ""))
-                                          (1- end)))))
-                           (when (and pos (invisible-p pos)) (throw 'unsupported nil))
-                           (push pos cells)))
                 (push start starts)
                 (push end ends)
                 (push values rows)
-                (push (vconcat (nreverse cells)) positions)))
+                (push cells positions)))
             (goto-char end))))
       (setq rows (nreverse rows) positions (nreverse positions))
       (list :region (cons (point-min) (point-max)) :rows rows :row-count (length rows)
