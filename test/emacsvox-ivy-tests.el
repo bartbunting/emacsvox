@@ -27,25 +27,13 @@
 
 (ert-deftest emacsvox-ivy-read-uses-explicit-prompt ()
   "Ivy prompt advice uses its native PROMPT argument."
-  (let (events)
+  (let ((minibuffer-setup-hook nil) events)
     (cl-letf (((symbol-function 'emacsvox-icon)
                (lambda (icon) (push icon events)))
               ((symbol-function 'tts-speak)
                (lambda (text) (push text events))))
       (emacsvox--advice-ivy-read-before "Choose: " '(a b)))
     (should (equal (nreverse events) '(open-object "Choose: ")))))
-
-(ert-deftest emacsvox-ivy-navigation-is-target-aware ()
-  "Only matching interactive candidate navigation speaks."
-  (let ((ems--interactive-fn-name 'ivy-next-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-ivy-speak-selection)
-               (lambda () (push 'selection events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-ivy-previous-line-after)
-      (emacsvox--advice-ivy-next-line-after))
-    (should (equal (nreverse events) '(selection select-object)))))
 
 (defun emacsvox-ivy-test--read (keys &optional allow-input)
   "Run a real Ivy session with KEYS and return its answer, speech and cues."
@@ -81,6 +69,71 @@
   (pcase-let ((`(,answer ,speech ,_) (emacsvox-ivy-test--read "C-n RET")))
     (should (seq-some (lambda (text) (string-match-p "blue" text)) speech))
     (should (equal answer "blue"))))
+
+(ert-deftest emacsvox-ivy-navigation-presents-each-selection-once ()
+  "Keep the prompt, movement cue, candidate identity and index together."
+  (let ((ivy-wrap nil))
+    (pcase-let ((`(,answer ,speech ,cues)
+                 (emacsvox-ivy-test--read "C-n C-n C-n RET")))
+      (should (equal answer "green"))
+      (should (equal speech '("Pick: " "1 of 3, red" "2 of 3, blue"
+                              "3 of 3, green")))
+      (should (= (cl-count 'open-object cues) 1))
+      (let* ((text (nth 2 speech))
+             (plan (emacsvox-aural-concrete-plan-at (string-match "blue" text) text))
+             (context (emacsvox-aural-concrete-plan-context plan))
+             (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (eq (plist-get context :module) 'ivy))
+        (should (eq (plist-get context :occasion) 'navigation))
+        (should (eq (plist-get facts :role) 'candidate))
+        (should (memq 'focus-entered (plist-get facts :events)))
+        (should (equal (plist-get facts :states) '(selected)))
+        (should (= (plist-get facts :completion-index) 1))
+        (should (= 1 (cl-count 'select-object
+                              (emacsvox-aural-concrete-plan-before
+                               (emacsvox-aural-concrete-plan-at 0 text))
+                              :key #'emacsvox-aural-concrete-action-cue)))
+        (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                       (emacsvox-aural-concrete-plan-object-id
+                        (emacsvox-aural-concrete-plan-at 0 text))))))))
+
+(ert-deftest emacsvox-ivy-unmatched-exit-keeps-session-open ()
+  "An unmatched RET reports the rejected choice and allows correction."
+  (pcase-let ((`(,answer ,speech ,cues)
+               (emacsvox-ivy-test--read "z RET DEL C-n RET")))
+    (should (equal answer "blue"))
+    (should (= (cl-count 'close-object cues) 1))
+    (should (equal (seq-filter (lambda (s) (string-match-p "No matches" s)) speech)
+                   '("No matches" "No matches (match required)")))
+    (let* ((plan (emacsvox-aural-concrete-plan-at 0 (caddr speech)))
+           (facts (emacsvox-aural-concrete-plan-facts plan)))
+      (should (= (plist-get facts :completion-index) -1))
+      (should-not (plist-get facts :states)))))
+
+(ert-deftest emacsvox-ivy-selectable-prompt-reports-raw-input ()
+  "C-p at the first match can select the input instead of a candidate."
+  (pcase-let ((`(,answer ,speech ,_)
+               (emacsvox-ivy-test--read "r C-p RET" t)))
+    (should (equal answer "r"))
+    (let ((text (car (last speech))))
+      (should (equal text "Input, r"))
+      (let ((facts (emacsvox-aural-concrete-plan-facts
+                    (emacsvox-aural-concrete-plan-at 0 text))))
+        (should (= (plist-get facts :completion-index) -1))
+        (should-not (plist-get facts :states))))))
+
+(ert-deftest emacsvox-ivy-announces-replaced-candidates-before-acceptance ()
+  "Ivy can replace its display without running the next command hook."
+  (let ((global-map (copy-keymap global-map)))
+    (cl-letf (((symbol-function 'emacsvox-ivy-test--replace)
+               (lambda ()
+                 (interactive)
+                 (ivy-update-candidates '("violet" "amber"))
+                 (ivy-done))))
+      (define-key global-map (kbd "C-c u") #'emacsvox-ivy-test--replace)
+      (pcase-let ((`(,answer ,speech ,_) (emacsvox-ivy-test--read "C-c u")))
+        (should (equal answer "violet"))
+        (should (equal (car (last speech)) "1 of 2, violet"))))))
 
 (provide 'emacsvox-ivy-tests)
 ;;; emacsvox-ivy-tests.el ends here

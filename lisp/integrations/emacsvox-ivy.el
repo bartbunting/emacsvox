@@ -37,6 +37,16 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
+(require 'emacsvox-aural-transport)
+
+(defvar ivy--index)
+(defvar ivy--length)
+(defvar ivy--prompt-extra)
+(defvar ivy-last)
+(defvar ivy-text)
+(declare-function ivy-state-current "ivy" (state))
 
 ;;;  Map Faces:
 
@@ -73,54 +83,60 @@
        (with-current-buffer (window-buffer (selected-window))
          (emacsvox-speak-mode-line))))))
 
-(defconst emacsvox-ivy--done-targets
-  '(ivy-done ivy-alt-done ivy-immediate-done)
-  "Ivy commands that finish completion.")
+(defconst emacsvox-ivy--navigation-targets
+  '(ivy-beginning-of-buffer ivy-end-of-buffer ivy-next-line ivy-previous-line)
+  "Ivy commands that move through candidates.")
 
-(cl-loop
- for target in emacsvox-ivy--done-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'close-object)))))
+(defvar-local emacsvox-ivy--last-display nil
+  "Last selection and prompt status announced in this minibuffer.")
+
+(defun emacsvox-ivy--display ()
+  "Return Ivy's displayed index, count, value and extra prompt text."
+  (list ivy--index ivy--length
+        (if (< ivy--index 0) ivy-text (ivy-state-current ivy-last))
+        ivy--prompt-extra))
 
 (defun emacsvox-ivy-speak-selection ()
   "Speak current ivy selection."
-  
-  (tts-speak
-   (format
-    "%d: %s"
-    ivy--length
-    (elt ivy--old-cands ivy--index))))
+  (pcase-let* ((`(,index ,count ,current ,extra) (emacsvox-ivy--display))
+               (selected (and (<= 0 index) (< index count)))
+               (text (cond
+                      (selected
+                       (format "%d of %d, %s" (1+ index) count
+                               (if (equal current "") "Empty candidate" current)))
+                      ((< index 0)
+                       (if (string-empty-p current) "Empty input"
+                         (concat "Input, " current)))
+                      (t "No matches"))))
+    (emacsvox-aural-submit
+     (concat text extra) :module 'ivy
+     :occasion (if (zerop count) 'state-change 'navigation)
+     :facts (append (list :role 'candidate
+                          :events (if (zerop count) '(completion-input-updated)
+                                    '(focus-entered))
+                          :completion-index (if selected index -1))
+                    (when selected '(:states (selected))))
+     :compatibility-actions
+     (when (and selected (memq this-command emacsvox-ivy--navigation-targets))
+       (list (emacsvox-aural-compatibility-icon 'select-object))))))
 
-(defconst emacsvox-ivy--navigation-targets
-  '(ivy-beginning-of-buffer
-    ivy-end-of-buffer
-    ivy-next-line
-    ivy-previous-line)
-  "Ivy commands that move through candidates.")
-
-(cl-loop
- for target in emacsvox-ivy--navigation-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "Speak selection."
-     (when (ems-interactive-p ',target)
-       (emacsvox-ivy-speak-selection)
-       (emacsvox-icon 'select-object)))))
-
-(defun emacsvox--advice-ivy--exhibit-after (&rest _)
-  "Announce Ivy's selection without blocking its post-command refresh."
-  (emacsvox-ivy-speak-selection))
+(defun emacsvox--advice-ivy--insert-minibuffer-after (text)
+  "Present the selection once when Ivy displays TEXT.
+Both keyboard navigation and asynchronous results update this display."
+  (when-let* (((stringp text))
+              (window (active-minibuffer-window)))
+    (with-current-buffer (window-buffer window)
+      (when (bound-and-true-p ivy--minibuffer)
+        (let ((display (emacsvox-ivy--display)))
+          (unless (equal display emacsvox-ivy--last-display)
+            (emacsvox-ivy-speak-selection)
+            (setq emacsvox-ivy--last-display display)))))))
 
 (defun emacsvox--advice-ivy-read-before (prompt &rest _)
-  "Speak prompt" (emacsvox-icon 'open-object)
-  (tts-speak prompt))
+  "Speak PROMPT if normal minibuffer feedback is absent."
+  (unless (memq #'emacsvox-minibuffer-setup-hook minibuffer-setup-hook)
+    (emacsvox-icon 'open-object)
+    (tts-speak prompt)))
 
 (defconst emacsvox-ivy--advice
   (append
@@ -128,11 +144,8 @@
     (lambda (target)
       (list target :after
             (intern (format "emacsvox--advice-%s-after" target))))
-    (append
-     emacsvox-ivy--switch-targets
-     emacsvox-ivy--done-targets
-     emacsvox-ivy--navigation-targets))
-   '((ivy--exhibit :after emacsvox--advice-ivy--exhibit-after)
+    emacsvox-ivy--switch-targets)
+   '((ivy--insert-minibuffer :after emacsvox--advice-ivy--insert-minibuffer-after)
      (ivy-read :before emacsvox--advice-ivy-read-before)))
   "Current Ivy targets and their native advice functions.")
 
