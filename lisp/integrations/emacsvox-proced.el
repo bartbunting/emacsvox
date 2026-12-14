@@ -274,17 +274,24 @@
 
 (defun emacsvox-proced--present (name key value occasion &optional cue)
   "Echo NAME and VALUE and present field KEY for OCCASION with optional CUE."
-  (let* ((empty (or (null value) (string-blank-p value)))
-         (text (format "%s: %s" name (if empty "unavailable" value)))
-         (options
+  (let ((empty (or (null value) (string-blank-p value))))
+    (emacsvox-proced--feedback
+     (format "%s: %s" name (if empty "unavailable" value))
+     key occasion cue (when empty '(empty)))))
+
+(defun emacsvox-proced--feedback (text key occasion cue states &optional echoed)
+  "Present TEXT for field KEY with OCCASION, CUE and STATES.
+If ECHOED is non-nil, Proced already displayed TEXT."
+  (let ((options
           (list :module 'proced :occasion occasion
                 :facts (append (list :role 'field :field-kind key)
                                (when (eq occasion 'navigation)
                                  '(:events (focus-entered)))
-                               (when empty '(:states (empty))))
+                               (when states (list :states states)))
                 :compatibility-actions
                 (when cue (list (emacsvox-aural-compatibility-icon cue))))))
-    (prog1 (let ((emacsvox-speak-messages nil)) (message "%s" text))
+    (prog1 (if echoed text
+             (let ((emacsvox-speak-messages nil)) (message "%s" text)))
       (cond
        ((and emacsvox-speak-messages (not inhibit-message)
              (not (and ems--message-filter (string-match-p ems--message-filter text))))
@@ -293,12 +300,15 @@
         (setq emacsvox-last-message text))
        (cue (apply #'emacsvox-aural-submit-actions options))))))
 
+(defun emacsvox-proced--cached-label (pid)
+  "Return the process label for PID."
+  (seq-find (lambda (entry) (eq pid (get-text-property 0 'proced-pid entry)))
+            emacsvox-proced-process-cache))
+
 (defun emacsvox-proced--visit (position)
   "Move to a verified process POSITION and announce its summary."
   (let* ((pid (get-text-property position 'proced-pid))
-         (label (seq-find (lambda (entry)
-                            (eq pid (get-text-property 0 'proced-pid entry)))
-                          emacsvox-proced-process-cache))
+         (label (emacsvox-proced--cached-label pid))
          (key (and label (get-text-property 0 'proced-key label))))
     (unless label (user-error "Process no longer listed"))
     (goto-char position)
@@ -328,42 +338,63 @@
 
 ;;;  Advice interactive commands:
 
-(defun emacsvox--advice-proced-mark-before (&rest _)
-  "Cue and speak a process before interactively marking it."
-  (when (ems-interactive-p 'proced-mark)
-    (emacsvox-icon 'mark-object) (emacsvox-proced-speak-this-field)))
+(defconst emacsvox-proced--mark-commands
+  '(proced-mark proced-unmark proced-unmark-backward proced-toggle-marks
+    proced-mark-all proced-unmark-all)
+  "Commands whose feedback depends on which processes changed marks.")
 
-(advice-add
- 'proced-mark :before #'emacsvox--advice-proced-mark-before
- '((name . emacsvox)))
+(declare-function proced-marker-regexp "proced" ())
 
-(defun emacsvox--advice-proced-unmark-before (&rest _)
-  "Cue and speak a process before interactively unmarking it."
-  (when (ems-interactive-p 'proced-unmark)
-    (emacsvox-icon 'deselect-object)
-    (emacsvox-proced-speak-this-field)))
+(defun emacsvox-proced--marked-pids ()
+  "Collect actual marks without Proced's fallback to the current process."
+  (let ((marks (make-hash-table :test #'eql))
+        (regexp (proced-marker-regexp)))
+    (save-excursion
+      (save-match-data
+        (goto-char (point-min))
+        (while (re-search-forward regexp nil t)
+          (when-let* ((pos (emacsvox-proced--row-position)))
+            (puthash (get-text-property pos 'proced-pid) t marks)))))
+    marks))
 
-(advice-add
- 'proced-unmark :before #'emacsvox--advice-proced-unmark-before
- '((name . emacsvox)))
+(defun emacsvox-proced--mark-feedback (before result)
+  "Compare marks with BEFORE and keep any native count message in RESULT."
+  (let* ((after (emacsvox-proced--marked-pids))
+         (added (cl-loop for pid being the hash-keys of after
+                         unless (gethash pid before) collect pid))
+         (removed (cl-loop for pid being the hash-keys of before
+                           unless (gethash pid after) collect pid))
+         (changed (or added removed))
+         (cue (cond ((and added removed) 'modified-object)
+                    (added 'mark-object)
+                    (removed 'deselect-object)))
+         (text (cond
+                ((stringp result) result)
+                ((not changed) "No marks changed")
+                ((and added removed)
+                 (format "Marked %d, unmarked %d" (length added) (length removed)))
+                (t
+                 (format "%s %s" (if added "Marked" "Unmarked")
+                         (if (cdr changed)
+                             (format "%d processes" (length changed))
+                           (or (emacsvox-proced--cached-label (car changed))
+                               (format "PID %d" (car changed)))))))))
+    (emacsvox-proced--feedback text 'mark 'state-change cue
+                               (when (and added (not removed)) '(marked))
+                               (stringp result))))
 
-(defun emacsvox--advice-proced-mark-all-after (&rest _)
-  "Report interactively marking all processes."
-  (when (ems-interactive-p 'proced-mark-all)
-    (message "Marked all processes. ") (emacsvox-icon 'mark-object)))
+(defun emacsvox--advice-proced-marks-around (original &rest args)
+  "Report actual changes after ORIGINAL succeeds with ARGS."
+  (if (not (cl-some #'ems-interactive-p emacsvox-proced--mark-commands))
+      (apply original args)
+    (let* ((before (emacsvox-proced--marked-pids))
+           (result (let ((emacsvox-speak-messages nil)) (apply original args))))
+      (emacsvox-proced--mark-feedback before result)
+      result)))
 
-(advice-add
- 'proced-mark-all :after #'emacsvox--advice-proced-mark-all-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-proced-unmark-all-after (&rest _)
-  "Report interactively unmarking all processes."
-  (when (ems-interactive-p 'proced-unmark-all)
-    (message "Removed all marks. ") (emacsvox-icon 'deselect-object)))
-
-(advice-add
- 'proced-unmark-all :after #'emacsvox--advice-proced-unmark-all-after
- '((name . emacsvox)))
+(dolist (command emacsvox-proced--mark-commands)
+  (advice-add command :around #'emacsvox--advice-proced-marks-around
+              '((name . emacsvox))))
 
 (cl-loop
  for target in

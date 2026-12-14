@@ -18,10 +18,12 @@
   (load module nil nil))
 
 (defconst emacsvox-test--proced-advice
-  '((proced-mark :before emacsvox--advice-proced-mark-before)
-    (proced-unmark :before emacsvox--advice-proced-unmark-before)
-    (proced-mark-all :after emacsvox--advice-proced-mark-all-after)
-    (proced-unmark-all :after emacsvox--advice-proced-unmark-all-after)
+  '((proced-mark :around emacsvox--advice-proced-marks-around)
+    (proced-unmark :around emacsvox--advice-proced-marks-around)
+    (proced-unmark-backward :around emacsvox--advice-proced-marks-around)
+    (proced-toggle-marks :around emacsvox--advice-proced-marks-around)
+    (proced-mark-all :around emacsvox--advice-proced-marks-around)
+    (proced-unmark-all :around emacsvox--advice-proced-marks-around)
     (proced :around emacsvox--advice-proced-around)
     (proced-update :around emacsvox--advice-proced-update-around)
     (proced-sort-pcpu :after emacsvox--advice-proced-sort-pcpu-after)
@@ -40,21 +42,6 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp function))
       (should (advice-member-p function target)))))
-
-(ert-deftest emacsvox-proced-mark-feedback-is-target-aware ()
-  "Only the matching interactive mark command produces feedback."
-  (let ((ems--interactive-fn-name 'proced-unmark)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-proced-speak-this-field)
-               (lambda () (push 'speak-field events))))
-      (emacsvox--advice-proced-mark-before)
-      (emacsvox--advice-proced-unmark-before))
-    (should
-     (equal
-      (nreverse events)
-      '((icon deselect-object) speak-field)))))
 
 (ert-deftest emacsvox-proced-update-preserves-result-and-feedback-order ()
   "Interactive update runs once, refreshes caches, then gives feedback."
@@ -373,6 +360,77 @@
       (should (equal (call-interactively (key-binding ",")) "User name: sky"))
       (call-interactively (key-binding (kbd "TAB")))
       (should (equal (call-interactively (key-binding ",")) "PID: 11")))))
+
+(ert-deftest emacsvox-proced-marks-describe-the-rows-actually-changed ()
+  "Speak a count or the affected process, including for backward operations."
+  (with-temp-buffer
+    (emacsvox-proced-test--listing)
+    (let ((emacsvox-speak-messages t) (inhibit-message nil) speech cues)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+                ((symbol-function 'emacsvox-icon) (lambda (icon) (push icon cues))))
+        (let ((current-prefix-arg 0))
+          (call-interactively (key-binding "m")))
+        (should-not (memq 'mark-object cues))
+        (let ((current-prefix-arg 2))
+          (should (= (call-interactively (key-binding "m")) (point))))
+        (should (equal (mapcar #'car (proced-marked-processes)) '(11 22)))
+        (let ((current-prefix-arg -1))
+          (call-interactively (key-binding "u")))
+        (should (equal (mapcar #'car (proced-marked-processes)) '(11)))
+        (call-interactively (key-binding (kbd "DEL")))
+        (call-interactively (key-binding "m"))
+        (call-interactively (key-binding "t"))
+        (should (equal (mapcar #'car (proced-marked-processes)) '(22 33))))
+      (should (equal (reverse speech)
+                     '("No marks changed" "Marked 2 processes"
+                       "Unmarked fox b" "Unmarked fox a" "Marked fox a"
+                       "Marked 2, unmarked 1")))
+      (let* ((plan (emacsvox-aural-concrete-plan-at 0 (cadr speech)))
+             (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (eq (plist-get facts :field-kind) 'mark))
+        (should (equal (plist-get facts :states) '(marked)))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan)
+                               :occasion)
+                    'state-change))
+        (should (memq 'mark-object
+                      (mapcar #'emacsvox-aural-concrete-action-cue
+                              (emacsvox-aural-concrete-plan-before plan))))))))
+
+(ert-deftest emacsvox-proced-region-marks-keep-the-native-count-once ()
+  "A region may include fewer processes than the full listing."
+  (with-temp-buffer
+    (emacsvox-proced-test--listing)
+    (let ((emacsvox-speak-messages t) (inhibit-message nil)
+          (transient-mark-mode t)
+          speech)
+      (push-mark (line-beginning-position 2) t t)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+                ((symbol-function 'tts-notify)
+                 (lambda (&rest _) (push 'notification speech))))
+        (should (equal (call-interactively (key-binding "M")) "Marked 1 process"))
+        (should (equal (mapcar #'car (proced-marked-processes)) '(11)))
+        (call-interactively (key-binding "M"))
+        (call-interactively (key-binding "U")))
+      (should (equal (reverse speech)
+                     '("Marked 1 process" "Marked 0 processes" "Unmarked 1 process")))
+      (let ((plan (emacsvox-aural-concrete-plan-at 0 (cadr speech))))
+        (should-not (plist-get (emacsvox-aural-concrete-plan-facts plan) :states))
+        (should-not (memq 'mark-object
+                          (mapcar #'emacsvox-aural-concrete-action-cue
+                                  (emacsvox-aural-concrete-plan-before plan))))))))
+
+(ert-deftest emacsvox-proced-failed-and-programmatic-marks-are-quiet ()
+  "Never claim success before the underlying mark operation has finished."
+  (with-temp-buffer
+    (emacsvox-proced-test--listing)
+    (let ((emacsvox-speak-messages t) events)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text events)))
+                ((symbol-function 'emacsvox-icon) (lambda (cue) (push cue events))))
+        (proced-mark)
+        (cl-letf (((symbol-function 'proced-insert-mark)
+                   (lambda (&rest _) (user-error "Synthetic failure"))))
+          (should-error (call-interactively (key-binding "m")) :type 'user-error)))
+      (should-not events))))
 
 (provide 'emacsvox-proced-tests)
 ;;; emacsvox-proced-tests.el ends here
