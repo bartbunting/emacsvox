@@ -3891,7 +3891,12 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                        (/ (- (point) heading-start) row-width))))))
              ((symbol-function 'end-of-visual-line)
               (lambda (&rest _)
-                (goto-char (min heading-end (+ (point) row-width)))))
+                (goto-char (min heading-end (+ (point) (1- row-width))))))
+             ((symbol-function 'vertical-motion)
+              (lambda (rows &rest _)
+                (should (= rows 1))
+                (forward-char row-width)
+                1))
              ((symbol-function 'emacsvox-speak--present-physical-line)
               (lambda (&rest _)
                 (ert-fail "Wrapped heading used physical-line speech"))))
@@ -3907,7 +3912,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (should (= narrowed-end heading-end))
         (should-not (string-match-p "completed" spoken))
         (should (string-match-p "x" spoken))
-        (should (<= (length spoken) row-width))))))
+        (should (= (length spoken) row-width))))))
 
 (ert-deftest emacsvox-agent-shell-collapsed-body-keeps-visual-line-presenter ()
   "Collapsed fragment metadata on body text must not force physical lines."
