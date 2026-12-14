@@ -35,7 +35,7 @@
       (emacsvox--advice-ivy-read-before "Choose: " '(a b)))
     (should (equal (nreverse events) '(open-object "Choose: ")))))
 
-(defun emacsvox-ivy-test--read (keys &optional allow-input)
+(defun emacsvox-ivy-test--read (keys &optional allow-input cue-observer)
   "Run a real Ivy session with KEYS and return its answer, speech and cues."
   (let ((global-map (copy-keymap global-map))
         (ivy-use-selectable-prompt allow-input)
@@ -52,7 +52,10 @@
                (lambda (&optional _) nil))
               ((symbol-function 'tts-stop) #'ignore)
               ((symbol-function 'tts-speak) (lambda (text) (push text speech)))
-              ((symbol-function 'emacsvox-icon) (lambda (cue) (push cue cues)))
+              ((symbol-function 'emacsvox-icon)
+               (lambda (cue)
+                 (when cue-observer (funcall cue-observer cue))
+                 (push cue cues)))
               ((symbol-function 'emacsvox-ivy-test--command)
                (lambda ()
                  (interactive)
@@ -134,6 +137,30 @@
       (pcase-let ((`(,answer ,speech ,_) (emacsvox-ivy-test--read "C-c u")))
         (should (equal answer "violet"))
         (should (equal (car (last speech)) "1 of 2, violet"))))))
+
+(ert-deftest emacsvox-ivy-exit-identifies-acceptance-input-and-cancellation ()
+  "Distinguish choosing a candidate, accepting input and dismissing Ivy."
+  (dolist (case '(("C-n RET" accepted 1)
+                  ("r C-p RET" accepted -1)
+                  ("r C-M-j" accepted -1)
+                  ("C-g" completion-session-closed nil)))
+    (pcase-let ((`(,keys ,event ,index) case) (exits nil))
+      (emacsvox-ivy-test--read
+       keys t
+       (lambda (cue)
+         (when (eq cue 'close-object)
+           (push (list emacsvox-aural-submission-context
+                       emacsvox-aural-submission-facts)
+                 exits))))
+      (should (= (length exits) 1))
+      (pcase-let ((`(,context ,facts) (car exits)))
+        (should (eq (plist-get context :module) 'ivy))
+        (should (eq (plist-get context :occasion) 'state-change))
+        (should (eq (plist-get facts :role) 'candidate))
+        (should (equal (plist-get facts :events) (list event)))
+        (should (equal (plist-get facts :completion-index) index))
+        (should (equal (plist-get facts :states)
+                       (when (natnump index) '(selected))))))))
 
 (provide 'emacsvox-ivy-tests)
 ;;; emacsvox-ivy-tests.el ends here

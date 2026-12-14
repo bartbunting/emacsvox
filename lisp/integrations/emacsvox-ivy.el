@@ -44,9 +44,11 @@
 (defvar ivy--index)
 (defvar ivy--length)
 (defvar ivy--prompt-extra)
+(defvar ivy-exit)
 (defvar ivy-last)
 (defvar ivy-text)
 (declare-function ivy-state-current "ivy" (state))
+(declare-function emacsvox-minibuffer-setup-hook "emacsvox-advice-input" ())
 
 ;;;  Map Faces:
 
@@ -137,6 +139,26 @@ Both keyboard navigation and asynchronous results update this display."
   (unless (memq #'emacsvox-minibuffer-setup-hook minibuffer-setup-hook)
     (emacsvox-icon 'open-object)
     (tts-speak prompt)))
+
+(defun emacsvox-ivy--minibuffer-exit (original)
+  "Give the existing close cue in ORIGINAL the outcome of this Ivy session."
+  (if (not (bound-and-true-p ivy--minibuffer))
+      (funcall original)
+    ;; Successful Ivy commands exit nonlocally.  Only the exit hook knows
+    ;; whether the minibuffer actually closed with a selection.
+    (let ((selected (and (<= 0 ivy--index) (< ivy--index ivy--length)
+                         (not (eq this-command 'ivy-immediate-done)))))
+      (emacsvox-aural-call-with-submission
+       original :module 'ivy :occasion 'state-change
+       :facts (if (eq ivy-exit 'done)
+                  (append (list :role 'candidate :events '(accepted)
+                                :completion-index (if selected ivy--index -1))
+                          (when selected '(:states (selected))))
+                '(:role candidate :events (completion-session-closed)))))))
+
+(with-eval-after-load 'emacsvox-advice-input
+  (advice-add 'emacsvox-minibuffer-exit-hook :around
+              #'emacsvox-ivy--minibuffer-exit))
 
 (defconst emacsvox-ivy--advice
   (append
