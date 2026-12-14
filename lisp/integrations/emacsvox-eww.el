@@ -469,6 +469,8 @@
 (eval-when-compile (require 'cl-lib))
 (eval-when-compile(require 'subr-x))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'eww  )
 (require 'emacsvox-shr)
 (require 'emacsvox-table)
@@ -2523,13 +2525,24 @@ Value is specified as a position in the list of table cells.")
   (or (emacsvox-shr--table-snapshot)
       (user-error "No identifiable table cell here")))
 
-(defun emacsvox-eww--speak-table-cell (cell)
-  "Speak CELL and remember its index for callers inspecting the browser."
+(defun emacsvox-eww--speak-table-cell (cell &optional movement-icon)
+  "Speak CELL with its field facts and optional MOVEMENT-ICON."
   (setq emacsvox-eww-table-cell (+ (* (plist-get cell :row-index)
                                       (plist-get cell :column-count))
                                    (plist-get cell :column-index)))
-  (let ((text (plist-get cell :data)))
-    (tts-speak (if (string-blank-p text) "blank" text))))
+  (let* ((text (plist-get cell :data))
+         (empty (string-blank-p text))
+         (heading (and (plist-get cell :column-titles-p)
+                       (zerop (plist-get cell :row-index)))))
+    (emacsvox-aural-submit
+     (if empty "blank" text)
+     :module 'eww :occasion (if movement-icon 'navigation 'inspection)
+     :facts (append (list :role 'field :field-kind
+                          (if heading 'column-header 'table-cell))
+                    (when empty '(:states (empty)))
+                    (when movement-icon '(:events (focus-entered))))
+     :compatibility-actions
+     (when movement-icon (list (emacsvox-aural-compatibility-icon movement-icon))))))
 
 (defun emacsvox-eww-table-speak-cell ()
   "Speak the complete displayed cell at point."
@@ -2542,8 +2555,7 @@ Value is specified as a position in the list of table cells.")
   (pcase (emacsvox-table-reader--destination (emacsvox-eww--table-cell) count 0 t)
     (`(cell ,position)
      (goto-char position)
-     (emacsvox-icon 'large-movement)
-     (emacsvox-eww--speak-table-cell (emacsvox-eww--table-cell)))
+     (emacsvox-eww--speak-table-cell (emacsvox-eww--table-cell) 'large-movement))
     (`(exit ,direction)
      (emacsvox-icon 'warn-user)
      (tts-speak (if (eq direction 'backward) "First row of table." "Last row of table.")))
@@ -2566,8 +2578,9 @@ Value is specified as a position in the list of table cells.")
     (unless (< -1 target size)
       (user-error "On %s %s" (if (> direction 0) "last" "first") (if row-p "row" "cell")))
     (goto-char (nth target (plist-get cell :positions)))
-    (emacsvox-icon (cond (row-p 'large-movement) ((> direction 0) 'right) (t 'left)))
-    (emacsvox-eww--speak-table-cell (emacsvox-eww--table-cell))))
+    (emacsvox-eww--speak-table-cell
+     (emacsvox-eww--table-cell)
+     (cond (row-p 'large-movement) ((> direction 0) 'right) (t 'left)))))
 
 (defun emacsvox-eww-table-previous-row (&optional prefix)
   "Read the previous row in this column.  With PREFIX, go to the first cell."

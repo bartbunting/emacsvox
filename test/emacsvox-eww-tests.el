@@ -710,7 +710,7 @@
     (with-temp-buffer
       (eww-mode)
       (let ((inhibit-read-only t) (shr-use-fonts (display-graphic-p)) (shr-width 45)
-            speech)
+            speech options)
         (insert "Before the table\n")
         (shr-insert-document
          (list 'table nil (list 'tr nil (list heading nil "Name") (list heading nil "Role"))
@@ -718,11 +718,21 @@
                '(tr nil (td nil "Bob") (td nil "Writer"))))
         (goto-char (point-min)) (search-forward "Engineer") (backward-char)
         (cl-letf (((symbol-function 'tts-speak) (lambda (text) (setq speech text)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest args) (setq speech text options args)))
                   ((symbol-function 'emacsvox-icon) #'ignore))
           (call-interactively (key-binding (kbd "M-.")))
           (should (equal speech "Engineer"))
+          (should (eq (plist-get options :module) 'eww))
+          (should (eq (plist-get options :occasion) 'inspection))
+          (should (equal (plist-get options :facts) '(:role field :field-kind table-cell)))
+          (should-not (plist-get options :compatibility-actions))
           (call-interactively (key-binding (kbd "M-<down>")))
           (should (equal speech "Writer"))
+          (should (eq (plist-get options :occasion) 'navigation))
+          (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                 (plist-get options :compatibility-actions))
+                         '(large-movement)))
           (should (equal (plist-get (emacsvox-shr--table-snapshot) :data) "Writer"))
           (should-error (emacsvox-eww-table-next-row) :type 'user-error)
           (call-interactively (key-binding (kbd "C-M-<down>")))
@@ -730,6 +740,9 @@
           (let ((current-prefix-arg 20))
             (call-interactively (key-binding (kbd "C-M-<up>"))))
           (should (equal speech "Role"))
+          (should (eq (plist-get options :occasion) 'navigation))
+          (should (eq (plist-get (plist-get options :facts) :field-kind)
+                      (if (eq heading 'th) 'column-header 'table-cell)))
           (call-interactively (key-binding (kbd "C-M-<up>")))
           (should (equal speech "First row of table."))
           (save-excursion
@@ -962,6 +975,30 @@
       (eww-view-dom-element-having-text 'p "accessible"))
     (should (= (length selected) 1))
     (should (equal (dom-attr (car selected) 'id) "match"))))
+
+(ert-deftest emacsvox-eww-table-empty-cell-has-field-state-and-one-movement-cue ()
+  "Moving to an empty cell submits the cue and spoken blank together."
+  (with-temp-buffer
+    (eww-mode)
+    (let ((inhibit-read-only t) (shr-width 45) submissions)
+      (shr-insert-document
+       '(table nil (tr nil (th nil "Name") (th nil "Role"))
+               (tr nil (td nil "Alice") (td nil "Engineer"))
+               (tr nil (td nil "Bob") (td nil ""))))
+      (goto-char (point-min))
+      (search-forward "Engineer")
+      (backward-char)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args) (push (cons text args) submissions)))
+                ((symbol-function 'emacsvox-icon)
+                 (lambda (&rest _) (ert-fail "Unexpected separate movement cue"))))
+        (call-interactively (key-binding (kbd "C-M-<down>"))))
+      (should (equal (mapcar #'car submissions) '("blank")))
+      (let ((args (cdar submissions)))
+        (should (equal (plist-get (plist-get args :facts) :states) '(empty)))
+        (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                               (plist-get args :compatibility-actions))
+                       '(large-movement)))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
