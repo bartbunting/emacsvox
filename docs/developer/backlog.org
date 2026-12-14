@@ -25,6 +25,16 @@ Try =J= on an individual quotation and =C-c C-q= on an interleaved reply
 in both plain-text and HTML mail. Confirm that you can find the new text
 by ear and return to a folded passage. See the [[file:../manual/chapters/notmuch.org::*Read a thread and its MIME parts][Notmuch reading guide]].
 
+** TODO Restore Bookshare search and downloads when API access is available
+
+Deferred until an application key for Emacsvox returns catalogue results
+from =GET /v2/titles= or Bookshare confirms another supported way to access
+the catalogue from Emacsvox. See [[https://apidocs.bookshare.org/][Bookshare's partner access notice]].
+
+Migrate the [[file:../../lisp/integrations/emacsvox-bookshare.el][Bookshare client]] to the [[https://apidocs.bookshare.org/reference/index.html][v2 API]]. Verify that you can search by
+title or author, browse the next page of results, and download a book you
+have access to after signing in with [[https://apidocs.bookshare.org/auth/index.html][OAuth 2]].
+
 ** TODO Port Caps Lock feedback to native Windows and macOS
 
 The [[file:../../lisp/core/emacsvox-caps-lock.el][Caps Lock watcher]] currently uses X11 state queries and an optional
