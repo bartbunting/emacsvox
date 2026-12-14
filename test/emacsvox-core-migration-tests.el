@@ -190,7 +190,7 @@
   "Core commands migrated with generated native after advice.")
 
 (defconst emacsvox-test--core-before-targets
-  '(kill-visual-line kill-line kill-whole-line)
+  '(kill-visual-line)
   "Core commands migrated with generated native before advice.")
 
 (defconst emacsvox-test--core-direct-advice
@@ -211,10 +211,12 @@
     (beginning-of-defun :around emacsvox--advice-beginning-of-defun-around)
     (end-of-defun :around emacsvox--advice-end-of-defun-around)
     (insert-char :after emacsvox--advice-insert-char-after)
-    (kill-word :before emacsvox--advice-kill-word-before)
-    (backward-kill-word :before emacsvox--advice-backward-kill-word-before)
-    (kill-sexp :before emacsvox--advice-kill-sexp-before)
-    (kill-sentence :before emacsvox--advice-kill-sentence-before)
+    (kill-word :around emacsvox--advice-kill-word-around)
+    (backward-kill-word :around emacsvox--advice-backward-kill-word-around)
+    (kill-sexp :around emacsvox--advice-kill-sexp-around)
+    (kill-sentence :around emacsvox--advice-kill-sentence-around)
+    (kill-line :around emacsvox--advice-kill-line-around)
+    (kill-whole-line :around emacsvox--advice-kill-whole-line-around)
     (delete-blank-lines :before emacsvox--advice-delete-blank-lines-before)
     (kill-ring-save :after emacsvox--advice-kill-ring-save-after)
     (untabify :after emacsvox--advice-untabify-after)
@@ -370,32 +372,22 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-core-delete-advice-calls-original-exactly-once ()
-  "Forward deletion preserves feedback order, arguments, and return value."
-  (let ((ems--interactive-fn-name 'delete-forward-char)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-               (lambda (operation)
-                 (push (list 'edit-operation operation) events)))
-              ((symbol-function 'emacsvox-speak-char)
-               (lambda (&rest arguments)
-                 (push (cons 'speak-char arguments) events))))
-      (should
-       (equal
-        (emacsvox--advice-delete-forward-char-around
-         (lambda (&rest arguments)
-           (cl-incf calls)
-           (push (cons 'original arguments) events)
-           'deleted)
-         2 'killflag)
-        'deleted)))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((edit-operation deletion)
-        (speak-char t)
-        (original 2 killflag))))))
+  "Preserve the original call and report only the successful edit."
+  (with-temp-buffer
+    (insert "abc")
+    (goto-char (point-min))
+    (let ((ems--interactive-fn-name 'delete-forward-char) events)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push (list 'speech text) events))))
+        (should
+         (eq (emacsvox--advice-delete-forward-char-around
+              (lambda (count flag)
+                (push (list 'original count flag) events)
+                (delete-region (point) (+ (point) count))
+                'deleted)
+              2 'killflag)
+             'deleted)))
+      (should (equal (nreverse events) '((original 2 killflag) (speech "ab")))))))
 
 (ert-deftest emacsvox-core-delete-advice-is-quiet-programmatically ()
   "Programmatic deletion calls the original without speech feedback."

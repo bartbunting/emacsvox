@@ -87,61 +87,90 @@ are passed through unchanged."
              (not (emacsvox-speak--password-edit (1- (point)) (point))))
     (emacsvox-speak-char-name character)))
 
-(defun emacsvox--backward-delete-char-around (target original arguments)
-  "Speak before TARGET deletes backward, then call ORIGINAL with ARGUMENTS."
-  (when (and (ems-interactive-p target)
-             (not (emacsvox-speak--password-edit (1- (point)))))
+(defun emacsvox--present-deletion (target text)
+  "Announce TEXT removed by TARGET, using the character reader for one key."
+  (cond
+   ((text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+    (tts-speak "dot"))
+   ((and (= (length text) 1)
+         (memq target '(delete-char delete-forward-char delete-backward-char
+                        backward-delete-char backward-delete-char-untabify)))
     (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char)))
-  (apply original arguments))
+    (emacsvox-speak-this-char (aref text 0)))
+   (t
+    (emacsvox-aural-submit
+     text :occasion 'edit :facts '(:edit-operation deletion)
+     :compatibility-actions
+     (when (memq target '(kill-sexp kill-sentence kill-line kill-whole-line))
+       (list (emacsvox-aural-compatibility-icon 'delete-object)))))))
 
-(defun emacsvox--delete-char-around (target original arguments)
-  "Speak before TARGET deletes a character, then call ORIGINAL with ARGUMENTS."
-  (when (and (ems-interactive-p target)
-             (not (emacsvox-speak--password-edit (point))))
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-char t))
-  (apply original arguments))
+(defun emacsvox--deletion-around (target original arguments)
+  "Call ORIGINAL with ARGUMENTS and report the deletion made by TARGET.
+Capture the range Emacs chooses, including a selection or a negative count.
+Wait until the edit succeeds.  The password prompt owns its own feedback."
+  (if (or (not (ems-interactive-p target))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           pending removed first
+           (capture
+            (lambda (start end)
+              (when (and (eq (current-buffer) source) (< start end))
+                (setq pending (emacsvox-aural-source-substring start end)))))
+           (record
+            (lambda (start end old-length)
+              (when (and pending (eq source (current-buffer)))
+                ;; A whole-line kill deletes the two sides of point separately.
+                (when (and (= start end) (= old-length (length pending)))
+                  (setq removed (if (and first (< start first))
+                                    (concat pending removed)
+                                  (concat removed pending))
+                        first start))
+                (setq pending nil))))
+           (result (let ((before-change-functions
+                          (cons capture before-change-functions))
+                         (after-change-functions
+                          (cons record after-change-functions)))
+                     (apply original arguments))))
+      (when (and removed (eq source (current-buffer)))
+        (emacsvox--present-deletion target removed))
+      result)))
+
+(defun emacsvox--backward-delete-char-around (target original arguments)
+  "Present the deletion made by TARGET with ORIGINAL and ARGUMENTS."
+  (emacsvox--deletion-around target original arguments))
 
 (defun emacsvox--advice-delete-forward-char-around (original &rest arguments)
-  "Speak the character deleted by `delete-forward-char'."
-  (emacsvox--delete-char-around
-   'delete-forward-char original arguments))
+  "Announce the text removed by delete-forward-char."
+  (emacsvox--deletion-around 'delete-forward-char original arguments))
 
 (defun emacsvox--advice-delete-char-around (original &rest arguments)
-  "Speak the character deleted by `delete-char'."
-  (emacsvox--delete-char-around 'delete-char original arguments))
+  "Announce the text removed by delete-char."
+  (emacsvox--deletion-around 'delete-char original arguments))
 
-(defun emacsvox--advice-kill-word-before (&rest _)
-  "Speak word beingkilled."
-  (when (ems-interactive-p 'kill-word)
-    (save-excursion
-      (skip-syntax-forward " ")
-      (emacsvox-speak-edit-operation 'deletion)
-      (emacsvox-speak-word 1))))
+(defun emacsvox--advice-kill-word-around (original &rest arguments)
+  "Announce the text removed by kill-word."
+  (emacsvox--deletion-around 'kill-word original arguments))
 
-(defun emacsvox--advice-backward-kill-word-before (&rest _)
-  "Speak word beingkilled."
-  (when (ems-interactive-p 'backward-kill-word)
-    (save-excursion
-      (let ((start (point)))
-        (forward-word -1)
-        (emacsvox-speak-edit-operation 'deletion)
-        (emacsvox-speak-region (point) start)))))
+(defun emacsvox--advice-backward-kill-word-around (original &rest arguments)
+  "Announce the text removed by backward-kill-word."
+  (emacsvox--deletion-around 'backward-kill-word original arguments))
 
-(defun emacsvox--advice-kill-sexp-before (&rest _)
-  "Speak the killed  sexp."
-  (when (ems-interactive-p 'kill-sexp)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-sexp 1)))
+(defun emacsvox--advice-kill-sexp-around (original &rest arguments)
+  "Announce the text removed by kill-sexp."
+  (emacsvox--deletion-around 'kill-sexp original arguments))
 
-(defun emacsvox--advice-kill-sentence-before (&rest _)
-  "Speak the kill."
-  (when (ems-interactive-p 'kill-sentence)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-line 1)))
+(defun emacsvox--advice-kill-sentence-around (original &rest arguments)
+  "Announce the text removed by kill-sentence."
+  (emacsvox--deletion-around 'kill-sentence original arguments))
+
+(defun emacsvox--advice-kill-line-around (original &rest arguments)
+  "Announce the text removed by kill-line."
+  (emacsvox--deletion-around 'kill-line original arguments))
+
+(defun emacsvox--advice-kill-whole-line-around (original &rest arguments)
+  "Announce the text removed by kill-whole-line."
+  (emacsvox--deletion-around 'kill-whole-line original arguments))
 
 (defun emacsvox--advice-delete-blank-lines-before (&rest _)
   "speak."

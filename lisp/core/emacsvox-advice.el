@@ -572,26 +572,27 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  '((name . emacsvox)))
 
 (advice-add
- 'kill-word :before #'emacsvox--advice-kill-word-before
+ 'kill-word :around #'emacsvox--advice-kill-word-around
  '((name . emacsvox)))
 
 (advice-add
- 'backward-kill-word :before #'emacsvox--advice-backward-kill-word-before
- '((name . emacsvox)))
-
-(emacsvox-advice--define-interactive-before-advice
-    (kill-line kill-whole-line)
-    "Speak the line before killing it."
-  (emacsvox-icon 'delete-object)
-  (emacsvox-speak-edit-operation 'deletion)
-  (emacsvox-speak-line 1))
-
-(advice-add
- 'kill-sexp :before #'emacsvox--advice-kill-sexp-before
+ 'backward-kill-word :around #'emacsvox--advice-backward-kill-word-around
  '((name . emacsvox)))
 
 (advice-add
- 'kill-sentence :before #'emacsvox--advice-kill-sentence-before
+ 'kill-sexp :around #'emacsvox--advice-kill-sexp-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'kill-sentence :around #'emacsvox--advice-kill-sentence-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'kill-line :around #'emacsvox--advice-kill-line-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'kill-whole-line :around #'emacsvox--advice-kill-whole-line-around
  '((name . emacsvox)))
 
 (advice-add
