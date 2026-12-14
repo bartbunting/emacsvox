@@ -10,6 +10,7 @@
 (require 'cl-lib)
 (require 'benchmark)
 (require 'ert)
+(require 'ert-x)
 (require 'seq)
 (require 'emacsvox-sounds)
 (require 'emacsvox-aural-description)
@@ -7354,6 +7355,37 @@ is the default inherited by a newly created TTS scratch buffer."
           (should (= (length plans) 4))
           (should (equal before '(warning-enter)))
           (should (equal after '(warning-leave))))))))
+
+(ert-deftest emacsvox-aural-submission-diagnostics-respect-source-visibility ()
+  "Diagnostics and the final timeline should omit the same protected runs."
+  (emacsvox-test--with-transport-scheme
+    (ert-with-temp-directory directory
+      (let* ((emacsvox-aural-diagnostic-log-file
+              (expand-file-name "visibility.log" directory))
+             (captured
+              (with-temp-buffer
+                (setq buffer-invisibility-spec '(folded))
+                (insert (propertize "Keep" 'invisible 'other) " omit ")
+                (overlay-put (make-overlay 6 10) 'invisible 'folded)
+                (emacsvox-aural-source-substring (point-min) (point-max))))
+             (buffer-invisibility-spec '(other))
+             (raw (concat captured (propertize "raw" 'invisible 'other)
+                          (propertize "passphrase" 'eww-form '(:type "password"))))
+             (result (emacsvox-test--capture-native-timeline raw))
+             (spans (plist-get (plist-get result :timeline) :spans))
+             (spoken (mapconcat (lambda (span) (plist-get span :text)) spans "")))
+        (should (string-match-p (rx "Keep" (+ blank) "hidden password") spoken))
+        (with-temp-buffer
+          (insert-file-contents emacsvox-aural-diagnostic-log-file)
+          (goto-char (point-min))
+          (let ((entry (read (current-buffer))))
+            (should (eq (plist-get entry :event) 'submission-start))
+            (should (equal (plist-get entry :content) "Keep  hidden password"))
+            (should (= (plist-get entry :content-characters)
+                       (length "Keep  hidden password"))))
+          (should-not (string-match-p (rx (or "omit" "passphrase" "Keep  raw"))
+                                      (buffer-string))))
+        (should (equal raw "Keep omit rawpassphrase"))))))
 
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here

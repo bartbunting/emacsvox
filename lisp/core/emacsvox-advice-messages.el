@@ -80,7 +80,7 @@ the existing Emacs message log."
                 (emacsvox-icon 'key)
                 (tts-with-punctuations 'all (tts-notify text 'dont-log)))
             (tts-notify text)))
-        (setq emacsvox-last-message text))
+        (setq emacsvox-last-message (emacsvox-aural--feedback-copy text)))
     (error
      (let ((emacsvox-speak-messages nil))
        (emacsvox-aural-diagnostic-log-event

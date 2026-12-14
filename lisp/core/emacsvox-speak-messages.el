@@ -93,10 +93,11 @@ message area.  You can use command
 
   (unless (buffer-live-p emacsvox-notifications-buffer)
     (setq emacsvox-notifications-buffer (emacsvox--notifications-init)))
-  (with-current-buffer emacsvox-notifications-buffer
-    (let ((inhibit-read-only t))
+  (let ((copy (emacsvox-aural--feedback-copy text))
+        (inhibit-read-only t))
+    (with-current-buffer emacsvox-notifications-buffer
       (goto-char (point-max))
-      (insert (format "%s\n" text)))))
+      (insert (format "%s\n" copy)))))
 
 ;;;    quieten messages
 

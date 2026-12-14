@@ -2943,7 +2943,7 @@ Notification is logged in the notifications buffer unless `dont-log' is T. "
           (plist-put context :occasion occasion))
          (emacsvox-aural-submission-occasion occasion))
     (unless dont-log (emacsvox-log-notification text))
-    (setq emacsvox-last-message text)
+    (setq emacsvox-last-message (emacsvox-aural--feedback-copy text))
     (tts-notify-apply #'tts-speak text))
   text)
 

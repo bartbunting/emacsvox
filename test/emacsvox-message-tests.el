@@ -362,5 +362,31 @@
     (should emacsvox-speak-messages)
     (should-not inhibit-message)))
 
+(ert-deftest emacsvox-message-notifications-retain-only-visible-text ()
+  "Repeat and notification history must respect masked and folded text."
+  (let ((emacsvox-notifications-buffer (generate-new-buffer " *notifications*"))
+        (raw (concat "First " (propertize "folded" 'invisible t)
+                     (propertize "MangoSample" 'eww-form '(:type "password"))
+                     " Last"))
+        (expected "First hidden password Last")
+        (emacsvox-last-message nil)
+        (tts-notify-process nil)
+        (tts-speaker-process nil)
+        (tts--initializing nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-speak) #'ignore))
+          (dolist (send '(tts-notify emacsvox-aural-submit-notification
+                          emacsvox--announce-message emacsvox-log-notification))
+            (ert-info ((symbol-name send))
+              (setq emacsvox-last-message nil)
+              (with-current-buffer emacsvox-notifications-buffer (erase-buffer))
+              (funcall send raw)
+              (unless (eq send 'emacsvox-log-notification)
+                (should (equal emacsvox-last-message expected)))
+              (with-current-buffer emacsvox-notifications-buffer
+                (should (equal (buffer-string) (concat expected "\n"))))))
+          (should (equal raw "First foldedMangoSample Last")))
+      (kill-buffer emacsvox-notifications-buffer))))
+
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here

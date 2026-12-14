@@ -39,6 +39,7 @@
 (require 'emacsvox-aural-source)
 
 (declare-function tts-speak "tts-speak" (text))
+(declare-function tts--delete-invisible-text "tts-speak" ())
 (declare-function tts-notify-apply "tts-speak" (func text))
 (declare-function emacsvox-log-notification "emacsvox-speak" (text))
 (autoload 'emacsvox-aural-present "emacsvox-aural-transport")
@@ -551,6 +552,27 @@ presentation-history record."
      :interruption-policy interruption-policy
      :arguments (list compatibility-actions))))
 
+(defun emacsvox-aural--feedback-copy (text)
+  "Return TEXT fit for replay or logging, keeping visible text properties.
+Use the same visibility rules as speech before losing the source buffer.
+Leave the original input intact for voice and object resolution."
+  (when (stringp text)
+    (setq text (emacsvox-aural--describe-passwords text))
+    (when (or (text-property-not-all 0 (length text) 'invisible nil text)
+              (text-property-not-all
+               0 (length text) emacsvox-aural-source-invisible-property nil text))
+      (let ((spec buffer-invisibility-spec)
+            (aliases char-property-alias-alist)
+            (inhibit-read-only t)
+            (inhibit-modification-hooks t))
+        (with-temp-buffer
+          (setq buffer-invisibility-spec spec
+                char-property-alias-alist aliases)
+          (insert text)
+          (tts--delete-invisible-text)
+          (setq text (buffer-string))))))
+  text)
+
 (cl-defun emacsvox-aural-submit
     (content
      &key facts context module occasion lane delivery-policy replacement-key
@@ -568,7 +590,8 @@ cue-specific adapter policy."
   (let* ((command-start emacsvox-aural-command-start-time)
          (submit-observed-at (float-time))
          (plain-content
-          (and (stringp content) (substring-no-properties content)))
+          (and emacsvox-aural-diagnostic-log-file (stringp content)
+               (substring-no-properties (emacsvox-aural--feedback-copy content))))
          submission
          completed)
     (emacsvox-aural-diagnostic-log-event
@@ -649,7 +672,7 @@ recorded in the notification log."
            :compatibility-actions compatibility-actions)))
     (when (and (stringp content) (not (string-empty-p content)))
       (unless dont-log (emacsvox-log-notification content))
-      (setq emacsvox-last-message content))
+      (setq emacsvox-last-message (emacsvox-aural--feedback-copy content)))
     (if (and (stringp content) (not (string-empty-p content)))
         (apply #'emacsvox-aural-submit content arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))
