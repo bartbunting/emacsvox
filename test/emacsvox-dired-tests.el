@@ -1558,5 +1558,40 @@
       (emacsvox--advice-dired-query-before))
     (should (equal events '(ask-short-question)))))
 
+(ert-deftest emacsvox-dired-stale-entry-and-marked-fields ()
+  "Read actual fields and report a failed inspection after a file disappears."
+  (let* ((dir (make-temp-file "emacsvox-dired-fields" t))
+         (file (expand-file-name "two words.txt" dir))
+         buffer spoken)
+    (unwind-protect
+        (progn
+          (write-region "demo" nil file nil 'silent)
+          (setq buffer (dired-noselect dir "-al"))
+          (with-current-buffer buffer
+            (dired-goto-file file)
+            (dired-mark 1)
+            (emacsvox-dired-label-fields)
+            (dired-goto-file file)
+            (beginning-of-line)
+            (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args) (push (cons text args) spoken))))
+              (dotimes (_ 9) (call-interactively (key-binding (kbd "TAB"))))
+              (should (string-prefix-p "permissions -" (caar (last spoken))))
+              (should (equal (caar spoken) "name two words.txt"))
+              (should-error (call-interactively (key-binding (kbd "TAB"))) :type 'user-error)
+              (emacsvox-dired-speak-file-size)
+              (should (equal (caar spoken) "File size 4"))
+              (rename-file file (concat file ".moved"))
+              (dolist (command '(emacsvox-dired-speak-file-size
+                                 emacsvox-dired-speak-file-modification-time
+                                 emacsvox-dired-speak-file-access-time
+                                 emacsvox-dired-speak-file-permissions))
+                (funcall command)
+                (should (memq 'operation-failed
+                              (plist-get (plist-get (cdar spoken) :facts) :events)))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory dir t))))
+
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here

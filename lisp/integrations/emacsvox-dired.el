@@ -917,27 +917,19 @@ SOURCE-FACTS preserve the selected Dired entry."
 (defun emacsvox-dired-label-fields-on-current-line ()
   "Labels the fields on a dired line.
 Assumes that `dired-listing-switches' contains  -l"
-  (let ((start nil)
-        (fields (list "permissions"
-                      "links"
-                      "owner"
-                      "group"
-                      "size"
-                      "modified in"
-                      "modified on"
-                      "modified at"
-                      "name")))
-    (save-excursion
-      (forward-line 0)
-      (skip-syntax-forward " ")
-      (while (and fields
-                  (not (eolp)))
-        (setq start (point))
-        (skip-syntax-forward "^ ")
-        (put-text-property start (point)
-                           'field-name (car fields))
-        (setq fields (cdr fields))
-        (skip-syntax-forward " ")))))
+  (save-excursion
+    (save-match-data
+      (when (dired-move-to-filename nil)
+        (let ((name (point))
+              (fields '("permissions" "links" "owner" "group" "size"
+                        "modified in" "modified on" "modified at")))
+          (dired-move-to-end-of-filename)
+          (put-text-property name (point) 'field-name "name")
+          ;; The first column contains the Dired mark, even on marked rows.
+          (goto-char (1+ (pos-bol)))
+          (while (and fields (re-search-forward "[^ \t\n]+" name t))
+            (put-text-property (match-beginning 0) (match-end 0)
+                               'field-name (pop fields))))))))
 
 (defun emacsvox-dired-label-fields ()
   "Labels the fields of the listing in the dired buffer.
@@ -945,20 +937,29 @@ Currently is a no-op  unless
 unless `dired-listing-switches' contains -l"
   (interactive)
   
-  (when
-      (save-match-data
-        (string-match  "l" dired-listing-switches))
-    (let ((read-only buffer-read-only))
-      (unwind-protect
-          (progn
-            (setq buffer-read-only nil)
-            (save-excursion
-              (goto-char (point-min))
-              (dired-goto-next-nontrivial-file)
-              (while (not (eobp))
-                (emacsvox-dired-label-fields-on-current-line)
-                (forward-line 1))))
-        (setq buffer-read-only read-only)))))
+  (when (string-match-p "l" dired-listing-switches)
+    (with-silent-modifications
+      (save-excursion
+        (remove-text-properties (point-min) (point-max) '(field-name nil))
+        (goto-char (point-min))
+        (dired-goto-next-nontrivial-file)
+        (while (not (eobp))
+          (emacsvox-dired-label-fields-on-current-line)
+          (forward-line 1))))))
+
+(defun emacsvox-dired--next-field ()
+  "Move to the next labelled listing field and read its name and value."
+  (interactive)
+  (let ((next (next-single-property-change (point) 'field-name)))
+    (when (and next (not (get-text-property next 'field-name)))
+      (setq next (next-single-property-change next 'field-name)))
+    (unless next (user-error "No next field"))
+    (goto-char next)
+    (emacsvox-dired--submit-text
+     (concat (get-text-property next 'field-name) " "
+             (emacsvox-aural-source-substring
+              next (next-single-property-change next 'field-name nil (point-max))))
+     (emacsvox-dired-entry-facts 'focus-entered) 'navigation)))
 
 ;;;  Additional status speaking commands
 
@@ -1003,14 +1004,24 @@ options passed to command `file'."
        :entry-inspection-kind header)
      'inspection 'section)))
 
+(defun emacsvox-dired--inspect-attribute (kind filename accessor describe)
+  "Present KIND from FILENAME using ACCESSOR and DESCRIBE, or report failure."
+  (if (not filename)
+      (emacsvox-dired--present-missing-entry kind)
+    (if-let* ((attributes (condition-case nil (file-attributes filename)
+                             (file-error nil)))
+              (value (funcall accessor attributes)))
+        (emacsvox-dired--present-inspection kind (funcall describe value))
+      (emacsvox-dired--present-inspection
+       kind (format "Cannot read file attributes for %s" filename) 'warn-user t))))
+
 (defun emacsvox-dired-speak-file-size ()
   "Speak the size of the current file.
 On a directory line, run du -s on the directory to speak its size."
   (interactive)
   ;; Stop obsolete main speech before a potentially slow directory scan.
   (tts-stop)
-  (let ((filename (dired-get-filename nil t))
-        (size 0))
+  (let ((filename (dired-get-filename nil t)))
     (cond
      ((and filename
            (file-directory-p filename))
@@ -1031,46 +1042,30 @@ On a directory line, run du -s on the directory to speak its size."
              'select-object
            'warn-user)
          (not (and (integerp status) (zerop status))))))
-     (filename
-      (setq size (nth 7 (file-attributes filename)))
-                                        ; check for ange-ftp
-      (when (= size -1)
-        (setq size
-              (nth  4
-                    (split-string (ems--this-line)))))
-      (emacsvox-dired--present-inspection
-       'size (format "File size %s" size)))
-     (t (emacsvox-dired--present-missing-entry 'size)))))
+     (t
+      (emacsvox-dired--inspect-attribute
+       'size filename #'file-attribute-size
+       (lambda (size)
+         ;; Some remote listings report size only in the listing itself.
+         (format "File size %s" (if (= size -1)
+                                   (nth 4 (split-string (ems--this-line)))
+                                 size))))))))
 
 (defun emacsvox-dired-speak-file-modification-time ()
   "Speak modification time  of the current file."
   (interactive)
-  (let ((filename (dired-get-filename nil t)))
-    (cond
-     (filename
-      (emacsvox-dired--present-inspection
-       'modification-time
-       (format
-        "Modified on: %s"
-        (format-time-string
-         emacsvox-speak-time-format
-         (nth 5 (file-attributes filename))))))
-     (t (emacsvox-dired--present-missing-entry 'modification-time)))))
+  (emacsvox-dired--inspect-attribute
+   'modification-time (dired-get-filename nil t) #'file-attribute-modification-time
+   (lambda (value)
+     (format "Modified on: %s" (format-time-string emacsvox-speak-time-format value)))))
 
 (defun emacsvox-dired-speak-file-access-time ()
   "Speak access time  of the current file."
   (interactive)
-  (let ((filename (dired-get-filename nil t)))
-    (cond
-     (filename
-      (emacsvox-dired--present-inspection
-       'access-time
-       (format
-        "Last accessed on %s"
-        (format-time-string
-         emacsvox-speak-time-format
-         (nth 4 (file-attributes filename))))))
-     (t (emacsvox-dired--present-missing-entry 'access-time)))))
+  (emacsvox-dired--inspect-attribute
+   'access-time (dired-get-filename nil t) #'file-attribute-access-time
+   (lambda (value)
+     (format "Last accessed on %s" (format-time-string emacsvox-speak-time-format value)))))
 
 (defun emacsvox-dired-speak-symlink-target ()
   "Speaks the target of the symlink on the current line."
@@ -1092,13 +1087,10 @@ On a directory line, run du -s on the directory to speak its size."
 (defun emacsvox-dired-speak-file-permissions ()
   "Speak the permissions of the current file."
   (interactive)
-  (let ((filename (dired-get-filename nil t)))
-    (cond
-     (filename
-      (emacsvox-dired--present-inspection
-       'permissions
-       (format "Permissions %s" (nth 8 (file-attributes filename)))))
-     (t (emacsvox-dired--present-missing-entry 'permissions)))))
+  (emacsvox-dired--inspect-attribute
+   'permissions (dired-get-filename nil t) #'file-attribute-modes
+   (lambda (value)
+     (format "Permissions %s" value))))
 
 ;;;   keys
 (cl-eval-when (load))
@@ -1120,7 +1112,7 @@ On a directory line, run du -s on the directory to speak its size."
   (define-key dired-mode-map "c" 'emacsvox-dired-speak-file-modification-time)
   (define-key dired-mode-map "z" 'emacsvox-dired-speak-file-size)
   (define-key dired-mode-map "\M-t" 'emacsvox-dired-speak-symlink-target)
-  (define-key dired-mode-map "\C-i" 'emacsvox-speak-next-field)
+  (define-key dired-mode-map "\C-i" 'emacsvox-dired--next-field)
   (define-key dired-mode-map  "," 'emacsvox-dired-speak-header-line))
 
 ;; Cover existing listings and entry through callers such as `dired-noselect'.
