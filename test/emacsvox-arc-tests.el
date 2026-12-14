@@ -79,5 +79,28 @@
       (nreverse events)
       '((icon open-object) mode-line)))))
 
+(ert-deftest emacsvox-arc-reads-members-independently-of-visible-columns ()
+  "Navigation and inspection keep the full member name and hidden metadata."
+  (dolist (hidden '(nil (Mode Date&Time)))
+    (with-temp-buffer
+      (setq major-mode 'archive-mode)
+      (let* ((archive-hidden-columns hidden)
+             (name "two words.txt")
+             (entry (archive--file-desc name name #o644 5 "4-Mar-2020 05:06:00"))
+             (archive-files (archive--summarize-descs (list entry)))
+             spoken)
+        (goto-char archive-file-list-start)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text spoken))))
+          (emacsvox-archive-speak-line)
+          (emacsvox-arc-speak-file-name)
+          (emacsvox-arc-speak-file-size)
+          (emacsvox-arc-speak-file-modification-time)
+          (emacsvox-arc-speak-file-permissions))
+        (should (equal (nreverse spoken)
+                       '("two words.txt" "File: two words.txt" "Size: 5"
+                         "Modified on 4-Mar-2020 05:06:00"
+                         "Permissions -rw-r--r--")))))))
+
 (provide 'emacsvox-arc-tests)
 ;;; emacsvox-arc-tests.el ends here

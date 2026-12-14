@@ -79,5 +79,18 @@
       (nreverse events)
       '((icon open-object) mode-line)))))
 
+(ert-deftest emacsvox-tar-permissions-keep-special-bits-in-their-slots ()
+  "Announce setuid, setgid and sticky bits with and without execute bits."
+  (let ((major-mode 'tar-mode))
+    (dolist (case '((#o755 "rwxr-xr-x") (#o4755 "rwsr-xr-x")
+                    (#o2755 "rwxr-sr-x") (#o1755 "rwxr-xr-t")
+                    (#o7644 "rwSr-Sr-T")))
+      (cl-letf (((symbol-function 'tar-current-descriptor)
+                 (lambda ()
+                   (make-tar-header 0 "sample" (car case) 0 0 0 0 0 nil nil
+                                    nil nil nil 0 0))))
+        (should (equal (emacsvox-tar-speak-file-permissions)
+                       (concat "Permissions " (cadr case))))))))
+
 (provide 'emacsvox-tar-tests)
 ;;; emacsvox-tar-tests.el ends here

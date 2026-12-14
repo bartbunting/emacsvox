@@ -113,37 +113,17 @@
 
 (defsubst ems--tar-mode-to-string (mode)
   "Convert mode to speakable string."
-  (format
-   "%c%c%c%c%c%c%c%c%c"
-   (if (zerop (logand 256 mode)) ?- ?r)
-   (if (zerop (logand 128 mode)) ?- ?w)
-   (if (zerop (logand  64 mode)) ?- ?x)
-   (if (zerop (logand  32 mode)) ?- ?r)
-   (if (zerop (logand  16 mode)) ?- ?w)
-   (if (zerop (logand   8 mode)) ?- ?x)
-   (if (zerop (logand   4 mode)) ?- ?r)
-   (if (zerop (logand   2 mode)) ?- ?w)
-   (if (zerop (logand   1 mode)) ?- ?x)))
+  ;; The first character describes the file type.
+  (substring (file-modes-number-to-symbolic mode) 1))
 
 (defun emacsvox-tar-speak-file-permissions()
   "Speak permissions of file current entry "
   (interactive)
   (unless (eq major-mode 'tar-mode)
     (error "This command should be called only in tar mode"))
-  (let ((entry (tar-current-descriptor))
-        (mode nil)
-        (string nil))
-    (cond
-     ((null entry)
-      (message "No file on this line"))
-     (t
-      (setq mode
-            (tar-header-mode  entry))
-      (setq string (ems--tar-mode-to-string mode))
-      (if (zerop (logand 1024 mode)) nil (aset string  2 ?s))
-      (if (zerop (logand 2048 mode)) nil (aset string  5 ?s))
-      (message  "Permissions  %s "
-                string)))))
+  (if-let* ((entry (tar-current-descriptor)))
+      (message "Permissions %s" (ems--tar-mode-to-string (tar-header-mode entry)))
+    (message "No file on this line")))
 
 (defun emacsvox-tar-speak-file-size()
   "Speak size of file current entry "

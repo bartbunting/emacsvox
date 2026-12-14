@@ -33,18 +33,20 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'arc-mode)
 
 ;;;  Helpers
 
 (defun emacsvox-archive-speak-line ()
   "Speak line in archive mode intelligently"
-  (end-of-line)
-  (cond
-   ((null (char-after (1+ (point))))
-    (emacsvox-speak-line))
-   (t (skip-syntax-backward "^ ")  
-      (emacsvox-speak-line 1))))
+  (if-let* ((entry (archive-get-descr t)))
+      (emacsvox-aural-submit
+       (archive--file-desc-int-file-name entry)
+       :module 'arc :occasion 'navigation
+       :facts '(:role filesystem-entry :events (focus-entered)))
+    (emacsvox-speak-line)))
 
 ;;;  fix interactive commands that need fixing 
 
@@ -154,68 +156,57 @@ first initializing it if necessary."
         (pos (cadr (assoc field (emacsvox-arc-get-header-line-format)))))
     (if marked-p (1- pos) pos)))
 
+(defun emacsvox-arc--inspect (field)
+  "Report FIELD from the archive member at point, even in a compact listing."
+  (unless (eq major-mode 'archive-mode)
+    (user-error "This command should be called only in archive mode"))
+  (if-let* ((entry (archive-get-descr t)))
+      (let* ((value
+              (pcase field
+                ('name (archive--file-desc-int-file-name entry))
+                ('size (archive--file-desc-size entry))
+                ('modification-time (archive--file-desc-time entry))
+                ('permissions
+                 (when-let* ((mode (archive--file-desc-mode entry)))
+                   (file-modes-number-to-symbolic mode)))))
+             (text
+              (format (pcase field
+                        ('name "File: %s")
+                        ('size "Size: %s")
+                        ('modification-time "Modified on %s")
+                        ('permissions "Permissions %s"))
+                      (if (or (null value) (equal value ""))
+                          "unavailable"
+                        value))))
+        (let ((emacsvox-speak-messages nil))
+          (message "%s" text))
+        (emacsvox-aural-submit
+         text :module 'arc :occasion 'inspection
+         :facts (append '(:role filesystem-entry :events (entry-inspected))
+                        (unless (eq field 'name)
+                          (list :entry-inspection-kind field)))))
+    (message "No file on this line")))
+
 (defun emacsvox-arc-speak-file-name ()
   "Speak the name of the file on current line"
   (interactive)
-  (unless (eq major-mode 'archive-mode)
-    (error "This command should be called only in archive mode"))
-  (let ((entry (archive-get-descr 'no-error)))
-    (cond
-     ((null entry)
-      (message "No file on this line"))
-     (t
-      (message "File: %s"
-               (nth  (emacsvox-arc-get-field-index "File")
-                     (split-string (ems--this-line))))))))
+  (emacsvox-arc--inspect 'name))
 
 (defun emacsvox-arc-speak-file-size ()
   "Speak the size of the file on current line"
   (interactive)
-  (unless (eq major-mode 'archive-mode)
-    (error "This command should be called only in archive mode"))
-  (let ((entry (archive-get-descr 'no-error)))
-    (cond
-     ((null entry)
-      (message "No file on this line"))
-     (t
-      (message "Size: %s"
-               (nth  (emacsvox-arc-get-field-index "Length")
-                     (split-string (ems--this-line))))))))
+  (emacsvox-arc--inspect 'size))
 
 (defun emacsvox-arc-speak-file-modification-time ()
   "Speak modification time of the file on current line"
   (interactive)
-  (unless (eq major-mode 'archive-mode)
-    (error "This command should be called only in archive mode"))
-  (let ((entry (archive-get-descr 'no-error)))
-    (cond
-     ((null entry)
-      (message "No file on this line"))
-     (t
-      (let* ((fields (split-string (ems--this-line)))
-             (date (nth  (emacsvox-arc-get-field-index "Date")
-                         fields))
-             (time (nth  (emacsvox-arc-get-field-index "Time")
-                         fields)))
-        (message "Modified on %s at %s"
-                 date time))))))
+  (emacsvox-arc--inspect 'modification-time))
 
-(defun emacsvox-arc-speak-file-permissions()
+(defun emacsvox-arc-speak-file-permissions ()
   "Speak permissions of file current entry "
   (interactive)
-  (unless (eq major-mode 'archive-mode)
-    (error "This command should be called only in archive mode"))
-  (let ((entry (archive-get-descr 'no-error))
-        (mode nil))
-    (cond
-     ((null entry)
-      (message "No file on this line"))
-     (t
-      (setq mode
-            (file-modes-number-to-symbolic
-             (aref entry 3)))
-      (message  "Permissions  %s "
-                mode)))))
+  (emacsvox-arc--inspect 'permissions))
+
 (defun emacsvox-arc-setup-keys ()
   "Setup emacsvox keys for arc mode"
   
