@@ -486,5 +486,50 @@
       '((icon open-object)
         (message "Displayed occurrence in other window"))))))
 
+(ert-deftest emacsvox-isearch-preserves-mixed-personalities ()
+  "Highlight both search directions and shortened matches only in speech."
+  (dolist (forward '(t nil))
+    (with-temp-buffer
+      (insert "one " (propertize "al" 'personality 'voice-lighten)
+              (propertize "pha" 'personality 'voice-animate) " next")
+      (goto-char (if forward 10 5))
+      (let ((before (buffer-string)) (tick (buffer-modified-tick))
+            (isearch-success t) (isearch-string "alpha")
+            (isearch-other-end (if forward 5 10)) spoken)
+        (cl-letf (((symbol-function 'sit-for) (lambda (&rest _) t))
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'tts-speak) (lambda (text) (setq spoken text))))
+          (dolist (feedback '(emacsvox--advice-isearch-search-after
+                              emacsvox--advice-isearch-delete-char-after))
+            (funcall feedback)
+            (should (not (text-property-not-all 4 9 'personality 'voice-bolden spoken)))
+            (should (equal-including-properties before (buffer-string)))
+            (should (= tick (buffer-modified-tick)))))))))
+
+(ert-deftest emacsvox-isearch-moving-overlay-keeps-voices-on-exit-and-quit ()
+  (dolist (abort '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert (propertize "al" 'personality 'voice-lighten)
+                (propertize "pha" 'personality 'voice-animate)
+                " " (propertize "alpha" 'personality 'voice-bolden))
+        (goto-char (point-min))
+        (let ((original (buffer-string)) (isearch-lazy-highlight nil)
+              (search-highlight t))
+          (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'tts-speak) #'ignore)
+                    ((symbol-function 'tts-notify) #'ignore))
+            (unwind-protect
+                (progn
+                  (isearch-mode t)
+                  (isearch-yank-string "alpha")
+                  (isearch-repeat-forward)
+                  (should (equal (point) (point-max)))
+                  (if abort (condition-case nil (isearch-abort) (quit nil))
+                    (isearch-exit)))
+              (when isearch-mode (isearch-done t))))
+          (should (equal-including-properties original (buffer-string))))))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

@@ -196,6 +196,16 @@ effective visibility from the original text and overlays at speech time."
  'remove-overlays :around #'emacsvox--advice-remove-overlays-around
  '((name . emacsvox)))
 
+(defun emacsvox--overlay-voice (overlay face)
+  "Return the voice to mirror for FACE on OVERLAY.
+Search highlights already reach the speech copy.  Mirroring them in
+the buffer would overwrite existing voices as the match moves."
+  (unless (or (eq overlay (bound-and-true-p isearch-overlay))
+              (memq face '(isearch isearch-fail lazy-highlight))
+              (and (symbolp face)
+                   (string-prefix-p "isearch-group-" (symbol-name face))))
+    (tts-get-voice-for-face face)))
+
 (defun emacsvox--advice-delete-overlay-before (overlay)
   "Augment voice lock."
   (when ems--voiceify-overlays
@@ -203,7 +213,7 @@ effective visibility from the original text and overlays at speech time."
            (start (overlay-start overlay))
            (end (overlay-end overlay))
            (voice
-            (tts-get-voice-for-face (overlay-get overlay 'face)))
+            (emacsvox--overlay-voice overlay (overlay-get overlay 'face)))
            (invisible (overlay-get overlay 'invisible)))
       (when (and start end voice buffer)
         (with-current-buffer buffer
@@ -229,7 +239,7 @@ effective visibility from the original text and overlays at speech time."
          (integerp start) (integerp end))
         (when (eq property 'category)
           (setq value (get value 'face)))
-        (setq voice (tts-get-voice-for-face value))
+        (setq voice (emacsvox--overlay-voice overlay value))
         (when voice
           (ems--add-personality start end voice
                                 (overlay-buffer overlay))))
@@ -247,7 +257,7 @@ effective visibility from the original text and overlays at speech time."
   (when ems--voiceify-overlays
     (let* ((buffer (overlay-buffer overlay))
            (voice
-            (tts-get-voice-for-face (overlay-get overlay 'face)))
+            (emacsvox--overlay-voice overlay (overlay-get overlay 'face)))
            (invisible (overlay-get overlay 'invisible)))
       (unless object (setq object (or buffer (current-buffer))))
       (when

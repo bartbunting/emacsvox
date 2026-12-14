@@ -85,31 +85,33 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
     (emacsvox-isearch--restore-message-state)
     (emacsvox-icon 'close-object)))
 
+(defun emacsvox--isearch-speak-hit ()
+  "Highlight the visible part of the current hit in the speech copy."
+  (let* ((start (line-beginning-position))
+         (end (line-end-position))
+         (line (emacsvox-aural-source-substring start end)))
+    (when isearch-other-end
+      (let ((from (max start (min (point) isearch-other-end)))
+            (to (min end (max (point) isearch-other-end))))
+        (when (< from to)
+          (put-text-property (- from start) (- to start)
+                             'personality 'voice-bolden line))))
+    (let ((emacsvox-aural-submission-occasion 'navigation))
+      (tts-speak line))))
+
 (defun emacsvox--advice-isearch-search-after (&rest _)
   "Speak the hit."
-  (cond ((null isearch-success) (emacsvox-icon 'search-miss))
-        (t (emacsvox-icon 'search-hit)
-           (when (sit-for 0.1)
-             (save-excursion
-               (ems-set-personality-temporarily
-                (point) isearch-other-end 'voice-bolden
-                (tts-speak
-                 (emacsvox-aural-source-substring
-                  (line-beginning-position) (line-end-position)))))))))
+  (if (not isearch-success)
+      (emacsvox-icon 'search-miss)
+    (emacsvox-icon 'search-hit)
+    (when (sit-for 0.1) (emacsvox--isearch-speak-hit))))
 
 (defun emacsvox--advice-isearch-delete-char-after (&rest _)
   "Speak the shortened isearch string and current hit."
   (tts-speak (propertize isearch-string 'personality 'voice-bolden))
   (when (sit-for 0.1)
     (emacsvox-icon 'search-hit)
-    (ems-set-personality-temporarily (point)
-                                     (if isearch-forward
-                                         (- (point)
-                                            (length isearch-string))
-                                       (+ (point)
-                                          (length isearch-string)))
-                                     'voice-bolden
-                                     (emacsvox-speak-line))))
+    (emacsvox--isearch-speak-hit)))
 
 (defun emacsvox--advice-isearch-toggle-case-fold-after (&rest _)
   "Announce the new isearch case-fold state."
