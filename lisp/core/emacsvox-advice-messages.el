@@ -122,7 +122,7 @@ the existing Emacs message log."
                   (and overlay
                        (overlay-get overlay 'after-string))))
         (when output
-          (setq output (string-trim output)))
+          (setq output (string-trim (emacsvox-aural--feedback-copy output))))
         (when
             (and
              output
@@ -143,9 +143,40 @@ the existing Emacs message log."
   "Call ORIGINAL and speak a newly set minibuffer message."
   (emacsvox--message-around original arguments))
 
+(defun emacsvox--protect-logged-message (text)
+  "Restore password markings that Emacs strips when logging TEXT.
+Match only the new entry, allowing for a repetition count at the end.
+Keep the characters and omit all form data from the markings."
+  (let* ((mask (emacsvox-aural--mask-passwords text))
+         (limit (length text))
+         (property 'emacsvox-aural--masked-password)
+         (start (text-property-not-all 0 limit property nil mask)))
+    (when start
+      (with-current-buffer (messages-buffer)
+        (save-restriction
+          (widen)
+          (let ((base (save-excursion
+                        (goto-char (point-max))
+                        (forward-line (- (1+ (cl-count ?\n text))))
+                        (point))))
+            (when (and (<= (+ base limit) (point-max))
+                       (equal text (buffer-substring-no-properties
+                                    base (+ base limit))))
+              (with-silent-modifications
+                (while start
+                  (let ((end (next-single-property-change
+                              start property mask limit)))
+                    (put-text-property (+ base start) (+ base end)
+                                       'emacsvox-aural--password-source t)
+                    (setq start (text-property-not-all
+                                 end limit property nil mask))))))))))))
+
 (defun emacsvox--advice-message-around (original &rest arguments)
   "Call ORIGINAL and speak a new message."
-  (emacsvox--message-around original arguments))
+  (let ((result (emacsvox--message-around original arguments)))
+    (when (and message-log-max (stringp result))
+      (emacsvox--protect-logged-message result))
+    result))
 
 (defun emacsvox--line-report-around (command original arguments)
   "Speak the report returned by ORIGINAL when COMMAND is requested interactively."

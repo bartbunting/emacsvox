@@ -119,24 +119,22 @@ choices.  Otherwise read the last Messages line, or the cached message
 with prefix FROM-MESSAGE-CACHE.  Interactive use also copies the text
 to the kill ring."
   (interactive "P")
-  (let ((question (and (fboundp 'emacsvox--choice-text)
-                       (emacsvox--choice-text))))
-    (if question
-        (progn
-          (tts-speak question)
-          (when (called-interactively-p 'interactive) (kill-new question)))
-      (when (and emacsvox-last-message (called-interactively-p 'interactive))
-        (kill-new emacsvox-last-message))
-      (cond
-       (from-message-cache (tts-speak emacsvox-last-message))
-       (t
-        (save-current-buffer
-          (set-buffer "*Messages*")
+  (let ((text (or (and (fboundp 'emacsvox--choice-text)
+                       (emacsvox--choice-text))
+                  (and from-message-cache emacsvox-last-message))))
+    (cond
+     (text
+      (setq text (emacsvox-aural--feedback-copy text))
+      (tts-speak text))
+     ((not from-message-cache)
+      (with-current-buffer (messages-buffer)
+        (save-excursion
           (goto-char (point-max))
           (skip-syntax-backward " >")
-          (emacsvox-speak-line)
-          (when (called-interactively-p 'interactive)
-            (kill-new (ems--this-line)))))))))
+          (setq text (emacsvox-aural--feedback-copy (ems--this-line)))
+          (emacsvox-speak-line)))))
+    (when (and text (called-interactively-p 'interactive))
+      (kill-new text))))
 
 ;;; Pip: Use Piper if available.
 ;; Uses pip if piper loaded, otherwise falls back to notifications
