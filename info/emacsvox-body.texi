@@ -3989,10 +3989,14 @@ Include or exclude feedback from Aural interfaces themselves.
 
 To change the same policy from a menu@comma{} open @kbd{C-e H f H}. Select @emph{Retained
 records} and use @kbd{@key{RET}} for an exact nonnegative limit@comma{} or Shift-left/right to
-adjust by one. Lowering the limit immediately discards the oldest excess
-records; zero clears and disables history. Increasing it cannot restore those
-records. The menu's @kbd{i} toggles interface recording@comma{} and @kbd{w} saves both defaults
-through Customize. Retained feedback itself is never saved by this action.
+adjust by one. Lowering the limit immediately removes the oldest excess
+records from history and all open Recent Feedback lists. Setting the limit
+to zero clears history and stops recording. Raising it cannot restore
+discarded records. Any @emph{Feedback Details} or @emph{Debug details} buffers you
+already opened keep their own snapshots.
+
+Press @kbd{i} to toggle interface recording. Press @kbd{w} to save both defaults
+through Customize without saving any recorded text.
 
 Aural interface feedback is excluded by default so it does not displace the
 feedback being investigated. This includes their prompts@comma{} completion choices@comma{}
@@ -4004,7 +4008,7 @@ Changing the setting affects new recordings@comma{} not entries already retained
 Feedback Details selects a separate read-only buffer and gives a brief
 introduction. It stays attached to its presentation as new feedback arrives;
 ordinary Help does not replace it. When opened from Recent Feedback@comma{} @kbd{q}
-returns to the same row and column.
+returns to the same row and column if the record is still listed.
 
 Where integrations supply semantic fields@comma{} the report groups consecutive voice
 spans accordingly. Notmuch results@comma{} for example@comma{} expose @emph{Authors}@comma{} @emph{Subject}@comma{}
@@ -6960,9 +6964,13 @@ see @ref{Reporting Speech Problems, , Prepare a useful problem report}.
 Press @kbd{C-e H d} to inspect changes without making another one. The snapshot
 separates captured-buffer values@comma{} global defaults and saved startup values
 known to Customize. It includes loaded Emacsvox@comma{} TTS and Omnivox options that
-are saved@comma{} buffer-local or nonstandard. Saved expressions appear as recorded.
-Press @kbd{@key{RET}} to read a complete row with its scope@comma{} @kbd{g} to refresh the
-snapshot@comma{} and @kbd{q} to return.
+are saved@comma{} buffer-local or nonstandard. Press @kbd{@key{RET}} to read a complete
+row with its scope@comma{} @kbd{g} to refresh the snapshot@comma{} and @kbd{q} to return.
+
+Saved expressions normally appear as recorded. For the Bookshare and
+Google Knowledge Graph API keys@comma{} the snapshot shows and speaks @emph{Configured}
+or @emph{Unset} in place of each value. A saved expression for either key appears
+as @emph{Expression hidden}.
 
 Editor and cue drafts appear separately. The snapshot does not reread files@comma{}
 query the speech host@comma{} establish that saved data is active or include options

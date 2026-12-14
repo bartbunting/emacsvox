@@ -4180,10 +4180,14 @@ original delivery.
    To change the same policy from a menu, open ‘C-e H f H’.  Select
 _Retained records_ and use ‘<RET>’ for an exact nonnegative limit, or
 Shift-left/right to adjust by one.  Lowering the limit immediately
-discards the oldest excess records; zero clears and disables history.
-Increasing it cannot restore those records.  The menu's ‘i’ toggles
-interface recording, and ‘w’ saves both defaults through Customize.
-Retained feedback itself is never saved by this action.
+removes the oldest excess records from history and all open Recent
+Feedback lists.  Setting the limit to zero clears history and stops
+recording.  Raising it cannot restore discarded records.  Any _Feedback
+Details_ or _Debug details_ buffers you already opened keep their own
+snapshots.
+
+   Press ‘i’ to toggle interface recording.  Press ‘w’ to save both
+defaults through Customize without saving any recorded text.
 
    Aural interface feedback is excluded by default so it does not
 displace the feedback being investigated.  This includes their prompts,
@@ -4197,7 +4201,8 @@ recordings, not entries already retained.
 Feedback Details selects a separate read-only buffer and gives a brief
 introduction.  It stays attached to its presentation as new feedback
 arrives; ordinary Help does not replace it.  When opened from Recent
-Feedback, ‘q’ returns to the same row and column.
+Feedback, ‘q’ returns to the same row and column if the record is still
+listed.
 
    Where integrations supply semantic fields, the report groups
 consecutive voice spans accordingly.  Notmuch results, for example,
