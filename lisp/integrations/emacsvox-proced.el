@@ -272,6 +272,14 @@
              name)
            names))))
 
+(defun emacsvox--advice-proced-omit-processes-after (&rest _)
+  "Refresh jump choices when Proced removes rows without a full update."
+  (emacsvox-proced-update-process-cache))
+
+(advice-add 'proced-omit-processes :after
+            #'emacsvox--advice-proced-omit-processes-after
+            '((name . emacsvox)))
+
 (defun emacsvox-proced--present (name key value occasion &optional cue)
   "Echo NAME and VALUE and present field KEY for OCCASION with optional CUE."
   (let ((empty (or (null value) (string-blank-p value))))

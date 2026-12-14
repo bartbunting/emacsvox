@@ -432,5 +432,18 @@
           (should-error (call-interactively (key-binding "m")) :type 'user-error)))
       (should-not events))))
 
+(ert-deftest emacsvox-proced-jump-does-not-offer-omitted-rows ()
+  "Omitting a process updates the jump choices before the next refresh."
+  (with-temp-buffer
+    (emacsvox-proced-test--listing)
+    (let ((current-prefix-arg 1))
+      (should (= 1 (call-interactively (key-binding "o")))))
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_prompt choices &rest _)
+                 (should (equal choices '("fox b" "owl")))
+                 "fox b")))
+      (call-interactively (key-binding "j")))
+    (should (eq (proced-pid-at-point) 22))))
+
 (provide 'emacsvox-proced-tests)
 ;;; emacsvox-proced-tests.el ends here
