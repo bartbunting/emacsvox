@@ -54,8 +54,8 @@
 (require 'sox-gen)
 (require 'shr)
 (declare-function operate-on-rectangle "rect" (function start end coerce-tabs))
+(declare-function extract-rectangle-bounds "rect" (start end))
 
-(declare-function word-at-point "thingatpt" (&optional no-properties))
 (require 'text-property-search)
 
 ;;;  This line:
@@ -353,6 +353,8 @@ before speaking.  Confirmation applies only to the current reading.")
    ((string-empty-p line) 'empty)
    ((string-match-p emacsvox-speak-blank-line-regexp line)
     'whitespace-only)
+   ((text-property-not-all 0 (length line) 'emacsvox-aural--masked-password nil line)
+    nil)
    ((or (eq 'all tts-punctuation-mode)
         (omnivox-punctuation-profiles--mode-p tts-punctuation-mode)) nil)
    ((string-match-p emacsvox-horizontal-rule line) 'separator)
@@ -840,25 +842,29 @@ Local to each buffer.  Used to decide if we  spell or speak the word. ")
 
 (defun emacsvox-speak-spell-word (word)
   "Spell WORD."
-  
-  (let ((result "")
-        (char-string ""))
-    (cl-loop for char across word
-             do
-             (setq char-string (format "%c " char))
-             (when (char-uppercase-p char)
-               (put-text-property 0 1
-                                  'personality 'voice-animate
-                                  char-string))
-             (setq result
-                   (concat result
-                           char-string)))
-    (tts-speak result)))
+  (if (and word (text-property-not-all
+                 0 (length word) 'emacsvox-aural--masked-password nil word))
+      (tts-speak word)
+    (let ((result "")
+          (char-string ""))
+      (cl-loop for char across word
+               do
+               (setq char-string (format "%c " char))
+               (when (char-uppercase-p char)
+                 (put-text-property 0 1
+                                    'personality 'voice-animate
+                                    char-string))
+               (setq result
+                     (concat result
+                             char-string)))
+      (tts-speak result))))
 
 (defun emacsvox-speak-spell-current-word ()
   "Spell word at  point."
   (interactive)
-  (emacsvox-speak-spell-word (word-at-point)))
+  (when-let* ((bounds (bounds-of-thing-at-point 'word)))
+    (emacsvox-speak-spell-word
+     (emacsvox-aural-source-substring (car bounds) (cdr bounds)))))
 
 (defun emacsvox-speak-word (&optional arg)
   "Speak current word.
@@ -1294,7 +1300,13 @@ Rectangle is delimited by point and mark.  When call from a
 program, arguments specify the START and END of the rectangle."
   (interactive "r")
   (require 'rect)
-  (tts-speak-list (extract-rectangle start end)))
+  ;; Rectangle strings lose the source positions needed to protect input.
+  (tts-speak-list
+   (if (emacsvox-aural--password-input-start)
+       (mapcar (lambda (bounds)
+                 (emacsvox-aural-source-substring (car bounds) (cdr bounds)))
+               (extract-rectangle-bounds start end))
+     (extract-rectangle start end))))
 
 ;;;   Auxiliary functions:
 

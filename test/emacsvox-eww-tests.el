@@ -64,6 +64,141 @@
   "Loading the integration does not recreate removed `eww-quit'."
   (should-not (fboundp 'eww-quit)))
 
+(ert-deftest emacsvox-eww-password-source-preserves-adjacent-text ()
+  "Drop the password and its form properties even in a partial reading."
+  (with-temp-buffer
+    (insert (propertize "User " 'display "Label"))
+    (eww-form-text '(input ((type . "text") (value . "Alex") (size . "4"))))
+    (let ((start (point)))
+      (eww-form-text '(input ((type . "password") (value . "démox") (size . "5"))))
+      (insert "Next")
+      (let ((full (emacsvox-aural-source-substring (point-min) (point-max)))
+            (part (emacsvox-aural-source-substring (+ start 2) (point-min))))
+        (should (equal full "User Alex ***** Next"))
+        (should (equal part "User Alex **"))
+        (should (equal (get-text-property 0 'display full) "Label"))
+        (dolist (copy (list full part))
+          (should-not (get-text-property (1- start) 'eww-form copy))
+          (should-not (get-text-property (1- start) 'field copy))))
+      (should (equal (buffer-string) "User Alex démox Next"))
+      (should (equal (plist-get (get-text-property start 'eww-form) :value)
+                     "démox")))))
+
+(ert-deftest emacsvox-eww-password-legacy-speech-without-source-positions ()
+  "Protect EWW strings even when a legacy caller sends a raw field copy."
+  (with-temp-buffer
+    (eww-form-text '(input ((type . "password") (value . "demox") (size . "5"))))
+    (let* ((raw (buffer-substring (point-min) (+ 5 (point-min))))
+           (prepared (emacsvox-aural-prepare-text raw)))
+      (should (equal prepared "hidden password"))
+      (should-not (get-text-property 0 'eww-form prepared))
+      (should (equal raw "demox")))))
+
+(ert-deftest emacsvox-eww-password-readers-protect-speech-and-history ()
+  "Reading a password field sends only safe text to speech and Recent Feedback."
+  (with-temp-buffer
+    (insert "Label ")
+    (let ((start (point)))
+      (eww-form-text '(input ((type . "password") (value . "demox") (size . "12"))))
+      (put-text-property start (+ start 5) 'display "*****")
+      (goto-char (+ start 2)))
+    (dolist (reader '(emacsvox-speak-line emacsvox-speak-field
+                      emacsvox-speak-word emacsvox-speak-spell-current-word
+                      emacsvox-speak-buffer))
+      (let ((emacsvox-aural-presentation-history nil)
+            (emacsvox-aural-presentation-history-limit 10)
+            (emacsvox-use-icons nil)
+            queued)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'tts-speak)
+                   (lambda (text)
+                     (let ((prepared (if (emacsvox-aural-prepared-text-p text)
+                                         text
+                                       (emacsvox-aural-prepare-text text))))
+                       (with-temp-buffer
+                         (insert prepared)
+                         (tts-audio-format (point-min) (point-max))))))
+                  ((symbol-function 'tts-voice-reset-code) (lambda () "RESET"))
+                  ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                  ((symbol-function 'tts--protocol-silence) #'ignore)
+                  ((symbol-function 'tts--protocol-queue-text)
+                   (lambda (text) (push text queued))))
+          (funcall reader))
+        (let ((speech (apply #'concat (nreverse queued))))
+          (should (string-search "hidden password" speech))
+          (should-not (string-search "demox" speech))
+          (when (memq reader '(emacsvox-speak-line emacsvox-speak-buffer))
+            (should (string-search "Label" speech))))
+        (let ((history
+               (mapconcat
+                (lambda (record)
+                  (mapconcat #'cadr (emacsvox-aural-presentation-record-runs record)))
+                emacsvox-aural-presentation-history)))
+          (should (string-search "hidden password" history))
+          (should-not (string-search "demox" history)))))))
+
+(ert-deftest emacsvox-eww-password-edits-before-display-update ()
+  "Guard typed and explicitly inserted characters before EWW masks them."
+  (require 'emacsvox-advice)
+  (with-temp-buffer
+    (eww-form-text '(input ((type . "password") (size . "12"))))
+    (goto-char (point-min))
+    (let ((emacsvox-character-echo t)
+          (last-command-event ?x)
+          (post-self-insert-hook '(emacsvox-post-self-insert-hook))
+          speech)
+      (cl-letf (((symbol-function 'tts-letter) (lambda (s) (push s speech)))
+                ((symbol-function 'tts-speak) (lambda (s) (push s speech)))
+                ((symbol-function 'tts-stop) #'ignore))
+        (let ((noninteractive nil)) (self-insert-command 1))
+        (should-not (get-text-property (point-min) 'display))
+        (emacsvox-speak-preceding-char)
+        (let ((ems--interactive-fn-name 'insert-char))
+          (insert-char ?q 1))
+        (should (equal speech '("dot" "dot" "dot")))))))
+
+(ert-deftest emacsvox-eww-password-paste-before-display-update ()
+  "Protect a paste whether point ends up before or after the inserted text."
+  (require 'emacsvox-advice)
+  (dolist (prefix '(nil (4)))
+    (with-temp-buffer
+      (eww-form-text '(input ((type . "password") (size . "12"))))
+      (goto-char (point-min))
+      (let* ((kill-ring (list "demox"))
+             (kill-ring-yank-pointer kill-ring)
+             (interprogram-paste-function nil)
+             (current-prefix-arg prefix)
+             (ems--interactive-fn-name 'yank)
+             speech)
+        (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'tts-speak)
+                   (lambda (text) (push (substring-no-properties text) speech))))
+          (call-interactively #'yank))
+        (should (string-prefix-p "demox" (buffer-string)))
+        (should (equal speech '("dot")))))))
+
+(ert-deftest emacsvox-eww-password-fill-before-display-update ()
+  "Announce the fill without reading a password or muting ordinary usernames."
+  (dolist (case '(("password" ?p "demox" "hidden password")
+                  ("text" ?p "demox" "hidden password")
+                  ("password" ?u "Alex" "hidden password")
+                  ("text" ?u "Alex" "Alex")))
+    (pcase-let ((`(,type ,key ,value ,expected) case))
+      (with-temp-buffer
+        (let ((major-mode 'eww-mode) speech)
+          (eww-form-text `(input ((type . ,type) (size . "12"))))
+          (goto-char (point-min))
+          (cl-letf (((symbol-function 'eww-current-url)
+                     (lambda () "https://example.invalid/"))
+                    ((symbol-function 'read-char) (lambda (&rest _) key))
+                    ((symbol-function 'url-user-for-url) (lambda (_) "Alex"))
+                    ((symbol-function 'url-password-for-url) (lambda (_) "demox"))
+                    ((symbol-function 'tts-speak)
+                     (lambda (text) (push (string-trim (substring-no-properties text)) speech))))
+            (emacsvox-eww-fillin-field))
+          (should (string-prefix-p value (buffer-string)))
+          (should (equal speech (list expected))))))))
+
 (ert-deftest emacsvox-eww-rendered-headings-use-palette-levels ()
   (with-temp-buffer
     (let ((shr-width 80) (shr-use-fonts nil))

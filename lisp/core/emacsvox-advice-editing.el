@@ -83,19 +83,22 @@ are passed through unchanged."
 
 (defun emacsvox--advice-insert-char-after (character &rest _)
   "Speak char."
-  (when (ems-interactive-p 'insert-char)
+  (when (and (ems-interactive-p 'insert-char)
+             (not (emacsvox-speak--password-edit (1- (point)) (point))))
     (emacsvox-speak-char-name character)))
 
 (defun emacsvox--backward-delete-char-around (target original arguments)
   "Speak before TARGET deletes backward, then call ORIGINAL with ARGUMENTS."
-  (when (ems-interactive-p target)
+  (when (and (ems-interactive-p target)
+             (not (emacsvox-speak--password-edit (1- (point)))))
     (emacsvox-speak-edit-operation 'deletion)
     (emacsvox-speak-this-char (preceding-char)))
   (apply original arguments))
 
 (defun emacsvox--delete-char-around (target original arguments)
   "Speak before TARGET deletes a character, then call ORIGINAL with ARGUMENTS."
-  (when (ems-interactive-p target)
+  (when (and (ems-interactive-p target)
+             (not (emacsvox-speak--password-edit (point))))
     (emacsvox-speak-edit-operation 'deletion)
     (emacsvox-speak-char t))
   (apply original arguments))

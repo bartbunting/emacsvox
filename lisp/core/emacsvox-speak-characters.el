@@ -78,12 +78,24 @@ current local  value to the result.")
 
 ;;; Echo Typing Chars:
 
+(defun emacsvox-speak--password-edit (position &optional insertion-end)
+  "Handle a masked edit at POSITION and return non-nil if it is protected.
+The password prompt announces its own edits after the command.
+For insertions, INSERTION-END identifies the end of the new text."
+  (cond
+   ((emacsvox-aural--password-input-start) t)
+   ((emacsvox-aural--password-at-p position insertion-end)
+    (tts-speak "dot")
+    t)))
+
 (defun emacsvox-post-self-insert-hook ()
   "Speaks the character if emacsvox-character-echo is true.
 See  command emacsvox-toggle-word-echo bound to
 \\[emacsvox-toggle-word-echo].
 Speech flushes as you type."
-  (when buffer-read-only (tts-speak "Buffer is read-only. "))
+  (when (and buffer-read-only
+             (not (emacsvox-aural--password-at-p (1- (point)) (point))))
+    (tts-speak "Buffer is read-only. "))
   (when
       (and (eq (preceding-char) last-command-event) ; Sanity check.
            (not executing-kbd-macro)
@@ -91,6 +103,10 @@ Speech flushes as you type."
     (let ((display (get-char-property (1- (point)) 'display)))
       (tts-stop 'all)
       (cond
+       ((emacsvox-aural--password-at-p (1- (point)) (point))
+        (when (and emacsvox-character-echo
+                   (not (emacsvox-aural--password-input-start)))
+          (tts-speak "dot")))
        ((stringp display) (tts-speak display))
        ((and emacsvox-word-echo
              (= (char-syntax last-command-event)32))
@@ -296,6 +312,7 @@ Pronounces character phonetically unless  called with a PREFIX arg."
       (and (listp display) (message "%s" (car display))))
     (when char
       (cond
+       ((emacsvox-aural--password-at-p (point)) (tts-speak "dot"))
        ((stringp display) (tts-speak display))
        ((and (not prefix)
              (emacsvox-is-alpha-p char))
@@ -309,6 +326,7 @@ Pronounces character phonetically unless  called with a PREFIX arg."
         (display (get-char-property (max (point-min) (1- (point))) 'display)))
     (when char
       (cond
+       ((emacsvox-aural--password-at-p (1- (point))) (tts-speak "dot"))
        ((stringp display) (tts-speak display))
        ((> char 128) (emacsvox-speak-char-name char))
        (t (emacsvox-speak-this-char char))))))

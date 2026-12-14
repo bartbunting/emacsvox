@@ -176,7 +176,7 @@ At the accessible buffer end, speak the final field."
                     (1+ position) 'field nil (point-min)))
             (end (next-single-property-change
                   position 'field nil (point-max))))
-       (buffer-substring start end)))))
+       (emacsvox-aural-source-substring start end)))))
 
 (defun emacsvox-speak-next-field ()
   "Move to and speak next field.

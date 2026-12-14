@@ -2436,18 +2436,18 @@ with an interactive prefix arg. "
   "Fill in user or passwd field using auth-source backend."
   (interactive)
   (emacsvox-eww-browser-check)
-  (let ((url (eww-current-url))
-        (result nil))
+  (let ((url (eww-current-url)) (start (point)) choice result)
     (cl-assert url t "No current url")
-    (setq result
-          (cl-case
-              (read-char "u  User, p Password")
-            (?u  (url-user-for-url url))
-            (?p  (url-password-for-url url))
-            (otherwise nil)))
+    (setq choice (read-char "u  User, p Password")
+          result (cl-case choice
+                   (?u (url-user-for-url url))
+                   (?p (url-password-for-url url))))
     (cl-assert result t "No value found to insert here")
-    (when result (insert result))
-    (emacsvox-speak-line)))
+    (insert result)
+    ;; Also protect a password requested while point is in a plain field.
+    (if (or (eq choice ?p) (emacsvox-aural--password-at-p start (point)))
+        (tts-speak "hidden password")
+      (emacsvox-speak-line))))
 
 ;;; Enable Table Browsing:
 

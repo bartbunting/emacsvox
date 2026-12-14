@@ -1597,7 +1597,10 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
     (yank yank-pop)
     "Speak the text inserted by an interactive yank command."
   (emacsvox-icon 'yank-object)
-  (emacsvox-speak-region (mark 'force) (point)))
+  (let ((other (mark 'force)))
+    (unless (emacsvox-speak--password-edit
+             (min other (point)) (max other (point)))
+      (emacsvox-speak-region other (point)))))
 
 ;;;  advice non-incremental searchers
 
@@ -1760,8 +1763,9 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
   (when (ems-interactive-p 'mark-word)
     (emacsvox-icon 'mark-object)
     (message "Word %s marked"
-             (buffer-substring-no-properties
-              (point) (mark 'force)))))
+             (substring-no-properties
+              (emacsvox-aural--describe-passwords
+               (emacsvox-aural-source-substring (point) (mark 'force)))))))
 
 (advice-add
  'mark-word :after #'emacsvox--advice-mark-word-after

@@ -357,14 +357,19 @@ Return the reader's result and the speech and stop events in order."
     ;; C-e is the Emacsvox prefix in the full test environment.
     (define-key read-passwd-map (kbd "C-a") #'move-beginning-of-line)
     (define-key read-passwd-map (kbd "C-e") #'move-end-of-line)
+    (define-key read-passwd-map (kbd "C-d") #'delete-char)
+    (define-key read-passwd-map [f6] #'emacsvox-speak-line)
     (cl-letf (((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'tts-stop)
                (lambda (&rest args) (push (cons 'stop args) events)))
               ((symbol-function 'tts-notify)
                (lambda (text &rest _) (push (list 'notify text) events)))
+              ((symbol-function 'tts-letter)
+               (lambda (text) (push (list 'letter text) events)))
               ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events)))
+               (lambda (text)
+                 (push (list 'speak (substring-no-properties text)) events)))
               ((symbol-function 'emacsvox-test--password-command)
                (lambda ()
                  (interactive)
@@ -394,13 +399,59 @@ Return the reader's result and the speech and stop events in order."
             '((stop all))))))
 
 (ert-deftest emacsvox-read-passwd-edit-feedback-does-not-repeat-on-navigation ()
-  "Typing and deletion produce masked feedback; intervening motion does not."
+  "Only the password reader echoes masked edits in either direction."
+  (dolist (keys '("x DEL RET" "x C-a C-e DEL RET" "x C-a C-d RET"))
+    (pcase-let ((`(,result ,events) (emacsvox-test--read-password keys)))
+      (should (equal result ""))
+      (should-not (assq 'letter events))
+      (should-not (member '(speak "*") events))
+      (should-not (seq-some (lambda (event)
+                              (and (eq (car event) 'speak)
+                                   (string-search "x" (cadr event))))
+                            events))
+      (should
+       (equal (seq-filter (lambda (event) (eq (car event) 'notify)) events)
+              '((notify "dot") (notify "dot")))))))
+
+(ert-deftest emacsvox-read-passwd-line-respects-visibility ()
+  "Read the prompt every time and the value only while explicitly visible."
   (pcase-let ((`(,result ,events)
-               (emacsvox-test--read-password "x C-a C-e DEL RET")))
-    (should (equal result ""))
-    (should
-     (equal (seq-filter (lambda (event) (eq (car event) 'notify)) events)
-            '((notify "dot") (notify "dot"))))))
+               (emacsvox-test--read-password
+                "d e m o x <f6> TAB <f6> TAB <f6> RET")))
+    (should (equal result "demox"))
+    (let ((prompt "Password for /sudo:root@localhost: "))
+      (should
+       (equal (mapcar #'cadr (seq-filter (lambda (e) (eq (car e) 'speak)) events))
+              (list prompt (concat prompt "hidden password")
+                    (concat prompt "demox") (concat prompt "hidden password")))))))
+
+(ert-deftest emacsvox-read-passwd-selection-and-search-feedback ()
+  "Keep masked input out of spoken selections, search hits and messages."
+  (with-temp-buffer
+    (insert "demox")
+    (set-mark (point-max))
+    (goto-char (point-min))
+    (setq-local read-passwd-mode t)
+    (let ((read-passwd--password-hidden t)
+          (read-passwd--hide-password t)
+          (ems--interactive-fn-name 'mark-word)
+          (isearch-success t)
+          (isearch-other-end (1+ (point)))
+          speech marked)
+      (cl-letf (((symbol-function 'tts-speak)
+                 (lambda (text) (push (substring-no-properties text) speech)))
+                ((symbol-function 'message)
+                 (lambda (fmt &rest args) (setq marked (apply #'format fmt args))))
+                ((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'sit-for) (lambda (&rest _) t)))
+        (emacsvox-speak-rectangle (point) (mark))
+        (emacsvox--advice-isearch-search-after)
+        (emacsvox--advice-mark-word-after))
+      (should (equal marked "Word hidden password marked"))
+      (should (equal (length speech) 2))
+      (dolist (text speech)
+        (should (string-search "*****" text))
+        (should-not (string-search "demox" text))))))
 
 (ert-deftest emacsvox-read-passwd-default-is-not-spoken ()
   "A default password is returned without being included in prompt speech."

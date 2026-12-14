@@ -91,13 +91,11 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
         (t (emacsvox-icon 'search-hit)
            (when (sit-for 0.1)
              (save-excursion
-               (ems-set-personality-temporarily (point)
-                                                isearch-other-end
-                                                'voice-bolden
-                                                (tts-speak
-                                                 (buffer-substring
-                                                  (line-beginning-position)
-                                                  (line-end-position)))))))))
+               (ems-set-personality-temporarily
+                (point) isearch-other-end 'voice-bolden
+                (tts-speak
+                 (emacsvox-aural-source-substring
+                  (line-beginning-position) (line-end-position)))))))))
 
 (defun emacsvox--advice-isearch-delete-char-after (&rest _)
   "Speak the shortened isearch string and current hit."

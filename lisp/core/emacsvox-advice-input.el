@@ -46,13 +46,10 @@
 (defvar emacsvox-last-message)
 (cl-declaim (special emacsvox-media-shortcuts))
 
-(defvar read-passwd--password-hidden)
-
-(defvar read-passwd--hide-password)
-
 (defun emacsvox--advice-quoted-insert-after (&rest _)
   "Speak the character inserted by interactive `quoted-insert'."
-  (when (ems-interactive-p 'quoted-insert)
+  (when (and (ems-interactive-p 'quoted-insert)
+             (not (emacsvox-speak--password-edit (1- (point)) (point))))
     (emacsvox-speak-this-char (preceding-char))))
 
 (defun emacsvox--advice-read-event-before (&optional prompt &rest _)
@@ -208,15 +205,6 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
 
 (defvar-local emacsvox--password-modified-tick nil
   "Character modification tick at the last password masking update.")
-
-(defun emacsvox--password-hidden-p ()
-  "Return whether password input is masked in the current minibuffer.
-Emacs 30 and 31 use different names for the visibility state.
-Treat unknown state as hidden."
-  (cond
-   ((boundp 'read-passwd--password-hidden) read-passwd--password-hidden)
-   ((boundp 'read-passwd--hide-password) read-passwd--hide-password)
-   (t t)))
 
 (defun emacsvox--advice-read-passwd--hide-password-after (&rest _)
   "Give password feedback only when the input changes."
