@@ -129,6 +129,18 @@
       (nreverse events)
       '(speak-field (icon task-done))))))
 
+(defun emacsvox-proced-test--update (&optional empty)
+  "Render the synthetic process list, or an EMPTY list if requested."
+  ;; Emacs 30 queries system processes to decide which columns to show.
+  (let ((rows (unless empty proced-process-alist)))
+    (cl-letf (((symbol-function 'list-system-processes)
+               (lambda () (mapcar #'car rows)))
+              ((symbol-function 'process-attributes)
+               (lambda (pid) (cdr (assq pid rows))))
+              ((symbol-function 'proced-process-attributes)
+               (lambda (&rest _) rows)))
+      (proced-update empty t))))
+
 (defun emacsvox-proced-test--listing (&optional format)
   "Build a Proced listing with synthetic attributes and optional FORMAT."
   (let ((proced-auto-update-interval nil)) (proced-mode))
@@ -139,7 +151,7 @@
                     (vsize . 100) (ttname . "tty1") (state . "R"))
                 (22 (user . "sky") (pid . 22) (comm . "fox") (args . "fox b"))
                 (33 (user . "sky") (pid . 33) (comm . "owl") (args . "owl"))))
-  (proced-update nil t)
+  (emacsvox-proced-test--update)
   (goto-char (point-min)))
 
 (ert-deftest emacsvox-proced-jump-selects-the-requested-row ()
@@ -184,10 +196,9 @@
   "Updating an empty result succeeds and never offers a previous row."
   (with-temp-buffer
     (emacsvox-proced-test--listing)
-    (cl-letf (((symbol-function 'proced-process-attributes) (lambda (&rest _) nil))
-              ((symbol-function 'completing-read)
+    (cl-letf (((symbol-function 'completing-read)
                (lambda (&rest _) (ert-fail "Empty list offered a choice"))))
-      (proced-update t t)
+      (emacsvox-proced-test--update t)
       (should-not emacsvox-proced-process-cache)
       (dolist (key '("j" "n" "p"))
         (should-error (call-interactively (key-binding key)) :type 'user-error)
@@ -200,7 +211,7 @@
     (setq-local proced-process-alist
                 '((10 (user . "a") (pid . 10) (args . "sleep"))
                   (20 (user . "a") (pid . 20) (args . "sleep"))))
-    (proced-update nil t)
+    (emacsvox-proced-test--update)
     (let ((choices emacsvox-proced-process-cache))
       (should (= 2 (length choices)))
       (should-not (equal (car choices) (cadr choices)))
@@ -225,7 +236,7 @@
                      (setq-local proced-process-alist
                                  '((11 (user . "sky") (pid . 11) (args . "fox a"))
                                    (44 (user . "sky") (pid . 44) (args . "owl"))))
-                     (proced-update nil t)
+                     (emacsvox-proced-test--update)
                      (goto-char (point-min)))
                    "owl")))
         (should-error (call-interactively (key-binding "j")) :type 'user-error)
@@ -239,7 +250,7 @@
                 '((10 (user . "a") (pid . 10) (args . "sleep"))
                   (20 (user . "a") (pid . 20) (args . "sleep"))
                   (30 (user . "a") (pid . 30) (args . "sleep (PID 20)"))))
-    (proced-update nil t)
+    (emacsvox-proced-test--update)
     (emacsvox-proced-jump-to-process "sleep (PID 20)")
     (should (= (proced-pid-at-point) 30))))
 
@@ -251,7 +262,7 @@
                 '((11 (user . "a") (pid . 11) (args . "demo"))
                   (22 (user . "b") (pid . 22) (comm . "solo"))
                   (33 (user . "c") (pid . 33))))
-    (proced-update nil t)
+    (emacsvox-proced-test--update)
     (goto-char (point-min))
     (let ((emacsvox-speak-messages t)
           (inhibit-message nil)
@@ -271,6 +282,97 @@
         (should (eq (plist-get facts :role) 'field))
         (should (eq (plist-get facts :field-kind) 'args))
         (should (memq 'focus-entered (plist-get facts :events)))))))
+
+(ert-deftest emacsvox-proced-inspection-uses-the-whole-row-and-real-attributes ()
+  "Read the selected field even on the mark column and preserve its units."
+  (with-temp-buffer
+    (emacsvox-proced-test--listing '(user pid vsize ttname state args))
+    (let ((emacsvox-speak-messages nil)
+          (memory (proced-format-memory 100)))
+      (should-not (get-text-property (point) 'proced-pid))
+      (should (equal (call-interactively (key-binding "a")) "Args: fox a"))
+      (should (equal (call-interactively (key-binding ",")) "User: sky"))
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (_prompt choices &rest _)
+                   (should (memq 'pid choices))
+                   "pid")))
+        (should (equal (call-interactively (key-binding ".")) "PID: 11")))
+      (dolist (example (list (cons ?v (concat "VSize: " memory))
+                             '(?T . "TTY: tty1") '(?S . "Stat: R")))
+        (let ((unread-command-events (list (car example))))
+          (should (equal (call-interactively (key-binding ";")) (cdr example)))))
+      (goto-char (text-property-any (point-min) (line-end-position)
+                                    'proced-key 'vsize))
+      (should (equal (call-interactively (key-binding ","))
+                     (concat "VSize: " memory))))))
+
+(ert-deftest emacsvox-proced-field-motion-stays-on-the-row ()
+  "Tab and backtab read the aligned field exactly once and stop at the ends."
+  (with-temp-buffer
+    (emacsvox-proced-test--listing '(user pid vsize args))
+    (let ((emacsvox-speak-messages t)
+          (inhibit-message nil)
+          (next (key-binding (kbd "TAB")))
+          (prev (key-binding (kbd "<backtab>")))
+          speech)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech))))
+        (call-interactively next)
+        (let ((before (point)))
+          (should-error (call-interactively prev) :type 'user-error)
+          (should (= (point) before)))
+        (call-interactively next)
+        (should (eq 'pid (get-text-property (point) 'proced-key)))
+        (call-interactively next)
+        (call-interactively next)
+        (let ((before (point)))
+          (should-error (call-interactively next) :type 'user-error)
+          (should (= (point) before)))
+        (call-interactively prev))
+      (let ((size (concat "VSize: " (proced-format-memory 100))))
+        (should (equal (reverse speech)
+                       (list "User: sky" "PID: 11" size "Args: fox a" size))))
+      (let* ((plan (emacsvox-aural-concrete-plan-at 0 (car speech)))
+             (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (eq (plist-get facts :field-kind) 'vsize))
+        (should (memq 'focus-entered (plist-get facts :events)))
+        (should (memq 'large-movement
+                      (mapcar #'emacsvox-aural-concrete-action-cue
+                              (emacsvox-aural-concrete-plan-before plan))))))))
+
+(ert-deftest emacsvox-proced-missing-fields-never-borrow-other-values ()
+  "Report missing data and avoid reading another row from the end marker."
+  (with-temp-buffer
+    (emacsvox-proced-test--listing '(user pid vsize args))
+    (forward-line 1)
+    (let ((emacsvox-speak-messages t)
+          (inhibit-message nil)
+          speech)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech))))
+        (emacsvox-proced-speak-field 'vsize)
+        (emacsvox-proced-speak-field 'vsize)
+        (goto-char (point-max))
+        (dolist (key '("a" "." "," "TAB" "<backtab>"))
+          (should-error (call-interactively (key-binding (kbd key))) :type 'user-error)
+          (should (eobp))))
+      (should (equal speech '("VSize: unavailable" "VSize: unavailable")))
+      (let* ((plan (emacsvox-aural-concrete-plan-at 0 (car speech)))
+             (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan)
+                               :occasion)
+                    'inspection))
+        (should (equal (plist-get facts :states) '(empty)))))))
+
+(ert-deftest emacsvox-proced-field-motion-handles-multiword-headings ()
+  "Space inside a heading does not create a second stop for the same key."
+  (with-temp-buffer
+    (let ((proced-grammar-alist (copy-tree proced-grammar-alist))
+          (emacsvox-speak-messages nil))
+      (setf (nth 1 (assq 'user proced-grammar-alist)) "User name")
+      (emacsvox-proced-test--listing)
+      (call-interactively (key-binding (kbd "TAB")))
+      (should (equal (call-interactively (key-binding ",")) "User name: sky"))
+      (call-interactively (key-binding (kbd "TAB")))
+      (should (equal (call-interactively (key-binding ",")) "PID: 11")))))
 
 (provide 'emacsvox-proced-tests)
 ;;; emacsvox-proced-tests.el ends here
