@@ -35,10 +35,25 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'ibuffer)
 (require 'ibuf-ext)
 
 ;;;  helpers 
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-ibuffer--present-row (&optional icon phase)
+  "Read the printed row and its optional ICON in PHASE as one transaction."
+  (let* ((buffer (ibuffer-current-buffer))
+         (emacsvox-aural-submission-module 'ibuffer)
+         (emacsvox-aural-submission-occasion 'navigation)
+         (emacsvox-aural-submission-facts
+          (when (buffer-live-p buffer)
+            (emacsvox-aural--buffer-entry-facts buffer))))
+    (emacsvox-speak--present-physical-line
+     nil (when icon (list (emacsvox-aural-compatibility-icon icon phase))))))
 
 (defun emacsvox-ibuffer-speak-buffer-line ()
   "Speak information about this buffer"
@@ -46,13 +61,13 @@
   
   (unless (eq major-mode 'ibuffer-mode)
     (error "This command can only be used in buffer menus"))
-  (emacsvox-speak-line))
+  (emacsvox-ibuffer--present-row))
 
 ;;;  summarizers
 
 (defun emacsvox-ibuffer-summarize-line ()
   "Summarize current line."
-  (emacsvox-speak-line))
+  (emacsvox-ibuffer--present-row))
 
 ;;;  speech enable interactive commands 
 
@@ -123,8 +138,7 @@
      (defun ,function (&rest _)
        "Cue and summarize after interactive Ibuffer navigation."
        (when (ems-interactive-p ',target)
-         (emacsvox-ibuffer-summarize-line)
-         (emacsvox-icon 'select-object)))
+         (emacsvox-ibuffer--present-row 'select-object 'after)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -208,8 +222,7 @@
      (defun ,function (&rest _)
        "Cue and speak after interactively changing an Ibuffer mark."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon ',icon)
-         (emacsvox-ibuffer-speak-buffer-line)))
+         (emacsvox-ibuffer--present-row ',icon)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -319,8 +332,7 @@
 (defun emacsvox--advice-ibuffer-jump-to-filter-group-after (&rest _)
   "Cue and speak after an interactive filter-group jump."
   (when (ems-interactive-p 'ibuffer-jump-to-filter-group)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-ibuffer-speak-buffer-line)))
+    (emacsvox-ibuffer--present-row 'large-movement)))
 
 (advice-add
  'ibuffer-jump-to-filter-group :after
@@ -430,8 +442,7 @@
 (defun emacsvox--advice-ibuffer-jump-to-buffer-after (&rest _)
   "Cue and speak after interactively jumping to an Ibuffer entry."
   (when (ems-interactive-p 'ibuffer-jump-to-buffer)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-ibuffer-speak-buffer-line)))
+    (emacsvox-ibuffer--present-row 'large-movement)))
 
 (advice-add
  'ibuffer-jump-to-buffer :after

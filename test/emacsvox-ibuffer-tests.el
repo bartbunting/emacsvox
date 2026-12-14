@@ -82,16 +82,14 @@
   "Only matching interactive Ibuffer navigation speaks and cues."
   (let ((ems--interactive-fn-name 'ibuffer-forward-line)
         events)
-    (cl-letf (((symbol-function 'emacsvox-ibuffer-summarize-line)
-               (lambda () (push 'summarize events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
+    (cl-letf (((symbol-function 'emacsvox-ibuffer--present-row)
+               (lambda (&rest args) (push args events))))
       (emacsvox--advice-ibuffer-backward-line-after)
       (emacsvox--advice-ibuffer-forward-line-after))
     (should
      (equal
       (nreverse events)
-      '(summarize (icon select-object))))))
+      '((select-object after))))))
 
 (ert-deftest emacsvox-ibuffer-bury-calls-original-once ()
   "Burying an Ibuffer entry preserves one original call and its result."
@@ -209,16 +207,14 @@
   "Only the matching interactive mark command cues and speaks."
   (let ((ems--interactive-fn-name 'ibuffer-unmark-forward)
         events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-ibuffer-speak-buffer-line)
-               (lambda () (push 'speak-line events))))
+    (cl-letf (((symbol-function 'emacsvox-ibuffer--present-row)
+               (lambda (&rest args) (push args events))))
       (emacsvox--advice-ibuffer-mark-forward-after)
       (emacsvox--advice-ibuffer-unmark-forward-after))
     (should
      (equal
       (nreverse events)
-      '((icon deselect-object) speak-line)))))
+      '((deselect-object))))))
 
 (ert-deftest emacsvox-ibuffer-operation-feedback-is-target-aware ()
   "Only the matching interactive buffer operation emits its cue."
@@ -447,6 +443,32 @@
       (nreverse events)
       '((icon task-done)
         (speak "Buffer hidden."))))))
+
+(ert-deftest emacsvox-ibuffer-navigation-keeps-target-states-and-cue-with-row ()
+  "Use the live target flags even if the printed row has stale markers."
+  (with-temp-buffer
+    (let ((target (current-buffer)))
+      (dolist (states '(nil (modified) (read-only) (modified read-only)))
+        (set-buffer-modified-p (memq 'modified states))
+        (setq buffer-read-only (memq 'read-only states))
+        (with-temp-buffer
+          (insert (propertize "Sample row" 'ibuffer-properties (list target)))
+          (goto-char (point-min))
+          (let ((ems--interactive-fn-name 'ibuffer-forward-line) reports)
+            (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args) (push (cons text args) reports))))
+              (emacsvox--advice-ibuffer-forward-line-after))
+            (should (equal (mapcar #'car reports) '("Sample row")))
+            (let* ((args (cdar reports)) (facts (plist-get args :facts))
+                   (actions (plist-get args :compatibility-actions)))
+              (should (eq (plist-get args :module) 'ibuffer))
+              (should (eq (plist-get args :occasion) 'navigation))
+              (should (eq (plist-get facts :role) 'buffer-entry))
+              (should (equal (plist-get facts :states) states))
+              (should (equal (mapcar #'emacsvox-aural-compatibility-action-value actions)
+                             '(select-object)))
+              (should (eq (emacsvox-aural-compatibility-action-phase (car actions))
+                          'after)))))))))
 
 (provide 'emacsvox-ibuffer-tests)
 ;;; emacsvox-ibuffer-tests.el ends here

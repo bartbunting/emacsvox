@@ -1853,6 +1853,13 @@
            :kind speech :text "expanded"))))))))
   "Optional built-in presentation layers for Agent Shell transcript blocks.")
 
+(defun emacsvox-aural--buffer-entry-facts (buffer)
+  "Describe the independent modified and read-only states of BUFFER."
+  (let ((states (delq nil (list (when (buffer-modified-p buffer) 'modified)
+                                (when (buffer-local-value 'buffer-read-only buffer)
+                                  'read-only)))))
+    (append '(:role buffer-entry) (when states (list :states states)))))
+
 (defun emacsvox-aural-register-workflow-provider ()
   "Register the shared cross-module workflow semantic vocabulary."
   (dolist (definition emacsvox-aural-workflow-semantics)

@@ -73,10 +73,8 @@
                (lambda (count) (push (list 'column count) events)))
               ((symbol-function 'define-key)
                (lambda (&rest _)))
-              ((symbol-function 'emacsvox-list-buffers-speak-buffer-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
+              ((symbol-function 'emacsvox-buff-menu--present-row)
+               (lambda (&rest args) (push (cons 'line args) events))))
       (should
        (eq
         window
@@ -84,41 +82,35 @@
     (should
      (equal
       (nreverse events)
-      '((window window) (column 3) line (icon open-object))))))
+      '((window window) (column 3) (line open-object after))))))
 
 (ert-deftest emacsvox-buff-menu-modified-feedback-uses-native-argument ()
   "Modified feedback reflects the native optional argument."
   (let ((ems--interactive-fn-name 'Buffer-menu-not-modified)
         events)
-    (cl-letf (((symbol-function 'emacsvox-list-buffers-speak-buffer-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
+    (cl-letf (((symbol-function 'emacsvox-buff-menu--present-row)
+               (lambda (&rest args) (push (cons 'line args) events))))
       (emacsvox--advice-Buffer-menu-not-modified-after t)
       (setq ems--interactive-fn-name 'Buffer-menu-not-modified)
       (emacsvox--advice-Buffer-menu-not-modified-after nil))
     (should
      (equal
       (nreverse events)
-      '(line
-        (icon modified-object)
-        line
-        (icon unmodified-object))))))
+      '((line modified-object after)
+        (line unmodified-object after))))))
 
 (ert-deftest emacsvox-buff-menu-row-feedback-is-target-aware ()
   "Only the matching Buffer Menu row command produces feedback."
   (let ((ems--interactive-fn-name 'Buffer-menu-mark)
         events)
-    (cl-letf (((symbol-function 'emacsvox-list-buffers-speak-buffer-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
+    (cl-letf (((symbol-function 'emacsvox-buff-menu--present-row)
+               (lambda (&rest args) (push (cons 'line args) events))))
       (emacsvox--advice-Buffer-menu-delete-after)
       (emacsvox--advice-Buffer-menu-mark-after))
     (should
      (equal
       (nreverse events)
-      '((icon mark-object) line)))))
+      '((line mark-object))))))
 
 (ert-deftest emacsvox-buff-menu-quit-feedback-is-mode-scoped ()
   "Interactive quit feedback is limited to Buffer Menu origins."
@@ -151,6 +143,34 @@
      (equal
       (nreverse events)
       '((icon close-object) mode-line)))))
+
+(ert-deftest emacsvox-buff-menu-row-reports-independent-target-states ()
+  "Read-only buffers can still have unsaved changes."
+  (with-temp-buffer
+    (let ((target (current-buffer)))
+      (dolist (states '(nil (modified) (read-only) (modified read-only)))
+        (set-buffer-modified-p (memq 'modified states))
+        (setq buffer-read-only (memq 'read-only states))
+        (with-temp-buffer
+          (setq major-mode 'Buffer-menu-mode)
+          (insert (propertize "row" 'tabulated-list-id target))
+          (goto-char (point-min))
+          (let (reports)
+            (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args) (push (cons text args) reports)))
+                      ((symbol-function 'emacsvox-icon)
+                       (lambda (&rest _) (ert-fail "Unexpected separate cue"))))
+              (emacsvox-list-buffers-speak-buffer-line))
+            (should (= (length reports) 1))
+            (let* ((args (cdar reports)) (facts (plist-get args :facts)))
+              (should (eq (plist-get args :module) 'buff-menu))
+              (should (eq (plist-get facts :role) 'buffer-entry))
+              (should (equal (plist-get facts :states) states))
+              (should (eq (and (string-match-p "read-only" (caar reports)) t)
+                          (and (memq 'read-only states) t)))
+              (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                     (plist-get args :compatibility-actions))
+                             (when (memq 'modified states) '(modified-object)))))))))))
 
 (provide 'emacsvox-buff-menu-tests)
 ;;; emacsvox-buff-menu-tests.el ends here

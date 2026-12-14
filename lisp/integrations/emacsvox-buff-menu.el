@@ -34,6 +34,8 @@
 ;;; Code:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 
 ;;;  voice personalities
 (voice-setup-add-map
@@ -46,58 +48,39 @@
 (defun emacsvox-list-buffers-speak-name ()
   "Speak the name of the buffer on this line"
   (interactive)
-  (cond
-   ((eq major-mode 'Buffer-menu-mode)
-    (let*((buffer (Buffer-menu-buffer t)))
-      (if (get-buffer buffer)
-          (tts-speak (buffer-name  buffer))
-        (error "No valid buffer on this line"))))
-   (t (error "This command can be used only in buffer menus"))))
+  (unless (eq major-mode 'Buffer-menu-mode)
+    (user-error "This command can be used only in buffer menus"))
+  (let ((buffer (Buffer-menu-buffer t)))
+    (emacsvox-aural-submit
+     (buffer-name buffer) :module 'buff-menu :occasion 'inspection
+     :facts (emacsvox-aural--buffer-entry-facts buffer))))
+
+(defun emacsvox-buff-menu--present-row (&optional icon phase)
+  "Speak the target buffer's summary, with optional ICON in PHASE."
+  (let* ((buffer (Buffer-menu-buffer t))
+         (facts (emacsvox-aural--buffer-entry-facts buffer))
+         (summary
+          (with-current-buffer buffer
+            (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))
+              (format "%s, a %s%s buffer%s with size %s"
+                      (buffer-name) (if buffer-read-only "read-only " "")
+                      mode-name (if file (format " visiting %s" file) "")
+                      (buffer-size))))))
+    (emacsvox-aural-submit
+     summary :module 'buff-menu :occasion 'navigation :facts facts
+     :compatibility-actions
+     (append
+      (when icon (list (emacsvox-aural-compatibility-icon icon phase)))
+      (when (and (memq 'modified (plist-get facts :states))
+                 (not (eq icon 'modified-object)))
+        (list (emacsvox-aural-compatibility-icon 'modified-object)))))))
 
 (defun emacsvox-list-buffers-speak-buffer-line ()
   "Speak information about this buffer"
   (interactive)
-  
   (unless (eq major-mode 'Buffer-menu-mode)
-    (error "This command can be used only in buffer menus"))
-  (let((buffer (Buffer-menu-buffer t)))
-    (cond
-     ((get-buffer buffer)
-      (when tts-stop-immediately (tts-stop))
-      (let ((name (buffer-name buffer))
-            (file (buffer-file-name buffer))
-            this-buffer-read-only
-            this-buffer-modified-p
-            this-buffer-size
-            this-buffer-mode-name
-            this-buffer-directory
-            (tts-stop-immediately nil))
-        (save-current-buffer
-          (set-buffer buffer)
-          (setq this-buffer-read-only buffer-read-only)
-          (setq this-buffer-modified-p (buffer-modified-p))
-          (setq this-buffer-size (buffer-size))
-          (setq this-buffer-mode-name mode-name)
-          (or file
-              ;; No visited file.  Check local value of
-              ;; list-buffers-directory.
-              (if (and (boundp 'list-buffers-directory)
-                       list-buffers-directory)
-                  (setq this-buffer-directory list-buffers-directory))))
-                                        ;format and speak the line
-        (when this-buffer-modified-p (emacsvox-icon 'modified-object))
-        (when this-buffer-read-only
-          (emacsvox-icon 'unmodified-object))
-        (tts-speak
-         (format  "%s a %s  buffer  %s with size  %s"
-                  name this-buffer-mode-name
-                  (if (or file this-buffer-directory)
-                      (format "visiting %s"
-                              (or file this-buffer-directory))
-                    "")
-                  this-buffer-size))))
-     (t(emacsvox-icon 'warn-user)
-       (emacsvox-speak-line)))))
+    (user-error "This command can be used only in buffer menus"))
+  (emacsvox-buff-menu--present-row))
 
 (defun emacsvox-list-buffers-next-line (count)
   "Speech enabled buffer menu navigation"
@@ -125,8 +108,7 @@
                 'emacsvox-list-buffers-next-line)
     (define-key Buffer-menu-mode-map "p"
                 'emacsvox-list-buffers-previous-line)
-    (emacsvox-list-buffers-speak-buffer-line)
-    (emacsvox-icon 'open-object))
+    (emacsvox-buff-menu--present-row 'open-object 'after))
   window)
 
 (advice-add
@@ -167,8 +149,7 @@
        (Buffer-menu-backup-unmark deselect-object)))
   (eval
    `(emacsvox-buff-menu--define-advice ,(car spec) :after
-      (emacsvox-icon ',(cadr spec))
-      (emacsvox-list-buffers-speak-buffer-line))))
+      (emacsvox-buff-menu--present-row ',(cadr spec)))))
 
 (emacsvox-buff-menu--define-advice Buffer-menu-select :after
   (emacsvox-icon 'select-object)
@@ -184,9 +165,8 @@
     (arg &rest _)
   "Report whether `Buffer-menu-not-modified' marked the buffer modified."
   (when (ems-interactive-p 'Buffer-menu-not-modified)
-    (emacsvox-list-buffers-speak-buffer-line)
-    (emacsvox-icon
-     (if arg 'modified-object 'unmodified-object))))
+    (emacsvox-buff-menu--present-row
+     (if arg 'modified-object 'unmodified-object) 'after)))
 
 (advice-add
  'Buffer-menu-not-modified :after
