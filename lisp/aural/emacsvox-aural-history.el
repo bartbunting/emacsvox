@@ -71,12 +71,35 @@ Each function receives the `emacsvox-aural-concrete-plan' that was submitted.
 Queue transport runs this after writing the transaction; standalone local cues
 run it after playback has been requested.")
 
+(defvar emacsvox-aural-presentation-history nil
+  "Newest-first bounded list of frozen presentation records.")
+
+(defvar emacsvox-aural--history-limit-changed-hook nil
+  "Hook run after applying a history limit and discarding excess records.")
+
+(defun emacsvox-aural--trim-history (limit)
+  "Keep at most the newest LIMIT presentation records."
+  (cond
+   ((zerop limit)
+    (setq emacsvox-aural-presentation-history nil))
+   ((> (length emacsvox-aural-presentation-history) limit)
+    (setcdr (nthcdr (1- limit) emacsvox-aural-presentation-history) nil))))
+
+(defun emacsvox-aural--set-history-limit (symbol limit)
+  "Apply LIMIT to SYMBOL and update history views after trimming."
+  (unless (natnump limit)
+    (user-error "Aural history limit must be a natural number: %S" limit))
+  (set-default symbol limit)
+  (emacsvox-aural--trim-history limit)
+  (run-hooks 'emacsvox-aural--history-limit-changed-hook))
+
 (defcustom emacsvox-aural-presentation-history-limit 20
   "Maximum number of transport-submitted presentations retained for inspection.
 
 History records contain frozen data and source names and positions, but never
 retain source buffers.  Set this to zero to disable history."
   :type 'natnum
+  :set #'emacsvox-aural--set-history-limit
   :group 'emacsvox-aural)
 
 (defcustom emacsvox-aural-history-record-interface-presentations nil
@@ -87,9 +110,6 @@ help, previews, and status speech do not displace source-buffer feedback.
 Enable it temporarily when diagnosing presentation inside the Aural UI."
   :type 'boolean
   :group 'emacsvox-aural)
-
-(defvar emacsvox-aural-presentation-history nil
-  "Newest-first bounded list of frozen presentation records.")
 
 (defvar emacsvox-aural--presentation-sequence 0
   "Sequence used to identify frozen presentation records.")
@@ -203,17 +223,9 @@ record only if that packet is actually sent.")
 
 (defun emacsvox-aural--retain-presentation-record (record)
   "Retain bounded presentation RECORD and return it."
-  (if (zerop emacsvox-aural-presentation-history-limit)
-      (setq emacsvox-aural-presentation-history nil)
-    (push record emacsvox-aural-presentation-history)
-    (when
-        (> (length emacsvox-aural-presentation-history)
-           emacsvox-aural-presentation-history-limit)
-      (setcdr
-       (nthcdr
-        (1- emacsvox-aural-presentation-history-limit)
-        emacsvox-aural-presentation-history)
-       nil)))
+  (unless (zerop emacsvox-aural-presentation-history-limit)
+    (push record emacsvox-aural-presentation-history))
+  (emacsvox-aural--trim-history emacsvox-aural-presentation-history-limit)
   record)
 
 (defun emacsvox-aural--history-text-prefix (text byte-limit)

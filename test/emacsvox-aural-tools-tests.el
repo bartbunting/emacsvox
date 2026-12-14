@@ -1859,6 +1859,35 @@
           (kill-buffer "*Recent Aural Feedback*"))
         (kill-buffer source)))))
 
+(ert-deftest emacsvox-aural-tools-history-limit-refreshes-other-browsers ()
+  "Drop expired rows and keep the selected surviving cell in an open browser."
+  (dolist (set-limit (list #'emacsvox-aural-set-history-limit
+                           (lambda (limit)
+                             (setopt emacsvox-aural-presentation-history-limit limit))))
+    (emacsvox-test--with-aural-tools
+      (cl-letf (((get 'emacsvox-aural-presentation-history-limit 'custom-check-value) nil))
+        (dolist (text '("Old passage" "Middle passage" "New passage"))
+          (emacsvox-aural-record-presentation
+           (emacsvox-aural--make-concrete-plan
+            :content (emacsvox-aural--make-concrete-content :speak t :text text))))
+        (with-temp-buffer
+          (emacsvox-aural-recent-feedback-mode)
+          (emacsvox-aural-recent-feedback-refresh)
+          (should (string-search "Old passage" (buffer-string)))
+          (should (emacsvox-aural-ui-goto-row 2))
+          (emacsvox-aural-ui-goto-tabulated-column 2)
+          (with-temp-buffer (funcall set-limit 2))
+          (should (equal (mapcar #'car tabulated-list-entries) '(3 2)))
+          (should-not (string-search "Old passage" (buffer-string)))
+          (should (= (tabulated-list-get-id) 2))
+          (should (= (emacsvox-aural-ui-tabulated-column-index) 2))
+          (with-temp-buffer (funcall set-limit 0))
+          (should-not emacsvox-aural-presentation-history)
+          (should-not tabulated-list-entries)
+          (should (zerop (buffer-size)))
+          (dolist (key '("SPC" "." "P"))
+            (should-error (call-interactively (key-binding (kbd key))) :type 'user-error)))))))
+
 (ert-deftest emacsvox-aural-tools-historical-remappers-require-source-identity ()
   "Both remappers accept original identity, including renames, and reject reuse."
   (dolist (state '(replaced original renamed missing-identity))

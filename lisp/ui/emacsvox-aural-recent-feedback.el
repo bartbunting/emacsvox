@@ -270,6 +270,17 @@
    (when-let* ((record (car emacsvox-aural-presentation-history)))
      (emacsvox-aural-presentation-record-id record))))
 
+(defun emacsvox-aural-recent-feedback--refresh-live ()
+  "Refresh open feedback lists without selecting them or speaking a row."
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (when (derived-mode-p 'emacsvox-aural-recent-feedback-mode)
+        (emacsvox-aural-recent-feedback-refresh))))
+  (emacsvox-aural-ui-refresh-home-if-live))
+
+(add-hook 'emacsvox-aural--history-limit-changed-hook
+          #'emacsvox-aural-recent-feedback--refresh-live)
+
 (defun emacsvox-aural-tools--speak-history-setting (text)
   "Speak history setting TEXT without recording that announcement."
   (let ((emacsvox-aural-submission-context
@@ -311,19 +322,7 @@ the value across sessions."
     (read-number
      "Maximum retained aural presentations: "
      emacsvox-aural-presentation-history-limit)))
-  (unless (natnump limit)
-    (user-error "Aural history limit must be a natural number: %S" limit))
-  (setq emacsvox-aural-presentation-history-limit limit)
-  (cond
-   ((zerop limit)
-    (setq emacsvox-aural-presentation-history nil))
-   ((> (length emacsvox-aural-presentation-history) limit)
-    (setcdr
-     (nthcdr (1- limit) emacsvox-aural-presentation-history)
-     nil)))
-  (when (derived-mode-p 'emacsvox-aural-recent-feedback-mode)
-    (emacsvox-aural-recent-feedback-refresh))
-  (emacsvox-aural-ui-refresh-home-if-live)
+  (emacsvox-aural--set-history-limit 'emacsvox-aural-presentation-history-limit limit)
   (emacsvox-aural-tools--speak-history-setting
    (if (zerop limit)
        "Aural presentation history disabled"
