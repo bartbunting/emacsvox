@@ -85,7 +85,7 @@
   (let ((ems--interactive-fn-name 'widget-end-of-line)
         events)
     (cl-letf (((symbol-function 'widget-at)
-               (lambda (_pos) 'field-widget))
+               (lambda (_pos) '(editable-field)))
               ((symbol-function 'widget-value)
                (lambda (_widget) "field value"))
               ((symbol-function 'emacsvox-icon)
@@ -377,6 +377,72 @@
        (eq
         (get-text-property 2 'personality)
         'original-personality)))))
+
+(ert-deftest emacsvox-widget-masked-field-and-parent-hide-values ()
+  "Keep masked values out of navigation, messages and aggregate summaries."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let* ((secret "SyntheticTestValue")
+           (parent (widget-create
+                    '(group :tag "Account"
+                            (editable-field :tag "Alias")
+                            (editable-field :tag "Key" :secret ?*))
+                    :value (list "Example" secret)))
+           (alias (car (widget-get parent :children)))
+           (key (cadr (widget-get parent :children)))
+           speech messages)
+      (widget-setup)
+      (goto-char (widget-field-start alias))
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+                ((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (when fmt (push (apply #'format fmt args) messages)))))
+        (call-interactively #'widget-forward)
+        (should (eq (widget-at (point)) key))
+        (call-interactively #'emacsvox-widget-summarize-parent)
+        (call-interactively #'widget-end-of-line)
+        (call-interactively #'widget-beginning-of-line)
+        (call-interactively #'widget-backward))
+      (should (equal (widget-value key) secret))
+      (should-not (string-match-p secret (prin1-to-string (list speech messages))))
+      (should (string-match-p "Key.*hidden" (nth 2 speech)))
+      (should (string-match-p "Account.*hidden" (nth 1 speech)))
+      (should (string-match-p "Example" (car speech)))
+      (should (seq-some (lambda (msg) (string-match-p "start.*hidden" msg)) messages))
+      (should (seq-some (lambda (msg) (string-match-p "end.*hidden" msg)) messages)))))
+
+(ert-deftest emacsvox-widget-update-masked-field-privately ()
+  "Use a password prompt and report the updated field without its value."
+  (with-temp-buffer
+    (let* ((buffer (current-buffer))
+           (global-map (copy-keymap global-map))
+           (field (widget-create 'editable-field :tag "Key" :secret ?*
+                                 :value "OldSample"))
+           (minibuffer-history nil)
+           observed speech)
+      (widget-setup)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+                ((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'emacsvox-test--edit-field)
+                 (lambda ()
+                   (interactive)
+                   (goto-char (widget-field-start field))
+                   (minibuffer-with-setup-hook
+                       (lambda ()
+                         (setq observed
+                               (list (bound-and-true-p read-passwd-mode)
+                                     (minibuffer-contents-no-properties))))
+                     (call-interactively #'emacsvox-widget-update-from-minibuffer)))))
+        (define-key global-map (kbd "C-c i") #'emacsvox-test--edit-field)
+        (save-window-excursion
+          (switch-to-buffer buffer)
+          (execute-kbd-macro (kbd "C-c i N e w S a m p l e RET"))))
+      (should (equal observed '(t "")))
+      (should (equal (widget-value field) "NewSample"))
+      (should-not (string-match-p "Sample" (prin1-to-string
+                                            (list minibuffer-history speech))))
+      (should (string-match-p "Key.*hidden" (car speech))))))
 
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here
