@@ -94,7 +94,8 @@
 (ert-deftest emacsvox-which-key-paging-feedback-is-target-aware ()
   "Only matching interactive paging announces the resulting page."
   (let ((ems--interactive-fn-name 'which-key-show-next-page-cycle)
-        (which-key--pages-obj '(:page-nums 1 :num-pages 3))
+        (which-key--pages-obj
+         (make-which-key--pages :page-nums '(2 3 1) :num-pages 3))
         events)
     (cl-letf (((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
@@ -116,6 +117,25 @@
       (emacsvox--advice-which-key-show-top-level-after)
       (emacsvox--advice-which-key-show-major-mode-after))
     (should (equal events '(open-object)))))
+
+(ert-deftest emacsvox-which-key-reads-visible-page-and-replays-after-dismissal ()
+  "The first page has number one and its content survives dismissal."
+  (with-temp-buffer
+    (insert "a  forward-word")
+    (let ((which-key--buffer (current-buffer))
+          (which-key--pages-obj
+           (make-which-key--pages :page-nums '(1 2) :num-pages 2))
+          emacsvox-which-key--page-cache spoken)
+      (cl-letf (((symbol-function 'which-key--popup-showing-p)
+                 (lambda () (and which-key--pages-obj t)))
+                ((symbol-function 'tts-speak)
+                 (lambda (text) (push text spoken))))
+        (emacsvox-which-key-speak)
+        (setq which-key--pages-obj nil)
+        (erase-buffer)
+        (emacsvox-which-key-speak))
+      (should (equal (nreverse spoken)
+                     '("page 1 of 2" "a  forward-word" "a  forward-word"))))))
 
 (provide 'emacsvox-which-key-tests)
 ;;; emacsvox-which-key-tests.el ends here

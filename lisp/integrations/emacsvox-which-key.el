@@ -87,8 +87,8 @@
   "Return current page info as string."
   (when (bound-and-true-p which-key--pages-obj)
     (let* ((pages which-key--pages-obj)
-           (current (1+ (plist-get pages :page-nums)))
-           (total (plist-get pages :num-pages)))
+           (current (car (which-key--pages-page-nums pages)))
+           (total (which-key--pages-num-pages pages)))
       (when (and current total (> total 1))
         (format "page %d of %d" current total)))))
 
