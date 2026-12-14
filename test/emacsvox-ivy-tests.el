@@ -6,6 +6,7 @@
 (require 'package)
 (package-initialize)
 (require 'ivy)
+(require 'emacsvox-advice)
 
 (load
  (expand-file-name
@@ -45,6 +46,41 @@
       (emacsvox--advice-ivy-previous-line-after)
       (emacsvox--advice-ivy-next-line-after))
     (should (equal (nreverse events) '(selection select-object)))))
+
+(defun emacsvox-ivy-test--read (keys &optional allow-input)
+  "Run a real Ivy session with KEYS and return its answer, speech and cues."
+  (let ((global-map (copy-keymap global-map))
+        (ivy-use-selectable-prompt allow-input)
+        (ivy-auto-select-single-candidate nil)
+        (ivy-history nil)
+        (ivy-last (make-ivy-state))
+        (minibuffer-setup-hook '(emacsvox-minibuffer-setup-hook))
+        (minibuffer-exit-hook '(emacsvox-minibuffer-exit-hook))
+        (pre-command-hook nil)
+        (post-command-hook nil)
+        (emacsvox-minibuffer-dictionary (make-hash-table :test #'equal))
+        answer speech cues)
+    (cl-letf (((symbol-function 'tts-tracked-playback-completion-p)
+               (lambda (&optional _) nil))
+              ((symbol-function 'tts-stop) #'ignore)
+              ((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+              ((symbol-function 'emacsvox-icon) (lambda (cue) (push cue cues)))
+              ((symbol-function 'emacsvox-ivy-test--command)
+               (lambda ()
+                 (interactive)
+                 (setq answer
+                       (ivy-read "Pick: " '("red" "blue" "green")
+                                 :require-match (not allow-input))))))
+      (define-key global-map (kbd "C-c i") #'emacsvox-ivy-test--command)
+      (save-window-excursion
+        (execute-kbd-macro (vconcat (kbd "C-c i") (kbd keys)))))
+    (list answer (nreverse speech) (nreverse cues))))
+
+(ert-deftest emacsvox-ivy-accepts-the-announced-choice-without-tracking ()
+  "An untracked server must not disrupt Ivy's post-command refresh."
+  (pcase-let ((`(,answer ,speech ,_) (emacsvox-ivy-test--read "C-n RET")))
+    (should (seq-some (lambda (text) (string-match-p "blue" text)) speech))
+    (should (equal answer "blue"))))
 
 (provide 'emacsvox-ivy-tests)
 ;;; emacsvox-ivy-tests.el ends here

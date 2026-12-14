@@ -115,8 +115,8 @@
        (emacsvox-icon 'select-object)))))
 
 (defun emacsvox--advice-ivy--exhibit-after (&rest _)
-  "Speak updated Ivy list." (emacsvox-ivy-speak-selection)
-  (sit-for 5) (emacsvox-speak-rest-of-buffer))
+  "Announce Ivy's selection without blocking its post-command refresh."
+  (emacsvox-ivy-speak-selection))
 
 (defun emacsvox--advice-ivy-read-before (prompt &rest _)
   "Speak prompt" (emacsvox-icon 'open-object)
