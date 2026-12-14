@@ -100,5 +100,26 @@
           (kill-buffer buffer)))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-speak-filters-control-visibility-independent-of-voice-lock ()
+  (dolist (voice-lock-mode '(nil t))
+    (dolist (invert '(nil t))
+      (with-temp-buffer
+        (insert "before HIDDEN after")
+        (goto-char 8)
+        (let ((emacsvox-speak-line-column-filter '((7 13) (15 50)))
+              (emacsvox-speak-line-invert-filter invert)
+              (speaker (lambda (text)
+                         (with-temp-buffer
+                           (insert text)
+                           (tts--delete-invisible-text)
+                           (buffer-string)))))
+          (let (spoken)
+            (emacsvox-speak-line-with-speaker
+             (lambda (text) (setq spoken (funcall speaker text))))
+            (should (equal spoken (if invert "HIDDEN" "before  after")))
+            (emacsvox-speak-line-with-speaker
+             (lambda (text) (setq spoken (funcall speaker text))) 1)
+            (should (equal spoken "HIDDEN after"))))))))
+
 (provide 'emacsvox-speak-filters-tests)
 ;;; emacsvox-speak-filters-tests.el ends here

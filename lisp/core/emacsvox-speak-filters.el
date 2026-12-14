@@ -67,22 +67,23 @@ current local  value to the result.")
 (defun emacsvox-speak-line-apply-column-filter (line &optional invert)
   "Apply column filter."
 
-  (let ((filter emacsvox-speak-line-column-filter)
-        (l (length line))
-        (pair nil)
-        (personality (if invert nil
-                       'inaudible)))
-    (with-silent-modifications
-      (when invert
-        (put-text-property 0 l
-                           'personality 'inaudible line))
-      (while filter
-        (setq pair (pop filter))
-        (when (and (<= (cl-first pair) l)
-                   (<= (cl-second pair) l))
-          (put-text-property
-           (cl-first pair) (cl-second pair)
-           'personality personality line))))
+  ;; Keep source offsets for point and reading transforms.  Explicitly
+  ;; omitted columns stay silent even when Voice Lock ignores personality.
+  (let ((limit (length line)) (cursor 0)
+        (hidden (list 'personality 'inaudible
+                      emacsvox-aural-source-invisible-property t)))
+    (dolist (range (sort (copy-sequence emacsvox-speak-line-column-filter)
+                         :key #'car :lessp #'<))
+      (pcase-let ((`(,start ,end) range))
+        (when (<= 0 start end limit)
+          (if invert
+              (progn
+                (when (< cursor start)
+                  (add-text-properties cursor start hidden line))
+                (setq cursor (max cursor end)))
+            (add-text-properties start end hidden line)))))
+    (when (and invert (< cursor limit))
+      (add-text-properties cursor limit hidden line))
     line))
 
 (defun emacsvox-speak-persist-filter-entry (k v)

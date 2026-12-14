@@ -1155,5 +1155,62 @@
             (should (string-prefix-p "●" (string-trim-left next)))
             (should-not (string-search "bullet" next))))))))
 
+(ert-deftest emacsvox-reading-spelling-preserves-source-visibility ()
+  (with-temp-buffer
+    (insert "One hidden three")
+    (let ((overlay (make-overlay 5 11)) spoken)
+      (overlay-put overlay 'invisible t)
+      (goto-char 5)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
+        (emacsvox-speak-spell-current-word)
+        (should-not spoken)
+        (move-overlay overlay 6 10)
+        (emacsvox-speak-spell-current-word)
+        (should (equal spoken '("h n ")))))))
+
+(ert-deftest emacsvox-reading-number-boundary-and-named-symbols ()
+  (with-temp-buffer
+    (insert "line\n42 apples")
+    (let ((display-line-numbers t) (voice-lock-mode nil) spoken)
+      (emacsvox-speak-line-with-speaker (lambda (text) (setq spoken text)))
+      (should (equal spoken "2 42 apples")))
+    (let ((tts-punctuation-mode 'some) (emacsvox-emoji-naming-enabled t)
+          (emacsvox-emoji-approved-sequences t))
+      (dolist (symbol '("🌱" "→"))
+        (should-not (emacsvox-speak--line-condition symbol))
+        (let ((emacsvox-emoji-naming-enabled nil))
+          (should (eq (emacsvox-speak--line-condition symbol) 'unspeakable))))
+      (should (eq (emacsvox-speak--line-condition "===") 'separator)))))
+
+(ert-deftest emacsvox-reading-bare-minus-matches-negative-one ()
+  (dolist (reader '(emacsvox-speak-line emacsvox-speak-word emacsvox-speak-sentence
+                    emacsvox-speak-paragraph emacsvox-speak-page emacsvox-speak-sexp
+                    emacsvox-speak-buffer))
+    (let (readings)
+      (dolist (current-prefix-arg '(- -1))
+        (with-temp-buffer
+          (insert "left middle right")
+          (goto-char 9)
+          (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'tts-speak) (lambda (text) (push text readings))))
+            (call-interactively reader))))
+      (should (= (length readings) 2))
+      (should (equal (car readings) (cadr readings))))))
+
+(ert-deftest emacsvox-reading-face-ranges-include-outer-and-narrowed-runs ()
+  (with-temp-buffer
+    (let (spoken)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (setq spoken text))))
+        (should-not (emacsvox-speak-range))
+        (insert (propertize "one" 'face 'bold) (propertize "two" 'face 'italic)
+                (propertize "end" 'face 'bold))
+        (dolist (case '((1 "one") (4 "two") (7 "end") (10 "end")))
+          (goto-char (car case))
+          (should (equal (emacsvox-speak-range) (cadr case)))
+          (should (equal spoken (cadr case))))
+        (narrow-to-region 5 7)
+        (should (equal (emacsvox-speak-range) "wo"))))))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here

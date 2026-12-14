@@ -359,7 +359,13 @@ before speaking.  Confirmation applies only to the current reading.")
         (omnivox-punctuation-profiles--mode-p tts-punctuation-mode)) nil)
    ((string-match-p emacsvox-horizontal-rule line) 'separator)
    ((string-match-p emacsvox-decoration-rule line) 'decorative)
-   ((string-match-p emacsvox-unspeakable-rule line) 'unspeakable)))
+   ((and (string-match-p emacsvox-unspeakable-rule line)
+         (not (plist-get
+               (emacsvox-emoji--prepare
+                line (or (plist-get emacsvox-aural-submission-context :emoji-policy)
+                         (emacsvox-emoji--snapshot)))
+               :replacements)))
+    'unspeakable)))
 
 (defun emacsvox-speak--visual-row-end (start)
   "Return the exclusive end of the displayed row starting at START.
@@ -522,7 +528,7 @@ ARG and all line-selection and presentation behavior match
 speech; empty, whitespace, decorative, and otherwise unspeakable lines retain
 their established tone paths without calling SPEAKER.  The caller owns
 interruption so native submissions can apply their complete delivery policy."
-  (when (listp arg) (setq arg (car arg)))
+  (when arg (setq arg (prefix-numeric-value arg)))
   (let* ((inhibit-field-text-motion t)
          (inhibit-read-only t)
          (inhibit-modification-hooks t)
@@ -591,7 +597,7 @@ interruption so native submissions can apply their complete delivery policy."
           (when linenum
             (setq linenum (format "%d" linenum))
             (setq linenum (propertize linenum 'personality 'voice-lighten))
-            (setq line (concat linenum line)))
+            (setq line (concat linenum " " line)))
           (funcall speaker line))))))
 
 (defun emacsvox-speak--present-physical-line
@@ -602,7 +608,7 @@ ARG has the same selection meaning as in `emacsvox-speak-line'.  Cues emitted
 while extracting the line become ordered compatibility actions, and semantic
 line conditions remain action-only submissions.  COMPATIBILITY-ACTIONS are
 placed around the same content without escaping replaceable delivery."
-  (when (listp arg) (setq arg (car arg)))
+  (when arg (setq arg (prefix-numeric-value arg)))
   (let* ((context
           (or
            emacsvox-aural-submission-context
@@ -853,19 +859,16 @@ Local to each buffer.  Used to decide if we  spell or speak the word. ")
   (if (and word (text-property-not-all
                  0 (length word) 'emacsvox-aural--masked-password nil word))
       (tts-speak word)
-    (let ((result "")
-          (char-string ""))
-      (cl-loop for char across word
-               do
-               (setq char-string (format "%c " char))
-               (when (char-uppercase-p char)
-                 (put-text-property 0 1
-                                    'personality 'voice-animate
-                                    char-string))
-               (setq result
-                     (concat result
-                             char-string)))
-      (tts-speak result))))
+    (let ((letters
+           (cl-loop for char across word
+                    for index from 0
+                    unless (get-text-property
+                            index emacsvox-aural-source-invisible-property word)
+                    collect (let ((letter (format "%c " char)))
+                              (when (char-uppercase-p char)
+                                (put-text-property 0 1 'personality 'voice-animate letter))
+                              letter))))
+      (when letters (tts-speak (apply #'concat letters))))))
 
 (defun emacsvox-speak-spell-current-word ()
   "Spell word at  point."
@@ -882,7 +885,7 @@ If executed  on the same buffer position a second time, the word is
 spelled out  instead of being spoken."
   (interactive "P")
   
-  (when (listp arg) (setq arg (car arg)))
+  (when arg (setq arg (prefix-numeric-value arg)))
   (save-excursion
     (let ((orig (point))
           (inhibit-modification-hooks t)
@@ -924,7 +927,7 @@ spelled out  instead of being spoken."
 With prefix ARG, speaks the rest of the sentence  from point.
 Negative prefix arg speaks from start of sentence to point."
   (interactive "P")
-  (when (listp arg) (setq arg (car arg)))
+  (when arg (setq arg (prefix-numeric-value arg)))
   (save-excursion
     (let ((orig (point))
           (inhibit-modification-hooks t)
@@ -945,7 +948,7 @@ Negative prefix arg speaks from start of sentence to point."
 With prefix ARG, speaks the rest of the sexp  from point.
 Negative prefix arg speaks from start of sexp to point. "
   (interactive "P")
-  (when (listp arg) (setq arg (car arg)))
+  (when arg (setq arg (prefix-numeric-value arg)))
   (save-excursion
     (let ((orig (point))
           (inhibit-modification-hooks t)
@@ -971,7 +974,7 @@ Negative prefix arg speaks from start of sexp to point. "
 With prefix ARG, speaks rest of current page.
 Negative prefix arg will read from start of current page to point. "
   (interactive "P")
-  (when (listp arg) (setq arg (car arg)))
+  (when arg (setq arg (prefix-numeric-value arg)))
   (save-excursion
     (let ((orig (point))
           (start nil)
@@ -990,7 +993,7 @@ Negative prefix arg will read from start of current page to point. "
 With prefix arg, speaks rest of current paragraph.
 Negative prefix arg will read from start of current paragraph to point. "
   (interactive "P")
-  (when (listp arg) (setq arg (car arg)))
+  (when arg (setq arg (prefix-numeric-value arg)))
   (save-excursion
     (let ((orig (point))
           (start nil)
@@ -1017,7 +1020,7 @@ Negative prefix arg speaks from start of buffer to point. "
        (< (buffer-size) ems--large-text-size)
        (not emacsvox-speak-voice-annotated-paragraphs))
     (emacsvox-speak-voice-annotate-paragraphs))
-  (when (listp arg) (setq arg (car arg)))
+  (when arg (setq arg (prefix-numeric-value arg)))
   (tts-stop 'all)
   (let ((start nil)
         (end nil))

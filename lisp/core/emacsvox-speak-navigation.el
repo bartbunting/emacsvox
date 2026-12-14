@@ -83,15 +83,14 @@ Also set the mark at the position where point was."
 (defun emacsvox-speak-range (&optional prop)
   "Speak and return  range at point"
   (interactive )
-  (setq prop (or prop 'face))
-  (let*
-      ((start (previous-single-property-change (1+ (point)) prop))
-       (pre-start (previous-single-property-change (point) prop))
-       (end (next-single-property-change (point) prop))
-       (beg (or start pre-start)))
-    (when (and  beg end)
-      (emacsvox-speak-region beg end)
-      (emacsvox-aural-source-substring beg end))))
+  (unless (= (point-min) (point-max))
+    (let* ((prop (or prop 'face))
+           (position (min (point) (1- (point-max))))
+           (start (previous-single-property-change
+                   (1+ position) prop nil (point-min)))
+           (end (next-single-property-change position prop nil (point-max))))
+      (emacsvox-speak-region start end)
+      (emacsvox-aural-source-substring start end))))
 
 (defun emacsvox-speak-face-forward ()
   "Property search for face --- see \\[text-property-search-forward]"
