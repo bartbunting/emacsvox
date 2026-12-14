@@ -542,5 +542,38 @@
        (t (should (equal (car spoken) (concat "Review " input)))))
       (should-not (string-search "TrialValue" (prin1-to-string kill-ring))))))
 
+(ert-deftest emacsvox-speak-current-kill-previews-the-same-yank-prefix ()
+  "Read the entry a real yank with that prefix would select, without rotating."
+  (dolist (prefix '(nil 1 2 (4) - -1 0 9))
+    (with-temp-buffer
+      (let* ((kill-ring (list "Alpha" "Bravo" "Charlie" "Delta"))
+             (kill-ring-yank-pointer (cdr kill-ring))
+             (current-prefix-arg prefix)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (number (if (listp prefix) 1 (prefix-numeric-value prefix)))
+             spoken)
+        (cl-letf (((symbol-function 'tts-speak)
+                   (lambda (text) (push text spoken)))
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit) #'ignore))
+          (call-interactively 'emacsvox-speak-current-kill)
+          (should (eq kill-ring-yank-pointer (cdr kill-ring)))
+          (let ((preview spoken))
+            (call-interactively 'yank)
+            (should (equal preview
+                           (list (format "kill %d %s" number (buffer-string)))))))))))
+
+(ert-deftest emacsvox-speak-current-kill-ignores-the-callers-prefix ()
+  "Copy commands should be able to inspect the current kill under a prefix."
+  (let* ((kill-ring (list "Alpha" "Bravo"))
+         (kill-ring-yank-pointer kill-ring)
+         (interprogram-paste-function nil)
+         (current-prefix-arg '(4)) spoken)
+    (cl-letf (((symbol-function 'tts-speak)
+               (lambda (text) (push text spoken))))
+      (emacsvox-speak-current-kill)
+      (emacsvox-speak-current-kill 2))
+    (should (equal spoken '("kill 2 Bravo" "kill 1 Alpha")))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

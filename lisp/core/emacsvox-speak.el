@@ -1127,19 +1127,14 @@ offset. Default  is to speak the previous word. "
   (message "Emacsvox %s" emacsvox-version))
 
 (defun emacsvox-speak-current-kill (&optional count)
-  "Speak the current kill.
-This is what will be yanked by the next \\[yank]. Prefix numeric
-arg, COUNT, specifies that the text that will be yanked as a
-result of a \\[yank] followed by count-1 \\[yank-pop] be
-spoken. The kill number that is spoken says what numeric prefix
-arg to give to command yank."
-  (interactive "p")
-  (let ((context
-         (format "kill %s "
-                 (if current-prefix-arg (+ 1 count) 1))))
+  "Speak the kill that \\[yank] would insert with the same prefix COUNT.
+With no prefix or a plain \\[universal-argument], read the current kill.
+A numeric prefix selects that entry without rotating the kill ring."
+  (interactive "P")
+  (let* ((number (if (listp count) 1 (prefix-numeric-value count)))
+         (context (format "kill %d " number)))
     (put-text-property 0 (length context) 'personality 'voice-annotate context)
-    (tts-speak
-     (concat context (current-kill (if current-prefix-arg count 0) t)))))
+    (tts-speak (concat context (current-kill (1- number) t)))))
 
 (defun emacsvox-zap-tts ()
   "Send this command to the TTS directly."
