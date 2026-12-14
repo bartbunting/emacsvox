@@ -4,63 +4,65 @@
 :DESCRIPTION: Author, validate, and publish Emacsvox documentation.
 :END:
 
-This chapter is for contributors changing the maintained manuals, generated
-reference, or public browser documentation.  Reports and internal notes do not
-require an Emacsvox build; use the smallest documentation target that covers
-the source being changed.
+Start with the source of the information you want to change. You can
+preview the whole manual while editing Org prose without compiling
+Emacsvox. Reports and internal notes also need no Emacsvox build.
 
 ** Choose the canonical source
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
 
-The maintained Org master is =docs/manual/emacsvox.org=.  Current-user chapters
-live under =docs/manual/chapters/=, while developer and maintainer chapters
-live under =docs/developer/=.  The source layout and fast authoring loop are
-summarised in =docs/manual/README.org=.
+The master file, =docs/manual/emacsvox.org=, includes the user chapters
+in =docs/manual/chapters/= and the developer guide in =docs/developer/=.
+Use ADR 0004 to decide where a topic belongs. For example, the project
+overview is in =README.org=, the instructions for first speech are in
+=docs/manual/chapters/installation.org= and the checkout, byte-code and
+release procedures are in =docs/developer/integration-maintenance.org=.
 
-The current project overview lives in =README.org=, and the complete user
-installation path lives in =docs/manual/chapters/installation.org=.  Source
-checkout, byte-code, and release procedures live in
-=docs/developer/integration-maintenance.org=.  Submit changes through the
-Emacsvox repository at [[https://github.com/bartbunting/emacsvox]].  Before
-changing a governed workflow or architecture, read =AGENTS.md= and every
-accepted record under =docs/adr/=.  Repository-local =local.mk= selects the
-Emacs used by supported targets; Emacsvox requires Emacs 30.2 or newer.
+Follow =docs/manual/EDITORIAL_STYLE.org= for prose and
+=docs/manual/README.org= for Org conventions and build targets.
+Submit changes through the [[https://github.com/bartbunting/emacsvox][Emacsvox repository]]. Before changing
+a workflow or the architecture, read =AGENTS.md= and all the decisions
+under =docs/adr/=. Repository checks use the Emacs selected by
+=local.mk=, which must be version 30.2 or newer.
 
-Do not hand-edit generated references.  =info/docs.texi= and =info/keys.texi=
-come from the source documentation generator, and
-=etc/aural-presentation-reference.org= comes from
-=utils/emacsvox-aural-audit.el=.  The first two sources form the separately
-installed =emacsvox-reference.info= manual.  Selected historical chapters form
-the separately installed =emacsvox-heritage.info= manual.
+Edit Lisp documentation at its source. The reference generator builds
+=info/docs.texi= and =info/keys.texi= for the separately installed
+=emacsvox-reference.info= manual. The audit tool
+=utils/emacsvox-aural-audit.el= generates
+=etc/aural-presentation-reference.org=. Leave these generated files
+to their tools. Selected historical chapters form a separate manual,
+=emacsvox-heritage.info=.
 
 ** Use the fast authoring workflow
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
 
-Keep current operating instructions separate from historical accounts.  State
-which backend or platform a procedure applies to, avoid duplicating detailed
-protocol contracts across repositories, and link to the owning document.
-Apply the user-versus-developer audience test in ADR 0004 before choosing a
-source directory.
+Keep current instructions separate from historical accounts. Identify
+the platform or speech server a procedure applies to. Link to the
+project that defines a protocol for its detailed contract.
 
-While editing Org prose, preview the complete manual without inspecting or
-rebuilding Lisp byte-code:
+As you edit, preview the complete manual with the following command.
 
 #+begin_example
 make docs-org-preview
 #+end_example
 
-Use ordinary Org code markup for keys (~C-x C-f~ or ~M-x term RET~) and
-verbatim markup for other literals (=local.mk= or =make docs-update=).
-The Texinfo exporter preserves keyboard and named-key formatting; standard
-Org text and HTML exports retain the key text. Within the manual, link to a
-named Info destination or an explicit Org anchor. A structural heading marked
-=TEXINFO_NODE: no= cannot be used as an Info destination merely because HTML
-can link to it. Use the containing named node when appropriate, and described
-=info:= links to other manuals. Check the result in both Info and HTML.
+Use Org code markup for keys such as ~C-x C-f~ and ~M-x term RET~.
+Mark each alternative separately and say what it does, for example
+“press ~n~ for the next item or ~p~ for the previous one”. A slash
+between adjacent spans can turn both shortcuts into a single key in
+the exported manual. Use verbatim markup for other literals such as
+=local.mk= or =make docs-update=. Texinfo preserves keyboard and named
+key formatting. Standard Org text and HTML exports retain the key text.
+
+Within the manual, link to a named Info node or an explicit Org anchor.
+A heading marked =TEXINFO_NODE: no= can work as a link in HTML but has
+no Info node of its own. Link to its containing node or add an anchor
+at the passage. For another manual, use a described =info:= link.
+Follow the links in both Info and HTML to check where they take you.
 
 Run =make docs-org-text= for a complete UTF-8 text copy at
 =.docs-preview/org-manual/emacsvox.txt=. Set =DOCS_ORG_TEXT= to choose another

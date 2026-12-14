@@ -7,16 +7,14 @@
 
 #+cindex: Audio Desktop
 
-Emacs uses buffers for documents, application views, search results, and other
-work. Each buffer has modes that understand its content. Emacsvox uses that
-information to present text and state changes through speech, voices, sounds,
-and structured navigation. Together, these form the /audio desktop/: the same
-Emacs environment, experienced through its commands and auditory feedback
-rather than through a separate graphical desktop.
+When you leave a draft to consult a manual, Emacs keeps both available
+in separate /buffers/. You can switch between them in one window or
+display both at once. Each buffer has its own editing position and modes.
 
-A useful habit is to press ~C-e m~ to hear the current buffer and mode, then
-~C-h m~ to discover the commands available there. This approach works in
-files, Web pages, mail, shells, and other Emacs applications.
+The /audio desktop/ brings these parts of Emacs together through speech
+and sound. Press ~C-e m~ to hear which buffer and mode you are in, then
+~C-h m~ to learn which commands work there. The same two questions help
+you find your way in a file, web page, mail message or shell.
 
 ** Buffers Hold Your Work
 :PROPERTIES:
@@ -66,36 +64,24 @@ reopening it.
 #+kindex: C-e .
 #+kindex: C-e ,
 
-When several buffers use the same major mode, you can cycle among them
-without recalling their names. This is useful for comparing Org notes,
-visiting several Dired directories, or moving between source files.
+To compare two Org notes, press ~C-e n~ in one of them. Emacsvox selects
+the next buffer in the same major mode. Use ~C-e p~ to go back. This works
+across projects and directories, so you can also cycle among Dired buffers
+or source files that share a mode.
 
-Press ~C-e n~ to select the next buffer with the same major
-mode, or ~C-e p~ to select the previous one.  For example, from
-an Org buffer these commands visit other Org buffers, skipping all buffers
-that do not use the same major mode.  Buffers are grouped by major mode, not
-by project or directory.
+After the first command, press ~n~ or ~p~ to keep cycling. You can reverse
+direction at any time. For example, ~C-e n n p~ takes you forward twice
+and back once. The sequence wraps at either end.
 
-After the first command, you only need the final letter: ~n~
-continues forward and ~p~ moves backward.  You can change
-direction at any time, and cycling wraps around when you reach the end.  For
-example, ~C-e n n p~ moves forward twice, then returns to the
-buffer you just left.
+To include buffers in other modes, use ~C-e .~ for the next buffer or
+~C-e ,~ for the previous one. While cycling you can switch freely between
+~.~ and ~,~ for all modes and ~n~ and ~p~ for the current mode.
 
-To navigate without the major-mode filter, use ~C-e .~ for
-next buffer or ~C-e ,~ for previous buffer.  You can then repeat
-with just ~.~ or ~,~, in the same way as
-~n~ and ~p~.  You can also switch between these
-controls while cycling.
-
-The temporary buffer-selection controls also include ~b~ to
-select a buffer by name, ~f~ to open a file,
-~k~ to kill a buffer, and ~o~ to change windows.
-
-Press ~C-g~ when finished to return to normal editing.  A key
-outside the temporary buffer-selection controls also ends cycling and
-performs its normal action.  To choose a particular buffer by name, use
-~C-x b~.
+The same temporary keys let you select a buffer by name with ~b~, open a
+file with ~f~, kill a buffer with ~k~ or change windows with ~o~. Press
+~C-g~ to finish cycling. Any key outside this set ends cycling and performs
+its usual action, so leave the temporary keys before typing a letter
+such as ~k~ into your document.
 
 ** Work with windows without losing your place
 :PROPERTIES:
@@ -279,10 +265,9 @@ set. For a reference and draft displayed together, follow
 [[*Keep a reference and a draft in separate windows][Keep a reference and a draft in separate windows]]. Select the intended view
 and inspect its buffer before editing; ~C-e C-w~ describes the arrangement.
 
-Applications often create several related buffers, such as a search result and
-an individual message.  Their mode help explains the commands for moving among
-those views.  Treat each buffer as a place you can revisit, rather than as a
-dialog that must be completed before doing anything else.
+In a mail application, for example, you might have one buffer for the
+search results and another for a message. Press ~C-h m~ in the message
+to find the command that returns you to the results.
 
 *** Search Wherever You Are
 :PROPERTIES:

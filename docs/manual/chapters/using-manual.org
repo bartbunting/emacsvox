@@ -8,16 +8,12 @@
 #+cindex: reading routes
 #+cindex: Info, finding a task
 
-You can read the early chapters in sequence or use this manual to answer a
-question while working. [[*Find a task][Find a task]] links everyday goals to their detailed
-instructions. [[*Terms used in this manual][Terms used in this manual]] explains names such as palette,
-profile, scope, and draft without requiring you to study the whole settings
-system first.
+Before following an example, check where to type. The same key can
+start a command, answer a prompt or act on the document itself.
 
-Start with [[*Read the key instructions][Read the key instructions]] if Emacs notation is unfamiliar. It explains
-which keys to hold together, when to release them, and how to enter a command
-by name. The reading routes below assume that notation, not prior experience
-with Emacs.
+For help with modifiers, capital letters and command names, see
+[[*Read the key instructions][Read the key instructions]]. If you already know how to enter commands,
+[[*Choose a reading route][choose a reading route]] or [[*Find an answer in Info and return][try an Info lookup]].
 
 ** Answer a prompt and return to your work
 :PROPERTIES:
@@ -30,17 +26,19 @@ with Emacs.
 #+cindex: completion, first use
 #+cindex: where to type
 
-A command may ask for a file, a buffer, a search term or another value. Emacs
-reads that answer in the /minibuffer/, a temporary input area separate from
-your document. While the prompt is active, ordinary typing answers the prompt;
-it does not add words to the document. Emacsvox speaks prompts and completion
+When Emacs asks for a filename, buffer name or search term, it usually
+opens the /minibuffer/, a temporary input area. While that prompt is active,
+your typing goes into the answer. Emacsvox speaks the prompt and completion
 feedback according to your settings.
 
-For example, ~M-x~ asks for a command name. Type =describe-mode=, including
-its hyphen, then press ~RET~ to run it. Do not type the prompt label or the
-letters =M-x=. A command may then ask another question: after choosing =eww=,
-for example, its next prompt asks for a web address or search words. Answer
-one prompt at a time rather than pasting the whole printed instruction.
+For example, press ~M-x~ to hear the prompt for a command name. Type
+only =describe-mode=, including the hyphen, then press ~RET~. Emacs
+displays Help for the current buffer. If Help is selected, press ~q~
+to return. The ~M-x~ in the instructions is the key that opened the
+prompt.
+
+Some commands ask a second question. After ~M-x eww RET~, Emacs asks for
+a web address or search words. Wait for each prompt before typing its answer.
 
 Completion helps you enter an existing name. Type a distinctive beginning,
 then press ~TAB~. Emacs may extend the text or offer several candidates.
@@ -144,36 +142,32 @@ different effects; the following task guides explain the effect before the step.
 :DESCRIPTION: Choose sequential lessons, everyday tasks or a specific reference answer.
 :END:
 
-After [[info:emacsvox#Installation][Installation]] gives you speech, work through [[info:emacsvox#Guided Tutorial][Learn the audio desktop]] for
-six progressive lessons using a disposable practice document. It teaches
-reading, editing, Help, structure, temporary settings, and voice previews,
-with exercises and separate answers. No additional engine is needed.
+Start with [[info:emacsvox#Installation][Installation]] if speech is not yet working. Once you hear
+speech, choose a starting point to suit your experience.
 
-If Emacs itself is new to you, ~C-h t~ opens its separate interactive tutorial.
-Use it for more practice with general editing. [[info:emacsvox#Basic Usage][Basic Usage]],
-[[info:emacsvox#Using Online Help][Using Online Help]], and [[info:emacsvox#Audio Desktop][Audio Desktop]] are references to return to as you work.
+- New to Emacsvox? Follow [[info:emacsvox#Guided Tutorial][Learn the audio desktop]]. Six lessons use
+  one practice document and an available voice. Try the exercises before
+  checking the answers. For general editing practice, ~C-h t~ opens the
+  separate Emacs tutorial.
+- Already comfortable with Emacs? Keep your usual editing commands and use
+  [[info:emacsvox#Basic Usage][Basic Usage]] to learn what Emacsvox speaks automatically and what you
+  can ask it to read. For a shorter tutorial, [[info:emacsvox#Tutorial Practice Buffer][prepare the practice buffer]]
+  and go straight to [[info:emacsvox#Tutorial Temporary Settings][temporary speech settings]] or [[info:emacsvox#Tutorial Voice Experiments][voice experiments]].
+- Ready to work on your own material? Try [[*Work with files and directories][Work with files and directories]],
+  [[*Write a note with headings][Write a note with headings]] or [[*Web Browsing With EWW][Web browsing with EWW]]. You can
+  start any of these tasks with your current voice settings.
 
-If you already use Emacs, start with [[info:emacsvox#Basic Usage][Basic Usage]] once speech works.
-Keep your usual editing and mode commands. The tutorial's
-[[info:emacsvox#Tutorial Temporary Settings][temporary-settings lesson]] and [[info:emacsvox#Tutorial Voice Experiments][voice experiments]] provide guided practice
-without making its earlier editing lessons prerequisites for experienced users;
-prepare its disposable buffer before experimenting. Then read
-[[info:emacsvox#Aural Presentation][Aural Presentation]] for application meaning, voices, sounds, and settings,
-and choose an application guide for your work.
+For a single question, use [[*Find a task][Find a task]], the Info index or a text search.
+[[info:emacsvox#Emacsvox Keyboard Commands][Everyday commands and key prefixes]] gives quick reminders.
+[[*Terms used in this manual][Terms used in this manual]] explains names such as palette, profile,
+scope and draft. If you can describe a problem but are unsure of its cause,
+start with [[*Something is wrong][Something is wrong]].
 
-For independent everyday tasks, use [[*Work with files and directories][Work with files and directories]],
-[[*Write a note with headings][Write a note with headings]], or [[*Web Browsing With EWW][Web browsing with EWW]]. These guides
-explain real files and pages; they do not require completing the tutorial or
-changing your voice configuration.
-
-For one question, use [[*Find a task][Find a task]], Info's index or a text search. For a
-familiar action whose key you cannot remember, use
-[[info:emacsvox#Emacsvox Keyboard Commands][Everyday commands and key prefixes]]. When something is not working,
-[[*Something is wrong][Something is wrong]] starts
-with symptoms rather than the names of settings. [[info:emacsvox#Speech Backends][Speech Backends]] contains alternative installation and backend
-configuration procedures; it is not required reading between your first
-speaking session and everyday editing. The final Developer Guide is for
-changing and maintaining Emacsvox, not for ordinary use.
+Use [[info:emacsvox#Using Online Help][Help]] to check the commands in a buffer and [[info:emacsvox#Audio Desktop][Audio Desktop]] to
+work with several buffers and windows. For voices, sounds and rules, see
+[[info:emacsvox#Aural Presentation][Aural Presentation]]. [[info:emacsvox#Speech Backends][Speech Backends]] covers alternative installations
+and speech server configuration. The [[info:emacsvox#Developer Guide][Developer Guide]] covers changes
+to Emacsvox itself.
 
 ** Find an answer in Info and return
 :PROPERTIES:
@@ -185,19 +179,18 @@ Info is Emacs's manual reader. A /node/ is one navigable topic, which can have
 its own menu of subtopics. These instructions apply to the Info buffer, not
 to Emacsvox's settings menus.
 
-Try this lookup without changing your configuration:
+Try finding out how to change your reading voice. Looking up the
+instructions leaves your settings unchanged.
 
 1. From a working Emacsvox buffer, press ~C-e C-i~ to open this manual in
    Info. If you already have Info open, press ~d~ for its directory, then
    ~m~, enter =Emacsvox= and press ~RET~.
 2. Press ~i~, enter =ordinary reading voice=, and press ~RET~. The index
    takes you to the voice-task links. Read with your ordinary speech commands.
-3. Use ~TAB~ to reach /Change my ordinary reading voice/ and press ~RET~.
-   You are now at the named-voice instructions. Reading them changes nothing;
-   leave the editing commands for when you deliberately want to make a change.
-4. Press lowercase ~l~ to return to the task links. Another ~l~ returns to
-   the topic you were reading before the index lookup. This follows your
-   visiting history rather than the chapter order.
+3. Press ~TAB~ until you hear /Change my ordinary reading voice/.
+   Press ~RET~ to follow the link to the instructions for named voices.
+4. Press lower-case ~l~ to return to the task links. Press ~l~ again
+   to return to the topic you were reading before the index lookup.
 5. Press ~q~ to leave Info. From an Aural interface's contextual manual link,
    ~q~ returns to that interface. If you opened other windows or switched
    buffers during the exercise, ~C-x b~ also lets you select your original
@@ -208,7 +201,8 @@ manual by its file path. If that also fails, check [[info:emacsvox#Installation]
 In an Aural editor, ~C-c C-i~ opens its relevant manual topic, and ~i~ in
 that editor's Help opens the same topic.
 
-The following Info commands are useful during later lookups:
+For later lookups, choose a command according to what you know about
+the topic.
 
 #+attr_texinfo: :indic kbd :compact t
 - i :: Look up a subject in the manual's indexes. Use ordinary words, a
@@ -238,10 +232,9 @@ The heritage manual preserves historical Emacspeak material; it is not a
 current setup guide. A linked application's own manual remains authoritative
 for that application's general operations.
 
-Some stable Info identifiers predate their displayed headings. For example,
-=Aural Home= now identifies /Getting started with settings menus/. This keeps
-old links and bookmarks valid; it does not make the retired Home menu entry
-part of the learning route.
+An Info node can have a different name from its heading. For example, a
+bookmark for =Aural Home= opens /Getting started with settings menus/.
+Use the node name with Info's ~g~ command.
 
 In HTML, use the contents, headings, and task links, then your browser's Back
 command to return from a link. The Info keys above are not browser commands.

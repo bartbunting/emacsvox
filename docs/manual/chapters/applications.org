@@ -378,8 +378,8 @@ the remaining title words does not repeat that count or heading-level
 announcement. Character reading and spelling retain the individual stars.
 Collapsed headings have a collapse cue at every level; the large-movement cue
 starts alongside heading speech during Org structure navigation, such as
-~C-c C-n~ and ~C-c C-p~. Hold Control for the final key too. Ordinary line
-movement with arrows or ~C-n~/~C-p~ does not request that movement cue.
+~C-c C-n~ and ~C-c C-p~. Hold Control for the final key too. Moving one
+line with an arrow key, ~C-n~ or ~C-p~ does not play that movement cue.
 To change its timing, capture the navigation in Recent Feedback and use
 [[info:emacsvox#Guided Feedback Changes][Change sound timing]].
 
@@ -444,25 +444,34 @@ Markdown. An active region takes precedence over the block at point.
 #+findex: emacsvox-muggles-browse
 #+vindex: emacsvox-muggles-preferences
 
-A Muggle is a temporary menu of related commands, implemented with Hydra.
-The managed list offers Org heading navigation, Org table editing, Text
-navigation, Outline navigation, View navigation, Repeatable yank, Info summary
-and Smartparens. All require the Hydra package. Enable installs a menu's entry
-keys when available; Run enters it
-and can move point or perform editing.
+A Muggle is a temporary menu that lets you repeat related commands with
+short keys. All the menus described here require the Hydra package.
 
-Press ~C-e H m~ to browse managed Muggles, or run
-~M-x emacsvox-muggles-browse RET~. Select a row, then use ~e~ to enable its
-entry keys or ~d~ to disable them for this session. ~W~ saves explicit session
-choices through Customize. Settings and action search also find the Muggles
-entry. Opening or browsing the list does not load or activate a Muggle.
-The individual menus are described below, followed by the manager's conflict,
-saving and restoration rules.
+To try a menu, put point where you want to work and press ~C-e H m~ or
+run ~M-x emacsvox-muggles-browse RET~. You can also find /Muggles/ in
+settings and action search. Browsing the list or reading Help does
+not load or start a menu.
 
-Org heading navigation lets you repeat movement and section reading with
-single keys in an Org buffer.
-Start it directly with ~M-x emacsvox-muggles-org-nav/body RET~. Entry announces
-the menu without moving point or changing the document.
+1. Use the up and down arrows to select a row. You hear the menu's
+   purpose, current choice, configured override and availability.
+   Use the left and right arrows to inspect a column or ~SPC~ to hear
+   the whole row again.
+2. Press ~RET~ or ~?~ for an explanation of the menu and its actions.
+   Press ~q~ in Help to return to the same row and column.
+3. Press ~r~ to run the menu. Emacsvox closes the list and starts the
+   menu at the original buffer position. The menu can move point or edit text, even
+   if its entry key is disabled or blocked. Running it leaves your key
+   bindings and saved settings unchanged.
+4. Press ~C-g~ to leave any managed menu. The effect of ~q~ depends on
+   the menu.
+
+If you close the source buffer, change the item at point or start in
+the wrong place, reopen the list where you want to work. You can also
+start each menu directly with ~M-x~.
+
+For Org heading navigation, run ~M-x emacsvox-muggles-org-nav/body RET~
+in an Org buffer. You hear the menu name without moving point or
+changing the document.
 
 Use ~n~ and ~p~ to move between visible headings and speak their sections.
 ~SPC~ speaks the current section from point. ~f~ and ~b~ move between headings
@@ -471,79 +480,97 @@ and leaves the menu. ~?~ reads the available keys; ~q~ or ~C-g~ exits. Automatic
 Hydra hints are quiet during this menu; exit restores their previous setting
 unless it was changed during the visit.
 
-Org table editing starts with ~M-x emacsvox-muggles-org-table/body RET~ at an
-Org table cell. ~j~ and ~k~ move to the next or previous row; ~h~ and ~l~
-move to the previous or next field. These are native Org editing commands:
-they may realign the table, recalculate formulas or create a row. ~SPC~ reads
-the field, ~.~ gives coordinates, and ~b~, ~r~ or ~c~ reads the value with
-both, row or column headers. ~?~ explains the keys and ~q~ exits. For movement
-that preserves the table text, use [[*Reading Markdown and Org tables][the shared table reader]].
+To edit an Org table, put point in a cell and run
+~M-x emacsvox-muggles-org-table/body RET~. Press ~j~ for the next row
+or ~k~ for the previous one. Use ~h~ for the previous field and ~l~ for
+the next. These Org commands can realign the table, recalculate formulas
+or create a row. To move without changing the table text, use
+[[*Reading Markdown and Org tables][the shared table reader]].
 
-Text navigation starts with ~M-x emacsvox-muggles-navigate/body RET~ and
-immediately attempts to move down one line. ~n~/~p~ or ~j~/~k~ repeat line
-movement, ~f~/~b~ move by character, and ~a~/~e~ reach the line's beginning
-or end. ~v~/~V~ scroll, ~<~/~>~ reach the buffer's beginning or end, and ~l~
-recentres. ~?~ reads the keys and ~q~ exits. Entry temporarily toggles Hydra
-hints and exit restores them; pressing ~s~ makes an explicit hint choice
-that is retained after exit. Movement uses the buffer's existing speech support.
+Press ~SPC~ to hear the field or ~.~ for its coordinates. To include
+headers with the value, press ~r~ for the row header, ~c~ for the column
+header or ~b~ for both. Press ~?~ for help and ~q~ to leave.
 
-Outline navigation starts with ~M-x emacsvox-muggles-outliner/body RET~
-in a document with headings recognised by Outline. Entry enables
-=outline-minor-mode= and announces the menu without moving point. ~n~/~p~
-move between visible headings, ~f~/~b~ move at the same level, and ~u~ moves
-to the parent. ~d~ hides a subtree and ~a~ shows all text. Heading movement
-and folding use the Outline speech support described under
-[[*Structured Editing And Templates][Structured editing]]. ~?~ explains the keys. Use ~z~ or ~C-g~ to leave;
-~q~ hides sublevels. Exit and Disable retain Outline minor mode and completed
-folds. Use the ordinary Outline commands to change visibility afterwards.
+For text navigation, run ~M-x emacsvox-muggles-navigate/body RET~.
+The menu tries to move down one line as it opens. Press ~n~ or ~j~ for
+the next line and ~p~ or ~k~ for the previous one. Use ~f~ and ~b~ to
+move forwards and backwards by character, ~a~ for the start of the line
+and ~e~ for the end. Movement uses the buffer's usual speech feedback.
 
-View navigation starts with ~M-x emacsvox-muggles-view/body RET~. It offers
-View commands without enabling View mode or making the buffer read-only.
-~j~/~k~ move by line, ~h~/~l~ by character, and ~SPC~/~DEL~ scroll by page.
-~/~ searches forward and ~n~/~p~ repeat the last search forward or backward.
-~c~ reads the character and ~w~ the word; movement retains existing speech
-support. ~?~ explains further actions, including copying and registers;
-~q~ or ~C-g~ exits. Entry temporarily toggles Hydra hints. Exit restores
-the previous value unless you choose hints explicitly with ~s~.
+Press ~v~ to scroll forwards or ~V~ to scroll backwards. Use ~<~ and ~>~
+to reach the start and end of the buffer. Press ~l~ to recentre, ~?~ to
+hear the keys and ~q~ to leave. The menu toggles Hydra hints on entry
+and restores them on exit unless you make a choice with ~s~.
 
-Repeatable yank starts with ~M-x emacsvox-muggles-yank-pop/body RET~ without
-pasting. ~C-y~ pastes from the kill ring; ~M-y~ replaces the previous yank.
-~y~/~Y~ cycle forward or backward. Native yank prefix arguments and undo
-remain available. ~i~ or ~s~ opens an Ido chooser and leaves the menu;
-cancelling that chooser preserves the previous yank. ~l~ opens the optional
-=browse-kill-ring= package, or explains when it is unavailable. ~?~ explains
-the keys; ~C-g~ leaves. Temporary quiet hints are restored on exit.
+For Outline navigation, run ~M-x emacsvox-muggles-outliner/body RET~
+in a document whose headings Outline recognises. The menu enables
+=outline-minor-mode= and announces itself without moving point. Use
+~n~ and ~p~ for the next and previous visible headings, ~f~ and ~b~ to
+move at the same level and ~u~ to reach the parent. Press ~d~ to hide a
+subtree or ~a~ to show all text. For what you hear as you move or fold
+text, see [[*Structured Editing And Templates][Structured editing]].
 
-Info summary starts with ~M-x emacsvox-muggles-info-summary/body RET~ in an
-Info buffer. Choose ~n~/~p~ for the next or previous node, ~u~ for the parent,
-~m~ for a menu item or ~i~ for the index. Most actions leave the Muggle after
-running. ~?~ invokes the ordinary Info summary and ~h~ opens Info help.
-~C-g~ cancels the menu; ~q~ closes the Info window.
+Press ~?~ for help. To leave Outline navigation, press ~z~ or ~C-g~.
+Here ~q~ hides sublevels. Leaving or disabling the menu keeps Outline
+minor mode and the folds in place. You can still use ordinary Outline
+commands to show or hide text.
 
-Smartparens starts with ~M-x emacsvox-muggles-smartparens/body RET~ after you
-enable ~M-x smartparens-mode RET~ in the source buffer. It requires the
-Smartparens package. ~f~/~b~ move by expression; ~<right>~/~<left>~ slurp or
-barf forward, and ~C-<right>~/~C-<left>~ do so backward. ~(~ wraps with
-parentheses, ~R~ splices an expression, and ~k~ kills it. ~?~ explains the
-remaining keys; ~C-g~ leaves. Exit and Disable retain Smartparens mode and
-completed edits. Temporary quiet hints are restored on exit.
+To use View commands without enabling View mode or making the buffer
+read-only, run ~M-x emacsvox-muggles-view/body RET~. Press ~j~ to move
+down a line or ~k~ to move up. Use ~h~ and ~l~ to move left and right
+by character, ~SPC~ to page forwards and ~DEL~ to page backwards.
 
-In the Muggles manager, up/down selects a row and reads its purpose, current
-choice, configured override and availability. Left/right inspects columns;
-~SPC~ reads the full row.
-~RET~ or ~?~ explains the selected Muggle and its actions. Returning from Help
-with ~q~ restores the row and column. ~g~ refreshes the displayed state.
+Press ~/~ to search forwards. Repeat the search with ~n~ for the next
+match or ~p~ for the previous one. Movement keeps its usual speech
+feedback. Press ~c~ to hear the character or ~w~ to hear the word.
+Use ~?~ for more actions, including copying and registers. Press ~q~
+or ~C-g~ to leave. As in text navigation, the menu toggles hints on
+entry and restores them on exit unless you choose with ~s~.
 
-On the selected row, ~e~ requests its entry key for this session: ~C-c C-SPC~
-in Org for heading navigation, ~C-c t~ in Org for table editing, or global
-~s-n~ for text navigation, ~C-. o~ for Outline, ~C-. v~ for View and
-~C-c ,~ for Smartparens. Repeatable yank manages global ~C-y~ and ~M-y~
-together; Info summary manages ~?~ in Info buffers.
-~s-n~ means Super-n. The two ~C-.~ sequences require an existing prefix map;
-the manager leaves an unbound or conflicting prefix untouched. Use Run or the
-direct ~M-x~ command when a key is blocked. Org and Info entries wait for
-their corresponding application to load. The availability column names
-conflicts and missing dependencies.
+For repeatable yank, run ~M-x emacsvox-muggles-yank-pop/body RET~.
+Opening the menu leaves the text untouched. Press ~C-y~ to paste from
+the kill ring. Use ~M-y~ to replace that yank, ~y~ to cycle forwards
+or ~Y~ to cycle backwards. Emacs's usual yank prefix arguments and
+undo still work.
+
+Press ~i~ or ~s~ to leave the menu and choose an entry with Ido.
+Cancelling the chooser preserves the previous yank. Press ~l~ to open
+=browse-kill-ring= or hear that this optional package is unavailable.
+Use ~?~ for help and ~C-g~ to leave. The menu quietens hints for this
+visit and restores them on exit.
+
+In an Info buffer, run ~M-x emacsvox-muggles-info-summary/body RET~.
+Press ~n~ for the next node, ~p~ for the previous node, ~u~ for the
+parent, ~m~ for a menu item or ~i~ for the index. Most actions close the
+menu. Press ~?~ for the ordinary Info summary or ~h~ for Info help.
+To leave the menu and stay in Info, press ~C-g~. Pressing ~q~ closes the Info window.
+
+If you have the Smartparens package, enable ~M-x smartparens-mode RET~
+in the source buffer, then run ~M-x emacsvox-muggles-smartparens/body RET~.
+Move by expression with ~f~ and ~b~. Use ~<right>~ to slurp forwards or
+~<left>~ to barf forwards. To do the same backwards, use ~C-<right>~
+to slurp or ~C-<left>~ to barf. Press ~(~ to wrap an expression in
+parentheses, ~R~ to splice it or ~k~ to kill it.
+
+Press ~?~ for more keys or ~C-g~ to leave. Hints are quiet during the
+visit. Leaving the menu restores the previous hint setting. Leaving or
+disabling the menu keeps Smartparens mode and your edits.
+
+To give a menu an entry key, return to the Muggles manager with
+~C-e H m~. Press ~g~ to refresh the list. The availability column
+identifies missing dependencies and key conflicts. Press ~e~ on a row
+to request its bindings for this session.
+
+- In Org, ~C-c C-SPC~ opens heading navigation and ~C-c t~ opens table
+  editing. In Info, ~?~ opens Info summary. These bindings take effect
+  when their application loads.
+- The global keys are ~s-n~ (Super-n) for text navigation, ~C-. o~ for
+  Outline, ~C-. v~ for View and ~C-c ,~ for Smartparens. The two ~C-.~
+  sequences need an existing prefix map. The manager leaves an unbound
+  or conflicting prefix alone.
+- Repeatable yank manages the global keys ~C-y~ and ~M-y~ together.
+
+If a key is blocked, use ~r~ in the list or the menu's ~M-x~ command.
 
 Explicit Enable may replace the standard ~C-y~ =yank= and ~M-y~ =yank-pop=
 bindings, or Info's standard ~?~ =Info-summary=. A personal binding blocks
@@ -552,40 +579,33 @@ ordinary commands remain available through ~M-x~. Loading a legacy collection
 alone does not replace these standard bindings. Other personal or package
 bindings are preserved.
 
-~d~ restores adopted standard bindings, removes other managed entry keys and
-closes this Muggle if active. It preserves completed actions, independently
-configured bindings and personal replacements made after Enable. Global keys remain subject to local and minor-mode bindings.
-These choices apply throughout the session, rather than to one buffer.
+Press ~d~ to disable a menu and close it if active. Emacsvox restores
+any standard bindings it replaced and removes the other entry keys it
+installed. It keeps your completed actions, independent bindings and
+any replacements you made after enabling the menu. Your choice applies
+throughout this session. Local and minor mode bindings can still take
+precedence over global keys.
 
-Enable and Disable retain the selected row and show the choice as not saved.
-~W~ saves all explicit session Muggle choices through Customize; the
-=emacsvox-muggles= customisation group contains the configured overrides.
-An absent override follows a legacy collection request, otherwise disabled;
-explicit Disabled takes precedence over a legacy request. Session choices
-take precedence until saved or changed. ~q~ closes the list and keeps session
-choices; when opened through settings, it returns to the same menu item.
+Enable and Disable keep the selected row and mark your choice as
+unsaved. Press ~q~ to close the list and keep your session choices.
+If you opened the list from settings, you return to the same menu item.
 
-To try a Muggle, open the list from the intended source and press ~r~ on its
-row. This leaves the list and enters that menu at the captured position, even
-when the managed key is disabled or blocked. It does not enable keys or save
-settings. Org heading navigation requires an Org buffer; Org table editing
-also requires a table at the captured position. Info requires an Info buffer,
-and Smartparens requires its mode already enabled. A closed buffer, changed source
-item or unsuitable context requires reopening from the intended location.
-Run is an explicit action; browsing and Help never perform it. Once the menu
-starts, ~C-g~ leaves any managed menu. Outline also exits on ~z~; Org and
-Text/View navigation exit on ~q~. In Info summary, ~q~ closes the Info window.
+Press ~W~ to save all your explicit choices through Customize. You can
+review them in the =emacsvox-muggles= customisation group. A session
+choice takes precedence until you save or change it. If there is no
+override, a menu stays disabled unless a legacy collection requests it.
+An explicit /Disabled/ choice overrides that request.
 
-The named commands =emacsvox-muggles-enable=, =emacsvox-muggles-disable=,
-=emacsvox-muggles-status= and =emacsvox-muggles-save= offer the same management
-operations without the list. Each menu's direct ~M-x~ command also remains
-available while disabled. Loading =extra-muggles= requests Org heading,
-Outline and View navigation, Info summary and Smartparens; loading
-=emacsvox-muggles= requests Org table editing, Text navigation and Repeatable
-yank. The standard-binding adoption rule still requires an explicit Enabled
-choice for yank and Info on their usual keys.
-These managed requests respect explicit Disabled choices and protect
-conflicting bindings. Unconverted collection members retain their legacy keys.
+To manage menus without the list, use =emacsvox-muggles-enable=,
+=emacsvox-muggles-disable=, =emacsvox-muggles-status= and
+=emacsvox-muggles-save=. You can still run a disabled menu with ~M-x~.
+
+Loading =extra-muggles= requests Org heading navigation, Outline and
+View navigation, Info summary and Smartparens. Loading =emacsvox-muggles=
+requests Org table editing, Text navigation and Repeatable yank.
+Both collections respect disabled menus and existing bindings. To put
+Repeatable yank and Info summary on their usual keys, you must enable
+them explicitly. Menus outside the manager keep their legacy keys.
 
 *** Reading Markdown and Org tables
 :PROPERTIES:
@@ -777,8 +797,9 @@ Shared table controls are active as soon as the view opens:
 
 - Up/down and Control-Meta-up/down move by logical row and read the whole row.
   A large count stops at the first or last row.
-- Control-Meta-left/right and ~TAB~/~S-TAB~ move by cell. Plain left/right
-  and ~C-b~/~C-f~ move by character; ~C-p~/~C-n~ move by logical row.
+- Use Control-Meta-left, Control-Meta-right, ~TAB~ or ~S-TAB~ to move
+  by cell. The left and right arrows, ~C-b~ and ~C-f~ move by character.
+  Use ~C-p~ and ~C-n~ to move by logical row.
 - ~RET~ or ~SPC~ reads the cell; ~r~ reads the row and ~c~ the column.
 - ~.~ gives coordinates and ~=~ dimensions. The first row supplies column
   titles and is announced separately from data rows.
@@ -793,7 +814,8 @@ and single-key table-copy bindings. The old local aliases ~b~, ~n~, ~p~, ~A~,
 ~B~, ~E~, and ~T~ are removed; speech-prefix table commands remain available.
 
 Search with ~s~, ~R~ for a row, ~C~ for a column, or ~h~ for headers.
-~#~ sorts on the current column and ~M-<~/~M->~ jumps to the top or bottom.
+Press ~#~ to sort on the current column. Use ~M-<~ to jump to the top
+or ~M->~ to jump to the bottom.
 At an edge, movement announces the boundary and leaves point in place.
 
 Filters remain on ~f~ for a row and ~g~ for a column; a prefix argument
@@ -895,7 +917,7 @@ that was never loaded into the page.
 
 Within a rectangular HTML table, ~M-.~ reads the cell at point. Use
 Control-Meta-up/down to follow its column and stop at the first or last row.
-Plain arrows and ~C-n~/~C-p~ can carry you into the surrounding page text.
+The ordinary arrows, ~C-n~ and ~C-p~ can take you into the surrounding text.
 Meta-up/down also follows the column. Meta-left/right moves one cell at a
 time in reading order. ~M-,~ gives the dimensions.
 Press ~C-t~ to open the table in the [[*Browsing Structure][table browser]], where

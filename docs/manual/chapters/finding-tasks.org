@@ -7,11 +7,9 @@
 #+cindex: task finder
 #+cindex: how to
 
-Choose the result you want. Each link leads to the procedure, its conditions
-and its recovery instructions; following a link changes no settings.
-[[*Something is wrong][Something is wrong]] starts from a symptom rather than an editor's name.
-For a key reminder rather than a worked procedure, use
-[[info:emacsvox#Emacsvox Keyboard Commands][Everyday commands and key prefixes]].
+Choose a task to go straight to its instructions. If you know the symptom
+but are unsure what to change, start with [[*Something is wrong][Something is wrong]]. For a
+quick key reminder, see [[info:emacsvox#Emacsvox Keyboard Commands][Everyday commands and key prefixes]].
 
 If the keyboard instructions are unfamiliar, begin with
 [[*Read the key instructions][Read the key instructions]]. For terms such as palette, profile or draft,
@@ -115,6 +113,8 @@ use [[*Terms used in this manual][Terms used in this manual]].
   voice edit, a matching rule, a palette-wide change and an engine preference.
 - [[info:emacsvox#Editing Named Voices][Change my ordinary reading voice]]: work with the palette's =default= named
   voice. Preview, saving, live selection, and startup selection are distinct.
+- [[reading-language][Read a document in another language]]. Set the reading language for one
+  buffer or set the order in which Omnivox tries voices for that language.
 - [[info:emacsvox#Changing A Palette Physical Voice][Use one voice for headings in Org, Markdown and HTML]]. Each level keeps
   its pitch and other tuning. To change headings in just one buffer,
   follow the [[info:emacsvox#Heading Voice Walkthrough][temporary heading rule exercise]].
@@ -156,7 +156,7 @@ use [[*Terms used in this manual][Terms used in this manual]].
   [[info:emacsvox#Recovering Aural Changes][presentation recovery]].
 - [[info:emacsvox#Notification Routing][Adjust notifications without changing ordinary reading]]: choose where
   notifications play and distinguish selecting a route from restarting it.
-  [[info:emacsvox#Output Volumes][Output volumes]] controls loudness separately.
+  To change loudness, [[info:emacsvox#Output Volumes][adjust output volumes]] separately.
 - [[managed-muggles][Enable or disable a Muggle]]: use ~C-e H m~ to manage entry keys, inspect
   conflicts, try a menu, and save explicit choices for later sessions.
 - [[remote-frame-speech][Send one frame's speech to a different workstation]], or use
@@ -207,8 +207,9 @@ use [[*Terms used in this manual][Terms used in this manual]].
 - [[info:emacsvox#Vim in EAT][Edit a file with Vim in a terminal]], locally or over SSH.
 - [[info:emacsvox#EAT Passwords And Privacy][Enter a terminal password safely]]: use EAT's protected input operation and
   understand why ordinary no-echo input is not the same boundary.
-- [[info:emacsvox#Reading Agent Responses][Read the last completed agent response in full]]: explicitly inspect the
-  successful response rather than changing the automatic speech policy.
+- [[info:emacsvox#Reading Agent Responses][Read the last completed agent response in full]] without moving point
+  or changing automatic speech. To revisit an earlier answer,
+  [[info:emacsvox#Agent Shell Transcript Navigation][move between responses in the transcript]].
 - [[info:emacsvox#Answering Agent Questions][Return to an unanswered agent question]] while reading a transcript or
   composing a draft.
 - [[info:emacsvox#Agent Shell Source Blocks][Copy code from an agent response]]: navigate to its source block and use

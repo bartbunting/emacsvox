@@ -7,14 +7,15 @@
 #+cindex: terminology
 #+cindex: glossary
 
-These definitions help you choose a procedure. They do not replace a control's
-specific scope, save, or recovery instructions. [[*Find a task][Find a task]] starts from what
-you want to accomplish rather than the names below. For a key reminder, use
-[[info:emacsvox#Emacsvox Keyboard Commands][Everyday commands and key prefixes]].
+For the difference between a buffer and a window, see
+[[info:emacsvox#Working Context Terms][Your working context]]. To find the Emacs terms for cutting and pasting,
+see [[info:emacsvox#Editing Terms][Selection, copying and editing]]. For voices, palettes and profiles,
+see [[info:emacsvox#Presentation Resource Terms][Voices and presentation resources]]. For the difference between
+saving a change and using it, see [[info:emacsvox#Speech And Settings Terms][Changes and speech output]].
 
-[[info:emacsvox#Working Context Terms][Working context]] covers buffers and views;
-[[info:emacsvox#Editing Terms][selection and editing]] covers mark, region, copying and recovery.
-[[info:emacsvox#Presentation Resource Terms][Presentation resources]] and [[info:emacsvox#Speech And Settings Terms][changes and speech output]] explain configuration.
+If you already know what you want to do, [[*Find a task][Find a task]] takes you to
+the procedure, including where a change applies and how to reverse it.
+For a key reminder, see [[info:emacsvox#Emacsvox Keyboard Commands][Everyday commands and key prefixes]].
 
 ** Your working context
 :PROPERTIES:
@@ -132,31 +133,33 @@ you want to accomplish rather than the names below. For a key reminder, use
 #+cindex: rule, meaning
 #+cindex: auditory icon, meaning
 
-- Physical voice :: A voice reported by a speech engine, such as an installed
-  system voice or a downloaded model's voice. Installation alone does not
-  prove that it is enabled, active, or audible. See
+- Physical voice :: A voice a speech engine offers, such as a system
+  voice or one from a downloaded model. An installed voice may still
+  need enabling or activating before you can hear it. See
   [[info:emacsvox#Installed Voices And Engines][Installed voices and engines]].
-- Named voice :: A presentation name such as =default= or =bolden=, resolved
-  through a voice palette to physical choices and adjustments. Editing a
-  shared named voice can affect several kinds of text that use it. See
+- Named voice :: A name for how to speak particular text. For example,
+  =default= usually reads ordinary text. The palette maps that name
+  to physical voices and adjustments. Changing a shared entry such as
+  =bolden= can affect several kinds of text. See
   [[info:emacsvox#Editing Named Voices][Edit a named voice]].
-- Voice palette :: A collection defining named voices, including their
-  physical choices, fallbacks, and adjustments. Palettes can inherit values;
-  editing one is different from changing an engine preference. See
+- Voice palette :: A collection of named voices. Each entry can specify
+  a preferred physical voice, fallbacks and adjustments, or inherit
+  values. Engine preferences are separate. See
   [[info:emacsvox#Voices And Routing][Voices and routing]].
-- Presentation rule :: A match between application meaning or context and
-  the feedback to produce, such as a voice, cue, or silence. A rule chooses
-  presentation; it does not install a physical voice. See
+- Presentation rule :: A choice of feedback for a particular event or
+  context. For example, a rule can give headings in one buffer a
+  different voice. Rules can also select a cue or silence. Installing
+  a physical voice is a separate step. See
   [[info:emacsvox#Managing Feedback Rules][Manage feedback rules]].
 - Auditory icon or cue :: A short sound conveying an event or state. A sound
   pack supplies cues, while presentation rules determine when to use them.
   Tones can convey information without a recorded sound file. See
   [[info:emacsvox#Sounds And Space][Sounds and space]].
-- Presentation profile :: A saved selection of presentation resources and
-  options. It refers to resources rather than copying everything into a full
-  configuration backup. Applying a profile also retains its selection for
-  startup; individual palette operations have different rules. See
-  [[info:emacsvox#Presentation Profiles][Presentation profiles]].
+- Presentation profile :: A saved combination of options and resources
+  for a task or listening environment. It names a palette and sound
+  pack, so edits to either can affect several profiles. A profile
+  holds only part of your configuration. Applying it also selects it
+  for future sessions. See [[info:emacsvox#Presentation Profiles][Presentation profiles]].
 
 ** Changes and speech output
 :PROPERTIES:
@@ -171,26 +174,26 @@ you want to accomplish rather than the names below. For a key reminder, use
 #+cindex: startup selection
 #+cindex: speech worker, meaning
 
-- Preview :: An audition or comparison of a proposed result. Previewing does
-  not by itself save the draft or make it the ordinary live configuration.
-- Retained draft :: An unfinished edit kept in the current Emacs session for
-  return to its editor. Retaining it is not a promise of recovery after Emacs
-  exits, and discarding it does not undo a save already completed.
-- Save :: Record data in the store owned by that editor or setting. Read the
-  action's label: /Save and apply/ and /Save to collection without selecting/
-  intentionally have different effects.
-- Apply :: Put a chosen configuration into use. The operation may require
-  confirmation, validation, or a worker restart. Its exact effect depends on
-  the resource; it is not a universal synonym for saving.
-- Startup selection :: The configuration to select when a later session
-  starts. Selecting something for this session does not always select it for
-  the next one. [[info:emacsvox#Saving And Startup][Choose what persists]] compares these states and their owners.
-- Speech server, engine, and worker :: Emacsvox talks to a speech server;
-  the server uses engines to synthesise speech. The manual uses /worker/ for
-  a running speech instance whose configuration and reported voices can
-  differ from another instance or from installed files. See
-  [[info:emacsvox#Speech Backends][Speech Backends]].
-- Main and notification speech :: Separate output paths for foreground
-  reading and other announcements. An integration decides which path to use
-  for an event; their existence is not a guarantee that all background text
-  is private. See [[info:emacsvox#Aural Speech Output][Speech output and notifications]].
+- Preview :: Hear an example of a proposed change without saving it
+  or putting it into everyday use.
+- Retained draft :: An unfinished edit you can reopen during this Emacs
+  session. It is lost when Emacs exits. Discarding the draft leaves
+  earlier saves intact. See [[*Recover Unfinished Changes][Recover unfinished changes]].
+- Save :: Keep a change for later. In the voice editor, /Save to
+  collection without selecting/ stores the voice and leaves the current
+  palette selected. /Save and apply/ also selects the edited palette.
+- Apply :: Put a change into use. Depending on the setting, Emacsvox
+  may ask for confirmation, validate the change or restart speech.
+  Check the action's description to see whether it also saves the change.
+- Startup selection :: The choice Emacsvox uses when you next start it.
+  For example, you can select a palette for one session and keep a
+  different one for startup. See [[info:emacsvox#Saving And Startup][Choose what persists]].
+- Speech server, engine and worker :: Emacsvox sends requests to a
+  speech server. An engine turns text into speech. A /worker/ is a
+  running instance of the server. Its settings and available voices
+  can differ from another worker's or from the files installed on disk.
+  See [[info:emacsvox#Speech Backends][Speech Backends]].
+- Main and notification speech :: Separate paths for foreground reading
+  and other announcements. Each integration chooses where to send an
+  event. Background announcements can include private text. See
+  [[info:emacsvox#Aural Speech Output][Speech output and notifications]].

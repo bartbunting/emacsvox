@@ -5,12 +5,11 @@
 :DESCRIPTION: Learn the essentials in a speaking Emacsvox session.
 :END:
 
-Once Emacsvox is speaking, ordinary Emacs commands let you read, edit and
-navigate. Emacsvox announces their results. Short speech commands inspect
-text at your editing position, while tracked reading follows a longer passage.
-This chapter moves from those reading choices to selecting and editing text,
-then to everyday speech controls. [[*Work With The Audio Desktop][Audio Desktop]] explains how to keep several
-tasks available through buffers and windows.
+When you move through a document, Emacsvox speaks the text you reach.
+You can repeat a line without moving, listen to a selection before
+cutting it or have point follow a longer reading. Knowing where point
+stops helps you make your next edit in the right place. For work across
+buffers and windows, see [[*Work With The Audio Desktop][Audio Desktop]].
 
 ** Key Notation And Emacs Words
 :PROPERTIES:
@@ -32,26 +31,24 @@ region when they are needed. For a separate introduction to Emacs editing,
 :TEXINFO_NODE: no
 :END:
 
-Try these in the speaking session started during installation:
+Try these commands in a text buffer with several lines.
 
 1. Press ~C-n~ to move down one line and ~C-p~ to move back up. Emacsvox
-   speaks the destination line.
-1. Press ~C-e l~ to hear that line without moving.
-1. Press ~C-e s~ to stop speech. Later commands still speak.
-1. Press ~C-h k~, then a key, to learn what it does.
-1. Press ~C-h m~ to discover the current modes and commands.
-1. Press ~C-h C-e~ for the Emacsvox overview.
+   speaks each line as you reach it.
+2. Press ~C-e l~ to hear the current line again. Your position stays the same.
+3. Press ~C-e s~ to stop speech, then ~C-e l~ to check that reading still
+   works.
 
-When you want to adjust speech, ~C-e H s~ opens Speech settings. Browse with
-arrows and ask for an item's Help with ~?~ followed by its key. ~RET~ activates
-it; ~q~ goes back and ~C-q~ closes the menu sequence. Browsing does not change
-a value, but leaving does not reverse adjustments already applied. Detailed
-scope and saving instructions follow below.
+To look up a key, press ~C-h k~ followed by the key. Use ~C-h m~ for the
+current modes and commands or ~C-h C-e~ for the Emacsvox overview. Help
+reflects your installed packages and personal bindings. For the defaults,
+see [[info:emacsvox-reference#Emacsvox Keymaps][Emacsvox Keymaps]].
 
-The keys in this manual are defaults. Use ~C-h k~ if one behaves differently.
-The generated [[info:emacsvox-reference#Emacsvox Keymaps][Emacsvox Keymaps]] records default bindings; live Help reflects
-installed packages and personal customisations. These menu quit keys apply
-while an Emacsvox menu is active, not to every application buffer.
+To explore speech settings, return to your text buffer and press ~C-e H s~.
+Browse with the arrows. Press ~?~ followed by an item's key for Help and
+~q~ to return to the item. Press ~RET~ in the menu to activate it. In a
+settings menu, ~q~ goes back one level and ~C-q~ closes the whole sequence.
+Changes you applied remain in effect.
 
 ** Emacsvox Overview
 :PROPERTIES:
@@ -77,11 +74,15 @@ sounds, rules, and reusable voice settings in detail.
 :DESCRIPTION: Understand feedback while editing and completing text.
 :END:
 
-Much editing feedback is automatic. Echo settings can speak each character or
-each completed word. Completion announces candidates, inserted completion,
-and the selected item. Prompts and error messages are also spoken.
+As you type, echo settings determine whether you hear each character,
+each completed word or a whole line. Emacsvox also speaks prompts and
+errors. During completion you may hear the selected candidate and the
+text Emacs inserts. If Company selects a candidate when it opens the
+list, you hear that candidate when message speech is enabled. As you
+type to narrow the list, Emacsvox avoids repeating the same selection
+if it stays in the same row.
 
-Other information is requested explicitly:
+Use these commands to request more information or change what you hear.
 
 - Reading commands speak a character, word, line, region or larger unit.
   Most inspections preserve point; tracked rest-of-buffer reading advances it.
@@ -346,38 +347,38 @@ and [[info:emacs#Narrowing][Narrowing]] in the GNU Emacs Manual for restricted e
 #+cindex: stopping and restarting reading
 #+vindex: emacsvox-tracked-reading-max-chars
 
-~C-e i~ starts reading at point and continues towards the accessible end of
-the buffer. Unlike a line or paragraph inspection, it advances point as
-sentence-oriented chunks complete. This requires a speech server supporting
-tracked playback completion. An unsupported server reports that limitation;
-it does not silently provide equivalent position tracking.
+Press ~C-e i~ to read from point to the end of the accessible text.
+Emacsvox advances point each time the speech server finishes a chunk.
+If the server cannot report completion, Emacsvox tells you that tracking
+is unavailable.
 
-Try it in an ordinary prose buffer, with no selection you need to preserve:
+Try this in an ordinary prose buffer. Finish any selection first, since
+moving point changes the region.
 
 1. Find the passage you want and finish any search or prompt. Use ~C-a~ for
    the beginning of its line and ~C-e l~ to check it. For the beginning of
    the accessible buffer, use ~M-<~ instead.
-2. Press ~C-e i~ and listen without entering another command. The reading
-   position advances by chunks, not by each spoken word.
-3. Press ~C-e s~ to stop without moving to a different passage. Then use
-   ~C-e l~ to inspect the retained line before editing or moving.
-4. Press ~C-e i~ again to start from the retained position. Part of the
-   last chunk can be repeated; this is not an exact-word pause/resume control.
+2. Press ~C-e i~ and listen for a few sentences without typing.
+3. Press ~C-e s~ to stop. Point stays at the start of the unfinished
+   chunk. Press ~C-e l~ to check the line containing that position.
+4. Press ~C-e i~ again. You may hear part of the last sentence twice
+   because reading restarts at the chunk boundary.
 
-Stopping retains the beginning of the current chunk, not necessarily the last
-word you heard. Another user command interrupts tracked reading before
-performing its own action. A movement command therefore also changes the
-retained position, and ordinary typing can insert text there. Use the explicit Stop command when you
-want to listen, stop, and decide what to do next. An existing active region
-would change as point advances, so use ~C-e r~, not ~C-e i~, to check a selection.
+Any other command interrupts reading before it acts. A movement command
+then moves point, and typing can insert text there. Use ~C-e s~ when you
+want to decide what to do next. To check an active selection while keeping
+its endpoints, use ~C-e r~.
 
-Chunks prefer sentence boundaries and are bounded by
-=emacsvox-tracked-reading-max-chars=, currently 280 source characters. This is
-not a word count or an exact acoustic position. Completion reaches the saved
-end of the accessible text; failure or interruption ends the reading session.
-You can inspect the text and issue a new reading command without restarting
-Emacs. On a backend without tracked support, read paragraphs or short regions,
-or use the untracked buffer form with the size/layout limitations above.
+Emacsvox prefers to end a chunk at a sentence boundary. Each chunk has
+a limit of 280 source characters by default, set by
+=emacsvox-tracked-reading-max-chars=. Reading ends at the position saved
+as the accessible end when you started, or earlier on interruption or
+failure. You can inspect your position and start another reading straight
+away.
+
+If your server lacks tracking support, read paragraphs or short regions.
+You can also use ~C-u C-e b~ to read from point without tracking. For
+large requests, check the [[info:emacsvox#Reading Without Moving Point][size limit and effect on other windows]].
 
 For movement to another starting point, see [[info:emacs#Moving Point][Moving point]] in the
 GNU Emacs Manual. The speech commands themselves belong to Emacsvox; their
@@ -868,10 +869,11 @@ their Help specifies a global prefix form.
 :TEXINFO_NODE: no
 :END:
 
-Open ~C-e H s i~ or ~C-e d I~. Select spoken columns with ~s~, pitch tones
-with ~p~, or duration tones with ~d~; uppercase ~P~/~D~ combines speech and
-tones. ~b~ places tones before speech and ~a~ alongside. Timing choices are
-unavailable for presentations without built-in tones.
+Open ~C-e H s i~ or ~C-e d I~. Press ~s~ to hear the column number, ~p~
+for a pitch tone or ~d~ for a duration tone. To hear the number as well
+as the tone, use uppercase ~P~ for pitch or uppercase ~D~ for duration.
+When your choice includes a built-in tone, ~b~ plays it before speech
+and ~a~ plays it alongside speech.
 
 ~g~ switches /Current buffer/ and /Global defaults/. Global defaults leave
 existing local choices intact. A prefix starts the menu in global scope;
@@ -880,11 +882,12 @@ existing local choices intact. A prefix starts the menu in global scope;
 Up/down selects a control and left/right changes sections. In /Tone levels/,
 ~l~ adjusts the pitch-tone volume in the displayed scope; ~v~ adjusts the
 shared volume of all main-stream Omnivox tones, even in buffer scope.
-Shift-left/right changes either selected volume by five percentage points,
-bounded to 0–100; ~RET~ enters an exact value. ~-~/~+~ adjust the shared
-volume directly. These menu controls interrupt obsolete main speech so
-repeated adjustments announce the latest value. Pitch-tone shaping and its
-shared tone editor are described under [[*Adjust indentation feedback][Adjust indentation feedback]].
+Use Shift with Left or Right to adjust the selected volume in steps of
+five percentage points between 0 and 100. Press ~RET~ to enter an exact
+value. The minus key (~-~) and plus key (~+~) adjust the shared volume
+directly. Each adjustment interrupts earlier main speech so you hear the
+latest value. See [[*Adjust indentation feedback][Adjust indentation feedback]] for pitch-tone shaping
+and the shared tone editor.
 
 Changes apply immediately. ~SPC~ previews four-column indentation even when
 feedback is off. ~q~ leaves changes in effect. In global scope, ~S~ saves
@@ -1003,42 +1006,50 @@ Character inspection is independent, and there is no built-in =most= level.
 :DESCRIPTION: Stop, silence, restart, or identify the speech server.
 :END:
 
-Stopping ends current output without disabling future feedback. Quiet mode
-suppresses ordinary source reading; explicit settings-menu feedback remains
-available. Restart after correcting a backend
-problem or changing the selected synthesiser, not as an assumed cure for every
-missing integration.
+Stopping speech interrupts the current reading. To keep a buffer quiet
+as you work, turn on quiet mode. You can still hear explicit feedback
+in settings menus. Restart the server after correcting a problem or
+changing synthesisers. If only one application is silent, check its
+own settings first.
 
 #+attr_texinfo: :indic kbd :compact t
 - C-e s :: Stop current main and notification speech with =tts-stop=.
 - C-e d q :: Toggle current-buffer quiet mode; ~C-u~ toggles it globally.
 - C-e C-s :: Restart the selected speech server using newly saved settings.
-- M-x tts-recover :: Recover main speech from its retained startup; keep notification speech running with locally owned Omnivox.
-- M-x tts-emergency-start :: Start minimal local eSpeak speech after confirmed native retirement, ignoring saved Omnivox preferences and management records.
+- M-x tts-recover :: Restore main speech using the settings retained at
+  startup. With local Omnivox, notification speech keeps running.
+- M-x tts-emergency-start :: Start local eSpeak with built-in settings
+  after Emacsvox confirms that the old main speech process has stopped.
 - C-e d V :: Speak adapter and version information.
 
-For locally owned Omnivox, recovery confirms native retirement before replacing
-main speech. It can bypass a broken saved configuration, but still needs valid
-retained startup records and writable owner storage. Live host preferences may
-revert to startup values; reload them again when the saved file is usable.
-With host support, recovery can verify an existing native retirement record if
-the owner's final reply was lost. It uses the original host connection settings;
-missing or damaged evidence remains an error rather than permission to start
-over a possibly surviving worker.
+With local Omnivox, =tts-recover= can get past a damaged configuration
+file by reusing the settings and host connection from startup. You may
+need to reload preferences changed since then. Recovery needs the saved
+startup records and permission to write to the directory where Omnivox
+tracks its processes.
 
-If damaged records or failed storage writes prevent ordinary recovery, use
-~M-x tts-emergency-start RET~ with a supporting local Omnivox build. It uses
-bundled eSpeak, built-in host settings and the default output device, while
-keeping notification speech running. It leaves saved settings and asset claims
-intact. With ~C-u~, choose another output backend; ~pulse~ is Linux-only and
-~null~ is a silent diagnostic backend. Subsequent ~tts-recover~ calls keep
-minimal mode. After repairing saved settings, use ~tts-restart~ to return to
-ordinary speech. Emergency startup still requires verified cleanup of old
-speech; it cannot bypass lost native ownership or repair an unusable output.
+Before replacing main speech, Emacsvox checks that the old process has
+stopped. If the final reply was lost, a supporting host can verify this
+from its own records. If Emacsvox cannot confirm that the old process
+stopped, it refuses to start a replacement.
 
-For repeat cleanup and text splitting, use the [[reading-filters][reading filter menus]]. Server
-and language selection are covered in [[info:emacsvox#Speech Backends][Speech Backends]] and live Help. For
-missing speech, follow [[info:emacsvox#Recovering From No Speech][Recovering From No Speech]].
+If damaged startup records or a storage error prevent recovery, try
+~M-x tts-emergency-start RET~ on a supporting local Omnivox build. It
+uses bundled eSpeak and the default output device, bypassing saved
+preferences and management records. It leaves notification speech,
+saved settings and claims on voice assets intact. Emergency startup
+still requires proof that the old process stopped and a working output.
+
+With ~C-u~, you can choose a different output. The =pulse= backend is
+available on Linux only. The =null= backend is silent and intended for
+diagnostics. In emergency mode, =tts-recover= keeps the minimal settings.
+Once you have repaired the saved configuration, run ~M-x tts-restart RET~
+to resume ordinary speech.
+
+For repeated text and text splitting, see the [[reading-filters][reading filter menus]].
+To hear a document in another language, [[reading-language][choose a reading language]].
+For server selection, see [[info:emacsvox#Speech Backends][Speech Backends]]. If you hear nothing,
+start with [[info:emacsvox#Recovering From No Speech][Recovering from no speech]].
 
 ** Hear Structure With Voice Lock
 :PROPERTIES:

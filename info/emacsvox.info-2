@@ -14,121 +14,6 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
-File: emacsvox.info,  Node: Personal Sound Packs,  Prev: Spatial Presentation Controls,  Up: Sounds And Space
-
-8.10.6 Inspect And Maintain A Personal Sound Pack
--------------------------------------------------
-
-In the manager, ‘o’ opens the directory and ‘g’ rescans.  For a
-discovered personal pack, ‘e’ edits summary, parent, coverage profiles,
-and default spatialisation.  Built-ins are read-only.  Editing metadata
-saves immediately; this is not a retained voice-editor draft.
-
-   Coverage profiles declare cue sets for validation, not working
-Presentation Profiles.  Native assets belong to the pack; effective ones
-include inherited and fallback cues.  Validation and details explain
-those sources.
-
-   Use the cue browser's ‘a’ to replace a cue from the recording
-library.  Its _Availability_ distinguishes explicit assignments from
-native files and inherited sounds.  Assigned recordings show their names
-in ‘Recording / file’; row speech includes the name and provider.  The
-manager does not record or edit audio, or create a pack through a
-wizard.  For a new personal pack directory, see *note Authoring Sound
-Packs: (emacsvox)Authoring Sound Packs. in the Developer Guide.
-
-8.10.7 Browse recordings and assign them to cues
-------------------------------------------------
-
-Open ‘C-e H o l’ for the recording library, or run ‘M-x
-emacsvox-sound-library’.  The default directory is
-‘~/.emacsvox/sounds/library/’; change it through ‘M-x customize-option
-<RET> emacsvox-sound-library-directory <RET>’.  Put Ogg, WAV, MP3 or
-FLAC files there, optionally in collection subdirectories, then press
-‘g’ to rescan.  ‘i’ imports a copy into a named collection and leaves
-its source intact.  Adding files does not create cues or assign them to
-events.
-
-   Up and Down move between recordings and, by default, play each
-recording alongside its row announcement.  Left and Right read names,
-collections, durations and known assignments without replaying the
-recording.  ‘<SPC>’ or ‘P’ replays the current recording and ‘S’ stops.
-
-   To change automatic playback, open _Library preview_ with ‘C-e H o
-L’, or choose it from the library's ‘C-c C-a’ Actions menu.  Choose
-_Off_, _Before announcement_, _Alongside announcement_ or _After
-announcement_.  Arrows explain choices without applying them; ‘<RET>’
-applies the selected choice to all library buffers.  ‘S’ saves it across
-restarts and ‘q’ returns.  Off still allows explicit replay with ‘<SPC>’
-or ‘P’.  Before and After require Omnivox timeline support: Before
-finishes the recording before speaking; After finishes speaking before
-playing the recording.  Moving again cancels the previous sequence.
-Alongside also supports external audio players, which control their own
-playback.
-
-   ‘/’ filters names and collections; an empty search restores all rows.
-‘u’ filters recordings without saved assignments; it also keeps pending
-choices visible so you can review them.  Duration is shown when the
-optional ‘ffprobe’ program is available.  Playback still depends on your
-audio backend.  Identical file bytes appear once, even under several
-names.
-
-   To assign several sounds in a writable personal pack:
-
-  1. Select a recording in the library and press ‘a’ to choose the
-     destination pack and cue.  This queues the recording without
-     saving.  Alternatively, open ‘C-e H o p’, select the pack, then
-     ‘<RET>’ for its cues.  Find the cue and press ‘a’ to open the
-     library, then ‘<RET>’ to queue a recording.
-  2. The row shows and speaks _Pending_ with the pack and cue.  ‘<SPC>’
-     previews the row; ‘C’ plays the saved sound for the current cue.
-     Browse and press ‘<RET>’ to replace that cue's pending choice.
-     Saved cue assignments stay unchanged.
-  3. To assign another cue, select another recording and press ‘a’
-     again.  Choose the cue; the pack stays the same.  You stay in the
-     same buffer, and earlier choices remain pending.  Repeat for as
-     many cues as needed.  The header shows the current cue and the
-     number of pending changes.
-  4. Press ‘W’ to save all pending changes together.  Their status
-     becomes _Saved_.  Speech confirms the number of assignments, the
-     pack and whether it is active.  An active pack uses the saved
-     sounds; an inactive pack stays inactive.
-  5. Press ‘q’ to return to the opening menu or cue row.  This discards
-     any changes still pending and announces how many were discarded.
-     Saved assignments stay in place.  Reopen the library to choose a
-     different pack.
-
-   A recording can serve several cues.  Its row lists each pending and
-saved assignment separately.  Replacing one pending choice leaves the
-other cues' choices intact.  Until Save, an old recording still shows
-its saved assignment because that is the sound currently used.
-
-   To restore inheritance, open that cue's assignment and press ‘R’.
-This queues Reset to parent alongside any other pending changes.  ‘W’
-saves them together, skipping that cue's local assignment and revealing
-its parent or fallback while retaining original audio files.  Select and
-save another recording to replace it again.  If the pack or a candidate
-changes while pending, Save refuses the stale edit and leaves the whole
-batch unsaved.  Cancel, refresh and reopen it.
-
-   Saved assignments copy audio into the pack.  Renaming or removing the
-library source cannot break that copy.  To move a pack, copy its whole
-directory and retain its parent packs; the library is not required for
-playback.  Older filename-based packs continue to work.  A saved
-assignment takes precedence over their local file for that cue.
-
-   ‘o’ opens the library directory for file management.  ‘d’ deletes the
-selected library file after confirmation, refusing recordings assigned
-in known packs or pending in the current buffer.  Assignment reporting
-covers configured packs, not copies elsewhere.  Original imports outside
-the library and audio copied into packs remain intact.
-
-   This browser does not upload audio to a remote speech host.  Personal
-library paths outside the configured workstation sound root cannot be
-previewed through the remote resource route.  Use local playback for
-those recordings; remote resource installation remains a separate task.
-
-
 File: emacsvox.info,  Node: Aural Speech Output,  Next: Presentation Profiles,  Prev: Sounds And Space,  Up: Aural Presentation
 
 8.11 Speech Output And Notifications
@@ -159,11 +44,12 @@ to global defaults; ‘C-u C-e H’ starts there.  Indentation shares this
 scope with its parents, including changes made inside its own menu.
 Opening/closing alone saves nothing.
 
-   Select _Rate_ and adjust with Shift-left/right by the configured
-step, or use ‘<RET>~/~r’ for an exact value.  Speech must be running;
-Omnivox uses 0–100.  Global rate changes also affect the current buffer.
-A named voice's relative rate modifies this base as described in *note
-Voice Adjustments: (emacsvox)Voice Adjustments.
+   With speech running, select _Rate_.  Use Shift with Left or Right to
+adjust it by the configured step.  Press ‘<RET>’ on _Rate_ or use ‘r’ to
+enter an exact value.  Omnivox accepts values from 0 to 100.  Global
+rate changes also affect the current buffer.  A named voice's relative
+rate modifies this base as described in *note Voice Adjustments:
+(emacsvox)Voice Adjustments.
 
    In Speech settings, press ‘p’ for the punctuation menu.  Choose ‘n’
 for none, ‘s’ for some or ‘a’ for all punctuation.  That menu's ‘p’
@@ -1399,27 +1285,24 @@ File: emacsvox.info,  Node: Recovering Aural Changes,  Next: Unconfirmed Speech 
 8.13.7 Recover Unfinished Changes
 ---------------------------------
 
-Press ‘C-e H p d’ to resume a retained draft directly in its owning
-editor.  When several drafts exist, choose one by name; cancelling keeps
-the menu open.  Opening the draft preserves its source and working
-settings and saves nothing.  Finishing returns to the same menu item.
-Each editor retains its own save and leave choices: the voice editor
-offers Keep, Discard, or Continue editing; a rule editor can ask before
-discarding an unsaved draft.
+Press ‘C-e H p d’ to reopen an unfinished draft in its editor.  If
+several drafts are available, choose one by name.  Cancelling leaves the
+menu open.  The editor resumes with the same source and working values.
+When you finish, you return to the same menu item.
 
-   In the common editor, ‘u’ undoes and ‘q’ offers keep, discard, or
-continue.  Guided feedback ‘q’ first goes up through components, then
-hides/retains the draft at the top.  To reverse an applied rule, use
-‘C-e H r o’ and disable or delete it in the correct scope with ‘t~/~d’.
+   • In the voice editor, ‘u’ undoes a draft edit.  Press ‘q’ to keep
+     the draft, discard it or continue editing.
+   • In a guided feedback change, ‘q’ moves up through the components.
+     At the top level it hides the panel and retains the draft.  A rule
+     editor can ask before discarding unfinished work.
+   • To reverse a rule you have already applied, open ‘C-e H r o’ and
+     check the rule's scope.  Press ‘t’ to disable the rule or ‘d’ to
+     delete it.
 
-   Drafts last only until Emacs exits.  Discard abandons unsaved edits,
-not completed saves.  The voice editor distinguishes stored settings
-from successful worker application; use that distinction when deciding
-to retry or make another edit.
-
-   If saving finished but application did not, keep the result separate
-from an unfinished editor draft.  Use the following procedure before
-retrying.
+   Drafts last only until Emacs exits.  Discarding a draft leaves
+completed saves intact.  If the voice editor reports that it saved your
+changes but a speech worker has yet to confirm them, check the result
+below before retrying or making another edit.
 
 
 File: emacsvox.info,  Node: Unconfirmed Speech Changes,  Prev: Recovering Aural Changes,  Up: Presentation Troubleshooting
@@ -1940,8 +1823,8 @@ does not repeat that count or heading-level announcement.  Character
 reading and spelling retain the individual stars.  Collapsed headings
 have a collapse cue at every level; the large-movement cue starts
 alongside heading speech during Org structure navigation, such as ‘C-c
-C-n’ and ‘C-c C-p’.  Hold Control for the final key too.  Ordinary line
-movement with arrows or ‘C-n~/~C-p’ does not request that movement cue.
+C-n’ and ‘C-c C-p’.  Hold Control for the final key too.  Moving one
+line with an arrow key, ‘C-n’ or ‘C-p’ does not play that movement cue.
 To change its timing, capture the navigation in Recent Feedback and use
 *note Change sound timing: (emacsvox)Guided Feedback Changes.
 
@@ -1979,25 +1862,34 @@ over the block at point.
 9.4.3 Use managed Muggles
 -------------------------
 
-A Muggle is a temporary menu of related commands, implemented with
-Hydra.  The managed list offers Org heading navigation, Org table
-editing, Text navigation, Outline navigation, View navigation,
-Repeatable yank, Info summary and Smartparens.  All require the Hydra
-package.  Enable installs a menu's entry keys when available; Run enters
-it and can move point or perform editing.
+A Muggle is a temporary menu that lets you repeat related commands with
+short keys.  All the menus described here require the Hydra package.
 
-   Press ‘C-e H m’ to browse managed Muggles, or run ‘M-x
-emacsvox-muggles-browse <RET>’.  Select a row, then use ‘e’ to enable
-its entry keys or ‘d’ to disable them for this session.  ‘W’ saves
-explicit session choices through Customize.  Settings and action search
-also find the Muggles entry.  Opening or browsing the list does not load
-or activate a Muggle.  The individual menus are described below,
-followed by the manager's conflict, saving and restoration rules.
+   To try a menu, put point where you want to work and press ‘C-e H m’
+or run ‘M-x emacsvox-muggles-browse <RET>’.  You can also find _Muggles_
+in settings and action search.  Browsing the list or reading Help does
+not load or start a menu.
 
-   Org heading navigation lets you repeat movement and section reading
-with single keys in an Org buffer.  Start it directly with ‘M-x
-emacsvox-muggles-org-nav/body <RET>’.  Entry announces the menu without
-moving point or changing the document.
+  1. Use the up and down arrows to select a row.  You hear the menu's
+     purpose, current choice, configured override and availability.  Use
+     the left and right arrows to inspect a column or ‘<SPC>’ to hear
+     the whole row again.
+  2. Press ‘<RET>’ or ‘?’ for an explanation of the menu and its
+     actions.  Press ‘q’ in Help to return to the same row and column.
+  3. Press ‘r’ to run the menu.  Emacsvox closes the list and starts the
+     menu at the original buffer position.  The menu can move point or
+     edit text, even if its entry key is disabled or blocked.  Running
+     it leaves your key bindings and saved settings unchanged.
+  4. Press ‘C-g’ to leave any managed menu.  The effect of ‘q’ depends
+     on the menu.
+
+   If you close the source buffer, change the item at point or start in
+the wrong place, reopen the list where you want to work.  You can also
+start each menu directly with ‘M-x’.
+
+   For Org heading navigation, run ‘M-x emacsvox-muggles-org-nav/body
+<RET>’ in an Org buffer.  You hear the menu name without moving point or
+changing the document.
 
    Use ‘n’ and ‘p’ to move between visible headings and speak their
 sections.  ‘<SPC>’ speaks the current section from point.  ‘f’ and ‘b’
@@ -2007,87 +1899,100 @@ available keys; ‘q’ or ‘C-g’ exits.  Automatic Hydra hints are quiet
 during this menu; exit restores their previous setting unless it was
 changed during the visit.
 
-   Org table editing starts with ‘M-x emacsvox-muggles-org-table/body
-<RET>’ at an Org table cell.  ‘j’ and ‘k’ move to the next or previous
-row; ‘h’ and ‘l’ move to the previous or next field.  These are native
-Org editing commands: they may realign the table, recalculate formulas
-or create a row.  ‘<SPC>’ reads the field, ‘.’ gives coordinates, and
-‘b’, ‘r’ or ‘c’ reads the value with both, row or column headers.  ‘?’
-explains the keys and ‘q’ exits.  For movement that preserves the table
-text, use *note the shared table reader: Reading Markdown And Org
-Tables.
+   To edit an Org table, put point in a cell and run ‘M-x
+emacsvox-muggles-org-table/body <RET>’.  Press ‘j’ for the next row or
+‘k’ for the previous one.  Use ‘h’ for the previous field and ‘l’ for
+the next.  These Org commands can realign the table, recalculate
+formulas or create a row.  To move without changing the table text, use
+*note the shared table reader: Reading Markdown And Org Tables.
 
-   Text navigation starts with ‘M-x emacsvox-muggles-navigate/body
-<RET>’ and immediately attempts to move down one line.  ‘n~/~p’ or
-‘j~/~k’ repeat line movement, ‘f~/~b’ move by character, and ‘a~/~e’
-reach the line's beginning or end.  ‘v~/~V’ scroll, ‘<~/~>’ reach the
-buffer's beginning or end, and ‘l’ recentres.  ‘?’ reads the keys and
-‘q’ exits.  Entry temporarily toggles Hydra hints and exit restores
-them; pressing ‘s’ makes an explicit hint choice that is retained after
-exit.  Movement uses the buffer's existing speech support.
+   Press ‘<SPC>’ to hear the field or ‘.’ for its coordinates.  To
+include headers with the value, press ‘r’ for the row header, ‘c’ for
+the column header or ‘b’ for both.  Press ‘?’ for help and ‘q’ to leave.
 
-   Outline navigation starts with ‘M-x emacsvox-muggles-outliner/body
-<RET>’ in a document with headings recognised by Outline.  Entry enables
-‘outline-minor-mode’ and announces the menu without moving point.
-‘n~/~p’ move between visible headings, ‘f~/~b’ move at the same level,
-and ‘u’ moves to the parent.  ‘d’ hides a subtree and ‘a’ shows all
-text.  Heading movement and folding use the Outline speech support
-described under *note Structured editing: Structured Editing.  ‘?’
-explains the keys.  Use ‘z’ or ‘C-g’ to leave; ‘q’ hides sublevels.
-Exit and Disable retain Outline minor mode and completed folds.  Use the
-ordinary Outline commands to change visibility afterwards.
+   For text navigation, run ‘M-x emacsvox-muggles-navigate/body <RET>’.
+The menu tries to move down one line as it opens.  Press ‘n’ or ‘j’ for
+the next line and ‘p’ or ‘k’ for the previous one.  Use ‘f’ and ‘b’ to
+move forwards and backwards by character, ‘a’ for the start of the line
+and ‘e’ for the end.  Movement uses the buffer's usual speech feedback.
 
-   View navigation starts with ‘M-x emacsvox-muggles-view/body <RET>’.
-It offers View commands without enabling View mode or making the buffer
-read-only.  ‘j~/~k’ move by line, ‘h~/~l’ by character, and
-‘<SPC>~/~<DEL>’ scroll by page.  ‘/’ searches forward and ‘n~/~p’ repeat
-the last search forward or backward.  ‘c’ reads the character and ‘w’
-the word; movement retains existing speech support.  ‘?’ explains
-further actions, including copying and registers; ‘q’ or ‘C-g’ exits.
-Entry temporarily toggles Hydra hints.  Exit restores the previous value
-unless you choose hints explicitly with ‘s’.
+   Press ‘v’ to scroll forwards or ‘V’ to scroll backwards.  Use ‘<’ and
+‘>’ to reach the start and end of the buffer.  Press ‘l’ to recentre,
+‘?’ to hear the keys and ‘q’ to leave.  The menu toggles Hydra hints on
+entry and restores them on exit unless you make a choice with ‘s’.
 
-   Repeatable yank starts with ‘M-x emacsvox-muggles-yank-pop/body
-<RET>’ without pasting.  ‘C-y’ pastes from the kill ring; ‘M-y’ replaces
-the previous yank.  ‘y~/~Y’ cycle forward or backward.  Native yank
-prefix arguments and undo remain available.  ‘i’ or ‘s’ opens an Ido
-chooser and leaves the menu; cancelling that chooser preserves the
-previous yank.  ‘l’ opens the optional ‘browse-kill-ring’ package, or
-explains when it is unavailable.  ‘?’ explains the keys; ‘C-g’ leaves.
-Temporary quiet hints are restored on exit.
+   For Outline navigation, run ‘M-x emacsvox-muggles-outliner/body
+<RET>’ in a document whose headings Outline recognises.  The menu
+enables ‘outline-minor-mode’ and announces itself without moving point.
+Use ‘n’ and ‘p’ for the next and previous visible headings, ‘f’ and ‘b’
+to move at the same level and ‘u’ to reach the parent.  Press ‘d’ to
+hide a subtree or ‘a’ to show all text.  For what you hear as you move
+or fold text, see *note Structured editing: Structured Editing.
 
-   Info summary starts with ‘M-x emacsvox-muggles-info-summary/body
-<RET>’ in an Info buffer.  Choose ‘n~/~p’ for the next or previous node,
-‘u’ for the parent, ‘m’ for a menu item or ‘i’ for the index.  Most
-actions leave the Muggle after running.  ‘?’ invokes the ordinary Info
-summary and ‘h’ opens Info help.  ‘C-g’ cancels the menu; ‘q’ closes the
-Info window.
+   Press ‘?’ for help.  To leave Outline navigation, press ‘z’ or ‘C-g’.
+Here ‘q’ hides sublevels.  Leaving or disabling the menu keeps Outline
+minor mode and the folds in place.  You can still use ordinary Outline
+commands to show or hide text.
 
-   Smartparens starts with ‘M-x emacsvox-muggles-smartparens/body <RET>’
-after you enable ‘M-x smartparens-mode <RET>’ in the source buffer.  It
-requires the Smartparens package.  ‘f~/~b’ move by expression;
-‘<right>~/~<left>’ slurp or barf forward, and ‘C-<right>~/~C-<left>’ do
-so backward.  ‘(’ wraps with parentheses, ‘R’ splices an expression, and
-‘k’ kills it.  ‘?’ explains the remaining keys; ‘C-g’ leaves.  Exit and
-Disable retain Smartparens mode and completed edits.  Temporary quiet
-hints are restored on exit.
+   To use View commands without enabling View mode or making the buffer
+read-only, run ‘M-x emacsvox-muggles-view/body <RET>’.  Press ‘j’ to
+move down a line or ‘k’ to move up.  Use ‘h’ and ‘l’ to move left and
+right by character, ‘<SPC>’ to page forwards and ‘<DEL>’ to page
+backwards.
 
-   In the Muggles manager, up/down selects a row and reads its purpose,
-current choice, configured override and availability.  Left/right
-inspects columns; ‘<SPC>’ reads the full row.  ‘<RET>’ or ‘?’ explains
-the selected Muggle and its actions.  Returning from Help with ‘q’
-restores the row and column.  ‘g’ refreshes the displayed state.
+   Press ‘/’ to search forwards.  Repeat the search with ‘n’ for the
+next match or ‘p’ for the previous one.  Movement keeps its usual speech
+feedback.  Press ‘c’ to hear the character or ‘w’ to hear the word.  Use
+‘?’ for more actions, including copying and registers.  Press ‘q’ or
+‘C-g’ to leave.  As in text navigation, the menu toggles hints on entry
+and restores them on exit unless you choose with ‘s’.
 
-   On the selected row, ‘e’ requests its entry key for this session:
-‘C-c C-<SPC>’ in Org for heading navigation, ‘C-c t’ in Org for table
-editing, or global ‘s-n’ for text navigation, ‘C-. o’ for Outline, ‘C-.
-v’ for View and ‘C-c ,’ for Smartparens.  Repeatable yank manages global
-‘C-y’ and ‘M-y’ together; Info summary manages ‘?’ in Info buffers.
-‘s-n’ means Super-n.  The two ‘C-.’ sequences require an existing prefix
-map; the manager leaves an unbound or conflicting prefix untouched.  Use
-Run or the direct ‘M-x’ command when a key is blocked.  Org and Info
-entries wait for their corresponding application to load.  The
-availability column names conflicts and missing dependencies.
+   For repeatable yank, run ‘M-x emacsvox-muggles-yank-pop/body <RET>’.
+Opening the menu leaves the text untouched.  Press ‘C-y’ to paste from
+the kill ring.  Use ‘M-y’ to replace that yank, ‘y’ to cycle forwards or
+‘Y’ to cycle backwards.  Emacs's usual yank prefix arguments and undo
+still work.
+
+   Press ‘i’ or ‘s’ to leave the menu and choose an entry with Ido.
+Cancelling the chooser preserves the previous yank.  Press ‘l’ to open
+‘browse-kill-ring’ or hear that this optional package is unavailable.
+Use ‘?’ for help and ‘C-g’ to leave.  The menu quietens hints for this
+visit and restores them on exit.
+
+   In an Info buffer, run ‘M-x emacsvox-muggles-info-summary/body
+<RET>’.  Press ‘n’ for the next node, ‘p’ for the previous node, ‘u’ for
+the parent, ‘m’ for a menu item or ‘i’ for the index.  Most actions
+close the menu.  Press ‘?’ for the ordinary Info summary or ‘h’ for Info
+help.  To leave the menu and stay in Info, press ‘C-g’.  Pressing ‘q’
+closes the Info window.
+
+   If you have the Smartparens package, enable ‘M-x smartparens-mode
+<RET>’ in the source buffer, then run ‘M-x
+emacsvox-muggles-smartparens/body <RET>’.  Move by expression with ‘f’
+and ‘b’.  Use ‘<right>’ to slurp forwards or ‘<left>’ to barf forwards.
+To do the same backwards, use ‘C-<right>’ to slurp or ‘C-<left>’ to
+barf.  Press ‘(’ to wrap an expression in parentheses, ‘R’ to splice it
+or ‘k’ to kill it.
+
+   Press ‘?’ for more keys or ‘C-g’ to leave.  Hints are quiet during
+the visit.  Leaving the menu restores the previous hint setting.
+Leaving or disabling the menu keeps Smartparens mode and your edits.
+
+   To give a menu an entry key, return to the Muggles manager with ‘C-e
+H m’.  Press ‘g’ to refresh the list.  The availability column
+identifies missing dependencies and key conflicts.  Press ‘e’ on a row
+to request its bindings for this session.
+
+   • In Org, ‘C-c C-<SPC>’ opens heading navigation and ‘C-c t’ opens
+     table editing.  In Info, ‘?’ opens Info summary.  These bindings
+     take effect when their application loads.
+   • The global keys are ‘s-n’ (Super-n) for text navigation, ‘C-. o’
+     for Outline, ‘C-. v’ for View and ‘C-c ,’ for Smartparens.  The two
+     ‘C-.’ sequences need an existing prefix map.  The manager leaves an
+     unbound or conflicting prefix alone.
+   • Repeatable yank manages the global keys ‘C-y’ and ‘M-y’ together.
+
+   If a key is blocked, use ‘r’ in the list or the menu's ‘M-x’ command.
 
    Explicit Enable may replace the standard ‘C-y’ ‘yank’ and ‘M-y’
 ‘yank-pop’ bindings, or Info's standard ‘?’ ‘Info-summary’.  A personal
@@ -2096,45 +2001,33 @@ of the pair.  These ordinary commands remain available through ‘M-x’.
 Loading a legacy collection alone does not replace these standard
 bindings.  Other personal or package bindings are preserved.
 
-   ‘d’ restores adopted standard bindings, removes other managed entry
-keys and closes this Muggle if active.  It preserves completed actions,
-independently configured bindings and personal replacements made after
-Enable.  Global keys remain subject to local and minor-mode bindings.
-These choices apply throughout the session, rather than to one buffer.
+   Press ‘d’ to disable a menu and close it if active.  Emacsvox
+restores any standard bindings it replaced and removes the other entry
+keys it installed.  It keeps your completed actions, independent
+bindings and any replacements you made after enabling the menu.  Your
+choice applies throughout this session.  Local and minor mode bindings
+can still take precedence over global keys.
 
-   Enable and Disable retain the selected row and show the choice as not
-saved.  ‘W’ saves all explicit session Muggle choices through Customize;
-the ‘emacsvox-muggles’ customisation group contains the configured
-overrides.  An absent override follows a legacy collection request,
-otherwise disabled; explicit Disabled takes precedence over a legacy
-request.  Session choices take precedence until saved or changed.  ‘q’
-closes the list and keeps session choices; when opened through settings,
-it returns to the same menu item.
+   Enable and Disable keep the selected row and mark your choice as
+unsaved.  Press ‘q’ to close the list and keep your session choices.  If
+you opened the list from settings, you return to the same menu item.
 
-   To try a Muggle, open the list from the intended source and press ‘r’
-on its row.  This leaves the list and enters that menu at the captured
-position, even when the managed key is disabled or blocked.  It does not
-enable keys or save settings.  Org heading navigation requires an Org
-buffer; Org table editing also requires a table at the captured
-position.  Info requires an Info buffer, and Smartparens requires its
-mode already enabled.  A closed buffer, changed source item or
-unsuitable context requires reopening from the intended location.  Run
-is an explicit action; browsing and Help never perform it.  Once the
-menu starts, ‘C-g’ leaves any managed menu.  Outline also exits on ‘z’;
-Org and Text/View navigation exit on ‘q’.  In Info summary, ‘q’ closes
-the Info window.
+   Press ‘W’ to save all your explicit choices through Customize.  You
+can review them in the ‘emacsvox-muggles’ customisation group.  A
+session choice takes precedence until you save or change it.  If there
+is no override, a menu stays disabled unless a legacy collection
+requests it.  An explicit _Disabled_ choice overrides that request.
 
-   The named commands ‘emacsvox-muggles-enable’,
+   To manage menus without the list, use ‘emacsvox-muggles-enable’,
 ‘emacsvox-muggles-disable’, ‘emacsvox-muggles-status’ and
-‘emacsvox-muggles-save’ offer the same management operations without the
-list.  Each menu's direct ‘M-x’ command also remains available while
-disabled.  Loading ‘extra-muggles’ requests Org heading, Outline and
-View navigation, Info summary and Smartparens; loading
+‘emacsvox-muggles-save’.  You can still run a disabled menu with ‘M-x’.
+
+   Loading ‘extra-muggles’ requests Org heading navigation, Outline and
+View navigation, Info summary and Smartparens.  Loading
 ‘emacsvox-muggles’ requests Org table editing, Text navigation and
-Repeatable yank.  The standard-binding adoption rule still requires an
-explicit Enabled choice for yank and Info on their usual keys.  These
-managed requests respect explicit Disabled choices and protect
-conflicting bindings.  Unconverted collection members retain their
+Repeatable yank.  Both collections respect disabled menus and existing
+bindings.  To put Repeatable yank and Info summary on their usual keys,
+you must enable them explicitly.  Menus outside the manager keep their
 legacy keys.
 
 
@@ -2341,9 +2234,9 @@ unsaved changes from an open source file and preserves your place there.
 
    • Up/down and Control-Meta-up/down move by logical row and read the
      whole row.  A large count stops at the first or last row.
-   • Control-Meta-left/right and ‘<TAB>~/~S-<TAB>’ move by cell.  Plain
-     left/right and ‘C-b~/~C-f’ move by character; ‘C-p~/~C-n’ move by
-     logical row.
+   • Use Control-Meta-left, Control-Meta-right, ‘<TAB>’ or ‘S-<TAB>’ to
+     move by cell.  The left and right arrows, ‘C-b’ and ‘C-f’ move by
+     character.  Use ‘C-p’ and ‘C-n’ to move by logical row.
    • ‘<RET>’ or ‘<SPC>’ reads the cell; ‘r’ reads the row and ‘c’ the
      column.
    • ‘.’ gives coordinates and ‘=’ dimensions.  The first row supplies
@@ -2361,9 +2254,9 @@ aliases ‘b’, ‘n’, ‘p’, ‘A’, ‘B’, ‘E’, and ‘T’ are re
 table commands remain available.
 
    Search with ‘s’, ‘R’ for a row, ‘C’ for a column, or ‘h’ for headers.
-‘#’ sorts on the current column and ‘M-<~/~M->’ jumps to the top or
-bottom.  At an edge, movement announces the boundary and leaves point in
-place.
+Press ‘#’ to sort on the current column.  Use ‘M-<’ to jump to the top
+or ‘M->’ to jump to the bottom.  At an edge, movement announces the
+boundary and leaves point in place.
 
    Filters remain on ‘f’ for a row and ‘g’ for a column; a prefix
 argument requests a new filter.  Filter indexes and the ‘j’ jump prompt
@@ -2466,13 +2359,13 @@ submit a web search or find text that was never loaded into the page.
 
    Within a rectangular HTML table, ‘M-.’ reads the cell at point.  Use
 Control-Meta-up/down to follow its column and stop at the first or last
-row.  Plain arrows and ‘C-n~/~C-p’ can carry you into the surrounding
-page text.  Meta-up/down also follows the column.  Meta-left/right moves
-one cell at a time in reading order.  ‘M-,’ gives the dimensions.  Press
-‘C-t’ to open the table in the *note table browser: Browsing Structure.,
-where you can copy a cell, row or column.  The view retains the page’s
-header row when present.  In a headerless table, the first row counts as
-data.
+row.  The ordinary arrows, ‘C-n’ and ‘C-p’ can take you into the
+surrounding text.  Meta-up/down also follows the column.
+Meta-left/right moves one cell at a time in reading order.  ‘M-,’ gives
+the dimensions.  Press ‘C-t’ to open the table in the *note table
+browser: Browsing Structure., where you can copy a cell, row or column.
+The view retains the page’s header row when present.  In a headerless
+table, the first row counts as data.
 
    Use the original page when checking whether information is genuinely
 absent.  A readable or filtered view can omit menus, tables or other
@@ -2882,18 +2775,16 @@ File: emacsvox.info,  Node: Notmuch Mail,  Next: Agent Shell,  Prev: Emacs Packa
 10 Notmuch Mail
 ***************
 
-Notmuch provides the mail index and Emacs interface.  Install compatible
-command-line and Emacs components, then configure the mail store and
-database using the Notmuch Emacs manual
-(https://notmuchmail.org/doc/latest/notmuch-emacs.html).  Emacsvox does
-not fetch or send mail, create the database, or replace Notmuch's
-commands.  It adds structured speech to Hello, Search, Show and Tree.
+Notmuch indexes your mail and provides an Emacs interface.  Install
+compatible command-line and Emacs components, then follow the Notmuch
+Emacs manual (https://notmuchmail.org/doc/latest/notmuch-emacs.html) to
+configure your mail store and database.
 
-   Follow this chapter to search, read, and manage mail with speech,
-then adjust which information is spoken automatically.  The generated
-*note emacsvox-notmuch: (emacsvox-reference)emacsvox-notmuch. section in
-the _Emacsvox Reference Manual_ provides the complete command and option
-reference.
+   Emacsvox adds speech to Hello, Search, Show and Tree.  You can choose
+*note which fields to hear: Notmuch fields and privacy. in search
+results and messages.  For all commands and options, see *note
+emacsvox-notmuch: (emacsvox-reference)emacsvox-notmuch. in the _Emacsvox
+Reference Manual_.
 
 * Menu:
 
@@ -2912,14 +2803,14 @@ File: emacsvox.info,  Node: Starting Notmuch,  Next: Notmuch Hello And Searches,
 10.1 Start Notmuch
 ==================
 
-Run ‘M-x notmuch’ to open Hello.  With the standard Emacsvox global maps
-loaded, ‘C-' m’ runs ‘notmuch-search’ directly and asks for a query.
-Emacsvox loads its integration with Notmuch.
+Run ‘M-x notmuch <RET>’ to open Hello.  To go straight to a search,
+press ‘C-' m’ and enter a query.  This shortcut runs ‘notmuch-search’
+when the standard Emacsvox global keymaps are loaded.
 
-   Loading speech support does not alter mail, tags, files, or Notmuch
-configuration.  Notmuch owns database, tag, archive, attachment, and
-composition operations; Emacsvox presents the result of the action you
-invoke.
+   Emacsvox loads its speech support with Notmuch and leaves your mail,
+tags, files and configuration unchanged.  It does not create the
+database, fetch mail or send messages.  Use Notmuch's usual commands to
+manage tags, archive mail, handle attachments and compose messages.
 
 
 File: emacsvox.info,  Node: Notmuch Hello And Searches,  Next: Notmuch Search Results,  Prev: Starting Notmuch,  Up: Notmuch Mail
@@ -2946,33 +2837,30 @@ followed by any query already there.
      ‘notmuch-mua-new-mail’ starts composition, handled by Message mode
      and the separate ‘emacsvox-message’ integration.
 
-   Press ‘?’ in a Notmuch view or ‘C-h m’ for the bindings supplied by
-your installed Notmuch version.  A search can display its first result
-before all rows finish rendering, so an initial message announcement and
-a later count need not arrive together.
+   Press ‘?’ in a Notmuch view or ‘C-h m’ to check the keys in your
+installed version.
 
 10.2.1 Understand asynchronous search completion
 ------------------------------------------------
 
-The default ‘adaptive’ policy gives useful early feedback without
-rereading content after you have moved on.  For a search you start,
-other than a refresh, a progress cue is given while its buffer remains
-selected.  The first complete result can then be spoken while the search
-continues, using the same summary, voices, and status cues as thread
-navigation.  This never moves point or reads an empty row.
+With the default ‘adaptive’ setting, you can hear the first result while
+Notmuch is still searching.  When you start a new search and keep its
+buffer selected, you hear a progress cue.
 
-   When the new search remains selected, you have issued no command in
-it, and no input is pending, the first result is spoken once on the main
-stream.  Completion reports the final thread count on the notification
-stream without repeating that result.  If completion occurs before an
-early result could be announced, it reports the count and result at
-point, or a zero-thread summary.
+   If you wait without issuing a command and no input is pending,
+Emacsvox reads the first complete result once on the main speech stream.
+You hear the same summary, voices and status cues as when you move
+between threads.  Point stays in place.  Emacsvox skips empty rows.
 
-   If you navigate, invoke another command in the search, or switch to
-another buffer or frame before results arrive, you hear only a generic
-count on the notification stream.  The query, sender, recipients,
-subject, tags, and attachment details stay private.  Killing the owning
-search buffer cancels delivery.
+   When the search finishes, you hear the final thread count on the
+notification stream.  If you already heard the first result, you hear
+only the count.  Otherwise you hear the count and the result at point,
+or a summary saying there were no matches.
+
+   If you move, run another command in the search or switch buffers or
+frames before results arrive, the notification gives only a generic
+count.  It omits the query, sender, recipients, subject, tags and
+attachment details.  Killing the owning search buffer cancels delivery.
 
   1. Refresh an existing result
 
@@ -3096,10 +2984,12 @@ alternative bodies.  When no body text is visible, point falls back to a
 leaf MIME-part button where possible.  That button announces a bounded
 filename, content type, and size.
 
-   To read continuously, press ‘C-e i’ on a speech server that supports
-*note tracked reading: (emacsvox)Reading From Point.  It reads from
-point to the end of the Show buffer, which can include several messages.
-It skips folded quotations.  To read one screen at a time, use ‘<SPC>’.
+   For continuous reading, press ‘C-e i’ on a speech server that
+supports *note tracked reading: (emacsvox)Reading From Point.  You hear
+the text from point to the end of the Show buffer, which may include
+several messages.  Emacsvox skips folded quotations.  To read a screen
+at a time, use ‘<SPC>’.  At the end of the thread this command can
+archive it.
 
    Line reading speaks a visible sender row even if the preceding
 message ends with folded quoted text; it does not unfold the quote.  In
@@ -3185,12 +3075,13 @@ the intended control.
 ‘. m’
      Run ‘notmuch-show-choose-mime-of-part’.
 
-   These are the ordinary Show bindings.  Table reading temporarily
-changes the reading keys described below.  If a message movement key
-reaches the start or end of the thread, you hear the boundary and keep
-your reading position.  Viewing, saving, overwriting, or launching a
-MIME part is an explicit Notmuch operation.  Navigation and detail
-inspection never open an attachment or an external viewer by themselves.
+   These keys apply in Show.  Table reading temporarily changes some of
+them, as described below.  At either end of the thread, a movement key
+announces the boundary and leaves you in place.
+
+   You can move between attachments and inspect their details without
+opening them.  Viewing, saving, overwriting or launching a MIME part
+requires an explicit Notmuch action.
 
    The quotation commands recognise plain-text lines beginning with a
 greater-than sign and HTML block quotations rendered by SHR.  A nested
@@ -3434,20 +3325,17 @@ File: emacsvox.info,  Node: Agent Shell,  Next: EAT Terminal Access,  Prev: Notm
 11 Agent Shell
 **************
 
-Agent Shell is an Emacs package for interactive AI-agent sessions.
-Emacsvox adds speech and structured navigation to its prompts,
-responses, permissions, and other activity.  Agent Shell remains
-responsible for providers, sessions, prompt editing, and permission
-decisions.  Install and configure Agent Shell using its own
-documentation (https://github.com/xenodium/agent-shell).  Emacsvox
-supports Agent Shell 1.0.4 or newer.
+Agent Shell lets you work with an AI agent in Emacs.  It manages the
+provider, the session, prompt editing and permission decisions.
+Emacsvox speaks events in that session and lets you move between
+prompts, answers and other parts of the transcript.
 
-   This chapter follows a session from writing a prompt through
-receiving and reviewing an answer, then explains speech choices and
-recovery.  The generated *note emacsvox-agent-shell:
-(emacsvox-reference)emacsvox-agent-shell. section in the _Emacsvox
-Reference Manual_ lists the complete Emacsvox command and option
-interfaces.
+   Follow the Agent Shell documentation
+(https://github.com/xenodium/agent-shell) to install and configure
+version 1.0.4 or newer.  For the complete list of Emacsvox commands and
+options, see *note emacsvox-agent-shell:
+(emacsvox-reference)emacsvox-agent-shell. in the _Emacsvox Reference
+Manual_.
 
 * Menu:
 
@@ -3467,54 +3355,58 @@ File: emacsvox.info,  Node: Starting An Agent Shell Session,  Next: Answering Ag
 11.1 Start and control a session
 ================================
 
-Load Emacsvox and start Agent Shell with ‘M-x agent-shell’.  Emacsvox
-loads its integration after Agent Shell and activates both new and
-already existing shell buffers.  Run ‘M-x emacsvox-agent-shell-enable’
-only when manually re-enabling support after it was disabled or while
-diagnosing a live reload.
+With Emacsvox running, start a session with ‘M-x agent-shell <RET>’.
+Emacsvox loads its integration when Agent Shell loads and activates it
+in existing and new shell buffers.  Use ‘M-x emacsvox-agent-shell-enable
+<RET>’ only to restore support after disabling it or to diagnose a live
+reload.
 
 11.1.1 Write and edit prompts
 -----------------------------
 
-By default, reaching the live prompt lets you type immediately.  The
-_Input activation_ setting offers an explicit editing step if you prefer
-to keep browsing at the end of the transcript.  Open ‘C-e S i’, choose
-_Automatic_ or _Explicit_, and press ‘w’ in the parent menu to save.
-Settings search also finds _Agent Shell input activation_.  The choice
-applies to existing and new shells; buffer-local overrides take
-precedence.
+At the live prompt you can type a draft.  Once you submit it, the text
+becomes part of the transcript.  With the default _Automatic_ setting,
+you can start typing as soon as you reach the prompt.  While editing,
+brackets and navigation letters such as ‘J’ and ‘U’ insert text.
 
-   With _Explicit_ selected, ‘J’, ‘U’ and the other navigation letters
-keep their navigation meanings at the live prompt.  Press ‘<RET>’ on its
-label, on blank padding immediately above it, or anywhere in the draft
-to activate editing, or ‘C-c i’ (‘emacsvox-agent-shell-edit-input’) from
-anywhere in the shell to focus the draft.  From the transcript or prompt
-label, this moves to the end of the draft; within input it preserves
-point.  By default, Emacsvox says “Editing.” Ordinary typing, paste and
-editing commands then work, and submission uses Agent Shell's normal
-commands.  ‘<RET>’ on links, permission buttons and question controls
-retains its existing action; only the inactive live prompt uses it to
-start editing.
+   If you prefer to keep browsing at the end of the transcript, press
+‘C-e S i’ and choose _Explicit_.  You can also search settings for
+_Agent Shell input activation_.  Your choice affects existing and new
+shells unless a buffer has its own setting.  Press ‘w’ in the parent
+menu to save the default.  To restore the usual behaviour, choose
+_Automatic_ in the same menu.
 
-   The ‘C-c i’ and ‘C-c e’ bindings apply only to inline shells using
-Explicit activation.  Emacsvox's Org support can assign ‘C-c i’ globally
-to link insertion; Explicit mode uses it for input focus instead.  Use
-‘M-x org-insert-link’ for that action while editing, or choose Automatic
-to restore the ordinary binding.
+   With _Explicit_ selected, try moving between a draft and the
+transcript.
 
-   Press ‘C-c e’ (‘emacsvox-agent-shell-browse’) to return to browsing
-at point without sending or discarding the draft.  Emacsvox says
-“Browsing.” Moving out of the live input also returns to browsing and
-keeps the destination's navigation speech; moving between its lines
-keeps editing active.  While editing, ‘M-<’ moves to the beginning of
-the draft and reads its first line without leaving editing.  To reach
-the top of the transcript, press ‘C-c e’ followed by ‘M-<’.  Automatic
-input and viewport editors retain their ordinary ‘M-<’ binding.  A
-successful submission or queueing returns to browsing, while a rejected
-submission keeps its draft editable.  The mode line shows _Agent browse_
-or _Agent edit_.  Reading the first input line says “Input” along with
-the agent's busy or waiting status.  Browsing protects the draft from
-ordinary typing, paste and deletion.
+  1. At the live prompt, press ‘<RET>’ on the label, in the blank space
+     immediately above it or anywhere in the draft.  From elsewhere in
+     the shell, press ‘C-c i’ (‘emacsvox-agent-shell-edit-input’).  From
+     the transcript or label you move to the end of the draft.  Within
+     the draft you keep your place.  By default you hear “Editing.”
+  2. Type a few words.  Move between lines to keep editing, or press
+     ‘M-<’ to reach the beginning of the draft and hear its first line.
+  3. Press ‘C-c e’ (‘emacsvox-agent-shell-browse’).  By default you hear
+     “Browsing.” Point stays in place.  Your draft is still there,
+     protected from typing, pasting and deletion.  Emacs keeps your undo
+     history.
+  4. You can now use ‘J’ to reach the previous answer or ‘U’ for the
+     previous submitted prompt.  To reach the top of the transcript,
+     press ‘M-<’ while browsing.  Press ‘C-c i’ to resume editing.
+
+   Moving out of the draft also returns you to browsing.  You hear the
+destination.  The mode line shows _Agent browse_ or _Agent edit_.
+Reading the first line of the input says “Input” and includes any busy
+or waiting status.  Use Agent Shell's usual commands to submit the
+draft.  A successful submission or queue returns you to browsing.  If
+Agent Shell rejects the submission, you can keep editing.
+
+   These bindings for ‘C-c i’ and ‘C-c e’ apply only to inline shells
+with _Explicit_ activation.  If Emacsvox's Org support normally binds
+‘C-c i’ to link insertion, use ‘M-x org-insert-link <RET>’ while editing
+or return to _Automatic_.  Links, permission buttons and question
+controls keep their usual ‘<RET>’ actions.  With _Automatic_ activation
+or in a viewport editor, ‘M-<’ keeps its usual binding.
 
    For sound-only feedback when activating editing or returning to
 browsing, open ‘C-e S e’ and choose _Earcon_.  _Speech_ is the default;
@@ -3531,49 +3423,46 @@ immediately; buffer-local overrides take precedence.  Press ‘w’ in the
 parent menu to save the global default.  Submission confirmations remain
 separate from this setting.
 
-   The live prompt retains Emacs undo across these transitions.
-Interactive text yanks speak the inserted text, including when a prefix
-argument selects a different kill-ring entry.  Image attachment keeps
-Agent Shell's existing feedback.  Submitted transcript text is history
-rather than editable prompt input.  Press ‘C-c C-c’ to ask Agent Shell
-to interrupt an active request; its normal confirmation setting still
-applies.
+   When you paste text into the live prompt, Emacsvox reads the inserted
+text, even if you use a prefix argument to select another kill-ring
+entry.  To attach a clipboard image on a display with native clipboard
+access, run ‘M-x yank-media <RET>’.  Agent Shell provides the feedback
+for image attachments and keeps the previews when you queue or steer a
+prompt.
 
    With Agent Shell's persistent prompt enabled, you can keep typing
-while the agent works.  Brackets and navigation letters are ordinary
-text while editing that prompt.  Reading the live prompt says “Agent
-busy” while the agent works.  A pending permission is announced as
-“Waiting for permission”; a pending question says “Waiting for an
-answer.” These cues also precede the first line of a draft; later lines
-keep ordinary reading feedback.  “Ready for input” is reserved for an
-empty prompt when the agent is idle and input activation is Automatic.
+while the agent works.  Read the prompt to hear its current state.  The
+animated busy marker stays quiet.  You hear “Agent busy” during work,
+“Waiting for permission” for a pending permission or “Waiting for an
+answer” for a pending question.  You also hear this status before the
+first line of a draft.  Later lines have ordinary reading feedback.
+With _Automatic_ activation, “Ready for input” means the agent is idle
+and the prompt is empty.
 
-   Quoting a selected region, sending source context, dropping files,
-and inserting shell-command output can add to that live draft while the
-agent works, including in Explicit browse mode.  These insertions do not
-submit the draft or activate editing.  If there is no live prompt while
-busy, Agent Shell offers its queue editor instead.  Use ‘M-x yank-media’
-to attach a clipboard image on a display that supports native clipboard
-access.  Image previews survive queueing and steering.  The animated
-busy marker does not add repeated speech; reading the prompt continues
-to give its current state.
+   You can add a quotation, source context, dropped files or shell
+command output to a live draft while the agent works, even while
+browsing with _Explicit_ activation.  These actions leave the draft
+unsent and keep you in your current mode.  If the agent is busy and
+there is no live prompt, Agent Shell offers its queue editor.  To
+interrupt the request, press ‘C-c C-c’.  Agent Shell's usual
+confirmation setting applies.
 
-   The dedicated viewport prompt editor always opens ready for typing,
-regardless of the inline input setting.  ‘M-x
-agent-shell-prompt-compose’ transfers the inline draft to that editor.
-Press Return there to continue a bullet or numbered list.  In an
-editable shell prompt, ‘C-j’ continues the list.  You hear the new
-bullet or number and its indentation.  Press ‘<TAB>’ or ‘S-<TAB>’ to
+   To work in a separate editor, run ‘M-x agent-shell-prompt-compose
+<RET>’.  It transfers your draft to the viewport prompt editor, which
+always opens ready for typing.  To continue a bulleted or numbered list,
+press ‘<RET>’ there or ‘C-j’ in an editable inline prompt.  You hear the
+new bullet or number and its indentation.  Use ‘<TAB>’ and ‘S-<TAB>’ to
 change the indentation.  Continuing an empty item ends the list.  When
-browsing a protected draft, ‘<TAB>’ and ‘S-<TAB>’ still navigate.
+you browse a protected draft, ‘<TAB>’ and ‘S-<TAB>’ still navigate.
 
 11.1.2 Follow a response and steer a running turn
 -------------------------------------------------
 
-Emacsvox speaks routine content only at complete turn boundaries.  A
-network pause does not make a partial answer sound complete.  A
-cancelled, refused, or failed turn reports its outcome without replacing
-the last successfully completed response.
+Emacsvox waits for Agent Shell to report that a turn is complete before
+it reads the answer automatically.  A pause in the connection cannot
+trigger that reading.  If a turn is cancelled, refused or fails, you
+hear the outcome and can still *note read the last completed response:
+Reading Agent Responses.
 
    In Explicit inline input and the viewport editor, Emacsvox announces
 whether a prompt was submitted, queued, or sent for steering.  Inline
@@ -3817,16 +3706,17 @@ leaving navigation speech independent.
 11.3.2 Understand automatic speech limits
 -----------------------------------------
 
-Automatic response, tool, error, permission, and similar text is limited
-by ‘emacsvox-agent-shell-automatic-content-max-characters’, which
-defaults to 2,000 characters.  A shortened presentation gives exact
-omitted character and line counts and tells you where to inspect the
-full content.  The complete text rendered by Agent Shell stays in its
-buffer; Emacsvox limits the automatic announcement rather than editing
-that displayed text.  Agent Shell separately shortens tool output lines
-longer than 32,768 characters, keeping their beginning and end with an
-omitted-character count.  Full tool speech reads that notice; the
-removed middle is not available by reading the buffer.
+By default, Emacsvox reads up to 2,000 characters in an automatic
+announcement, including responses, tool output, errors and permissions.
+The option ‘emacsvox-agent-shell-automatic-content-max-characters’ sets
+this limit.  If Emacsvox shortens an announcement, you hear how many
+characters and lines it omitted and where to read the rest.  The text in
+the buffer stays intact.
+
+   Agent Shell itself shortens individual tool output lines longer than
+32,768 characters.  It keeps the beginning and end and shows how many
+characters it removed.  Full tool speech reads that notice.  The missing
+middle of the line is unavailable even in the buffer.
 
 
 File: emacsvox.info,  Node: Agent Shell Permissions,  Next: Reading Agent Responses,  Prev: Agent Shell Speech And Privacy,  Up: Agent Shell
@@ -3866,24 +3756,25 @@ File: emacsvox.info,  Node: Reading Agent Responses,  Next: Agent Shell Transcri
 11.5 Inspect a response on demand
 =================================
 
-These commands work from the shell and its associated viewports:
+In the shell or an associated viewport, you can check the last answer
+without leaving your draft.  Both commands work even at ‘notify’ or
+‘quiet’.
 
 ‘C-c r’
-     Run ‘emacsvox-agent-shell-speak-last-response’.  It reads the
-     latest successfully completed response in full without moving
-     point.  This deliberate operation does not inherit the automatic
-     2,000-character limit.  While a new turn is busy it explicitly
-     identifies and reads the prior completed response.
+     Hear the last successfully completed response in full without
+     moving point.  If the agent is still working, Emacsvox says so
+     before reading the previous answer.  The automatic speech limit
+     does not apply to ‘emacsvox-agent-shell-speak-last-response’.
 ‘C-c R’
-     Run ‘emacsvox-agent-shell-speak-response-overview’.  It reports
-     line, heading, source-block, and table counts plus a bounded
-     opening preview.
+     Hear the line count and the number of headings, source blocks and
+     tables present.  Then you hear the opening sentence or a short
+     phrase of up to 120 characters.  The command is
+     ‘emacsvox-agent-shell-speak-response-overview’.
 
-   These commands remain usable at ‘notify’ and ‘quiet’.  After
-restoring a saved session, both use the most recent answer in the
-restored history, including when the last prompt is unanswered.
-Historical tool calls stay quiet during restore.  If the history
-contains no answer, both commands tell you so.
+   When you restore a session, both commands use the most recent answer
+in its history, even if the last prompt is unanswered.  Emacsvox tells
+you if there is no answer.  Earlier tool calls stay quiet during
+restore.
 
 
 File: emacsvox.info,  Node: Agent Shell Transcript Navigation,  Next: Agent Shell Source Blocks,  Prev: Reading Agent Responses,  Up: Agent Shell
@@ -3891,10 +3782,17 @@ File: emacsvox.info,  Node: Agent Shell Transcript Navigation,  Next: Agent Shel
 11.6 Navigate transcript blocks
 ===============================
 
-Agent Shell responses contain semantic prompt, response, thought,
-activity, tool, plan, permission, error, source-block, table and
-recognised tree locations.  Emacsvox navigation reports the block type,
-visibility, and a bounded body preview.
+To revisit an earlier answer, press ‘J’ while browsing the transcript.
+Press ‘j’ to move forwards again.  Unlike *note reading the last answer:
+Reading Agent Responses., these commands move point.  They read up to
+4,096 characters by default and tell you how many more they skipped.  To
+change this limit, use ‘k’ in the *note Agent Shell settings menu: Agent
+Shell Speech And Privacy.
+
+   You can also jump between prompts, thoughts, activities, tool calls,
+plans, permissions, errors, source blocks, tables and recognised trees.
+You hear the type of block, its visibility and a preview where
+available.
 
    Up and Down play the ellipses cue when you enter a collapsed heading,
 such as Capabilities, Models, or Notices.  Wrapped continuation rows do
@@ -3939,14 +3837,17 @@ preview, Emacsvox identifies it and reads its destination once.  Press
      previous submitted user prompt, skipping the live editor.
 ‘j / J’
      Use ‘j’ (‘emacsvox-agent-shell-next-response’) or ‘J’
-     (‘emacsvox-agent-shell-previous-response’).  Move to the next or
-     previous agent response and speak its bounded body preview.  These
-     keys skip intervening thoughts, tools, and other block types.  From
-     code or a table inside an answer, they skip that enclosing answer.
-     When no later response exists, ‘j’ moves to the end of the buffer
-     and announces the boundary.  With Explicit input activation,
-     browsing stays active there, so ‘J’ returns to the last response
-     without changing your draft.
+     (‘emacsvox-agent-shell-previous-response’).  Both keys skip
+     thoughts, tools and other intervening blocks.  From code or a table
+     within an answer, they skip the enclosing answer.  When reading
+     code in a response, Emacsvox keeps the language and code but skips
+     the copy button.  The same symbol typed in the code remains part of
+     the text.
+
+     At the last answer, ‘j’ moves to the end of the buffer and
+     announces the boundary.  With _Explicit_ input activation, you can
+     press ‘J’ there to return to the last answer without changing your
+     draft.
 ‘l / L’
      Use ‘l’ (‘emacsvox-agent-shell-next-link’) or ‘L’
      (‘emacsvox-agent-shell-previous-link’).  Move to the next or
@@ -3990,8 +3891,9 @@ File: emacsvox.info,  Node: Agent Shell Source Blocks,  Next: Agent Shell Tables
 11.7 Read and copy source blocks
 ================================
 
-Use ‘k’ or ‘K’, or typed block navigation, to reach a source block,
-then:
+While browsing, press ‘k’ for the next source block or ‘K’ for the
+previous one.  You can also choose the block type with ‘C-c ]’ or ‘C-c
+[’.  Once you reach the code, choose whether to hear it or copy it.
 
 ‘C-c C-b’
      Run ‘emacsvox-agent-shell-speak-source-block’ to read the complete
@@ -4000,9 +3902,9 @@ then:
      Run ‘emacsvox-agent-shell-copy-source-block’ to copy the logical
      source through Agent Shell's public copy operation.
 
-   The source commands are explicit operations and do not use the
-automatic content limit.  Ordinary line navigation retains its separate
-bounded speech policy.
+   Neither command uses the automatic speech limit.  If you move through
+the code a line at a time, the separate line reading limit still
+applies.
 
 11.7.1 Read and customise text trees
 ------------------------------------
@@ -4260,22 +4162,20 @@ File: emacsvox.info,  Node: EAT Terminal Access,  Next: Running Terminal Based A
 12 Speech Access To EAT
 ***********************
 
-EAT (Emulate A Terminal) is a third-party terminal emulator, commonly
-installed from NonGNU ELPA.  Run ‘M-x eat’ to start it; a prefix
-argument creates or selects another terminal.  Follow the *note Eat User
-Manual: (eat)Top. for installation, terminal setup, and EAT's complete
-command reference.
+EAT (Emulate A Terminal) is a third-party Emacs package available from
+NonGNU ELPA.  See the *note Eat User Manual: (eat)Top. for installation,
+terminal setup and the full command reference.  Run ‘M-x eat <RET>’ to
+start a terminal.  With a prefix argument you can create or select
+another one.
 
-   EAT emulates the terminal, while the shell, router or other running
-program handles input and completion.  Emacsvox speaks changes visible
-in the rendered screen.  It cannot inspect the program's internal state
-or generate its completion candidates.
+   The shell, router or other program running in EAT handles terminal
+input and completion.  Emacsvox reads what appears on screen.  It cannot
+inspect the program's internal state or supply its completion choices.
 
-   First choose an input mode appropriate to the program.  Then use
-automatic feedback for current work and explicit review for content you
-need to examine again.  ‘C-e S’ opens focused EAT speech settings; those
-menu keys apply only while the menu is open, not to ordinary terminal
-input.
+   To check the row at the terminal cursor, press ‘C-e q l’.  To review
+several rows while output continues, press ‘C-e q r’ to open a fixed
+copy of the screen.  Press ‘q’ there to return.  Use ‘C-e S’ for EAT
+speech settings.  The menu keys apply only while the menu is open.
 
 * Menu:
 
@@ -4323,24 +4223,21 @@ Line mode
      or Emacs mode with ‘C-c C-l’.  Line mode is not available in EAT's
      embedded Eshell terminal.
 
-   Line mode does not create unlimited history.
-‘eat-term-scrollback-size’ still limits retained text by _characters_,
-not lines; ‘nil’ permits unlimited retention.  The editable draft
-follows the terminal extent, and changing input modes does not change
-this limit.
+   For an SSH session or a network device, start in semi-character mode.
+When you press ‘<TAB>’, the remote shell or device handles completion.
+The same applies in character mode.  Corfu has no part in either case.
+In line mode, ‘<TAB>’ asks Emacs for completions locally.  If that
+stalls, press ‘C-g’ to cancel.  Switch to semi-character mode with ‘C-c
+C-j’ to send ‘<TAB>’ to the terminal.
 
-   In semi-character and character modes, ‘<TAB>’ belongs to Bash
-Readline, a remote shell, router CLI, or the running terminal program.
-Corfu is not involved.  In line mode, completion belongs to Emacs and
-does not query a remote CLI.  Semi-character mode is therefore usually
-appropriate for SSH and network-device sessions.  If an Emacs completion
-backend blocks in line mode, ‘C-g’ cancels that Emacs operation; switch
-to semi-character mode when terminal completion was intended.
+   The shell needs its own completion settings.  For example, to
+complete ‘git pul’ to ‘git pull’ in Bash, you need suitable definitions,
+often supplied by ‘bash-completion’.  Emacsvox does not install them.
 
-   The shell must have its own completion configuration.  For example,
-completing ‘git pul’ to ‘git pull’ in Bash requires suitable
-programmable definitions, often supplied by ‘bash-completion’.  Emacsvox
-neither installs nor substitutes for those definitions.
+   In line mode the editable draft follows the terminal output.
+Switching modes leaves the scrollback limit unchanged.
+‘eat-term-scrollback-size’ counts characters.  Set it to ‘nil’ for
+unlimited scrollback.
 
 
 File: emacsvox.info,  Node: EAT Automatic Feedback,  Next: EAT Terminal Completion,  Prev: EAT Input Modes,  Up: EAT Terminal Access
@@ -4482,19 +4379,19 @@ File: emacsvox.info,  Node: EAT Terminal Completion,  Next: EAT Screen Review,  
 12.3 Terminal-side Completion
 =============================
 
-When you press ‘<TAB>’ on the main screen in semi-character or character
-mode, Emacsvox compares the screen before and after completion, waiting
-briefly for output to settle.  An inline completion speaks the newly
-displayed field; for example, ‘~/sr<TAB>’ can speak ‘src slash’ after
-the shell displays ‘~/src/’.
+On the main screen in semi-character or character mode, press ‘<TAB>’ to
+ask the terminal program for a completion.  Emacsvox waits briefly for
+output to settle, then compares the screen with what was there before.
+For example, if the shell completes ‘~/sr’ to ‘~/src/’, Emacsvox reads
+the completed field ‘src/’.  Whether you hear the final slash depends on
+how your speech settings handle punctuation.
 
-   When completion prints columns of alternatives or help rows, Emacsvox
-reads them together after the input line is redrawn.  Small lists speak
-up to eight candidates.  Router-style help retains its layout and
-descriptions.  Large lists are counted and shortened for automatic
-speech.  If candidates have already scrolled beyond the captured screen,
-the count gives only the number known to be visible, such as "at least N
-visible".
+   If the program lists alternatives, Emacsvox waits for the input line
+to reappear and reads up to eight candidates together.  Router help
+keeps its layout and descriptions.  For a longer list, you hear a count
+and a shorter reading.  If some choices have already scrolled off the
+screen, Emacsvox gives a minimum count based on the choices still
+visible.
 
    Identical repeated lists, split output, bells, wrapping, and resizing
 are coalesced without repeating the candidate text.  This works from
@@ -4513,15 +4410,17 @@ File: emacsvox.info,  Node: EAT Screen Review,  Next: EAT Feedback Preferences, 
 12.4 Explicit Review Commands
 =============================
 
-With the default speech prefix, ‘C-e q’ provides review commands in
-every EAT input mode:
+Use ‘C-e q’ with the default speech prefix in any EAT input mode.  These
+commands run locally in Emacs.  They read the most recent capture of the
+visible screen, with concealed content removed.  The live display can
+change as you read.
 
 ‘C-e q l’
      Speak the cursor row from the latest retained screen.
 ‘C-e q d’
-     Speak the last classified change.
+     Describe the last change Emacsvox recognised.
 ‘C-e q h’
-     Speak the conservative likely-focus inference and its confidence.
+     Hear where Emacsvox thinks the focus is and how certain it is.
 ‘C-e q c’
      Speak retained completion candidates or help rows.
 ‘C-e q s’
@@ -4544,11 +4443,8 @@ every EAT input mode:
 ‘C-e q m’
      Toggle content-free background monitoring for this terminal.
 
-   The reading commands inspect retained snapshots with concealed
-content redacted.  The profile, verbosity and monitoring commands act on
-the source terminal.  These commands run locally in Emacs.  Review
-covers the visible screen at the time of capture.  The live display can
-change while you read.
+   Changes to the profile, verbosity and monitoring apply to the source
+terminal.
 
 12.4.1 Frozen Screen Review
 ---------------------------
@@ -4574,8 +4470,8 @@ and closing play distinct object cues and announce the transition.
 ‘h’
      Go to retained likely focus when available.
 ‘[, ]’
-     Move among inverse/background-styled, selection-like regions.  They
-     are not labelled as confirmed focus.
+     Move between regions whose background or inverse video suggests a
+     selection.  Highlighting alone cannot confirm the focus.
 ‘x’
      Read the visible Vim selection copied when review opened.
 ‘t, i’
@@ -4586,7 +4482,7 @@ and closing play distinct object cues and announce the transition.
 ‘?’
      Describe frozen review mode.
 ‘q’
-     Kill the content-bearing review buffer and restore its window.
+     Kill the review buffer and restore the previous window.
 
    Entering a password through protected input, resetting or restarting
 the terminal, killing its buffer or leaving EAT mode also closes and
@@ -5030,17 +4926,16 @@ File: emacsvox.info,  Node: Running Terminal Based Applications,  Next: Speech B
 13 Term Terminal Access
 ***********************
 
-Term is the terminal emulator built into Emacs.  Its Emacsvox
-integration is named ‘emacsvox-eterm’ for historical reasons; no
-separate Eterm package is required.  Use Term when avoiding an extra
-package matters or a particular application works better there.
+Term is the terminal emulator built into Emacs.  Its speech support has
+the historical name ‘emacsvox-eterm’.  You can use it without installing
+a separate Eterm package.
 
-   For a new full-terminal workflow, *note EAT Terminal Access: EAT
-Terminal Access. provides the richer current model for bounded output,
-terminal completion, scrollback, alternate screens, and asynchronous
-rendering.  For ordinary line-oriented commands, ‘M-x shell’ is another
-option.  These environments have different input and review keys; do not
-transfer a key sequence merely because both are terminals.
+   For full-screen programs, *note EAT Terminal Access: EAT Terminal
+Access. provides the richer set of controls for terminal completion,
+scrollback, alternate screens and output that changes as you read.  You
+may prefer Term if a program works better there.  For ordinary
+line-by-line commands, you can also use ‘M-x shell <RET>’.  Each
+environment has its own input and review keys.
 
 * Menu:
 
@@ -5057,10 +4952,9 @@ File: emacsvox.info,  Node: Starting Term,  Next: Term Input Modes,  Up: Running
 ==================
 
 Run ‘M-x term <RET>’.  At ‘Run program:’, accept the proposed shell or
-enter another executable and press ‘<RET>’.  Emacsvox makes the selected
-Term window fill the frame when ‘term’ or ‘ansi-term’ starts.  This
-changes window layout, not the existence of buffers previously shown in
-other windows.
+enter another executable and press ‘<RET>’.  When ‘term’ or ‘ansi-term’
+starts, Emacsvox makes the selected Term window fill the frame.  The
+buffers previously shown in other windows stay open.
 
    Term emulates the terminal, the child program handles input and
 completion, and Emacsvox presents the rendered buffer.  See *note Term
@@ -5074,31 +4968,27 @@ File: emacsvox.info,  Node: Term Input Modes,  Next: Term Speech Feedback,  Prev
 13.2 Character And Line Input Modes
 ===================================
 
-Term starts in character mode.  Choose according to who should receive
-the keys:
+Term starts in character mode.  The input mode determines which keys
+reach the program running in the terminal.
 
 Character mode
-     Most keys are sent immediately to the terminal program.  This suits
-     full-screen or key-driven applications.  ‘C-c C-j’ enters line
-     mode.  Normal Emacs prefixes may belong to the child, so use ‘C-c
-     C-h m’ for mode help and ‘C-c M-x’ to run an Emacs command.
+     Term sends most keys straight to the program.  This suits
+     full-screen applications and programs that act on single keys.  To
+     ask Emacs for mode Help, press ‘C-c C-h m’.  To run an Emacs
+     command, use ‘C-c M-x’.  Press ‘C-c C-j’ to enter line mode.
 Line mode
-     Ordinary Emacs editing commands edit pending input; ‘<RET>’ sends
-     it to the program.  Emacs Help keys such as ‘C-h m’ work directly.
-     ‘C-c C-k’ returns to character mode.
+     Edit the pending line with ordinary Emacs commands.  Press ‘<RET>’
+     to send it to the program.  You can use ‘C-h m’ for mode Help and
+     ‘C-e H’ for Emacsvox settings.  Press ‘C-c C-k’ to return to
+     character mode.
 
-   An interactive switch announces ‘Terminal line mode’ or ‘Terminal
-character mode’.  In either mode, ‘C-t’ introduces Term's Emacsvox
-review commands.  Send a literal ‘C-t’ to the child in character mode
-with ‘C-t C-t’.
+   When you switch, Emacsvox says “Terminal line mode” or “Terminal
+character mode”.  In either mode, ‘C-t’ starts a review command.  In
+character mode, press ‘C-t C-t’ to send a literal ‘C-t’ to the program.
 
-   Use the input-mode escape before trying ordinary Emacs settings or
-Help keys that the child might otherwise receive.  In line mode, ‘C-e H’
-opens the Emacsvox settings menu.  Its general settings do not replace
-Term's own buffer-local automatic-speech control below.  Likewise, ‘q’
-closes an Emacsvox menu or dedicated review only while that interface
-owns the keys; it is not a general command to leave a running terminal
-application.
+   To close a settings menu or leave dedicated review, press ‘q’ while
+that interface is active.  Once you return to the terminal, the program
+has its own commands for quitting.
 
 
 File: emacsvox.info,  Node: Term Speech Feedback,  Next: Reviewing The Term Screen,  Prev: Term Input Modes,  Up: Running Terminal Based Applications
@@ -5106,25 +4996,22 @@ File: emacsvox.info,  Node: Term Speech Feedback,  Next: Reviewing The Term Scre
 13.3 Automatic Speech Feedback
 ==============================
 
-‘emacsvox-eterm-autospeak’ controls automatic feedback in the current
-buffer and defaults to enabled.  ‘C-t C-q’ toggles it.  The older
+Press ‘C-t C-q’ to turn automatic speech off or on in this Term buffer.
+It starts enabled.  The option is ‘emacsvox-eterm-autospeak’.  The older
 spelling ‘eterm-autospeak’ is not an Emacsvox variable.
 
    A Term buffer must be displayed in a live window for automatic output
-speech.  A hidden buffer can keep running silently.  This
-displayed-window condition is not EAT's selected-buffer and
-keyboard-focus policy.
+speech.  A hidden buffer can keep running silently.  EAT also checks
+which buffer is selected and whether Emacs has keyboard focus.
 
-   In line mode, speech reads newly inserted output as a range rather
-than interrupting it for every character.  In character mode, rendered
-cursor and screen changes determine whether a character, word, movement,
-or reached line is presented.  New terminal activity can stop earlier
-speech.
+   In line mode, Emacsvox reads each new stretch of output together.  In
+character mode it follows changes on screen and the terminal cursor.
+You may hear a character, a word, a movement or the line you reach.  New
+activity can interrupt speech.
 
-   This integration does not provide EAT's bounded screen transactions,
-completion model, or alternate-screen policy.  When a redraw is
-ambiguous or an announcement too brief, use the explicit review
-commands.
+   Term handles rapidly changing output, completion and alternate
+screens differently from EAT.  If a redraw is hard to follow or speech
+stops too soon, use the review commands below.
 
 
 File: emacsvox.info,  Node: Reviewing The Term Screen,  Next: Term Help And Recovery,  Prev: Term Speech Feedback,  Up: Running Terminal Based Applications
@@ -5132,10 +5019,14 @@ File: emacsvox.info,  Node: Reviewing The Term Screen,  Next: Term Help And Reco
 13.4 Reviewing The Term Screen
 ==============================
 
-The review pointer is independent of the terminal cursor.  Moving it
-does not send keys or move the child application.  It reviews the Term
-buffer, not the immutable snapshot used by EAT's frozen review.  The
-normal prefix is ‘C-t’:
+To check the last few lines of output, press ‘C-t .’ to place the review
+pointer at the terminal cursor.  Press ‘C-t p’ to hear the previous line
+and ‘C-t n’ to move forwards again.  Moving the pointer sends no keys to
+the program and leaves the terminal cursor in place.
+
+   You are reading the live Term buffer.  Its contents can change as you
+read.  For a fixed copy of a screen, see *note frozen review in EAT:
+(emacsvox)EAT Screen Review.
 
 ‘C-t .’
      Place the review pointer at the terminal cursor and announce its
@@ -5206,15 +5097,16 @@ use _Omnivox_.  The server communicates with the engine that produces
 speech: normally eSpeak NG on GNU/Linux, AVSpeechSynthesizer on macOS,
 and WinRT SpeechSynthesizer on Windows.
 
-   Follow *note Installation: Installation. if you have not yet obtained
-speech.  This chapter is for choosing a supported platform route,
-installing or configuring a different backend, and diagnosing problems.
-Omnivox's native build procedures, engine behaviour, and versioned
-protocols belong to the Omnivox repository
-(https://github.com/bartbunting/omnivox).
+   For your first speaking session, follow *note Installation:
+Installation.  To change a working setup, start with the *note supported
+platforms: Supported Platform Routes.  If speech has stopped or sounds
+delayed, go to *note speech server diagnostics: Backend Diagnostics And
+Ownership.
 
-   Use the manual supplied with your checkout or installed package when
-following menu routes; older releases may provide a different interface.
+   Use the manual that came with your checkout or package.  Older
+releases may have different menus.  For native builds, engine behaviour
+and the protocols supported by each release, see the Omnivox repository
+(https://github.com/bartbunting/omnivox).
 
 * Menu:
 
@@ -5621,50 +5513,69 @@ before they can speak.
 
   2. Browse voices and variants
 
-     _Browse voices_ combines reported voices and the installed library,
-     including disabled downloads.  This dedicated browser preserves
-     Workbench's filters and staged edits.  Languages have expandable
-     headings with counts; ‘<RET>’ toggles.  A one-language list starts
-     expanded and selection/folding are remembered.  ‘<RET>’ or ‘P’ on a
-     voice auditions an exact sample, ‘x’ shows details, and ‘t’ opens
-     an unsaved experiment.  Saving asks for a palette destination;
-     browsing or previewing changes no palette.  ‘q’ returns to selected
-     engine details.
+     Choose _Browse voices_ to hear the voices the engine reports and
+     check which downloads you have installed, including disabled ones.
+     The library loads in the background without repeated announcements.
+     Browsing here leaves your Workbench filters and pending edits in
+     place.
 
-     The library loads in the background without repeated speech.
-     _Installed_ distinguishes managed library entries from supplied
-     voices.  _Enabled_ shows the choice to use at the next Apply.
-     _Active_ shows where a voice can currently be used: both streams,
-     main only, notification only or neither.  It does not measure
-     memory use or confirm that you can hear the voice.  _Unknown_ means
-     the reported information is missing or inconsistent; press ‘R’ to
-     refresh.  Samples use main speech.  Enable inactive downloads and
-     Apply before sampling.
+     Each language heading gives a count.  Press ‘<RET>’ to expand or
+     collapse it.  A list with only one language opens expanded.  The
+     browser remembers your selection and which groups you opened.
 
-     _Voice variants_ in eSpeak details lists the running worker's
-     bundled variants.  Choose a base with ‘b’, browse with arrows or
-     ‘C-n~/~C-p’, and audition with ‘P’ or ‘<RET>’.  Sorting is
-     alphabetical by displayed name, ignoring capitalisation.  The older
-     ‘p’ preview key also remains.  Variants require no download,
-     enablement, saving, or speech restart.
+     On a voice, press ‘<RET>’ or ‘P’ to hear a sample of that voice,
+     ‘x’ for details or ‘t’ to try changes without saving.  Samples use
+     main speech.  To hear an inactive download, enable it and choose
+     _Apply_ first.  Browsing and previewing leave your palettes
+     unchanged.  If you save an experiment, you choose its destination
+     palette.  Press ‘q’ to return to the selected engine's details.
 
-     ‘u’, _Use in palette_, asks for palette and named entry, then opens
-     the voice editor with the variant preferred, retaining fallbacks
-     and tuning.  Preview with ‘P’, then ‘w’ for Save and apply, or save
-     to the collection without selecting.  Editing a built-in creates a
-     personal copy; _Use at Startup_ remains separate.  For Max as
-     ordinary reading, choose the English base with ‘b’, select ‘Max’,
-     press ‘u’, and select the palette's ‘default’.  Preview/save there.
-     The same ‘default’ is alongside ‘indent’ and other entries in
-     normal palette editing.
+     The status fields distinguish what you have installed from what you
+     can use now.
 
-     ‘V’ instead proposes the base/variant for every named voice.
-     Create or update a personal palette, compare, then save; shared
-     adjustments and existing fallback tuning survive.  *note Editing
-     Named Voices: (emacsvox)Editing Named Voices. explains review and
-     recovery.  ‘q’ returns to variants with selection retained; ‘v’
-     opens the base browser.  Saved references remain valid.  Older
-     workers lacking on-demand variants report the need for an update.
+        • _Installed_ identifies voices in the managed library, as
+          distinct from voices supplied with the engine.
+        • _Enabled_ shows your choice for the next _Apply_.
+        • _Active_ tells you whether the voice is available to main
+          speech, notifications, both or neither.  It gives no measure
+          of memory use or audible output.
+        • _Unknown_ means the information is missing or inconsistent.
+          Press ‘R’ to refresh it.
+
+     In eSpeak details, _Voice variants_ lists the variants bundled with
+     the running worker, alphabetically by name regardless of case.  You
+     can try them without downloading, enabling or saving anything, and
+     speech keeps running.  An older worker without this support asks
+     for an update.
+
+     For example, to try Max as your ordinary reading voice, start in
+     _Voice variants_.
+
+       1. Press ‘b’ and choose an English base voice.  Find ‘Max’ with
+          the arrows, ‘C-n’ or ‘C-p’.  Press ‘P’ or ‘<RET>’ to hear the
+          combination.  Lower-case ‘p’ also previews it.
+       2. Press ‘u’ for _Use in palette_.  Choose a palette and its
+          ‘default’ entry, listed alongside ‘indent’ and the other named
+          voices.  The editor puts the variant first and keeps the
+          existing fallbacks and tuning.
+       3. Press ‘P’ to hear it with that tuning.  Press ‘w’ for _Save
+          and apply_ or save to the collection without selecting the
+          palette.  Editing a built-in palette creates a personal copy.
+          To start future sessions with it, choose _Use at Startup_
+          separately.
+
+     To try the same base and variant throughout a palette or just for
+     headings, press ‘V’ in the variants list.  Choose a new or existing
+     personal palette, compare the result and decide whether to save.
+     Shared adjustments and fallback tuning carry over.  See *note
+     Change a palette's physical voice: (emacsvox)Changing A Palette
+     Physical Voice. for the review and *note Editing named voices:
+     (emacsvox)Editing Named Voices. for individual changes and
+     recovery.
+
+     When you return to the variants list with ‘q’, it remembers your
+     selection.  Press ‘v’ there to browse base voices.  Saved
+     references to variants remain valid.
 
   3. Install and activate voice packages
 
@@ -5779,11 +5690,12 @@ before they can speak.
      These switches are not a general per-voice policy or memory
      measurement.
 
-     ‘OMNIVOX_PIPER_MODEL’, ‘OMNIVOX_FLITE_VOICES’, runtime environment
-     settings, and legacy ‘EMACSVOX_ECI_DLL=/=EMACSVOX_DECTALK_DLL’
-     override file options and are identified in details.  Clearing an
-     option returns to discovery/defaults.  Direct-native executable
-     launches do not consume the bundled launcher's options.
+     Engine details identify environment variables that override file
+     settings.  These include ‘OMNIVOX_PIPER_MODEL’,
+     ‘OMNIVOX_FLITE_VOICES’, runtime settings and the older
+     ‘EMACSVOX_ECI_DLL’ and ‘EMACSVOX_DECTALK_DLL’.  Clearing a file
+     option restores discovery or the default.  Starting a native
+     executable directly bypasses the bundled launcher's options.
 
   6. Manage the installed Omnivox release
 
@@ -5812,12 +5724,16 @@ before they can speak.
      without selecting another buffer; _Read last result_ opens retained
      complete output.
 
-     Within details, ‘<TAB>~/~S-<TAB>’ moves among actions and sections,
-     ‘<RET>’ activates or toggles, and arrows read visible fields.  ‘q’
-     returns to the selected engine row, ‘h’ to Emacsvox settings, and
-     ‘?’ to Help.  Selection and expansion survive background refresh.
-     _Refresh status_ or ‘g’ in current-worker details asynchronously
-     requests both live inventories, not a release-file check.
+     In details, press ‘<TAB>’ for the next action or section and
+     ‘S-<TAB>’ for the previous one.  Press ‘<RET>’ to run an action or
+     toggle a section.  The arrows read visible fields.  Use ‘q’ to
+     return to the selected engine, ‘h’ for Emacsvox settings and ‘?’
+     for Help.
+
+     A background refresh preserves your selection and open sections.
+     In the running worker's details, ‘g’ or _Refresh status_ asks both
+     speech workers for their current inventories.  To check files on
+     disk, use _Refresh release files_ in the installed release view.
 
      _Uninstall engine_ under _Engine installation_ removes only
      manager-installed Flite, RuTTS, Piper, or TGSpeechBox components.

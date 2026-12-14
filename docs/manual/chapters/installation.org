@@ -9,34 +9,61 @@
 @c Generated from docs/manual/emacsvox.org; do not edit.
 #+end_export
 
-The aim of installation is a clean speaking session that you can test before
-changing your personal Emacs setup. Choose the route for the machine running
-Emacs. A Debian package is suitable when your distribution provides the
-required Emacs and Transient. The source checkout supports GNU/Linux, macOS,
-and WSL2. Native Windows uses its own
-[[*Installing Native Windows Emacsvox][Windows installation procedure]]. If speech will play on another workstation,
-use [[*Installing On A Remote Linux Host][Installing Remote Emacsvox]] instead of installing a local speech server.
+Start with an isolated Emacsvox session. You can check that speech works
+before you change your personal Emacs setup. Keep any working installation
+available while you try another version.
 
-Use the manual supplied with your checkout or installed package. Older
-releases may provide different settings menus. Keep a working installation
-available while trying another version.
+Choose the instructions for the machine running Emacs.
 
-Commands shown before Emacsvox starts are entered in a terminal. Keys written
-with ~C-~ or ~M-~ are entered inside Emacs. The published installation chapter
-is also available before installation at
-[[https://bartbunting.github.io/emacsvox/Installation.html]]; its published version
-may describe a different version from your installation.
+- On Debian or Ubuntu, use the [[debian-installation][Emacsvox package]] if your distribution
+  supplies the required versions of Emacs and Transient.
+- On GNU/Linux, macOS or WSL2, you can [[*Before You Begin][install from a source checkout]].
+  Under WSL2, the [[wsl-guided-installation][guided installer]] can also set up Emacs and the
+  Windows speech server.
+- For Emacs running directly on Windows, follow the
+  [[*Installing Native Windows Emacsvox][native Windows instructions]].
+- If Emacs runs on Linux and speech plays on another workstation, follow
+  [[*Installing On A Remote Linux Host][the remote installation instructions]].
+
+Run the installation commands in a terminal. Once Emacs starts, enter
+key sequences such as ~C-e m~ in Emacs.
+
+You can [[https://bartbunting.github.io/emacsvox/Installation.html][read this chapter online]] before installing. Once you have a
+checkout or package, use the manual that comes with it. Settings menus
+can differ between releases.
 
 ** Debian and Ubuntu package
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
 
-Download the Emacsvox deb from a release that supplies one, or use a locally
-built development package. Omnivox 1.19.0 also supplies an amd64 deb for
-supported Ubuntu systems.
+<<debian-installation>>
 
-With a downloaded Emacsvox deb, install it using apt:
+Download the Emacsvox deb from a release that supplies one, or use a
+locally built development package. Check the requirements before running
+apt. You need a packaged Emacs 30.2 or newer. A terminal-only =emacs-nox=
+also satisfies this dependency. The settings menus require Transient
+0.13.3 or newer. Apt installs =elpa-transient= unless a packaged Emacs
+31.1 or newer already supplies it.
+
+Ubuntu 26.10 supplies both dependencies. Ubuntu 26.04 ships an older
+Transient. On that release, [[*Before You Begin][install from source]] and upgrade Transient
+through Emacs's package manager. The deb neither builds GNU Emacs nor
+adds an apt repository. If your distribution also lacks a supported
+Emacs, the source installer offers an optional Emacs 31 build.
+
+For local speech, use Omnivox 1.18.0 or newer. Omnivox 1.19.0 supplies
+an amd64 deb for supported Ubuntu systems. If Omnivox is unavailable
+from your apt repositories, add its downloaded deb to the same apt
+command or select an existing installation.
+
+For remote Emacs or WSL with an existing Windows speech server, use
+the alternative apt command below.
+
+For local speech, run these commands one at a time in the directory
+containing the deb. Replace =VERSION= with the version in its filename.
+Wait until you hear both a tone and speech from =emacsvox --check=
+before running the final command.
 
 #+begin_example
 sudo apt install ./emacsvox_VERSION_all.deb
@@ -45,27 +72,14 @@ emacsvox --check
 emacsvox
 #+end_example
 
-Replace =VERSION= with the version in the downloaded filename. Apt requires
-a packaged Emacs 30.2 or newer; an installed terminal-only =emacs-nox= also
-satisfies this dependency. Settings menus also require Transient 0.13.3 or
-newer. Apt installs =elpa-transient= when a packaged Emacs 31.1 or newer does
-not already supply it. Ubuntu 26.10 supplies both dependencies. Ubuntu 26.04's
-stock Transient is too old; use the source installation route below and upgrade
-Transient through Emacs's package manager. The package never builds GNU Emacs
-or adds an apt repository to resolve missing dependencies. If your distribution
-also lacks a supported Emacs, the source route offers an explicit Emacs 31 build.
-
-Use Omnivox 1.18.0 or newer for the Omnivox route documented here. If it is
-unavailable from your apt repositories, include its downloaded deb in the same
-apt command, or select an existing installation. Confirm both tone and speech
-from =emacsvox --check= before starting the session.
+In the new session, follow [[*Confirming First Speech][Confirming first speech]].
 
 For remote Emacs or WSL with an existing Windows speech server, use
 =sudo apt install --no-install-recommends ./emacsvox_VERSION_all.deb=.
 Remote sessions start with =emacsvox --remote= after the workstation service,
 token and tunnel are prepared as described in
-[[*Installing On A Remote Linux Host][Installing Remote Emacsvox]]. The package does not acquire a Windows speech
-runtime; the guided WSL source installer below handles that.
+[[*Installing On A Remote Linux Host][Installing Remote Emacsvox]]. To install the Windows speech runtime
+under WSL2, use the [[wsl-guided-installation][guided installer]]. The deb omits that runtime.
 
 Emacsvox installs under =/usr/share/emacsvox=, with the command
 =/usr/bin/emacsvox=. It includes Lisp sources, sounds and offline manuals.
@@ -82,18 +96,17 @@ tokens. Package details are in =/usr/share/doc/emacsvox/README.Debian=.
 :DESCRIPTION: Prepare the required tools and Emacsvox checkout.
 :END:
 
-Install =git= to obtain the checkout. Emacsvox requires
-[[https://www.gnu.org/software/emacs/download.html][Emacs 30.2 or newer]]. WSL2 users can let the guided installer inspect an
-existing Emacs, suggest a suitable package, or offer an explicit source build.
-It does not begin an Emacs source build by default.
+Install =git= to obtain the checkout. On GNU/Linux and macOS, install
+[[https://www.gnu.org/software/emacs/download.html][Emacs 30.2 or newer]] and =make=. Under WSL2, the guided installer
+checks your existing Emacs and can suggest a suitable package. It builds
+Emacs from source only if you ask it to.
 
-On GNU/Linux and macOS, install Emacs 30.2 or newer and =make=. Omnivox 1.18.0
-or newer is the supported speech-server baseline. On macOS, use
-[[https://brew.sh][Homebrew]] for Omnivox as described in
-[[*Install Omnivox From A Release Binary][Installing An Omnivox Release Binary]]; Emacs and Emacsvox are installed
-separately. Manual release-archive installation requires =curl=, =tar=, and
-=sha256sum= on GNU/Linux or =shasum= on macOS. GNU Texinfo is needed for
-building or editing the documentation, not for an ordinary installation.
+Use Omnivox 1.18.0 or newer for speech. On macOS, use [[https://brew.sh][Homebrew]] for
+Omnivox as described in [[*Install Omnivox From A Release Binary][Installing an Omnivox release binary]].
+Install Emacs and Emacsvox separately. For a manual archive installation
+you need =curl=, =tar= and a checksum tool. Use =sha256sum= on GNU/Linux
+or =shasum= on macOS. You need GNU Texinfo only if you build or edit
+the documentation.
 
 Ubuntu 26.04 provides Emacs 30.2 as a distribution package. The same Emacs
 minimum applies to native Windows. On Emacs 30, install =lua-mode= separately
@@ -175,7 +188,9 @@ advanced reproducible WSL2 build.
 :TEXINFO_NODE: no
 :END:
 
-For a local WSL2 desktop, first inspect the machine without changing it:
+<<wsl-guided-installation>>
+
+For a local WSL2 desktop, start by checking the machine without changing it.
 
 #+begin_example
 cd ~/src/emacsvox
@@ -205,12 +220,13 @@ without editing a shell startup file, compiles Emacsvox, runs a diagnostic,
 and plays the final speech-server check. Later runs reuse the Emacs build and
 verified downloads.
 
-Routine compiler output is kept below =$XDG_CACHE_HOME/emacsvox/logs=,
-normally =~/.cache/emacsvox/logs=. If a build fails, the installer shows its
-final log lines and the complete log path. Continue only after hearing both
-the final tone and speech. You can then go to the final step in
-[[*Build And Start Emacsvox][Quick Installation]] and start Emacsvox. Optional engines can wait until
-first speech is working.
+The installer saves compiler output under =$XDG_CACHE_HOME/emacsvox/logs=,
+normally =~/.cache/emacsvox/logs=. If a build fails, you see the last
+few log lines and the path to the full log.
+
+Once you hear both the final tone and speech, run =./bin/emacsvox= from
+the checkout and follow [[*Confirming First Speech][Confirming first speech]]. You can add optional
+engines later.
 
 ** Installing On A Remote Linux Host
 :PROPERTIES:
@@ -390,10 +406,9 @@ No proprietary speech runtime is needed for the GNU/Linux or macOS routes.
 For a manual WSL2 installation, or details of what its guided installer checks,
 see [[*Install An Omnivox Windows Release Under WSL2][Installing An Omnivox Windows Release Under WSL2]].
 
-The check plays a tone followed by speech. Hearing both is the acceptance
-condition; a successful exit code alone does not prove audible output. If
-either is missing, follow
-[[*Backend Diagnostics And Responsibilities][Backend Diagnostics And Responsibilities]] before continuing.
+Listen for a tone followed by speech. Even if the command succeeds,
+check that you can hear both. If either is missing, follow
+[[*Backend Diagnostics And Responsibilities][the speech server diagnostics]] before continuing.
 
 *** When the binary does not match the host
 :PROPERTIES:
@@ -409,11 +424,11 @@ route. Docker and Windows .NET Framework are needed only for the advanced
 reproducible source-build route in
 [[*Building Omnivox For WSL2][Building Omnivox For WSL2]].
 
-[[*Speech Backends][Speech Backends]] owns the complete platform matrix, alternative builds, and
-compatibility servers. Native Windows x64 is supported with Emacs 30.2 or newer;
-its PowerShell installer reuses a prebuilt Emacs, can download a verified Emacs
-with =-DownloadEmacs=, or offers an explicit source build. It installs Omnivox
-without WSL; follow [[*Installing Native Windows Emacsvox][Installing Native Windows Emacsvox]].
+See [[*Speech Backends][Speech Backends]] for all supported platforms, alternative builds
+and compatibility servers. For Windows x64 without WSL, follow
+[[*Installing Native Windows Emacsvox][Installing native Windows Emacsvox]]. The PowerShell installer can reuse
+a prebuilt Emacs 30.2 or newer, download a verified Emacs with
+=-DownloadEmacs= or build Emacs from source on request.
 
 ** Build And Start Emacsvox
 :PROPERTIES:
@@ -506,55 +521,57 @@ to Emacs.
 :DESCRIPTION: Verify the live adapter and basic feedback.
 :END:
 
-During startup, listen for:
+Listen for this message during startup.
 
 #+begin_quote
 Emacsvox is ready.
 #+end_quote
 
-Emacsvox normally waits until Omnivox confirms your initial voice and engine
-settings before speaking this message. If that confirmation takes more than
-five seconds after the connection is ready, it announces readiness using the
-speech configuration available at that point. The message therefore confirms
-that speech is available, but not necessarily that your saved voice choices
-have taken effect or every package integration has loaded. You may also hear
-an earlier introduction, overview key, version number and startup sound.
+Hearing the message confirms that speech works. You may first hear an
+introduction, the overview key, a version number and a startup sound.
+Emacsvox normally waits for Omnivox to confirm your initial voice and
+engine settings. By default it waits up to five seconds after the connection is
+ready, then speaks with the settings available at that point. Your saved
+voices may take effect later.
 
-Run ~M-x emacsvox-startup-status RET~ to check background preparation of
-Emacsvox and its package integrations. The command speaks a summary and opens
-a report. Integrations waiting for their packages are normal: speech support
-loads when you open those packages. Run the command again to refresh the
-report; ~q~ closes it.
+Package integrations can also finish loading after the message. Run
+~M-x emacsvox-startup-status RET~ to hear a summary and open a report.
+An integration waiting for its package is normal. Its speech support
+loads when you open the package. Repeat the command to refresh the
+report or press ~q~ to close it.
 
-Before connecting Emacsvox to your personal configuration, check the live
-adapter and everyday feedback:
+Check the speech server and try reading a few lines.
 
-1. Begin in an ordinary working buffer. Press ~C-e m~ and note its name,
-   then run ~M-x tts-speak-version RET~. The live adapter should speak its
-   version response.
-1. Use ~C-h v tts-program RET~. In this isolated launcher session, the value
-   should name =omnivox=. This opens Help; it is no longer a test in the
-   original working buffer.
-1. Leave Help with ~q~, then use ~C-x b~ to select the working buffer by name
-   if necessary. Confirm it with ~C-e m~ before moving over its lines with
-   ~C-n~ and ~C-p~. The reached lines should be spoken.
+1. Start in a buffer containing text. Press ~C-e m~ and remember the
+   buffer name. Run ~M-x tts-speak-version RET~ to hear the version
+   reported by the running speech server.
+2. Press ~C-h v tts-program RET~. Emacsvox selects Help and reads the
+   description. In an isolated launcher session the value should name
+   =omnivox=.
+3. Press ~q~ in Help, then ~C-e m~ to check which buffer is selected.
+   If necessary, use ~C-x b~ to return to the buffer you started in.
+   Move with ~C-n~ and ~C-p~. You should hear each line you reach.
 
 ~M-x emacsvox-describe-emacsvox RET~ opens the overview. Return to your working
 buffer before trying the buffer-local rate adjustments below. See
 [[info:emacsvox#Using Online Help][Using Online Help]] for Help's selection and window behaviour.
 
-For a rate change through the settings interface, open ~C-e H s~ and select
-/Rate/; ~RET~ or ~r~ enters an exact value. The direct commands remain useful
-when first learning the menus: ~C-e d -~, followed by repeated ~-~, slows the
-current buffer, and ~C-e d r~ accepts an exact rate such as =40= for Omnivox.
-For individually echoed characters, ~C-e d f~ accepts a multiplier such as
-=0.7=. A prefix ~C-u~ on the exact-rate or character-factor command changes
-the global default rather than only a buffer-local setting.
+To try a different rate, press ~C-e H s~, select /Rate/ and press
+~RET~ or ~r~. Note the original value so you can enter it again.
+With Omnivox, try =40=. Press ~C-q~ to close the menus, then ~C-e l~ to
+hear the line at the new rate. To slow down a step at a time, press
+~C-e d -~ and repeat ~-~. To restore the original rate, press ~C-e d r~,
+enter the value you noted and press ~RET~.
 
-When these checks pass, continue to [[info:emacsvox#Guided Tutorial][Learn the audio desktop]] for connected
-practice, or use [[*Basic Usage][Basic Usage]] as an everyday reference. Connecting Emacsvox
-to your normal configuration through [[*Persistent Startup][Persistent Startup]] is a separate choice;
-it is not required to continue learning in the isolated session.
+To change the speed of individually echoed characters, use ~C-e d f~
+and enter a multiplier such as =0.7=. These commands affect the current
+buffer. With ~C-u~, the exact rate and character multiplier commands
+also change the global default. See [[info:emacsvox#Speech Output Control][Adjust rate and spoken detail]].
+
+You can stay in the isolated session for the [[info:emacsvox#Guided Tutorial][guided tutorial]] or
+turn to [[*Basic Usage][Basic Usage]] for everyday commands. If you want speech when
+you start Emacs with your usual configuration, follow
+[[*Persistent Startup][Persistent startup]].
 
 *** Add optional engines after first speech
 :PROPERTIES:
@@ -632,14 +649,15 @@ that failed rather than adding configuration at several layers at once.
   Keep the original error when requesting help.
 - The ready message is heard, but speech later stops ::
 
-  If Emacs reports that a speech server exited, inspect the Omnivox session
-  log. With locally owned Omnivox, ~M-x tts-recover RET~ reuses retained
-  startup settings and keeps notification speech running. It can recover
-  despite a broken saved configuration, provided native retirement is confirmed
-  and retained records remain usable. If management storage itself is damaged
-  or unwritable, a supporting local build offers ~M-x tts-emergency-start RET~
-  for minimal eSpeak speech after verified native cleanup. Use ~M-x tts-restart RET~ to capture
-  corrected settings. See [[info:emacsvox#Miscellaneous][Stop or restart speech]] for their scope.
+  If Emacs reports that a speech server exited, inspect the Omnivox
+  session log. With local Omnivox, try ~M-x tts-recover RET~. It keeps
+  notification speech running and reuses startup settings even if the
+  saved configuration is damaged. If the startup records are damaged
+  or unwritable, a supporting local build can start bundled eSpeak with
+  ~M-x tts-emergency-start RET~. Both commands require confirmation that
+  the old main speech process has stopped. After repairing the settings,
+  use ~M-x tts-restart RET~. See [[info:emacsvox#Miscellaneous][Stop or restart speech]] for details.
+
   Logs are below =$XDG_STATE_HOME/emacsvox/omnivox=, defaulting to
   =~/.local/state/emacsvox/omnivox=. Spoken text is omitted unless explicit
   text logging is enabled.

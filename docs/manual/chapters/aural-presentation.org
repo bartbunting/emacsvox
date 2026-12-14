@@ -13,21 +13,20 @@ short sounds, tones, pauses, and spatial cues. The application identifies
 what happened; presentation rules choose the feedback. The speech server
 then produces it with the voices and output capabilities on your machine.
 
-Return to the item whose feedback you want to understand and leave point on
-it. Press ~C-e E~ to explain that item, ~C-e H~ for the settings menu, or
-~C-e S~ for the current task's focused settings where available. The workflows
-below use these inspection and editing tools rather than hand-edited
-configuration files. [[*Read the key instructions][Read the key instructions]] explains how to enter the sequences.
+When a particular item sounds unfamiliar, leave point on it and press
+~C-e E~. Feedback Details helps you decide whether to change a rule,
+a voice or the way sound reaches you. See [[*Choose the change you need][Choose the change you need]]
+for examples. To try a voice before changing anything, start with
+[[*Listen without changing settings][Listen without changing settings]].
 
-[[*Choose the change you need][Choose the change you need]] helps you pick the right tool. To listen
-without making changes, start with [[*Listen without changing settings][the voice-preview exercise]]. The rest of the
-chapter explains feedback rules, voices, engines, sounds, output and saved
-setups. Each procedure includes its own menu route. Action search at
-~C-e H a~ can also select the relevant control before you activate it.
+Open ~C-e H~ for settings or ~C-e S~ for controls that apply to your
+current task. Each procedure gives the menu keys. You can also press
+~C-e H a~ to search for an action and inspect it before you activate it.
+For help entering the keys, see [[*Read the key instructions][Read the key instructions]].
 
-When something is wrong, go directly to [[*Troubleshooting And Recovery][Troubleshooting and recovery]].
-In an Aural interface, ~C-c C-i~ opens its manual topic; ~q~ in Info returns
-to that interface. In the interface's Help, ~i~ opens the same topic.
+In an Aural editor, press ~C-c C-i~ for its manual topic or ~i~ in the
+editor's Help. Press ~q~ in Info to return. If a change gives unexpected
+results, see [[*Troubleshooting And Recovery][Troubleshooting and recovery]].
 
 ** Choose the change you need
 :PROPERTIES:
@@ -161,36 +160,37 @@ why. If speech itself is absent, begin with
 :DESCRIPTION: Understand the captured source and return through menus and editors.
 :END:
 
-The Emacsvox menu, ~C-e H~, groups settings by task. ~C-e S~
-opens the current buffer's focused integration settings, or general buffer
-settings when no focused menu exists. ~C-e H .~ always opens general buffer
-settings. A directly opened focused menu captures the buffer on entry; ~q~
-closes it and announces the restored buffer and mode with a close earcon.
+Start in the buffer you want to change. Press ~C-e H~ for the main
+settings menu. Press ~C-e S~ for the current application's settings, or
+general buffer settings if the application has no menu of its own.
+~C-e H .~ always opens general buffer settings. When you open a focused
+menu directly, ~q~ closes it. You hear a closing cue and the name and
+mode of the buffer you return to.
 
-The menu captures the source item for contextual actions. In Feedback Details,
-~q~ returns to the menu with the same item and settings scope; another ~q~
-closes that menu. Opening Feedback Details directly keeps its usual return
-destination. A changed or deleted source item must be selected again by
-reopening the menu. If the source buffer has closed, the menu cannot resume.
+Emacsvox remembers the item at point when you open settings. This is the
+/captured source/. Even if you move point in the original buffer, menu
+actions still refer to that item. Press ~b~ in the main menu (~C-e H b~
+from a document) to return to its position and hear the line. To work on
+a different item, or if the original has changed or disappeared, close
+the menu and reopen it at the item you want. If you close the source
+buffer, Emacsvox cannot resume its menu.
 
-Editor and manager ~h~ keys open the Transient settings menu with the original
-source item. Closing that menu returns to the editor without saving or
-discarding its draft.
+Where ~q~ takes you depends on how you opened the view.
 
-The menu continues to refer to the item captured when you opened it, even
-if you move point in the source buffer. Use ~C-e H b~ to return to that
-position. To work on a different item, close the menu and reopen ~C-e H~
-from the new item in an ordinary buffer.
+- In Feedback Details, ~q~ returns to the same menu item and scope if
+  you came from a menu. Another ~q~ leaves that menu. If you opened the
+  report directly with ~C-e E~, ~q~ returns to the source.
+- In an editor or manager that offers ~h~, use it to open settings for
+  the captured source. Closing that menu takes you back to the editor
+  with your draft intact. To finish editing, use the editor's own ~q~
+  or finish action.
 
-The former Aural Home table remains available through ~M-x emacsvox-aural~
-for existing configurations. Its ~C-e H h~ entry has been retired; the
-workflows below use the settings menus.
+Leaving a menu keeps applied changes in effect. Keeping an unfinished
+draft lets you resume it during this session. See [[*Choose What Persists][Choose what persists]]
+for work you want to keep after restarting Emacs.
 
-Leave an editor using its own ~q~, ~h~ or finish action before using menu
-keys. The same letter can mean something else while the editor still has
-focus. Returning does not reverse an applied setting, and keeping an unfinished
-draft does not save it. See [[*Choose What Persists][Choose what persists]] before leaving work that
-you need in a later session.
+For existing configurations, ~M-x emacsvox-aural RET~ still opens the
+Aural Home table. The former ~C-e H h~ sequence is unavailable.
 
 **** Navigate menus and read Help
 :PROPERTIES:
@@ -704,9 +704,10 @@ selected scope. ~q~ returns to the report.
 
 ~C-e H x~ opens the experimental Outline version of Feedback Details. It is
 read-only, with a visible summary and initially folded fields. ~TAB~ on a
-heading cycles visibility, ~S-TAB~ cycles the whole report, and ~n~/~p~ moves
-between visible headings. Standard Outline minor-mode commands are available
-under ~C-c @~, including ~C-c @ C-u~ for the parent. Arrows read visible lines.
+heading cycles visibility and ~S-TAB~ cycles the whole report. Use ~n~ for
+the next visible heading or ~p~ for the previous one. Standard Outline
+minor mode commands are available under ~C-c @~, including ~C-c @ C-u~
+for the parent. Arrows read visible lines.
 ~RET~ folds a heading or activates an action. Away from a heading, ~TAB~ and
 ~M-n~ move to the next visible action. Playback and editing use the report
 commands above.
@@ -843,10 +844,11 @@ future matching buffers.
 :END:
 
 1. Move to an item and press ~C-e H f c~ to capture /Current item/. For earlier
-   feedback, open ~C-e H f h~, select a record, and press ~C~. A multipart
-   record expands numbered parts in playback order. Move with ~n~/~p~ to
-   hear text in captured voices, ~O~ to replay the part, and ~RET~ to choose
-   it. Truncated history cannot provide a complete original/proposed comparison.
+   feedback, open ~C-e H f h~, select a record and press ~C~. If the
+   record has several parts, they appear in playback order. Use ~n~ and
+   ~p~ to hear each part in the captured voices. Press ~O~ to replay a
+   part and ~RET~ to choose it. A truncated record cannot provide a
+   complete comparison with your proposed change.
 
 2. Press ~c~ to expand component changes and ~RET~ on a choice. /Content
    voice/ expands named voices, identifies original and replacement, and lists
@@ -936,11 +938,11 @@ changes remain tied to the selected record.
    voice to the prompt face or tune the current prompt voice. It need not
    have been spoken before you begin.
 
-   In the remapping editor, move with ~n~/~p~ or arrows. ~RET~ on /Voice/
-   chooses a voice, /Preview original/ plays the captured item, and /Preview
-   change/ plays the draft. ~O~/~P~ provide the same previews; ~S~ stops.
-   Previewing does not save or retune the named voice. Use ~C-e H f e~ for
-   an exact earcon remap.
+   In the remapping editor, move with ~n~, ~p~ or the arrows. Press ~RET~
+   on /Voice/ to choose a voice. Use /Preview original/ (~O~) to hear the
+   captured item and /Preview change/ (~P~) to hear your draft. Press
+   ~S~ to stop. Previewing leaves the named voice and saved settings
+   unchanged. To remap an exact earcon, use ~C-e H f e~.
 
 3. Choose /How long/: personal persists across Emacs sessions, session lasts
    until Emacs exits, and buffer affects only the captured live buffer.
@@ -968,9 +970,10 @@ it. Removing an override restores the next weaker contribution rather than
 leaving a copied default.
 
 In the rule list, ~RET~ or ~e~ opens the selected rule's panel. Other rules
-stay in the working draft. ~n~/~p~ moves through settings and ~SPC~ reads the
-selected value. ~RET~ expands /What should match/, /Content/, /Before content/,
-or /After content/. Matching criteria toggle included/excluded states.
+stay in the working draft. Move through settings with ~n~ and ~p~. Press
+~SPC~ to hear the selected value. Press ~RET~ to expand /What should match/,
+/Content/, /Before content/ or /After content/. You can include or exclude
+each matching criterion.
 
 Within /Content/, /voice/ and /speak/ expand choices in place with the current
 selection shown. Other fields ask for the selected value. Existing actions
@@ -1236,7 +1239,7 @@ the accent to the engine. Each palette inherits =default= until you edit it.
 Entries such as =indent= and =bolden= have their own voice choices.
 
 The Omnivox setting =omnivox-default-voice-id= and the command
-=M-x omnivox-select-voice= select a physical voice for legacy speech on the
+~M-x omnivox-select-voice RET~ select a physical voice for legacy speech on the
 current engine. Ordinary Emacsvox reading uses the palette choice above.
 
 *** Adjust and compare one voice
@@ -1730,31 +1733,55 @@ shortcuts remain available.
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
+<<reading-language>>
+
 #+cindex: reading language, per buffer
+#+cindex: preferred voices by language
 
-To hear a document in another language, open it and run
-~M-x emacsvox-set-reading-language~. Enter a tag such as =fr= for French
-or =fr-CA= for Canadian French. Clear the entry to return to the default.
-With a prefix argument, the command saves the default reading language for
-buffers that inherit it. You can also choose /Reading language/ under
-/Speech settings/. A buffer override lasts until you clear it or close
-the buffer. Notifications keep their usual voices.
+Choose a reading language when you want Omnivox to use a suitable voice
+for the text in a document. To limit which voices appear in the browser,
+use the language filter described below. Filtering the list leaves your
+reading voice unchanged.
 
-Run ~M-x emacsvox-edit-language-voices~ to save a fallback order. For
-example, enter =fr-CA=, choose /Exact tag/, and pick your preferred voices
-in order. Empty voice input allows any other matching voice. At the next
-language prompt you can enter =fr= and choose /Include regional and script
-variants/ to allow other French voices. Empty language input finishes the
-list. Choose whether to hear a notice and continue in your usual voice,
-or hear a notice and pause that reading. You can review or reorder the
-saved entries with ~M-x customize-option~ on
-=emacsvox-language-voice-preferences=.
+1. Open a French document that uses the default language. Press
+   ~C-e H s l~ (lower-case L) and check that the prompt asks for the
+   buffer's reading language. You can also run
+   ~M-x emacsvox-set-reading-language RET~ directly.
+2. Enter =fr= for French or =fr-CA= for Canadian French and press ~RET~.
+   If you used the menu, close it with ~C-q~. Read a line with ~C-e l~.
+   Notifications keep their usual voices. A named voice with an explicit
+   physical voice also keeps that assignment.
+3. To return to the inherited language, repeat the command and leave
+   the answer empty. Otherwise the choice lasts until you close the
+   buffer.
 
-Without saved preferences, =fr= tries an exact French tag and then its
-regional voices. A regional request such as =fr-CA= tries that exact tag.
-A named palette role with an explicit physical voice keeps its assignment.
-A worker with an older speech protocol follows your choice to continue or
-pause and reports the limitation.
+Without a preference of your own, =fr= tries an exact match first, then
+regional French voices. A regional tag such as =fr-CA= tries only that
+exact tag. To change the default for all buffers that inherit it, run
+~C-u M-x emacsvox-set-reading-language RET~ or choose /Reading language/
+in global scope. An empty answer there restores the usual palette voice.
+
+To set the order in which Omnivox tries voices for a language, press
+~C-e H s v~ or run ~M-x emacsvox-edit-language-voices RET~. For example,
+you can prefer Canadian French and accept other French voices if needed.
+
+1. Enter =fr-CA= and choose /Exact tag/. Select preferred voices in
+   order. At the voice prompt, an empty answer ends your list. Omnivox
+   tries the listed voices first, then any other eligible exact match.
+2. At the next language prompt, enter =fr= and choose /Include regional
+   and script variants/. Choose voices as before. Leave the next
+   language prompt empty to finish.
+3. Choose what happens if no voice matches. You can hear a notice and
+   continue in your usual voice, or hear a notice and pause reading.
+   An older worker that cannot honour the language request reports the
+   limitation and follows the same choice. To cancel the edit and keep
+   your previous preferences, press ~C-g~ before you choose an action.
+
+The final choice replaces the preferences for that language. To review
+or reorder them, run ~M-x customize-option RET~ and enter
+=emacsvox-language-voice-preferences=. Both language preferences and the
+global reading default use Customize. If Emacs has no file in which to
+save them, the change lasts for this session only.
 
 *** Find and filter installed voices
 :PROPERTIES:
@@ -1917,8 +1944,9 @@ choose an existing personal destination. Note the active palette and whether
 selection follows the standard baseline or is explicit. Saving into an
 existing destination changes that resource; it is not preview-only practice.
 
-1. In the voice browser, open ~t~, adjust a field, and preview with ~P~/~B~.
-   Press ~w~ to keep it.
+1. In the voice browser, press ~t~ to open an experiment. Adjust a field,
+   press ~P~ to hear the result and ~B~ to compare it with the original.
+   Press ~w~ to choose where to keep it.
 2. Select the personal destination and named voice =bolden=. Choose /Physical
    voice and adjustments — this choice/, then /Add as preferred/. This places
    the experiment first while retaining alternatives.
@@ -1983,11 +2011,17 @@ the preference. With no saved policy, an ordinary first invocation uses live
 Omnivox policy as an in-memory baseline without writing. The prefix saves that
 baseline and preference. Explicit named-voice physical choices outrank it.
 
-Workbench policy is shared across palettes. ~O~ toggles preferred engines and
-~[~/~]~ reorders them; ~f~ toggles fallbacks and ~{~/~}~ reorders them. ~D~
-enables/disables and ~K~ requests a recovery probe. These are staged changes;
-~w~ saves and applies. Physical choices for an individual entry are saved in
-its voice editor.
+Workbench uses the same engine order for all palettes. Select an engine
+and choose which list to change.
+
+- Press ~O~ to add or remove a preferred engine. Move it earlier with
+  the left square bracket (~[~) or later with the right square bracket (~]~).
+- Press ~f~ to add or remove a fallback engine. Move it earlier with
+  the left brace (~{~) or later with the right brace (~}~).
+
+Press ~D~ to enable or disable an engine and ~K~ to request a recovery
+probe. Press ~w~ to save and apply staged changes. To change the physical
+voice of one palette entry, use its voice editor.
 
 Names appear first in tables; ~x~ details capabilities, native IDs, and
 registration. Availability, failure, predicted selection, and observed playback
@@ -2112,8 +2146,10 @@ suppress the cue or change when it plays, use its feedback rule.
    record and ~RET~ to explain it. Identify cue name and before/after phase.
 2. Return to the list and press ~C~ for /Change this feedback/. Select the
    relevant part if needed, then ~c~, /Suppress one component/, and the cue.
-3. Compare ~O~/~P~: speech and other components should remain. Inspect criteria
-   with ~m~, then choose /This Emacs session/ through ~l~.
+3. Press ~O~ for the original and ~P~ for the preview. Listen for the
+   same speech and other cues with only the selected sound missing.
+   Check the matching criteria with ~m~, then press ~l~ and choose
+   /This Emacs session/.
 4. Apply with ~a~ and repeat the source action. Matching feedback should omit
    that cue; other identities or unmatched contexts remain unchanged.
 5. Open ~C-e H r o~, find the session rule, and disable with ~t~ or delete
@@ -2141,12 +2177,13 @@ blank line regardless of its presentation.
    Try =500= Hertz and =80= milliseconds. If it originally lay between other
    components, choose /Before the other feedback/ when asked about placement.
    Review that movement in the summary as well as pitch/duration.
-3. Compare ~O~/~P~. Other content should remain. A named tone can be selected
-   instead of numeric values.
+3. Press ~O~ for the original and ~P~ for the preview. Listen for the new
+   tone and check that the other feedback is unchanged. You can also
+   choose a named tone in place of the numeric values.
 4. Review criteria with ~m~, choose session lifetime with ~l~, then ~a~.
    Visit another matching blank line to hear the live result.
-5. Disable/delete the session rule through ~C-e H r o~ to restore the earlier
-   behaviour. It also expires when Emacs exits.
+5. Open ~C-e H r o~ and disable the session rule with ~t~ or remove it
+   with ~d~. The rule also expires when Emacs exits.
 
 If the record contains a sampled cue, /Change a tone/ is unavailable. Explain
 it, then suppress that cue and add a tone with separate rules if appropriate;
@@ -2330,8 +2367,9 @@ defaults; ~C-u C-e H~ starts there. Indentation shares this scope with its
 parents, including changes made inside its own menu. Opening/closing alone
 saves nothing.
 
-Select /Rate/ and adjust with Shift-left/right by the configured step, or use
-~RET~/~r~ for an exact value. Speech must be running; Omnivox uses 0–100.
+With speech running, select /Rate/. Use Shift with Left or Right to
+adjust it by the configured step. Press ~RET~ on /Rate/ or use ~r~ to
+enter an exact value. Omnivox accepts values from 0 to 100.
 Global rate changes also affect the current buffer. A named voice's relative rate
 modifies this base as described in [[info:emacsvox#Voice Adjustments][Voice Adjustments]].
 
@@ -3520,24 +3558,23 @@ unsafe or inconclusive steps.
 :DESCRIPTION: Resume drafts and distinguish saved settings from confirmed application.
 :END:
 
-Press ~C-e H p d~ to resume a retained draft directly in its owning editor.
-When several drafts exist, choose one by name; cancelling keeps the menu open.
-Opening the draft preserves its source and working settings and saves nothing.
-Finishing returns to the same menu item. Each editor retains its own save and
-leave choices: the voice editor offers Keep, Discard, or Continue editing;
-a rule editor can ask before discarding an unsaved draft.
+Press ~C-e H p d~ to reopen an unfinished draft in its editor. If several
+drafts are available, choose one by name. Cancelling leaves the menu open.
+The editor resumes with the same source and working values. When you
+finish, you return to the same menu item.
 
-In the common editor, ~u~ undoes and ~q~ offers keep, discard, or continue.
-Guided feedback ~q~ first goes up through components, then hides/retains the
-draft at the top. To reverse an applied rule, use ~C-e H r o~ and disable or
-delete it in the correct scope with ~t~/~d~.
+- In the voice editor, ~u~ undoes a draft edit. Press ~q~ to keep the
+  draft, discard it or continue editing.
+- In a guided feedback change, ~q~ moves up through the components. At
+  the top level it hides the panel and retains the draft. A rule editor
+  can ask before discarding unfinished work.
+- To reverse a rule you have already applied, open ~C-e H r o~ and check
+  the rule's scope. Press ~t~ to disable the rule or ~d~ to delete it.
 
-Drafts last only until Emacs exits. Discard abandons unsaved edits, not completed
-saves. The voice editor distinguishes stored settings from successful worker
-application; use that distinction when deciding to retry or make another edit.
-
-If saving finished but application did not, keep the result separate from
-an unfinished editor draft. Use the following procedure before retrying.
+Drafts last only until Emacs exits. Discarding a draft leaves completed
+saves intact. If the voice editor reports that it saved your changes but
+a speech worker has yet to confirm them, check the result below before
+retrying or making another edit.
 
 *** An Apply result is unconfirmed
 :PROPERTIES:

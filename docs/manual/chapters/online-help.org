@@ -60,60 +60,58 @@ navigate its menus and editors.
 :TEXINFO_NODE: no
 :END:
 
-Press ~C-e H /~ to find a setting by part of its name. The search is
-case-insensitive and includes supported aliases. For example, =cap= finds
-capitalisation controls. Space inserts a literal space, so you can type a
-multiword query such as =all caps beep=; ~TAB~ completes it. Completion lets
-you choose a result; accepting it
-opens the appropriate menu and selects the control without changing its
-value. Press ~RET~ again to activate or edit it. Cancelling completion
-leaves the originating menu open.
+Press ~C-e H /~ and type part of a setting's name. For example, =cap=
+finds capitalisation controls. The search ignores case and includes
+aliases. Space inserts a space, so you can also enter =all caps beep=.
+Use ~TAB~ for completion. Cancelling the search leaves the menu open.
 
-In the resulting menu, press ~C-c l~ to repeat the selected item. Press ~?~
-followed by its displayed key to read its effect and scope, or ~? ?~ for the
-menu overview. Help is read-only: return with ~q~ before activating a menu
-action. Your selection is retained. For word and character inspection, use
-the [[settings-menu-review][menu review keys]].
+Press ~RET~ on a result. Emacsvox opens the appropriate menu and selects
+the control. Its value is still unchanged. Before you decide whether to
+activate it, try these checks.
 
-Use arrows to browse other controls and ~RET~ to activate one. In Emacsvox
-menus, ~q~ or ~C-g~ goes back one level and ~C-q~ closes the sequence.
-Returning selects the entry that opened the submenu. These commands do not
-undo applied changes. [[settings-menu-navigation][Navigate menus and read Help]] explains section movement,
-numeric adjustment and navigation preferences in full. A linked editor keeps
-its own preview, saving and discard rules. See
-[[info:emacsvox#Saving And Startup][Choose What Persists]] before treating a saved default, a live adjustment,
-or a retained draft as the same thing.
+- Press ~C-c l~ to hear the item again. The [[settings-menu-review][menu review keys]] let you
+  inspect individual words and characters.
+- Press ~?~ followed by the item's key to hear what it changes and where
+  the change applies. Press ~? ?~ for the menu overview.
+- Press ~q~ in Help to return to the same item. Press ~RET~ in the menu
+  to activate it, or use the arrows to browse other controls.
 
-Use ~C-e H a~ to find an action such as browsing voices, inspecting
-diagnostics or reading the manual. It uses the same search and two-Enter
-selection. [[info:emacsvox#Finding Settings And Actions][Finding settings and actions]] explains aliases and the available
-search routes.
+In the menu, ~q~ or ~C-g~ takes you back to the item that opened it.
+~C-q~ closes the menu sequence. Applied changes remain in effect. See
+[[settings-menu-navigation][Navigate menus and read Help]] for section movement, numeric adjustments
+and navigation preferences. If the control opens an editor, check its
+preview, save and discard actions in [[info:emacsvox#Saving And Startup][Choose what persists]].
+
+To find an action, such as browsing voices or opening diagnostics or
+the manual, use ~C-e H a~. As with a setting, the first ~RET~ selects
+the control and the second activates it. See
+[[info:emacsvox#Finding Settings And Actions][Finding settings and actions]] for other ways to search.
 
 ** Read And Leave A Help Window
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
 
-Ordinary Emacs Help writes its explanation in =*Help*=. Some commands, such
-as ~C-h m~, can display that buffer without selecting it. Spoken descriptions
-such as key, function and variable Help use =emacsvox-speak-help=, also bound
-to ~C-e h~. This helper selects Help, moves to its beginning and reads it.
-It uses ordinary buffer reading, including the large-request limit described
-in [[info:emacsvox#Reading Without Moving Point][Buffer-reading limits and alternatives]].
+Emacs displays ordinary Help in a buffer called =*Help*=. When you ask
+about a key, function or variable, Emacsvox selects that buffer and reads
+from the beginning. Mode Help (~C-h m~) can leave your original buffer
+selected.
 
-After requesting Help, press ~C-e m~ to check the selected buffer. If it is
-=*Help*=, read there directly. Otherwise, use ~C-x b~ and choose =*Help*=
-by name, or select its existing window deliberately. Do not automatically
-press ~C-x o~: Help may already be selected, or there may now be only one
-window. ~C-e C-w~ describes the arrangement when needed.
+Press ~C-e m~ to check where you are. If you hear the name of your
+document, select =*Help*= with ~C-x b~ or move to its window. Check the
+window arrangement with ~C-e C-w~ before using ~C-x o~ to move between
+windows.
 
-Once in Help, use line or paragraph reading for a local check. ~C-e h~ returns
-to the beginning and reads again.
-For longer reading and its effect on point, see
-[[info:emacsvox#Reading][Reading and navigating]]. Press ~q~ while in Help to leave its view.
-Then check the selected buffer and use ~C-x b~ to return to your document
-before editing or requesting buffer-specific Help again. To restore a reference
-window, follow [[info:emacsvox#Reference And Draft Windows][Keep a reference and a draft in separate windows]].
+In Help, press ~C-e l~ for the current line or ~C-e [~ for the paragraph.
+To start again, press ~C-e h~ (=emacsvox-speak-help=). This selects Help
+and reads from the beginning. For a long entry, the usual
+[[info:emacsvox#Reading Without Moving Point][buffer-reading limit]] applies and the window layout can change.
+See [[info:emacsvox#Reading][Reading and navigating]] for other ways to read the entry.
+
+Press ~q~ in Help and check the buffer name again. Return to your
+document with ~C-x b~ if necessary before editing or looking up another
+local binding. To restore a split, see
+[[info:emacsvox#Reference And Draft Windows][Keep a reference and a draft in separate windows]].
 
 While a multiple-choice question is pending, ~C-e h~ instead selects that
 question's Help, including a specially named buffer. There, ~q~ returns to
@@ -135,23 +133,26 @@ your navigation as you work through it. For a separate key-learning exercise,
 ~C-h C-l~ runs =emacsvox-learn-emacs=: it speaks the function of each key
 you press. Leave that loop with ~C-g~.
 
-Press ~C-e H i~ to read the offline Emacsvox manual from the settings menu.
-It opens at the top in Info, plays the opening cue, and reads the first screen
-or the whole node according to your Info speech setting. Info's navigation and
-index lookup remain available.
-Press ~q~ to return to the menu with /Read the manual/ selected and the same
-source buffer and settings scope. ~C-e C-i~ opens the manual directly.
+Press ~C-e C-i~ to open this manual directly in Info. If you are already
+in a settings menu or editor, you can open the manual and return to the
+same task.
 
-~C-h i~ opens Info's general manual reader. Press ~d~ for the Info directory,
-then ~m~ and enter =Emacsvox= to choose this manual.
-[[*Using this manual][Using this manual]] provides an exercise in index lookup, following a link,
-and returning to your work. [[*Find a task][Find a task]] starts from an everyday goal, and
-[[*Terms used in this manual][Terms used in this manual]] explains the names used in the procedures. The
-[[info:info#Top][Info manual]] covers the reader's complete navigation and search commands.
+- Press ~C-e H i~ for /Read the manual/. You hear the opening
+  cue, then the first screen or the whole top node according to your Info
+  speech setting. Press ~q~ to return to /Read the manual/ with the same
+  source buffer and settings scope.
+- In an Aural editor, press ~C-c C-i~ for the relevant topic. In that
+  editor's Help, press ~i~ for the same topic. Press ~q~ in Info to
+  return to the editor.
 
-In an Aural interface, ~C-c C-i~ opens the relevant manual topic and ~q~ in
-Info returns to that interface. In the interface's own Help, ~i~ opens the
-same topic.
+In this manual, [[*Find a task][Find a task]] starts from an everyday goal and
+[[*Terms used in this manual][Terms used in this manual]] explains unfamiliar names. To practise
+using the index and retracing your steps, try
+[[*Find an answer in Info and return][Find an answer in Info and return]].
+
+For other manuals, press ~C-h i~ to open Info and ~d~ for its directory.
+Use ~m~ to choose a manual by name, for example =Emacsvox=. The
+[[info:info#Top][Info manual]] covers navigation and search in detail.
 
 ** Emacsvox-Specific Help
 :PROPERTIES:
@@ -167,16 +168,16 @@ explain its voices, sounds, and other presentation actions. ~C-e H x~ opens
 Feedback Details through the settings menu. Its report distinguishes retained
 output from a simulation; see [[info:emacsvox#Explaining Presentation][Understand Why Something Sounded That Way]].
 
-~C-e H D~ opens diagnostics. Use ~d~ there for Aural Doctor, ~s~ for spatial
-capabilities, or ~m~ and ~n~ for retained main and notification diagnostics.
-These inspection routes do not imply that speech has been repaired. Run a
-repair or restart only when you deliberately choose that action. If there is
-no speech at all, begin with
-[[info:emacsvox#Recovering From No Speech][Recovering From No Speech]] rather than presentation settings.
+If you hear no speech at all, start with
+[[info:emacsvox#Recovering From No Speech][Recovering from no speech]]. Otherwise, press ~C-e H D~ for diagnostics.
+Choose ~d~ for Aural Doctor or ~s~ for spatial capabilities. To review
+retained diagnostics, choose ~m~ for main speech or ~n~ for notifications.
+Inspecting a report leaves speech running as it was. Repair and restart
+are separate actions.
 
-The generated [[info:emacsvox-reference#Emacsvox Keymaps][Emacsvox Keymaps]] in the /Emacsvox Reference Manual/ records
-default bindings. Return to ~C-h k~, ~C-h m~, and ~C-h b~ when a package or
-personal configuration changes those defaults.
+For default bindings, consult [[info:emacsvox-reference#Emacsvox Keymaps][Emacsvox Keymaps]] in the /Emacsvox Reference
+Manual/. To check what a package or your own configuration has changed,
+use ~C-h k~, ~C-h m~ or ~C-h b~ in the affected buffer.
 
 ** Ask the Emacsvox community
 :PROPERTIES:

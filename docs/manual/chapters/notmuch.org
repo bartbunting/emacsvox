@@ -9,16 +9,13 @@
 #+cindex: asynchronous search, Notmuch
 #+findex: notmuch
 
-Notmuch provides the mail index and Emacs interface. Install compatible
-command-line and Emacs components, then configure the mail store and database
-using the [[https://notmuchmail.org/doc/latest/notmuch-emacs.html][Notmuch Emacs manual]]. Emacsvox does not fetch or send mail,
-create the database, or replace Notmuch's commands. It adds structured speech
-to Hello, Search, Show and Tree.
+Notmuch indexes your mail and provides an Emacs interface. Install
+compatible command-line and Emacs components, then follow the
+[[https://notmuchmail.org/doc/latest/notmuch-emacs.html][Notmuch Emacs manual]] to configure your mail store and database.
 
-Follow this chapter to search, read, and manage mail with speech, then adjust
-which information is spoken automatically. The generated
-[[info:emacsvox-reference#emacsvox-notmuch][emacsvox-notmuch]] section in the /Emacsvox Reference Manual/ provides the
-complete command and option reference.
+Emacsvox adds speech to Hello, Search, Show and Tree. You can choose
+[[Notmuch fields and privacy][which fields to hear]] in search results and messages. For all commands
+and options, see [[info:emacsvox-reference#emacsvox-notmuch][emacsvox-notmuch]] in the /Emacsvox Reference Manual/.
 
 ** Start Notmuch
 :PROPERTIES:
@@ -31,13 +28,14 @@ complete command and option reference.
 #+cindex: Notmuch Hello
 #+findex: notmuch-search
 
-Run ~M-x notmuch~ to open Hello. With the standard Emacsvox global maps
-loaded, ~C-' m~ runs =notmuch-search= directly and asks for a query.
-Emacsvox loads its integration with Notmuch.
+Run ~M-x notmuch RET~ to open Hello. To go straight to a search, press
+~C-' m~ and enter a query. This shortcut runs =notmuch-search= when
+the standard Emacsvox global keymaps are loaded.
 
-Loading speech support does not alter mail, tags, files, or Notmuch
-configuration. Notmuch owns database, tag, archive, attachment, and composition
-operations; Emacsvox presents the result of the action you invoke.
+Emacsvox loads its speech support with Notmuch and leaves your mail,
+tags, files and configuration unchanged. It does not create the database,
+fetch mail or send messages. Use Notmuch's usual commands to manage
+tags, archive mail, handle attachments and compose messages.
 
 ** Use Hello and start a search
 :PROPERTIES:
@@ -75,10 +73,8 @@ by any query already there.
   =notmuch-mua-new-mail= starts composition, handled by Message mode and
   the separate =emacsvox-message= integration.
 
-Press ~?~ in a Notmuch view or ~C-h m~ for the bindings supplied by your
-installed Notmuch version. A search can display its first result before all
-rows finish rendering, so an initial message announcement and a later count
-need not arrive together.
+Press ~?~ in a Notmuch view or ~C-h m~ to check the keys in your
+installed version.
 
 *** Understand asynchronous search completion
 :PROPERTIES:
@@ -89,24 +85,24 @@ need not arrive together.
 #+cindex: notification stream, Notmuch
 #+vindex: emacsvox-notmuch-search-completion-style
 
-The default =adaptive= policy gives useful early feedback without rereading
-content after you have moved on. For a search you start, other than a refresh,
-a progress cue is given while its buffer remains selected. The first complete
-result can then be spoken while the search continues, using the same summary,
-voices, and status cues as thread navigation. This never moves point or reads
-an empty row.
+With the default =adaptive= setting, you can hear the first result
+while Notmuch is still searching. When you start a new search and
+keep its buffer selected, you hear a progress cue.
 
-When the new search remains selected, you have issued no command in it, and
-no input is pending, the first result is spoken once on the main stream.
-Completion reports the final thread count on the notification stream without
-repeating that result. If completion occurs before an early result could be
-announced, it reports the count and result at point, or a zero-thread summary.
+If you wait without issuing a command and no input is pending, Emacsvox
+reads the first complete result once on the main speech stream. You
+hear the same summary, voices and status cues as when you move between
+threads. Point stays in place. Emacsvox skips empty rows.
 
-If you navigate, invoke another command in the search, or switch to
-another buffer or frame before results arrive, you hear only a generic
-count on the notification stream. The query, sender, recipients, subject,
-tags, and attachment details stay private. Killing the owning search buffer
-cancels delivery.
+When the search finishes, you hear the final thread count on the
+notification stream. If you already heard the first result, you hear
+only the count. Otherwise you hear the count and the result at point,
+or a summary saying there were no matches.
+
+If you move, run another command in the search or switch buffers or
+frames before results arrive, the notification gives only a generic
+count. It omits the query, sender, recipients, subject, tags and
+attachment details. Killing the owning search buffer cancels delivery.
 
 **** Refresh an existing result
 :PROPERTIES:
@@ -257,10 +253,11 @@ skipping hidden alternative bodies. When no body text is visible, point falls
 back to a leaf MIME-part button where possible. That button announces a
 bounded filename, content type, and size.
 
-To read continuously, press ~C-e i~ on a speech server that supports
-[[info:emacsvox#Reading From Point][tracked reading]]. It reads from point to the end of the Show buffer, which
-can include several messages. It skips folded quotations. To read one
-screen at a time, use ~SPC~.
+For continuous reading, press ~C-e i~ on a speech server that supports
+[[info:emacsvox#Reading From Point][tracked reading]]. You hear the text from point to the end of the
+Show buffer, which may include several messages. Emacsvox skips folded
+quotations. To read a screen at a time, use ~SPC~. At the end of the
+thread this command can archive it.
 
 Line reading speaks a visible sender row even if the preceding message ends
 with folded quoted text; it does not unfold the quote. In a short graphical
@@ -354,12 +351,13 @@ other text or multiple controls require you to move onto the intended control.
 
   Run =notmuch-show-choose-mime-of-part=.
 
-These are the ordinary Show bindings. Table reading temporarily changes the
-reading keys described below. If a message movement key reaches the start
-or end of the thread, you hear the boundary and keep your reading position.
-Viewing, saving, overwriting, or launching a
-MIME part is an explicit Notmuch operation. Navigation and detail inspection never open an attachment or an
-external viewer by themselves.
+These keys apply in Show. Table reading temporarily changes some of
+them, as described below. At either end of the thread, a movement key
+announces the boundary and leaves you in place.
+
+You can move between attachments and inspect their details without
+opening them. Viewing, saving, overwriting or launching a MIME part
+requires an explicit Notmuch action.
 
 The quotation commands recognise plain-text lines beginning with a greater-than
 sign and HTML block quotations rendered by SHR. A nested quotation folds with

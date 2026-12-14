@@ -702,17 +702,18 @@ File: emacsvox.info,  Node: Backend Diagnostics And Ownership,  Prev: Compatibil
 14.9 Backend Diagnostics And Responsibilities
 =============================================
 
-Local server messages/errors remain in diagnostics buffers, hidden from
-the ordinary buffer list by default.  Use ‘C-e H D m’ for main or ‘C-e H
-D n’ for notification diagnostics, or ‘M-x tts-show-diagnostics’ with
-‘Speaker’ or ‘Notify’.  Missing local diagnostics are reported rather
-than invented.
+To read messages and errors from the local speech server, press ‘C-e H D
+m’ for main speech or ‘C-e H D n’ for notifications.  You can also run
+‘M-x tts-show-diagnostics <RET>’ and choose ‘Speaker’ or ‘Notify’.
+Emacsvox tells you if there is no local diagnostic buffer for that
+choice.
 
-   Set ‘tts-hide-diagnostic-buffers’ to nil in Customize and restart
-speech to include them in the ordinary list.  Existing diagnostics are
-retained; custom buffer switchers may show hidden buffers independently.
+   Emacsvox normally hides these buffers from the buffer list.  To
+include them, set ‘tts-hide-diagnostic-buffers’ to ‘nil’ in Customize
+and restart speech.  Existing diagnostics remain available.  A custom
+buffer switcher may already show hidden buffers.
 
-   Choose the diagnostic at the failed layer:
+   Start with the symptom you noticed.
 
 ‘omnivox’ is not found
      In WSL, run ‘./bin/emacsvox-wsl-install --check’ and inspect its
@@ -739,40 +740,48 @@ A process starts and later fails
      ‘OMNIVOX_LOG_SYNTHESIS_TEXT’ is explicitly enabled; that can expose
      passwords, mail, and documents.
 Speech works but is delayed
-     Note whether diagnostic logging is already enabled.  Use ‘C-e d D’
-     to enable it only if needed, reproduce one short non-confidential
-     presentation, then restore its previous on/off state.  The default
-     log path is ‘~/.emacsvox-aural-diagnostics.log’ and can be changed
-     with ‘C-u C-e d D’ when enabling.  Records ‘dispatch-sent’,
-     ‘mixer-source-observed’, and ‘playback-terminal-observed’ share a
-     dispatch ID.  Match it in Omnivox logs to separate submission,
-     queueing, synthesis, and mixer-source delay.  This Emacs log is off
-     by default because submitted speech text is complete.  A mixer
-     observation is not physical output; device/hardware buffering can
-     add delay.  The diagnostics menu's ‘l’ also exposes the explicit
-     session logging control with its privacy warning.
-A presentation needs a repeatable construction example
-     Run ‘M-x emacsvox-aural-record-next-delivery’ and choose ‘main’ or
-     ‘notification’.  Repeat the affected action within 60 seconds.  The
-     recorder captures one delivery on that stream; its own control
-     announcements and independent callback speech are excluded.  Prefer
-     a short, non-confidential example.  It does not enable diagnostic
-     logging.
+     The Emacs diagnostic log includes the full text sent for speech.
+     Logging is off by default.  Use a short example without private
+     information and check whether logging is already on.
 
-     ‘M-x emacsvox-aural-recording-status’ reports capture state, client
-     outcome and size.  ‘M-x emacsvox-aural-export-recording’ saves a
-     local JSON file and clears the retained inputs.  Its prompt
-     explains that speech text and resource paths may be included.
-     Review the file before sharing.  A failed save retains the capture;
-     ‘M-x emacsvox-aural-cancel-recording’ discards it without stopping
-     speech.  An exported file remains until you delete it.
+     If needed, press ‘C-e d D’ to start logging for this session.
+     Emacsvox reuses the last file or defaults to
+     ‘~/.emacsvox-aural-diagnostics.log’.  To choose a file as you start
+     logging, use ‘C-u C-e d D’.  The diagnostics menu also offers ‘l’
+     with a privacy warning.  Reproduce the delay once, then turn
+     logging off again if you enabled it for this test.
 
-     A capture is limited to 256 KiB.  Oversized or unsupported input
-     produces an incomplete summary while speech continues.  ‘M-x
-     emacsvox-aural-reproduce-delivery’ checks a saved file and
-     reconstructs client data without playing it.  A matching result
-     establishes construction only, not server admission or sound.  This
-     diagnostic is separate from Recent Feedback and audible Replay.
+     Find the dispatch ID shared by ‘dispatch-sent’,
+     ‘mixer-source-observed’ and ‘playback-terminal-observed’.  Match it
+     in the Omnivox logs to distinguish time spent submitting, queueing
+     and synthesising speech from delay at the mixer.  Audio buffering
+     in the device can add more delay before you hear the sound.
+You want to reproduce how Emacsvox prepared a speech request
+     Choose a short example without private information.  Run ‘M-x
+     emacsvox-aural-record-next-delivery <RET>’ and choose ‘main’ or
+     ‘notification’.  Repeat the action within 60 seconds.  The recorder
+     captures one delivery on that stream, excluding its own
+     announcements and independent speech from callbacks.  Diagnostic
+     logging stays as you set it.
+
+     Run ‘M-x emacsvox-aural-recording-status <RET>’ to check the
+     capture, its size and the result in Emacs.  The limit is 256 KiB.
+     For larger or unsupported input, you get an incomplete summary and
+     speech continues.
+
+     Use ‘M-x emacsvox-aural-export-recording <RET>’ to save a local
+     JSON file.  The prompt warns that the file may contain speech text
+     and resource paths.  Review it before sharing.  A successful save
+     clears the captured inputs from Emacs.  If saving fails, you can
+     try again or run ‘M-x emacsvox-aural-cancel-recording <RET>’ to
+     discard the capture without stopping speech.  Exported files remain
+     until you delete them.
+
+     Run ‘M-x emacsvox-aural-reproduce-delivery <RET>’ to check the file
+     and reconstruct the request without playing it.  A match confirms
+     how Emacsvox prepared the request.  It cannot tell you whether the
+     server accepted it or sound reached the device.  For listening, use
+     Recent Feedback and Replay.
 
    For server selection, the launcher and Windows staging, use this
 manual.  For Omnivox builds, engine behaviour, command-line options and
@@ -1076,14 +1085,17 @@ command that opens a settings menu.  Release Control-e before typing
 capital H.  Once the menu is open, its own displayed letters choose
 actions.  They are not additional keys to hold with Control.
 
-   Inside an Emacsvox settings menu, arrows browse and ‘<RET>’ activates
-a choice.  ‘?’ followed by an item's key explains it; ‘q’ goes back and
-‘C-q’ closes the sequence.  Shift-left/right adjusts a selected numeric
-control where offered.  To inspect the selected item, use ‘C-c l’ to
-repeat it, ‘M-f~/~M-b’ for words or ‘C-f~/~C-b’ for characters.  In this
-menu context ‘C-a~/~C-e’ reaches the start/end of item review, so ‘C-e’
-is not the speech prefix.  Menu-specific bindings take precedence; *note
-menu review: settings-menu-review. explains the full set and its limits.
+   In an Emacsvox settings menu, use the arrows to browse and ‘<RET>’ to
+activate the selected item.  Press ‘?’ followed by an item's key for
+Help.  Where available, Shift with Left or Right adjusts a number.
+Press ‘q’ to go back one menu or ‘C-q’ to close the sequence.
+
+   Press ‘C-c l’ to hear the selected item again.  Review it a word at a
+time with ‘M-f’ and ‘M-b’, or a character at a time with ‘C-f’ and
+‘C-b’.  Here ‘C-a’ goes to the start of the item and ‘C-e’ goes to its
+end.  The speech prefix works again when you leave the menu.  A menu's
+own bindings take precedence over the *note review keys:
+settings-menu-review.
 
    A voice editor, terminal, table reader or another Transient
 application retains its own keys.  The same letter can mean Save in an
@@ -1135,12 +1147,11 @@ File: emacsvox.info,  Node: Finding Tasks,  Next: Emacsvox Terminology,  Prev: E
 16 Find a task
 **************
 
-Choose the result you want.  Each link leads to the procedure, its
-conditions and its recovery instructions; following a link changes no
-settings.  *note Something is wrong: Finding Problem Tasks. starts from
-a symptom rather than an editor's name.  For a key reminder rather than
-a worked procedure, use *note Everyday commands and key prefixes:
-(emacsvox)Emacsvox Keyboard Commands.
+Choose a task to go straight to its instructions.  If you know the
+symptom but are unsure what to change, start with *note Something is
+wrong: Finding Problem Tasks.  For a quick key reminder, see *note
+Everyday commands and key prefixes: (emacsvox)Emacsvox Keyboard
+Commands.
 
    If the keyboard instructions are unfamiliar, begin with *note Read
 the key instructions: Emacs Key Notation.  For terms such as palette,
@@ -1249,6 +1260,9 @@ File: emacsvox.info,  Node: Finding Voice Tasks,  Next: Finding Settings Tasks, 
    • *note Change my ordinary reading voice: (emacsvox)Editing Named
      Voices.: work with the palette's ‘default’ named voice.  Preview,
      saving, live selection, and startup selection are distinct.
+   • *note Read a document in another language: reading-language.  Set
+     the reading language for one buffer or set the order in which
+     Omnivox tries voices for that language.
    • *note Use one voice for headings in Org, Markdown and HTML:
      (emacsvox)Changing A Palette Physical Voice.  Each level keeps its
      pitch and other tuning.  To change headings in just one buffer,
@@ -1298,8 +1312,9 @@ File: emacsvox.info,  Node: Finding Settings Tasks,  Next: Finding Application T
      presentation recovery: (emacsvox)Recovering Aural Changes.
    • *note Adjust notifications without changing ordinary reading:
      (emacsvox)Notification Routing.: choose where notifications play
-     and distinguish selecting a route from restarting it.  *note Output
-     volumes: (emacsvox)Output Volumes. controls loudness separately.
+     and distinguish selecting a route from restarting it.  To change
+     loudness, *note adjust output volumes: (emacsvox)Output Volumes.
+     separately.
    • *note Enable or disable a Muggle: managed-muggles.: use ‘C-e H m’
      to manage entry keys, inspect conflicts, try a menu, and save
      explicit choices for later sessions.
@@ -1355,9 +1370,10 @@ File: emacsvox.info,  Node: Finding Application Tasks,  Next: Finding Problem Ta
      Privacy.: use EAT's protected input operation and understand why
      ordinary no-echo input is not the same boundary.
    • *note Read the last completed agent response in full:
-     (emacsvox)Reading Agent Responses.: explicitly inspect the
-     successful response rather than changing the automatic speech
-     policy.
+     (emacsvox)Reading Agent Responses. without moving point or changing
+     automatic speech.  To revisit an earlier answer, *note move between
+     responses in the transcript: (emacsvox)Agent Shell Transcript
+     Navigation.
    • *note Return to an unanswered agent question: (emacsvox)Answering
      Agent Questions. while reading a transcript or composing a draft.
    • *note Copy code from an agent response: (emacsvox)Agent Shell
@@ -1433,18 +1449,18 @@ File: emacsvox.info,  Node: Emacsvox Terminology,  Next: Copyright,  Prev: Findi
 17 Terms used in this manual
 ****************************
 
-These definitions help you choose a procedure.  They do not replace a
-control's specific scope, save, or recovery instructions.  *note Find a
-task: Finding Tasks. starts from what you want to accomplish rather than
-the names below.  For a key reminder, use *note Everyday commands and
-key prefixes: (emacsvox)Emacsvox Keyboard Commands.
+For the difference between a buffer and a window, see *note Your working
+context: (emacsvox)Working Context Terms.  To find the Emacs terms for
+cutting and pasting, see *note Selection, copying and editing:
+(emacsvox)Editing Terms.  For voices, palettes and profiles, see *note
+Voices and presentation resources: (emacsvox)Presentation Resource
+Terms.  For the difference between saving a change and using it, see
+*note Changes and speech output: (emacsvox)Speech And Settings Terms.
 
-   *note Working context: (emacsvox)Working Context Terms. covers
-buffers and views; *note selection and editing: (emacsvox)Editing Terms.
-covers mark, region, copying and recovery.  *note Presentation
-resources: (emacsvox)Presentation Resource Terms. and *note changes and
-speech output: (emacsvox)Speech And Settings Terms. explain
-configuration.
+   If you already know what you want to do, *note Find a task: Finding
+Tasks. takes you to the procedure, including where a change applies and
+how to reverse it.  For a key reminder, see *note Everyday commands and
+key prefixes: (emacsvox)Emacsvox Keyboard Commands.
 
 * Menu:
 
@@ -1575,36 +1591,38 @@ File: emacsvox.info,  Node: Presentation Resource Terms,  Next: Speech And Setti
 ======================================
 
 Physical voice
-     A voice reported by a speech engine, such as an installed system
-     voice or a downloaded model's voice.  Installation alone does not
-     prove that it is enabled, active, or audible.  See *note Installed
-     voices and engines: (emacsvox)Installed Voices And Engines.
+     A voice a speech engine offers, such as a system voice or one from
+     a downloaded model.  An installed voice may still need enabling or
+     activating before you can hear it.  See *note Installed voices and
+     engines: (emacsvox)Installed Voices And Engines.
 Named voice
-     A presentation name such as ‘default’ or ‘bolden’, resolved through
-     a voice palette to physical choices and adjustments.  Editing a
-     shared named voice can affect several kinds of text that use it.
-     See *note Edit a named voice: (emacsvox)Editing Named Voices.
+     A name for how to speak particular text.  For example, ‘default’
+     usually reads ordinary text.  The palette maps that name to
+     physical voices and adjustments.  Changing a shared entry such as
+     ‘bolden’ can affect several kinds of text.  See *note Edit a named
+     voice: (emacsvox)Editing Named Voices.
 Voice palette
-     A collection defining named voices, including their physical
-     choices, fallbacks, and adjustments.  Palettes can inherit values;
-     editing one is different from changing an engine preference.  See
-     *note Voices and routing: (emacsvox)Voices And Routing.
+     A collection of named voices.  Each entry can specify a preferred
+     physical voice, fallbacks and adjustments, or inherit values.
+     Engine preferences are separate.  See *note Voices and routing:
+     (emacsvox)Voices And Routing.
 Presentation rule
-     A match between application meaning or context and the feedback to
-     produce, such as a voice, cue, or silence.  A rule chooses
-     presentation; it does not install a physical voice.  See *note
-     Manage feedback rules: (emacsvox)Managing Feedback Rules.
+     A choice of feedback for a particular event or context.  For
+     example, a rule can give headings in one buffer a different voice.
+     Rules can also select a cue or silence.  Installing a physical
+     voice is a separate step.  See *note Manage feedback rules:
+     (emacsvox)Managing Feedback Rules.
 Auditory icon or cue
      A short sound conveying an event or state.  A sound pack supplies
      cues, while presentation rules determine when to use them.  Tones
      can convey information without a recorded sound file.  See *note
      Sounds and space: (emacsvox)Sounds And Space.
 Presentation profile
-     A saved selection of presentation resources and options.  It refers
-     to resources rather than copying everything into a full
-     configuration backup.  Applying a profile also retains its
-     selection for startup; individual palette operations have different
-     rules.  See *note Presentation profiles: (emacsvox)Presentation
+     A saved combination of options and resources for a task or
+     listening environment.  It names a palette and sound pack, so edits
+     to either can affect several profiles.  A profile holds only part
+     of your configuration.  Applying it also selects it for future
+     sessions.  See *note Presentation profiles: (emacsvox)Presentation
      Profiles.
 
 
@@ -1614,38 +1632,37 @@ File: emacsvox.info,  Node: Speech And Settings Terms,  Prev: Presentation Resou
 ==============================
 
 Preview
-     An audition or comparison of a proposed result.  Previewing does
-     not by itself save the draft or make it the ordinary live
-     configuration.
+     Hear an example of a proposed change without saving it or putting
+     it into everyday use.
 Retained draft
-     An unfinished edit kept in the current Emacs session for return to
-     its editor.  Retaining it is not a promise of recovery after Emacs
-     exits, and discarding it does not undo a save already completed.
+     An unfinished edit you can reopen during this Emacs session.  It is
+     lost when Emacs exits.  Discarding the draft leaves earlier saves
+     intact.  See *note Recover unfinished changes: Recovering Aural
+     Changes.
 Save
-     Record data in the store owned by that editor or setting.  Read the
-     action's label: _Save and apply_ and _Save to collection without
-     selecting_ intentionally have different effects.
+     Keep a change for later.  In the voice editor, _Save to collection
+     without selecting_ stores the voice and leaves the current palette
+     selected.  _Save and apply_ also selects the edited palette.
 Apply
-     Put a chosen configuration into use.  The operation may require
-     confirmation, validation, or a worker restart.  Its exact effect
-     depends on the resource; it is not a universal synonym for saving.
+     Put a change into use.  Depending on the setting, Emacsvox may ask
+     for confirmation, validate the change or restart speech.  Check the
+     action's description to see whether it also saves the change.
 Startup selection
-     The configuration to select when a later session starts.  Selecting
-     something for this session does not always select it for the next
-     one.  *note Choose what persists: (emacsvox)Saving And Startup.
-     compares these states and their owners.
-Speech server, engine, and worker
-     Emacsvox talks to a speech server; the server uses engines to
-     synthesise speech.  The manual uses _worker_ for a running speech
-     instance whose configuration and reported voices can differ from
-     another instance or from installed files.  See *note Speech
-     Backends: (emacsvox)Speech Backends.
+     The choice Emacsvox uses when you next start it.  For example, you
+     can select a palette for one session and keep a different one for
+     startup.  See *note Choose what persists: (emacsvox)Saving And
+     Startup.
+Speech server, engine and worker
+     Emacsvox sends requests to a speech server.  An engine turns text
+     into speech.  A _worker_ is a running instance of the server.  Its
+     settings and available voices can differ from another worker's or
+     from the files installed on disk.  See *note Speech Backends:
+     (emacsvox)Speech Backends.
 Main and notification speech
-     Separate output paths for foreground reading and other
-     announcements.  An integration decides which path to use for an
-     event; their existence is not a guarantee that all background text
-     is private.  See *note Speech output and notifications:
-     (emacsvox)Aural Speech Output.
+     Separate paths for foreground reading and other announcements.
+     Each integration chooses where to send an event.  Background
+     announcements can include private text.  See *note Speech output
+     and notifications: (emacsvox)Aural Speech Output.
 
 
 File: emacsvox.info,  Node: Copyright,  Next: Acknowledgments,  Prev: Emacsvox Terminology,  Up: Top
@@ -1693,26 +1710,36 @@ File: emacsvox.info,  Node: Developer Guide,  Next: Concept Index,  Prev: Acknow
 20 Developer And Maintainer Guide
 *********************************
 
-This guide is for people changing Emacsvox source, documentation,
-integrations, speech-server protocols, build machinery, or release
-staging.  It is included at the end of the published manual so that an
-installed Info manual and an offline checkout remain complete, but it is
-not part of the ordinary installation and use path.
+Use this guide when you change Emacsvox.  It is included in the
+installed Info manual so you can consult it offline.
 
-   Before making a governed change, read ‘AGENTS.md’ and every accepted
-record in ‘docs/adr/’.  Use the Emacs selected by ‘local.mk’ for
-repository checks.  The generated *note Emacsvox Reference Manual:
-(emacsvox-reference)Top. is the exact inventory of Lisp commands,
-options, and keymaps; the chapters that follow explain contracts and
-procedures that cannot be generated from those interfaces.
+   • To edit a manual or check its generated files, see *note
+     Documentation maintenance: Documentation Maintenance.
+   • To work on the client or a speech server, see *note Speech server
+     protocols: Speech Server Protocols.
+   • To build Emacsvox, test a package integration or prepare a release,
+     see *note Integration maintenance: Integration Maintenance.
+   • For the complete list of Lisp commands, options and keymaps, use
+     the generated *note Emacsvox Reference Manual:
+     (emacsvox-reference)Top.
 
-   The entry and bootstrap files live directly under ‘lisp/’.  Load
-‘emacsvox-setup.el’ from that directory.  Related modules occupy six
-directories: ‘core/’ for shared reading and navigation, ‘aural/’ for
-presentation services, ‘speech/’ for engine and transport code,
-‘voices/’ for logical voice data, ‘ui/’ for settings and editors, and
-‘integrations/’ for package adapters.  Use the existing filenames,
-features and commands when loading a module.
+   Read ‘AGENTS.md’ before making changes.  For architecture, workflows,
+versioning, release tooling or documentation publication, also read all
+the decisions in ‘docs/adr/’.  Use the Emacs selected by ‘local.mk’ for
+repository checks.
+
+   The entry and bootstrap files are in ‘lisp/’.  Load
+‘emacsvox-setup.el’ from there.  To find a module, start with the part
+of Emacsvox it serves.
+
+   • ‘core/’ contains shared reading and navigation commands.
+   • ‘aural/’ provides presentation services.
+   • ‘speech/’ connects to speech engines and handles transport.
+   • ‘voices/’ defines logical voices.
+   • ‘ui/’ contains settings menus and editors.
+   • ‘integrations/’ adapts packages for speech.
+
+   Use the existing file names, features and commands to load a module.
 
    When adding a module, use its owning directory and update
 ‘lisp/Makefile’.  That file remains the compilation and dependency
@@ -1741,60 +1768,61 @@ File: emacsvox.info,  Node: Documentation Maintenance,  Next: Speech Server Prot
 20.1 Documentation Maintenance
 ==============================
 
-This chapter is for contributors changing the maintained manuals,
-generated reference, or public browser documentation.  Reports and
-internal notes do not require an Emacsvox build; use the smallest
-documentation target that covers the source being changed.
+Start with the source of the information you want to change.  You can
+preview the whole manual while editing Org prose without compiling
+Emacsvox.  Reports and internal notes also need no Emacsvox build.
 
 20.1.1 Choose the canonical source
 ----------------------------------
 
-The maintained Org master is ‘docs/manual/emacsvox.org’.  Current-user
-chapters live under ‘docs/manual/chapters/’, while developer and
-maintainer chapters live under ‘docs/developer/’.  The source layout and
-fast authoring loop are summarised in ‘docs/manual/README.org’.
+The master file, ‘docs/manual/emacsvox.org’, includes the user chapters
+in ‘docs/manual/chapters/’ and the developer guide in ‘docs/developer/’.
+Use ADR 0004 to decide where a topic belongs.  For example, the project
+overview is in ‘README.org’, the instructions for first speech are in
+‘docs/manual/chapters/installation.org’ and the checkout, byte-code and
+release procedures are in ‘docs/developer/integration-maintenance.org’.
 
-   The current project overview lives in ‘README.org’, and the complete
-user installation path lives in ‘docs/manual/chapters/installation.org’.
-Source checkout, byte-code, and release procedures live in
-‘docs/developer/integration-maintenance.org’.  Submit changes through
-the Emacsvox repository at <https://github.com/bartbunting/emacsvox>.
-Before changing a governed workflow or architecture, read ‘AGENTS.md’
-and every accepted record under ‘docs/adr/’.  Repository-local
-‘local.mk’ selects the Emacs used by supported targets; Emacsvox
-requires Emacs 30.2 or newer.
+   Follow ‘docs/manual/EDITORIAL_STYLE.org’ for prose and
+‘docs/manual/README.org’ for Org conventions and build targets.  Submit
+changes through the Emacsvox repository
+(https://github.com/bartbunting/emacsvox).  Before changing a workflow
+or the architecture, read ‘AGENTS.md’ and all the decisions under
+‘docs/adr/’.  Repository checks use the Emacs selected by ‘local.mk’,
+which must be version 30.2 or newer.
 
-   Do not hand-edit generated references.  ‘info/docs.texi’ and
-‘info/keys.texi’ come from the source documentation generator, and
-‘etc/aural-presentation-reference.org’ comes from
-‘utils/emacsvox-aural-audit.el’.  The first two sources form the
-separately installed ‘emacsvox-reference.info’ manual.  Selected
-historical chapters form the separately installed
-‘emacsvox-heritage.info’ manual.
+   Edit Lisp documentation at its source.  The reference generator
+builds ‘info/docs.texi’ and ‘info/keys.texi’ for the separately
+installed ‘emacsvox-reference.info’ manual.  The audit tool
+‘utils/emacsvox-aural-audit.el’ generates
+‘etc/aural-presentation-reference.org’.  Leave these generated files to
+their tools.  Selected historical chapters form a separate manual,
+‘emacsvox-heritage.info’.
 
 20.1.2 Use the fast authoring workflow
 --------------------------------------
 
-Keep current operating instructions separate from historical accounts.
-State which backend or platform a procedure applies to, avoid
-duplicating detailed protocol contracts across repositories, and link to
-the owning document.  Apply the user-versus-developer audience test in
-ADR 0004 before choosing a source directory.
+Keep current instructions separate from historical accounts.  Identify
+the platform or speech server a procedure applies to.  Link to the
+project that defines a protocol for its detailed contract.
 
-   While editing Org prose, preview the complete manual without
-inspecting or rebuilding Lisp byte-code:
+   As you edit, preview the complete manual with the following command.
 
      make docs-org-preview
 
-   Use ordinary Org code markup for keys (‘C-x C-f’ or ‘M-x term <RET>’)
-and verbatim markup for other literals (‘local.mk’ or ‘make
-docs-update’).  The Texinfo exporter preserves keyboard and named-key
-formatting; standard Org text and HTML exports retain the key text.
-Within the manual, link to a named Info destination or an explicit Org
-anchor.  A structural heading marked ‘TEXINFO_NODE: no’ cannot be used
-as an Info destination merely because HTML can link to it.  Use the
-containing named node when appropriate, and described ‘info:’ links to
-other manuals.  Check the result in both Info and HTML.
+   Use Org code markup for keys such as ‘C-x C-f’ and ‘M-x term <RET>’.
+Mark each alternative separately and say what it does, for example
+“press ‘n’ for the next item or ‘p’ for the previous one”.  A slash
+between adjacent spans can turn both shortcuts into a single key in the
+exported manual.  Use verbatim markup for other literals such as
+‘local.mk’ or ‘make docs-update’.  Texinfo preserves keyboard and named
+key formatting.  Standard Org text and HTML exports retain the key text.
+
+   Within the manual, link to a named Info node or an explicit Org
+anchor.  A heading marked ‘TEXINFO_NODE: no’ can work as a link in HTML
+but has no Info node of its own.  Link to its containing node or add an
+anchor at the passage.  For another manual, use a described ‘info:’
+link.  Follow the links in both Info and HTML to check where they take
+you.
 
    Run ‘make docs-org-text’ for a complete UTF-8 text copy at
 ‘.docs-preview/org-manual/emacsvox.txt’.  Set ‘DOCS_ORG_TEXT’ to choose
@@ -3971,7 +3999,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * attachments, Notmuch:                  Notmuch Messages And Attachments.
                                                               (line   6)
 * attack, decay, sustain and release:    Reading Scope And Punctuation.
-                                                              (line 455)
+                                                              (line 456)
 * Audio Desktop:                         Audio Desktop.       (line   6)
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
@@ -4000,15 +4028,15 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * cancel versus undo:                    Everyday Speech Commands.
                                                               (line   6)
 * Caps Lock announcements:               Reading Scope And Punctuation.
-                                                              (line 587)
+                                                              (line 588)
 * Caps Lock reminder tone:               Reading Scope And Punctuation.
-                                                              (line 587)
+                                                              (line 588)
 * captured source:                       Working Context Terms.
                                                               (line   6)
 * character echo:                        Controlling Echo.    (line   6)
 * character mode, Term:                  Term Input Modes.    (line   6)
 * character speech rate:                 Reading Scope And Punctuation.
-                                                              (line  42)
+                                                              (line  43)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -4022,10 +4050,10 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * code, copy from an agent response:     Finding Application Tasks.
                                                               (line   6)
 * column filtering:                      Reading Scope And Punctuation.
-                                                              (line  73)
+                                                              (line  74)
 * command reference:                     Emacsvox Keyboard Commands.
                                                               (line   6)
-* community support:                     Using Online Help.   (line 181)
+* community support:                     Using Online Help.   (line 179)
 * completion candidates, terminal:       EAT Terminal Completion.
                                                               (line   6)
 * completion, EAT:                       EAT Input Modes.     (line   6)
@@ -4111,7 +4139,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * find a file again:                     Finding Application Tasks.
                                                               (line   6)
 * finding:                               Context-Sensitive Interaction.
-                                                              (line  58)
+                                                              (line  56)
 * Flyspell, numbered corrections:        Reviewing An Org Document.
                                                               (line  65)
 * forgot my settings:                    Settings Lost After Restart.
@@ -4122,7 +4150,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * frames, choosing a speech workstation: Selecting And Checking Omnivox.
                                                               (line 178)
-* frozen EAT review:                     EAT Screen Review.   (line  46)
+* frozen EAT review:                     EAT Screen Review.   (line  45)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * go back, settings:                     Finding Problem Tasks.
@@ -4164,7 +4192,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  48)
 * mail, limit automatic speech:          Finding Application Tasks.
                                                               (line   6)
-* mailing list:                          Using Online Help.   (line 181)
+* mailing list:                          Using Online Help.   (line 179)
 * major modes:                           Object Oriented Desktop.
                                                               (line   6)
 * manual, using:                         Using This Manual.   (line   6)
@@ -4172,7 +4200,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * mark, meaning:                         Editing Terms.       (line   6)
 * menu items, reading by word or character: Returning From Settings.
-                                                              (line  90)
+                                                              (line  89)
 * Mermaid flowcharts:                    Browsing Structure.  (line  53)
 * message composition, Notmuch:          Notmuch Support Boundaries.
                                                               (line   6)
@@ -4195,7 +4223,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * newline, including in a selection:     Selecting Text With Speech.
                                                               (line   6)
 * nonprinting characters:                Reading Scope And Punctuation.
-                                                              (line  42)
+                                                              (line  43)
 * normal reading voice, choosing an operation: Choosing A Presentation Change.
                                                               (line   6)
 * notes, writing:                        Writing An Org Document.
@@ -4203,7 +4231,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * notification stream:                   Notification Routing.
                                                               (line   6)
 * notification stream, Notmuch:          Notmuch Hello And Searches.
-                                                              (line  33)
+                                                              (line  31)
 * notifications, changing output:        Finding Settings Tasks.
                                                               (line   6)
 * Notmuch Hello:                         Starting Notmuch.    (line   6)
@@ -4261,6 +4289,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * point, meaning:                        Working Context Terms.
                                                               (line   6)
 * practice document:                     Guided Tutorial.     (line   6)
+* preferred voices by language:          Installed Voices And Engines.
+                                                              (line  47)
 * prefix keys and prefix arguments:      Emacs Key Notation.  (line   6)
 * presentation modalities:               Presentation Modalities.
                                                               (line   6)
@@ -4283,7 +4313,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * proofreading, spoken text:             Reading Without Moving Point.
                                                               (line   6)
 * quiet speech, settings menu:           Reading Scope And Punctuation.
-                                                              (line  42)
+                                                              (line  43)
 * read a web page:                       Finding Application Tasks.
                                                               (line   6)
 * read all from here:                    Reading From Point.  (line   6)
@@ -4309,7 +4339,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * remote terminal trust:                 EAT Clipboard Trust. (line   6)
 * repeated characters, cleanup:          Reading Scope And Punctuation.
-                                                              (line  73)
+                                                              (line  74)
 * replacement, controlling scope:        Reviewing Text Replacements.
                                                               (line   6)
 * reporting a problem:                   Finding Problem Tasks.
@@ -4346,9 +4376,9 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * search fields, Notmuch:                Notmuch Search Results.
                                                               (line   6)
 * search results, asynchronous rendering: Notmuch Hello And Searches.
-                                                              (line  33)
+                                                              (line  31)
 * searching:                             Context-Sensitive Interaction.
-                                                              (line  58)
+                                                              (line  56)
 * searching, repeated matches:           Searching And Replacing Text.
                                                               (line   6)
 * select text:                           Finding Editing Tasks.
@@ -4359,7 +4389,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * settings, survive restart:             Finding Settings Tasks.
                                                               (line   6)
 * shared tone editor:                    Reading Scope And Punctuation.
-                                                              (line 348)
+                                                              (line 349)
 * shell command status:                  EAT Shell Integration.
                                                               (line   6)
 * shell commands, where to run:          Filenames And Example Commands.
@@ -4370,7 +4400,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * spatial presentation:                  Sounds And Space.    (line   6)
 * speech access, terminal:               EAT Terminal Access. (line   6)
 * speech chunking:                       Reading Scope And Punctuation.
-                                                              (line  73)
+                                                              (line  74)
 * speech engine preference:              Installed Voices And Engines.
                                                               (line   6)
 * speech engine, choosing:               Finding Voice Tasks. (line   6)
@@ -4385,7 +4415,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * speech worker, meaning:                Speech And Settings Terms.
                                                               (line   6)
 * spelling tone editor:                  Reading Scope And Punctuation.
-                                                              (line 348)
+                                                              (line 349)
 * spelling, hearing correction suggestions: Reviewing An Org Document.
                                                               (line  65)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
@@ -4398,7 +4428,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * structured navigation:                 Context-Sensitive Interaction.
                                                               (line  29)
 * structured navigation <1>:             Browsing Structure.  (line   6)
-* subscribing to the mailing list:       Using Online Help.   (line 181)
+* subscribing to the mailing list:       Using Online Help.   (line 179)
 * tables, finding reading instructions:  Finding Reading Tasks.
                                                               (line   6)
 * tables, OCR:                           Desktop Applications.
@@ -4427,26 +4457,26 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * terminology:                           Emacsvox Terminology.
                                                               (line   6)
 * text trees, Agent Shell:               Agent Shell Source Blocks.
-                                                              (line  23)
+                                                              (line  24)
 * timeout, applying speech settings:     Unconfirmed Speech Changes.
                                                               (line   6)
 * timeout, did anything change:          Finding Problem Tasks.
                                                               (line   6)
 * tone envelope, ADSR:                   Reading Scope And Punctuation.
-                                                              (line 455)
+                                                              (line 456)
 * tone presets:                          Reading Scope And Punctuation.
-                                                              (line 348)
+                                                              (line 349)
 * too much talking:                      Feedback Differs Between Buffers.
                                                               (line   6)
 * too much talking <1>:                  Finding Problem Tasks.
                                                               (line   6)
 * Transient Mark mode, meaning:          Editing Terms.       (line   6)
 * Transient menu review:                 Returning From Settings.
-                                                              (line  90)
+                                                              (line  89)
 * Transient menus:                       Development Environment.
                                                               (line  36)
 * tree feedback:                         Agent Shell Source Blocks.
-                                                              (line  23)
+                                                              (line  24)
 * troubleshooting, Notmuch:              Notmuch Troubleshooting.
                                                               (line   6)
 * TTS:                                   Speech System.       (line   6)

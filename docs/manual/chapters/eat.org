@@ -10,20 +10,19 @@
 #+cindex: speech access, terminal
 #+findex: eat
 
-EAT (Emulate A Terminal) is a third-party terminal emulator, commonly installed
-from NonGNU ELPA. Run ~M-x eat~ to start it; a prefix argument creates or
-selects another terminal. Follow the [[info:eat#Top][Eat User Manual]] for installation,
-terminal setup, and EAT's complete command reference.
+EAT (Emulate A Terminal) is a third-party Emacs package available
+from NonGNU ELPA. See the [[info:eat#Top][Eat User Manual]] for installation, terminal
+setup and the full command reference. Run ~M-x eat RET~ to start a
+terminal. With a prefix argument you can create or select another one.
 
-EAT emulates the terminal, while the shell, router or other running program
-handles input and completion. Emacsvox speaks changes visible in the rendered
-screen. It cannot inspect the program's internal state or generate its
-completion candidates.
+The shell, router or other program running in EAT handles terminal
+input and completion. Emacsvox reads what appears on screen. It cannot
+inspect the program's internal state or supply its completion choices.
 
-First choose an input mode appropriate to the program. Then use automatic
-feedback for current work and explicit review for content you need to examine
-again. ~C-e S~ opens focused EAT speech settings; those menu keys apply only
-while the menu is open, not to ordinary terminal input.
+To check the row at the terminal cursor, press ~C-e q l~. To review
+several rows while output continues, press ~C-e q r~ to open a fixed
+copy of the screen. Press ~q~ there to return. Use ~C-e S~ for EAT
+speech settings. The menu keys apply only while the menu is open.
 
 ** Input Modes And Completion Responsibilities
 :PROPERTIES:
@@ -73,23 +72,20 @@ program.
   end such as Corfu. Enter from semi-character or Emacs mode with ~C-c C-l~.
   Line mode is not available in EAT's embedded Eshell terminal.
 
-Line mode does not create unlimited history. =eat-term-scrollback-size= still
-limits retained text by /characters/, not lines; =nil= permits unlimited
-retention. The editable draft follows the terminal extent, and changing input
-modes does not change this limit.
+For an SSH session or a network device, start in semi-character mode.
+When you press ~TAB~, the remote shell or device handles completion.
+The same applies in character mode. Corfu has no part in either case.
+In line mode, ~TAB~ asks Emacs for completions locally. If that stalls,
+press ~C-g~ to cancel. Switch to semi-character mode with ~C-c C-j~ to
+send ~TAB~ to the terminal.
 
-In semi-character and character modes, ~TAB~ belongs to Bash Readline, a
-remote shell, router CLI, or the running terminal program. Corfu is not involved.
-In line mode, completion belongs to Emacs and does not query a remote CLI.
-Semi-character mode is therefore usually appropriate for SSH and network-device
-sessions. If an Emacs completion backend blocks in line mode, ~C-g~ cancels
-that Emacs operation; switch to semi-character mode when terminal completion
-was intended.
+The shell needs its own completion settings. For example, to complete
+=git pul= to =git pull= in Bash, you need suitable definitions, often
+supplied by =bash-completion=. Emacsvox does not install them.
 
-The shell must have its own completion configuration. For example, completing
-=git pul= to =git pull= in Bash requires suitable programmable definitions,
-often supplied by =bash-completion=. Emacsvox neither installs nor substitutes
-for those definitions.
+In line mode the editable draft follows the terminal output. Switching
+modes leaves the scrollback limit unchanged. =eat-term-scrollback-size=
+counts characters. Set it to =nil= for unlimited scrollback.
 
 ** Automatic Terminal Feedback
 :PROPERTIES:
@@ -245,18 +241,19 @@ establish which item is active.
 #+cindex: router completion
 #+kindex: TAB (EAT terminal completion)
 
-When you press ~TAB~ on the main screen in semi-character or character mode,
-Emacsvox compares the screen before and after completion, waiting briefly for
-output to settle. An inline completion speaks the newly displayed field;
-for example, =~/sr<TAB>= can speak =src slash= after the
-shell displays =~/src/=.
+On the main screen in semi-character or character mode, press ~TAB~
+to ask the terminal program for a completion. Emacsvox waits briefly
+for output to settle, then compares the screen with what was there
+before. For example, if the shell completes =~/sr= to =~/src/=,
+Emacsvox reads the completed field =src/=. Whether you hear the final
+slash depends on how your speech settings handle punctuation.
 
-When completion prints columns of alternatives or help rows, Emacsvox reads
-them together after the input line is redrawn. Small lists speak up to eight
-candidates. Router-style help retains its layout and descriptions. Large
-lists are counted and shortened for automatic speech. If candidates have
-already scrolled beyond the captured screen, the count gives only the number
-known to be visible, such as ``at least N visible''.
+If the program lists alternatives, Emacsvox waits for the input line
+to reappear and reads up to eight candidates together. Router help
+keeps its layout and descriptions. For a longer list, you hear a
+count and a shorter reading. If some choices have already scrolled
+off the screen, Emacsvox gives a minimum count based on the choices
+still visible.
 
 Identical repeated lists, split output, bells, wrapping, and resizing are
 coalesced without repeating the candidate text. This works from rendered
@@ -289,13 +286,15 @@ results and does not ask the terminal to complete again.
 #+findex: emacsvox-eat-toggle-background-monitoring
 #+kindex: C-e q (EAT review)
 
-With the default speech prefix, ~C-e q~ provides review commands in every
-EAT input mode:
+Use ~C-e q~ with the default speech prefix in any EAT input mode.
+These commands run locally in Emacs. They read the most recent
+capture of the visible screen, with concealed content removed.
+The live display can change as you read.
 
 #+attr_texinfo: :indic kbd :compact t
 - C-e q l :: Speak the cursor row from the latest retained screen.
-- C-e q d :: Speak the last classified change.
-- C-e q h :: Speak the conservative likely-focus inference and its confidence.
+- C-e q d :: Describe the last change Emacsvox recognised.
+- C-e q h :: Hear where Emacsvox thinks the focus is and how certain it is.
 - C-e q c :: Speak retained completion candidates or help rows.
 - C-e q s :: Speak a bounded copy of the retained visible screen.
 - C-e q r :: Open a read-only frozen copy for line-by-line review.
@@ -307,10 +306,8 @@ EAT input mode:
 - C-e q v :: Cycle terse, normal, and verbose automatic feedback for this terminal.
 - C-e q m :: Toggle content-free background monitoring for this terminal.
 
-The reading commands inspect retained snapshots with concealed content
-redacted. The profile, verbosity and monitoring commands act on the source
-terminal. These commands run locally in Emacs. Review covers the visible
-screen at the time of capture. The live display can change while you read.
+Changes to the profile, verbosity and monitoring apply to the source
+terminal.
 
 *** Frozen Screen Review
 :PROPERTIES:
@@ -338,8 +335,8 @@ closing play distinct object cues and announce the transition.
 - h :: Go to retained likely focus when available.
 - [, ] ::
 
-  Move among inverse/background-styled, selection-like regions. They are not
-  labelled as confirmed focus.
+  Move between regions whose background or inverse video suggests
+  a selection. Highlighting alone cannot confirm the focus.
 - x :: Read the visible Vim selection copied when review opened.
 - t, i :: Speak status or metadata copied when review opened.
 - v, m ::
@@ -347,7 +344,7 @@ closing play distinct object cues and announce the transition.
   Change verbosity or monitoring in the source terminal without sending
   terminal input. The copied content stays frozen.
 - ? :: Describe frozen review mode.
-- q :: Kill the content-bearing review buffer and restore its window.
+- q :: Kill the review buffer and restore the previous window.
 
 Entering a password through protected input, resetting or restarting the
 terminal, killing its buffer or leaving EAT mode also closes and removes

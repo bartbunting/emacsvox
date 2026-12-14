@@ -89,11 +89,11 @@ through speech and sound.
 Emacspeak's pioneering audio-desktop design and T.  V.  Raman's original
 work remain the foundation of this project.
 
-   Emacsvox works with Emacs commands and the structure of each
-application.  It speaks the text you reach and announces relevant
-changes, rather than reading a screenful of characters indiscriminately.
-Distinctive voices mark structure; short sounds can identify an event
-without adding a spoken label.
+   Emacsvox uses the structure of each application to decide what to
+speak.  For example, when you move through mail, you can hear who sent a
+message and what it is about.  In a document, a change of voice can tell
+you that you have reached a heading.  A short sound can mark an event
+without interrupting the text with more words.
 
 * Menu:
 
@@ -106,9 +106,8 @@ File: emacsvox.info,  Node: Emacs Key Notation,  Next: Where To Begin,  Up: Intr
 1.1 Read the key instructions
 =============================
 
-Emacs manuals use a compact notation for keyboard instructions.  Read
-this section before trying the commands below.  You do not type the
-notation as text: it tells you which keys to press.
+Emacs manuals use a compact notation for keys.  A hyphen joins keys you
+hold together.  A space separates one step from the next.
 
 1.1.1 Hold modifiers; release them between steps
 ------------------------------------------------
@@ -210,29 +209,20 @@ File: emacsvox.info,  Node: Where To Begin,  Prev: Emacs Key Notation,  Up: Intr
 1.2 Where To Begin
 ==================
 
-Start with *note Installation: Installation. if Emacsvox is not yet
-installed.  It explains the supported installation routes, takes you to
-a clean speaking session, and provides recovery instructions when speech
-does not start.  Once speech works, *note Learn the audio desktop:
-(emacsvox)Guided Tutorial. teaches reading, editing, Help, structure,
-and speech adjustments through six connected lessons and a disposable
-document.  Return to *note Basic Usage: Basic Usage., *note Using Online
-Help: Using Online Help., and *note Audio Desktop: Audio Desktop. as
-everyday references.
+If you have yet to hear Emacsvox speak, start with *note Installation:
+Installation.  It covers first speech and what to check if you hear
+nothing.
 
-   If Emacs itself is new to you, ‘C-h t’ opens its interactive
-tutorial.  Emacsvox speaks the tutorial and your navigation while you
-follow it.  At any point, ‘C-h m’ describes the active modes and ‘C-h k’
-followed by a key explains its current command.
+   Once speech works, try *note Learn the audio desktop:
+(emacsvox)Guided Tutorial.  In six lessons you read, edit and explore a
+practice document, then try different speech settings.  For more
+practice with Emacs itself, press ‘C-h t’.  Emacsvox reads the
+interactive tutorial and speaks as you move through it.
 
-   *note Using this manual: Using This Manual. offers separate reading
-routes for new and experienced Emacs users, with a short exercise in
-finding a topic and returning to work.  For one question, *note Find a
-task: Finding Tasks. links everyday goals to their instructions.  Use
-*note Terms used in this manual: Emacsvox Terminology. when a name such
-as palette or profile is unfamiliar.  Detailed backend configuration
-comes later; it is not a prerequisite for everyday use once speech
-works.
+   If you have a particular goal, *note Find a task: Finding Tasks.
+takes you to the instructions.  For help choosing a chapter, looking up
+a subject in Info or returning to your work, see *note Using this
+manual: Using This Manual.
 
 1.3 The Welcome Screen
 ======================
@@ -289,17 +279,16 @@ provides the platform and compatibility details.
 1.5 About This Manual
 =====================
 
-The maintained chapters teach current setup and everyday tasks.  Each
-explains what you do, what feedback to expect, and how to inspect or
-recover the result.  The separate generated reference records commands,
-options, and keymaps from the source.  The heritage manual preserves
-Emacspeak essays and application guides for their historical and design
-value; it is not a current setup guide.
+Use this manual for day-to-day tasks and recovery.  The *note Emacsvox
+Reference Manual: (emacsvox-reference)Top. lists commands, options and
+keymaps generated from the source.  The *note Emacspeak Heritage manual:
+(emacsvox-heritage)Top. preserves earlier essays and application guides.
+For recent changes, see ‘etc/NEWS’, ‘README.org’ and the generated Aural
+Presentation reference.
 
-   Rapidly changing features are also documented in ‘README.org’,
-‘etc/NEWS’, and the generated Aural Presentation reference.  When a
-copied binding differs from your running Emacs, consult ‘C-h k’, ‘C-h
-m’, or ‘C-h b’ for the commands and bindings available in that session.
+   To check a binding in your own session, press ‘C-h k’ followed by the
+key.  Use ‘C-h m’ to learn about the active modes or ‘C-h b’ to list the
+bindings in the current buffer.
 
 
 File: emacsvox.info,  Node: Using This Manual,  Next: Installation,  Prev: Introduction,  Up: Top
@@ -307,17 +296,13 @@ File: emacsvox.info,  Node: Using This Manual,  Next: Installation,  Prev: Intro
 2 Using this manual
 *******************
 
-You can read the early chapters in sequence or use this manual to answer
-a question while working.  *note Find a task: Finding Tasks. links
-everyday goals to their detailed instructions.  *note Terms used in this
-manual: Emacsvox Terminology. explains names such as palette, profile,
-scope, and draft without requiring you to study the whole settings
-system first.
+Before following an example, check where to type.  The same key can
+start a command, answer a prompt or act on the document itself.
 
-   Start with *note Read the key instructions: Emacs Key Notation. if
-Emacs notation is unfamiliar.  It explains which keys to hold together,
-when to release them, and how to enter a command by name.  The reading
-routes below assume that notation, not prior experience with Emacs.
+   For help with modifiers, capital letters and command names, see *note
+Read the key instructions: Emacs Key Notation.  If you already know how
+to enter commands, *note choose a reading route: Manual Reading Routes.
+or *note try an Info lookup: Finding Help In Info.
 
 * Menu:
 
@@ -332,19 +317,20 @@ File: emacsvox.info,  Node: Answering Emacs Prompts,  Next: Manual Reading Route
 2.1 Answer a prompt and return to your work
 ===========================================
 
-A command may ask for a file, a buffer, a search term or another value.
-Emacs reads that answer in the _minibuffer_, a temporary input area
-separate from your document.  While the prompt is active, ordinary
-typing answers the prompt; it does not add words to the document.
-Emacsvox speaks prompts and completion feedback according to your
-settings.
+When Emacs asks for a filename, buffer name or search term, it usually
+opens the _minibuffer_, a temporary input area.  While that prompt is
+active, your typing goes into the answer.  Emacsvox speaks the prompt
+and completion feedback according to your settings.
 
-   For example, ‘M-x’ asks for a command name.  Type ‘describe-mode’,
-including its hyphen, then press ‘<RET>’ to run it.  Do not type the
-prompt label or the letters ‘M-x’.  A command may then ask another
-question: after choosing ‘eww’, for example, its next prompt asks for a
-web address or search words.  Answer one prompt at a time rather than
-pasting the whole printed instruction.
+   For example, press ‘M-x’ to hear the prompt for a command name.  Type
+only ‘describe-mode’, including the hyphen, then press ‘<RET>’.  Emacs
+displays Help for the current buffer.  If Help is selected, press ‘q’ to
+return.  The ‘M-x’ in the instructions is the key that opened the
+prompt.
+
+   Some commands ask a second question.  After ‘M-x eww <RET>’, Emacs
+asks for a web address or search words.  Wait for each prompt before
+typing its answer.
 
    Completion helps you enter an existing name.  Type a distinctive
 beginning, then press ‘<TAB>’.  Emacs may extend the text or offer
@@ -460,46 +446,43 @@ File: emacsvox.info,  Node: Manual Reading Routes,  Next: Finding Help In Info, 
 2.2 Choose a reading route
 ==========================
 
-After *note Installation: (emacsvox)Installation. gives you speech, work
-through *note Learn the audio desktop: (emacsvox)Guided Tutorial. for
-six progressive lessons using a disposable practice document.  It
-teaches reading, editing, Help, structure, temporary settings, and voice
-previews, with exercises and separate answers.  No additional engine is
-needed.
+Start with *note Installation: (emacsvox)Installation. if speech is not
+yet working.  Once you hear speech, choose a starting point to suit your
+experience.
 
-   If Emacs itself is new to you, ‘C-h t’ opens its separate interactive
-tutorial.  Use it for more practice with general editing.  *note Basic
-Usage: (emacsvox)Basic Usage., *note Using Online Help: (emacsvox)Using
-Online Help., and *note Audio Desktop: (emacsvox)Audio Desktop. are
-references to return to as you work.
+   • New to Emacsvox?  Follow *note Learn the audio desktop:
+     (emacsvox)Guided Tutorial.  Six lessons use one practice document
+     and an available voice.  Try the exercises before checking the
+     answers.  For general editing practice, ‘C-h t’ opens the separate
+     Emacs tutorial.
+   • Already comfortable with Emacs?  Keep your usual editing commands
+     and use *note Basic Usage: (emacsvox)Basic Usage. to learn what
+     Emacsvox speaks automatically and what you can ask it to read.  For
+     a shorter tutorial, *note prepare the practice buffer:
+     (emacsvox)Tutorial Practice Buffer. and go straight to *note
+     temporary speech settings: (emacsvox)Tutorial Temporary Settings.
+     or *note voice experiments: (emacsvox)Tutorial Voice Experiments.
+   • Ready to work on your own material?  Try *note Work with files and
+     directories: Working With Files., *note Write a note with headings:
+     Writing An Org Document. or *note Web browsing with EWW: Web
+     Browsing.  You can start any of these tasks with your current voice
+     settings.
 
-   If you already use Emacs, start with *note Basic Usage:
-(emacsvox)Basic Usage. once speech works.  Keep your usual editing and
-mode commands.  The tutorial's *note temporary-settings lesson:
-(emacsvox)Tutorial Temporary Settings. and *note voice experiments:
-(emacsvox)Tutorial Voice Experiments. provide guided practice without
-making its earlier editing lessons prerequisites for experienced users;
-prepare its disposable buffer before experimenting.  Then read *note
-Aural Presentation: (emacsvox)Aural Presentation. for application
-meaning, voices, sounds, and settings, and choose an application guide
-for your work.
+   For a single question, use *note Find a task: Finding Tasks., the
+Info index or a text search.  *note Everyday commands and key prefixes:
+(emacsvox)Emacsvox Keyboard Commands. gives quick reminders.  *note
+Terms used in this manual: Emacsvox Terminology. explains names such as
+palette, profile, scope and draft.  If you can describe a problem but
+are unsure of its cause, start with *note Something is wrong: Finding
+Problem Tasks.
 
-   For independent everyday tasks, use *note Work with files and
-directories: Working With Files., *note Write a note with headings:
-Writing An Org Document., or *note Web browsing with EWW: Web Browsing.
-These guides explain real files and pages; they do not require
-completing the tutorial or changing your voice configuration.
-
-   For one question, use *note Find a task: Finding Tasks., Info's index
-or a text search.  For a familiar action whose key you cannot remember,
-use *note Everyday commands and key prefixes: (emacsvox)Emacsvox
-Keyboard Commands.  When something is not working, *note Something is
-wrong: Finding Problem Tasks. starts with symptoms rather than the names
-of settings.  *note Speech Backends: (emacsvox)Speech Backends. contains
-alternative installation and backend configuration procedures; it is not
-required reading between your first speaking session and everyday
-editing.  The final Developer Guide is for changing and maintaining
-Emacsvox, not for ordinary use.
+   Use *note Help: (emacsvox)Using Online Help. to check the commands in
+a buffer and *note Audio Desktop: (emacsvox)Audio Desktop. to work with
+several buffers and windows.  For voices, sounds and rules, see *note
+Aural Presentation: (emacsvox)Aural Presentation.  *note Speech
+Backends: (emacsvox)Speech Backends. covers alternative installations
+and speech server configuration.  The *note Developer Guide:
+(emacsvox)Developer Guide. covers changes to Emacsvox itself.
 
 
 File: emacsvox.info,  Node: Finding Help In Info,  Next: Manual Editions And Formats,  Prev: Manual Reading Routes,  Up: Using This Manual
@@ -511,7 +494,8 @@ Info is Emacs's manual reader.  A _node_ is one navigable topic, which
 can have its own menu of subtopics.  These instructions apply to the
 Info buffer, not to Emacsvox's settings menus.
 
-   Try this lookup without changing your configuration:
+   Try finding out how to change your reading voice.  Looking up the
+instructions leaves your settings unchanged.
 
   1. From a working Emacsvox buffer, press ‘C-e C-i’ to open this manual
      in Info.  If you already have Info open, press ‘d’ for its
@@ -519,13 +503,11 @@ Info buffer, not to Emacsvox's settings menus.
   2. Press ‘i’, enter ‘ordinary reading voice’, and press ‘<RET>’.  The
      index takes you to the voice-task links.  Read with your ordinary
      speech commands.
-  3. Use ‘<TAB>’ to reach _Change my ordinary reading voice_ and press
-     ‘<RET>’.  You are now at the named-voice instructions.  Reading
-     them changes nothing; leave the editing commands for when you
-     deliberately want to make a change.
-  4. Press lowercase ‘l’ to return to the task links.  Another ‘l’
-     returns to the topic you were reading before the index lookup.
-     This follows your visiting history rather than the chapter order.
+  3. Press ‘<TAB>’ until you hear _Change my ordinary reading voice_.
+     Press ‘<RET>’ to follow the link to the instructions for named
+     voices.
+  4. Press lower-case ‘l’ to return to the task links.  Press ‘l’ again
+     to return to the topic you were reading before the index lookup.
   5. Press ‘q’ to leave Info.  From an Aural interface's contextual
      manual link, ‘q’ returns to that interface.  If you opened other
      windows or switched buffers during the exercise, ‘C-x b’ also lets
@@ -537,7 +519,8 @@ Installation: (emacsvox)Installation.  In an Aural editor, ‘C-c C-i’
 opens its relevant manual topic, and ‘i’ in that editor's Help opens the
 same topic.
 
-   The following Info commands are useful during later lookups:
+   For later lookups, choose a command according to what you know about
+the topic.
 
 ‘i’
      Look up a subject in the manual's indexes.  Use ordinary words, a
@@ -575,10 +558,9 @@ source.  The heritage manual preserves historical Emacspeak material; it
 is not a current setup guide.  A linked application's own manual remains
 authoritative for that application's general operations.
 
-   Some stable Info identifiers predate their displayed headings.  For
-example, ‘Aural Home’ now identifies _Getting started with settings
-menus_.  This keeps old links and bookmarks valid; it does not make the
-retired Home menu entry part of the learning route.
+   An Info node can have a different name from its heading.  For
+example, a bookmark for ‘Aural Home’ opens _Getting started with
+settings menus_.  Use the node name with Info's ‘g’ command.
 
    In HTML, use the contents, headings, and task links, then your
 browser's Back command to return from a link.  The Info keys above are
@@ -593,26 +575,32 @@ File: emacsvox.info,  Node: Installation,  Next: Guided Tutorial,  Prev: Using T
 3 Getting Started: Installation and First Speech
 ************************************************
 
-The aim of installation is a clean speaking session that you can test
-before changing your personal Emacs setup.  Choose the route for the
-machine running Emacs.  A Debian package is suitable when your
-distribution provides the required Emacs and Transient.  The source
-checkout supports GNU/Linux, macOS, and WSL2.  Native Windows uses its
-own *note Windows installation procedure: Trying Native Windows
-Emacsvox.  If speech will play on another workstation, use *note
-Installing Remote Emacsvox: Installing Remote Emacsvox. instead of
-installing a local speech server.
+Start with an isolated Emacsvox session.  You can check that speech
+works before you change your personal Emacs setup.  Keep any working
+installation available while you try another version.
 
-   Use the manual supplied with your checkout or installed package.
-Older releases may provide different settings menus.  Keep a working
-installation available while trying another version.
+   Choose the instructions for the machine running Emacs.
 
-   Commands shown before Emacsvox starts are entered in a terminal.
-Keys written with ‘C-’ or ‘M-’ are entered inside Emacs.  The published
-installation chapter is also available before installation at
-<https://bartbunting.github.io/emacsvox/Installation.html>; its
-published version may describe a different version from your
-installation.
+   • On Debian or Ubuntu, use the *note Emacsvox package:
+     debian-installation. if your distribution supplies the required
+     versions of Emacs and Transient.
+   • On GNU/Linux, macOS or WSL2, you can *note install from a source
+     checkout: Obtaining Emacsvox.  Under WSL2, the *note guided
+     installer: wsl-guided-installation. can also set up Emacs and the
+     Windows speech server.
+   • For Emacs running directly on Windows, follow the *note native
+     Windows instructions: Trying Native Windows Emacsvox.
+   • If Emacs runs on Linux and speech plays on another workstation,
+     follow *note the remote installation instructions: Installing
+     Remote Emacsvox.
+
+   Run the installation commands in a terminal.  Once Emacs starts,
+enter key sequences such as ‘C-e m’ in Emacs.
+
+   You can read this chapter online
+(https://bartbunting.github.io/emacsvox/Installation.html) before
+installing.  Once you have a checkout or package, use the manual that
+comes with it.  Settings menus can differ between releases.
 
 * Menu:
 
@@ -629,41 +617,47 @@ installation.
 =============================
 
 Download the Emacsvox deb from a release that supplies one, or use a
-locally built development package.  Omnivox 1.19.0 also supplies an
-amd64 deb for supported Ubuntu systems.
+locally built development package.  Check the requirements before
+running apt.  You need a packaged Emacs 30.2 or newer.  A terminal-only
+‘emacs-nox’ also satisfies this dependency.  The settings menus require
+Transient 0.13.3 or newer.  Apt installs ‘elpa-transient’ unless a
+packaged Emacs 31.1 or newer already supplies it.
 
-   With a downloaded Emacsvox deb, install it using apt:
+   Ubuntu 26.10 supplies both dependencies.  Ubuntu 26.04 ships an older
+Transient.  On that release, *note install from source: Obtaining
+Emacsvox. and upgrade Transient through Emacs's package manager.  The
+deb neither builds GNU Emacs nor adds an apt repository.  If your
+distribution also lacks a supported Emacs, the source installer offers
+an optional Emacs 31 build.
+
+   For local speech, use Omnivox 1.18.0 or newer.  Omnivox 1.19.0
+supplies an amd64 deb for supported Ubuntu systems.  If Omnivox is
+unavailable from your apt repositories, add its downloaded deb to the
+same apt command or select an existing installation.
+
+   For remote Emacs or WSL with an existing Windows speech server, use
+the alternative apt command below.
+
+   For local speech, run these commands one at a time in the directory
+containing the deb.  Replace ‘VERSION’ with the version in its filename.
+Wait until you hear both a tone and speech from ‘emacsvox --check’
+before running the final command.
 
      sudo apt install ./emacsvox_VERSION_all.deb
      emacsvox --diagnose
      emacsvox --check
      emacsvox
 
-   Replace ‘VERSION’ with the version in the downloaded filename.  Apt
-requires a packaged Emacs 30.2 or newer; an installed terminal-only
-‘emacs-nox’ also satisfies this dependency.  Settings menus also require
-Transient 0.13.3 or newer.  Apt installs ‘elpa-transient’ when a
-packaged Emacs 31.1 or newer does not already supply it.  Ubuntu 26.10
-supplies both dependencies.  Ubuntu 26.04's stock Transient is too old;
-use the source installation route below and upgrade Transient through
-Emacs's package manager.  The package never builds GNU Emacs or adds an
-apt repository to resolve missing dependencies.  If your distribution
-also lacks a supported Emacs, the source route offers an explicit Emacs
-31 build.
-
-   Use Omnivox 1.18.0 or newer for the Omnivox route documented here.
-If it is unavailable from your apt repositories, include its downloaded
-deb in the same apt command, or select an existing installation.
-Confirm both tone and speech from ‘emacsvox --check’ before starting the
-session.
+   In the new session, follow *note Confirming first speech: Confirming
+First Speech.
 
    For remote Emacs or WSL with an existing Windows speech server, use
 ‘sudo apt install --no-install-recommends ./emacsvox_VERSION_all.deb’.
 Remote sessions start with ‘emacsvox --remote’ after the workstation
 service, token and tunnel are prepared as described in *note Installing
-Remote Emacsvox: Installing Remote Emacsvox.  The package does not
-acquire a Windows speech runtime; the guided WSL source installer below
-handles that.
+Remote Emacsvox: Installing Remote Emacsvox.  To install the Windows
+speech runtime under WSL2, use the *note guided installer:
+wsl-guided-installation.  The deb omits that runtime.
 
    Emacsvox installs under ‘/usr/share/emacsvox’, with the command
 ‘/usr/bin/emacsvox’.  It includes Lisp sources, sounds and offline
@@ -681,20 +675,19 @@ File: emacsvox.info,  Node: Obtaining Emacsvox,  Next: Installing Remote Emacsvo
 3.2 Before You Begin
 ====================
 
-Install ‘git’ to obtain the checkout.  Emacsvox requires Emacs 30.2 or
-newer (https://www.gnu.org/software/emacs/download.html).  WSL2 users
-can let the guided installer inspect an existing Emacs, suggest a
-suitable package, or offer an explicit source build.  It does not begin
-an Emacs source build by default.
+Install ‘git’ to obtain the checkout.  On GNU/Linux and macOS, install
+Emacs 30.2 or newer (https://www.gnu.org/software/emacs/download.html)
+and ‘make’.  Under WSL2, the guided installer checks your existing Emacs
+and can suggest a suitable package.  It builds Emacs from source only if
+you ask it to.
 
-   On GNU/Linux and macOS, install Emacs 30.2 or newer and ‘make’.
-Omnivox 1.18.0 or newer is the supported speech-server baseline.  On
-macOS, use Homebrew (https://brew.sh) for Omnivox as described in *note
-Installing An Omnivox Release Binary: Installing An Omnivox Release
-Binary.; Emacs and Emacsvox are installed separately.  Manual
-release-archive installation requires ‘curl’, ‘tar’, and ‘sha256sum’ on
-GNU/Linux or ‘shasum’ on macOS.  GNU Texinfo is needed for building or
-editing the documentation, not for an ordinary installation.
+   Use Omnivox 1.18.0 or newer for speech.  On macOS, use Homebrew
+(https://brew.sh) for Omnivox as described in *note Installing an
+Omnivox release binary: Installing An Omnivox Release Binary.  Install
+Emacs and Emacsvox separately.  For a manual archive installation you
+need ‘curl’, ‘tar’ and a checksum tool.  Use ‘sha256sum’ on GNU/Linux or
+‘shasum’ on macOS.  You need GNU Texinfo only if you build or edit the
+documentation.
 
    Ubuntu 26.04 provides Emacs 30.2 as a distribution package.  The same
 Emacs minimum applies to native Windows.  On Emacs 30, install
@@ -769,7 +762,8 @@ Omnivox source build or the advanced reproducible WSL2 build.
 3.2.3 Use the guided WSL2 installer
 -----------------------------------
 
-For a local WSL2 desktop, first inspect the machine without changing it:
+For a local WSL2 desktop, start by checking the machine without changing
+it.
 
      cd ~/src/emacsvox
      ./bin/emacsvox-wsl-install --check
@@ -796,13 +790,14 @@ Windows archive, records its path without editing a shell startup file,
 compiles Emacsvox, runs a diagnostic, and plays the final speech-server
 check.  Later runs reuse the Emacs build and verified downloads.
 
-   Routine compiler output is kept below
+   The installer saves compiler output under
 ‘$XDG_CACHE_HOME/emacsvox/logs’, normally ‘~/.cache/emacsvox/logs’.  If
-a build fails, the installer shows its final log lines and the complete
-log path.  Continue only after hearing both the final tone and speech.
-You can then go to the final step in *note Quick Installation: Quick
-Installation. and start Emacsvox.  Optional engines can wait until first
-speech is working.
+a build fails, you see the last few log lines and the path to the full
+log.
+
+   Once you hear both the final tone and speech, run ‘./bin/emacsvox’
+from the checkout and follow *note Confirming first speech: Confirming
+First Speech.  You can add optional engines later.
 
 
 File: emacsvox.info,  Node: Installing Remote Emacsvox,  Next: Updating Emacsvox Under WSL2,  Prev: Obtaining Emacsvox,  Up: Installation
@@ -981,10 +976,9 @@ For a manual WSL2 installation, or details of what its guided installer
 checks, see *note Installing An Omnivox Windows Release Under WSL2:
 Installing An Omnivox Windows Release Under WSL2.
 
-   The check plays a tone followed by speech.  Hearing both is the
-acceptance condition; a successful exit code alone does not prove
-audible output.  If either is missing, follow *note Backend Diagnostics
-And Responsibilities: Backend Diagnostics And Ownership. before
+   Listen for a tone followed by speech.  Even if the command succeeds,
+check that you can hear both.  If either is missing, follow *note the
+speech server diagnostics: Backend Diagnostics And Ownership. before
 continuing.
 
 3.5.1 When the binary does not match the host
@@ -999,13 +993,12 @@ the recommended WSL2 binary route.  Docker and Windows .NET Framework
 are needed only for the advanced reproducible source-build route in
 *note Building Omnivox For WSL2: Building Omnivox For WSL2.
 
-   *note Speech Backends: Speech Backends. owns the complete platform
-matrix, alternative builds, and compatibility servers.  Native Windows
-x64 is supported with Emacs 30.2 or newer; its PowerShell installer
-reuses a prebuilt Emacs, can download a verified Emacs with
-‘-DownloadEmacs’, or offers an explicit source build.  It installs
-Omnivox without WSL; follow *note Installing Native Windows Emacsvox:
-Trying Native Windows Emacsvox.
+   See *note Speech Backends: Speech Backends. for all supported
+platforms, alternative builds and compatibility servers.  For Windows
+x64 without WSL, follow *note Installing native Windows Emacsvox: Trying
+Native Windows Emacsvox.  The PowerShell installer can reuse a prebuilt
+Emacs 30.2 or newer, download a verified Emacs with ‘-DownloadEmacs’ or
+build Emacs from source on request.
 
 
 File: emacsvox.info,  Node: Quick Installation,  Next: Confirming First Speech,  Prev: Building And Testing The Speech Server,  Up: Installation
@@ -1083,59 +1076,58 @@ File: emacsvox.info,  Node: Confirming First Speech,  Next: Recovering From No S
 3.7 Confirming First Speech
 ===========================
 
-During startup, listen for:
+Listen for this message during startup.
 
      Emacsvox is ready.
 
-   Emacsvox normally waits until Omnivox confirms your initial voice and
-engine settings before speaking this message.  If that confirmation
-takes more than five seconds after the connection is ready, it announces
-readiness using the speech configuration available at that point.  The
-message therefore confirms that speech is available, but not necessarily
-that your saved voice choices have taken effect or every package
-integration has loaded.  You may also hear an earlier introduction,
-overview key, version number and startup sound.
+   Hearing the message confirms that speech works.  You may first hear
+an introduction, the overview key, a version number and a startup sound.
+Emacsvox normally waits for Omnivox to confirm your initial voice and
+engine settings.  By default it waits up to five seconds after the
+connection is ready, then speaks with the settings available at that
+point.  Your saved voices may take effect later.
 
-   Run ‘M-x emacsvox-startup-status <RET>’ to check background
-preparation of Emacsvox and its package integrations.  The command
-speaks a summary and opens a report.  Integrations waiting for their
-packages are normal: speech support loads when you open those packages.
-Run the command again to refresh the report; ‘q’ closes it.
+   Package integrations can also finish loading after the message.  Run
+‘M-x emacsvox-startup-status <RET>’ to hear a summary and open a report.
+An integration waiting for its package is normal.  Its speech support
+loads when you open the package.  Repeat the command to refresh the
+report or press ‘q’ to close it.
 
-   Before connecting Emacsvox to your personal configuration, check the
-live adapter and everyday feedback:
+   Check the speech server and try reading a few lines.
 
-  1. Begin in an ordinary working buffer.  Press ‘C-e m’ and note its
-     name, then run ‘M-x tts-speak-version <RET>’.  The live adapter
-     should speak its version response.
-  2. Use ‘C-h v tts-program <RET>’.  In this isolated launcher session,
-     the value should name ‘omnivox’.  This opens Help; it is no longer
-     a test in the original working buffer.
-  3. Leave Help with ‘q’, then use ‘C-x b’ to select the working buffer
-     by name if necessary.  Confirm it with ‘C-e m’ before moving over
-     its lines with ‘C-n’ and ‘C-p’.  The reached lines should be
-     spoken.
+  1. Start in a buffer containing text.  Press ‘C-e m’ and remember the
+     buffer name.  Run ‘M-x tts-speak-version <RET>’ to hear the version
+     reported by the running speech server.
+  2. Press ‘C-h v tts-program <RET>’.  Emacsvox selects Help and reads
+     the description.  In an isolated launcher session the value should
+     name ‘omnivox’.
+  3. Press ‘q’ in Help, then ‘C-e m’ to check which buffer is selected.
+     If necessary, use ‘C-x b’ to return to the buffer you started in.
+     Move with ‘C-n’ and ‘C-p’.  You should hear each line you reach.
 
    ‘M-x emacsvox-describe-emacsvox <RET>’ opens the overview.  Return to
 your working buffer before trying the buffer-local rate adjustments
 below.  See *note Using Online Help: (emacsvox)Using Online Help. for
 Help's selection and window behaviour.
 
-   For a rate change through the settings interface, open ‘C-e H s’ and
-select _Rate_; ‘<RET>’ or ‘r’ enters an exact value.  The direct
-commands remain useful when first learning the menus: ‘C-e d -’,
-followed by repeated ‘-’, slows the current buffer, and ‘C-e d r’
-accepts an exact rate such as ‘40’ for Omnivox.  For individually echoed
-characters, ‘C-e d f’ accepts a multiplier such as ‘0.7’.  A prefix
-‘C-u’ on the exact-rate or character-factor command changes the global
-default rather than only a buffer-local setting.
+   To try a different rate, press ‘C-e H s’, select _Rate_ and press
+‘<RET>’ or ‘r’.  Note the original value so you can enter it again.
+With Omnivox, try ‘40’.  Press ‘C-q’ to close the menus, then ‘C-e l’ to
+hear the line at the new rate.  To slow down a step at a time, press
+‘C-e d -’ and repeat ‘-’.  To restore the original rate, press ‘C-e d
+r’, enter the value you noted and press ‘<RET>’.
 
-   When these checks pass, continue to *note Learn the audio desktop:
-(emacsvox)Guided Tutorial. for connected practice, or use *note Basic
-Usage: Basic Usage. as an everyday reference.  Connecting Emacsvox to
-your normal configuration through *note Persistent Startup: Persistent
-Startup. is a separate choice; it is not required to continue learning
-in the isolated session.
+   To change the speed of individually echoed characters, use ‘C-e d f’
+and enter a multiplier such as ‘0.7’.  These commands affect the current
+buffer.  With ‘C-u’, the exact rate and character multiplier commands
+also change the global default.  See *note Adjust rate and spoken
+detail: (emacsvox)Speech Output Control.
+
+   You can stay in the isolated session for the *note guided tutorial:
+(emacsvox)Guided Tutorial. or turn to *note Basic Usage: Basic Usage.
+for everyday commands.  If you want speech when you start Emacs with
+your usual configuration, follow *note Persistent startup: Persistent
+Startup.
 
 3.7.1 Add optional engines after first speech
 ---------------------------------------------
@@ -1210,16 +1202,16 @@ The ready message is heard, but one mode lacks spoken feedback
      error when requesting help.
 The ready message is heard, but speech later stops
      If Emacs reports that a speech server exited, inspect the Omnivox
-     session log.  With locally owned Omnivox, ‘M-x tts-recover <RET>’
-     reuses retained startup settings and keeps notification speech
-     running.  It can recover despite a broken saved configuration,
-     provided native retirement is confirmed and retained records remain
-     usable.  If management storage itself is damaged or unwritable, a
-     supporting local build offers ‘M-x tts-emergency-start <RET>’ for
-     minimal eSpeak speech after verified native cleanup.  Use ‘M-x
-     tts-restart <RET>’ to capture corrected settings.  See *note Stop
-     or restart speech: (emacsvox)Miscellaneous. for their scope.  Logs
-     are below ‘$XDG_STATE_HOME/emacsvox/omnivox’, defaulting to
+     session log.  With local Omnivox, try ‘M-x tts-recover <RET>’.  It
+     keeps notification speech running and reuses startup settings even
+     if the saved configuration is damaged.  If the startup records are
+     damaged or unwritable, a supporting local build can start bundled
+     eSpeak with ‘M-x tts-emergency-start <RET>’.  Both commands require
+     confirmation that the old main speech process has stopped.  After
+     repairing the settings, use ‘M-x tts-restart <RET>’.  See *note
+     Stop or restart speech: (emacsvox)Miscellaneous. for details.
+
+     Logs are below ‘$XDG_STATE_HOME/emacsvox/omnivox’, defaulting to
      ‘~/.local/state/emacsvox/omnivox’.  Spoken text is omitted unless
      explicit text logging is enabled.
 The isolated launcher works, but a customised Emacs start does not
@@ -1265,39 +1257,27 @@ File: emacsvox.info,  Node: Guided Tutorial,  Next: Basic Usage,  Prev: Installa
 4 Learn the audio desktop
 *************************
 
-This tutorial takes you from reading a short document to exploring its
-structure and making a deliberate speech adjustment.  Work through the
-lessons in order the first time.  Each builds on the same practice
-document; the exercises ask you to use what you have learned without
-repeating every step.  Answers are collected at the end so you can try
-before consulting them.
+Use one practice document to learn how to read, edit, ask for Help and
+follow the structure of a page.  Then change how a line sounds and try a
+different voice.  Work through the lessons in order the first time.
+Each lesson ends with exercises and a link to the answers.
 
-   Start with a speaking Emacsvox session prepared through *note
-Installation: (emacsvox)Installation., including its settings-menu
-dependency.  No mail account, agent service, downloaded voice, or
-terminal package is needed.  The first five lessons work with text and
-the Org mode supplied with Emacs.  The final lesson uses an already
-available voice.  If your backend cannot preview an adjustment, keep the
-working voice and follow the reported limitation rather than installing
-another engine to complete the exercise.
+   Start with a speaking session and working settings menus, as
+described in *note Installation: (emacsvox)Installation.  The first five
+lessons use ordinary text and the Org mode supplied with Emacs.  The
+last uses a voice you already have.  You can do the exercises without a
+mail account, agent service, terminal package or additional speech
+engine.  If your engine cannot preview an adjustment, keep your working
+voice and continue with the parts it supports.
 
-   The required exercises do not save speech settings.  One clearly
-marked optional exercise creates a personal palette; you can finish the
-tutorial without doing it.  Do not practise in a document, draft, or
-configuration that you need to preserve.
+   Use a fresh buffer and leave existing drafts alone.  Only the
+optional exercise in lesson 6 saves a personal voice palette.
 
-   If key notation is new to you, read *note Read the key instructions:
-Emacs Key Notation. before starting.  It explains modifiers, separate
-steps, capital letters and command names.  The short reminders below use
-that notation.
-
-   Keys are the defaults.  ‘C-n’ means hold Control and press n.  In
-‘C-e l’, press Control-e, release it, then press lowercase l.  ‘M-’
-normally means Alt or Option, ‘<RET>’ means Enter, and ‘<SPC>’ means
-Space.  Capital letters matter.  Use ‘M-x’, type the command name, and
-press ‘<RET>’ when a command is given by name.  *note Using this manual:
-(emacsvox)Using This Manual. explains finding a topic and returning from
-it.
+   The lessons use the default keys.  In ‘C-e l’, press Control-e,
+release both keys, then press lower-case l.  If this notation is
+unfamiliar, start with *note Read the key instructions: Emacs Key
+Notation.  For help finding a topic and returning to the lesson, see
+*note Using this manual: (emacsvox)Using This Manual.
 
 * Menu:
 
@@ -1317,31 +1297,34 @@ File: emacsvox.info,  Node: Tutorial Practice Buffer,  Next: Tutorial Reading,  
 4.1 Prepare a practice buffer
 =============================
 
-A buffer is Emacs's working copy of text.  It need not have a file
-behind it.  We will use a new buffer so that editing, undo, and
-temporary settings cannot change the supplied example or an existing
-document.
+A _buffer_ holds the text you work on in Emacs.  Create one without an
+associated file so that you can edit a copy of the example, undo your
+changes and try temporary settings.
 
   1. Press ‘C-x b’, enter ‘evox-tutorial’, and press ‘<RET>’.  If that
      name already belongs to work you want to keep, use an unused name
      such as ‘evox-tutorial-2’ and substitute it throughout these
      lessons.
-  2. Run ‘M-x text-mode <RET>’.  This starts with ordinary text rather
-     than Org's structural commands.  Press ‘C-e m’ to hear the buffer
-     and mode.
-  3. Insert the practice text below.  In a source checkout, you can use
-     ‘C-x i’ and select ‘docs/manual/examples/tutorial-practice.org’
-     relative to that checkout.  This inserts a copy; it does not visit
-     or modify that file.  Otherwise copy or type the displayed text
-     into the empty buffer.
-  4. Press ‘M-<’ to move to the beginning.  ‘C-e l’ reads the current
-     line.  It should contain the heading ‘* Practice note’.
+  2. Run ‘M-x text-mode <RET>’ to work with plain text.  Press ‘C-e m’
+     to hear the buffer name and mode.
+  3. Copy or type the example below, from ‘* Practice note’ through
+     ‘#+end_src’.  Keep the asterisks, brackets, vertical bars and line
+     breaks.  If you have a source checkout, you can instead press ‘C-x
+     i’ and select ‘docs/manual/examples/tutorial-practice.org’ in that
+     checkout.  This inserts a copy and leaves the file unchanged.
+  4. If you copied from Info, remove the five spaces it adds at the
+     start of each line.  In the practice buffer, press ‘C-x h’ to
+     select all the text, then ‘C-u - 5 C-x <TAB>’ to shift it five
+     columns to the left.  Here the minus sign and the digit 5 are
+     separate keys.  Skip this step if you inserted the file or typed
+     the text yourself.
+  5. Press ‘M-<’ to return to the beginning.  Press ‘C-e c’ to check
+     that the first character is an asterisk, then ‘C-e l’ to hear the
+     line ‘* Practice note’.  Org needs the asterisks at the start of
+     the line to recognise the headings in lesson 4.
 
-   The example is included here so you can use an installed Info or HTML
-manual without a source checkout.  Preserve its asterisks, brackets,
-pipes, and line breaks.  Those characters become useful in the structure
-lesson.  The code at the end is for reading, not evaluation; do not run
-it.
+   The code at the end of the example is for reading.  Leave it
+unevaluated.
 
      * Practice note
      The green notebook is on the desk.
@@ -1394,28 +1377,27 @@ where the next edit will occur.
 
   1. In the practice buffer, press ‘M-<’, then ‘C-n’.  You reach the
      line about the green notebook and hear its text.
-  2. Press ‘C-e l’ twice.  Each invocation reads that line again without
-     moving point.  Now press ‘C-n’: you reach the sentence about being
-     ready, not a line farther down because of the repeated reading.
+  2. Press ‘C-e l’ twice.  You hear the notebook line each time.  Press
+     ‘C-n’ once.  You should hear the sentence about being ready.  The
+     two readings left point on the notebook line.
   3. Press ‘C-p’ to return to the notebook line, then ‘C-a’ to reach its
      start.  ‘C-e c’ reads the character at point.  Use ‘C-f’ to move
      one character forward and ‘C-b’ to move back.  Point moves only
      with the movement commands.
   4. Press ‘C-e b’ to start reading the buffer and ‘C-e s’ to stop that
-     speech.  Then press ‘C-e l’.  It still works: stopping an utterance
-     has not switched speech off or closed the document.
+     speech.  Then press ‘C-e l’.  You hear the notebook line again.
+     Stopping speech leaves the document open and later commands still
+     speak.
 
-   This small-buffer exercise uses ‘C-e b’, which leaves point in place.
-Tracked reading with ‘C-e i’ is different: on a supporting speech server
-it advances point by chunks.  Stopping leaves a chunk boundary, not
-necessarily the exact word last heard.  See *note Read from point, stop,
-and start again: Reading From Point. when you are ready for longer
-reading; it is not required for this exercise.
+   In this short document, ‘C-e b’ leaves point in place.  For longer
+passages, ‘C-e i’ can advance point as you listen if your speech server
+supports tracking.  When you stop, point is at the start of a chunk of
+text, which may include words you have already heard.  See *note Read
+from point, stop, and start again: Reading From Point.
 
-   The exact voice and pronunciation depend on your current settings.
-Check the text you reached, not whether your system sounds like someone
-else's.  ‘C-e m’ identifies the buffer and mode whenever your context is
-unclear.
+   Use the words you hear to check your position.  The voice and
+pronunciation depend on your settings.  Press ‘C-e m’ to check the
+buffer and mode.
 
    If ‘M-<’ is intercepted by your desktop or screen reader, run ‘M-x
 beginning-of-buffer <RET>’ instead.  This is an Emacs command, not a
@@ -1439,10 +1421,8 @@ File: emacsvox.info,  Node: Tutorial Editing,  Next: Tutorial Help And Buffers, 
 4.3 Lesson 2: find, edit, and recover text
 ==========================================
 
-Searching locates text; it does not change the text.  Editing happens at
-point, which is after the match when a forward search succeeds.  We will
-make one small insertion, inspect it, and undo it before attempting a
-replacement.
+A successful forward search leaves point just after the match.  Use that
+position to insert a word, check the result by ear and undo the edit.
 
   1. Press ‘M-<’, then ‘C-s’ and type ‘ready’.  When the search finds
      the word, press ‘<RET>’ to finish.  Point is after ‘ready’ and
@@ -1451,12 +1431,11 @@ replacement.
      with ‘ready now’.  The other sentences are unchanged.
   3. In the practice document, press ‘C-g’ to deactivate any selection,
      then run ‘M-x undo-only <RET>’.  Read the line with ‘C-e l’.  If
-     another undo is needed, run ‘undo-only’ again and inspect again.
-     Undo works in editing groups, not necessarily one character at a
-     time.  Stop when the sentence is back to ‘This sentence is ready.’;
-     do not undo the original example.  Use ‘undo-only’ for this
-     listen-between-steps pattern: after an intervening reading command,
-     ordinary ‘C-/’ can redo an earlier undo instead.
+     another undo is needed, repeat ‘undo-only’ and read the line after
+     each step.  Emacs can undo several characters together.  Stop as
+     soon as you hear ‘This sentence is ready.’ so that you keep the
+     original example.  Using ‘undo-only’ lets you listen between edits.
+     After a reading command, ordinary ‘C-/’ can redo an earlier undo.
   4. Search for ‘notebook’ from the beginning and finish with ‘<RET>’.
      Notice that searching and reading did not modify the document.  You
      can return to any known phrase without counting lines.
@@ -1470,21 +1449,21 @@ before typing ordinary text.  A successful search is accepted with
 4.3.1 Try it
 ------------
 
-*2A.*  Replace ‘green’ with ‘blue’.  Use a successful search for the
-whole word, then ‘M-<DEL>’ to remove the word immediately before point,
-and type its replacement.  Here ‘<DEL>’ means Backspace; ‘M-x
-backward-kill-word <RET>’ is an alternative to ‘M-<DEL>’.  Inspect the
-complete line and restore ‘green’ before continuing.
+*2A.*  Replace ‘green’ with ‘blue’.  Press ‘M-<’ to return to the
+beginning, search for ‘green’ and press ‘<RET>’.  Use ‘M-<DEL>’ to
+remove the word before point, then type ‘blue’.  Here ‘<DEL>’ means
+Backspace.  You can also run ‘M-x backward-kill-word <RET>’.  Read the
+whole line and restore ‘green’ before continuing.
 
    *2B.*  What would happen if you typed ‘now’ before accepting the
 search?  Explain the difference between changing the query and changing
 the document.
 
-   See *note Answers for lesson 2: tutorial-answer-2.  Text undo is not
-a general undo command for settings menus; we will practise their
-recovery separately.  For more on inspecting between undo steps, see
-*note Recover a text edit before saving: (emacsvox)Recovering Text
-Edits. and *note Undo: (emacs)Undo. in the GNU Emacs Manual.
+   See *note Answers for lesson 2: tutorial-answer-2.  Lesson 5 covers
+restoring a speech setting, which has its own controls.  For more on
+listening between text edits, see *note Recover a text edit before
+saving: (emacsvox)Recovering Text Edits. and *note Undo: (emacs)Undo. in
+the GNU Emacs Manual.
 
 
 File: emacsvox.info,  Node: Tutorial Help And Buffers,  Next: Tutorial Structured Navigation,  Prev: Tutorial Editing,  Up: Guided Tutorial
@@ -1492,9 +1471,8 @@ File: emacsvox.info,  Node: Tutorial Help And Buffers,  Next: Tutorial Structure
 4.4 Lesson 3: get Help and return to your work
 ==============================================
 
-A Help buffer is another piece of work you can visit.  It need not
-replace the document you were editing.  We will keep a second text
-buffer available, then inspect a command without running it.
+Keep two text buffers open while you look up a key.  Help appears in a
+buffer of its own, so you can return to either document by name.
 
   1. Press ‘C-x b’, enter an unused name such as ‘evox-tutorial-notes’,
      and press ‘<RET>’.  Run ‘M-x text-mode <RET>’ and type ‘I can
@@ -1502,31 +1480,25 @@ buffer available, then inspect a command without running it.
   2. Use ‘C-x b’ and your original practice buffer's name to return.
      Its text and position are still available.  ‘C-e m’ and ‘C-e l’
      confirm where you are.
-  3. From the practice document, press ‘C-h k C-e l’.  Emacs describes
-     the current-line reading key instead of executing it as the
-     requested action.  Spoken key Help selects the ‘*Help*’ buffer and
-     reads from its beginning.  Your practice document is still open.
-     ‘C-e h’ selects Help and reads it again from the beginning.  For a
-     local check, use line or paragraph reading within Help instead.
-  4. Press ‘C-e m’ to check which buffer is selected.  If it is
-     ‘*Help*’, read there directly; otherwise use ‘C-x b’ to select
-     ‘*Help*’ by name.  Do not switch windows merely because Help
-     appeared.  Press ‘q’ while in Help when finished, then select the
-     practice buffer with ‘C-x b’ if necessary.  Check its name and line
-     before editing.
-  5. Press ‘C-h m’ from the practice buffer, not from Help.  It
-     describes that buffer's modes and commands.  Mode Help need not
-     select its text for you; use the same check-and-select procedure to
-     read it and return.
+  3. In the practice document, press ‘C-h k C-e l’.  You hear what the
+     line reading key does.  Emacsvox selects ‘*Help*’ and reads from
+     the beginning.  Press ‘C-e m’ to check the buffer name.  Try ‘C-e
+     l’ to read one line of Help, then ‘C-e h’ to read Help again from
+     the beginning.
+  4. Press ‘q’ in Help.  Check the selected buffer with ‘C-e m’.  If
+     necessary, use ‘C-x b’ to return to the practice document and ‘C-e
+     l’ to check your place.
+  5. In the practice document, press ‘C-h m’ to learn about its modes
+     and commands.  This time Emacs may display Help without selecting
+     it.  Check with ‘C-e m’.  If you are still in the document, use
+     ‘C-x b’ to select ‘*Help*’.  Read a few lines, then return as in
+     step 4.
 
-   The information comes from your running Emacs, so it is particularly
-useful when a package or personal binding differs from this manual.  A
-buffer and a window are different: switching buffers chooses content,
-while ‘C-x o’ selects another window.  A changed layout does not mean a
-buffer was closed.  You do not have to recreate a split to finish this
-exercise: returning by buffer name is enough.  *note Find help while you
-work: Using Online Help. explains how to read and leave ordinary Help
-and the distinct return route used by settings-menu Help.
+   Help reflects your installed packages and personal bindings.  If the
+window layout changes, ‘C-x o’ selects another window, while ‘C-x b’
+lets you choose the buffer you want in the current window.  See *note
+Find help while you work: Using Online Help. for the return keys in
+ordinary Help and in settings menus.
 
 4.4.1 Try it
 ------------
@@ -1535,14 +1507,13 @@ and the distinct return route used by settings-menu Help.
 line, and return to the practice document.  Confirm that each contains
 its own text.
 
-   *3B.*  Discover what ‘C-e s’ does without stopping speech as the
-action you are investigating.  Then find the keys for the command name
-reported by Help, using ‘C-h w’.
+   *3B.*  Use Help to find out what ‘C-e s’ does without running the
+command.  Then use ‘C-h w’ to look up the keys for the command name you
+heard.
 
    See *note Answers for lesson 3: tutorial-answer-3.  For manual lookup
 and navigation history, practise *note Find an answer in Info and
-return: (emacsvox)Using This Manual. alongside this buffer-based Help
-exercise.
+return: Finding Help In Info.
 
 
 File: emacsvox.info,  Node: Tutorial Structured Navigation,  Next: Tutorial Temporary Settings,  Prev: Tutorial Help And Buffers,  Up: Guided Tutorial
@@ -1625,10 +1596,14 @@ File: emacsvox.info,  Node: Tutorial Temporary Settings,  Next: Tutorial Voice E
 4.6 Lesson 5: change speech in one buffer
 =========================================
 
-Now change how one line is spoken without changing its text.  This is a
-live buffer adjustment, not a draft preview.  Closing the menu keeps it
-in effect; restoring it is a separate action.  We will not save a
-default.
+Compare the same line with two punctuation settings.  Each choice takes
+effect immediately in the practice buffer and stays in effect when you
+close the menu.  At the end, restore the original setting without saving
+a default.
+
+   If you skipped the earlier lessons, create the notes buffer in step 1
+of *note lesson 3: (emacsvox)Tutorial Help And Buffers. and return to
+the practice buffer before you start.
 
   1. In the practice buffer, leave table reading if active.  Show all
      content, then search from the beginning for ‘Check (A+B), then C.’
@@ -1692,33 +1667,33 @@ File: emacsvox.info,  Node: Tutorial Voice Experiments,  Next: Tutorial Exercise
 4.7 Lesson 6: preview and keep a voice experiment
 =================================================
 
-An installed _physical voice_ is a voice an engine can produce.  A
-palette's _named voice_, such as ‘default’ for ordinary reading, chooses
-physical voices and adjustments for a purpose.  Browsing a physical
-voice does not replace that named entry.  We will first try a physical
-voice without selecting it for ordinary reading or changing startup.
+A _physical voice_ is a voice a speech engine can produce.  A _named
+voice_ in a palette assigns physical voices and adjustments to a
+purpose.  For example, ‘default’ is the named voice for ordinary
+reading.
+
+   Try a physical voice in a draft, leave the editor and return to the
+same draft.  Your ordinary reading voice and startup settings stay
+unchanged.
 
   1. From the practice buffer, press ‘C-e H v b’.  Select an available
      engine and press ‘v’ to browse its voices.  Expand a language group
      with ‘<RET>’ if needed, then choose an already usable voice.
-  2. Press ‘P’ to hear its sample and ‘S’ to stop.  An unavailable or
-     inactive downloaded voice is not suitable for this first exercise.
-     Read its details rather than enabling, installing, or applying
-     packages as a workaround.
-  3. Press ‘t’ on the usable voice to open an experiment.  If this
-     resumes someone else's or your earlier unfinished draft, leave it
-     with Keep and choose another voice; do not overwrite or discard
-     unrelated work.
+  2. Press ‘P’ to hear its sample and ‘S’ to stop.  If the voice is
+     unavailable or inactive, check its details and choose another
+     usable voice.
+  3. Press ‘t’ to open an experiment.  If an earlier draft opens, choose
+     Keep when you leave it and try another voice.  This preserves the
+     earlier work.
   4. In your new editor draft, find _Average Pitch_ and note its value.
      Use ‘<RET>’ to enter ‘6’, or ‘5’ if it is already six.  Press ‘P’
      to preview and ‘B’ to compare the opening and edited versions with
      the same sample.  ‘S’ stops.  An automatic sample may also follow
      an adjustment in the full editor; navigation stops it.
-  5. Press ‘u’ to undo that draft adjustment, compare again, then make
-     the small adjustment once more.  This is editor undo, not text
-     undo.  If the backend reports the adjustment unsupported, keep that
-     limitation explicit and continue with browsing; do not infer that
-     saving will fix support.
+  5. Press ‘u’ to undo the pitch change in the draft.  Compare again,
+     then repeat the adjustment.  If the engine reports that it cannot
+     make that adjustment, return to browsing.  Saving a draft cannot
+     add engine support.
   6. Press ‘q’ in the editor and choose to keep the unfinished draft.
      Return through the browser's parent views with ‘q’ until you reach
      its menu, then close the menu sequence with ‘C-q’.  Ordinary
@@ -1747,7 +1722,7 @@ restart a working session.
   1. Open ‘C-e H v p’ and note the active palette and whether selection
      follows the standard baseline or is explicit.  Press ‘N’ to create
      a palette with an unused name such as ‘tutorial-reading’, a short
-     description, and ‘acss-default’ as parent.  Creation saves the new
+     description and ‘acss-default’ as parent.  Creation saves the new
      palette but does not activate it.  Use another name if that one
      already exists.
   2. Enter your new palette with ‘<RET>’, select ‘default’, and press
@@ -1758,11 +1733,11 @@ restart a working session.
      and check the destination and saved status.  Leave with ‘q’.  The
      palette now holds your entry, but it is still not selected for
      ordinary reading.
-  4. To try live selection deliberately, return to the palette manager
-     with ‘o’, select your new palette, and press ‘a’.  Return to the
-     practice document and read the notebook line.  Other named voices
-     retain their own definitions.  Rules or unsupported adjustments can
-     make a contrast subtle; *note Inspect Or Adjust A Voice In Context:
+  4. To try the saved palette now, return to the palette manager with
+     ‘o’, select your new palette and press ‘a’.  Return to the practice
+     document and read the notebook line.  Other named voices retain
+     their own definitions.  Rules or unsupported adjustments can make a
+     contrast subtle; *note Inspect Or Adjust A Voice In Context:
      (emacsvox)Voices In Context. explains how to investigate.
   5. Reopen the palette manager.  If you originally followed the
      standard baseline, use ‘f’ to follow it again.  Otherwise select
@@ -1819,13 +1794,11 @@ text, move to another buffer, or disable later speech commands.
 4.8.2 Answers: lesson 2
 -----------------------
 
-*2A.*  ‘M-< C-s green <RET>’ places point after green.  ‘M-<DEL>’
-removes that word; typing ‘blue’ supplies the replacement.  Read the
-whole line to catch spacing or punctuation mistakes.  Restore it with a
-search for blue followed by the same replacement procedure.
-Alternatively, use ‘undo-only’ and inspect after each step, as in the
-lesson.  Deletion and insertion may need separate undos.  Stop at the
-original line rather than assuming a fixed undo count.
+*2A.*  ‘M-< C-s green <RET>’ places point after ‘green’.  Press
+‘M-<DEL>’ and type ‘blue’.  Read the whole line to check the spacing and
+punctuation.  To restore the original, press ‘M-< C-s blue <RET>’, press
+‘M-<DEL>’ and type ‘green’.  You can also run ‘undo-only’ and listen
+after each step.  Deletion and insertion may need separate undos.
 
    *2B.*  Before ‘<RET>’, the letters extend the search query.  No
 document edit has occurred.  Accept a successful search, then insert the
@@ -1915,16 +1888,13 @@ palette you created, after finishing its drafts and checking known
 references.  Do not remove a built-in palette or other saved work as
 part of tutorial cleanup.
 
-   You can now read a location twice without moving, recover a small
-edit, visit Help without abandoning work, distinguish a document's
-structure from its text, and tell a temporary setting from a preview or
-a saved resource.  *note Find a task: (emacsvox)Finding Tasks. is the
-quickest route to a specific goal.  *note Basic Usage: (emacsvox)Basic
-Usage. and *note Audio Desktop: (emacsvox)Audio Desktop. provide the
-everyday reference, while *note Aural Presentation: (emacsvox)Aural
-Presentation. explains rules, palettes, voices, and saved setups in
-depth.  The application guides then apply these habits to mail,
-terminals, and agents.
+   Choose your next activity in *note Find a task: (emacsvox)Finding
+Tasks.  The application guides explain which reading commands to use in
+mail, terminals and agent sessions.  For everyday reading and
+navigation, return to *note Basic Usage: (emacsvox)Basic Usage. and
+*note Audio Desktop: (emacsvox)Audio Desktop.  For rules, palettes,
+voices and saved setups, see *note Aural Presentation: (emacsvox)Aural
+Presentation.
 
 
 File: emacsvox.info,  Node: Basic Usage,  Next: Using Online Help,  Prev: Guided Tutorial,  Up: Top
@@ -1932,13 +1902,11 @@ File: emacsvox.info,  Node: Basic Usage,  Next: Using Online Help,  Prev: Guided
 5 Basic Usage
 *************
 
-Once Emacsvox is speaking, ordinary Emacs commands let you read, edit
-and navigate.  Emacsvox announces their results.  Short speech commands
-inspect text at your editing position, while tracked reading follows a
-longer passage.  This chapter moves from those reading choices to
-selecting and editing text, then to everyday speech controls.  *note
-Audio Desktop: Audio Desktop. explains how to keep several tasks
-available through buffers and windows.
+When you move through a document, Emacsvox speaks the text you reach.
+You can repeat a line without moving, listen to a selection before
+cutting it or have point follow a longer reading.  Knowing where point
+stops helps you make your next edit in the right place.  For work across
+buffers and windows, see *note Audio Desktop: Audio Desktop.
 
 * Menu:
 
@@ -1968,29 +1936,26 @@ to Emacs editing, ‘C-h t’ opens its interactive tutorial.
 5.2 Your First Few Minutes
 ==========================
 
-Try these in the speaking session started during installation:
+Try these commands in a text buffer with several lines.
 
   1. Press ‘C-n’ to move down one line and ‘C-p’ to move back up.
-     Emacsvox speaks the destination line.
-  2. Press ‘C-e l’ to hear that line without moving.
-  3. Press ‘C-e s’ to stop speech.  Later commands still speak.
-  4. Press ‘C-h k’, then a key, to learn what it does.
-  5. Press ‘C-h m’ to discover the current modes and commands.
-  6. Press ‘C-h C-e’ for the Emacsvox overview.
+     Emacsvox speaks each line as you reach it.
+  2. Press ‘C-e l’ to hear the current line again.  Your position stays
+     the same.
+  3. Press ‘C-e s’ to stop speech, then ‘C-e l’ to check that reading
+     still works.
 
-   When you want to adjust speech, ‘C-e H s’ opens Speech settings.
-Browse with arrows and ask for an item's Help with ‘?’ followed by its
-key.  ‘<RET>’ activates it; ‘q’ goes back and ‘C-q’ closes the menu
-sequence.  Browsing does not change a value, but leaving does not
-reverse adjustments already applied.  Detailed scope and saving
-instructions follow below.
+   To look up a key, press ‘C-h k’ followed by the key.  Use ‘C-h m’ for
+the current modes and commands or ‘C-h C-e’ for the Emacsvox overview.
+Help reflects your installed packages and personal bindings.  For the
+defaults, see *note Emacsvox Keymaps: (emacsvox-reference)Emacsvox
+Keymaps.
 
-   The keys in this manual are defaults.  Use ‘C-h k’ if one behaves
-differently.  The generated *note Emacsvox Keymaps:
-(emacsvox-reference)Emacsvox Keymaps. records default bindings; live
-Help reflects installed packages and personal customisations.  These
-menu quit keys apply while an Emacsvox menu is active, not to every
-application buffer.
+   To explore speech settings, return to your text buffer and press ‘C-e
+H s’.  Browse with the arrows.  Press ‘?’ followed by an item's key for
+Help and ‘q’ to return to the item.  Press ‘<RET>’ in the menu to
+activate it.  In a settings menu, ‘q’ goes back one level and ‘C-q’
+closes the whole sequence.  Changes you applied remain in effect.
 
 
 File: emacsvox.info,  Node: Overview,  Next: Working,  Up: Basic Usage
@@ -2016,12 +1981,16 @@ File: emacsvox.info,  Node: Working,  Next: Reading,  Prev: Overview,  Up: Basic
 5.4 Using Emacs Buffers
 =======================
 
-Much editing feedback is automatic.  Echo settings can speak each
-character or each completed word.  Completion announces candidates,
-inserted completion, and the selected item.  Prompts and error messages
-are also spoken.
+As you type, echo settings determine whether you hear each character,
+each completed word or a whole line.  Emacsvox also speaks prompts and
+errors.  During completion you may hear the selected candidate and the
+text Emacs inserts.  If Company selects a candidate when it opens the
+list, you hear that candidate when message speech is enabled.  As you
+type to narrow the list, Emacsvox avoids repeating the same selection if
+it stays in the same row.
 
-   Other information is requested explicitly:
+   Use these commands to request more information or change what you
+hear.
 
    • Reading commands speak a character, word, line, region or larger
      unit.  Most inspections preserve point; tracked rest-of-buffer
@@ -2244,43 +2213,39 @@ File: emacsvox.info,  Node: Reading From Point,  Next: Delayed Phonetic Reading,
 5.5.3 Read from point, stop, and start again
 --------------------------------------------
 
-‘C-e i’ starts reading at point and continues towards the accessible end
-of the buffer.  Unlike a line or paragraph inspection, it advances point
-as sentence-oriented chunks complete.  This requires a speech server
-supporting tracked playback completion.  An unsupported server reports
-that limitation; it does not silently provide equivalent position
-tracking.
+Press ‘C-e i’ to read from point to the end of the accessible text.
+Emacsvox advances point each time the speech server finishes a chunk.
+If the server cannot report completion, Emacsvox tells you that tracking
+is unavailable.
 
-   Try it in an ordinary prose buffer, with no selection you need to
-preserve:
+   Try this in an ordinary prose buffer.  Finish any selection first,
+since moving point changes the region.
 
   1. Find the passage you want and finish any search or prompt.  Use
      ‘C-a’ for the beginning of its line and ‘C-e l’ to check it.  For
      the beginning of the accessible buffer, use ‘M-<’ instead.
-  2. Press ‘C-e i’ and listen without entering another command.  The
-     reading position advances by chunks, not by each spoken word.
-  3. Press ‘C-e s’ to stop without moving to a different passage.  Then
-     use ‘C-e l’ to inspect the retained line before editing or moving.
-  4. Press ‘C-e i’ again to start from the retained position.  Part of
-     the last chunk can be repeated; this is not an exact-word
-     pause/resume control.
+  2. Press ‘C-e i’ and listen for a few sentences without typing.
+  3. Press ‘C-e s’ to stop.  Point stays at the start of the unfinished
+     chunk.  Press ‘C-e l’ to check the line containing that position.
+  4. Press ‘C-e i’ again.  You may hear part of the last sentence twice
+     because reading restarts at the chunk boundary.
 
-   Stopping retains the beginning of the current chunk, not necessarily
-the last word you heard.  Another user command interrupts tracked
-reading before performing its own action.  A movement command therefore
-also changes the retained position, and ordinary typing can insert text
-there.  Use the explicit Stop command when you want to listen, stop, and
-decide what to do next.  An existing active region would change as point
-advances, so use ‘C-e r’, not ‘C-e i’, to check a selection.
+   Any other command interrupts reading before it acts.  A movement
+command then moves point, and typing can insert text there.  Use ‘C-e s’
+when you want to decide what to do next.  To check an active selection
+while keeping its endpoints, use ‘C-e r’.
 
-   Chunks prefer sentence boundaries and are bounded by
-‘emacsvox-tracked-reading-max-chars’, currently 280 source characters.
-This is not a word count or an exact acoustic position.  Completion
-reaches the saved end of the accessible text; failure or interruption
-ends the reading session.  You can inspect the text and issue a new
-reading command without restarting Emacs.  On a backend without tracked
-support, read paragraphs or short regions, or use the untracked buffer
-form with the size/layout limitations above.
+   Emacsvox prefers to end a chunk at a sentence boundary.  Each chunk
+has a limit of 280 source characters by default, set by
+‘emacsvox-tracked-reading-max-chars’.  Reading ends at the position
+saved as the accessible end when you started, or earlier on interruption
+or failure.  You can inspect your position and start another reading
+straight away.
+
+   If your server lacks tracking support, read paragraphs or short
+regions.  You can also use ‘C-u C-e b’ to read from point without
+tracking.  For large requests, check the *note size limit and effect on
+other windows: (emacsvox)Reading Without Moving Point.
 
    For movement to another starting point, see *note Moving point:
 (emacs)Moving Point. in the GNU Emacs Manual.  The speech commands
@@ -2763,11 +2728,11 @@ the current buffer unless their Help specifies a global prefix form.
 
   1. Use The Indentation Menu
 
-     Open ‘C-e H s i’ or ‘C-e d I’.  Select spoken columns with ‘s’,
-     pitch tones with ‘p’, or duration tones with ‘d’; uppercase ‘P~/~D’
-     combines speech and tones.  ‘b’ places tones before speech and ‘a’
-     alongside.  Timing choices are unavailable for presentations
-     without built-in tones.
+     Open ‘C-e H s i’ or ‘C-e d I’.  Press ‘s’ to hear the column
+     number, ‘p’ for a pitch tone or ‘d’ for a duration tone.  To hear
+     the number as well as the tone, use uppercase ‘P’ for pitch or
+     uppercase ‘D’ for duration.  When your choice includes a built-in
+     tone, ‘b’ plays it before speech and ‘a’ plays it alongside speech.
 
      ‘g’ switches _Current buffer_ and _Global defaults_.  Global
      defaults leave existing local choices intact.  A prefix starts the
@@ -2777,13 +2742,14 @@ the current buffer unless their Help specifies a global prefix form.
      Up/down selects a control and left/right changes sections.  In
      _Tone levels_, ‘l’ adjusts the pitch-tone volume in the displayed
      scope; ‘v’ adjusts the shared volume of all main-stream Omnivox
-     tones, even in buffer scope.  Shift-left/right changes either
-     selected volume by five percentage points, bounded to 0–100;
-     ‘<RET>’ enters an exact value.  ‘-~/~+’ adjust the shared volume
-     directly.  These menu controls interrupt obsolete main speech so
-     repeated adjustments announce the latest value.  Pitch-tone shaping
-     and its shared tone editor are described under *note Adjust
-     indentation feedback: Adjust indentation feedback.
+     tones, even in buffer scope.  Use Shift with Left or Right to
+     adjust the selected volume in steps of five percentage points
+     between 0 and 100.  Press ‘<RET>’ to enter an exact value.  The
+     minus key (‘-’) and plus key (‘+’) adjust the shared volume
+     directly.  Each adjustment interrupts earlier main speech so you
+     hear the latest value.  See *note Adjust indentation feedback:
+     Adjust indentation feedback. for pitch-tone shaping and the shared
+     tone editor.
 
      Changes apply immediately.  ‘<SPC>’ previews four-column
      indentation even when feedback is off.  ‘q’ leaves changes in
@@ -2926,11 +2892,11 @@ File: emacsvox.info,  Node: Miscellaneous,  Prev: Speech Output Control,  Up: Sp
 5.8.3 Stop Or Restart Speech
 ----------------------------
 
-Stopping ends current output without disabling future feedback.  Quiet
-mode suppresses ordinary source reading; explicit settings-menu feedback
-remains available.  Restart after correcting a backend problem or
-changing the selected synthesiser, not as an assumed cure for every
-missing integration.
+Stopping speech interrupts the current reading.  To keep a buffer quiet
+as you work, turn on quiet mode.  You can still hear explicit feedback
+in settings menus.  Restart the server after correcting a problem or
+changing synthesisers.  If only one application is silent, check its own
+settings first.
 
 ‘C-e s’
      Stop current main and notification speech with ‘tts-stop’.
@@ -2939,42 +2905,44 @@ missing integration.
 ‘C-e C-s’
      Restart the selected speech server using newly saved settings.
 ‘M-x tts-recover’
-     Recover main speech from its retained startup; keep notification
-     speech running with locally owned Omnivox.
+     Restore main speech using the settings retained at startup.  With
+     local Omnivox, notification speech keeps running.
 ‘M-x tts-emergency-start’
-     Start minimal local eSpeak speech after confirmed native
-     retirement, ignoring saved Omnivox preferences and management
-     records.
+     Start local eSpeak with built-in settings after Emacsvox confirms
+     that the old main speech process has stopped.
 ‘C-e d V’
      Speak adapter and version information.
 
-   For locally owned Omnivox, recovery confirms native retirement before
-replacing main speech.  It can bypass a broken saved configuration, but
-still needs valid retained startup records and writable owner storage.
-Live host preferences may revert to startup values; reload them again
-when the saved file is usable.  With host support, recovery can verify
-an existing native retirement record if the owner's final reply was
-lost.  It uses the original host connection settings; missing or damaged
-evidence remains an error rather than permission to start over a
-possibly surviving worker.
+   With local Omnivox, ‘tts-recover’ can get past a damaged
+configuration file by reusing the settings and host connection from
+startup.  You may need to reload preferences changed since then.
+Recovery needs the saved startup records and permission to write to the
+directory where Omnivox tracks its processes.
 
-   If damaged records or failed storage writes prevent ordinary
-recovery, use ‘M-x tts-emergency-start <RET>’ with a supporting local
-Omnivox build.  It uses bundled eSpeak, built-in host settings and the
-default output device, while keeping notification speech running.  It
-leaves saved settings and asset claims intact.  With ‘C-u’, choose
-another output backend; ‘pulse’ is Linux-only and ‘null’ is a silent
-diagnostic backend.  Subsequent ‘tts-recover’ calls keep minimal mode.
-After repairing saved settings, use ‘tts-restart’ to return to ordinary
-speech.  Emergency startup still requires verified cleanup of old
-speech; it cannot bypass lost native ownership or repair an unusable
-output.
+   Before replacing main speech, Emacsvox checks that the old process
+has stopped.  If the final reply was lost, a supporting host can verify
+this from its own records.  If Emacsvox cannot confirm that the old
+process stopped, it refuses to start a replacement.
 
-   For repeat cleanup and text splitting, use the *note reading filter
-menus: reading-filters.  Server and language selection are covered in
-*note Speech Backends: (emacsvox)Speech Backends. and live Help.  For
-missing speech, follow *note Recovering From No Speech:
-(emacsvox)Recovering From No Speech.
+   If damaged startup records or a storage error prevent recovery, try
+‘M-x tts-emergency-start <RET>’ on a supporting local Omnivox build.  It
+uses bundled eSpeak and the default output device, bypassing saved
+preferences and management records.  It leaves notification speech,
+saved settings and claims on voice assets intact.  Emergency startup
+still requires proof that the old process stopped and a working output.
+
+   With ‘C-u’, you can choose a different output.  The ‘pulse’ backend
+is available on Linux only.  The ‘null’ backend is silent and intended
+for diagnostics.  In emergency mode, ‘tts-recover’ keeps the minimal
+settings.  Once you have repaired the saved configuration, run ‘M-x
+tts-restart <RET>’ to resume ordinary speech.
+
+   For repeated text and text splitting, see the *note reading filter
+menus: reading-filters.  To hear a document in another language, *note
+choose a reading language: reading-language.  For server selection, see
+*note Speech Backends: (emacsvox)Speech Backends.  If you hear nothing,
+start with *note Recovering from no speech: (emacsvox)Recovering From No
+Speech.
 
 
 File: emacsvox.info,  Node: Voice-lock,  Next: Status Information,  Prev: Speech System,  Up: Basic Usage
@@ -3098,64 +3066,60 @@ continue to refer to that task while you navigate its menus and editors.
 6.2.1 Find a setting and read its menu Help
 -------------------------------------------
 
-Press ‘C-e H /’ to find a setting by part of its name.  The search is
-case-insensitive and includes supported aliases.  For example, ‘cap’
-finds capitalisation controls.  Space inserts a literal space, so you
-can type a multiword query such as ‘all caps beep’; ‘<TAB>’ completes
-it.  Completion lets you choose a result; accepting it opens the
-appropriate menu and selects the control without changing its value.
-Press ‘<RET>’ again to activate or edit it.  Cancelling completion
-leaves the originating menu open.
+Press ‘C-e H /’ and type part of a setting's name.  For example, ‘cap’
+finds capitalisation controls.  The search ignores case and includes
+aliases.  Space inserts a space, so you can also enter ‘all caps beep’.
+Use ‘<TAB>’ for completion.  Cancelling the search leaves the menu open.
 
-   In the resulting menu, press ‘C-c l’ to repeat the selected item.
-Press ‘?’ followed by its displayed key to read its effect and scope, or
-‘? ?’ for the menu overview.  Help is read-only: return with ‘q’ before
-activating a menu action.  Your selection is retained.  For word and
-character inspection, use the *note menu review keys:
-settings-menu-review.
+   Press ‘<RET>’ on a result.  Emacsvox opens the appropriate menu and
+selects the control.  Its value is still unchanged.  Before you decide
+whether to activate it, try these checks.
 
-   Use arrows to browse other controls and ‘<RET>’ to activate one.  In
-Emacsvox menus, ‘q’ or ‘C-g’ goes back one level and ‘C-q’ closes the
-sequence.  Returning selects the entry that opened the submenu.  These
-commands do not undo applied changes.  *note Navigate menus and read
-Help: settings-menu-navigation. explains section movement, numeric
-adjustment and navigation preferences in full.  A linked editor keeps
-its own preview, saving and discard rules.  See *note Choose What
-Persists: (emacsvox)Saving And Startup. before treating a saved default,
-a live adjustment, or a retained draft as the same thing.
+   • Press ‘C-c l’ to hear the item again.  The *note menu review keys:
+     settings-menu-review. let you inspect individual words and
+     characters.
+   • Press ‘?’ followed by the item's key to hear what it changes and
+     where the change applies.  Press ‘? ?’ for the menu overview.
+   • Press ‘q’ in Help to return to the same item.  Press ‘<RET>’ in the
+     menu to activate it, or use the arrows to browse other controls.
 
-   Use ‘C-e H a’ to find an action such as browsing voices, inspecting
-diagnostics or reading the manual.  It uses the same search and
-two-Enter selection.  *note Finding settings and actions:
-(emacsvox)Finding Settings And Actions. explains aliases and the
-available search routes.
+   In the menu, ‘q’ or ‘C-g’ takes you back to the item that opened it.
+‘C-q’ closes the menu sequence.  Applied changes remain in effect.  See
+*note Navigate menus and read Help: settings-menu-navigation. for
+section movement, numeric adjustments and navigation preferences.  If
+the control opens an editor, check its preview, save and discard actions
+in *note Choose what persists: (emacsvox)Saving And Startup.
+
+   To find an action, such as browsing voices or opening diagnostics or
+the manual, use ‘C-e H a’.  As with a setting, the first ‘<RET>’ selects
+the control and the second activates it.  See *note Finding settings and
+actions: (emacsvox)Finding Settings And Actions. for other ways to
+search.
 
 6.3 Read And Leave A Help Window
 ================================
 
-Ordinary Emacs Help writes its explanation in ‘*Help*’.  Some commands,
-such as ‘C-h m’, can display that buffer without selecting it.  Spoken
-descriptions such as key, function and variable Help use
-‘emacsvox-speak-help’, also bound to ‘C-e h’.  This helper selects Help,
-moves to its beginning and reads it.  It uses ordinary buffer reading,
-including the large-request limit described in *note Buffer-reading
-limits and alternatives: (emacsvox)Reading Without Moving Point.
+Emacs displays ordinary Help in a buffer called ‘*Help*’.  When you ask
+about a key, function or variable, Emacsvox selects that buffer and
+reads from the beginning.  Mode Help (‘C-h m’) can leave your original
+buffer selected.
 
-   After requesting Help, press ‘C-e m’ to check the selected buffer.
-If it is ‘*Help*’, read there directly.  Otherwise, use ‘C-x b’ and
-choose ‘*Help*’ by name, or select its existing window deliberately.  Do
-not automatically press ‘C-x o’: Help may already be selected, or there
-may now be only one window.  ‘C-e C-w’ describes the arrangement when
-needed.
+   Press ‘C-e m’ to check where you are.  If you hear the name of your
+document, select ‘*Help*’ with ‘C-x b’ or move to its window.  Check the
+window arrangement with ‘C-e C-w’ before using ‘C-x o’ to move between
+windows.
 
-   Once in Help, use line or paragraph reading for a local check.  ‘C-e
-h’ returns to the beginning and reads again.  For longer reading and its
-effect on point, see *note Reading and navigating: (emacsvox)Reading.
-Press ‘q’ while in Help to leave its view.  Then check the selected
-buffer and use ‘C-x b’ to return to your document before editing or
-requesting buffer-specific Help again.  To restore a reference window,
-follow *note Keep a reference and a draft in separate windows:
-(emacsvox)Reference And Draft Windows.
+   In Help, press ‘C-e l’ for the current line or ‘C-e [’ for the
+paragraph.  To start again, press ‘C-e h’ (‘emacsvox-speak-help’).  This
+selects Help and reads from the beginning.  For a long entry, the usual
+*note buffer-reading limit: (emacsvox)Reading Without Moving Point.
+applies and the window layout can change.  See *note Reading and
+navigating: (emacsvox)Reading. for other ways to read the entry.
+
+   Press ‘q’ in Help and check the buffer name again.  Return to your
+document with ‘C-x b’ if necessary before editing or looking up another
+local binding.  To restore a split, see *note Keep a reference and a
+draft in separate windows: (emacsvox)Reference And Draft Windows.
 
    While a multiple-choice question is pending, ‘C-e h’ instead selects
 that question's Help, including a specially named buffer.  There, ‘q’
@@ -3176,25 +3140,28 @@ and your navigation as you work through it.  For a separate key-learning
 exercise, ‘C-h C-l’ runs ‘emacsvox-learn-emacs’: it speaks the function
 of each key you press.  Leave that loop with ‘C-g’.
 
-   Press ‘C-e H i’ to read the offline Emacsvox manual from the settings
-menu.  It opens at the top in Info, plays the opening cue, and reads the
-first screen or the whole node according to your Info speech setting.
-Info's navigation and index lookup remain available.  Press ‘q’ to
-return to the menu with _Read the manual_ selected and the same source
-buffer and settings scope.  ‘C-e C-i’ opens the manual directly.
+   Press ‘C-e C-i’ to open this manual directly in Info.  If you are
+already in a settings menu or editor, you can open the manual and return
+to the same task.
 
-   ‘C-h i’ opens Info's general manual reader.  Press ‘d’ for the Info
-directory, then ‘m’ and enter ‘Emacsvox’ to choose this manual.  *note
-Using this manual: Using This Manual. provides an exercise in index
-lookup, following a link, and returning to your work.  *note Find a
-task: Finding Tasks. starts from an everyday goal, and *note Terms used
-in this manual: Emacsvox Terminology. explains the names used in the
-procedures.  The *note Info manual: (info)Top. covers the reader's
-complete navigation and search commands.
+   • Press ‘C-e H i’ for _Read the manual_.  You hear the opening cue,
+     then the first screen or the whole top node according to your Info
+     speech setting.  Press ‘q’ to return to _Read the manual_ with the
+     same source buffer and settings scope.
+   • In an Aural editor, press ‘C-c C-i’ for the relevant topic.  In
+     that editor's Help, press ‘i’ for the same topic.  Press ‘q’ in
+     Info to return to the editor.
 
-   In an Aural interface, ‘C-c C-i’ opens the relevant manual topic and
-‘q’ in Info returns to that interface.  In the interface's own Help, ‘i’
-opens the same topic.
+   In this manual, *note Find a task: Finding Tasks. starts from an
+everyday goal and *note Terms used in this manual: Emacsvox Terminology.
+explains unfamiliar names.  To practise using the index and retracing
+your steps, try *note Find an answer in Info and return: Finding Help In
+Info.
+
+   For other manuals, press ‘C-h i’ to open Info and ‘d’ for its
+directory.  Use ‘m’ to choose a manual by name, for example ‘Emacsvox’.
+The *note Info manual: (info)Top. covers navigation and search in
+detail.
 
 6.5 Emacsvox-Specific Help
 ==========================
@@ -3209,18 +3176,17 @@ opens Feedback Details through the settings menu.  Its report
 distinguishes retained output from a simulation; see *note Understand
 Why Something Sounded That Way: (emacsvox)Explaining Presentation.
 
-   ‘C-e H D’ opens diagnostics.  Use ‘d’ there for Aural Doctor, ‘s’ for
-spatial capabilities, or ‘m’ and ‘n’ for retained main and notification
-diagnostics.  These inspection routes do not imply that speech has been
-repaired.  Run a repair or restart only when you deliberately choose
-that action.  If there is no speech at all, begin with *note Recovering
-From No Speech: (emacsvox)Recovering From No Speech. rather than
-presentation settings.
+   If you hear no speech at all, start with *note Recovering from no
+speech: (emacsvox)Recovering From No Speech.  Otherwise, press ‘C-e H D’
+for diagnostics.  Choose ‘d’ for Aural Doctor or ‘s’ for spatial
+capabilities.  To review retained diagnostics, choose ‘m’ for main
+speech or ‘n’ for notifications.  Inspecting a report leaves speech
+running as it was.  Repair and restart are separate actions.
 
-   The generated *note Emacsvox Keymaps: (emacsvox-reference)Emacsvox
-Keymaps. in the _Emacsvox Reference Manual_ records default bindings.
-Return to ‘C-h k’, ‘C-h m’, and ‘C-h b’ when a package or personal
-configuration changes those defaults.
+   For default bindings, consult *note Emacsvox Keymaps:
+(emacsvox-reference)Emacsvox Keymaps. in the _Emacsvox Reference
+Manual_.  To check what a package or your own configuration has changed,
+use ‘C-h k’, ‘C-h m’ or ‘C-h b’ in the affected buffer.
 
 6.6 Ask the Emacsvox community
 ==============================
@@ -3239,18 +3205,16 @@ File: emacsvox.info,  Node: Audio Desktop,  Next: Aural Presentation,  Prev: Usi
 7 Work With The Audio Desktop
 *****************************
 
-Emacs uses buffers for documents, application views, search results, and
-other work.  Each buffer has modes that understand its content.
-Emacsvox uses that information to present text and state changes through
-speech, voices, sounds, and structured navigation.  Together, these form
-the _audio desktop_: the same Emacs environment, experienced through its
-commands and auditory feedback rather than through a separate graphical
-desktop.
+When you leave a draft to consult a manual, Emacs keeps both available
+in separate _buffers_.  You can switch between them in one window or
+display both at once.  Each buffer has its own editing position and
+modes.
 
-   A useful habit is to press ‘C-e m’ to hear the current buffer and
-mode, then ‘C-h m’ to discover the commands available there.  This
-approach works in files, Web pages, mail, shells, and other Emacs
-applications.
+   The _audio desktop_ brings these parts of Emacs together through
+speech and sound.  Press ‘C-e m’ to hear which buffer and mode you are
+in, then ‘C-h m’ to learn which commands work there.  The same two
+questions help you find your way in a file, web page, mail message or
+shell.
 
 * Menu:
 
@@ -3292,34 +3256,24 @@ document without reopening it.
 7.1.1 Cycle Between Buffers of the Same Kind
 --------------------------------------------
 
-When several buffers use the same major mode, you can cycle among them
-without recalling their names.  This is useful for comparing Org notes,
-visiting several Dired directories, or moving between source files.
+To compare two Org notes, press ‘C-e n’ in one of them.  Emacsvox
+selects the next buffer in the same major mode.  Use ‘C-e p’ to go back.
+This works across projects and directories, so you can also cycle among
+Dired buffers or source files that share a mode.
 
-   Press ‘C-e n’ to select the next buffer with the same major mode, or
-‘C-e p’ to select the previous one.  For example, from an Org buffer
-these commands visit other Org buffers, skipping all buffers that do not
-use the same major mode.  Buffers are grouped by major mode, not by
-project or directory.
+   After the first command, press ‘n’ or ‘p’ to keep cycling.  You can
+reverse direction at any time.  For example, ‘C-e n n p’ takes you
+forward twice and back once.  The sequence wraps at either end.
 
-   After the first command, you only need the final letter: ‘n’
-continues forward and ‘p’ moves backward.  You can change direction at
-any time, and cycling wraps around when you reach the end.  For example,
-‘C-e n n p’ moves forward twice, then returns to the buffer you just
-left.
+   To include buffers in other modes, use ‘C-e .’ for the next buffer or
+‘C-e ,’ for the previous one.  While cycling you can switch freely
+between ‘.’ and ‘,’ for all modes and ‘n’ and ‘p’ for the current mode.
 
-   To navigate without the major-mode filter, use ‘C-e .’ for next
-buffer or ‘C-e ,’ for previous buffer.  You can then repeat with just
-‘.’ or ‘,’, in the same way as ‘n’ and ‘p’.  You can also switch between
-these controls while cycling.
-
-   The temporary buffer-selection controls also include ‘b’ to select a
-buffer by name, ‘f’ to open a file, ‘k’ to kill a buffer, and ‘o’ to
-change windows.
-
-   Press ‘C-g’ when finished to return to normal editing.  A key outside
-the temporary buffer-selection controls also ends cycling and performs
-its normal action.  To choose a particular buffer by name, use ‘C-x b’.
+   The same temporary keys let you select a buffer by name with ‘b’,
+open a file with ‘f’, kill a buffer with ‘k’ or change windows with ‘o’.
+Press ‘C-g’ to finish cycling.  Any key outside this set ends cycling
+and performs its usual action, so leave the temporary keys before typing
+a letter such as ‘k’ into your document.
 
 
 File: emacsvox.info,  Node: Working With Windows,  Next: Object Oriented Desktop,  Prev: Desktop Objects,  Up: Audio Desktop
@@ -3505,11 +3459,9 @@ Keep a reference and a draft in separate windows: Reference And Draft
 Windows.  Select the intended view and inspect its buffer before
 editing; ‘C-e C-w’ describes the arrangement.
 
-   Applications often create several related buffers, such as a search
-result and an individual message.  Their mode help explains the commands
-for moving among those views.  Treat each buffer as a place you can
-revisit, rather than as a dialog that must be completed before doing
-anything else.
+   In a mail application, for example, you might have one buffer for the
+search results and another for a message.  Press ‘C-h m’ in the message
+to find the command that returns you to the results.
 
 7.4.4 Search Wherever You Are
 -----------------------------
@@ -3543,25 +3495,23 @@ identifies what happened; presentation rules choose the feedback.  The
 speech server then produces it with the voices and output capabilities
 on your machine.
 
-   Return to the item whose feedback you want to understand and leave
-point on it.  Press ‘C-e E’ to explain that item, ‘C-e H’ for the
-settings menu, or ‘C-e S’ for the current task's focused settings where
-available.  The workflows below use these inspection and editing tools
-rather than hand-edited configuration files.  *note Read the key
-instructions: Emacs Key Notation. explains how to enter the sequences.
+   When a particular item sounds unfamiliar, leave point on it and press
+‘C-e E’.  Feedback Details helps you decide whether to change a rule, a
+voice or the way sound reaches you.  See *note Choose the change you
+need: Choosing A Presentation Change. for examples.  To try a voice
+before changing anything, start with *note Listen without changing
+settings: Previewing An Installed Voice.
 
-   *note Choose the change you need: Choosing A Presentation Change.
-helps you pick the right tool.  To listen without making changes, start
-with *note the voice-preview exercise: Previewing An Installed Voice.
-The rest of the chapter explains feedback rules, voices, engines,
-sounds, output and saved setups.  Each procedure includes its own menu
-route.  Action search at ‘C-e H a’ can also select the relevant control
-before you activate it.
+   Open ‘C-e H’ for settings or ‘C-e S’ for controls that apply to your
+current task.  Each procedure gives the menu keys.  You can also press
+‘C-e H a’ to search for an action and inspect it before you activate it.
+For help entering the keys, see *note Read the key instructions: Emacs
+Key Notation.
 
-   When something is wrong, go directly to *note Troubleshooting and
-recovery: Presentation Troubleshooting.  In an Aural interface, ‘C-c
-C-i’ opens its manual topic; ‘q’ in Info returns to that interface.  In
-the interface's Help, ‘i’ opens the same topic.
+   In an Aural editor, press ‘C-c C-i’ for its manual topic or ‘i’ in
+the editor's Help.  Press ‘q’ in Info to return.  If a change gives
+unexpected results, see *note Troubleshooting and recovery: Presentation
+Troubleshooting.
 
 * Menu:
 
@@ -3715,39 +3665,38 @@ File: emacsvox.info,  Node: Returning From Settings,  Next: Finding Settings And
 8.2.2 Choose an entry point and preserve your place
 ---------------------------------------------------
 
-The Emacsvox menu, ‘C-e H’, groups settings by task.  ‘C-e S’ opens the
-current buffer's focused integration settings, or general buffer
-settings when no focused menu exists.  ‘C-e H .’ always opens general
-buffer settings.  A directly opened focused menu captures the buffer on
-entry; ‘q’ closes it and announces the restored buffer and mode with a
-close earcon.
+Start in the buffer you want to change.  Press ‘C-e H’ for the main
+settings menu.  Press ‘C-e S’ for the current application's settings, or
+general buffer settings if the application has no menu of its own.  ‘C-e
+H .’ always opens general buffer settings.  When you open a focused menu
+directly, ‘q’ closes it.  You hear a closing cue and the name and mode
+of the buffer you return to.
 
-   The menu captures the source item for contextual actions.  In
-Feedback Details, ‘q’ returns to the menu with the same item and
-settings scope; another ‘q’ closes that menu.  Opening Feedback Details
-directly keeps its usual return destination.  A changed or deleted
-source item must be selected again by reopening the menu.  If the source
-buffer has closed, the menu cannot resume.
+   Emacsvox remembers the item at point when you open settings.  This is
+the _captured source_.  Even if you move point in the original buffer,
+menu actions still refer to that item.  Press ‘b’ in the main menu (‘C-e
+H b’ from a document) to return to its position and hear the line.  To
+work on a different item, or if the original has changed or disappeared,
+close the menu and reopen it at the item you want.  If you close the
+source buffer, Emacsvox cannot resume its menu.
 
-   Editor and manager ‘h’ keys open the Transient settings menu with the
-original source item.  Closing that menu returns to the editor without
-saving or discarding its draft.
+   Where ‘q’ takes you depends on how you opened the view.
 
-   The menu continues to refer to the item captured when you opened it,
-even if you move point in the source buffer.  Use ‘C-e H b’ to return to
-that position.  To work on a different item, close the menu and reopen
-‘C-e H’ from the new item in an ordinary buffer.
+   • In Feedback Details, ‘q’ returns to the same menu item and scope if
+     you came from a menu.  Another ‘q’ leaves that menu.  If you opened
+     the report directly with ‘C-e E’, ‘q’ returns to the source.
+   • In an editor or manager that offers ‘h’, use it to open settings
+     for the captured source.  Closing that menu takes you back to the
+     editor with your draft intact.  To finish editing, use the editor's
+     own ‘q’ or finish action.
 
-   The former Aural Home table remains available through ‘M-x
-emacsvox-aural’ for existing configurations.  Its ‘C-e H h’ entry has
-been retired; the workflows below use the settings menus.
+   Leaving a menu keeps applied changes in effect.  Keeping an
+unfinished draft lets you resume it during this session.  See *note
+Choose what persists: Saving And Startup. for work you want to keep
+after restarting Emacs.
 
-   Leave an editor using its own ‘q’, ‘h’ or finish action before using
-menu keys.  The same letter can mean something else while the editor
-still has focus.  Returning does not reverse an applied setting, and
-keeping an unfinished draft does not save it.  See *note Choose what
-persists: Saving And Startup. before leaving work that you need in a
-later session.
+   For existing configurations, ‘M-x emacsvox-aural <RET>’ still opens
+the Aural Home table.  The former ‘C-e H h’ sequence is unavailable.
 
   1. Navigate menus and read Help
 
@@ -4341,13 +4290,13 @@ made by that workflow in the selected scope.  ‘q’ returns to the report.
 
 ‘C-e H x’ opens the experimental Outline version of Feedback Details.
 It is read-only, with a visible summary and initially folded fields.
-‘<TAB>’ on a heading cycles visibility, ‘S-<TAB>’ cycles the whole
-report, and ‘n~/~p’ moves between visible headings.  Standard Outline
-minor-mode commands are available under ‘C-c @’, including ‘C-c @ C-u’
-for the parent.  Arrows read visible lines.  ‘<RET>’ folds a heading or
-activates an action.  Away from a heading, ‘<TAB>’ and ‘M-n’ move to the
-next visible action.  Playback and editing use the report commands
-above.
+‘<TAB>’ on a heading cycles visibility and ‘S-<TAB>’ cycles the whole
+report.  Use ‘n’ for the next visible heading or ‘p’ for the previous
+one.  Standard Outline minor mode commands are available under ‘C-c @’,
+including ‘C-c @ C-u’ for the parent.  Arrows read visible lines.
+‘<RET>’ folds a heading or activates an action.  Away from a heading,
+‘<TAB>’ and ‘M-n’ move to the next visible action.  Playback and editing
+use the report commands above.
 
    ‘o’ compares Outline with the original layout.  Refreshing draft
 status with ‘g’ preserves folds and position; returning from an editor
@@ -4495,11 +4444,12 @@ File: emacsvox.info,  Node: Guided Feedback Changes,  Next: Choosing A Voice For
 ---------------------------------
 
   1. Move to an item and press ‘C-e H f c’ to capture _Current item_.
-     For earlier feedback, open ‘C-e H f h’, select a record, and press
-     ‘C’.  A multipart record expands numbered parts in playback order.
-     Move with ‘n~/~p’ to hear text in captured voices, ‘O’ to replay
-     the part, and ‘<RET>’ to choose it.  Truncated history cannot
-     provide a complete original/proposed comparison.
+     For earlier feedback, open ‘C-e H f h’, select a record and press
+     ‘C’.  If the record has several parts, they appear in playback
+     order.  Use ‘n’ and ‘p’ to hear each part in the captured voices.
+     Press ‘O’ to replay a part and ‘<RET>’ to choose it.  A truncated
+     record cannot provide a complete comparison with your proposed
+     change.
 
   2. Press ‘c’ to expand component changes and ‘<RET>’ on a choice.
      _Content voice_ expands named voices, identifies original and
@@ -4600,11 +4550,12 @@ File: emacsvox.info,  Node: Choosing A Voice For An Item,  Next: Managing Feedba
      the current prompt voice.  It need not have been spoken before you
      begin.
 
-     In the remapping editor, move with ‘n~/~p’ or arrows.  ‘<RET>’ on
-     _Voice_ chooses a voice, _Preview original_ plays the captured
-     item, and _Preview change_ plays the draft.  ‘O~/~P’ provide the
-     same previews; ‘S’ stops.  Previewing does not save or retune the
-     named voice.  Use ‘C-e H f e’ for an exact earcon remap.
+     In the remapping editor, move with ‘n’, ‘p’ or the arrows.  Press
+     ‘<RET>’ on _Voice_ to choose a voice.  Use _Preview original_ (‘O’)
+     to hear the captured item and _Preview change_ (‘P’) to hear your
+     draft.  Press ‘S’ to stop.  Previewing leaves the named voice and
+     saved settings unchanged.  To remap an exact earcon, use ‘C-e H f
+     e’.
 
   3. Choose _How long_: personal persists across Emacs sessions, session
      lasts until Emacs exits, and buffer affects only the captured live
@@ -4633,10 +4584,10 @@ rule, and ‘d’ removes it.  Removing an override restores the next weaker
 contribution rather than leaving a copied default.
 
    In the rule list, ‘<RET>’ or ‘e’ opens the selected rule's panel.
-Other rules stay in the working draft.  ‘n~/~p’ moves through settings
-and ‘<SPC>’ reads the selected value.  ‘<RET>’ expands _What should
-match_, _Content_, _Before content_, or _After content_.  Matching
-criteria toggle included/excluded states.
+Other rules stay in the working draft.  Move through settings with ‘n’
+and ‘p’.  Press ‘<SPC>’ to hear the selected value.  Press ‘<RET>’ to
+expand _What should match_, _Content_, _Before content_ or _After
+content_.  You can include or exclude each matching criterion.
 
    Within _Content_, _voice_ and _speak_ expand choices in place with
 the current selection shown.  Other fields ask for the selected value.
@@ -4917,8 +4868,8 @@ eSpeak alone leaves the accent to the engine.  Each palette inherits
 their own voice choices.
 
    The Omnivox setting ‘omnivox-default-voice-id’ and the command ‘M-x
-omnivox-select-voice’ select a physical voice for legacy speech on the
-current engine.  Ordinary Emacsvox reading uses the palette choice
+omnivox-select-voice <RET>’ select a physical voice for legacy speech on
+the current engine.  Ordinary Emacsvox reading uses the palette choice
 above.
 
 * Menu:
@@ -5449,29 +5400,54 @@ voices across engines.  Direct view shortcuts remain available.
 8.9.1 Choose a reading language
 -------------------------------
 
-To hear a document in another language, open it and run ‘M-x
-emacsvox-set-reading-language’.  Enter a tag such as ‘fr’ for French or
-‘fr-CA’ for Canadian French.  Clear the entry to return to the default.
-With a prefix argument, the command saves the default reading language
-for buffers that inherit it.  You can also choose _Reading language_
-under _Speech settings_.  A buffer override lasts until you clear it or
-close the buffer.  Notifications keep their usual voices.
+Choose a reading language when you want Omnivox to use a suitable voice
+for the text in a document.  To limit which voices appear in the
+browser, use the language filter described below.  Filtering the list
+leaves your reading voice unchanged.
 
-   Run ‘M-x emacsvox-edit-language-voices’ to save a fallback order.
-For example, enter ‘fr-CA’, choose _Exact tag_, and pick your preferred
-voices in order.  Empty voice input allows any other matching voice.  At
-the next language prompt you can enter ‘fr’ and choose _Include regional
-and script variants_ to allow other French voices.  Empty language input
-finishes the list.  Choose whether to hear a notice and continue in your
-usual voice, or hear a notice and pause that reading.  You can review or
-reorder the saved entries with ‘M-x customize-option’ on
-‘emacsvox-language-voice-preferences’.
+  1. Open a French document that uses the default language.  Press ‘C-e
+     H s l’ (lower-case L) and check that the prompt asks for the
+     buffer's reading language.  You can also run ‘M-x
+     emacsvox-set-reading-language <RET>’ directly.
+  2. Enter ‘fr’ for French or ‘fr-CA’ for Canadian French and press
+     ‘<RET>’.  If you used the menu, close it with ‘C-q’.  Read a line
+     with ‘C-e l’.  Notifications keep their usual voices.  A named
+     voice with an explicit physical voice also keeps that assignment.
+  3. To return to the inherited language, repeat the command and leave
+     the answer empty.  Otherwise the choice lasts until you close the
+     buffer.
 
-   Without saved preferences, ‘fr’ tries an exact French tag and then
-its regional voices.  A regional request such as ‘fr-CA’ tries that
-exact tag.  A named palette role with an explicit physical voice keeps
-its assignment.  A worker with an older speech protocol follows your
-choice to continue or pause and reports the limitation.
+   Without a preference of your own, ‘fr’ tries an exact match first,
+then regional French voices.  A regional tag such as ‘fr-CA’ tries only
+that exact tag.  To change the default for all buffers that inherit it,
+run ‘C-u M-x emacsvox-set-reading-language <RET>’ or choose _Reading
+language_ in global scope.  An empty answer there restores the usual
+palette voice.
+
+   To set the order in which Omnivox tries voices for a language, press
+‘C-e H s v’ or run ‘M-x emacsvox-edit-language-voices <RET>’.  For
+example, you can prefer Canadian French and accept other French voices
+if needed.
+
+  1. Enter ‘fr-CA’ and choose _Exact tag_.  Select preferred voices in
+     order.  At the voice prompt, an empty answer ends your list.
+     Omnivox tries the listed voices first, then any other eligible
+     exact match.
+  2. At the next language prompt, enter ‘fr’ and choose _Include
+     regional and script variants_.  Choose voices as before.  Leave the
+     next language prompt empty to finish.
+  3. Choose what happens if no voice matches.  You can hear a notice and
+     continue in your usual voice, or hear a notice and pause reading.
+     An older worker that cannot honour the language request reports the
+     limitation and follows the same choice.  To cancel the edit and
+     keep your previous preferences, press ‘C-g’ before you choose an
+     action.
+
+   The final choice replaces the preferences for that language.  To
+review or reorder them, run ‘M-x customize-option <RET>’ and enter
+‘emacsvox-language-voice-preferences’.  Both language preferences and
+the global reading default use Customize.  If Emacs has no file in which
+to save them, the change lasts for this session only.
 
 8.9.2 Find and filter installed voices
 --------------------------------------
@@ -5645,8 +5621,9 @@ selection follows the standard baseline or is explicit.  Saving into an
 existing destination changes that resource; it is not preview-only
 practice.
 
-  1. In the voice browser, open ‘t’, adjust a field, and preview with
-     ‘P~/~B’.  Press ‘w’ to keep it.
+  1. In the voice browser, press ‘t’ to open an experiment.  Adjust a
+     field, press ‘P’ to hear the result and ‘B’ to compare it with the
+     original.  Press ‘w’ to choose where to keep it.
   2. Select the personal destination and named voice ‘bolden’.  Choose
      _Physical voice and adjustments — this choice_, then _Add as
      preferred_.  This places the experiment first while retaining
@@ -5719,11 +5696,18 @@ remain.  The speech-settings scope does not change these saving rules.
      without writing.  The prefix saves that baseline and preference.
      Explicit named-voice physical choices outrank it.
 
-     Workbench policy is shared across palettes.  ‘O’ toggles preferred
-     engines and ‘[~/~]’ reorders them; ‘f’ toggles fallbacks and
-     ‘{~/’}~ reorders them.  ‘D’ enables/disables and ‘K’ requests a
-     recovery probe.  These are staged changes; ‘w’ saves and applies.
-     Physical choices for an individual entry are saved in its voice
+     Workbench uses the same engine order for all palettes.  Select an
+     engine and choose which list to change.
+
+        • Press ‘O’ to add or remove a preferred engine.  Move it
+          earlier with the left square bracket (‘[’) or later with the
+          right square bracket (‘]’).
+        • Press ‘f’ to add or remove a fallback engine.  Move it earlier
+          with the left brace (‘{’) or later with the right brace (‘}’).
+
+     Press ‘D’ to enable or disable an engine and ‘K’ to request a
+     recovery probe.  Press ‘w’ to save and apply staged changes.  To
+     change the physical voice of one palette entry, use its voice
      editor.
 
      Names appear first in tables; ‘x’ details capabilities, native IDs,
@@ -5867,9 +5851,10 @@ File: emacsvox.info,  Node: Changing One Sound,  Next: Changing Tones,  Prev: So
   2. Return to the list and press ‘C’ for _Change this feedback_.
      Select the relevant part if needed, then ‘c’, _Suppress one
      component_, and the cue.
-  3. Compare ‘O~/~P’: speech and other components should remain.
-     Inspect criteria with ‘m’, then choose _This Emacs session_ through
-     ‘l’.
+  3. Press ‘O’ for the original and ‘P’ for the preview.  Listen for the
+     same speech and other cues with only the selected sound missing.
+     Check the matching criteria with ‘m’, then press ‘l’ and choose
+     _This Emacs session_.
   4. Apply with ‘a’ and repeat the source action.  Matching feedback
      should omit that cue; other identities or unmatched contexts remain
      unchanged.
@@ -5899,12 +5884,13 @@ visually blank line regardless of its presentation.
      originally lay between other components, choose _Before the other
      feedback_ when asked about placement.  Review that movement in the
      summary as well as pitch/duration.
-  3. Compare ‘O~/~P’.  Other content should remain.  A named tone can be
-     selected instead of numeric values.
+  3. Press ‘O’ for the original and ‘P’ for the preview.  Listen for the
+     new tone and check that the other feedback is unchanged.  You can
+     also choose a named tone in place of the numeric values.
   4. Review criteria with ‘m’, choose session lifetime with ‘l’, then
      ‘a’.  Visit another matching blank line to hear the live result.
-  5. Disable/delete the session rule through ‘C-e H r o’ to restore the
-     earlier behaviour.  It also expires when Emacs exits.
+  5. Open ‘C-e H r o’ and disable the session rule with ‘t’ or remove it
+     with ‘d’.  The rule also expires when Emacs exits.
 
    If the record contains a sampled cue, _Change a tone_ is unavailable.
 Explain it, then suppress that cue and add a tone with separate rules if
@@ -5963,3 +5949,118 @@ capability still apply.  Use Customize's Apply or Save actions
 deliberately.  To return to built-in behaviour, choose _Normal_ in
 Direction mapping and save if you also want to replace a saved custom
 function.
+
+
+File: emacsvox.info,  Node: Personal Sound Packs,  Prev: Spatial Presentation Controls,  Up: Sounds And Space
+
+8.10.6 Inspect And Maintain A Personal Sound Pack
+-------------------------------------------------
+
+In the manager, ‘o’ opens the directory and ‘g’ rescans.  For a
+discovered personal pack, ‘e’ edits summary, parent, coverage profiles,
+and default spatialisation.  Built-ins are read-only.  Editing metadata
+saves immediately; this is not a retained voice-editor draft.
+
+   Coverage profiles declare cue sets for validation, not working
+Presentation Profiles.  Native assets belong to the pack; effective ones
+include inherited and fallback cues.  Validation and details explain
+those sources.
+
+   Use the cue browser's ‘a’ to replace a cue from the recording
+library.  Its _Availability_ distinguishes explicit assignments from
+native files and inherited sounds.  Assigned recordings show their names
+in ‘Recording / file’; row speech includes the name and provider.  The
+manager does not record or edit audio, or create a pack through a
+wizard.  For a new personal pack directory, see *note Authoring Sound
+Packs: (emacsvox)Authoring Sound Packs. in the Developer Guide.
+
+8.10.7 Browse recordings and assign them to cues
+------------------------------------------------
+
+Open ‘C-e H o l’ for the recording library, or run ‘M-x
+emacsvox-sound-library’.  The default directory is
+‘~/.emacsvox/sounds/library/’; change it through ‘M-x customize-option
+<RET> emacsvox-sound-library-directory <RET>’.  Put Ogg, WAV, MP3 or
+FLAC files there, optionally in collection subdirectories, then press
+‘g’ to rescan.  ‘i’ imports a copy into a named collection and leaves
+its source intact.  Adding files does not create cues or assign them to
+events.
+
+   Up and Down move between recordings and, by default, play each
+recording alongside its row announcement.  Left and Right read names,
+collections, durations and known assignments without replaying the
+recording.  ‘<SPC>’ or ‘P’ replays the current recording and ‘S’ stops.
+
+   To change automatic playback, open _Library preview_ with ‘C-e H o
+L’, or choose it from the library's ‘C-c C-a’ Actions menu.  Choose
+_Off_, _Before announcement_, _Alongside announcement_ or _After
+announcement_.  Arrows explain choices without applying them; ‘<RET>’
+applies the selected choice to all library buffers.  ‘S’ saves it across
+restarts and ‘q’ returns.  Off still allows explicit replay with ‘<SPC>’
+or ‘P’.  Before and After require Omnivox timeline support: Before
+finishes the recording before speaking; After finishes speaking before
+playing the recording.  Moving again cancels the previous sequence.
+Alongside also supports external audio players, which control their own
+playback.
+
+   ‘/’ filters names and collections; an empty search restores all rows.
+‘u’ filters recordings without saved assignments; it also keeps pending
+choices visible so you can review them.  Duration is shown when the
+optional ‘ffprobe’ program is available.  Playback still depends on your
+audio backend.  Identical file bytes appear once, even under several
+names.
+
+   To assign several sounds in a writable personal pack:
+
+  1. Select a recording in the library and press ‘a’ to choose the
+     destination pack and cue.  This queues the recording without
+     saving.  Alternatively, open ‘C-e H o p’, select the pack, then
+     ‘<RET>’ for its cues.  Find the cue and press ‘a’ to open the
+     library, then ‘<RET>’ to queue a recording.
+  2. The row shows and speaks _Pending_ with the pack and cue.  ‘<SPC>’
+     previews the row; ‘C’ plays the saved sound for the current cue.
+     Browse and press ‘<RET>’ to replace that cue's pending choice.
+     Saved cue assignments stay unchanged.
+  3. To assign another cue, select another recording and press ‘a’
+     again.  Choose the cue; the pack stays the same.  You stay in the
+     same buffer, and earlier choices remain pending.  Repeat for as
+     many cues as needed.  The header shows the current cue and the
+     number of pending changes.
+  4. Press ‘W’ to save all pending changes together.  Their status
+     becomes _Saved_.  Speech confirms the number of assignments, the
+     pack and whether it is active.  An active pack uses the saved
+     sounds; an inactive pack stays inactive.
+  5. Press ‘q’ to return to the opening menu or cue row.  This discards
+     any changes still pending and announces how many were discarded.
+     Saved assignments stay in place.  Reopen the library to choose a
+     different pack.
+
+   A recording can serve several cues.  Its row lists each pending and
+saved assignment separately.  Replacing one pending choice leaves the
+other cues' choices intact.  Until Save, an old recording still shows
+its saved assignment because that is the sound currently used.
+
+   To restore inheritance, open that cue's assignment and press ‘R’.
+This queues Reset to parent alongside any other pending changes.  ‘W’
+saves them together, skipping that cue's local assignment and revealing
+its parent or fallback while retaining original audio files.  Select and
+save another recording to replace it again.  If the pack or a candidate
+changes while pending, Save refuses the stale edit and leaves the whole
+batch unsaved.  Cancel, refresh and reopen it.
+
+   Saved assignments copy audio into the pack.  Renaming or removing the
+library source cannot break that copy.  To move a pack, copy its whole
+directory and retain its parent packs; the library is not required for
+playback.  Older filename-based packs continue to work.  A saved
+assignment takes precedence over their local file for that cue.
+
+   ‘o’ opens the library directory for file management.  ‘d’ deletes the
+selected library file after confirmation, refusing recordings assigned
+in known packs or pending in the current buffer.  Assignment reporting
+covers configured packs, not copies elsewhere.  Original imports outside
+the library and audio copied into packs remain intact.
+
+   This browser does not upload audio to a remote speech host.  Personal
+library paths outside the configured workstation sound root cannot be
+previewed through the remote resource route.  Use local playback for
+those recordings; remote resource installation remains a separate task.

@@ -246,13 +246,16 @@ command that opens a settings menu. Release Control-e before typing capital H.
 Once the menu is open, its own displayed letters choose actions. They are not
 additional keys to hold with Control.
 
-Inside an Emacsvox settings menu, arrows browse and ~RET~ activates a choice.
-~?~ followed by an item's key explains it; ~q~ goes back and ~C-q~ closes
-the sequence. Shift-left/right adjusts a selected numeric control where offered.
-To inspect the selected item, use ~C-c l~ to repeat it, ~M-f~/~M-b~ for words
-or ~C-f~/~C-b~ for characters. In this menu context ~C-a~/~C-e~ reaches the
-start/end of item review, so ~C-e~ is not the speech prefix. Menu-specific
-bindings take precedence; [[settings-menu-review][menu review]] explains the full set and its limits.
+In an Emacsvox settings menu, use the arrows to browse and ~RET~ to
+activate the selected item. Press ~?~ followed by an item's key for Help.
+Where available, Shift with Left or Right adjusts a number. Press ~q~ to
+go back one menu or ~C-q~ to close the sequence.
+
+Press ~C-c l~ to hear the selected item again. Review it a word at a time
+with ~M-f~ and ~M-b~, or a character at a time with ~C-f~ and ~C-b~.
+Here ~C-a~ goes to the start of the item and ~C-e~ goes to its end.
+The speech prefix works again when you leave the menu. A menu's own
+bindings take precedence over the [[settings-menu-review][review keys]].
 
 A voice editor, terminal, table reader or another Transient
 application retains its own keys. The same letter can mean Save in an editor,

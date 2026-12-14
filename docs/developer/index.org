@@ -4,25 +4,34 @@
 :DESCRIPTION: Develop, document, test, and maintain Emacsvox.
 :END:
 
-This guide is for people changing Emacsvox source, documentation, integrations,
-speech-server protocols, build machinery, or release staging.  It is included
-at the end of the published manual so that an installed Info manual and an
-offline checkout remain complete, but it is not part of the ordinary
-installation and use path.
+Use this guide when you change Emacsvox. It is included in the
+installed Info manual so you can consult it offline.
 
-Before making a governed change, read =AGENTS.md= and every accepted record in
-=docs/adr/=.  Use the Emacs selected by =local.mk= for repository checks.  The
-generated [[info:emacsvox-reference#Top][Emacsvox Reference Manual]]
-is the exact inventory of Lisp commands, options, and keymaps; the chapters
-that follow explain contracts and procedures that cannot be generated from
-those interfaces.
+- To edit a manual or check its generated files, see
+  [[*Documentation Maintenance][Documentation maintenance]].
+- To work on the client or a speech server, see
+  [[*Speech Server Protocols][Speech server protocols]].
+- To build Emacsvox, test a package integration or prepare a release,
+  see [[*Integration Maintenance][Integration maintenance]].
+- For the complete list of Lisp commands, options and keymaps, use the
+  generated [[info:emacsvox-reference#Top][Emacsvox Reference Manual]].
 
-The entry and bootstrap files live directly under =lisp/=. Load
-=emacsvox-setup.el= from that directory. Related modules occupy six directories:
-=core/= for shared reading and navigation, =aural/= for presentation services,
-=speech/= for engine and transport code, =voices/= for logical voice data,
-=ui/= for settings and editors, and =integrations/= for package adapters.
-Use the existing filenames, features and commands when loading a module.
+Read =AGENTS.md= before making changes. For architecture, workflows,
+versioning, release tooling or documentation publication, also read
+all the decisions in =docs/adr/=. Use the Emacs selected by =local.mk=
+for repository checks.
+
+The entry and bootstrap files are in =lisp/=. Load =emacsvox-setup.el=
+from there. To find a module, start with the part of Emacsvox it serves.
+
+- =core/= contains shared reading and navigation commands.
+- =aural/= provides presentation services.
+- =speech/= connects to speech engines and handles transport.
+- =voices/= defines logical voices.
+- =ui/= contains settings menus and editors.
+- =integrations/= adapts packages for speech.
+
+Use the existing file names, features and commands to load a module.
 
 When adding a module, use its owning directory and update =lisp/Makefile=.
 That file remains the compilation and dependency inventory. The data-only

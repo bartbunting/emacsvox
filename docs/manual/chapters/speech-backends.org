@@ -9,14 +9,14 @@ use /Omnivox/. The server communicates with the engine that produces speech:
 normally eSpeak NG on GNU/Linux, AVSpeechSynthesizer on macOS, and WinRT
 SpeechSynthesizer on Windows.
 
-Follow [[*Getting Started: Installation and First Speech][Installation]] if you have not yet obtained speech. This chapter is for
-choosing a supported platform route, installing or configuring a different
-backend, and diagnosing problems. Omnivox's native build procedures, engine
-behaviour, and versioned protocols belong to
-[[https://github.com/bartbunting/omnivox][the Omnivox repository]].
+For your first speaking session, follow [[*Getting Started: Installation and First Speech][Installation]]. To change
+a working setup, start with the [[*Supported Platform Routes][supported platforms]]. If speech
+has stopped or sounds delayed, go to [[*Backend Diagnostics And Responsibilities][speech server diagnostics]].
 
-Use the manual supplied with your checkout or installed package when following
-menu routes; older releases may provide a different interface.
+Use the manual that came with your checkout or package. Older releases
+may have different menus. For native builds, engine behaviour and the
+protocols supported by each release, see the
+[[https://github.com/bartbunting/omnivox][Omnivox repository]].
 
 ** Supported Platform Routes
 :PROPERTIES:
@@ -399,41 +399,64 @@ discovery without invoking the separate release installer.
 :TEXINFO_NODE: no
 :END:
 
-/Browse voices/ combines reported voices and the installed library, including
-disabled downloads. This dedicated browser preserves Workbench's filters and
-staged edits. Languages have expandable headings with counts; ~RET~ toggles.
-A one-language list starts expanded and selection/folding are remembered.
-~RET~ or ~P~ on a voice auditions an exact sample, ~x~ shows details, and ~t~
-opens an unsaved experiment. Saving asks for a palette destination; browsing
-or previewing changes no palette. ~q~ returns to selected engine details.
+Choose /Browse voices/ to hear the voices the engine reports and
+check which downloads you have installed, including disabled ones.
+The library loads in the background without repeated announcements.
+Browsing here leaves your Workbench filters and pending edits in place.
 
-The library loads in the background without repeated speech. /Installed/
-distinguishes managed library entries from supplied voices. /Enabled/ shows
-the choice to use at the next Apply. /Active/ shows where a voice can currently
-be used: both streams, main only, notification only or neither. It does not
-measure memory use or confirm that you can hear the voice. /Unknown/ means
-the reported information is missing or inconsistent; press ~R~ to refresh.
-Samples use main speech. Enable inactive downloads and Apply before sampling.
+Each language heading gives a count. Press ~RET~ to expand or collapse
+it. A list with only one language opens expanded. The browser remembers
+your selection and which groups you opened.
 
-/Voice variants/ in eSpeak details lists the running worker's bundled variants.
-Choose a base with ~b~, browse with arrows or ~C-n~/~C-p~, and audition with
-~P~ or ~RET~. Sorting is alphabetical by displayed name, ignoring capitalisation.
-The older ~p~ preview key also remains. Variants require no download, enablement,
-saving, or speech restart.
+On a voice, press ~RET~ or ~P~ to hear a sample of that voice, ~x~ for
+details or ~t~ to try changes without saving. Samples use main speech.
+To hear an inactive download, enable it and choose /Apply/ first.
+Browsing and previewing leave your palettes unchanged. If you save an
+experiment, you choose its destination palette. Press ~q~ to return to
+the selected engine's details.
 
-~u~, /Use in palette/, asks for palette and named entry, then opens the voice
-editor with the variant preferred, retaining fallbacks and tuning. Preview with
-~P~, then ~w~ for Save and apply, or save to the collection without selecting.
-Editing a built-in creates a personal copy; /Use at Startup/ remains separate.
-For Max as ordinary reading, choose the English base with ~b~, select =Max=,
-press ~u~, and select the palette's =default=. Preview/save there. The same
-=default= is alongside =indent= and other entries in normal palette editing.
+The status fields distinguish what you have installed from what you
+can use now.
 
-~V~ instead proposes the base/variant for every named voice. Create or update
-a personal palette, compare, then save; shared adjustments and existing fallback
-tuning survive. [[info:emacsvox#Editing Named Voices][Editing Named Voices]] explains review and recovery. ~q~ returns to variants
-with selection retained; ~v~ opens the base browser. Saved references remain
-valid. Older workers lacking on-demand variants report the need for an update.
+- /Installed/ identifies voices in the managed library, as distinct
+  from voices supplied with the engine.
+- /Enabled/ shows your choice for the next /Apply/.
+- /Active/ tells you whether the voice is available to main speech,
+  notifications, both or neither. It gives no measure of memory use
+  or audible output.
+- /Unknown/ means the information is missing or inconsistent. Press
+  ~R~ to refresh it.
+
+In eSpeak details, /Voice variants/ lists the variants bundled with
+the running worker, alphabetically by name regardless of case. You can
+try them without downloading, enabling or saving anything, and speech
+keeps running. An older worker without this support asks for an update.
+
+For example, to try Max as your ordinary reading voice, start in
+/Voice variants/.
+
+1. Press ~b~ and choose an English base voice. Find =Max= with the
+   arrows, ~C-n~ or ~C-p~. Press ~P~ or ~RET~ to hear the combination.
+   Lower-case ~p~ also previews it.
+2. Press ~u~ for /Use in palette/. Choose a palette and its =default=
+   entry, listed alongside =indent= and the other named voices. The
+   editor puts the variant first and keeps the existing fallbacks and
+   tuning.
+3. Press ~P~ to hear it with that tuning. Press ~w~ for /Save and apply/
+   or save to the collection without selecting the palette. Editing a
+   built-in palette creates a personal copy. To start future sessions
+   with it, choose /Use at Startup/ separately.
+
+To try the same base and variant throughout a palette or just for
+headings, press ~V~ in the variants list. Choose a new or existing
+personal palette, compare the result and decide whether to save.
+Shared adjustments and fallback tuning carry over. See
+[[info:emacsvox#Changing A Palette Physical Voice][Change a palette's physical voice]] for the review and
+[[info:emacsvox#Editing Named Voices][Editing named voices]] for individual changes and recovery.
+
+When you return to the variants list with ~q~, it remembers your
+selection. Press ~v~ there to browse base voices. Saved references
+to variants remain valid.
 
 **** Install and activate voice packages
 :PROPERTIES:
@@ -541,10 +564,12 @@ new helpers omit it, while existing helpers keep it until restart. Built-in SLT
 stays loaded and each worker loads its own enabled external voices. These
 switches are not a general per-voice policy or memory measurement.
 
-=OMNIVOX_PIPER_MODEL=, =OMNIVOX_FLITE_VOICES=, runtime environment settings,
-and legacy =EMACSVOX_ECI_DLL=/=EMACSVOX_DECTALK_DLL= override file options and
-are identified in details. Clearing an option returns to discovery/defaults.
-Direct-native executable launches do not consume the bundled launcher's options.
+Engine details identify environment variables that override file
+settings. These include =OMNIVOX_PIPER_MODEL=, =OMNIVOX_FLITE_VOICES=,
+runtime settings and the older =EMACSVOX_ECI_DLL= and
+=EMACSVOX_DECTALK_DLL=. Clearing a file option restores discovery or
+the default. Starting a native executable directly bypasses the bundled
+launcher's options.
 
 **** Manage the installed Omnivox release
 :PROPERTIES:
@@ -572,11 +597,15 @@ stays separate. /Refresh release files/ runs a bounded asynchronous file check;
 changed target before retrying. Completion gives a short notice without
 selecting another buffer; /Read last result/ opens retained complete output.
 
-Within details, ~TAB~/~S-TAB~ moves among actions and sections, ~RET~ activates
-or toggles, and arrows read visible fields. ~q~ returns to the selected engine
-row, ~h~ to Emacsvox settings, and ~?~ to Help. Selection and expansion survive
-background refresh. /Refresh status/ or ~g~ in current-worker details asynchronously
-requests both live inventories, not a release-file check.
+In details, press ~TAB~ for the next action or section and ~S-TAB~ for
+the previous one. Press ~RET~ to run an action or toggle a section.
+The arrows read visible fields. Use ~q~ to return to the selected
+engine, ~h~ for Emacsvox settings and ~?~ for Help.
+
+A background refresh preserves your selection and open sections. In
+the running worker's details, ~g~ or /Refresh status/ asks both speech
+workers for their current inventories. To check files on disk, use
+/Refresh release files/ in the installed release view.
 
 /Uninstall engine/ under /Engine installation/ removes only manager-installed
 Flite, RuTTS, Piper, or TGSpeechBox components. It does not remove the core,
@@ -1337,16 +1366,18 @@ Omnivox engine/model workflow, not a primary Emacsvox server.
 :DESCRIPTION: Locate failures and authoritative detail.
 :END:
 
-Local server messages/errors remain in diagnostics buffers, hidden from the
-ordinary buffer list by default. Use ~C-e H D m~ for main or ~C-e H D n~ for
-notification diagnostics, or ~M-x tts-show-diagnostics~ with =Speaker= or
-=Notify=. Missing local diagnostics are reported rather than invented.
+To read messages and errors from the local speech server, press
+~C-e H D m~ for main speech or ~C-e H D n~ for notifications. You can
+also run ~M-x tts-show-diagnostics RET~ and choose =Speaker= or =Notify=.
+Emacsvox tells you if there is no local diagnostic buffer for that
+choice.
 
-Set =tts-hide-diagnostic-buffers= to nil in Customize and restart speech to
-include them in the ordinary list. Existing diagnostics are retained; custom
-buffer switchers may show hidden buffers independently.
+Emacsvox normally hides these buffers from the buffer list. To include
+them, set =tts-hide-diagnostic-buffers= to =nil= in Customize and restart
+speech. Existing diagnostics remain available. A custom buffer switcher
+may already show hidden buffers.
 
-Choose the diagnostic at the failed layer:
+Start with the symptom you noticed.
 
 #+attr_texinfo: :indic asis :compact t
 - =omnivox= is not found ::
@@ -1375,37 +1406,47 @@ Choose the diagnostic at the failed layer:
   passwords, mail, and documents.
 - Speech works but is delayed ::
 
-  Note whether diagnostic logging is already enabled. Use ~C-e d D~ to enable
-  it only if needed, reproduce one short non-confidential presentation, then
-  restore its previous on/off state. The default log path is
-  =~/.emacsvox-aural-diagnostics.log= and can be changed
-  with ~C-u C-e d D~ when enabling. Records =dispatch-sent=,
-  =mixer-source-observed=, and =playback-terminal-observed= share a dispatch ID.
-  Match it in Omnivox logs to separate submission, queueing, synthesis, and
-  mixer-source delay. This Emacs log is off by default because submitted
-  speech text is complete. A mixer observation is not physical output;
-  device/hardware buffering can add delay. The diagnostics menu's ~l~ also
-  exposes the explicit session logging control with its privacy warning.
-- A presentation needs a repeatable construction example ::
+  The Emacs diagnostic log includes the full text sent for speech.
+  Logging is off by default. Use a short example without private
+  information and check whether logging is already on.
 
-  Run ~M-x emacsvox-aural-record-next-delivery~ and choose =main= or
-  =notification=. Repeat the affected action within 60 seconds. The recorder
-  captures one delivery on that stream; its own control announcements and
-  independent callback speech are excluded. Prefer a short, non-confidential
-  example. It does not enable diagnostic logging.
+  If needed, press ~C-e d D~ to start logging for this session. Emacsvox
+  reuses the last file or defaults to =~/.emacsvox-aural-diagnostics.log=.
+  To choose a file as you start logging, use ~C-u C-e d D~. The diagnostics
+  menu also offers ~l~ with a privacy warning. Reproduce the delay once,
+  then turn logging off again if you enabled it for this test.
 
-  ~M-x emacsvox-aural-recording-status~ reports capture state, client outcome
-  and size. ~M-x emacsvox-aural-export-recording~ saves a local JSON file and
-  clears the retained inputs. Its prompt explains that speech text and resource
-  paths may be included. Review the file before sharing. A failed save retains
-  the capture; ~M-x emacsvox-aural-cancel-recording~ discards it without stopping
-  speech. An exported file remains until you delete it.
+  Find the dispatch ID shared by =dispatch-sent=, =mixer-source-observed=
+  and =playback-terminal-observed=. Match it in the Omnivox logs to
+  distinguish time spent submitting, queueing and synthesising speech
+  from delay at the mixer. Audio buffering in the device can add more
+  delay before you hear the sound.
+- You want to reproduce how Emacsvox prepared a speech request ::
 
-  A capture is limited to 256 KiB. Oversized or unsupported input produces an
-  incomplete summary while speech continues. ~M-x emacsvox-aural-reproduce-delivery~
-  checks a saved file and reconstructs client data without playing it. A
-  matching result establishes construction only, not server admission or sound.
-  This diagnostic is separate from Recent Feedback and audible Replay.
+  Choose a short example without private information. Run
+  ~M-x emacsvox-aural-record-next-delivery RET~ and choose =main= or
+  =notification=. Repeat the action within 60 seconds. The recorder
+  captures one delivery on that stream, excluding its own announcements
+  and independent speech from callbacks. Diagnostic logging stays as
+  you set it.
+
+  Run ~M-x emacsvox-aural-recording-status RET~ to check the capture,
+  its size and the result in Emacs. The limit is 256 KiB. For larger
+  or unsupported input, you get an incomplete summary and speech
+  continues.
+
+  Use ~M-x emacsvox-aural-export-recording RET~ to save a local JSON
+  file. The prompt warns that the file may contain speech text and
+  resource paths. Review it before sharing. A successful save clears
+  the captured inputs from Emacs. If saving fails, you can try again
+  or run ~M-x emacsvox-aural-cancel-recording RET~ to discard the capture
+  without stopping speech. Exported files remain until you delete them.
+
+  Run ~M-x emacsvox-aural-reproduce-delivery RET~ to check the file
+  and reconstruct the request without playing it. A match confirms
+  how Emacsvox prepared the request. It cannot tell you whether the
+  server accepted it or sound reached the device. For listening, use
+  Recent Feedback and Replay.
 
 For server selection, the launcher and Windows staging, use this manual.
 For Omnivox builds, engine behaviour, command-line options and protocols, use

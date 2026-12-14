@@ -14,10 +14,11 @@ Emacsvox requires Emacs 30.2 or newer and is derived from Emacspeak. Emacspeak's
 pioneering audio-desktop design and T. V. Raman's original work remain the
 foundation of this project.
 
-Emacsvox works with Emacs commands and the structure of each application.
-It speaks the text you reach and announces relevant changes, rather than
-reading a screenful of characters indiscriminately. Distinctive voices mark
-structure; short sounds can identify an event without adding a spoken label.
+Emacsvox uses the structure of each application to decide what to speak.
+For example, when you move through mail, you can hear who sent a message
+and what it is about. In a document, a change of voice can tell you that
+you have reached a heading. A short sound can mark an event without
+interrupting the text with more words.
 
 ** Read the key instructions
 :PROPERTIES:
@@ -32,9 +33,8 @@ structure; short sounds can identify an event without adding a spoken label.
 #+cindex: prefix keys and prefix arguments
 #+cindex: keyboard shortcuts, reading
 
-Emacs manuals use a compact notation for keyboard instructions. Read this
-section before trying the commands below. You do not type the notation as
-text: it tells you which keys to press.
+Emacs manuals use a compact notation for keys. A hyphen joins keys
+you hold together. A space separates one step from the next.
 
 *** Hold modifiers; release them between steps
 :PROPERTIES:
@@ -136,24 +136,17 @@ For more detail, see [[info:emacs#User Input][Kinds of user input]], [[info:emac
 :DESCRIPTION: Get speech working and choose a learning or reference route.
 :END:
 
-Start with [[*Getting Started: Installation and First Speech][Installation]] if Emacsvox is not yet installed. It explains the
-supported installation routes, takes you to a clean speaking session, and
-provides recovery instructions when speech does not start. Once speech works,
-[[info:emacsvox#Guided Tutorial][Learn the audio desktop]] teaches reading, editing, Help, structure, and
-speech adjustments through six connected lessons and a disposable document.
-Return to [[*Basic Usage][Basic Usage]], [[*Find Help While You Work][Using Online Help]], and [[*Work With The Audio Desktop][Audio Desktop]] as everyday references.
+If you have yet to hear Emacsvox speak, start with
+[[*Getting Started: Installation and First Speech][Installation]]. It covers first speech and what to check if you hear nothing.
 
-If Emacs itself is new to you, ~C-h t~ opens its interactive tutorial.
-Emacsvox speaks the tutorial and your navigation while you follow it. At any
-point, ~C-h m~ describes the active modes and ~C-h k~ followed by a key
-explains its current command.
+Once speech works, try [[info:emacsvox#Guided Tutorial][Learn the audio desktop]]. In six lessons you
+read, edit and explore a practice document, then try different speech
+settings. For more practice with Emacs itself, press ~C-h t~. Emacsvox
+reads the interactive tutorial and speaks as you move through it.
 
-[[*Using this manual][Using this manual]] offers separate reading routes for new and experienced
-Emacs users, with a short exercise in finding a topic and returning to work.
-For one question, [[*Find a task][Find a task]] links everyday goals to their instructions.
-Use [[*Terms used in this manual][Terms used in this manual]] when a name such as palette or profile is
-unfamiliar. Detailed backend configuration comes later; it is not a prerequisite
-for everyday use once speech works.
+If you have a particular goal, [[*Find a task][Find a task]] takes you to the instructions.
+For help choosing a chapter, looking up a subject in Info or returning to
+your work, see [[*Using this manual][Using this manual]].
 
 ** The Welcome Screen
 :PROPERTIES:
@@ -214,13 +207,12 @@ speech. [[*Speech Backends][Speech Backends]] provides the platform and compatib
 :ALT_TITLE: About this manual
 :END:
 
-The maintained chapters teach current setup and everyday tasks. Each explains
-what you do, what feedback to expect, and how to inspect or recover the result.
-The separate generated reference records commands, options, and keymaps from
-the source. The heritage manual preserves Emacspeak essays and application
-guides for their historical and design value; it is not a current setup guide.
+Use this manual for day-to-day tasks and recovery. The
+[[info:emacsvox-reference#Top][Emacsvox Reference Manual]] lists commands, options and keymaps generated
+from the source. The [[info:emacsvox-heritage#Top][Emacspeak Heritage manual]] preserves earlier essays
+and application guides. For recent changes, see =etc/NEWS=, =README.org=
+and the generated Aural Presentation reference.
 
-Rapidly changing features are also documented in =README.org=, =etc/NEWS=,
-and the generated Aural Presentation reference. When a copied binding differs
-from your running Emacs, consult ~C-h k~, ~C-h m~, or ~C-h b~ for the
-commands and bindings available in that session.
+To check a binding in your own session, press ~C-h k~ followed by the key.
+Use ~C-h m~ to learn about the active modes or ~C-h b~ to list the bindings
+in the current buffer.
