@@ -214,6 +214,15 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
          (changed (and emacsvox--password-modified-tick
                        (/= tick emacsvox--password-modified-tick))))
     (setq emacsvox--password-modified-tick tick)
+    ;; A kill can outlive the minibuffer.  Carry the visibility decision
+    ;; with copies without changing the characters Emacs stores or yanks.
+    (when (and (minibufferp) (bound-and-true-p read-passwd-mode))
+      (with-silent-modifications
+        (if (emacsvox--password-hidden-p)
+            (put-text-property (minibuffer-prompt-end) (point-max)
+                               'emacsvox-aural--password-source t)
+          (remove-list-of-text-properties (minibuffer-prompt-end) (point-max)
+                                          '(emacsvox-aural--password-source)))))
     (when changed
       (tts-notify
        (if (or (emacsvox--password-hidden-p)

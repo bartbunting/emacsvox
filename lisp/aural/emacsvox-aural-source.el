@@ -181,7 +181,8 @@ POSITION.  EWW uses those positions to identify the field when it updates
 the display, which may happen after the command has spoken."
   (and (<= (point-min) position)
        (< position (point-max))
-       (or (when-let* ((start (emacsvox-aural--password-input-start)))
+       (or (get-text-property position 'emacsvox-aural--password-source)
+           (when-let* ((start (emacsvox-aural--password-input-start)))
              (>= position start))
            (let ((form (or (and insertion-end
                                 (get-text-property insertion-end 'eww-form))
@@ -220,6 +221,10 @@ speech strings can still carry EWW form properties without a position."
         (let ((offset (max 0 (- input start))))
           (concat (substring text 0 offset)
                   (emacsvox-aural--password-mask (- (length text) offset))))
+      (setq text
+            (emacsvox-aural--replace-property-runs
+             text 'emacsvox-aural--password-source
+             (lambda (_ length) (emacsvox-aural--password-mask length))))
       (emacsvox-aural--replace-property-runs
        text 'eww-form
        (lambda (form length)

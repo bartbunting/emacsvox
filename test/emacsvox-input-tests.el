@@ -620,5 +620,51 @@ Return the reader's result and the speech and stop events in order."
       (emacsvox--advice-ask-user-about-lock-help-after))
     (should (equal events '((icon help))))))
 
+(ert-deftest emacsvox-read-passwd-masked-kills-remain-private-when-replayed ()
+  "Preserve killed text while protecting review, paste and subsequent reading."
+  (let ((kill-ring nil)
+        (kill-ring-yank-pointer nil)
+        (interprogram-paste-function nil)
+        (interprogram-cut-function nil)
+        (select-enable-clipboard nil)
+        (select-enable-primary nil)
+        (emacsvox-aural-presentation-history nil)
+        (emacsvox-aural-presentation-history-limit 20)
+        queued)
+    (emacsvox-test--read-password "MangoSample M-DEL RET")
+    (should (equal (car kill-ring) "MangoSample"))
+    (with-temp-buffer
+      (setq-local emacsvox-use-icons nil)
+      (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'tts-speak)
+                 (lambda (text)
+                   (let ((prepared (if (emacsvox-aural-prepared-text-p text)
+                                       text
+                                     (emacsvox-aural-prepare-text text))))
+                     (with-temp-buffer
+                       (insert prepared)
+                       (tts-audio-format (point-min) (point-max))))))
+                ((symbol-function 'tts-voice-reset-code) (lambda () "RESET"))
+                ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                ((symbol-function 'tts--protocol-silence) #'ignore)
+                ((symbol-function 'tts--protocol-queue-text)
+                 (lambda (text) (push text queued))))
+        (call-interactively #'emacsvox-speak-current-kill)
+        (should (string-match-p "hidden password" (apply #'concat (reverse queued))))
+        (insert "Public ")
+        (call-interactively #'yank)
+        (should (equal (buffer-string) "Public MangoSample"))
+        (goto-char (+ (point-min) 7))
+        (call-interactively #'emacsvox-speak-char)
+        (should (equal (car queued) "dot"))
+        (call-interactively #'emacsvox-speak-line)
+        (should (string-match-p "Public hidden password"
+                                (apply #'concat (reverse queued))))))
+    (should emacsvox-aural-presentation-history)
+    (should-not (string-match-p
+                 "MangoSample"
+                 (prin1-to-string (list queued emacsvox-aural-presentation-history))))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here
