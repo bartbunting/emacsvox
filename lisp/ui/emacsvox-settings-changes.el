@@ -33,19 +33,24 @@
 
 (defvar-local emacsvox-settings-changes--source nil
   "Source buffer whose local values this snapshot describes.")
-(defun emacsvox-settings-changes--print (value)
-  "Print VALUE as bounded single-line data for display and speech."
-  (let ((print-length 12) (print-level 4))
-    (replace-regexp-in-string "[\n\r\t]+" " " (prin1-to-string value))))
+(defun emacsvox-settings-changes--print (symbol value)
+  "Describe SYMBOL's VALUE for display and speech.
+Options marked with the `emacsvox-sensitive' property report only
+whether a value is configured.  Keep the value out of the row itself."
+  (if (get symbol 'emacsvox-sensitive)
+      (if (or (null value) (equal value "")) "Unset" "Configured")
+    (let ((print-length 12) (print-level 4))
+      (replace-regexp-in-string "[\n\r\t]+" " " (prin1-to-string value)))))
 (defun emacsvox-settings-changes--saved (symbol)
   "Describe SYMBOL's saved startup expression without evaluating it."
   (if-let* ((saved (get symbol 'saved-value)))
       (let ((form (car saved)))
         (cond ((eq (car-safe form) 'quote)
-               (emacsvox-settings-changes--print (cadr form)))
+               (emacsvox-settings-changes--print symbol (cadr form)))
               ((or (numberp form) (stringp form) (memq form '(nil t)) (keywordp form))
-               (emacsvox-settings-changes--print form))
-              (t (concat "Expression: " (emacsvox-settings-changes--print form)))))
+               (emacsvox-settings-changes--print symbol form))
+              ((get symbol 'emacsvox-sensitive) "Expression hidden")
+              (t (concat "Expression: " (emacsvox-settings-changes--print symbol form)))))
     "No Customize save"))
 (defun emacsvox-settings-changes--option (symbol source)
   "Return a changed-option row for SYMBOL in SOURCE, or nil.
@@ -59,8 +64,8 @@ Custom determines the default's state; local values remain a separate column."
       (when (or local (get symbol 'saved-value) (not (eq state 'standard)))
         (list symbol
               (vector (symbol-name symbol)
-                      (emacsvox-settings-changes--print (buffer-local-value symbol source))
-                      (emacsvox-settings-changes--print default)
+                      (emacsvox-settings-changes--print symbol (buffer-local-value symbol source))
+                      (emacsvox-settings-changes--print symbol default)
                       (emacsvox-settings-changes--saved symbol)
                       (format "%s; default %s%s" (if local "Buffer override" "Follows default") state
                               (if (eq symbol 'tts-notification-device) "; restart speech to apply routing" ""))))))))
@@ -82,8 +87,8 @@ Custom determines the default's state; local values remain a separate column."
            (unless (equal (plist-get draft (nth 1 entry)) (plist-get draft :initial))
              (push (list (list (car entry) kind)
                          (vector (format "%s: %s" (nth 2 entry) kind)
-                                 (emacsvox-settings-changes--print (plist-get draft (nth 1 entry)))
-                                 "—" (emacsvox-settings-changes--print (plist-get draft :initial))
+                                 (emacsvox-settings-changes--print (car entry) (plist-get draft (nth 1 entry)))
+                                 "—" (emacsvox-settings-changes--print (car entry) (plist-get draft :initial))
                                  "Unsaved cue draft; personal-rule store")) rows)))
          (symbol-value (car entry)))))
     (when (bound-and-true-p emacsvox-aural-voice-palettes--import-pending)
@@ -104,8 +109,8 @@ Custom determines the default's state; local values remain a separate column."
      (cl-loop for symbol in '(tts-speech-rate emacsvox-agent-shell-speech-level)
               when (and (boundp symbol) (not (get symbol 'custom-type)))
               collect (list symbol (vector (symbol-name symbol)
-                                           (emacsvox-settings-changes--print (buffer-local-value symbol source))
-                                           (emacsvox-settings-changes--print (default-value symbol))
+                                           (emacsvox-settings-changes--print symbol (buffer-local-value symbol source))
+                                           (emacsvox-settings-changes--print symbol (default-value symbol))
                                            "Runtime value" "Session/buffer state; use its settings command")))
      (list (list 'stores (vector "Voice, rule and pronunciation stores" "Separate stores" "—" "Use the owning editor"
                                 "This view does not compare disk files or query the speech host")))

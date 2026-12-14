@@ -111,6 +111,7 @@ See http://developer.bookshare.org/docs for details on how to get
            (const :tag "Unspecified" nil)
            (string :tag "API Key"))
   :group 'emacsvox-bookshare)
+(put 'emacsvox-bookshare-api-key 'emacsvox-sensitive t)
 
 (defvar emacsvox-bookshare-user-id nil
   "Bookshare user Id.")

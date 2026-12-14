@@ -710,6 +710,7 @@ Use default voice for buffer."
     (const :tag "None" "")
     (string :tag "Key" :value ""))
   :group 'emacsvox-google)
+(put 'emacsvox-google-kg-key 'emacsvox-sensitive t)
 
 (defvar emacsvox-google-kg-rest-end-point
   (concat
