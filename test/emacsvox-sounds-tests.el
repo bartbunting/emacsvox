@@ -559,5 +559,25 @@
             (should (equal received "finished\n")))
         (delete-process other)))))
 
+(ert-deftest emacsvox-sounds-window-tones-limit-workers-for-each-player ()
+  "Keep short window cues responsive without changing other processes."
+  (require 'sox-gen)
+  (let ((process-environment (cons "OMP_NUM_THREADS=6" process-environment))
+        (sox-gen-p t)
+        (sox-play "/synthetic/player")
+        commands)
+    (cl-letf (((symbol-function 'start-process)
+               (lambda (_name _buffer program &rest args)
+                 (should (equal program sox-play))
+                 (push (cons (getenv "OMP_NUM_THREADS") args) commands))))
+      (sox-multiwindow t 2 "pluck")
+      (sox-multiwindow nil 1.3))
+    (should (equal (getenv "OMP_NUM_THREADS") "6"))
+    (should (equal (mapcar #'car commands) '("1" "1")))
+    (should (member "sin" (car commands)))
+    (should (equal (last (car commands) 2) '("speed" "1.3")))
+    (should (member "pluck" (cadr commands)))
+    (should (equal (last (cadr commands) 3) '("swap" "speed" "2")))))
+
 (provide 'emacsvox-sounds-tests)
 ;;; emacsvox-sounds-tests.el ends here

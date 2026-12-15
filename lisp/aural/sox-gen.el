@@ -591,11 +591,13 @@ channels 2 tempo 1.3   gain -10"
   "Produce a short note used to cue multiwindow."
   
   (or op (setq op "sin"))
-  (sox-gen-cmd
-   (concat
-    (format  sox-multiwindow-cmd op op )
-    (when swap " swap ")
-    (when speed (format " speed %s" speed)))))
+  ;; As for the chime, parallel processing can outlast the cue.
+  (let ((process-environment (cons "OMP_NUM_THREADS=1" process-environment)))
+    (sox-gen-cmd
+     (concat
+      (format sox-multiwindow-cmd op op)
+      (when swap " swap ")
+      (when speed (format " speed %s" speed))))))
 
 ;;;  scroll:
 
