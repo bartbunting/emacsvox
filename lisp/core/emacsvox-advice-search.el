@@ -44,6 +44,8 @@
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (defvar occur-mode-find-occurrence-hook)
 (defvar occur-revert-arguments)
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
 (defvar emacsvox--replacement-status)
 
 (defvar emacsvox-replace--prompt-state nil
@@ -341,11 +343,6 @@ The regexp is also saved in the results buffer for later refreshes."
             (cdr args))
     args))
 
-(defun emacsvox--advice-isearch-occur-after (&rest _)
-  "Cue interactively opening isearch matches in Occur."
-  (when (ems-interactive-p 'isearch-occur)
-    (emacsvox-icon 'open-object)))
-
 (defvar emacsvox-occur--collection nil
   "The active Occur collection pattern, or nil for a regular listing.")
 
@@ -355,9 +352,33 @@ The regexp is also saved in the results buffer for later refreshes."
 (defun emacsvox-occur--collect-around (original regexp lines &rest args)
   "Track query protection while ORIGINAL gathers matches for REGEXP.
 When LINES is a string, Occur substitutes captures instead of copying lines."
-  (let ((emacsvox-occur--collection (and (stringp lines) lines))
-        (emacsvox-occur--private-query (emacsvox-search--private-p regexp)))
-    (apply original regexp lines args)))
+  (let* ((emacsvox-occur--collection (and (stringp lines) lines))
+         (emacsvox-occur--private-query (emacsvox-search--private-p regexp))
+         (command ems--interactive-fn-name)
+         result found
+         (emacsvox--message-presenter
+          (if (and (memq command '(isearch-occur occur list-matching-lines
+                                   multi-occur multi-occur-in-matching-buffers))
+                   (ems-interactive-p command))
+              (lambda (args text)
+                ;; Occur reports its count before removing an empty buffer.
+                ;; Its return value can also come from a custom Occur hook.
+                (when (and (equal (car args) "Searched %d %s%s; %s %s%s")
+                           (stringp (nth 4 args)) (stringp text))
+                  (setq result (emacsvox-aural--feedback-copy text)
+                        found (> (string-to-number (nth 4 args)) 0)
+                        emacsvox--message-presenter nil)
+                  t))
+            emacsvox--message-presenter)))
+    (prog1 (apply original regexp lines args)
+      (when result
+        (setq emacsvox-last-message result)
+        (emacsvox-aural-submit
+         result :module (or emacsvox-aural-module 'core) :occasion 'state-change
+         :facts (if found '(:events (operation-completed)) '(:events (activity-ended)))
+         :compatibility-actions
+         (list (emacsvox-aural-compatibility-icon
+                (if found 'open-object 'search-miss))))))))
 
 (defun emacsvox-occur--protect-collection (original replacement &rest args)
   "Keep hidden matches out of speech when ORIGINAL expands REPLACEMENT."

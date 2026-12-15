@@ -1813,9 +1813,6 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 (advice-add 'isearch-occur :filter-args #'emacsvox-isearch--protect-occur-regexp
             '((name . emacsvox-privacy)))
-(advice-add
- 'isearch-occur :after #'emacsvox--advice-isearch-occur-after
- '((name . emacsvox)))
 
 ;;;  marking objects produces auditory icons
 
