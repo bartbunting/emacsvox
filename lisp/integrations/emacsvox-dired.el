@@ -230,7 +230,7 @@ suppressed because the aural submission owns audible presentation."
 (defun emacsvox-dired--line-content ()
   "Return the current line with speech-relevant properties intact."
   (concat
-   (buffer-substring (line-beginning-position) (line-end-position))
+   (emacsvox-aural-source-substring (line-beginning-position) (line-end-position))
    (ems--display-props-get)))
 
 (defun emacsvox-dired-entry-facts (&optional event extra-states)
@@ -248,8 +248,8 @@ from the Dired marker column."
            ((file-regular-p filename) 'file)
            (t 'other)))
          (states (copy-sequence extra-states)))
-    (when (eq marker ?*) (push 'marked states))
-    (when (eq marker ?D) (push 'deletion-flagged states))
+    (when (eq marker dired-marker-char) (push 'marked states))
+    (when (eq marker dired-del-marker) (push 'deletion-flagged states))
     (append
      (list :role 'filesystem-entry :entry-kind kind)
      (when event (list :events (list event)))
@@ -319,15 +319,17 @@ ICON defaults to `select-object'.  FAILED marks unsuccessful inspection."
       :events (list event))
      (when state (list :states (list state))))))
 
-(defun emacsvox-dired--present-marking-result (facts context icon)
+(defun emacsvox-dired--present-marking-result (facts context icon &optional summary)
   "Present a marking result and its destination as one transaction.
 
-FACTS and ICON describe the entry changed by the marking command.  CONTEXT is
-captured before that command moves point.  The first, inaudible object owns the
-state change and its cue; the second object owns destination-row navigation."
-  (let* ((destination-facts
-          (emacsvox-dired-entry-facts 'focus-entered))
-         (entry-content (emacsvox-dired--current-entry-content))
+FACTS, ICON and optional SUMMARY describe the changes.  CONTEXT is
+captured before the command moves point.  The second object owns the
+destination row's navigation feedback."
+  (let* ((entry-content (emacsvox-dired--current-entry-content))
+         (destination-facts
+          (if entry-content
+              (emacsvox-dired-entry-facts 'focus-entered)
+            (list :role 'filesystem-listing :events '(focus-entered))))
          (line-content
           (unless entry-content (emacsvox-dired--line-content)))
          (line-condition
@@ -337,7 +339,8 @@ state change and its cue; the second object owns destination-row navigation."
             (substring-no-properties line-content))))
          ;; A non-whitespace sentinel ensures TTS visits the action plan;
          ;; leading whitespace is skipped before concrete plans are queued.
-         (action-content (propertize "x" 'personality 'inaudible))
+         (action-content (if summary (concat summary ". ")
+                           (propertize "x" 'personality 'inaudible)))
          (destination-content
           (copy-sequence
            (if line-condition
@@ -371,22 +374,58 @@ state change and its cue; the second object owns destination-row navigation."
          :delivery-policy 'replaceable
          :replacement-key 'dired-marking
          :compatibility-actions
-         (list (emacsvox-aural-compatibility-icon icon)))
+         (when icon (list (emacsvox-aural-compatibility-icon icon))))
       (setq emacsvox-speak-last-spoken-word-position (point)))))
+
+(defun emacsvox-dired--track-marks (function arguments)
+  "Return the result of FUNCTION on ARGUMENTS and the rows whose marks changed."
+  ;; Dired replaces a single character at each affected line start.
+  ;; Watch those edits only, even in a very large directory.
+  (let* ((source (current-buffer))
+         rows
+         (result
+          (let ((before-change-functions
+                 (cons (lambda (start end)
+                         (when (and (eq source (current-buffer))
+                                    (= (1+ start) end)
+                                    (or (= start (point-min)) (eq (char-before start) ?\n)))
+                           (push (cons start (char-after start)) rows)))
+                       before-change-functions)))
+            (apply function arguments))))
+    (cons result (cl-delete-if
+                  (lambda (row) (eq (cdr row) (char-after (car row)))) rows))))
 
 (defun emacsvox-dired--marking-around
     (orig-fun arguments target icon event &optional state)
   "Call ORIG-FUN with ARGUMENTS and present a Dired marking action.
 
 TARGET controls interactive feedback.  ICON, EVENT, and resulting STATE
-describe the entry at point before the command advances to the next row.
+describe the entry actually changed, even for a negative prefix.
 The action cue precedes destination speech in one replaceable transaction."
   (if (ems-interactive-p target)
-      (let* ((facts (emacsvox-dired-action-facts event state))
-             (context
-              (emacsvox-aural-capture-context 'dired 'state-change))
-             (result (apply orig-fun arguments)))
-        (emacsvox-dired--present-marking-result facts context icon)
+      (pcase-let* ((context (emacsvox-aural-capture-context 'dired 'state-change))
+                   (`(,result . ,changes) (emacsvox-dired--track-marks orig-fun arguments))
+                   (count (length changes)))
+        (if (= count 1)
+            (emacsvox-dired--present-marking-result
+             (save-excursion
+               (goto-char (caar changes))
+               (emacsvox-dired-action-facts event state))
+             context icon)
+          (emacsvox-dired--present-marking-result
+           (append (list :role 'filesystem-operation :filesystem-operation-kind
+                         (pcase event
+                           ('entry-marked 'mark)
+                           ('entry-unmarked 'clear-marks)
+                           (_ 'flag-for-deletion)))
+                   (when changes '(:events (operation-completed))))
+           context (and changes icon)
+           (if (zerop count) "No marks changed"
+             (format (pcase event
+                       ('entry-marked "%d entries marked")
+                       ('entry-unmarked "%d marks removed")
+                       (_ "%d entries flagged for deletion"))
+                     count))))
         result)
     (apply orig-fun arguments)))
 
@@ -900,7 +939,7 @@ SOURCE-FACTS preserve the selected Dired entry."
    nil 'navigation 'focus-entered))
 
 (emacsvox-dired--define-after-advice
-    (dired-unmark-backward dired-maybe-insert-subdir)
+    (dired-maybe-insert-subdir)
     "Speak the filename."
   (emacsvox-dired-present-current
    'select-object 'navigation 'focus-entered))
@@ -939,6 +978,14 @@ SOURCE-FACTS preserve the selected Dired entry."
 
 (advice-add 'dired-unmark :around
             #'emacsvox--advice-dired-unmark-around)
+
+(defun emacsvox--advice-dired-unmark-backward-around (orig-fun &rest arguments)
+  "Present marks removed while moving backward through Dired."
+  (emacsvox-dired--marking-around
+   orig-fun arguments 'dired-unmark-backward 'deselect-object 'entry-unmarked))
+
+(advice-add 'dired-unmark-backward :around
+            #'emacsvox--advice-dired-unmark-backward-around)
 
 ;;;   labeling fields in the dired buffer:
 

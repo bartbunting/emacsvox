@@ -19,7 +19,7 @@
     dired-next-marked-file dired-prev-marked-file
     dired-next-dirline dired-prev-dirline
     dired-next-line dired-previous-line
-    dired-unmark-backward dired-maybe-insert-subdir
+    dired-maybe-insert-subdir
     locate locate-with-filter)
   "Dired and Locate commands converted to native advice in this slice.")
 
@@ -32,6 +32,7 @@
     (dired-flag-file-deletion
      :around emacsvox--advice-dired-flag-file-deletion-around)
     (dired-unmark :around emacsvox--advice-dired-unmark-around)
+    (dired-unmark-backward :around emacsvox--advice-dired-unmark-backward-around)
     (dired-number-of-marked-files
      :around emacsvox--advice-dired-number-of-marked-files-around)
     (dired-hide-details-mode
@@ -1423,55 +1424,8 @@
       (should (< cue-position speech-position))
       (should (string-match-p "\nd\n\\'" wire)))))
 
-(ert-deftest emacsvox-dired-marking-feedback-is-target-aware ()
-  "Only the matching command emits action cue then next-row speech."
-  (let ((ems--interactive-fn-name 'dired-flag-file-deletion)
-        events)
-    (cl-letf
-        (((symbol-function 'emacsvox-dired-action-facts)
-          (lambda (&rest _) '(:role filesystem-entry)))
-         ((symbol-function 'emacsvox-dired--present-marking-result)
-          (lambda (facts _context icon)
-            (push (list 'presentation facts icon) events))))
-      (emacsvox--advice-dired-mark-around
-       (lambda () (push 'mark events)))
-      (emacsvox--advice-dired-flag-file-deletion-around
-       (lambda () (push 'original events)))
-      (emacsvox--advice-dired-unmark-around
-       (lambda () (push 'unmark events))))
-    (should
-     (equal
-      (nreverse events)
-      '(mark
-        original
-        (presentation (:role filesystem-entry) delete-object)
-        unmark)))))
-
-(ert-deftest emacsvox-dired-marking-freezes-the-action-target ()
-  "The action cue keeps pre-command facts while next-row speech is navigation."
-  (let ((ems--interactive-fn-name 'dired-mark)
-        events)
-    (cl-letf
-        (((symbol-function 'emacsvox-dired-action-facts)
-          (lambda (&rest _)
-            '(:role filesystem-entry :entry-kind file
-              :events (entry-marked) :states (marked))))
-         ((symbol-function 'emacsvox-dired--present-marking-result)
-          (lambda (facts _context icon)
-            (push (list 'presentation facts icon) events))))
-      (emacsvox--advice-dired-mark-around
-       (lambda () (push 'original events) 'result)))
-    (should
-     (equal
-      (nreverse events)
-      '(original
-        (presentation
-         (:role filesystem-entry :entry-kind file
-          :events (entry-marked) :states (marked))
-         mark-object))))))
-
 (ert-deftest emacsvox-dired-interactive-mark-actions-preserve-destination ()
-  "Real mark and unmark commands capture their destination row."
+  "Delegating to another marking command still gives a single action cue."
   (let* ((directory (make-temp-file "emacsvox-dired-actions-" t))
          (first (expand-file-name "first.txt" directory))
          (second (expand-file-name "second.txt" directory))
@@ -1496,7 +1450,9 @@
               (dired-goto-file first)
               (funcall-interactively #'dired-mark nil t)
               (dired-goto-file first)
-              (funcall-interactively #'dired-unmark nil t))))
+              (funcall-interactively #'dired-unmark nil t)
+              (dired-goto-file first)
+              (funcall-interactively #'dired-flag-file-deletion nil t))))
       (when (buffer-live-p buffer)
         (kill-buffer buffer))
       (delete-directory directory t))
@@ -1504,7 +1460,8 @@
      (equal
       (nreverse events)
       '((mark-object (entry-marked) "second.txt")
-        (deselect-object (entry-unmarked) "second.txt"))))))
+        (deselect-object (entry-unmarked) "second.txt")
+        (delete-object (entry-deletion-flagged) "second.txt"))))))
 
 (ert-deftest emacsvox-dired-quit-feedback-is-mode-scoped ()
   "Only an interactive quit originating in Dired gets Dired feedback."
@@ -1818,6 +1775,85 @@
             (should-not (string-search "Private" (format "%S" events)))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory dir t))))
+
+(ert-deftest emacsvox-dired-marking-uses-actual-marker-changes ()
+  "Check backward, repeated, refused and multi-row actions through the queue."
+  (let* ((directory (make-temp-file "dired-marks" t))
+         (alpha (expand-file-name "Alpha" directory))
+         (beta (expand-file-name "Beta" directory))
+         (gamma (expand-file-name "Gamma" directory))
+         (tts-speaker-process (make-pipe-process :name "dired-marks" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (select-active-regions nil) (select-enable-clipboard nil) (select-enable-primary nil)
+         (dired-marker-char ?X) (dired-del-marker ?Z)
+         (dired-mark-region t) (transient-mark-mode t)
+         buffer plans packets
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (save-window-excursion
+          (make-directory alpha)
+          (dolist (file (list beta gamma)) (with-temp-file file (insert "demo")))
+          (setq buffer (dired-noselect directory "-al"))
+          (switch-to-buffer buffer)
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text &rest _) (push text packets))))
+            (cl-labels
+                ((run (file command prefix)
+                   (setq packets nil plans nil)
+                   (when file (should (dired-goto-file file)))
+                   (let ((this-command command) (current-prefix-arg prefix))
+                     (call-interactively command))
+                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                   (setq plans (nreverse plans))
+                   (should plans)
+                   (apply #'concat (nreverse packets)))
+                 (facts (occasion)
+                   (let ((plan (seq-find
+                                (lambda (item)
+                                  (let ((context (emacsvox-aural-concrete-plan-context item)))
+                                    (and (eq (plist-get context :module) 'dired)
+                                         (eq (plist-get context :occasion) occasion))))
+                                plans)))
+                     (and plan (emacsvox-aural-concrete-plan-facts plan)))))
+              (should (string-search "Alpha" (run beta 'dired-mark -1)))
+              (should (eq (char-after (pos-bol)) ?X))
+              (should (eq (plist-get (facts 'state-change) :entry-kind) 'directory))
+              (should (equal (plist-get (facts 'state-change) :events) '(entry-marked)))
+              (should (equal (plist-get (facts 'navigation) :states) '(marked)))
+              (should (string-search "Beta" (run alpha 'dired-mark nil)))
+              (should-not (memq 'entry-marked (plist-get (facts 'state-change) :events)))
+              (should (string-search "Alpha" (run beta 'dired-unmark-backward 1)))
+              (should (eq (char-after (pos-bol)) ?\s))
+              (should (equal (plist-get (facts 'state-change) :events) '(entry-unmarked)))
+              (should (string-search "No marks changed" (run alpha 'dired-unmark nil)))
+              (should (string-search "No marks changed" (run alpha 'dired-mark 0)))
+              (goto-char (point-min))
+              (while (and (not (eobp)) (not (equal (dired-get-filename 'no-dir t) "..")))
+                (forward-line 1))
+              (should-not (eobp))
+              (should (string-search "No marks changed" (run nil 'dired-flag-file-deletion nil)))
+              (should-not (memq 'entry-deletion-flagged (plist-get (facts 'state-change) :events)))
+              (run beta 'dired-flag-file-deletion -1)
+              (should (eq (char-after (pos-bol)) ?Z))
+              (should (equal (plist-get (facts 'navigation) :states) '(deletion-flagged)))
+              (should (string-search "2 entries marked" (run beta 'dired-mark 5)))
+              (should (eq (plist-get (facts 'state-change) :role) 'filesystem-operation))
+              (should (eobp))
+              (should (string-search "No marks changed" (run nil 'dired-mark nil)))
+              (should (dired-goto-file alpha))
+              (set-mark (point))
+              (should (dired-goto-file gamma))
+              (activate-mark)
+              (should (string-search "2 marks removed" (run nil 'dired-unmark nil)))
+              (should (equal (dired-get-filename) gamma))
+              (should (eq (char-after (pos-bol)) ?X)))))
+      (delete-process tts-speaker-process)
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory directory t))))
 
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here
