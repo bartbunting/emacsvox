@@ -181,6 +181,9 @@ An unfinished prompt has a nil end marker.")
 (defvar-local emacsvox-eat--last-prompt nil
   "Most recently identified prompt, bounded and concealed-redacted.")
 
+(defvar-local emacsvox-eat--prompt-result-pending-p nil
+  "Non-nil between a parsed shell result and the end of the next prompt.")
+
 (defvar-local emacsvox-eat--prompt-identity nil
   "Owned start marker and redacted text for deduplicating prompt redraws.")
 
@@ -194,7 +197,9 @@ An unfinished prompt has a nil end marker.")
   (mapc #'emacsvox-eat--forget-prompt-range emacsvox-eat--prompt-ranges)
   (when emacsvox-eat--prompt-identity
     (set-marker (car emacsvox-eat--prompt-identity) nil))
-  (setq emacsvox-eat--prompt-identity nil
+  (setq emacsvox-eat--prompt-result-serial 0
+        emacsvox-eat--prompt-result-pending-p nil
+        emacsvox-eat--prompt-identity nil
         emacsvox-eat--prompt-ranges nil
         emacsvox-eat--prompt-overflow-p nil
         emacsvox-eat--prompt-eligible-p nil
@@ -243,6 +248,11 @@ escape parsing or shell-prompt guessing is performed here."
   (unless (or emacsvox-eat--secure-input-active-p
               (eat-term-in-alternative-display-p eat-terminal))
     (pcase command
+      ("e;G" (setq emacsvox-eat--prompt-result-pending-p nil))
+      ((rx string-start "e;H;" (+ digit) string-end)
+       ;; A fast command can start and finish between screen updates.
+       ;; Only count its result once EAT updates the prompt annotations.
+       (setq emacsvox-eat--prompt-result-pending-p t))
       ("e;J"
        ;; A new shell cycle differs from Readline repainting the same prompt.
        (when emacsvox-eat--prompt-identity
@@ -263,6 +273,9 @@ escape parsing or shell-prompt guessing is performed here."
        (when-let* ((range (car emacsvox-eat--prompt-ranges))
                    ((null (cdr range)))
                    ((<= (car range) (point))))
+         (when emacsvox-eat--prompt-result-pending-p
+           (setq emacsvox-eat--prompt-result-pending-p nil)
+           (cl-incf emacsvox-eat--prompt-result-serial))
          (setcdr range (point-marker))
          (let* ((begin (car range))
                 (visible (emacsvox-eat--visible-output

@@ -8074,12 +8074,13 @@ A nil element in CHUNKS finishes the current burst before later output."
           (when (eat-term-live-p eat-terminal) (eat-term-delete eat-terminal))))
       (mapc #'kill-buffer (list buffer other foreign-output)))))
 
-(defun emacsvox-eat-test--prompt-output (chunks &optional preference autospeak-off)
+(defun emacsvox-eat-test--prompt-output
+    (chunks &optional preference autospeak-off annotations)
   "Return real rendered CHUNKS' output/prompt events and retained prompt.
-Each chunk settles separately, exercising prompts split across quiet periods."
+Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
   (with-temp-buffer
     (let ((eat-query-before-killing-running-terminal nil)
-          (eat-enable-shell-prompt-annotation nil)
+          (eat-enable-shell-prompt-annotation annotations)
           (eat-enable-auto-line-mode nil)
           events)
       (eat-mode)
@@ -8108,6 +8109,28 @@ Each chunk settles separately, exercising prompts split across quiet periods."
             (list :events (nreverse events) :prompt emacsvox-eat--last-prompt))
         (emacsvox-eat--clear-transient-state)
         (eat-term-delete eat-terminal)))))
+
+(ert-deftest emacsvox-eat-prompt-status-reports-each-settled-command-once ()
+  "Fast command results count even when the running state never settles."
+  (let* ((ready "\e]51;e;J\e\\\e]51;e;B\e\\host$ \e]51;e;C\e\\")
+         (start "\r\n\e]51;e;G\e\\")
+         (failed (concat start "\e]51;e;H;1\e\\" ready))
+         (ok (concat start "\e]51;e;H;0\e\\" ready))
+         ;; An empty Return and a prompt redraw carry no fresh exit status.
+         (chunks (list ready failed failed (concat "\r\n" ready)
+                       "\e]51;e;C\e\\" ok ok
+                       (concat start "\e]51;e;H;2\e\\") ready)))
+    (dolist (level '(terse normal verbose))
+      (let* ((emacsvox-eat-verbosity level)
+             (events (plist-get (emacsvox-eat-test--prompt-output
+                                 chunks 'silent nil t) :events)))
+        (should (equal (mapcar #'car events)
+                       (append '("Shell command failed" "Shell command failed")
+                               (when (eq level 'verbose)
+                                 '("Shell command succeeded" "Shell command succeeded"))
+                               '("Shell command failed"))))))
+    (should-not (plist-get (emacsvox-eat-test--prompt-output chunks 'silent) :events))
+    (should-not (plist-get (emacsvox-eat-test--prompt-output chunks 'silent t t) :events))))
 
 (ert-deftest emacsvox-eat-prompt-ready-default-is-semantic-cue-after-output ()
   "An identified prompt cues readiness after output without reading its text."

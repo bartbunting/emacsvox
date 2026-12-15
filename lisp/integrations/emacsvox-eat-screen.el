@@ -62,6 +62,9 @@
     mouse-highlight interactive)
   "Stable order of semantic traits in normalized EAT style signatures.")
 
+(defvar-local emacsvox-eat--prompt-result-serial 0
+  "Number of shell results followed by a complete prompt in this session.")
+
 (defconst emacsvox-eat--prompt-status-faces
   '((eat-shell-prompt-annotation-running . running)
     (eat-shell-prompt-annotation-success . success)
@@ -381,6 +384,7 @@ Only public EAT terminal accessors and rendered buffer properties are used."
        :size (cons (car size) (cdr size))
        :alternate-screen alternate-screen
        :prompt-status prompt-status
+       :prompt-result-serial emacsvox-eat--prompt-result-serial
        :title (emacsvox-eat--sanitize-metadata-value title)
        :cwd (emacsvox-eat--sanitize-metadata-value default-directory)))))
 
@@ -484,10 +488,16 @@ Snapshots from different terminal generations are intentionally not compared."
           (and comparable-p
                (not (eq (plist-get old :alternate-screen)
                         (plist-get new :alternate-screen)))))
+         (command-completed
+          (and comparable-p
+               (memq (plist-get new :prompt-status) '(success failure))
+               (> (or (plist-get new :prompt-result-serial) 0)
+                  (or (plist-get old :prompt-result-serial) 0))))
          (prompt-status-changed
           (and comparable-p
-               (not (eq (plist-get old :prompt-status)
-                        (plist-get new :prompt-status)))))
+               (or command-completed
+                   (not (eq (plist-get old :prompt-status)
+                            (plist-get new :prompt-status))))))
          (title-changed
           (and comparable-p
                (not (equal (plist-get old :title)
@@ -537,6 +547,7 @@ Snapshots from different terminal generations are intentionally not compared."
      :cursor-type-changed cursor-type-changed
      :size-changed size-changed
      :alternate-screen-changed alternate-screen-changed
+     :command-completed command-completed
      :prompt-status-changed prompt-status-changed
      :old-prompt-status (and comparable-p (plist-get old :prompt-status))
      :new-prompt-status (and comparable-p (plist-get new :prompt-status))
