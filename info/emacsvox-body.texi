@@ -7295,11 +7295,11 @@ deciding which changes to keep. @ref{Simultaneous Editing,Simultaneous editing,,
 @findex emacsvox-dired-speak-file-size
 @findex emacsvox-dired-speak-file-modification-time
 
-Dired is Emacs's directory browser. Its ordinary listing is not document text:
-letters such as @kbd{n}@comma{} @kbd{p} and @kbd{q} invoke commands rather than being inserted.
-Emacsvox normally speaks filenames as you move@comma{} leaving detailed metadata for
-inspection on request. Voices and cues can distinguish directories@comma{} links and
-marked entries according to your presentation settings.
+Dired is Emacs's directory browser. In an ordinary listing@comma{} letters such
+as @kbd{n}@comma{} @kbd{p} and @kbd{q} run commands. Emacsvox normally speaks filenames as
+you move. You can inspect a file's details without opening it. Depending on
+your presentation settings@comma{} voices and cues can distinguish directories@comma{}
+links and marked entries.
 
 @enumerate
 @item
@@ -7310,30 +7310,46 @@ Move with @kbd{n} and @kbd{p} to the next or previous entry. To reach a known na
 in a long listing@comma{} use @kbd{C-s}@comma{} type part of the filename@comma{} and press @kbd{@key{RET}}
 to finish searching. Check the filename you reached before acting on it.
 @item
-On an ordinary file@comma{} press @kbd{z} to hear its size@comma{} lowercase @kbd{c} for its
-modification time@comma{} and @kbd{/} for permissions. These inspect the selected
-entry without opening it. Uppercase @kbd{C} is Dired's Copy command@comma{} not a
-second way to hear the time. Size inspection on a directory instead uses
-the external @code{du} program and may take longer or be unavailable; file-type
-inspection with apostrophe@comma{} @kbd{'}@comma{} similarly requires the @code{file} program.
+On a file@comma{} press @kbd{z} to hear its size in bytes@comma{} kilobytes@comma{} megabytes
+or a larger unit. Press @kbd{z} again within half a second on the same file
+for the byte count. For example@comma{} a 1@comma{}536-byte file is first announced
+as 1.5 kilobytes. If a remote listing supplies only a rounded size@comma{}
+the second press tells you that the exact count is unavailable.
+@item
+Press lowercase @kbd{c} for the modification time or @kbd{/} for permissions.
+Uppercase @kbd{C} copies files. To check the file type@comma{} press apostrophe@comma{}
+@kbd{'}. This requires the external @code{file} program.
+@item
+To review the fields in listing order@comma{} press @kbd{@key{TAB}} to move forwards or
+@kbd{S-@key{TAB}} to move backwards. From a filename@comma{} @kbd{S-@key{TAB}} reads the last
+detail on that row. You hear each field's name and value@comma{} including
+the inode number and block count when listed. You can review folded details
+without unfolding them. Moving past the last field takes you to the
+next row if there is one. Check the filename before opening it.
 @item
 Press @kbd{@key{RET}} on the file to visit it in Emacs. On a directory@comma{} @kbd{@key{RET}} opens
-that directory's listing. Opening announces the destination; @kbd{C-e m} lets
-you check the resulting buffer and mode. Use @kbd{@key{RET}} here@comma{} not @kbd{C-j}:
-Emacsvox assigns @kbd{C-j} and Control-Enter to a separate@comma{} file-type-aware
-opener which may preview or play a file instead of visiting its text.
+that directory's listing. Emacsvox announces the destination. Press
+@kbd{C-e m} to check the buffer and mode. Both @kbd{C-j} and Control-Enter
+use a separate opener that may preview or play a file.
 @item
 To return from the document@comma{} use @kbd{C-x b} and select the directory buffer.
 In Dired@comma{} @kbd{^} goes to the parent directory and @kbd{g} refreshes the listing
-from disk. Refreshing Dired does not save or discard an open document's
-edits. Press @kbd{q} in Dired to leave the listing; your files remain on disk.
+from disk. Refreshing Dired leaves edits in open documents alone.
+Press @kbd{q} to leave Dired and hear which buffer you reached.
 @end enumerate
 
-Looking at a file is not the same as marking it for an operation. @kbd{m} marks
-an entry and then moves to the next; its action cue precedes the newly selected
-filename. @kbd{u} unmarks an entry and also advances. If you are inspecting a
-listing with existing marks@comma{} leave them alone. Dired operations can apply to
-marked files rather than the row you are hearing.
+On a directory@comma{} @kbd{z} reports disk usage and the directory name. The external
+@code{du} program measures space in blocks of 1@comma{}024 bytes. The scan can take
+time and requires @code{du} on the host that holds the directory. Press @kbd{z}
+again within half a second of the result to hear the same measurement in
+bytes without repeating the scan. Disk usage can differ from the sum of
+the file lengths.
+
+Inspection leaves marks in place. Pressing @kbd{m} marks an entry and moves
+to the next one. The mark cue precedes the newly selected filename.
+Pressing @kbd{u} removes a mark and also advances. Leave existing marks alone
+while browsing. Dired can apply an operation to all marked files even
+when you are reading a different row.
 
 This guide does not require deletion@comma{} renaming@comma{} changing permissions or running
 commands on files. In particular@comma{} @kbd{d} flags deletion and @kbd{x} executes flagged

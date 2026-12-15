@@ -1578,12 +1578,11 @@ File: emacsvox.info,  Node: Browsing Files With Dired,  Prev: Saving A Working C
 9.1.3 Find and inspect files with Dired
 ---------------------------------------
 
-Dired is Emacs's directory browser.  Its ordinary listing is not
-document text: letters such as ‘n’, ‘p’ and ‘q’ invoke commands rather
-than being inserted.  Emacsvox normally speaks filenames as you move,
-leaving detailed metadata for inspection on request.  Voices and cues
-can distinguish directories, links and marked entries according to your
-presentation settings.
+Dired is Emacs's directory browser.  In an ordinary listing, letters
+such as ‘n’, ‘p’ and ‘q’ run commands.  Emacsvox normally speaks
+filenames as you move.  You can inspect a file's details without opening
+it.  Depending on your presentation settings, voices and cues can
+distinguish directories, links and marked entries.
 
   1. Press ‘C-x d’, enter an existing directory such as ‘~/’, and press
      ‘<RET>’.  In the Dired buffer, press comma, ‘,’, to hear the
@@ -1592,31 +1591,45 @@ presentation settings.
      known name in a long listing, use ‘C-s’, type part of the filename,
      and press ‘<RET>’ to finish searching.  Check the filename you
      reached before acting on it.
-  3. On an ordinary file, press ‘z’ to hear its size, lowercase ‘c’ for
-     its modification time, and ‘/’ for permissions.  These inspect the
-     selected entry without opening it.  Uppercase ‘C’ is Dired's Copy
-     command, not a second way to hear the time.  Size inspection on a
-     directory instead uses the external ‘du’ program and may take
-     longer or be unavailable; file-type inspection with apostrophe,
-     ‘'’, similarly requires the ‘file’ program.
-  4. Press ‘<RET>’ on the file to visit it in Emacs.  On a directory,
-     ‘<RET>’ opens that directory's listing.  Opening announces the
-     destination; ‘C-e m’ lets you check the resulting buffer and mode.
-     Use ‘<RET>’ here, not ‘C-j’: Emacsvox assigns ‘C-j’ and
-     Control-Enter to a separate, file-type-aware opener which may
-     preview or play a file instead of visiting its text.
-  5. To return from the document, use ‘C-x b’ and select the directory
+  3. On a file, press ‘z’ to hear its size in bytes, kilobytes,
+     megabytes or a larger unit.  Press ‘z’ again within half a second
+     on the same file for the byte count.  For example, a 1,536-byte
+     file is first announced as 1.5 kilobytes.  If a remote listing
+     supplies only a rounded size, the second press tells you that the
+     exact count is unavailable.
+  4. Press lowercase ‘c’ for the modification time or ‘/’ for
+     permissions.  Uppercase ‘C’ copies files.  To check the file type,
+     press apostrophe, ‘'’.  This requires the external ‘file’ program.
+  5. To review the fields in listing order, press ‘<TAB>’ to move
+     forwards or ‘S-<TAB>’ to move backwards.  From a filename,
+     ‘S-<TAB>’ reads the last detail on that row.  You hear each field's
+     name and value, including the inode number and block count when
+     listed.  You can review folded details without unfolding them.
+     Moving past the last field takes you to the next row if there is
+     one.  Check the filename before opening it.
+  6. Press ‘<RET>’ on the file to visit it in Emacs.  On a directory,
+     ‘<RET>’ opens that directory's listing.  Emacsvox announces the
+     destination.  Press ‘C-e m’ to check the buffer and mode.  Both
+     ‘C-j’ and Control-Enter use a separate opener that may preview or
+     play a file.
+  7. To return from the document, use ‘C-x b’ and select the directory
      buffer.  In Dired, ‘^’ goes to the parent directory and ‘g’
-     refreshes the listing from disk.  Refreshing Dired does not save or
-     discard an open document's edits.  Press ‘q’ in Dired to leave the
-     listing; your files remain on disk.
+     refreshes the listing from disk.  Refreshing Dired leaves edits in
+     open documents alone.  Press ‘q’ to leave Dired and hear which
+     buffer you reached.
 
-   Looking at a file is not the same as marking it for an operation.
-‘m’ marks an entry and then moves to the next; its action cue precedes
-the newly selected filename.  ‘u’ unmarks an entry and also advances.
-If you are inspecting a listing with existing marks, leave them alone.
-Dired operations can apply to marked files rather than the row you are
-hearing.
+   On a directory, ‘z’ reports disk usage and the directory name.  The
+external ‘du’ program measures space in blocks of 1,024 bytes.  The scan
+can take time and requires ‘du’ on the host that holds the directory.
+Press ‘z’ again within half a second of the result to hear the same
+measurement in bytes without repeating the scan.  Disk usage can differ
+from the sum of the file lengths.
+
+   Inspection leaves marks in place.  Pressing ‘m’ marks an entry and
+moves to the next one.  The mark cue precedes the newly selected
+filename.  Pressing ‘u’ removes a mark and also advances.  Leave
+existing marks alone while browsing.  Dired can apply an operation to
+all marked files even when you are reading a different row.
 
    This guide does not require deletion, renaming, changing permissions
 or running commands on files.  In particular, ‘d’ flags deletion and ‘x’
