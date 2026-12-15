@@ -665,5 +665,28 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                                  (epub "Fourth") (epub "Third"))))))
           (kill-buffer emacsvox-epub-scratch))))))
 
+(ert-deftest emacsvox-epub-file-list-preserves-literal-link-names ()
+  "Keep the exact label and open the right member despite reserved characters."
+  (require 'emacsvox-we)
+  (save-window-excursion
+    (dolist (name '("OPS/c#d.xhtml" "OPS/tag\"&lt;?.xhtml" "OPS/part%20one.xhtml"))
+      (ert-info (name)
+        (let ((wire
+               (emacsvox-test--epub-read
+                "<html><body>Selected chapter.</body></html>" nil
+                (lambda ()
+                  (let ((book emacsvox-epub-this-epub))
+                    (setf (emacsvox-epub-ls book) (list name "OPS/part one.xhtml")
+                          (emacsvox-epub-html book) (emacsvox-epub-ls book))
+                    (emacsvox-epub-browse-files book)
+                    (with-current-buffer (window-buffer)
+                      (goto-char (point-min))
+                      (search-forward name)
+                      (backward-char)
+                      (call-interactively #'emacsvox-we-url-expand-and-execute)
+                      (should (equal name (plist-get eww-data :emacsvox-epub-member))))))
+                t)))
+          (should (string-search "Selected chapter" wire)))))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

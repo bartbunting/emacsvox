@@ -541,7 +541,8 @@ Useful if table of contents in toc.ncx is empty."
       (cl-loop for f in files
                do
                (insert
-                (format "<li><a href=\"%s\">%s</a></li>\n" f f)))
+                (format "<li><a href=\"%s\">%s</a></li>\n"
+                        (url-hexify-string f) (xml-escape-string f t))))
       (insert "</ol>\n")
       (emacsvox-eww--browse-with-reader
        (lambda ()
