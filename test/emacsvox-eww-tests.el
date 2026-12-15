@@ -1102,5 +1102,38 @@
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-eww-cricinfo-reading-finds-the-article-on-both-servers ()
+  "Read a print view with or without the optional header and tracking."
+  (require 'emacsvox-url-template)
+  (dolist (tracked '(nil t))
+    (dolist (header '("Scorecard\n\n" ""))
+      (with-temp-buffer
+        (let ((eww-mode-hook nil)) (eww-mode))
+        (let ((emacsvox-eww-post-hook nil)
+              (kill-ring nil) (kill-ring-yank-pointer nil)
+              (interprogram-cut-function nil)
+              (inhibit-read-only t))
+          (insert (propertize "Print" 'shr-url
+                              "https://example.test/ci/content/report.html"))
+          (goto-char (point-min))
+          (cl-letf (((symbol-function 'browse-url)
+                     (lambda (url &rest _)
+                       (should (equal "https://example.test/print/report" url))
+                       (erase-buffer)
+                       (insert header "Local team wins.\n\n")
+                       (goto-char (point-min))
+                       (emacsvox-eww-run-post-process-hook))))
+            (let* ((result (emacsvox-test--eww-output
+                            (lambda ()
+                              (emacsvox-url-template-open
+                               (emacsvox-url-template-get "Cricinfo Print")))
+                            tracked))
+                   (wire (car result)))
+              (should (string-match-p "Local team wins" wire))
+              (should-not (string-match-p "Scorecard" wire))
+              (should (eq (and (string-match-p "tracked_dispatch" wire) t)
+                          tracked))
+              (should-not emacsvox-eww-post-hook))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

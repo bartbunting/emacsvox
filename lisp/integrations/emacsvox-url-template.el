@@ -1137,9 +1137,11 @@ template."
      (add-hook
       'emacsvox-eww-post-hook
       #'(lambda nil
-          (search-forward "\n\n")
+          ;; Skip a print header only when a paragraph follows it.
+          (when (re-search-forward "\n\n[[:space:]]*[^[:space:]]" nil t)
+            (backward-char))
           (tts-apply-punctuation-mode-policy)
-          (emacsvox-speak-rest-of-buffer))
+          (emacsvox-speak--read-from-point 'eww))
       'at-end)
      (browse-url
       (replace-regexp-in-string
