@@ -983,5 +983,38 @@
               (should (= (point) 3))
               (should (= (window-point other) (nth 2 step))))))))))
 
+(ert-deftest emacsvox-speak-windows-graphical-other-scroll-persists ()
+  "Leave the other view showing what was announced, even for a shared buffer."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (row 200) (insert (format "row%03d\n" row)))
+      (goto-char 3)
+      (let ((origin (selected-window)) (emacsvox-use-icons nil) spoken)
+        (dolist (command '(emacsvox-owindow-scroll-up emacsvox-owindow-scroll-down
+                           emacsvox-speak-other-window))
+          (should-error (call-interactively command) :type 'user-error))
+        (let ((target (split-window-below)))
+          (set-window-start target 281)
+          (set-window-point target 316)
+          (redisplay t)
+          (cl-letf (((symbol-function 'tts--speak) (lambda (text) (push text spoken)))
+                    ((symbol-function 'tts-notify) #'ignore))
+            (dolist (step '((emacsvox-owindow-scroll-up 295)
+                            (emacsvox-owindow-scroll-down 281)
+                            (emacsvox-speak-other-window 281)))
+              (let ((current-prefix-arg 2))
+                (setq spoken nil)
+                (call-interactively (car step))
+                (redisplay t)
+                (should (eq origin (selected-window)))
+                (should (= (point) 3))
+                (should (= (window-start target) (cadr step)))
+                (should (equal spoken
+                               (list (buffer-substring-no-properties
+                                      (window-start target) (window-end target t)))))))))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

@@ -141,16 +141,16 @@ Speaks entire window irrespective of point."
   "Scroll up the window that command `other-window' would move to.
 Speak the window contents after scrolling."
   (interactive)
-  (save-window-excursion
-    (other-window 1)
+  (save-selected-window
+    (emacsvox-speak--select-other-window)
     (call-interactively 'scroll-up)))
 
 (defun emacsvox-owindow-scroll-down ()
-  "Scroll down  the window that command `other-window' would move to.
+  "Scroll down the window that command `other-window' would move to.
 Speak the window contents after scrolling."
   (interactive)
-  (save-window-excursion
-    (other-window 1)
+  (save-selected-window
+    (emacsvox-speak--select-other-window)
     (call-interactively 'scroll-down)))
 
 (defun emacsvox-speak--select-other-window ()
@@ -202,13 +202,11 @@ Call inside `save-selected-window' to preserve focus."
    (window-end  (selected-window) 'update)))
 
 (defun emacsvox-speak-other-window ()
-  "Speak other window"
-  (interactive )
+  "Read the visible text in the other window."
+  (interactive)
   (save-window-excursion
-    (other-window 1)
-    (emacsvox-speak-region
-     (window-start (selected-window))
-     (window-end  (selected-window) 'update))))
+    (emacsvox-speak--select-other-window)
+    (emacsvox-speak-current-window)))
 
 (defun emacsvox-speak-predefined-window (&optional arg)
   "Speak one of the first 10 windows on the screen, 0 is current window.
