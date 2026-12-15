@@ -10,55 +10,103 @@
 (require 'ert)
 (require 'emacsvox-advice)
 
-(defconst emacsvox-test--transpose-after-targets
-  '(transpose-chars transpose-lines transpose-words transpose-sexps)
-  "Transpose commands using generated native after advice.")
-
 (ert-deftest emacsvox-transpose-advice-is-directly-registered ()
-  "Migrated transpose advice uses native advice directly."
-  (dolist (target emacsvox-test--transpose-after-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp function))
-      (should (advice-member-p function target)))))
+  "The four transpose commands share interactive feedback."
+  (dolist (target '(transpose-chars transpose-lines transpose-words transpose-sexps))
+    (should (advice-member-p #'emacsvox--advice-transpose-around target))))
 
-(ert-deftest emacsvox-transpose-feedback-is-target-aware ()
-  "Only the matching transpose command cues and speaks its text unit."
-  (let ((ems--interactive-fn-name 'transpose-words)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-char)
-               (lambda (&rest _) (push 'speak-char events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events)))
-              ((symbol-function 'emacsvox-speak-word)
-               (lambda () (push 'speak-word events)))
-              ((symbol-function 'emacsvox-speak-sexp)
-               (lambda () (push 'speak-sexp events))))
-      (emacsvox--advice-transpose-chars-after)
-      (emacsvox--advice-transpose-lines-after)
-      (emacsvox--advice-transpose-words-after)
-      (emacsvox--advice-transpose-sexps-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon yank-object) speak-word)))))
+(ert-deftest emacsvox-transpose-reports-the-moved-unit ()
+  "Check point, text and speech together, including negative and zero counts."
+  (dolist (case '((transpose-chars "abc" 2 1 nil "bac" 3 "a")
+                  (transpose-chars "abc" 4 1 nil "acb" 4 "b")
+                  (transpose-chars "abcd" 2 2 nil "bcad" 4 "a")
+                  (transpose-chars "abcd" 3 -1 nil "bacd" 2 "b")
+                  (transpose-chars "abcd" 2 0 4 "adcb" 4 "b")
+                  (transpose-words "one two three" 4 1 nil "two one three" 8 "one")
+                  (transpose-words "one two three" 4 2 nil "two three one" 14 "one")
+                  (transpose-words "one two three" 8 -1 nil "two one three" 4 "two")
+                  (transpose-words "one two three" 2 0 7 "two one three" 8 "one")
+                  (transpose-words "one two three" 7 0 2 "two one three" 1 "two")
+                  (transpose-lines "one\ntwo\nthree\n" 5 1 nil "two\none\nthree\n" 9 "one")
+                  (transpose-lines "one\ntwo" 5 1 nil "two\none\n" 9 "one")
+                  (transpose-lines "one\ntwo\nthree\n" 9 -1 nil "two\none\nthree\n" 5 "two")
+                  (transpose-sexps "(one) (two)" 1 1 nil "(one) (two)" 6 "No change")
+                  (transpose-sexps "(one) (two) (three)" 6 1 nil "(two) (one) (three)" 12 "(one)")
+                  (transpose-sexps "(one) (two) (three)" 12 -1 nil "(two) (one) (three)" 6 "(two)")))
+    (pcase-let ((`(,cmd ,input ,pos ,prefix ,mark ,output ,final ,expected) case))
+      (ert-info ((format "%S" case))
+        (with-temp-buffer
+          (when (eq cmd 'transpose-sexps) (emacs-lisp-mode))
+          (insert input)
+          (goto-char pos)
+          (when mark (set-mark mark))
+          (let ((current-prefix-arg prefix) (this-command cmd)
+                (emacsvox-use-icons nil) spoken)
+            (cl-letf (((symbol-function 'tts--speak) (lambda (text) (push text spoken)))
+                      ((symbol-function 'tts-letter) (lambda (text) (push text spoken))))
+              (call-interactively cmd)
+              (should (equal (buffer-string) output))
+              (should (= (point) final))
+              (should (equal spoken (list expected))))))))))
 
-(ert-deftest emacsvox-transpose-char-feedback-includes-preceding-char ()
-  "Character transpose retains the original non-nil speech argument."
-  (let ((ems--interactive-fn-name 'transpose-chars)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-char)
-               (lambda (&optional preceding)
-                 (push (list 'speak-char preceding) events))))
-      (emacsvox--advice-transpose-chars-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon yank-object) (speak-char t))))))
+(ert-deftest emacsvox-transpose-protects-a-unit-that-leaves-an-overlay ()
+  "Check both the source and destination even when only part was hidden."
+  (dolist (property '(invisible secret))
+    (with-temp-buffer
+      (insert "red blue")
+      (overlay-put (make-overlay 1 3) property t)
+      (goto-char 4)
+      (let ((emacsvox-use-icons nil) spoken)
+        (cl-letf (((symbol-function 'tts--speak) (lambda (text) (push text spoken))))
+          (call-interactively #'transpose-words)
+          (should (equal (buffer-string) "blue red"))
+          (should (equal spoken '("Moved hidden text"))))))))
+
+(ert-deftest emacsvox-transpose-is-quiet-on-errors-and-internal-calls ()
+  "An unsuccessful or programmatic exchange must not claim a user edit."
+  (with-temp-buffer
+    (insert "one two")
+    (goto-char 1)
+    (let ((before before-change-functions) events)
+      (cl-letf (((symbol-function 'emacsvox-icon) (lambda (i) (push i events)))
+                ((symbol-function 'tts--speak) (lambda (text) (push text events))))
+        (should-error (call-interactively #'transpose-chars))
+        (should (equal before before-change-functions))
+        (goto-char 4)
+        (transpose-words 1)
+        (should (equal (buffer-string) "two one"))
+        (should-not events)))))
+
+(ert-deftest emacsvox-transpose-presents-one-changed-event ()
+  "A rule for an edit should produce one announcement and one history entry."
+  (let* ((tts-speaker-process (make-pipe-process :name "test-transpose" :noquery t))
+         (tts-program "log-null") (tts-quiet nil) (tts-punctuation-mode 'none)
+         (emacsvox-aural-presentation-history-limit 5))
+    (unwind-protect
+        (dolist (case '((transpose-words 4 "one two three" "one")
+                        (transpose-lines 5 "one\ntwo\nthree" "one")
+                        (transpose-sexps 6 "(one) (two) (three)" "one")
+                        (transpose-chars 2 "abc" "l {a}")))
+          (with-temp-buffer
+            (insert (nth 2 case))
+            (goto-char (nth 1 case))
+            (let ((emacsvox-use-icons nil)
+                  (emacsvox-aural-presentation-history nil)
+                  (emacsvox-aural-buffer-rules
+                   '((:id changed
+                      :match (:module core :occasion edit :event object-changed)
+                      :render (:before ((:id label :kind speech :text "Changed"))))))
+                  packets)
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'process-send-string)
+                         (lambda (_process packet) (push packet packets))))
+                (call-interactively (car case))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (let ((wire (apply #'concat (nreverse packets))))
+                (should (= (length (split-string wire "Changed")) 2))
+                (should (string-match-p (regexp-quote (nth 3 case)) wire))
+                (should (= (length emacsvox-aural-presentation-history) 1))))))
+      (delete-process tts-speaker-process))))
 
 (provide 'emacsvox-transpose-tests)
 ;;; emacsvox-transpose-tests.el ends here

@@ -1482,29 +1482,9 @@ TARGET identifies the evaluation command."
  #'emacsvox--advice-split-window-horizontally-after
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (transpose-chars)
-    "Cue a character transpose and speak the resulting character."
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-char t))
-
-(emacsvox-advice--define-interactive-after-advice
-    (transpose-lines)
-    "Cue a line transpose and speak the resulting line."
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-line))
-
-(emacsvox-advice--define-interactive-after-advice
-    (transpose-words)
-    "Cue a word transpose and speak the resulting word."
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-word))
-
-(emacsvox-advice--define-interactive-after-advice
-    (transpose-sexps)
-    "Cue a sexp transpose and speak the resulting expression."
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-sexp))
+(dolist (command '(transpose-chars transpose-lines transpose-words transpose-sexps))
+  (advice-add command :around #'emacsvox--advice-transpose-around
+              '((name . emacsvox))))
 
 (advice-add
  'open-line :after #'emacsvox--advice-open-line-after

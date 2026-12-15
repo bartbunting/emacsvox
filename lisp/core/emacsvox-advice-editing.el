@@ -459,6 +459,80 @@ Use the count in ARGUMENTS even when Emacs inserts one newline at a time."
      (if (= count 1) "Inserted a line break" (format "Inserted %d line breaks" count))
      'edit 'line-created 'open-object)))
 
+(defun emacsvox--speak-transposition (command start text)
+  "Report TEXT moved to START by COMMAND without moving point."
+  (let ((emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-occasion 'edit)
+        (emacsvox-aural-submission-facts '(:events (object-changed)))
+        (actions (list (emacsvox-aural-compatibility-icon 'yank-object)))
+        (end (+ start (length text)))
+        content)
+    (save-excursion
+      (cond
+       ;; A source overlay need not follow the text to its destination.
+       ((or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+            (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text))
+        (setq content "Moved hidden text"))
+       ((not (and (<= (point-min) start end (point-max))
+                  (equal text (buffer-substring-no-properties start end))))
+        (setq content "Transposed"))
+       (t
+        (goto-char start)
+        (pcase command
+          ('transpose-chars
+           ;; A letter uses its own protocol command.  Present the event
+           ;; once even if the character reader uses ordinary speech.
+           (emacsvox-aural-submit-actions
+            :module emacsvox-aural-submission-module :occasion 'edit
+            :facts emacsvox-aural-submission-facts :compatibility-actions actions)
+           (let ((emacsvox-aural-submission-facts nil))
+             (emacsvox-speak-char t)))
+          ('transpose-lines (emacsvox-speak--present-physical-line nil actions))
+          (_
+           (setq content (emacsvox-aural-source-substring start end))
+           (when (eq command 'transpose-words)
+             (setq content (emacsvox-speak--reading-text content start end 'word))))))))
+    (when (and content (not (string-empty-p content)))
+      (emacsvox-aural-submit
+       content :module emacsvox-aural-submission-module :occasion 'edit
+       :facts emacsvox-aural-submission-facts :compatibility-actions actions))))
+
+(defun emacsvox--advice-transpose-around (original &rest arguments)
+  "Speak the unit moved by ORIGINAL with ARGUMENTS, preserving its destination.
+Point usually ends after the moved text.  A zero prefix exchanges point
+and mark, which can leave point on either boundary."
+  (let ((command ems--interactive-fn-name))
+    (if (or (not (and (memq command '(transpose-chars transpose-lines
+                                       transpose-words transpose-sexps))
+                      (ems-interactive-p command)))
+            (emacsvox-aural--password-input-start))
+        (apply original arguments)
+      (let* ((source (current-buffer))
+             (count (car arguments))
+             (backwards (or (< count 0) (and (zerop count) (mark t) (< (mark t) (point)))))
+             first last moved
+             ;; Emacs removes the original left unit at the start of the
+             ;; new left unit, then the right one at the end of the new
+             ;; right unit.  Copy only the unit that travelled with point.
+             (capture (lambda (start end)
+                        (when (and (eq source (current-buffer)) (< start end))
+                          (when (if backwards first (not first))
+                            (setq moved (emacsvox-aural-source-substring start end)))
+                          (if first (setq last start) (setq first start)))))
+             (result (progn
+                       (add-hook 'before-change-functions capture nil t)
+                       (unwind-protect (apply original arguments)
+                         (when (buffer-live-p source)
+                           (with-current-buffer source
+                             (remove-hook 'before-change-functions capture t)))))))
+        (when (eq source (current-buffer))
+          (if (and last moved)
+              (emacsvox--speak-transposition
+               command (if backwards first (- last (length moved))) moved)
+            (emacsvox--speak-region-result "No change")))
+        result))))
+
 (defun emacsvox--advice-expand-abbrev-around
     (original &rest arguments)
   "Call ORIGINAL once and speak an interactive abbrev expansion."
