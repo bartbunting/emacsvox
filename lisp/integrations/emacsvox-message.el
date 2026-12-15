@@ -122,13 +122,29 @@
  'message-setup-1 :after #'emacsvox--advice-message-setup-1-after
  '((name . emacsvox)))
 
-(defun emacsvox-message--header-value (header)
-  "Return the value of Message HEADER in the current buffer."
-  (save-excursion
-    (save-restriction
-      (widen)
-      (message-narrow-to-headers-or-head)
-      (message-fetch-field header))))
+(defun emacsvox-message--compose-fields (headers)
+  "Read HEADERS from the draft, protecting private values before parsing."
+  ;; Message strips text properties when it combines repeated fields.  Keep
+  ;; header labels and line breaks even when a mask covers a whole line.
+  (let (lines)
+    (save-excursion
+      (save-restriction
+        (message-narrow-to-headers-or-head)
+        (while (not (eobp))
+          (let ((start (point)))
+            (when (looking-at "[^ \t\n:]+[ \t]*:")
+              (goto-char (match-end 0)))
+            (skip-chars-forward " \t")
+            (push (concat
+                   (buffer-substring-no-properties start (point))
+                   (substring-no-properties
+                    (emacsvox-aural--describe-passwords
+                     (emacsvox-aural-source-substring (point) (line-end-position)))))
+                  lines))
+          (forward-line 1))))
+    (with-temp-buffer
+      (dolist (line (nreverse lines)) (insert line "\n"))
+      (mapcar #'message-fetch-field headers))))
 
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."
@@ -160,34 +176,32 @@
 (defun emacsvox-message-speak-compose-status ()
   "Speak sender, recipients, subject, attachments, and point location."
   (interactive)
-  (let* ((from (emacsvox-message--header-value "From"))
-         (to (emacsvox-message--header-value "To"))
-         (cc (emacsvox-message--header-value "Cc"))
-         (subject (emacsvox-message--header-value "Subject"))
-         (attachments (emacsvox-message--attachment-count))
-         (parts
-          (list
-           "Compose message"
-           (if (string-empty-p (or from ""))
-               (emacsvox-message--field 'from "From address unspecified" t)
-             (emacsvox-message--field 'from (format "From %s" from)))
-           (if (string-empty-p (or to ""))
-               (emacsvox-message--field 'to "No primary recipients" t)
-             (emacsvox-message--field 'to (format "To %s" to)))
-           (if (string-empty-p (or subject ""))
-               (emacsvox-message--field 'subject "No subject" t)
-             (emacsvox-message--field 'subject (format "Subject %s" subject)))
-           (unless (string-empty-p (or cc ""))
-             (emacsvox-message--field 'cc (format "C C %s" cc)))
-           (if (zerop attachments)
-               (emacsvox-message--field 'attachments "No attachments" t)
-             (emacsvox-message--field
-              'attachments
-              (format "%d %s" attachments
-                      (if (= attachments 1) "attachment" "attachments"))))
-           (if (message-point-in-header-p)
-               "Point is in the headers"
-             "Point is in the message body"))))
+  (pcase-let* ((`(,from ,to ,cc ,subject)
+                (emacsvox-message--compose-fields '("From" "To" "Cc" "Subject")))
+              (attachments (emacsvox-message--attachment-count))
+              (parts
+               (list
+                "Compose message"
+                (if (string-empty-p (or from ""))
+                    (emacsvox-message--field 'from "From address unspecified" t)
+                  (emacsvox-message--field 'from (format "From %s" from)))
+                (if (string-empty-p (or to ""))
+                    (emacsvox-message--field 'to "No primary recipients" t)
+                  (emacsvox-message--field 'to (format "To %s" to)))
+                (if (string-empty-p (or subject ""))
+                    (emacsvox-message--field 'subject "No subject" t)
+                  (emacsvox-message--field 'subject (format "Subject %s" subject)))
+                (unless (string-empty-p (or cc ""))
+                  (emacsvox-message--field 'cc (format "C C %s" cc)))
+                (if (zerop attachments)
+                    (emacsvox-message--field 'attachments "No attachments" t)
+                  (emacsvox-message--field
+                   'attachments
+                   (format "%d %s" attachments
+                           (if (= attachments 1) "attachment" "attachments"))))
+                (if (message-point-in-header-p)
+                    "Point is in the headers"
+                  "Point is in the message body"))))
     (emacsvox-aural-submit
      (string-join (delq nil parts) ". ")
      :module 'message :occasion 'inspection

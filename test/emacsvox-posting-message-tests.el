@@ -375,5 +375,76 @@
                      (emacsvox-aural-concrete-plan-content plan))
                     (if enabled 'animate 'lighten)))))))
 
+(defun emacsvox-test--posting-output (action)
+  "Run ACTION and return speech, plans, feedback history and diagnostics."
+  (let* ((speaker (make-pipe-process :name "posting" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural-presentation-history-limit 20)
+         (emacsvox-aural-diagnostic-log-file (make-temp-file "posting-log"))
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (target text)
+                     (when (eq speaker target) (push text writes)))))
+          (funcall action)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)
+                emacsvox-aural-presentation-history
+                (with-temp-buffer
+                  (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                  (buffer-string))))
+      (delete-process speaker)
+      (delete-file emacsvox-aural-diagnostic-log-file))))
+
+(ert-deftest emacsvox-posting-message-reviews-protected-header-values ()
+  "Preserve header boundaries and mask private text before parsing a draft."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (insert "From: " (propertize "PrivateSender" 'secret t) "\n"
+            "To: One,\n    Two\nTo: Three\nCc: "
+            (propertize "PrivateCopy" 'eww-form
+                        '(:type "password" :value "PrivateCopy")) "\n"
+            "Subject: Public PrivateSubject\n"
+            "Bcc: Another\n" mail-header-separator "\nSubject: InBody\n")
+    (goto-char (point-min))
+    (search-forward "PrivateSubject")
+    (overlay-put (make-overlay (match-beginning 0) (1+ (point))) 'secret t)
+    (set-buffer-modified-p nil)
+    (let ((draft (buffer-string)))
+      (goto-char (point-max))
+      (narrow-to-region (line-beginning-position 0) (point))
+      (let* ((start (point-min))
+             (result (emacsvox-test--posting-output
+                      (key-binding (kbd "C-c C-f C-p"))))
+             (wire (car result)))
+        (should (and (eobp) (= start (point-min))))
+        (should-not (string-match-p "Private\\|InBody" (prin1-to-string result)))
+        (dolist (text (list wire (prin1-to-string (nth 2 result)) (nth 3 result)))
+          (should (string-match-p "Public hidden password" text)))
+        (should (string-match-p "From hidden password" wire))
+        (should (string-match-p "C C hidden password" wire))
+        (should (string-match-p "To One" wire))
+        (should (string-match-p "Two" wire))
+        (should (string-match-p "Three" wire))
+        (should-not (string-match-p "passwordBcc" wire)))
+      (widen)
+      (should (equal-including-properties draft (buffer-string)))
+      (should-not (buffer-modified-p)))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
