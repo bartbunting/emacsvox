@@ -71,11 +71,13 @@
                               thereis (tts-get-voice-for-face face))
                      (tts-get-voice-for-face
                       (car (emacsvox-aural--string-face-value text position)))))))))
-    ;; Keep the selection voice temporary.  It cannot make an explicitly
-    ;; silent source or a locally silenced face audible.
-    (if (and selection (not (emacsvox-aural-voice-inaudible-p source)))
-        (emacsvox-aural-filter-compatibility-voice selection)
-      source)))
+    ;; Highlight ordinary selected text without flattening emphasis.
+    ;; A muted selection or source must still be silent.
+    (when selection
+      (setq selection (emacsvox-aural-filter-compatibility-voice selection)))
+    (if (emacsvox-aural-voice-inaudible-p selection)
+        selection
+      (or source selection))))
 
 (defun emacsvox-aural--next-non-nil-property
     (text position property limit)

@@ -1824,5 +1824,47 @@
               (should (string-search (format "Row%03d" (+ first height -1)) text))
               (should-not (string-search (format "Row%03d" (+ first height)) text)))))))))
 
+(ert-deftest emacsvox-speak-navigation-graphical-selected-text-keeps-emphasis ()
+  "The selection voice fills unvoiced spans without replacing other voices."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (insert "Ordinary strong marked tail.")
+      (font-lock-ensure)
+      (put-text-property 10 16 'face 'bold)
+      (put-text-property 17 23 'personality 'voice-animate)
+      (goto-char (point-min))
+      (set-buffer-modified-p nil)
+      (let ((voice-lock-mode t)
+            (transient-mark-mode t)
+            (emacsvox-aural-presentation-history nil)
+            (emacsvox-aural-presentation-history-limit 8))
+        (set-mark (point-max))
+        (activate-mark)
+        (redisplay t)
+        (should (eq (get-char-property 12 'face) 'region))
+        (should (string-search "Ordinary strong marked tail."
+                               (emacsvox-speak-test--queued-text
+                                #'call-interactively #'emacsvox-speak-region)))
+        (let ((runs (emacsvox-aural-presentation-record-runs
+                     (emacsvox-aural-last-presentation))))
+          (dolist (pair '(("Ordinary" brighten) ("strong" bolden)
+                          ("marked" animate) ("tail." brighten)))
+            (ert-info ((car pair))
+              (let* ((run (cl-find-if (lambda (row) (string-search (car pair) (cadr row)))
+                                      runs))
+                     (content (emacsvox-aural-concrete-plan-content (car (should run)))))
+                (should (eq (emacsvox-aural-concrete-content-voice-request content)
+                            (cadr pair)))))))
+        (let ((emacsvox-aural-suppressed-personalities (make-hash-table :test #'equal)))
+          (puthash (tts-get-voice-for-face 'region) t emacsvox-aural-suppressed-personalities)
+          (should (string-empty-p
+                   (emacsvox-speak-test--queued-text
+                    #'call-interactively #'emacsvox-speak-region))))
+        (should (eq (get-text-property 17 'personality) 'voice-animate))
+        (should-not (buffer-modified-p))))))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here
