@@ -485,6 +485,8 @@
 (declare-function emacsvox-epub-eww
                   "emacsvox-epub" (epub-file &optional broken-ncx))
 (declare-function emacsvox-epub--filename "emacsvox-epub" (file))
+(declare-function emacsvox-epub--mark-location "emacsvox-epub" ())
+(declare-function emacsvox-epub--open-page-mark "emacsvox-epub" (location position))
 (declare-function
  emacsvox-m-player "emacsvox-m-player" (resource &optional play-list))
 (declare-function emacsvox-m-player-url "emacsvox-m-player" (url &optional playlist-p))
@@ -2329,10 +2331,12 @@ Keep the working set intact if writing the file fails."
             'local-file)
            (t (error "EWW marks work in  EPub  and Bookshare buffers.")))
           :book
-          (or
-           (bound-and-true-p emacsvox-bookshare-this-book)
-           (bound-and-true-p emacsvox-epub-this-epub)
-           (substring (eww-current-url) 7))
+          (cond
+           ((bound-and-true-p emacsvox-epub-this-epub)
+            (or (emacsvox-epub--mark-location)
+                (user-error "No EPUB chapter to mark")))
+           ((bound-and-true-p emacsvox-bookshare-this-book))
+           (t (substring (eww-current-url) 7)))
           :point (point))))
     (require 'ol)
     (emacsvox-eww--save-mark-change name bm)
@@ -2365,13 +2369,12 @@ Keep the working set intact if writing the file fails."
        (require 'emacsvox-epub)
        (when (recordp book)
          (user-error "This mark has no chapter. Recreate it in the chapter you want"))
-       (let ((path (emacsvox-epub--filename book)))
+       (let ((location (if (stringp book) (emacsvox-epub--filename book) book)))
          (cl-find-if
-          #'(lambda (b)
-              (with-current-buffer b
-                (and (stringp emacsvox-epub-this-epub)
-                     (equal path (emacsvox-epub--filename
-                                  emacsvox-epub-this-epub)))))
+          (lambda (candidate)
+            (with-current-buffer candidate
+              (and (derived-mode-p 'eww-mode)
+                   (equal location (emacsvox-epub--mark-location)))))
           (buffer-list))))
       ((eq type 'daisy)
        (require 'emacsvox-bookshare)
@@ -2426,6 +2429,8 @@ arg `delete', delete that mark instead."
       (cl-assert book nil "Book not set.")
       (cond
        ((emacsvox-eww-jump-to-mark bm) t)
+       ((and (eq type 'epub) (consp book))
+        (emacsvox-epub--open-page-mark book point))
        ((eq type 'epub)
         ;; Full books render synchronously and finish by selecting the
         ;; first page.  Restore the mark after that move, even on a retry.

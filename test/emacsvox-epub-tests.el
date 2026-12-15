@@ -735,5 +735,64 @@ If DISPLAY is non-nil, show the chapter in the selected window."
     (should (eq mark (gethash "Here" emacsvox-eww-marks)))
     (should-not emacsvox-eww-post-hook)))
 
+(ert-deftest emacsvox-epub-chapter-mark-restores-only-its-own-page ()
+  "Retain the chapter and position across saves, page changes and reopening."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (require 'ol)
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (let* ((default-directory (file-name-as-directory directory))
+               (file (emacsvox-test--epub-create directory "my book.epub"))
+               (member "OPS/chapter one's [1].xhtml")
+               (emacsvox-eww-marks-file (expand-file-name "marks"))
+               (emacsvox-eww-marks (make-hash-table :test #'equal))
+               (emacsvox-epub-scratch (generate-new-buffer-name " *chapter-html*"))
+               (emacsvox-speak-directory-settings ".no-fixture-settings")
+               (eww-mode-hook nil) (eww-auto-rename-buffer nil)
+               (emacsvox-eww-rename-buffer nil) (emacsvox-eww-post-hook nil)
+               (emacsvox-speak-messages nil) (tts-quiet t)
+               (org-stored-links nil) (shr-width 64) (shr-use-fonts nil)
+               (target (current-buffer)) (renders 0))
+          (with-temp-file "OPS/other.xhtml"
+            (insert "<html><body>Another chapter in the same book.</body></html>"))
+          (should (zerop (call-process "zip" nil nil nil "-q" file "OPS/other.xhtml")))
+          (eww-mode)
+          (switch-to-buffer target)
+          (unwind-protect
+              (cl-letf (((symbol-function 'browse-url-of-buffer)
+                         (lambda ()
+                           (let ((data (generate-new-buffer " *chapter-data*"))
+                                 (html (buffer-string)))
+                             (cl-incf renders)
+                             (with-current-buffer data
+                               (insert "Content-Type: text/html; charset=utf-8\n\n" html)
+                               (goto-char (point-min)))
+                             (with-current-buffer target
+                               (eww "file:///tmp/book-view.html" nil data))))))
+                (let ((book (emacsvox-epub-make-epub file)))
+                  (emacsvox-epub-browse-content book member nil)
+                  (search-forward "Saved")
+                  (goto-char (match-beginning 0))
+                  (let ((noninteractive nil)) (emacsvox-eww-add-mark "Place"))
+                  (setq emacsvox-eww-marks nil)
+                  (emacsvox-eww-marks-load)
+                  (goto-char (point-min))
+                  (emacsvox-eww-open-mark "Place")
+                  (should (= renders 1))
+                  (should (looking-at "Saved"))
+                  (emacsvox-epub-browse-content book "other.xhtml" nil)
+                  (should (looking-at "Another"))
+                  (emacsvox-eww-open-mark "Place")
+                  (should (= renders 3))
+                  (should (looking-at "Saved"))
+                  (should (equal (plist-get eww-data :emacsvox-epub-member) member))
+                  (should-not emacsvox-eww-post-hook)
+                  (with-temp-buffer
+                    (insert-file-contents emacsvox-eww-marks-file)
+                    (should-not (string-search "Fixture Author" (buffer-string))))))
+            (kill-buffer emacsvox-epub-scratch)))))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

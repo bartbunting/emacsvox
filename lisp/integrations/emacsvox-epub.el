@@ -505,8 +505,9 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
       (setq element (concat base element)))
     (emacsvox-epub--browse-member epub element fragment style)))
 
-(defun emacsvox-epub--browse-member (epub element fragment &optional style)
-  "Read the exact archive ELEMENT in EPUB at FRAGMENT, applying STYLE if given."
+(defun emacsvox-epub--browse-member (epub element fragment &optional style position)
+  "Read ELEMENT of EPUB at FRAGMENT, applying STYLE if given.
+A saved POSITION takes precedence over the start of the chapter."
   (let ((emacsvox-xslt-options "--nonet --novalid")
         (emacsvox-we-xsl-p nil))
     (with-current-buffer (emacsvox-epub-get-contents epub element)
@@ -522,8 +523,10 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
        (lambda ()
          (emacsvox-speak-load-directory-settings)
          (emacsvox-epub--remember-page epub element)
-         (emacsvox-epub--goto-fragment fragment)
-         (emacsvox-speak--read-from-point 'epub))))))
+         (if position
+             (emacsvox-eww--read-mark position)
+           (emacsvox-epub--goto-fragment fragment)
+           (emacsvox-speak--read-from-point 'epub)))))))
 
 (defun emacsvox-epub-browse-files (epub)
   "Browse list of HTML files in  EPub.
@@ -535,7 +538,10 @@ Useful if table of contents in toc.ncx is empty."
       (when-let* ((key (get-text-property (point) 'epub)))
         (emacsvox-epub-shell-unquote key))
       (read-file-name "EPub File: ")))))
-  
+  (emacsvox-epub--browse-files epub nil))
+
+(defun emacsvox-epub--browse-files (epub position)
+  "Open the file list of EPUB, restoring POSITION when present."
   (let ((files (emacsvox-epub-html epub)))
     (with-current-buffer (get-buffer-create emacsvox-epub-scratch)
       (erase-buffer)
@@ -549,7 +555,9 @@ Useful if table of contents in toc.ncx is empty."
       (emacsvox-eww--browse-with-reader
        (lambda ()
          (emacsvox-epub--remember-page epub)
-         (emacsvox-speak-buffer))))))
+         (if position
+             (emacsvox-eww--read-mark position)
+           (emacsvox-speak-buffer)))))))
 
 (defconst epub-toc-xsl (emacsvox-xslt-get "epub-toc.xsl")
   "XSL to process .ncx file.")
@@ -560,6 +568,28 @@ Useful if table of contents in toc.ncx is empty."
   (unless   (emacsvox-epub-p epub) (error "Invalid epub"))
   (let ((toc (emacsvox-epub-toc epub)))
     (emacsvox-epub-browse-content epub toc nil epub-toc-xsl)))
+
+(defun emacsvox-epub--mark-location ()
+  "Return the current book and page, without copying the book metadata.
+A full book uses the original filename format.  A nil member in a
+page mark identifies the file list."
+  (let ((book emacsvox-epub-this-epub))
+    (cond
+     ((stringp book) (emacsvox-epub--filename book))
+     ((and (emacsvox-epub-p book) (eq book (plist-get eww-data :emacsvox-epub))
+           (plist-member eww-data :emacsvox-epub-member))
+      (list :path (emacsvox-epub-path book)
+            :member (plist-get eww-data :emacsvox-epub-member))))))
+
+(defun emacsvox-epub--open-page-mark (location position)
+  "Reopen the EPUB page at LOCATION and restore POSITION after rendering."
+  (let ((book (emacsvox-epub-make-epub (plist-get location :path)))
+        (member (plist-get location :member)))
+    (if member
+        (emacsvox-epub--browse-member
+         book member nil (and (equal member (emacsvox-epub-toc book)) epub-toc-xsl)
+         position)
+      (emacsvox-epub--browse-files book position))))
 
 (defun emacsvox-epub--resolve-member (epub path base)
   "Resolve URL PATH relative to directory BASE inside EPUB."
