@@ -2032,9 +2032,12 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
             '((name . emacsvox-occur)))
 (advice-add 'occur-engine-line :around #'emacsvox-occur--protect-line
             '((name . emacsvox)))
+(dolist (command '(occur-mode-goto-occurrence occur-mode-goto-occurrence-other-window
+                   occur-next-error))
+  (advice-add command :around #'emacsvox-occur--visit-around '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (occur-prev occur-next occur-mode-goto-occurrence)
+    (occur-prev occur-next)
     "Announce the destination of interactive Occur navigation."
   (emacsvox-speak-line)
   (emacsvox-icon 'large-movement))

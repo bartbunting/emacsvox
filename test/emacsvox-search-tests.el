@@ -17,7 +17,7 @@
     nonincremental-search-forward nonincremental-search-backward
     nonincremental-re-search-forward nonincremental-re-search-backward
     nonincremental-repeat-search-forward nonincremental-repeat-search-backward
-    occur-prev occur-next occur-mode-goto-occurrence)
+    occur-prev occur-next)
   "Non-incremental search commands using generated native after advice.")
 
 (defconst emacsvox-test--isearch-after-targets
@@ -29,6 +29,9 @@
 (defconst emacsvox-test--replace-direct-advice
   '((perform-replace :around emacsvox--advice-perform-replace-around)
     (replace-highlight :after emacsvox--advice-replace-highlight-after)
+    (occur-mode-goto-occurrence :around emacsvox-occur--visit-around)
+    (occur-mode-goto-occurrence-other-window :around emacsvox-occur--visit-around)
+    (occur-next-error :around emacsvox-occur--visit-around)
     (isearch-search :after emacsvox--advice-isearch-search-after)
     (isearch-delete-char :after emacsvox--advice-isearch-delete-char-after)
     (isearch-toggle-case-fold :after
@@ -1205,6 +1208,50 @@
             (with-current-buffer source (when isearch-mode (isearch-done)))
             (when (get-buffer "*Occur*") (kill-buffer "*Occur*"))
             (when old (with-current-buffer old (rename-buffer "*Occur*")))))))))
+
+(ert-deftest emacsvox-occur-graphical-visit-speaks-source-with-query-protection ()
+  "Visit actual markers without exposing a protected query in the source."
+  (skip-unless (display-graphic-p))
+  (require 'replace)
+  (save-window-excursion
+    (dolist (command '(occur-mode-goto-occurrence
+                       occur-mode-goto-occurrence-other-window occur-next-error))
+      (dolist (protected '(t nil))
+        (delete-other-windows)
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "entry apple\nnone\nsecond entry pear\nmore\n")
+          (goto-char 1)
+          (let ((source (current-buffer))
+                (output (generate-new-buffer-name "*Test Occur*"))
+                (last-nonmenu-event nil) (next-error-highlight nil)
+                (next-error-last-buffer nil) (list-matching-lines-jump-to-current-line nil)
+                (emacsvox-use-icons nil) (emacsvox-speak-messages nil) spoken)
+            (unwind-protect
+                (progn
+                  (occur-1 (if protected (propertize "entry" 'secret t) "entry")
+                           0 (list source) output)
+                  (switch-to-buffer output)
+                  (goto-char 1)
+                  (forward-line (if (eq command 'occur-next-error) 1 2))
+                  (let ((this-command command))
+                    (cl-letf (((symbol-function 'tts--speak)
+                               (lambda (text)
+                                 (push (list (emacsvox-aural--feedback-copy text)
+                                             emacsvox-aural-submission-module
+                                             emacsvox-aural-submission-occasion
+                                             (plist-get emacsvox-aural-submission-facts :events))
+                                       spoken))))
+                      (call-interactively command)))
+                  (ert-info ((format "%s, protected %S" command protected))
+                    (should (eq (window-buffer) source))
+                    (should (= (window-point) 25))
+                    (should (equal spoken
+                                   (list (list (if protected
+                                                   "Hidden match, line 3, column 7"
+                                                 "second entry pear")
+                                               'core 'navigation '(focus-entered)))))))
+              (when (get-buffer output) (kill-buffer output)))))))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

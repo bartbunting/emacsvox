@@ -41,6 +41,8 @@
 
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
 (declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(defvar occur-revert-arguments)
 (defvar emacsvox--replacement-status)
 
 (defvar emacsvox-replace--prompt-state nil
@@ -386,6 +388,42 @@ Preserve its characters and offsets, even when copying without properties."
            (- pos start) (- next start) '(emacsvox-aural--password-source) line))
         (setq pos next)))
     line))
+
+(defun emacsvox-occur--protected-results-p (buffer)
+  "Return non-nil when BUFFER lists matches for a protected query."
+  (and (buffer-live-p buffer)
+       (with-current-buffer buffer
+         (and (derived-mode-p 'occur-mode)
+              (emacsvox-search--private-p (car occur-revert-arguments))))))
+
+(defun emacsvox-occur--present-target (private)
+  "Announce the selected destination, giving only its position if PRIVATE."
+  (with-current-buffer (window-buffer (selected-window))
+    (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+          (emacsvox-aural-submission-occasion 'navigation)
+          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+          (actions (list (emacsvox-aural-compatibility-icon 'large-movement 'after))))
+      (if private
+          (emacsvox-aural-submit
+           (emacsvox-search--hidden-hit (window-point))
+           :module emacsvox-aural-submission-module :occasion 'navigation
+           :facts emacsvox-aural-submission-facts :compatibility-actions actions)
+        (emacsvox-speak--present-physical-line nil actions)))))
+
+(defun emacsvox-occur--visit-around (original &rest args)
+  "Remember the query before ORIGINAL leaves its results buffer."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(occur-mode-goto-occurrence occur-mode-mouse-goto
+                                  occur-mode-goto-occurrence-other-window occur-next-error))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let* ((event (and (memq command '(occur-mode-goto-occurrence occur-mode-mouse-goto))
+                         (car args)))
+             (window (when event (posn-window (event-end event))))
+             (private (emacsvox-occur--protected-results-p
+                       (if (window-live-p window) (window-buffer window) (current-buffer)))))
+        (prog1 (apply original args)
+          (emacsvox-occur--present-target private))))))
 
 (provide 'emacsvox-advice-search)
 ;;; emacsvox-advice-search.el ends here
