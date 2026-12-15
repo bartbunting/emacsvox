@@ -35,6 +35,8 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(defvar emacsvox-aural-submission-module)
+(autoload 'emacsvox--speak-navigation-character "emacsvox-advice")
 
 ;;;  Map Faces:
 
@@ -61,7 +63,9 @@
       (eval
        `(defun ,advice-function (&rest _)
           ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
+          ;; An operator calls its motion interactively to compute a range.
+          (when (and (ems-interactive-p ',target)
+                     (not (eq (bound-and-true-p evil-state) 'operator)))
             (,feedback))))
       (push (list target :after advice-function) emacsvox-evil--advice))))
 
@@ -147,25 +151,15 @@
 
 ;;;  Char Motion :
 
-(defun emacsvox--advice-evil-backward-char-after (&rest _)
-  "Speak the character selected by backward Evil motion."
-  (when (ems-interactive-p 'evil-backward-char)
-    (let ((emacsvox-aural-submission-occasion 'navigation))
-      (emacsvox-speak-this-char (following-char)))))
+(defun emacsvox-evil--character-feedback ()
+  "Review the character at the destination of Evil motion."
+  (let ((emacsvox-aural-submission-module 'evil))
+    (emacsvox--speak-navigation-character
+     (memq this-command '(evil-forward-char evil-backward-char)))))
 
-(push '(evil-backward-char :after
-        emacsvox--advice-evil-backward-char-after)
-      emacsvox-evil--advice)
-
-(defun emacsvox--advice-evil-forward-char-after (&rest _)
-  "Speak the character selected by forward Evil motion."
-  (when (ems-interactive-p 'evil-forward-char)
-    (let ((emacsvox-aural-submission-occasion 'navigation))
-      (emacsvox-speak-this-char (following-char)))))
-
-(push '(evil-forward-char :after
-        emacsvox--advice-evil-forward-char-after)
-      emacsvox-evil--advice)
+(emacsvox-evil--register-after-group
+ '(evil-backward-char evil-forward-char)
+ #'emacsvox-evil--character-feedback)
 
 ;;;  Deletion:
 

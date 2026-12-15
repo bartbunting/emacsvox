@@ -149,5 +149,77 @@
         (should (equal events '("Changing state from normal to emacs"
                                 select-object)))))))
 
+(ert-deftest emacsvox-evil-character-motion-protects-passwords ()
+  "Use the masked character reader on both sides of point."
+  (require 'eww)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eww-form-text '(input ((type . "password") (value . "Zebra"))))
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (goto-char 2)
+      (let ((emacsvox-delayed-phonetic-mode nil) speech)
+        (cl-letf (((symbol-function 'tts-letter)
+                   (lambda (text) (push text speech)))
+                  ((symbol-function 'tts-speak)
+                   (lambda (text)
+                     (push (list text emacsvox-aural-submission-module
+                                 emacsvox-aural-submission-occasion)
+                           speech))))
+          (execute-kbd-macro (kbd "l h")))
+        (should (= (point) 2))
+        (should (equal speech '(("dot" evil navigation) ("dot" evil navigation))))))))
+
+(ert-deftest emacsvox-evil-graphical-character-motion-crosses-hidden-text ()
+  "Wait for point adjustment and keep the Evil context on a deferred review."
+  (skip-unless (display-graphic-p))
+  (dolist (case '(("l" 1 7 "Q") ("h" 7 1 "a")))
+    (pcase-let ((`(,keys ,start ,end ,expected) case))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "aZebraQ")
+          (evil-local-mode 1)
+          (evil-normal-state)
+          (overlay-put (make-overlay 2 7) 'invisible t)
+          (goto-char start)
+          (redisplay t)
+          (let ((emacsvox-delayed-phonetic-mode nil) speech)
+            (cl-letf (((symbol-function 'tts-letter)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-module) speech)))
+                      ((symbol-function 'tts-speak)
+                       (lambda (text) (push text speech))))
+              (execute-kbd-macro (kbd keys))
+              (sleep-for 0.02))
+            (should (= (point) end))
+            (should (equal speech (list (list expected 'evil))))))))))
+
+(ert-deftest emacsvox-evil-operator-does-not-read-a-temporary-destination ()
+  "The motion used to yank a word or character does not move the cursor."
+  (dolist (keys '("y w" "y l"))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Zebra Sample")
+        (evil-local-mode 1)
+        (evil-normal-state)
+        (goto-char 1)
+        (let ((interprogram-cut-function nil) (select-enable-clipboard nil)
+              (select-enable-primary nil) kill-ring kill-ring-yank-pointer reports)
+          (cl-letf (((symbol-function 'emacsvox-speak-word)
+                     (lambda (&rest _) (push 'word reports)))
+                    ((symbol-function 'emacsvox-speak-char)
+                     (lambda (&rest _) (push 'char reports)))
+                    ((symbol-function 'emacsvox-speak-this-char)
+                     (lambda (&rest _) (push 'character reports)))
+                    ((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'tts-notify) #'ignore))
+            (execute-kbd-macro (kbd keys)))
+          (should (= (point) 1))
+          (should (equal (car kill-ring) (if (equal keys "y w") "Zebra " "Z")))
+          (should-not reports))))))
+
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here

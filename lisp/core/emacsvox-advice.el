@@ -405,6 +405,7 @@ Discard the pending review on new input, speech, edits or a focus change."
         (window (selected-window))
         (tick (buffer-chars-modified-tick))
         (sequence emacsvox-aural--submission-sequence)
+        (module emacsvox-aural-submission-module)
         (command this-command)
         cancel timer)
     (setq cancel (lambda ()
@@ -422,9 +423,19 @@ Discard the pending review on new input, speech, edits or a focus change."
                         (not (input-pending-p)))
                (with-current-buffer buffer
                  (when (= tick (buffer-chars-modified-tick))
-                   (let ((emacsvox-aural-submission-occasion 'navigation))
+                   (let ((emacsvox-aural-submission-occasion 'navigation)
+                         (emacsvox-aural-submission-module module))
                      (emacsvox-speak-char t))))))))
     (add-hook 'pre-command-hook cancel)))
+
+(defun emacsvox--speak-navigation-character (adjustable)
+  "Read the destination character, allowing for point motion when ADJUSTABLE."
+  (let ((emacsvox-aural-submission-occasion 'navigation))
+    (if (and adjustable (invisible-p (point))
+             (eq (current-buffer) (window-buffer))
+             (not (or disable-point-adjustment global-disable-point-adjustment)))
+        (emacsvox--speak-adjusted-character)
+      (emacsvox-speak-char t))))
 
 (emacsvox-advice--define-interactive-after-advice
     (left-char right-char backward-char forward-char)
@@ -432,12 +443,8 @@ Discard the pending review on new input, speech, edits or a focus change."
 When on a close delimiter, speak matching delimiter after a small delay. "
   (let ((emacsvox-aural-submission-occasion 'navigation))
     (and tts-stop-immediately (tts-stop))
-    (if (and (invisible-p (point))
-             (memq this-command '(left-char right-char backward-char forward-char))
-             (eq (current-buffer) (window-buffer))
-             (not (or disable-point-adjustment global-disable-point-adjustment)))
-        (emacsvox--speak-adjusted-character)
-      (emacsvox-speak-char t))
+    (emacsvox--speak-navigation-character
+     (memq this-command '(left-char right-char backward-char forward-char)))
     (when
         (and
          (not (emacsvox-speak--character-placeholder (point)))
