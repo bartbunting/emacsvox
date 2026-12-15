@@ -259,5 +259,44 @@
       (should (eq (get-text-property 2 'invisible) 'other))
       (should (equal "afoldedz" (emacsvox-aural--feedback-copy (buffer-string)))))))
 
+(ert-deftest emacsvox-overlay-voice-restores-the-source-on-removal ()
+  "Keep original and newly supplied voices, including changes inside a run."
+  (dolist (action '(delete clear bulk move))
+    (with-temp-buffer
+      (insert (propertize "First" 'personality 'voice-smoothen) " More")
+      (let ((overlay (make-overlay 1 (point-max))))
+        (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                   (lambda (face) (and (eq face 'highlight) 'voice-bolden))))
+          (overlay-put overlay 'face 'highlight)
+          (should (eq (tts-get-style 1) 'voice-bolden))
+          (put-text-property 3 4 'personality 'voice-animate)
+          (pcase action
+            ('delete (delete-overlay overlay))
+            ('clear (overlay-put overlay 'face nil))
+            ('bulk (remove-overlays 1 (point-max) 'face 'highlight))
+            ('move (move-overlay overlay 1 1)))
+          (should (eq (tts-get-style 1) 'voice-smoothen))
+          (should (eq (tts-get-style 3) 'voice-animate))
+          (should-not (tts-get-style 7)))))))
+
+(ert-deftest emacsvox-overlay-voice-follows-effective-priority ()
+  "The remaining overlay regains its voice when a stronger one goes away."
+  (with-temp-buffer
+    (insert "abcde")
+    (let ((low (make-overlay 1 4)) (high (make-overlay 2 5)))
+      (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                 (lambda (face) (pcase face ('bold 'voice-bolden)
+                                             ('italic 'voice-smoothen)))))
+        (overlay-put high 'priority 5)
+        (overlay-put high 'face 'bold)
+        (overlay-put low 'face 'italic)
+        (should (eq (tts-get-style 1) 'voice-smoothen))
+        (should (eq (tts-get-style 2) 'voice-bolden))
+        (delete-overlay high)
+        (should (eq (tts-get-style 2) 'voice-smoothen))
+        (should-not (tts-get-style 4))
+        (delete-overlay low)
+        (should-not (tts-get-style 2))))))
+
 (provide 'emacsvox-overlay-tests)
 ;;; emacsvox-overlay-tests.el ends here
