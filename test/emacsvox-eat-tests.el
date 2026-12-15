@@ -1068,6 +1068,36 @@ to one Space.  REPLY overrides the rendered response to KEYS."
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
+(ert-deftest emacsvox-eat-input-tracks-wrapped-words-after-scrolling ()
+  "Keep the prompt out of word echo as typing scrolls earlier rows away."
+  (let ((prompt "1\r\n2\r\n3\r\n4\r\n$ "))
+    (dolist (eat-term-scrollback-size '(131072 28))
+      (dolist (case '(("xxxxxxxx build" "build")
+                      ("xxxx wrapped_word" "wrapped_word")
+                      ("xxxxxxxx build next" "next")
+                      ("xxxxxx界 build" "build")))
+        (ert-info ((format "Scrollback %S, input %s" eat-term-scrollback-size (car case)))
+          (should (equal
+                   (emacsvox-eat-test--echo-space prompt (car case) nil t)
+                   (cdr case)))))
+      (should (equal
+               (emacsvox-eat-test--echo-space prompt "xxxx " nil t nil "build ")
+               '("build")))
+      (should-not
+       (emacsvox-eat-test--echo-space prompt "xxxx " nil t "wrong " "build ")))
+    ;; Trimming the entire scrolled row preserves the old display position.
+    (let ((eat-term-scrollback-size 23))
+      (should (equal (emacsvox-eat-test--echo-space prompt "xxxxxxxx build" nil t)
+                     '("build"))))
+    ;; More text leaves than arrives in this single grouped echo.
+    (let ((eat-term-scrollback-size 20))
+      (should (equal (emacsvox-eat-test--echo-space
+                      "123456789\r\n2\r\n3\r\n4\r\n$ " "xxxx " nil t nil "build ")
+                     '("build"))))
+    ;; Insufficient retained text cannot confirm where input began.
+    (let ((eat-term-scrollback-size 5))
+      (should-not (emacsvox-eat-test--echo-space prompt "xxxxxxxx build" nil t)))))
+
 (ert-deftest emacsvox-eat-space-echoes-only-a-visible-input-word ()
   "Word echo has precedence at a verified Space and works without key echo."
   (dolist (case '(("$ " "build" t t ("build"))

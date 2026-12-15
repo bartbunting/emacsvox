@@ -1032,7 +1032,8 @@ padding, but require all unrelated rows to remain equal."
           (emacsvox-eat--interrupt-for-submit)
           (emacsvox-eat--remember-menu-submit))
         (setq emacsvox-eat--input-row-offset nil
-              emacsvox-eat--input-start-row nil))
+              emacsvox-eat--input-start-row nil
+              emacsvox-eat--input-row-anchor nil))
       (setq emacsvox-eat--recent-input nil
             emacsvox-eat--recent-navigation-intent nil
             emacsvox-eat--pending-navigation-intent nil))
@@ -1365,19 +1366,47 @@ through its input row remains as a prefix after scroll alignment, and
      content '(:role candidate :events (operation-completed))
      'state-change))))
 
-(defun emacsvox-eat--visible-input (previous snapshot cursor index digest)
+(defun emacsvox-eat--track-input-row (previous snapshot)
+  "Follow the prompt row and return the surviving start in PREVIOUS.
+EAT can trim scrollback during redisplay.  Follow the marker even when
+the display beginning stays put.  Discard the boundary if the original
+prompt no longer occupies that row in SNAPSHOT."
+  (if (not (and emacsvox-eat--input-row-anchor emacsvox-eat--input-start-row))
+      0
+    (let* ((old emacsvox-eat--input-start-row)
+           (anchor (marker-position emacsvox-eat--input-row-anchor))
+           (beginning (plist-get snapshot :display-beginning))
+           (end (plist-get snapshot :display-end))
+           (row (and anchor beginning end (<= beginning anchor end)
+                     (car (emacsvox-eat--cursor-coordinates anchor beginning end))))
+           (offset emacsvox-eat--input-row-offset))
+      (cond
+       ((eq row old) 0)
+       ((and row (< row old)
+             (let ((before (nth old (plist-get previous :rows)))
+                   (after (nth row (plist-get snapshot :rows))))
+               (and before after (<= offset (min (length before) (length after)))
+                    (eq t (compare-strings before 0 offset after 0 offset)))))
+        (setq emacsvox-eat--input-start-row row)
+        (emacsvox-eat--snapshot-row-start previous (- old row)))
+       (t (setq emacsvox-eat--input-start-row nil
+                emacsvox-eat--input-row-anchor nil))))))
+
+(defun emacsvox-eat--visible-input (previous snapshot cursor index digest from)
   "Return visible input and its echo start through INDEX at CURSOR.
-Require the prefix at the PREVIOUS cursor to survive in SNAPSHOT.  Join
-only real wraps, since a full-width row can also end in a hard newline.
-Check DIGEST against any preceding keys in the same short echo."
+Require the prefix FROM the surviving part of PREVIOUS through its cursor
+to match SNAPSHOT.  Join only real wraps, since a full-width row can also
+end in a hard newline.  Check DIGEST against preceding keys in the echo."
   (when-let* ((before (plist-get previous :text))
               (after (plist-get snapshot :text))
-              (old-end (+ (plist-get previous :cursor-offset)
+              (from)
+              (old-end (+ (- (plist-get previous :cursor-offset) from)
                           (if (plist-get previous :cursor-past-margin) 1 0)))
-              ((<= old-end index))
-              ((eq t (compare-strings before 0 old-end after 0 old-end)))
-              ((equal (plist-get previous :display-beginning)
-                      (plist-get snapshot :display-beginning)))
+              ((<= 0 old-end index))
+              ((eq t (compare-strings before from (+ from old-end) after 0 old-end)))
+              ((or (> from 0)
+                   (equal (plist-get previous :display-beginning)
+                          (plist-get snapshot :display-beginning))))
               (row emacsvox-eat--input-start-row)
               (offset emacsvox-eat--input-row-offset)
               (start (emacsvox-eat--snapshot-row-start snapshot row))
@@ -1431,6 +1460,7 @@ Leave an isolated character to the standard character reader."
   "Echo verified input at CURSOR after a change from PREVIOUS."
   (let* ((input emacsvox-eat--recent-input)
          (snapshot emacsvox-eat--screen-snapshot)
+         (from (emacsvox-eat--track-input-row previous snapshot))
          (current (and input cursor previous snapshot
                        (= (car input) emacsvox-eat--generation)
                        (<= (float-time) (caddr input))
@@ -1461,7 +1491,7 @@ Leave an isolated character to the standard character reader."
                 ((<= 0 index (1- (length text))))
                 ;; A redraw elsewhere can leave the same letter behind
                 ;; a stationary cursor.  Scrolling shifts the origin.
-                ((or (>= index old-offset)
+                ((or (>= index (- old-offset (or from 0)))
                      (not (equal (plist-get previous :display-beginning)
                                  (plist-get snapshot :display-beginning)))))
                 ((eq (aref text index) (cadr input)))
@@ -1471,7 +1501,7 @@ Leave an isolated character to the standard character reader."
              (visible (and (or alternate (nth 3 input)
                                (and emacsvox-word-echo (eq (aref text index) ?\s)))
                            (emacsvox-eat--visible-input
-                            previous snapshot cursor index (nth 3 input))))
+                            previous snapshot cursor index (nth 3 input) from)))
              (feedback (and visible
                             (emacsvox-eat--typing-feedback (car visible) (cdr visible)))))
         (cond

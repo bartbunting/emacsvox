@@ -248,6 +248,9 @@ when the terminal is selected again."
 (defvar-local emacsvox-eat--input-start-row nil
   "Screen row on which the current editable input starts.")
 
+(defvar-local emacsvox-eat--input-row-anchor nil
+  "Marker at the start of the prompt row on the scrolling main screen.")
+
 (defvar-local emacsvox-eat--deletion-intent nil
   "Observed main-screen deletion awaiting its rendered terminal result.")
 
@@ -347,7 +350,14 @@ Do nothing when an input start is already known for the current prompt."
             (setq emacsvox-eat--input-row-offset
                   (+ (- offset (aref starts row))
                      (if (plist-get snapshot :cursor-past-margin) 1 0))
-                  emacsvox-eat--input-start-row row))))))
+                  emacsvox-eat--input-start-row row
+                  emacsvox-eat--input-row-anchor
+                  (when-let* (((not (plist-get snapshot :alternate-screen)))
+                              (beginning (plist-get snapshot :display-beginning)))
+                    (save-excursion
+                      (goto-char beginning)
+                      (forward-line row)
+                      (point-marker)))))))))
   emacsvox-eat--input-row-offset)
 
 (defun emacsvox-eat--cancel-quiescence ()
@@ -705,6 +715,7 @@ the terminal still existed instead of consulting its deleted cursor."
               emacsvox-eat--pending-navigation-intent nil
               emacsvox-eat--input-row-offset nil
               emacsvox-eat--input-start-row nil
+              emacsvox-eat--input-row-anchor nil
               emacsvox-eat--last-screen-diff nil
               emacsvox-eat--last-changed-screen nil
               emacsvox-eat--last-status-text nil
@@ -852,6 +863,7 @@ the terminal still existed instead of consulting its deleted cursor."
         emacsvox-eat--pending-navigation-intent nil
         emacsvox-eat--input-row-offset nil
         emacsvox-eat--input-start-row nil
+        emacsvox-eat--input-row-anchor nil
         emacsvox-eat--last-screen-diff nil
         emacsvox-eat--last-changed-screen nil
         emacsvox-eat--last-likely-focus nil
@@ -1158,7 +1170,8 @@ prefix ARGUMENT enable it, with zero or a negative prefix disable it."
                 emacsvox-eat--recent-navigation-intent nil
                 emacsvox-eat--pending-navigation-intent nil
                 emacsvox-eat--input-row-offset nil
-                emacsvox-eat--input-start-row nil))
+                emacsvox-eat--input-start-row nil
+                emacsvox-eat--input-row-anchor nil))
         (setq emacsvox-eat--alternate-screen-editing enabled)))
     (emacsvox-eat--submit
      (format "Editing on alternate screens %s" (if enabled "on" "off"))
