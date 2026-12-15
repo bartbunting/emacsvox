@@ -101,7 +101,14 @@ Use PROPERTY for a reader that folds each outer quotation as one block."
 A citation overlay can supply both a higher-priority face and its
 matching personality.  Look past those to the link or emphasis below it."
   (when (emacsvox-aural-compatibility-voice-enabled-p)
-    (let* ((snapshot (get-text-property pos emacsvox-aural-source-faces-property text))
+    ;; The selection does not mark emphasis within the quotation.  Keep
+    ;; the original snapshot for presentation rules and muted selections.
+    (let* ((snapshot
+            (cl-remove-if
+             (lambda (record)
+               (and (eq (plist-get record :source) 'overlay)
+                    (eq (plist-get record :face) 'region)))
+             (get-text-property pos emacsvox-aural-source-faces-property text)))
            (active (emacsvox-aural--string-style text pos snapshot))
            (faces (emacsvox-aural--source-face-names snapshot))
            citation inline)
