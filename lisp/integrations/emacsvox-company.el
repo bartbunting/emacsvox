@@ -53,7 +53,6 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-speak-messages)
-(declare-function company-call-backend "company" (&rest args))
 (declare-function company-fetch-metadata "company" nil)
 
 ;;;  map faces:
@@ -161,21 +160,30 @@
 
 ;;;  Advice Interactive Commands:
 
-(defun emacsvox--advice-company-show-doc-buffer-before (&rest _)
-  "Speak."
-  (let* ((selection (or company-selection 0))
-       (selected (nth selection company-candidates))
-       (doc-buffer
-        (or (company-call-backend 'doc-buffer selected)
-            (error "No documentation available"))))
-    (when (consp doc-buffer)
-      (setq doc-buffer (car doc-buffer)))
-    (with-current-buffer doc-buffer (tts-speak (buffer-string)))))
+(defun emacsvox--advice-company-show-doc-buffer-around (original &rest args)
+  "Read the documentation displayed by ORIGINAL with ARGS."
+  (if (or (not company-candidates) (emacsvox-aural--protected-input-p))
+      (apply original args)
+    (let* ((index (or company-selection 0))
+           doc
+           ;; Observe the display request without changing its window rules.
+           ;; Asking the backend again can produce different documentation.
+           (display-buffer-alist
+            (cons (list (lambda (name _action) (setq doc (get-buffer name)) nil))
+                  display-buffer-alist))
+           (result (apply original args)))
+      (when (and (buffer-live-p doc) (get-buffer-window doc t))
+        (with-current-buffer doc
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring (point-min) (point-max))
+           :module 'company :occasion 'inspection
+           :facts (list :completion-index index))))
+      result)))
 
 (defconst emacsvox-company--advice
   '((company-finish :around emacsvox--advice-company-finish-around)
-    (company-show-doc-buffer :before
-     emacsvox--advice-company-show-doc-buffer-before))
+    (company-show-doc-buffer :around
+     emacsvox--advice-company-show-doc-buffer-around))
   "Current Company targets and their native advice functions.")
 
 (defun emacsvox-company--install-advice ()
