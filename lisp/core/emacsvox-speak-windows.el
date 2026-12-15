@@ -112,12 +112,23 @@
      (window-end (selected-window)  'update ))))
 
 (defun emacsvox-speak-windowful ()
-  "Delete other windows, Line to top, then Speak window contents."
+  "Read one windowful from the current buffer.
+If the selected window displays this buffer, delete the other windows
+and put the current line at the top.  Otherwise read from point using
+the selected window's dimensions, leaving the display alone."
   (interactive)
-  (delete-other-windows)
-  (recenter 0)
-  (emacsvox-icon 'scroll)
-  (tts-speak (emacsvox-get-window-contents)))
+  (let ((text
+         (if (eq (window-buffer) (current-buffer))
+             (progn
+               (delete-other-windows)
+               (recenter 0)
+               (emacsvox-get-window-contents))
+           (save-excursion
+             (let ((start (point)))
+               (vertical-motion (max 1 (window-body-height)))
+               (emacsvox-aural-source-substring start (point)))))))
+    (emacsvox-icon 'scroll)
+    (tts-speak text)))
 
 (defun emacsvox-speak-window-information ()
   "Speaks information about current window."

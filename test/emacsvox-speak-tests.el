@@ -1449,5 +1449,34 @@
         (should (= (point-min) 3))
         (should (= (point-max) (+ end 4)))))))
 
+(ert-deftest emacsvox-speak-navigation-graphical-long-other-buffer ()
+  "Read from the requested buffer's point without replacing a visible window."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Unrelated active words.")
+      (let ((visible (current-buffer)) (here (point)) (other (split-window-below))
+            (emacsvox-aural-presentation-history nil))
+        (with-temp-buffer
+          (dotimes (_ 2200) (insert "Previous paragraph.\n"))
+          (let ((start (point)) (source (current-buffer)))
+            (insert "Start here.\n")
+            (dotimes (_ (+ 3 (window-body-height))) (insert "More from this file.\n"))
+            (insert "Following screen.")
+            (goto-char start)
+            (with-current-buffer visible
+              (let ((spoken (emacsvox-speak-test--queued-text
+                             #'emacsvox-speak-other-buffer source)))
+                (should (string-prefix-p "Start here." spoken))
+                (should (string-search "More from" spoken))
+                (should-not (string-search "Unrelated" spoken))
+                (should-not (string-search "Following screen" spoken)))
+              (should (eq (current-buffer) visible))
+              (should (= (point) here)))
+            (should (= (point) start))))
+        (should (eq (window-buffer) visible))
+        (should (window-live-p other))))))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here
