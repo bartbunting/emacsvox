@@ -1212,5 +1212,46 @@
         (narrow-to-region 5 7)
         (should (equal (emacsvox-speak-range) "wo"))))))
 
+(ert-deftest emacsvox-character-review-distinguishes-boundaries-from-null ()
+  "A real null character and the two buffer limits are distinct."
+  (require 'emacsvox-advice)
+  (with-temp-buffer
+    (let (spoken)
+      (cl-letf (((symbol-function 'tts-speak)
+                 (lambda (text) (push text spoken)))
+                ((symbol-function 'tts-stop) #'ignore))
+        (call-interactively #'emacsvox-speak-char)
+        (call-interactively #'emacsvox-speak-preceding-char)
+        (insert "x\0y")
+        (narrow-to-region 2 3)
+        (goto-char 2)
+        (call-interactively #'emacsvox-speak-preceding-char)
+        (call-interactively #'emacsvox-speak-char)
+        (call-interactively #'forward-char)
+        (call-interactively #'emacsvox-speak-preceding-char)
+        (should (equal (nreverse spoken)
+                       (list "End of buffer" "Beginning of buffer"
+                             "Beginning of buffer" (tts-char-to-speech 0)
+                             "End of buffer" (tts-char-to-speech 0))))))))
+
+(ert-deftest emacsvox-character-name-interactively-reads-the-visible-character ()
+  "M-x can name a character safely and still accepts an explicit Lisp argument."
+  (with-temp-buffer
+    (insert "AB")
+    (put-text-property 2 3 'eww-form '(:type "password"))
+    (goto-char 1)
+    (let (spoken)
+      (cl-letf (((symbol-function 'tts-speak)
+                 (lambda (text) (push text spoken))))
+        (call-interactively #'emacsvox-speak-char-name)
+        (goto-char 2)
+        (call-interactively #'emacsvox-speak-char-name)
+        (goto-char 3)
+        (call-interactively #'emacsvox-speak-char-name)
+        (emacsvox-speak-char-name ?C))
+      (should (equal (nreverse spoken)
+                     (list (tts-unicode-name-for-char ?A) "dot"
+                           "End of buffer" (tts-unicode-name-for-char ?C)))))))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here

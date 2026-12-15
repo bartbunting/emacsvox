@@ -303,14 +303,15 @@ point and the selected window.  It runs in the captured source buffer."
   "Speak character under point.
 Pronounces character phonetically unless  called with a PREFIX arg."
   (interactive "P")
-  (let ((char (following-char))
+  (let ((char (char-after))
         (display (get-char-property (point) 'display))
         (icon (get-char-property (point) 'auditory-icon)))
     (when icon (emacsvox-icon icon))
     (when display
       (emacsvox-icon 'ellipses)
       (and (listp display) (message "%s" (car display))))
-    (when char
+    (if (not char)
+        (tts-speak "End of buffer")
       (cond
        ((emacsvox-aural--password-at-p (point)) (tts-speak "dot"))
        ((stringp display) (tts-speak display))
@@ -322,9 +323,10 @@ Pronounces character phonetically unless  called with a PREFIX arg."
 (defun emacsvox-speak-preceding-char ()
   "Speak character before point."
   (interactive)
-  (let ((char (preceding-char))
+  (let ((char (char-before))
         (display (get-char-property (max (point-min) (1- (point))) 'display)))
-    (when char
+    (if (not char)
+        (tts-speak "Beginning of buffer")
       (cond
        ((emacsvox-aural--password-at-p (1- (point))) (tts-speak "dot"))
        ((stringp display) (tts-speak display))
@@ -332,9 +334,17 @@ Pronounces character phonetically unless  called with a PREFIX arg."
        (t (emacsvox-speak-this-char char))))))
 
 (defun emacsvox-speak-char-name (char)
-  "tell me what this is"
-  (interactive)
-  (tts-speak (tts-unicode-name-for-char char)))
+  "Speak the Unicode name of CHAR or, interactively, the character at point."
+  (interactive (list (char-after)))
+  (let ((review (ems-interactive-p 'emacsvox-speak-char-name)))
+    (tts-speak
+     (cond
+      ((null char) "End of buffer")
+      ((and review (or (emacsvox-aural--password-at-p (point))
+                       (get-char-property (point) 'secret)))
+       "dot")
+      ((and review (invisible-p (point))) "Hidden text")
+      (t (tts-unicode-name-for-char char))))))
 
 (provide 'emacsvox-speak-characters)
 
