@@ -34,8 +34,8 @@ Loading the same advice as the integration gate resolved that setup error.
 
 * Confirmed and corrected
 
-49 Emacsvox issues were corrected, including problems uncovered while
-testing new features. There were 25 high, 23 medium and one low severity
+51 Emacsvox issues were corrected, including problems uncovered while
+testing new features. There were 27 high, 23 medium and one low severity
 issue. None was critical. EAT package limitations are counted separately.
 
 ** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
@@ -500,6 +500,29 @@ Tests and a graphical terminal checked both switching and muting.
 Replacing the whole line still gave the full progress update or
 question. Choice menus have a separate decision below.
 
+** EAT-50. High. Indented paste exposed text and lost a result. Fixed in 9e86621f4.
+
+Paste two commands with a tab before the second and a newline at the
+end. You could hear “Pasted clipboard input”, then the second command.
+On Return only the last result spoke. Bash displays spaces up to the
+next tab stop, so comparing them with a tab missed the echo and the
+empty row where results began. Emacsvox now checks the whole display
+with tabs expanded from the prompt and each new line. Regression tests
+kept different replies audible. Eight graphical Bash cases per package
+confirmed both results and no automatic repeat of the commands.
+
+** EAT-51. High. A blank line could silence a script. Fixed in 76131c5b5.
+
+Paste two Bash commands separated by a blank line without a final
+newline. Press Return and you could hear neither result nor the next
+prompt. As Bash removed highlighting, EAT extended short rows with
+spaces to keep the cursor in the same column. Emacsvox mistook the
+shift for a replacement screen. It now follows the end of the paste
+when the visible rows still match apart from that padding. Tests
+covered 378 redraws and ten graphical Bash cases per package, including
+Windows line endings. Both results reached speech. The guide explains
+the paste example and tab stops in =aaf60b7de=.
+
 * Upstream limitations
 
 These results concern the stable EAT 0.9.4 package. A different test
@@ -697,11 +720,12 @@ measurements exclude rendering and audio.
 
 Fresh compiled Emacs negotiated two Omnivox 1.19.2 workers with eSpeak
 and null audio. With each of the installed and combined EAT packages,
-all 24 individually tracked requests completed. They included typing,
+all 26 individually tracked requests completed. They included typing,
 word echo, concealed output, pager movement, completion, a split line
 ending, a wrap, muting and resuming, delayed output, cancelling a
-command, an interrupted paste and its two results, a quick return,
-a resumed percentage and question, a final result and an exit notice.
+command, two pastes and their results, a quick return, a resumed
+percentage and question, a final result and an exit notice. One paste
+was interrupted. The other combined a blank line with tab indentation.
 A fast follow-up word could interrupt its predecessor
 when sent without waiting. The separate frame tests passed with local
 workers and loopback services. Null audio cannot establish real-time
