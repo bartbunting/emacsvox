@@ -116,5 +116,59 @@
       (let ((buffer (get-buffer buffer-name)))
         (when buffer (kill-buffer buffer))))))
 
+(ert-deftest emacsvox-wizards-inspecting-fields-protects-values-and-last-kill ()
+  "Inspect real password fields without copying or announcing their values."
+  (require 'eww)
+  (require 'wid-edit)
+  (let* ((kill-ring (list "Previous")) (kill-ring-yank-pointer kill-ring)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (message-log-max 1000) (inhibit-message nil)
+         (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+         (tts-quiet nil) (tts-program "log-null")
+         (tts-speaker-process (make-pipe-process :name "inspect" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (emacsvox-aural-presentation-history nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (property '(eww-form field secret detail nested face invisible))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (pcase property
+                ((or 'eww-form 'field 'face)
+                 (eww-form-text
+                  '(input ((type . "password") (value . "Cardamom") (size . "8")))))
+                ('secret (widget-create 'editable-field :secret ?* :value "Cardamom")
+                         (widget-setup))
+                ('invisible (insert (propertize "Fold" 'invisible 'outline)))
+                (_ (let ((value (propertize "Cardamom" 'secret t)))
+                     (insert (propertize "Description" property
+                                         (if (eq property 'nested) (list value) value))))))
+              (goto-char (point-min))
+              (let ((completing-read-function (lambda (&rest _) (symbol-name property)))
+                    (emacsvox-last-message nil)
+                    (start (with-current-buffer "*Messages*" (point-max)))
+                    (expected (pcase property
+                                ('face "eww-form-text")
+                                ('invisible "outline")
+                                ((or 'nested 'detail) "Hidden text. Nothing copied")
+                                (_ "Hidden password. Nothing copied"))))
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+                  (call-interactively #'emacsvox-show-property-at-point)
+                  (emacsvox-aural-flush-pending-deliveries tts-notify-process))
+                (if (memq property '(face invisible))
+                    (should (equal (car kill-ring) expected))
+                  (should (equal kill-ring '("Previous"))))
+                (when (display-graphic-p)
+                  (should (equal emacsvox-last-message expected)))
+                (with-current-buffer "*Messages*"
+                  (let ((printed (buffer-substring-no-properties start (point-max))))
+                    (should-not (string-search "Cardamom" printed))))
+                (when (eq property 'secret)
+                  (should (= ?C (get-text-property (point) 'secret))))
+                (when (eq property 'eww-form)
+                  (should (equal "Cardamom" (plist-get (get-text-property 1 property)
+                                                       :value))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-wizards-tests)
 ;;; emacsvox-wizards-tests.el ends here

@@ -77,6 +77,7 @@
 (require 'dired)
 (require 'org)
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 (require 'emacsvox-we)
 (require 'color)
 (eval-when-compile
@@ -545,8 +546,8 @@ meaning of `next'."
 
 ;;;###autoload
 (defun emacsvox-show-property-at-point (&optional property)
-  "Show value of PROPERTY at point.
-If optional arg property is not supplied, read it interactively. "
+  "Show and copy PROPERTY at point.  Prompt when several properties apply.
+Leave the kill ring unchanged for protected values."
   (interactive
    (let
        ((properties (text-properties-at (point))))
@@ -563,10 +564,19 @@ If optional arg property is not supplied, read it interactively. "
            for p in properties and i from 0 if (cl-evenp i) collect p)))))
       (t (message "No property set at point ")
          nil))))
-  (if property
-      (kill-new
-       (message "%s"
-                (get-text-property (point) property)))))
+  (when property
+    (let ((value (get-text-property (point) property)))
+      (cond
+       ;; Widget stores the original character in `secret'.  EWW puts
+       ;; the password itself in two properties, even on padding.
+       ((and value
+             (or (eq property 'secret)
+                 (and (memq property '(eww-form field))
+                      (equal (plist-get value :type) "password"))))
+        (message "Hidden password. Nothing copied"))
+       ((emacsvox-aural--private-printed-value-p value)
+        (message "Hidden text. Nothing copied"))
+       (t (kill-new (message "%s" value)))))))
 
 ;;;   moving across blank lines
 

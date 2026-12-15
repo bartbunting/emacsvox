@@ -594,6 +594,7 @@ core/emacsvox-advice-messages.elc: emacsvox-preamble.elc
 core/emacsvox-advice-messages.elc: aural/emacsvox-aural-submission.elc
 core/emacsvox-advice.elc: core/emacsvox-advice-completion.elc \
 core/emacsvox-advice-input.elc core/emacsvox-advice-messages.elc
+core/emacsvox-wizards.elc: aural/emacsvox-aural-submission.elc
 core/emacsvox-speak-characters.elc: speech/tts-speak.elc
 core/emacsvox-speak-presentation.elc: speech/tts-speak.elc
 core/emacsvox-speak-completion.elc: speech/tts-speak.elc
