@@ -783,44 +783,91 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
       (should-not events)
       (emacsvox-eat--cancel-completion))))
 
+(defun emacsvox-eat-test--type (initial event reply &optional quiet reviewing)
+  "Return character feedback for EVENT and REPLY on a real INITIAL display.
+QUIET disables typing echo.  REVIEWING leaves point in scrollback."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min))
+                  emacsvox-character-echo (not quiet)
+                  emacsvox-word-echo nil)
+      (let (speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char speech)))
+                      ((symbol-function 'emacsvox-aural-submit) #'ignore))
+              (eat-term-resize eat-terminal 10 4)
+              (eat-term-process-output eat-terminal initial)
+              (eat-term-redisplay eat-terminal)
+              (goto-char (eat-term-display-cursor eat-terminal))
+              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+              (emacsvox--advice-eat-self-input-before 1 event)
+              (eat-term-process-output eat-terminal reply)
+              (eat-term-redisplay eat-terminal)
+              (goto-char (if reviewing (point-min) (eat-term-display-cursor eat-terminal)))
+              (emacsvox-eat-update-hook)
+              (emacsvox-eat-update-hook)
+              (emacsvox-eat-test--finish-screen-burst)
+              (should-not emacsvox-eat--recent-input)
+              (nreverse speech))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
+
 (ert-deftest emacsvox-eat-input-correlates-immediate-cursor-feedback ()
-  "Only a recent user input can trigger the legacy immediate cursor cue."
-  (with-temp-buffer
-    (insert "x")
-    (let ((eat-terminal 'terminal)
-          (emacsvox-eat--generation 2)
-          (emacsvox-eat--recent-input (list 2 ?x (+ (float-time) 1)))
-          (emacsvox-eat--pending-screen-diff '(:changes (text)))
-          events)
-      (cl-letf (((symbol-function 'emacsvox-eat--observe-screen) #'ignore)
-                ((symbol-function 'emacsvox-eat--selected-buffer-p)
-                 (lambda () t))
-                ((symbol-function 'eat-term-display-cursor)
-                 (lambda (_terminal) (point-marker)))
-                ((symbol-function 'emacsvox-speak-line)
-                 (lambda () (push '(line) events)))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (char) (push (list 'char char) events))))
-        (emacsvox-eat-update-hook)
-        (emacsvox-eat-update-hook))
-      (should (equal events '((char 120))))
-      (should-not emacsvox-eat--recent-input))))
+  "Read only visible matching echoes, once, including the last column."
+  (dolist (case '(("$ " ?x "x") ("$ " ?Z "Z") ("$ " ?界 "界")
+                  ("123456789" ?Z "Z") ("12345678" ?界 "界")
+                  ("1234567890" ?x "x") ("abc\e[D" ?b "\e[@b")))
+    (ert-info ((format "Echo %S" case))
+      (should (equal (apply #'emacsvox-eat-test--type case) (list (cadr case)))))))
+
+(ert-deftest emacsvox-eat-input-skips-unrelated-changes ()
+  "A redraw, movement or different response is insufficient evidence of echo."
+  (dolist (case '(("$ x" ?x "\e]0;title\a") ("$ xy" ?x "\e[D")
+                  ("$ x" ?x "\e7\e[2;1Hasync\e8")
+                  ("$ " ?x "Z") ("$ " f2 "menu")
+                  ("$ " ?x "x" nil t) ("\e[?1049hApp" ?x "x")))
+    (ert-info ((format "Unmatched %S" case))
+      (should-not (apply #'emacsvox-eat-test--type case)))))
+
+(ert-deftest emacsvox-eat-input-respects-disabled-character-echo ()
+  "Typing preferences apply independently of automatic output."
+  (should-not (emacsvox-eat-test--type "$ " ?x "x" t)))
 
 (ert-deftest emacsvox-eat-space-speaks-only-the-character ()
   "A correlated Space never falls back to speaking the prompt and line."
+  (cl-letf (((symbol-function 'emacsvox-speak-line)
+             (lambda () (ert-fail "Space spoke the whole line"))))
+    (should (equal (emacsvox-eat-test--type "$ a" ?\s " ") '(32)))
+    (should (equal (emacsvox-eat-test--type "prompt> a" ?\s " ") '(32)))))
+
+(ert-deftest emacsvox-eat-input-concealed-echo-stays-silent ()
+  "Do not disclose a concealed echo or announce a redacted blank as input."
+  (should-not (emacsvox-eat-test--type "$ " ?Z "\e[8mZ\e[0m"))
+  (should-not (emacsvox-eat-test--type "$ " ?\s "\e[8m \e[0m")))
+
+(ert-deftest emacsvox-eat-prompt-navigation-reads-only-visible-text ()
+  "A prompt reached in scrollback cannot disclose concealed cells."
   (with-temp-buffer
-    (insert "prompt> command ")
-    (let ((emacsvox-eat--generation 2)
-          (emacsvox-eat--recent-input (list 2 ?\s (+ (float-time) 1)))
-          (emacsvox-eat--pending-screen-diff '(:changes (text)))
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-line)
-                 (lambda () (ert-fail "Space spoke the whole line")))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (character) (push (list 'char character) events))))
-        (emacsvox-eat--speak-input-correlated-update (point)))
-      (should (equal events '((char 32))))
-      (should-not emacsvox-eat--recent-input))))
+    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+          (ems--interactive-fn-name 'eat-previous-shell-prompt)
+          speech)
+      (unwind-protect
+          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
+                    ((symbol-function 'emacsvox-eat--submit)
+                     (lambda (text &rest _) (push text speech))))
+            (eat-term-resize eat-terminal 40 2)
+            (eat-term-process-output
+             eat-terminal "A界> \e[8mHIDDEN\e[0m end\r\none\r\ntwo\r\n")
+            (eat-term-redisplay eat-terminal)
+            (goto-char (point-min))
+            (should (< (point) (eat-term-display-beginning eat-terminal)))
+            (emacsvox--advice-eat-previous-shell-prompt-after)
+            (should (equal speech '("A界>        end"))))
+        (eat-term-delete eat-terminal)))))
 
 (ert-deftest emacsvox-eat-asynchronous-update-has-no-immediate-cursor-speech ()
   "Process output without recent input waits for semantic quiesced delivery."
@@ -891,7 +938,7 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                  (lambda () (push 'line events)))
                 ((symbol-function 'emacsvox-speak-this-char)
                  (lambda (character) (push character events))))
-        (emacsvox-eat--speak-input-correlated-update (point)))
+        (emacsvox-eat--speak-input-correlated-update (point) nil))
       (should-not emacsvox-eat--recent-input)
       (should-not events))))
 

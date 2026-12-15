@@ -34,6 +34,7 @@
 
 (require 'emacsvox-eat-core)
 (defvar eat-terminal)
+(defvar emacsvox-character-echo)
 (declare-function eat-term-display-beginning "eat" (terminal))
 (declare-function eat-term-display-cursor "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))
@@ -92,8 +93,8 @@
 (defun emacsvox-eat--present-prompt-navigation ()
   "Present the line reached by explicit EAT shell-prompt navigation."
   (let* ((line
-          (buffer-substring-no-properties
-           (line-beginning-position) (line-end-position)))
+          (car (emacsvox-eat--display-content
+                (line-beginning-position) (line-end-position) nil)))
          (content (emacsvox-eat--bounded-output (list line))))
     (emacsvox-eat--submit
      (if (and content (not (string-empty-p (string-trim content))))
@@ -897,7 +898,7 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
           emacsvox-eat--pending-navigation-intent nil
           emacsvox-eat--recent-input
           (when recordable-p
-            (list emacsvox-eat--generation basic
+            (list emacsvox-eat--generation (if (characterp event) event basic)
                   (+ (float-time) 0.5))))))
 
 (defun emacsvox-eat--remember-menu-submit ()
@@ -1289,18 +1290,37 @@ through its input row remains as a prefix after scroll alignment, and
      content '(:role candidate :events (operation-completed))
      'state-change))))
 
-(defun emacsvox-eat--speak-input-correlated-update (cursor)
-  "Provide the legacy cursor feedback for one recent terminal input at CURSOR."
-  (let ((input emacsvox-eat--recent-input))
+(defun emacsvox-eat--speak-input-correlated-update (cursor previous)
+  "Echo a visible typed character at CURSOR after a change from PREVIOUS."
+  (let ((input emacsvox-eat--recent-input)
+        (snapshot emacsvox-eat--screen-snapshot))
     (setq emacsvox-eat--recent-input nil)
-    (when (and input cursor
-               (= (car input) emacsvox-eat--generation)
-               (<= (float-time) (caddr input))
-               emacsvox-eat--pending-screen-diff)
-      (let ((char (char-before cursor)))
-        (when char
-          (emacsvox-speak-this-char char)
-          t)))))
+    (when-let* ((input) (cursor) (previous)
+                ((= (car input) emacsvox-eat--generation))
+                ((<= (float-time) (caddr input)))
+                ((characterp (cadr input)))
+                (emacsvox-character-echo)
+                (emacsvox-eat--pending-screen-diff)
+                ((emacsvox-eat--raw-input-feedback-eligible-p))
+                (text (plist-get snapshot :text))
+                ((not (equal text (plist-get previous :text))))
+                (old-offset (plist-get previous :cursor-offset))
+                (offset (plist-get snapshot :cursor-offset))
+                ;; EAT returns an integer on the last cell when the cursor
+                ;; has passed the right margin.  Otherwise it follows input.
+                (index (if (integerp cursor) offset (1- offset)))
+                ((<= 0 index (1- (length text))))
+                ;; A redraw elsewhere can leave the same letter behind
+                ;; a stationary cursor.  Scrolling shifts the origin.
+                ((or (>= index old-offset)
+                     (not (equal (plist-get previous :display-beginning)
+                                 (plist-get snapshot :display-beginning)))))
+                ((eq (aref text index) (cadr input)))
+                ((not (emacsvox-eat--snapshot-range-concealed-p
+                       snapshot index (1+ index)))))
+      (emacsvox-speak-this-char (aref text index))
+      t)))
+
 (provide 'emacsvox-eat-input)
 
 ;;; emacsvox-eat-input.el ends here

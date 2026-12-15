@@ -106,7 +106,7 @@
 (declare-function emacsvox-eat--present-observed-deletion
                   "emacsvox-eat-input" (intent snapshot))
 (declare-function emacsvox-eat--speak-input-correlated-update
-                  "emacsvox-eat-input" (cursor))
+                  "emacsvox-eat-input" (cursor previous))
 
 ;;;  Customization:
 
@@ -1222,7 +1222,7 @@ EAT exposes its line-mode state through the minor-mode variable."
               (emacsvox-eat--schedule-background-output-burst)))
         (let* ((emacsvox-show-point t)
                (cursor (eat-term-display-cursor eat-terminal)))
-          (emacsvox-eat--speak-input-correlated-update cursor))))))
+          (emacsvox-eat--speak-input-correlated-update cursor old))))))
 
 (provide 'emacsvox-eat-core)
 
