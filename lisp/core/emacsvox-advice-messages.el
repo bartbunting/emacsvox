@@ -115,37 +115,53 @@ the existing Emacs message log."
 (defun emacsvox--advice-progress-reporter-done-after (&rest _)
   "speak." (emacsvox-icon 'time))
 
+(defun emacsvox--announce-new-message (text)
+  "Present TEXT once, respecting visibility, filters and the prompt cache."
+  (when-let* ((copy (emacsvox-aural--feedback-copy text))
+              (output (string-trim copy)))
+    (unless (or (string-empty-p output)
+                (string= output (string-trim (or emacsvox-last-message "")))
+                (string-match-p ems--message-filter output))
+      (emacsvox--announce-message output t))))
+
 (defun emacsvox--message-around (original arguments)
-  "Call ORIGINAL with ARGUMENTS and speak a new, unfiltered message."
-  (let ((output nil)
-        (overlay minibuffer-message-overlay))
-    (let ((result (apply original arguments)))
-      (unless (or inhibit-message (null emacsvox-speak-messages))
-        (setq output
-              (or (current-message)
-                  (and overlay
-                       (overlay-get overlay 'after-string))))
-        (when output
-          (setq output (string-trim (emacsvox-aural--feedback-copy output))))
-        (when
-            (and
-             output
-             (not (zerop (length output)))
-             ;; Prompt readers cache their full text, including padding.
-             (not (string= output (string-trim (or emacsvox-last-message ""))))
-             (not (string-match ems--message-filter output)))
-          (emacsvox--announce-message output t)))
-      result)))
+  "Call ORIGINAL with ARGUMENTS and speak a new echo-area message."
+  (prog1 (apply original arguments)
+    ;; Minibuffer messages have their own display hooks.  Their old overlays
+    ;; can still contain text after Emacs has replaced or cleared them.
+    (when (and emacsvox-speak-messages (not inhibit-message))
+      (emacsvox--announce-new-message (current-message)))))
+
+(defun emacsvox--feedback-argument (value)
+  "Apply visibility rules before a formatter can print VALUE's properties."
+  (if (stringp value)
+      (substring-no-properties (emacsvox-aural--feedback-copy value))
+    value))
 
 (defun emacsvox--advice-minibuffer-message-around
     (original &rest arguments)
   "Call ORIGINAL and speak a new minibuffer message."
-  (emacsvox--message-around original arguments))
+  (prog1 (apply original arguments)
+    ;; Outside the minibuffer Emacs delegates to `message'.  Inside it the
+    ;; transient overlay may already have been removed when Emacs returns.
+    (when (and emacsvox-speak-messages (not inhibit-message)
+               (minibufferp (current-buffer) t)
+               (not (emacsvox-aural--protected-input-p)))
+      (emacsvox--announce-new-message
+       (if (cdr arguments)
+           (apply #'format-message (car arguments)
+                  (mapcar #'emacsvox--feedback-argument (cdr arguments)))
+         (car arguments))))))
 
 (defun emacsvox--advice-set-minibuffer-message-around
     (original &rest arguments)
   "Call ORIGINAL and speak a newly set minibuffer message."
-  (emacsvox--message-around original arguments))
+  (let ((displayed (apply original arguments)))
+    (when (and displayed emacsvox-speak-messages (not inhibit-message)
+               (not (and (minibufferp (current-buffer) t)
+                         (emacsvox-aural--protected-input-p))))
+      (emacsvox--announce-new-message (car arguments)))
+    displayed))
 
 (defun emacsvox--protect-logged-message (text)
   "Restore password markings that Emacs strips when logging TEXT.
@@ -248,13 +264,7 @@ Keep fixed messages such as quit and buffer boundaries."
       "Command failed in hidden input"
     ;; Formatting can discard properties or print them as part of a value.
     ;; Apply the source masks before passing strings to Emacs.
-    (let* ((arguments
-            (mapcar (lambda (value)
-                      (if (stringp value)
-                          (substring-no-properties
-                           (emacsvox-aural--feedback-copy value))
-                        value))
-                    (cdr data)))
+    (let* ((arguments (mapcar #'emacsvox--feedback-argument (cdr data)))
            (text (error-message-string (cons (car data) arguments))))
       (if (string-empty-p text) "Command failed" text))))
 

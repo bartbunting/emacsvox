@@ -622,5 +622,49 @@
           (emacsvox-error-handler '(end-of-buffer) nil nil)
           (should (eq (car spoken) 'notification)))))))
 
+(ert-deftest emacsvox-message-graphical-minibuffer-status-tracks-the-current-message ()
+  "Speak current transient and persistent status once, keeping private input out."
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(plain password hidden))
+    (let ((emacsvox-last-message nil) (emacsvox-speak-messages t)
+          (inhibit-message nil) (ems--message-filter "Filtered")
+          (minibuffer-message-timeout 0.01) (emacsvox-use-icons nil)
+          (unread-command-events nil) events cache)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args)
+                   (when (eq (plist-get args :lane) 'notification)
+                     (push (substring-no-properties text) events)))))
+        (minibuffer-with-setup-hook
+            (lambda ()
+              (pcase kind
+                ('password (put-text-property (minibuffer-prompt-end) (point-max)
+                                              'emacsvox-aural--password-source t))
+                ('hidden (overlay-put (make-overlay (minibuffer-prompt-end) (point-max))
+                                      'invisible t)))
+              (setq events nil emacsvox-last-message nil)
+              (minibuffer-message "No match")
+              (minibuffer-message "Missing %s" "Mango")
+              (minibuffer-message "Check %S" (propertize "Pear" 'secret ?*))
+              (minibuffer-message "At 75%")
+              (set-minibuffer-message "First result")
+              (set-minibuffer-message "Second result")
+              (message nil)
+              (message "Echo %s" "Mango")
+              (message "Next status")
+              (minibuffer-message "Filtered")
+              (minibuffer-message "Try again")
+              (minibuffer-message "Try again")
+              (setq cache emacsvox-last-message unread-command-events '(13)))
+          (read-from-minibuffer "Pick: " "Mango")))
+      (if (eq kind 'plain)
+          (progn
+            (should (equal cache "Try again"))
+            (should (equal (nreverse events)
+                           '("No match" "Missing Mango" "Check \"hidden password\""
+                             "At 75%" "First result"
+                             "Second result" "Echo Mango" "Next status" "Try again"))))
+        (should-not cache)
+        (should-not events)))))
+
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here
