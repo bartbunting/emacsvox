@@ -1055,7 +1055,11 @@ to ORIGINAL unchanged."
  '((name . emacsvox)))
 
 (advice-add
- 'comment-region :after #'emacsvox--advice-comment-region-after
+ 'comment-region :around #'emacsvox--advice-comment-region-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'uncomment-region :around #'emacsvox--advice-uncomment-region-around
  '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice

@@ -246,7 +246,8 @@
      emacsvox--advice-describe-key-briefly-around)
     (battery :around emacsvox--advice-battery-around)
     (comment-dwim :after emacsvox--advice-comment-dwim-after)
-    (comment-region :after emacsvox--advice-comment-region-after)
+    (comment-region :around emacsvox--advice-comment-region-around)
+    (uncomment-region :around emacsvox--advice-uncomment-region-around)
     (open-line :after emacsvox--advice-open-line-after)
     (set-selective-display :after
      emacsvox--advice-set-selective-display-after))
@@ -438,22 +439,42 @@
       (nreverse events)
       '((speak-region 2 8) (icon task-done))))))
 
-(ert-deftest emacsvox-comment-region-uses-explicit-arguments ()
-  "Comment feedback uses native arguments and recognizes plain `C-u'."
-  (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
-    (let ((ems--interactive-fn-name 'comment-region)
-          messages)
-      (cl-letf (((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push
-                    (apply #'format format-string arguments)
-                    messages))))
-        (emacsvox--advice-comment-region-after
-         (point-min) (point-max) '(4)))
-      (should
-       (equal messages
-              '("Uncommented region containing 3 lines"))))))
+(ert-deftest emacsvox-comment-region-reports-the-edit-once ()
+  "Report what was changed, including prefixes and delegated commands."
+  (let ((plain "abc\nde\nf\n") (commented ";; abc\n;; de\n;; f\n"))
+    (dolist (test `((comment-region nil ,plain ,commented "Commented 3 selected lines")
+                    (comment-region (4) ,commented ,plain "Uncommented 3 selected lines")
+                    (comment-region - ,commented "; abc\n; de\n; f\n"
+                                    "Uncommented 3 selected lines")
+                    (comment-region (4) ,plain ,plain "No change")
+                    (uncomment-region nil ,plain ,plain "No change")
+                    (uncomment-region nil ,commented ,plain "Uncommented 3 selected lines")
+                    (comment-or-uncomment-region nil ,commented ,plain
+                                                 "Uncommented 3 selected lines")
+                    (comment-line -1 ,plain "abc\n;; de\nf\n" "Commented 1 line")
+                    (comment-line 2 ,plain ";; abc\n;; de\nf\n" "Commented 2 lines")))
+      (pcase-let ((`(,command ,prefix ,input ,output ,expected) test))
+        (with-temp-buffer
+          (emacs-lisp-mode)
+          (insert input)
+          (goto-char (point-min))
+          (let ((transient-mark-mode t) (current-prefix-arg prefix) events)
+            (if (eq command 'comment-line)
+                (when (< prefix 0) (forward-line 2))
+              (set-mark (point-max))
+              (activate-mark))
+            (cl-letf (((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-occasion)
+                               events))))
+              (call-interactively command)
+              (should (equal (buffer-string) output))
+              (should (equal events
+                             (list (list expected (if (equal input output)
+                                                       'state-change 'edit)))))
+              (setq events nil)
+              (comment-region 1 (point-max))
+              (should-not events))))))))
 
 (ert-deftest emacsvox-open-line-uses-explicit-count ()
   "Interactive open-line feedback uses its native count and event order."

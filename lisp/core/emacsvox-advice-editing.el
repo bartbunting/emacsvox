@@ -40,8 +40,11 @@
 (require 'emacsvox-aural-submission)
 
 (defun emacsvox--interactive-edit-p (target operation)
-  "Recognize TARGET and case commands delegating OPERATION to TARGET."
+  "Recognize TARGET and commands delegating OPERATION to TARGET."
   (or (ems-interactive-p target)
+      (and (memq target '(comment-region uncomment-region))
+           (or (ems-interactive-p 'comment-or-uncomment-region)
+               (ems-interactive-p 'comment-line)))
       (pcase operation
         ('uppercase (ems-interactive-p 'upcase-dwim))
         ('lowercase (ems-interactive-p 'downcase-dwim))
@@ -252,18 +255,20 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
      (t (emacsvox-speak-line)))
     (emacsvox-icon 'task-done)))
 
-(defun emacsvox--advice-comment-region-after
-    (beginning end &optional argument)
-  "Announce an interactive comment operation on BEGINNING through END.
-ARGUMENT is the optional prefix argument accepted by `comment-region'."
-  (when (ems-interactive-p 'comment-region)
-    (message
-     "%s region containing %s lines"
-     (if (or (consp argument)
-             (and (numberp argument) (< argument 0)))
+(defun emacsvox--advice-comment-region-around (original &rest arguments)
+  "Report the comment operation performed by ORIGINAL with ARGUMENTS."
+  (let ((prefix (nth 2 arguments)))
+    (emacsvox--region-edit-around
+     'comment-region
+     (if (or (consp prefix) (< (prefix-numeric-value prefix) 0))
          "Uncommented"
        "Commented")
-     (count-lines beginning end))))
+     original arguments)))
+
+(defun emacsvox--advice-uncomment-region-around (original &rest arguments)
+  "Report the comments removed by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'uncomment-region "Uncommented" original arguments))
 
 (defun emacsvox--speak-region-result (text &optional occasion operation icon)
   "Display and speak TEXT once for OCCASION with optional OPERATION and ICON."
@@ -282,22 +287,35 @@ ARGUMENT is the optional prefix argument accepted by `comment-region'."
     (target action original arguments &optional icon operation)
   "Report ACTION, ICON and OPERATION when interactive TARGET edits a region.
 Count the range in ARGUMENTS before ORIGINAL can move its end."
-  (if (not (emacsvox--interactive-edit-p target operation))
-      (apply original arguments)
-    (let* ((count (count-lines (car arguments) (cadr arguments)))
-           (source (current-buffer))
-           changed
-           (record (lambda (_start _end _old-length)
-                     (when (eq source (current-buffer)) (setq changed t))))
-           (result (let ((after-change-functions
-                          (cons record after-change-functions)))
-                     (apply original arguments))))
-      (if changed
-          (emacsvox--speak-region-result
-           (format "%s %d selected line%s" action count (if (= count 1) "" "s"))
-           'edit operation icon)
-        (emacsvox--speak-region-result "No change"))
-      result)))
+  (let ((line-command (eq ems--interactive-fn-name 'comment-line)))
+    (if (not (emacsvox--interactive-edit-p target operation))
+        (apply original arguments)
+      (let* ((start (car arguments))
+             (end (cadr arguments))
+             ;; A backward comment-line range starts at the newline
+             ;; just before the first affected line.
+             (count (count-lines
+                     (if (and line-command (< start end) (eq (char-after start) ?\n))
+                         (1+ start) start)
+                     end))
+             (source (current-buffer))
+             (tick (buffer-chars-modified-tick))
+             changed
+             (record (lambda (_start _end _old-length)
+                       (when (eq source (current-buffer)) (setq changed t))))
+             (result (let ((after-change-functions
+                            (cons record after-change-functions)))
+                       (apply original arguments))))
+        ;; Combined comment edits can run change hooks without editing text.
+        ;; Conversely, case conversion may advance the tick without a change.
+        (if (and changed (/= tick (buffer-chars-modified-tick)))
+            (emacsvox--speak-region-result
+             (format "%s %d %sline%s" action count
+                     (if line-command "" "selected ")
+                     (if (= count 1) "" "s"))
+             'edit operation icon)
+          (emacsvox--speak-region-result "No change"))
+        result))))
 
 (defun emacsvox--region-deletion-around
     (target original beginning end arguments)
