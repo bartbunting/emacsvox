@@ -1152,7 +1152,7 @@
                    "sample%step"))))
 
 (ert-deftest emacsvox-speak-status-checks-qualified-function-names ()
-  "Python joins the class and method even in a buffer narrowed to the method."
+  "Protect each component that the active Python provider actually returns."
   (require 'python)
   (require 'which-func)
   (dolist (private '("ExampleClass" "example_method" "local_value"))
@@ -1167,14 +1167,20 @@
       (forward-line -1)
       (end-of-line)
       (narrow-to-defun)
-      (let ((pos (point)) (start (point-min)))
-        (should (equal (which-function) "ExampleClass.example_method"))
-        (should (equal (call-interactively #'emacsvox-speak-which-function)
-                       (if (equal private "local_value")
-                           "ExampleClass.example_method"
-                         "Hidden function name")))
-        (should (= start (point-min)))
-        (should (= pos (point)))))))
+      ;; The separate python-mode package can return just the method.
+      ;; Also exercise the built-in qualified provider in either load order.
+      (dolist (builtin '(nil t))
+        (let* ((pos (point)) (start (point-min))
+               (which-func-functions
+                (if builtin '(python-info-current-defun) which-func-functions))
+               (name (which-function)))
+          (if builtin
+              (should (equal name "ExampleClass.example_method"))
+            (should (member name '("ExampleClass.example_method" "example_method"))))
+          (should (equal (call-interactively #'emacsvox-speak-which-function)
+                         (if (string-search private name) "Hidden function name" name)))
+          (should (= start (point-min)))
+          (should (= pos (point))))))))
 
 (ert-deftest emacsvox-speak-status-function-name-is-a-complete-symbol ()
   "The keyword defun contains the letters of the hidden name fun."
