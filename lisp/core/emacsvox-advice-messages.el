@@ -246,7 +246,7 @@ Keep the characters and omit all form data from the markings."
             '(:events (operation-failed)))))
     (setq emacsvox-last-message text)
     (let ((emacsvox-speak-messages nil))
-      (message content))
+      (message "%s" content))
     (condition-case nil
         (emacsvox-aural-submit
          content
@@ -281,12 +281,11 @@ Keep the characters and omit all form data from the markings."
       (setq ems--last-error-msg m
             ems--lazy-error-time (current-time))
       (emacsvox-icon 'warn-user)
-      (message
-       (concat
-        (propertize
-         (if (string-match "^ad-Advice" fn) (substring fn 10) fn)
-         'personality 'voice-bolden)
-        m )))))
+      (message "%s%s"
+               (propertize
+                (if (string-match "^ad-Advice" fn) (substring fn 10) fn)
+                'personality 'voice-bolden)
+               m))))
 
 (defun emacsvox--silence-messages-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS while silencing messages."

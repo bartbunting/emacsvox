@@ -192,7 +192,8 @@
         (((symbol-function 'message)
           (lambda (&rest arguments)
             (push
-             (list 'message arguments emacsvox-speak-messages)
+             (list 'message (apply #'format-message arguments)
+                   emacsvox-speak-messages)
              events)))
          ((symbol-function 'tts-notify-process)
           (lambda () 'notification-speaker))
@@ -211,7 +212,7 @@
     (should
      (equal
       (nreverse events)
-      '((message ("Quit") nil) submission)))
+      '((message "Quit" nil) submission)))
     (pcase-let ((`(,content ,arguments ,speaker) submission))
       (should (equal content "Quit"))
       (should-not (plist-get arguments :facts))
@@ -387,6 +388,24 @@
                 (should (equal (buffer-string) (concat expected "\n"))))))
           (should (equal raw "First foldedMangoSample Last")))
       (kill-buffer emacsvox-notifications-buffer))))
+
+(ert-deftest emacsvox-command-error-preserves-literal-percent-signs ()
+  "Display the full error once, including percent signs and format syntax."
+  (dolist (text '("30%" "100% useful" "No column %s" "50%%"))
+    (let ((emacsvox-last-message nil) spoken)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (content &rest arguments)
+                   (push (list content (plist-get arguments :facts)) spoken))))
+        (emacsvox-error-handler (list 'user-error text) nil nil))
+      (should (equal spoken (list (list text '(:events (operation-failed))))))
+      (should (equal emacsvox-last-message text)))
+    (let ((ems--last-error-msg nil)
+          (ems--lazy-msg-time 0)
+          (ems--lazy-error-time nil)
+          (emacsvox-use-icons nil)
+          (emacsvox-speak-messages nil))
+      (should (equal (emacsvox-fancy-error-handler (list 'user-error text) nil nil)
+                     text)))))
 
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here
