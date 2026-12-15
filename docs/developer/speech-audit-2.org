@@ -66,6 +66,15 @@ cannot establish how speech sounds or which cues you can hear.
   =66c257887= and =18f3c48ca= keep the copied characters intact and
   protect speech in the destination. When a copy filter changes the
   offsets of protected text, the entire result is masked.
+- Plain-text filters could strip a password marker. =9c2d402b5= keeps
+  protection through copying. =ce5e72233= restores only the missing
+  speech marker on paste, including in Clean mode. Tests cover undo,
+  redo, rotation and edits next to a protected field.
+- A collapsed Org subtree could be read aloud in another buffer.
+  =764f5cfb5= preserves source visibility during kill review.
+  =cd7d17c84= protects the chooser and =0e7023d61= protects automatic
+  paste feedback. Reading the destination afterwards follows its current
+  folds. Password protection continues after the paste.
 - Isearch could reveal protected queries during a yank, a failed
   extension, undo or history recall. =00295c5b1= and =d568613f4= keep
   the protection through case conversion and regexp quoting. Tests
@@ -140,6 +149,15 @@ cannot establish how speech sounds or which cues you can hear.
   secret overlay. =874a4f742= follows the moved text and checks its
   original protection. A custom rule and a protocol capture verify one
   change announcement and one history entry.
+- Mark review could read the wrong entry with a zero prefix. A backward
+  jump could lose a mark outside the accessible region. =256bd7ccc=
+  checks the requested mark and =6c173f9e3= checks the destination
+  before rotating the ring.
+- Repeated mark commands confused activation, clearing and jumping.
+  =6474ac835= distinguishes them. =1e95c8141= names the destination on
+  repeated global jumps. =653dcd0ec= keeps only the latest line during
+  rapid changes. =d85f6c330= avoids a success cue for an empty selection
+  and omits character counts for protected text.
 
 * Search and replacement
 
@@ -166,6 +184,15 @@ cannot establish how speech sounds or which cues you can hear.
 - Following a result could disclose another copy of the query or read
   the starting buffer. =d8016fe7d= and =ab43c591f= check the destination
   before a preview restores focus. Tests include a third buffer.
+- Occur could announce a move without changing rows, omit a repeated
+  preview or play an opening cue for zero matches. See =5db12bcda=,
+  =cab2d03b5= and =9105072a4=. Isearch could repeat a query up to three
+  times on a yank or history change. See =6f417ddaa=.
+- A nonincremental search could reveal private history, change the
+  original voices or read the row following the match. Six regexp and
+  partial word commands read only the prompt. =8b75f4d00= protects the
+  query, =9081ad7ff= highlights a speech copy and =09036c227= covers
+  the direct commands and their aliases.
 
 * Compilation
 
@@ -236,7 +263,6 @@ cannot establish how speech sounds or which cues you can hear.
 
 * Next checks
 
-Check repeated query feedback, Occur navigation and previews. Continue
-with file and buffer management, structured text, messages and speech
-backends. Listen to rapid movement, interrupted speech and the timing
-of completion cues separately.
+Check selection and paste results, file and buffer management,
+structured text, messages and speech backends. Listen to rapid movement,
+interrupted speech and the timing of completion cues separately.
