@@ -484,39 +484,50 @@ If DISPLAY is non-nil, show the chapter in the selected window."
       (should (< (length wire) 10000)))))
 
 (ert-deftest emacsvox-epub-full-book-mark-stays-at-the-spoken-position ()
-  "Reopening an EPUB leaves point on the same paragraph as its announcement."
+  "Return to mid-line and announce that line after the movement sound."
   (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
                     emacsvox-epub-zipinfo (libxml-available-p)))
-  (let* ((directory (make-temp-file "emacsvox-position-" t))
-         (emacsvox-eww-marks (make-hash-table :test #'equal))
-         (emacsvox-eww-post-hook nil) (eww-mode-hook nil)
-         (shr-width 63) (shr-use-fonts nil)
-         (emacsvox-speak-messages nil) (tts-quiet t)
-         output)
-    (unwind-protect
-        (save-window-excursion
-          (let ((file (emacsvox-test--epub-create directory "two paragraphs.epub"))
-                passages)
-            (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
-                      ((symbol-function 'emacsvox-speak-mode-line) #'ignore)
-                      ((symbol-function 'emacsvox-aural--submit-passage)
-                       (lambda (text &rest _) (push (substring-no-properties text) passages))))
+  (ert-with-temp-directory directory
+    (let ((emacsvox-eww-marks (make-hash-table :test #'equal))
+          (emacsvox-eww-post-hook nil) (eww-mode-hook nil)
+          (shr-width 63) (shr-use-fonts nil)
+          (emacsvox-speak-messages nil) (tts-quiet t) output)
+      (unwind-protect
+          (save-window-excursion
+            (let ((file (emacsvox-test--epub-create directory "two paragraphs.epub")))
               (emacsvox-epub-eww file)
               (setq output (current-buffer))
-              (search-forward "Saved")
-              (goto-char (match-beginning 0))
+              (search-forward "Fixture ch")
               (puthash "Place" (make-emacsvox-eww-mark
                                 :type 'epub :book file :name "Place" :point (point))
                        emacsvox-eww-marks)
-              (kill-buffer output)
-              (setq passages nil)
-              (emacsvox-eww-open-mark "Place")
-              (setq output (current-buffer))
-              (should (looking-at "Saved"))
-              (should (cl-some (lambda (text) (string-match-p "Saved" text)) passages))
-              (should-not emacsvox-eww-post-hook))))
-      (when (buffer-live-p output) (kill-buffer output))
-      (delete-directory directory t))))
+              (dolist (state '(open closed))
+                (ert-info ((symbol-name state))
+                  (if (eq state 'closed) (kill-buffer output)
+                    (goto-char (point-max)))
+                  (let* ((result (emacsvox-test--bookshare-output
+                                  (lambda ()
+                                    (funcall-interactively #'emacsvox-eww-open-mark "Place")
+                                    (setq output (current-buffer)))))
+                         (wire (car result)))
+                    (with-current-buffer output (should (looking-at "apter")))
+                    (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+                    (should (string-match "large-movement" wire))
+                    (should (string-match "Fixture chapter" wire (match-end 0)))
+                    (should-not (string-match-p "Fixture chapter" wire (match-end 0)))
+                    (should-not (string-match-p (rx (or "scroll" "open-object" "tick-tick"
+                                                       "Fixture Book" "Saved")) wire))
+                    (should (seq-some
+                             (lambda (plan)
+                               (let ((context (emacsvox-aural-concrete-plan-context plan)))
+                                 (and (eq (plist-get context :module) 'epub)
+                                      (eq (plist-get context :occasion) 'navigation)
+                                      (memq 'focus-entered
+                                            (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                       :events)))))
+                             (cadr result)))
+                    (should-not emacsvox-eww-post-hook))))))
+        (when (buffer-live-p output) (kill-buffer output))))))
 
 (ert-deftest emacsvox-epub-full-book-mark-failure-leaves-no-page-action ()
   "A failed EPUB open must not move point on the next EWW page."
@@ -525,7 +536,7 @@ If DISPLAY is non-nil, show the chapter in the selected window."
     (puthash "Place" (make-emacsvox-eww-mark
                       :type 'epub :book "/example/missing.epub" :point 20)
              emacsvox-eww-marks)
-    (cl-letf (((symbol-function 'emacsvox-epub-eww)
+    (cl-letf (((symbol-function 'emacsvox-epub-make-epub)
                (lambda (&rest _) (user-error "Missing book"))))
       (should-error (emacsvox-eww-open-mark "Place") :type 'user-error)
       (should (equal emacsvox-eww-post-hook (list #'ignore))))))

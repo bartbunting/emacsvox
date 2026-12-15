@@ -1624,7 +1624,7 @@
           (should (equal emacsvox-eww-post-hook (list #'ignore))))))))
 
 (ert-deftest emacsvox-eww-local-mark-open-reads-the-landing-once ()
-  "The first line of a restored HTML page is already in the windowful."
+  "Read the saved line once, including when a new HTML page opens."
   (skip-unless (and (display-graphic-p) (libxml-available-p)))
   (ert-with-temp-directory directory
     (save-window-excursion
@@ -1638,7 +1638,7 @@
               (other (expand-file-name "other.html" directory)))
           (eww-mode)
           (with-temp-file book
-            (insert "<html><body><h1>Beginning</h1><p>Saved place</p></body></html>"))
+            (insert "<html><body><h1>Beginning</h1><p>Saved place</p><p>Later</p></body></html>"))
           (with-temp-file other (insert "<html><body>Other page</body></html>"))
           (emacsvox-test--eww-output (lambda () (eww-open-file book)))
           (goto-char (point-min))
@@ -1649,9 +1649,10 @@
           (let ((wire (car (emacsvox-test--eww-output
                             (lambda () (emacsvox-eww-open-mark "Place"))))))
             (should (looking-at "Saved"))
-            (should (string-match "Saved" wire))
+            (should (string-match "large-movement" wire))
+            (should (string-match "Saved" wire (match-end 0)))
             (should-not (string-match-p "Saved" wire (match-end 0)))
-            (should-not (string-match-p "Beginning" wire))
+            (should-not (string-match-p (rx (or "Beginning" "Later")) wire))
             (should-not emacsvox-eww-post-hook)))))))
 
 (ert-deftest emacsvox-eww-parent-item-includes-text-after-nested-lists ()

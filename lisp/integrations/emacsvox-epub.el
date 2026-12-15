@@ -1051,6 +1051,11 @@ in the epub file."
          emacsvox-epub-library-directory
          "\\.epub$" 'include-dirs))))
     current-prefix-arg))
+  (emacsvox-epub--open-book epub-file use-ncx nil))
+
+(defun emacsvox-epub--open-book (epub-file use-ncx position)
+  "Open EPUB-FILE and restore POSITION when present.
+With USE-NCX, read chapters in the order listed in the table of contents."
   (let* ((emacsvox-speak-messages nil)
          (epub-file (emacsvox-epub--filename epub-file))
          (directory (file-name-directory epub-file))
@@ -1090,8 +1095,10 @@ in the epub file."
         (emacsvox-eww-run-post-process-hook))
       (goto-char (point-min)))
     (prog1 (switch-to-buffer eww-epub)
-      (let ((emacsvox-aural-submission-module 'epub))
-        (emacsvox-speak--destination 'open-object)))))
+      (if position
+          (emacsvox-eww--read-mark position)
+        (let ((emacsvox-aural-submission-module 'epub))
+          (emacsvox-speak--destination 'open-object))))))
 
 (defvar emacsvox-epub-google-search-template
   (concat  "http://books.google.com/books/feeds/volumes?"

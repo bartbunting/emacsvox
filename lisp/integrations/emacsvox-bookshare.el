@@ -1422,11 +1422,10 @@ Useful for fulltext search in a book."
        (setq eww-data (plist-put eww-data :emacsvox-bookshare directory))
        (emacsvox-bookshare--restore-page)
        (emacsvox-speak-load-directory-settings directory)
-       (let ((emacsvox-aural-submission-module 'bookshare))
-         (emacsvox-speak--destination 'open-object)
-         (when position
-           (let ((tts-stop-immediately nil))
-             (emacsvox-eww--read-mark position)))))
+       (if position
+           (emacsvox-eww--read-mark position)
+         (let ((emacsvox-aural-submission-module 'bookshare))
+           (emacsvox-speak--destination 'open-object))))
      nil t)))
 
 ;;;  Navigation in  Bookshare Interaction

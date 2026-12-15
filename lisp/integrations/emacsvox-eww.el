@@ -482,8 +482,8 @@
 (require 'emacsvox-google)
 (require 'empv "empv" 'no-error)
 (declare-function emacsvox-empv-play-url "emacsvox-empv" (url))
-(declare-function emacsvox-epub-eww
-                  "emacsvox-epub" (epub-file &optional broken-ncx))
+(declare-function emacsvox-epub--open-book "emacsvox-epub" (epub-file use-ncx position))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-epub--filename "emacsvox-epub" (file))
 (declare-function emacsvox-epub--mark-location "emacsvox-epub" ())
 (declare-function emacsvox-epub--open-page-mark "emacsvox-epub" (location position))
@@ -2385,9 +2385,12 @@ Keep the working set intact if writing the file fails."
         (buffer-list)))
       (t (error "Unknown book type %s" type))))
     (when buffer
-      (funcall-interactively #'pop-to-buffer buffer)
-      (when point (goto-char point))
-      (emacsvox-icon 'large-movement)
+      (if point
+          (progn
+            (pop-to-buffer buffer)
+            (emacsvox-eww--read-mark point))
+        (funcall-interactively #'pop-to-buffer buffer)
+        (emacsvox-icon 'large-movement))
       t)))
 
 (defun emacsvox-eww-delete-mark (name)
@@ -2400,10 +2403,16 @@ Keep the working set intact if writing the file fails."
 (declare-function emacsvox-bookshare--open-eww "emacsvox-bookshare" (directory position))
 
 (defun emacsvox-eww--read-mark (position)
-  "Read a windowful starting at the restored POSITION."
+  "Restore POSITION and read its line after the movement sound."
   (goto-char position)
-  (emacsvox-speak-windowful)
-  (emacsvox-icon 'large-movement))
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak--present-physical-line
+   :module (cond ((bound-and-true-p emacsvox-epub-this-epub) 'epub)
+                 ((bound-and-true-p emacsvox-bookshare-this-book) 'bookshare)
+                 (t 'eww))
+   :occasion 'navigation :facts '(:events (focus-entered))
+   :interruption-policy (if tts-stop-immediately 'lane 'none)
+   :arguments (list nil (list (emacsvox-aural-compatibility-icon 'large-movement)))))
 
 ;;;###autoload
 (defun emacsvox-eww-open-mark (name &optional delete)
@@ -2432,12 +2441,9 @@ arg `delete', delete that mark instead."
        ((and (eq type 'epub) (consp book) (plist-member book :member))
         (emacsvox-epub--open-page-mark book point))
        ((eq type 'epub)
-        ;; Full books render synchronously and finish by selecting the
-        ;; first page.  Restore the mark after that move, even on a retry.
-        (prog1 (if (stringp book)
-                   (emacsvox-epub-eww book)
-                 (emacsvox-epub-eww (plist-get book :path) (plist-get book :use-ncx)))
-          (when point (emacsvox-eww--read-mark point))))
+        (if (stringp book)
+            (emacsvox-epub--open-book book nil point)
+          (emacsvox-epub--open-book (plist-get book :path) (plist-get book :use-ncx) point)))
        ((eq type 'local-file)
         (if point
             (emacsvox-eww--browse-with-reader
