@@ -51,6 +51,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
@@ -729,6 +730,14 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
  '((name . emacsvox)))
 
 ;;;   Article reading
+
+(defun emacsvox-gnus--render-html-quotations (original &rest args)
+  "Keep quotation depth when ORIGINAL renders an HTML article."
+  (if (derived-mode-p 'gnus-article-mode)
+      (emacsvox-mail-quotes--render-html original args)
+    (apply original args)))
+
+(advice-add 'mm-shr :around #'emacsvox-gnus--render-html-quotations)
 
 (defun emacsvox-gnus-summary-catchup-quietly-and-exit ()
   "Catch up on all articles in current group."

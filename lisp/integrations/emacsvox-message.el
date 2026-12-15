@@ -32,6 +32,7 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'message)
@@ -262,6 +263,11 @@
   (emacsvox-icon 'fill-object)
   (message "newline and reformat"))
 
+(defun emacsvox-message--aural-context ()
+  "Identify a draft when reading or editing its contents."
+  (setq-local emacsvox-aural-module 'message))
+
+(add-hook 'message-mode-hook #'emacsvox-message--aural-context)
 (add-hook 'message-mode-hook
           #'emacsvox-pronounce-refresh-pronunciations)
 

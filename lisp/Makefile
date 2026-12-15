@@ -358,6 +358,7 @@ integrations/emacsvox-magit-repositories.elc \
 integrations/emacsvox-magit-commit.elc \
 integrations/emacsvox-magit-rebase.elc \
 integrations/emacsvox-magit.elc \
+integrations/emacsvox-mail-quotes.elc \
 integrations/emacsvox-make-mode.elc \
 integrations/emacsvox-man.elc \
 integrations/emacsvox-marginalia.elc \
@@ -776,6 +777,9 @@ ui/emacsvox-aural-voice-workbench.elc: ui/emacsvox-aural-voice-workbench-routing
 
 ui/emacsvox-aural-voice-workbench-apply.elc: ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench-routing.elc
 ui/emacsvox-aural-voice-workbench.elc: ui/emacsvox-aural-voice-workbench-apply.elc
+
+integrations/emacsvox-mail-quotes.elc: emacsvox-preamble.elc aural/emacsvox-aural-provider-workflows.elc
+integrations/emacsvox-gnus.elc integrations/emacsvox-message.elc integrations/emacsvox-notmuch-show.elc: integrations/emacsvox-mail-quotes.elc
 
 integrations/emacsvox-notmuch-search.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
 integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-search.elc

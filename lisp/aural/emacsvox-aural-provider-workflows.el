@@ -208,7 +208,7 @@
      :kind role
      :summary "A body, attachment, link, button, or other part of a message"
      :owner core
-     :occasions (navigation state-change inspection notification)
+     :occasions (navigation continuous state-change inspection notification)
      :phases (before content after))
     (mail-view-kind
      :kind attribute
@@ -225,7 +225,15 @@
      :roles (message-part)
      :value-type symbol
      :allowed-values
-     (body page attachment link button mime-part header other))
+     (body page attachment link button mime-part header quotation other))
+    (mail-quote-level
+     :kind attribute
+     :summary "Quote presentation level, with depths four and above grouped together"
+     :owner core :value-type positive-integer)
+    (mail-quote-prose
+     :kind attribute
+     :summary "Ordinary quoted text without its own inline emphasis"
+     :owner core :value-type boolean)
     (mail-action-kind
      :kind attribute
      :summary "The mail-reader operation whose feedback is being presented"
@@ -1193,8 +1201,26 @@
      :owner agent-shell :occasions (navigation) :phases (before content after)))
   "Semantic definitions used by representative integration slices.")
 
+(defconst emacsvox-aural--mail-quote-voices
+  '(bolden-medium lighten lighten-extra smoothen)
+  "Shared palette voices from the nearest reply to the deepest quotation.")
+
+(defun emacsvox-aural--mail-quote-fragment (module)
+  "Return MODULE's defaults for quoted mail, leaving inline voices intact."
+  (list module :schema-version 1
+        :id (intern (format "%s-mail-quote-voices" module))
+        :summary "Use the shared mail voices for quoted replies"
+        :rules
+        (cl-loop for voice in emacsvox-aural--mail-quote-voices
+                 for level from 1
+                 collect (list :id (intern (format "%s-mail-quote-%d" module level))
+                               :match (list :module module :mail-quote-level level
+                                            :mail-quote-prose t)
+                               :render (list :content (list :voice voice))))))
+
 (defconst emacsvox-aural-workflow-module-fragments
-  '((aural-tools
+  `(,@(mapcar #'emacsvox-aural--mail-quote-fragment '(message notmuch gnus))
+    (aural-tools
      :schema-version 1
      :id aural-panel-visibility-cues
      :summary "Present panel visibility with its control in one transaction"

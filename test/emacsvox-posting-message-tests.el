@@ -275,5 +275,86 @@
       (should (eobp))
       (should (equal (buffer-string) draft)))))
 
+(ert-deftest emacsvox-posting-message-quote-depth-follows-the-body ()
+  "Read the same depths when editing an excerpt or reviewing a whole draft."
+  (with-temp-buffer
+    (message-mode)
+    (insert "Subject: Example\n > folded field\n" mail-header-separator
+            "\nOpening\n> First\n> > Second\n>>> Third\n>>>> Fourth\n>>>>> Fifth\nReply")
+    (font-lock-ensure)
+    (set-buffer-modified-p nil)
+    (let* ((before (buffer-string))
+           (source (emacsvox-aural-source-substring (point-max) (point-min)))
+           (prepared (emacsvox-aural-prepare-text
+                      source nil (emacsvox-aural-capture-context nil 'navigation))))
+      (dolist (case '(("First" 1 bolden-medium) ("Second" 2 lighten)
+                      ("Third" 3 lighten-extra) ("Fourth" 4 smoothen)
+                      ("Fifth" 5 smoothen) ("folded field") ("Opening") ("Reply")))
+        (let* ((pos (string-search (car case) prepared))
+               (plan (get-text-property pos emacsvox-aural-concrete-plan-property prepared))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (ert-info ((car case))
+            (should (equal (plist-get facts :level) (cadr case)))
+            (when (cadr case)
+              (should (eq (plist-get facts :message-part-kind) 'quotation))
+              (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                          'message))
+              (should (eq (emacsvox-aural-concrete-content-voice-request
+                           (emacsvox-aural-concrete-plan-content plan))
+                          (nth 2 case)))))))
+      (goto-char (point-min))
+      (search-forward "Second")
+      (save-restriction
+        (narrow-to-region (- (point) 6) (point))
+        (let ((word (emacsvox-aural-source-substring (point-min) (point-max))))
+          (should (equal word "Second"))
+          (should (equal 2 (plist-get (get-text-property 0 emacsvox-aural-facts-property word)
+                                      :level)))))
+      (should (equal-including-properties before (buffer-string))))))
+
+(ert-deftest emacsvox-posting-message-speech-returns-to-the-draft-voice ()
+  "Read a quoted line, its masked value and an ordinary reply in one draft."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (message-mode)
+      (insert "Subject: Example\n" mail-header-separator "\n>> Quote MangoSample\nReply")
+      (goto-char (point-min))
+      (search-forward "MangoSample")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret ?*)
+      (set-buffer-modified-p nil)
+      (let* ((tts-speaker-process (make-pipe-process :name "draft" :noquery t))
+             (tts-notify-process tts-speaker-process)
+             (tts-quiet nil) (tts-program "log-null") (emacsvox-use-icons nil)
+             (emacsvox-aural-presentation-history nil)
+             (emacsvox-aural-presentation-history-limit 10)
+             packets)
+        (unwind-protect
+            (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text packets))))
+              (dolist (case '(("Reply" default nil) ("Quote" lighten 2) ("Reply" default nil)))
+                (goto-char (point-min))
+                (search-forward (car case))
+                (setq packets nil)
+                (call-interactively #'emacsvox-speak-line)
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                (let* ((spoken (apply #'concat (reverse packets)))
+                       (runs (emacsvox-aural-presentation-record-runs
+                              (emacsvox-aural-last-presentation)))
+                       (plan (caar runs)))
+                  (should (string-search (car case) spoken))
+                  (when (nth 2 case) (should (string-search "hidden password" spoken)))
+                  (should-not (string-search "MangoSample" spoken))
+                  (should-not (string-search "MangoSample" (format "%S" runs)))
+                  (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                              'message))
+                  (should (equal (plist-get (emacsvox-aural-concrete-plan-facts plan) :level)
+                                 (nth 2 case)))
+                  (should (eq (emacsvox-aural-concrete-content-voice-request
+                               (emacsvox-aural-concrete-plan-content plan))
+                              (nth 1 case))))))
+          (delete-process tts-speaker-process))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

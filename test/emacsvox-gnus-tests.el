@@ -866,5 +866,61 @@
      #'emacsvox--advice-auth-source-xoauth2--file-creds-around)
     (fmakunbound 'auth-source-xoauth2--file-creds)))
 
+(ert-deftest emacsvox-gnus-quotation-voice-does-not-depend-on-other-depths ()
+  "A lone triple quote is still level three, whatever face Gnus assigned."
+  (require 'gnus-cite)
+  (dolist (other '("" "> One\n> One more\n" "> One\n> One more\n>> Two\n>> Two more\n"))
+    (with-temp-buffer
+      (let ((gnus-article-buffer (current-buffer))
+            (gnus-article-current (cons "example" 1))
+            (inhibit-read-only t))
+        (gnus-article-mode)
+        (insert "Subject: A thread\n\n" other ">>> Oldest\n>>> Older\nReply\n")
+        (gnus-article-highlight-citation t t)
+        (goto-char (point-min))
+        (search-forward "Oldest")
+        (let* ((source (emacsvox-aural-source-substring (- (point) 6) (point)))
+               (text (emacsvox-aural-prepare-text
+                      source '(:role message-part :message-part-kind body :events (focus-entered))
+                      (emacsvox-aural-capture-context 'gnus 'navigation)))
+               (plan (get-text-property 0 emacsvox-aural-concrete-plan-property text))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (equal (plist-get facts :level) 3))
+          (should (equal (plist-get facts :events) '(focus-entered)))
+          (should (eq (plist-get facts :message-part-kind) 'quotation))
+          (should (eq (emacsvox-aural-concrete-content-voice-request
+                       (emacsvox-aural-concrete-plan-content plan)) 'lighten-extra)))))))
+
+(ert-deftest emacsvox-gnus-rendered-html-retains-nested-quote-depth ()
+  "Render a MIME part and keep the outer depth after a nested quote."
+  (skip-unless (libxml-available-p))
+  (require 'mm-decode)
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert "<p>Opening</p><blockquote>First<blockquote>Second "
+            "<strong>Strong</strong> <a href='https://example.invalid'>Link</a>"
+            "</blockquote>Outer</blockquote><p>Reply</p>")
+    (let ((handle (mm-make-handle (current-buffer) '("text/html" (charset . "utf-8")) '8bit)))
+      (with-temp-buffer
+        (let ((gnus-article-buffer (current-buffer))
+              (gnus-article-current (cons "example" 1))
+              (inhibit-read-only t) (shr-use-fonts nil) (mm-html-inhibit-images t))
+          (gnus-article-mode)
+          (insert "Subject: Replies\n\n")
+          (mm-shr handle)
+          (let* ((text (emacsvox-aural-source-substring (point-min) (point-max)))
+                 (prepared (emacsvox-aural-prepare-text text))
+                 (body (string-search "Second" prepared))
+                 (object (get-text-property body emacsvox-aural-object-property prepared)))
+            (should object)
+            (dolist (case '(("Opening") ("First" 1) ("Second" 2) ("Strong" 2)
+                            ("Link" 2) ("Outer" 1) ("Reply")))
+              (let* ((pos (string-search (car case) prepared))
+                     (plan (get-text-property pos emacsvox-aural-concrete-plan-property prepared))
+                     (facts (emacsvox-aural-concrete-plan-facts plan)))
+                (should (equal (plist-get facts :level) (cadr case)))
+                (when (equal (cadr case) 2)
+                  (should (eq object (emacsvox-aural-concrete-plan-object-id plan))))))))))))
+
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here

@@ -5575,5 +5575,36 @@ Return the beginning of the inserted row."
     (should-not
      (alist-get emacsvox-notmuch--search-process-property properties))))
 
+(ert-deftest emacsvox-notmuch-quoted-mail-uses-plain-and-html-depths ()
+  "Plain replies and nested block quotations use the same presentation."
+  (dolist (part '((:id 1 :content-type "text/plain"
+                   :content "Before\n> First\n> > Second\n>>> Third\n> Outer\nAfter\n")
+                  (:id 1 :content-type "text/html"
+                   :content "<p>Before</p><blockquote>First<blockquote>Second<blockquote>Third</blockquote></blockquote>Outer</blockquote><p>After</p>")))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (notmuch-show-mode)
+        (let ((notmuch-wash-citation-lines-prefix 10))
+          (emacsvox-notmuch-test--insert-quote-mail "example" (list part)))
+        (dolist (case '(("Before") ("First" 1 bolden-medium) ("Second" 2 lighten)
+                        ("Third" 3 lighten-extra) ("Outer" 1 bolden-medium) ("After")))
+          (ert-info ((format "%s %s" (plist-get part :content-type) (car case)))
+            (emacsvox-notmuch-test--find-text (car case))
+            (let* ((text (emacsvox-aural-prepare-text
+                          (emacsvox-aural-source-substring (point) (+ (point) (length (car case))))
+                          '(:role message-part :message-part-kind page)
+                          (emacsvox-aural-capture-context 'notmuch 'navigation)))
+                   (plan (get-text-property 0 emacsvox-aural-concrete-plan-property text))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+              (should (equal (car case) text))
+              (should (equal (plist-get facts :level) (cadr case)))
+              (if (cadr case)
+                  (progn
+                    (should (eq (plist-get facts :message-part-kind) 'quotation))
+                    (should (eq (emacsvox-aural-concrete-content-voice-request
+                                 (emacsvox-aural-concrete-plan-content plan)) (nth 2 case))))
+                (should (eq (plist-get facts :message-part-kind) 'page))))))))))
+
 (provide 'emacsvox-notmuch-tests)
 ;;; emacsvox-notmuch-tests.el ends here
