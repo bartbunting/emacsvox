@@ -1873,9 +1873,6 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
 (defvar emacsvox-eww-el-nav-history nil
   "History for element navigation.")
 
-(defvar emacsvox-eww--navigation-icon nil
-  "Existing cue of the structural command that requested this jump.")
-
 (defun emacsvox-eww--item-content (start end)
   "Read the item starting at START, resuming after children beyond END.
 SHR marks the bullet with its continuation indentation.  Stop at the
@@ -1902,8 +1899,11 @@ next peer or outer bullet.  Only matching item identities supply text."
 (defun emacsvox-eww--present-element (tag start end readp &optional inspect)
   "Present TAG from START to END, including its text when READP.
 INSPECT means to review the current element instead of moving."
-  (let* ((icon (if inspect 'select-object emacsvox-eww--navigation-icon))
-         (heading (memq tag '(h h1 h2 h3 h4 h5 h6)))
+  (let* ((heading (memq tag '(h h1 h2 h3 h4 h5 h6)))
+         (icon (cond (inspect 'select-object)
+                     (heading 'section)
+                     ((eq tag 'li) 'item)
+                     ((eq tag 'p) 'paragraph)))
          (level (and heading (get-text-property start 'outline-level)))
          (facts (append (when heading '(:role heading))
                         (when (and (integerp level) (> level 0)) (list :level level))
@@ -2114,9 +2114,6 @@ prefix changes the setting for this and subsequent jumps."
 (cl-loop
  for  f in
  '(h h1 h2 h3 h4 h5 h6 li dt dd table ol ul dl p)
- for icon = (cond ((memq f '(h1 h2 h3 h4 h)) 'section)
-                  ((eq f 'li) 'item)
-                  ((eq f 'p) 'paragraph))
  do
  (eval
   `(defun ,(intern (format "emacsvox-eww-next-%s" f)) (&optional speak)
@@ -2125,8 +2122,7 @@ A prefix reverses `emacsvox-eww-autospeak' for this jump.
 A double universal prefix changes the setting on success.
 From Lisp, pass t for SPEAK to request speech." f)
      (interactive "P")
-     (let ((emacsvox-eww--navigation-icon ',icon))
-       (funcall-interactively #'emacsvox-eww-next-element ',f speak))))
+     (funcall-interactively #'emacsvox-eww-next-element ',f speak)))
  (eval
   `(defun ,(intern (format "emacsvox-eww-previous-%s" f)) (&optional speak)
      ,(format "Move to the previous %s.
@@ -2134,8 +2130,7 @@ A prefix reverses `emacsvox-eww-autospeak' for this jump.
 A double universal prefix changes the setting on success.
 From Lisp, pass t for SPEAK to request speech." f)
      (interactive "P")
-     (let ((emacsvox-eww--navigation-icon ',icon))
-       (funcall-interactively #'emacsvox-eww-previous-element ',f speak)))))
+     (funcall-interactively #'emacsvox-eww-previous-element ',f speak))))
 
 (defun emacsvox--advice-google-url-filter-args (arguments)
   "Canonicalize a Google result URL in the first of ARGUMENTS."

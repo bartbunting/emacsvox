@@ -1693,5 +1693,41 @@
           (should (equal words (nreverse found)))
           (should-not (string-match-p "Protected\\|Outside" (prin1-to-string result))))))))
 
+(ert-deftest emacsvox-eww-structural-cues-follow-the-element-on-repeat ()
+  "Use the destination's cue for direct and repeated jumps in both directions."
+  (dolist (case '((h5 emacsvox-eww-next-h5 section 5)
+                  (h6 emacsvox-eww-next-h6 section 6)
+                  (p "]" paragraph)
+                  (li "o" item)))
+    (ert-info ((symbol-name (car case)))
+      (with-temp-buffer
+        (emacsvox-test--eww-page
+         '(div nil (h1 nil "Start")
+               (h5 nil "First") (h5 nil "Second")
+               (h6 nil "First") (h6 nil "Second")
+               (p nil "First") (p nil "Second")
+               (ul nil (li nil "First") (li nil "Second"))))
+        (let ((emacsvox-eww-autospeak t)
+              (emacsvox-eww-el-nav-history nil)
+              (cue (symbol-name (nth 2 case))))
+          (dolist (step (list (cons (cadr case) "First") '("N" . "Second")
+                              '("P" . "First") '("P" . nil)))
+            (let* ((key (car step))
+                   (cmd (if (stringp key) (key-binding (kbd key)) key))
+                   (result (emacsvox-test--eww-output
+                            (lambda () (call-interactively cmd))))
+                   (wire (car result)))
+              (should (eq emacsvox-eww-el-nav-history (car case)))
+              (if (not (cdr step))
+                  (should-not (string-match-p cue wire))
+                (should (string-match "^s$" wire))
+                (should (string-match cue wire (match-end 0)))
+                (should-not (string-match-p cue wire (match-end 0)))
+                (should (string-match-p (cdr step) wire (match-end 0)))
+                (when (nth 3 case)
+                  (should (eq (nth 3 case)
+                              (plist-get (emacsvox-aural-concrete-plan-facts
+                                          (car (cadr result))) :level))))))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
