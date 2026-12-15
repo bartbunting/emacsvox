@@ -233,6 +233,10 @@
     (should (equal omnivox-remote--last-error "notification handshake failed"))
     (omnivox-remote--schedule-retry)
     (should (= 1 (length timers)))
+    ;; Speaking the warning can sync the main worker.  Check the retry
+    ;; separately so it must sync exactly the replacement notifier.
+    (should (cl-every (lambda (worker) (eq worker speaker)) synchronized))
+    (setq synchronized nil)
     (funcall (timer--function omnivox-remote--retry-timer))
     (should (eq tts-speaker-process speaker))
     (should (eq tts-notify-process notifier))
