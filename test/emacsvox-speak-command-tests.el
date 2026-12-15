@@ -1392,5 +1392,35 @@
           (should (equal (call-interactively #'emacsvox-speak-mode-line)
                          "Buffer has 2 lines and 3 characters")))))))
 
+(ert-deftest emacsvox-speak-status-graphical-explicit-requests-always-answer ()
+  "Repeating an inspection should work even when automatic messages are off."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacs-lisp-mode)
+      (insert "(defun sample ()\n  1)\n")
+      (goto-char 20)
+      (setq-local header-line-format nil emacsvox-mail-alert nil)
+      (dolist (auto '(t nil))
+        (dolist (spec '((emacsvox-speak-mode-line (4) "Buffer has 2 lines and 22 characters")
+                        (emacsvox-speak-which-function nil "sample")
+                        (emacsvox-speak-current-column nil "Column 2")
+                        (emacsvox-speak-current-percentage nil "Point is 86% into the current buffer")))
+          (let ((emacsvox-speak-messages auto) (emacsvox-last-message nil)
+                (emacsvox-use-icons nil) (current-prefix-arg (cadr spec))
+                (inhibit-message nil) events)
+            (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                      ((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-module
+                                     emacsvox-aural-submission-occasion
+                                     emacsvox-aural-submission-lane) events))))
+              (dotimes (_ 2)
+                (should (equal (call-interactively (car spec)) (caddr spec)))
+                (should (equal (current-message) (caddr spec))))
+              (should (equal (substring-no-properties emacsvox-last-message) (caddr spec)))
+              (should (equal events (make-list 2 (list (caddr spec) 'core 'inspection 'main)))))))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

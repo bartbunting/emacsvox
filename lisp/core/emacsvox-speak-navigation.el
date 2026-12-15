@@ -202,14 +202,17 @@ Signal a user error without moving at the accessible buffer beginning."
 (defun emacsvox-speak-current-column ()
   "Speak the current column."
   (interactive)
-  (message "Column %d" (current-column)))
+  (emacsvox-speak--status-report
+   (format "Column %d" (current-column)) (called-interactively-p 'interactive)))
 
 (defun emacsvox-speak-current-percentage ()
   "Announce the percentage into the accessible part of the buffer."
   (interactive)
-  (message "Point is %s into the %s buffer"
+  (emacsvox-speak--status-report
+   (format "Point is %s into the %s buffer"
            (emacsvox-speak--position-percentage)
-           (if (buffer-narrowed-p) "narrowed" "current")))
+           (if (buffer-narrowed-p) "narrowed" "current"))
+   (called-interactively-p 'interactive)))
 
 (defun emacsvox-mark-backward-mark ()
   "Cycle backward through the mark ring.

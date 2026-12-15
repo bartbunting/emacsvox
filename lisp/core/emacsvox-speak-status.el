@@ -41,6 +41,8 @@
 (require 'emacsvox-speak-windows)
 
 (defvar emacsvox-comint-autospeak)
+(defvar emacsvox-last-message)
+(defvar emacsvox-speak-messages)
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function which-function "which-func" ())
 
@@ -230,22 +232,40 @@ name is covered by an overlay.  Check the definition before quoting it."
             'hidden
           name)))))
 
+(defun emacsvox-speak--status-report (text requested)
+  "Display TEXT and speak each REQUESTED inspection once.
+Automatic notices still follow the message preference and duplicate filter."
+  (if (not requested) (message "%s" text)
+    (let ((emacsvox-speak-messages nil))
+      (message "%s" text)
+      (setq emacsvox-last-message (emacsvox-aural--feedback-copy text))
+      (tts-with-punctuations 'all
+        (emacsvox-aural-submit
+         text :module (or emacsvox-aural-module 'core) :occasion 'inspection
+         :delivery-policy 'replaceable :replacement-key 'speaker
+         :interruption-policy 'lane)))
+    text))
+
 (defun emacsvox-speak-which-function ()
   "Speak the current function name without enabling Which Function mode."
   (interactive)
-  (message "%s" (pcase (emacsvox-speak--function-name)
-                  ('hidden "Hidden function name")
-                  ('nil "Not inside a function.")
-                  (name name))))
+  (emacsvox-speak--status-report
+   (pcase (emacsvox-speak--function-name)
+     ('hidden "Hidden function name")
+     ('nil "Not inside a function.")
+     (name name))
+   (called-interactively-p 'interactive)))
 
 (defun emacsvox-speak-buffer-info ()
   "Speak buffer information."
   (let ((lines (count-lines (point-min) (point-max)))
         (characters (- (point-max) (point-min))))
-    (message "Buffer has %d line%s and %d character%s%s"
+    (emacsvox-speak--status-report
+     (format "Buffer has %d line%s and %d character%s%s"
              lines (if (= lines 1) "" "s")
              characters (if (= characters 1) "" "s")
-             (if (buffer-narrowed-p) " with narrowing in effect" ""))))
+             (if (buffer-narrowed-p) " with narrowing in effect" ""))
+     t)))
 
 (defsubst ems--comint-autospeak nil
   "Predicate to test if comint autospeak applies."
