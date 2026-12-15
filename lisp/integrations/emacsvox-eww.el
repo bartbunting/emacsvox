@@ -1824,6 +1824,31 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
 (defvar emacsvox-eww-el-nav-history nil
   "History for element navigation.")
 
+(defvar emacsvox-eww--navigation-icon nil
+  "Existing cue of the structural command that requested this jump.")
+
+(defun emacsvox-eww--present-element (tag start end readp &optional inspect)
+  "Present TAG from START to END, including its text when READP.
+INSPECT means to review the current element instead of moving."
+  (let* ((icon (if inspect 'select-object emacsvox-eww--navigation-icon))
+         (heading (memq tag '(h h1 h2 h3 h4 h5 h6)))
+         (level (and heading (get-text-property start 'outline-level)))
+         (facts (append (when heading '(:role heading))
+                        (when (and (integerp level) (> level 0)) (list :level level))
+                        (unless inspect '(:events (focus-entered))))))
+    (emacsvox-aural-call-with-submission
+     (lambda ()
+       (cond
+        (readp
+         (if-let* ((text (emacsvox-speak-region-content start end)))
+             (emacsvox-aural--submit-passage text icon)
+           (emacsvox-speak--windowful-in-range start end)))
+        (icon
+         (emacsvox-aural-submit-actions
+          :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))
+     :facts facts :module 'eww :occasion (if inspect 'inspection 'navigation)
+     :interruption-policy (if tts-stop-immediately 'lane 'none))))
+
 (defun emacsvox-eww--move-element (element speak backward)
   "Find the next ELEMENT, searching in reverse when BACKWARD.
 SPEAK is a raw prefix argument or a request for speech from Lisp."
@@ -1836,14 +1861,15 @@ SPEAK is a raw prefix argument or a request for speech from Lisp."
         (progn
           (goto-char (prop-match-beginning match))
           (setq emacsvox-eww-el-nav-history element)
-          (when (cond
-                 ((null speak) emacsvox-eww-autospeak)
-                 ((equal speak '(16))
-                  (setq emacsvox-eww-autospeak (not emacsvox-eww-autospeak)))
-                 ((or (consp speak) (numberp speak) (eq speak '-))
-                  (not emacsvox-eww-autospeak))
-                 (t t))
-            (emacsvox-speak-region (point) (prop-match-end match))))
+          (emacsvox-eww--present-element
+           element (point) (prop-match-end match)
+           (cond
+            ((null speak) emacsvox-eww-autospeak)
+            ((equal speak '(16))
+             (setq emacsvox-eww-autospeak (not emacsvox-eww-autospeak)))
+            ((or (consp speak) (numberp speak) (eq speak '-))
+             (not emacsvox-eww-autospeak))
+            (t t))))
       (message "Did not move."))))
 
 (defun emacsvox-eww-next-element (el &optional speak)
@@ -1983,13 +2009,8 @@ Prefer the last navigation type when it encloses point.  Otherwise
 read the smallest enclosing element."
   (interactive)
   (pcase (emacsvox-eww--element-at-point)
-    (`(,_ ,start ,end)
-     (emacsvox-aural-call-with-submission
-      (lambda ()
-        (if-let* ((text (emacsvox-speak-region-content start end)))
-            (emacsvox-aural--submit-passage text 'select-object)
-          (emacsvox-speak--windowful-in-range start end)))
-      :module 'eww :occasion 'inspection))
+    (`(,tag ,start ,end)
+     (emacsvox-eww--present-element tag start end t t))
     (_ (user-error "No element here"))))
 
 ;; Generate next and previous structural navigators:
@@ -2003,6 +2024,9 @@ prefix changes the setting for this and subsequent jumps."
 (cl-loop
  for  f in
  '(h h1 h2 h3 h4 h5 h6 li dt dd table ol ul dl p)
+ for icon = (cond ((memq f '(h1 h2 h3 h4 h)) 'section)
+                  ((eq f 'li) 'item)
+                  ((eq f 'p) 'paragraph))
  do
  (eval
   `(defun ,(intern (format "emacsvox-eww-next-%s" f)) (&optional speak)
@@ -2011,15 +2035,8 @@ A prefix reverses `emacsvox-eww-autospeak' for this jump.
 A double universal prefix changes the setting on success.
 From Lisp, pass t for SPEAK to request speech." f)
      (interactive "P")
-     
-     (let ((s (intern ,(format "%s" f))))
-       (when (memq s '(h1 h2 h3 h4 h))
-         (emacsvox-icon 'section))
-       (when (eq s 'li)
-         (emacsvox-icon 'item))
-       (when (eq s 'p)
-         (emacsvox-icon 'paragraph))
-       (funcall-interactively #'emacsvox-eww-next-element s speak))))
+     (let ((emacsvox-eww--navigation-icon ',icon))
+       (funcall-interactively #'emacsvox-eww-next-element ',f speak))))
  (eval
   `(defun ,(intern (format "emacsvox-eww-previous-%s" f)) (&optional speak)
      ,(format "Move to the previous %s.
@@ -2027,15 +2044,8 @@ A prefix reverses `emacsvox-eww-autospeak' for this jump.
 A double universal prefix changes the setting on success.
 From Lisp, pass t for SPEAK to request speech." f)
      (interactive "P")
-     
-     (let ((s (intern ,(format "%s" f))))
-       (when (memq s '(h1 h2 h3 h4 h))
-         (emacsvox-icon 'section))
-       (when (eq s 'li)
-         (emacsvox-icon 'item))
-       (when (eq s 'p)
-         (emacsvox-icon 'paragraph))
-       (funcall-interactively #'emacsvox-eww-previous-element s speak)))))
+     (let ((emacsvox-eww--navigation-icon ',icon))
+       (funcall-interactively #'emacsvox-eww-previous-element ',f speak)))))
 
 (defun emacsvox--advice-google-url-filter-args (arguments)
   "Canonicalize a Google result URL in the first of ARGUMENTS."

@@ -1405,5 +1405,48 @@
              (lambda () (call-interactively (key-binding ".")))))
           (should (eq emacsvox-eww-autospeak auto)))))))
 
+(ert-deftest emacsvox-eww-structural-feedback-follows-the-move ()
+  "Stop before the existing cue and present only successful destinations."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (h1 nil "First") (p nil "Body") (h2 nil "Second")))
+    (let ((emacsvox-eww-autospeak t)
+          (emacsvox-eww-el-nav-history nil)
+          (voice-lock-mode t))
+      (dolist (step '(("." "section" "Second" 2)
+                      ("[" "paragraph" "Body" nil)
+                      ("," "section" "First" 1)
+                      ("M-SPC" "select-object" "First" 1)))
+        (let* ((key (car step))
+               (inspect (equal key "M-SPC"))
+               (result (emacsvox-test--eww-output
+                        (lambda () (call-interactively (key-binding (kbd key))))))
+               (wire (car result))
+               (plan (car (cadr result)))
+               (facts (emacsvox-aural-concrete-plan-facts plan))
+               (context (emacsvox-aural-concrete-plan-context plan)))
+          (should (string-match "^s$" wire))
+          (should (string-match (cadr step) wire (match-end 0)))
+          (should (string-match-p (caddr step) wire (match-end 0)))
+          (should (eq (plist-get context :module) 'eww))
+          (should (eq (plist-get context :occasion)
+                      (if inspect 'inspection 'navigation)))
+          (should (eq (and (memq 'focus-entered (plist-get facts :events)) t)
+                      (not inspect)))
+          (when (cadddr step)
+            (should (eq (plist-get facts :role) 'heading))
+            (should (eq (plist-get facts :level) (cadddr step)))
+            (should (eq (emacsvox-aural-concrete-content-voice-request
+                         (emacsvox-aural-concrete-plan-content plan))
+                        (if (= (cadddr step) 1) 'heading-1 'heading-2))))))
+      (let ((wire (car (emacsvox-test--eww-output
+                        (lambda () (call-interactively (key-binding ",")))))))
+        (should-not (string-match-p "section\\|First" wire)))
+      (let* ((emacsvox-eww-autospeak nil)
+             (wire (car (emacsvox-test--eww-output
+                         (lambda () (call-interactively (key-binding ".")))))))
+        (should (string-match-p "section" wire))
+        (should-not (string-match-p "Second" wire))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
