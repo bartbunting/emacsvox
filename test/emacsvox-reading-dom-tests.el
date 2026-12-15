@@ -628,5 +628,45 @@
            (when (buffer-live-p shown) (kill-buffer shown))
            (when (buffer-live-p original) (kill-buffer original))))))))
 
+(ert-deftest emacsvox-bookshare-failed-transform ()
+  "An error from either converter cannot become the displayed book."
+  (emacsvox-test--bookshare-render
+   (lambda (directory)
+     (let ((selected (window-buffer))
+           (before (buffer-list))
+           (transform emacsvox-xslt)
+           (emacsvox-xslt (executable-find "false"))
+           (emacsvox-eww-post-hook (list #'ignore)))
+       (unwind-protect
+           (cl-letf (((symbol-function 'browse-url-of-buffer)
+                      (lambda (&rest _) (ert-fail "Unexpected page"))))
+             (dolist (command '(emacsvox-bookshare-fulltext emacsvox-bookshare-eww))
+               (should-error (funcall command directory) :type 'user-error)
+               (should (eq selected (window-buffer)))
+               (should (equal emacsvox-eww-post-hook (list #'ignore))))
+             (let ((emacsvox-xslt transform)
+                   (emacsvox-bookshare-html-to-text-command "false"))
+               (should-error (emacsvox-bookshare-fulltext directory) :type 'user-error)
+               (should (eq selected (window-buffer)))))
+         (dolist (buffer (seq-difference (buffer-list) before))
+           (when (string-prefix-p "Full Text" (buffer-name buffer))
+             (kill-buffer buffer))))))))
+
+(ert-deftest emacsvox-bookshare-spaced-stylesheet ()
+  "Keep a stylesheet and input under a directory with spaces together."
+  (emacsvox-test--bookshare-render
+   (lambda (_)
+     (let ((book (expand-file-name "Some Book"))
+           contents)
+       (make-directory book)
+       (write-region "Style" nil (expand-file-name "daisyTransform.xsl" book) nil 'quiet)
+       (write-region "Input" nil (expand-file-name "the book.xml" book) nil 'quiet)
+       (write-region "#!/bin/sh\n[ \"$#\" = 4 ] && [ -f \"$3\" ] && cat \"$4\"\n"
+                     nil emacsvox-xslt nil 'quiet)
+       (cl-letf (((symbol-function 'browse-url-of-buffer)
+                  (lambda (&rest _) (setq contents (buffer-string)))))
+         (emacsvox-bookshare-eww book))
+       (should (equal contents "Input"))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

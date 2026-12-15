@@ -1311,6 +1311,17 @@ Make sure it's downloaded and unpacked first."
   "lynx -dump -stdin"
   "Command to convert html to text on stdin.")
 
+(defun emacsvox-bookshare--insert-html (directory)
+  "Convert the DAISY book in DIRECTORY to HTML in an empty buffer."
+  (let ((file (car (directory-files directory t "\\.xml\\'"))))
+    (unless file (user-error "No Bookshare XML file in this directory"))
+    (unless emacsvox-xslt (user-error "Bookshare requires xsltproc"))
+    (unless (and (equal 0 (call-process emacsvox-xslt nil '(t nil) nil
+                                        "--nonet" "--novalid"
+                                        (emacsvox-bookshare-xslt directory) file))
+                 (> (buffer-size) 0))
+      (user-error "Could not convert this Bookshare book"))))
+
 (defun emacsvox-bookshare-fulltext (directory)
   "Display fulltext contents of  book in specified directory.
 Useful for fulltext search in a book."
@@ -1325,25 +1336,27 @@ Useful for fulltext search in a book."
                                  (dired-get-filename))
                                emacsvox-bookshare-directory)))))
   
-  (let ((xsl (emacsvox-bookshare-xslt directory))
-        (buffer (generate-new-buffer "Full Text"))
-        (command nil)
-        (inhibit-read-only t))
-    (with-current-buffer buffer
-      (setq command
-            (format
-             "%s  --nonet --novalid %s %s | %s"
-             emacsvox-xslt xsl
-             (shell-quote-argument
-              (cl-first (directory-files directory 'full "\\.xml\\'")))
-             emacsvox-bookshare-html-to-text-command))
-      (setq buffer-undo-list  t)
-      (shell-command command (current-buffer) nil)
-      (setq buffer-read-only t)
-      (goto-char (point-min)))
+  (let ((buffer (generate-new-buffer "Full Text"))
+        ready)
+    (unwind-protect
+        (with-current-buffer buffer
+          (setq buffer-undo-list t)
+          (emacsvox-bookshare--insert-html directory)
+          (unless (and (equal 0
+                              (call-process-region
+                               (point-min) (point-max) shell-file-name t '(t nil) nil
+                               shell-command-switch
+                               emacsvox-bookshare-html-to-text-command))
+                       (> (buffer-size) 0))
+            (user-error "Could not convert the book to plain text"))
+          (setq buffer-read-only t)
+          (goto-char (point-min))
+          (setq ready t))
+      (unless ready (kill-buffer buffer)))
     (switch-to-buffer buffer)
     (emacsvox-icon 'open-object)
     (emacsvox-speak-mode-line)))
+
 (defvar-local emacsvox-bookshare-this-book nil
   "Record current book in buffer where it is rendered.")
 ;;;###autoload
@@ -1365,29 +1378,20 @@ Useful for fulltext search in a book."
              #'(lambda (f) (string-match "\\.ncx$" f))
              (directory-files d))
             ))))))
-  (let ((xsl (emacsvox-bookshare-xslt directory))
-        (command nil)
-        (inhibit-read-only t))
-    (with-temp-buffer
-      (setq command
-            (format
-             "%s  --nonet --novalid %s %s "
-             emacsvox-xslt xsl
-             (shell-quote-argument
-              (cl-first (directory-files directory 'full "\\.xml\\'")))))
-      (shell-command command (current-buffer) nil)
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda nil
-           (setq
-            emacsvox-bookshare-this-book directory
-            default-directory directory)
-           (emacsvox-speak-load-directory-settings directory)
-           (plist-put eww-data :source nil)
-           (plist-put eww-data :dom nil)
-           (emacsvox-icon 'open-object)
-           (emacsvox-speak-mode-line)))
-      (browse-url-of-buffer))))
+  (with-temp-buffer
+    (emacsvox-bookshare--insert-html directory)
+    (add-hook
+     'emacsvox-eww-post-hook
+     #'(lambda nil
+         (setq
+          emacsvox-bookshare-this-book directory
+          default-directory directory)
+         (emacsvox-speak-load-directory-settings directory)
+         (plist-put eww-data :source nil)
+         (plist-put eww-data :dom nil)
+         (emacsvox-icon 'open-object)
+         (emacsvox-speak-mode-line)))
+    (browse-url-of-buffer)))
 
 ;;;  Navigation in  Bookshare Interaction
 
