@@ -1830,8 +1830,8 @@
                (call-interactively #'eww-forward-url)
                (check "two" "p" "h2")))))))))
 
-(ert-deftest emacsvox-eww-filter-choices-follow-the-filtered-view ()
-  "A second filter offers only IDs still in the rendered view."
+(ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
+  "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))
   (ert-with-temp-directory directory
     (save-window-excursion
@@ -1840,14 +1840,21 @@
         (let ((eww-mode-hook nil)
               (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
               (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
-              (page (expand-file-name "example.html" directory)))
+              (page (expand-file-name "example.html" directory))
+              (other (expand-file-name "other.html" directory))
+              position)
           (eww-mode)
+          (with-temp-file other
+            (insert "<html><head><title>Other</title></head><body>Old page</body></html>"))
           (with-temp-file page
             (insert "<html><head><title>News</title></head><body>"
                     "<p id='keep'>Article</p><p id='drop'>Footer</p></body></html>"))
           (emacsvox-test--eww-output
            (lambda ()
+             (eww-open-file other)
              (eww-open-file page)
+             (search-forward "Foo")
+             (setq position (point))
              (cl-letf (((symbol-function 'completing-read)
                         (lambda (_prompt choices &rest _)
                           (should (member "drop" choices))
@@ -1856,7 +1863,35 @@
           (should (string-search "Article" (buffer-string)))
           (should-not (string-search "Footer" (buffer-string)))
           (should (equal (emacsvox-test--eww-filter-choices 'eww-view-dom-having-id)
+                         '("keep")))
+          (let ((wire (car (emacsvox-test--eww-output
+                            (lambda () (call-interactively #'emacsvox-eww-restore))))))
+            (should (equal (emacsvox-eww-current-title) "News"))
+            (should (string-search "Footer" (buffer-string)))
+            (should (= position (point)))
+            (when (display-graphic-p)
+              (should (string-search "News" wire))
+              (should-not (string-search "Other" wire))))
+          (emacsvox-test--eww-output
+           (lambda () (call-interactively #'eww-forward-url)))
+          (should (string-search "Article" (buffer-string)))
+          (should-not (string-search "Footer" (buffer-string)))
+          (should (equal (emacsvox-test--eww-filter-choices 'eww-view-dom-having-id)
                          '("keep"))))))))
+
+(ert-deftest emacsvox-eww-restore-with-no-history-leaves-page-intact ()
+  "At the history boundary keep the current page without a reload."
+  (with-temp-buffer
+    (let ((eww-mode-hook nil))
+      (eww-mode))
+    (let ((page (list :title "Only" :url "file:///example.html"))
+          reloaded)
+      (setq-local eww-data page)
+      (cl-letf (((symbol-function 'eww-reload)
+                 (lambda (&rest _) (setq reloaded t))))
+        (should-error (call-interactively #'emacsvox-eww-restore) :type 'user-error))
+      (should-not reloaded)
+      (should (eq page eww-data)))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

@@ -1430,7 +1430,12 @@ for use as a DOM filter."
         (title  (format "%s: Filtered" (emacsvox-eww-current-title)))
         (inhibit-read-only t)
         (shr-external-rendering-functions emacsvox-eww-filter-renderers))
-    (eww-save-history)
+    ;; EWW retains the page plist itself.  Give the filtered view its own
+    ;; copy so that Back restores the original title, content and position.
+    (let ((page (copy-sequence eww-data)))
+      (eww-save-history)
+      (eww--before-browse)
+      (setq eww-data page))
     (erase-buffer)
     (goto-char (point-min))
     (condition-case
@@ -1810,7 +1815,7 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
   "Restore buffer to pre-filtered canonical state."
   (interactive)
   
-  (eww-restore-history(elt eww-history eww-history-position))
+  (eww-back-url)
   (emacsvox-speak-header-line)
   (emacsvox-icon 'open-object))
 
