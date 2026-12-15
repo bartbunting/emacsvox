@@ -644,6 +644,7 @@
 (ert-deftest emacsvox-gnus-summary-article-advice-is-directly-registered ()
   "Gnus summary article-display advice uses native advice directly."
   (dolist (target '(gnus-summary-read-group gnus-summary-show-article
+                    gnus-summary-scroll-up gnus-summary-scroll-down
                     gnus-summary-next-page gnus-summary-prev-page
                     gnus-summary-prev-page-or-article gnus-mouse-pick-article
                     gnus-summary-prev-article gnus-summary-next-article
@@ -1286,6 +1287,42 @@
             (should (eq (emacsvox-aural-concrete-content-voice-request
                          (emacsvox-aural-concrete-plan-content plan)) 'inaudible))))
         (should (equal-including-properties (buffer-string) original))))))
+
+(ert-deftest emacsvox-gnus-summary-line-scrolling-reads-only-new-text ()
+  "Return and Meta Return follow the new edge even with a negative count."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (emacsvox-test--gnus-output (lambda () (execute-kbd-macro (kbd "SPC"))))
+     (redisplay t)
+     (dolist (key '("RET" "M-RET" "C-u 3 RET" "M-- 2 RET" "M-- 2 M-RET" "C-u 0 RET"))
+       (ert-info (key)
+         (let* ((start (window-start window))
+                (end (window-end window t))
+                (result (emacsvox-test--gnus-output
+                         (lambda () (execute-kbd-macro (kbd key)))))
+                (wire (car result)))
+           (redisplay t)
+           (if (equal key "C-u 0 RET")
+               (should (equal result '("" nil)))
+             (let* ((back (< (window-start window) start))
+                    (text (with-current-buffer (window-buffer window)
+                            (if back
+                                (buffer-substring-no-properties (window-start window) start)
+                              (buffer-substring-no-properties end (window-end window t)))))
+                    (plan (should (car (cadr result))))
+                    (facts (emacsvox-aural-concrete-plan-facts plan))
+                    (context (emacsvox-aural-concrete-plan-context plan)))
+               (should (emacsvox-test--gnus-line-numbers text))
+               (should (equal (emacsvox-test--gnus-line-numbers text)
+                              (emacsvox-test--gnus-line-numbers wire)))
+               (should (string-match "scroll" wire))
+               (should-not (string-match-p "^s$\\|scroll" wire (match-end 0)))
+               (should (eq (plist-get context :module) 'gnus))
+               (should (eq (plist-get context :occasion) 'navigation))
+               (should (eq (plist-get facts :message-part-kind) 'page))
+               (should (eq (plist-get facts :mail-action-kind) 'scroll))
+               (should (equal (plist-get facts :events) '(focus-entered)))))))))))
 
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here

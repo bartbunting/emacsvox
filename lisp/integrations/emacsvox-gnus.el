@@ -803,7 +803,7 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
  '((name . emacsvox)))
 
 (defvar emacsvox-gnus--page-motion nil
-  "While paging, `scroll' for ordinary motion or `restart' after wrapping.")
+  "`lines' for Return, `scroll' for pages or `restart' after wrapping.")
 
 (defun emacsvox-gnus--visible-page ()
   "Return the displayed article, its text revision and visible bounds."
@@ -824,17 +824,28 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
   (when-let* ((page (emacsvox-gnus--visible-page))
               ((or (eq emacsvox-gnus--page-motion 'restart)
                    (not (equal page before)))))
-    (pcase-let ((`(,article ,_ ,start ,end) page))
-      (with-current-buffer article
-        (emacsvox-gnus--call-with-aural-presentation
-         (emacsvox-gnus-message-part-facts 'page 'scroll 'focus-entered)
-         'navigation #'emacsvox-aural--submit-passage
-         (emacsvox-aural-source-substring start end) 'scroll)))))
+    (pcase-let ((`(,article ,revision ,start ,end) page))
+      ;; Compare the displayed ranges.  A prefix can reverse the direction
+      ;; or move by more than a screen, and lines can wrap or be folded.
+      (when (and (eq emacsvox-gnus--page-motion 'lines)
+                 (eq article (car before)) (eq revision (cadr before)))
+        (if (< start (nth 2 before))
+            (setq end (min end (nth 2 before)))
+          (setq start (max start (nth 3 before)))))
+      (when (< start end)
+        (with-current-buffer article
+          (emacsvox-gnus--call-with-aural-presentation
+           (emacsvox-gnus-message-part-facts 'page 'scroll 'focus-entered)
+           'navigation #'emacsvox-aural--submit-passage
+           (emacsvox-aural-source-substring start end) 'scroll))))))
 
 (cl-loop
  for target in
  '(gnus-summary-next-page gnus-summary-prev-page
-   gnus-summary-prev-page-or-article gnus-mouse-pick-article)
+   gnus-summary-prev-page-or-article gnus-mouse-pick-article
+   gnus-summary-scroll-up gnus-summary-scroll-down)
+ for motion = (if (memq target '(gnus-summary-scroll-up gnus-summary-scroll-down))
+                  'lines 'scroll)
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
@@ -844,7 +855,7 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
        (if (not (ems-interactive-p ',target))
            (apply original arguments)
          (let ((before (emacsvox-gnus--visible-page))
-               (emacsvox-gnus--page-motion 'scroll))
+               (emacsvox-gnus--page-motion ',motion))
            (prog1 (apply original arguments)
              (emacsvox-gnus--present-new-page before)))))
      (advice-add
