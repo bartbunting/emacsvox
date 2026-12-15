@@ -18,7 +18,7 @@ acceptance is recorded separately.
 - [X] Keymaps, settings, Help, cues and speech consistency.
 - [X] Performance, timers, cleanup and speech delivery.
 - [X] Manual accuracy and regression coverage.
-- [ ] Final gates, branch diff, history and worktree review.
+- [X] Final gates, branch diff, history and worktree review.
 
 * Baseline
 
@@ -36,7 +36,8 @@ Loading the same advice as the integration gate resolved that setup error.
 
 51 Emacsvox issues were corrected, including problems uncovered while
 testing new features. There were 27 high, 23 medium and one low severity
-issue. None was critical. EAT package limitations are counted separately.
+issue. None was critical. One low severity test issue and seven EAT
+package limitations are counted separately.
 
 ** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
 
@@ -523,6 +524,18 @@ covered 378 redraws and ten graphical Bash cases per package, including
 Windows line endings. Both results reached speech. The guide explains
 the paste example and tab stops in =aaf60b7de=.
 
+* Test reliability
+
+** T-01. Low. A busy test runner could lose a wrapped word. Fixed in 2d92c2642.
+
+One full run expected “next” after a wrapped command but recorded
+silence. A pause in the test could use up the half second allowed
+for an echo. A simulated pause of 610 milliseconds caused the same loss.
+The cause of the original delay is unknown. The test now controls
+elapsed time and checks that a reply at 500 milliseconds counts and
+one at 510 does not. The simulated pause passed on all three Emacs
+versions. The time limit for real typing is unchanged.
+
 * Upstream limitations
 
 These results concern the stable EAT 0.9.4 package. A different test
@@ -584,6 +597,24 @@ without hiding the characters. In graphical Emacs 30.2, 31.0.90 and
 an ordinary highlight. Suppressing all such text would hide selections.
 The guide warns about this in =bfaaf8cec=.
 
+** U-07. High. A split cursor change can discard output.
+
+When a program changes the cursor shape and prints “saved”, both the
+screen and speech can miss the confirmation. A split just before the
+last letter of the cursor instruction makes EAT read past the first
+piece and drop the rest of the update. Moving the split one byte in
+either direction worked. Both packages failed in EAT alone and in
+graphical terminals on all three Emacs versions. Check the result
+before retrying a command. The guide warns about this in =b1d28fb2b=.
+
+[[https://codeberg.org/teapotonmars/emacs-eat/commit/88d371030699c9b3a0f7a3501db442bbc1fa43dd][The parser correction from teapotonmars]] restored the confirmation.
+A temporary copy of the combined package with that change passed 64
+EAT tests from source and byte-code, all 344 Emacsvox EAT batch tests
+available at that point, two graphical tests and the border, resize
+and wide character checks on Emacs 31.0.90. The trial left both
+the installed package and the test pin unchanged. Prioritise this
+fix upstream.
+
 ** Upstream and fork comparison
 
 On 2026-12-16 [[https://elpa.nongnu.org/nongnu/eat.html][NonGNU ELPA]] listed 0.9.4 at =c91451f2d= as stable.
@@ -592,7 +623,8 @@ Its six extra commits cover line-mode xterm paste, shell selection,
 the mode line and documentation. It still showed U-01 through U-05.
 
 - [[https://codeberg.org/benthamite/emacs-eat/commit/c10a9b8d6c2e0b6cf98b98d1232ce8d00bd13cc8][benthamite's combined branch]] fixed U-01, U-04 and U-05 in the probes.
-  It also fixes mouse input after a buffer closes. U-02, U-03 and U-06 remain.
+  It also fixes mouse input after a buffer closes. U-02, U-03, U-06
+  and U-07 remain.
   [[https://codeberg.org/akib/emacs-eat/pulls/274][The separate wide-character patch]] includes the border fix but leaves
   the resize problem.
 - [[https://codeberg.org/teapotonmars/emacs-eat/commit/a470492842599636f620ecb59342876037bd71ed][teapotonmars]] also kept the combining mark. Its wider changes include
@@ -718,39 +750,85 @@ measurements exclude rendering and audio.
 
 ** Speech delivery
 
-Fresh compiled Emacs negotiated two Omnivox 1.19.2 workers with eSpeak
-and null audio. With each of the installed and combined EAT packages,
-all 26 individually tracked requests completed. They included typing,
-word echo, concealed output, pager movement, completion, a split line
-ending, a wrap, muting and resuming, delayed output, cancelling a
-command, two pastes and their results, a quick return, a resumed
-percentage and question, a final result and an exit notice. One paste
-was interrupted. The other combined a blank line with tab indentation.
-A fast follow-up word could interrupt its predecessor
-when sent without waiting. The separate frame tests passed with local
-workers and loopback services. Null audio cannot establish real-time
-ordering, intelligibility or physical playback.
+Fresh Emacs sessions loaded compiled Emacsvox and used separate main
+and notification workers with Omnivox 1.19.2, eSpeak and null audio.
+Linux Emacs drove both the Linux and Windows speech servers. Each
+server ran with the combined package on all three Emacs versions
+and with the installed package on Emacs 31.0.90. All 208 tracked
+requests, 26 per run, produced audio frames, reached the mixer and
+completed.
+These included a final result and a separate exit notice. The Windows
+executable needed its matching eSpeak data. Using the launcher from
+the checkout with the staged bundle supplied it.
+
+The requests covered typing, word echo, concealment, a pager, Tab,
+a split line ending, wrapping, a cancelled command and two pastes.
+One paste was interrupted. The other combined a blank line with tab
+indentation. Checks also covered delayed output, returning to the
+terminal and resuming a percentage or a question.
+
+A fast word could interrupt its predecessor when sent without waiting.
+The frame tests used local workers and loopback services. Separate
+graphical rehearsals of the listening steps below confirmed the speech
+requests in real shells with both packages. Null audio cannot establish
+intelligibility, audible timing or physical playback.
+
+* Final checks
+
+The branch adds 55 EAT tests and two settings tests. Counts below
+overlap. Emacs 31.0.90 was the local build. Emacs 30.2 and 31.1 ran
+in separate checkouts.
+
+- The batch integration suite grew from 852 to 907 cases. All 907
+  passed on each Emacs version with source and compiled Emacsvox.
+  All 31 graphical cases passed both ways on private X displays.
+  The EAT share was 345 batch and two graphical tests. Separate
+  runs with the installed stable package also passed these EAT cases.
+- The complete package and dependency checks above passed, including
+  all 11 tests for dependency preparation. All 300 graphical menu
+  tests passed on each version. Two earlier local menu runs hit the
+  three-minute limit. The ordinary, unchanged runner later passed.
+- The full local suite passed 4,839 cases and skipped 274. Its two
+  graphical EAT skips ran separately. Compiled Notmuch tests passed
+  158 and skipped five. All 27 speech traces matched.
+- Core passed 1,163 with 19 skipped. Compatibility passed 346 with
+  eight skipped. All 45 graphical speech tests and the frame tests
+  passed. No final suite reported an unexpected result.
+- Byte-code, version, headers, generated manuals and the documentation
+  review passed. Each staged snapshot passed =make privacy-check=.
+  The review covered the full diff, generated indexes and commit
+  history. Use ~git log --reverse --oneline bb43140ae..HEAD~ in
+  this worktree for the complete sequence.
 
 * Listening acceptance still open
 
-Use a fresh profile built from the branch and disposable shells.
+From the built audit checkout, start a fresh profile using
+~./bin/emacsvox -- -L .test-deps/compat -L .test-deps/eat -l eat~.
+If the matching Windows speech data is staged in another checkout,
+set =TTS_PROGRAM= to the absolute path of its =servers/omnivox=
+launcher for this command. Use normal audio for listening. After
+startup, press ~M-x eat RET~. Use a disposable Bash shell
+in semi-character mode with automatic speech on.
 
 1. With word echo on, type =build= and Space. Listen for “build”.
-   In semi-character mode, press ~C-c C-c~ to cancel the line.
-   Type =two words= and press Control-W. Expect the
-   deletion cue and “words”.
-2. Run =seq 1 200 | less=. Press Down twice and Up once. Listen for
-   successive new bottom rows, then the new top row. Press q to exit.
-3. At a shell in tmux, press ~C-e S t q~. Type =echo hello= and press
-   Left, Right and Control-W. Expect “o”, “End of terminal row” and
-   the deletion cue with “hello”. Check for overlap or stale words.
-4. In a disposable Bash terminal run =echo done && exit 7=. Check
-   whether the final output and the exit notice are both intelligible.
+   ~C-e d w~ toggles word echo. Press ~C-c C-c~ to cancel the line.
+   Type =two words= and press Control-W. Expect the deletion cue
+   and “words”. Cancel again.
+2. With bracketed paste on, use ~C-y~ to paste =echo first= and
+   =echo last= on separate lines including a final newline. Wait for
+   the preview. Switch away and back, then press Return. Expect
+   “first” and “last” in order, with no repeat of the commands.
+3. Run =seq 1 200 | less=. Press Down twice and Up once. Expect two
+   successive bottom rows, then the new top row. A 34-row terminal
+   gave “34”, “35” and “2”. Press q to exit.
+4. Run =tmux -L eat-audit-$$ -f /dev/null new-session=. At the inner
+   prompt, press ~C-e S t q~. Listen for “Editing on alternate screens
+   on”. Type =echo hello= and press Left, Right and Control-W. Expect
+   “o”, “End of terminal row” and the deletion cue with “hello”.
+   Check for overlap. Press ~C-c C-c~ and run =exit= to leave tmux.
+5. In the outer disposable shell run =echo done && exit 7=. Check
+   whether “done” and the notice of status seven are both clear.
    Bash may also print “exit”.
-5. In Bash with bracketed paste enabled, paste two lines with ~C-y~,
-   =echo first= and =echo last=, including a final newline. Wait for the
-   keyboard preview. Switch away and back, then press Return. Expect
-   “first” and “last” in order, with no second reading of the commands.
 
 * Evidence still needed
 
@@ -761,5 +839,8 @@ interruption. The original trigger is unknown. After EAT-35 a separate
 600-case check varied chunk boundaries and refresh grouping without
 another discrepancy.
 
-Complete the final checks and branch review. Listening acceptance
-and the decisions about pasting and choice menus remain open.
+The local branch is ready for review. Before merging, check audible
+timing, especially the last result before exit and rapid editing
+inside tmux. The two paste decisions and the question about choice
+menus remain open. Only the tests use the combined package by default.
+Existing stable installations retain the limitations listed above.
