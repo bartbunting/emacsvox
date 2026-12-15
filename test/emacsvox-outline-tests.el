@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-advice)
 
 (let ((module
        (expand-file-name
@@ -130,6 +131,7 @@
            (setq observed
                  (list arguments ems--voiceify-overlays
                        inhibit-read-only))
+           (overlay-put (make-overlay 1 9) 'invisible 'outline)
            'flag-result)
          0 9 t)
         'flag-result))
@@ -141,10 +143,10 @@
 (ert-deftest emacsvox-outline-flag-region-clears-invisibility ()
   "Unflagging removes the mirrored Outline invisibility property."
   (with-temp-buffer
-    (insert (propertize "heading\n" 'invisible 'outline))
-    (emacsvox--advice-outline-flag-region-around
-     (lambda (&rest _) nil)
-     (point-min) (point-max) nil)
+    (insert "heading\n")
+    (outline-flag-region (point-min) (point-max) t)
+    (should (eq (get-text-property (point-min) 'invisible) 'outline))
+    (outline-flag-region (point-min) (point-max) nil)
     (should-not (get-text-property (point-min) 'invisible))))
 
 (ert-deftest emacsvox-outline-fold-in-org-preserves-descriptive-links ()
@@ -217,6 +219,24 @@
         (forward-char 2)
         (emacsvox-outline-speak-this-heading)
         (should (equal spoken "First"))))))
+
+(ert-deftest emacsvox-outline-unfold-preserves-hidden-source-text ()
+  "Opening an Outline subtree must keep independently hidden content private."
+  (with-temp-buffer
+    (outline-mode)
+    (setq-local buffer-invisibility-spec '(secret outline))
+    (insert "* Title\nBody " (propertize "private" 'invisible 'secret)
+            " Last\n* Next")
+    (goto-char (point-min))
+    (outline-hide-subtree)
+    (should (invisible-p 11))
+    (should (equal (emacsvox-aural--feedback-copy (buffer-string))
+                   "* Title\n* Next"))
+    (outline-show-subtree)
+    (should (eq (get-text-property 15 'invisible) 'secret))
+    (should (equal (emacsvox-aural--feedback-copy
+                    (emacsvox-aural-source-substring (point-min) (point-max)))
+                   "* Title\nBody  Last\n* Next"))))
 
 (provide 'emacsvox-outline-tests)
 ;;; emacsvox-outline-tests.el ends here

@@ -80,10 +80,11 @@
 ;;overlay advice alone.
 
 (defvar ems--voiceify-overlays)
+(declare-function ems--mirror-overlay-invisibility "emacsvox-advice")
 
 (defun emacsvox--advice-outline-flag-region-around
     (original from to flag)
-  "Call ORIGINAL, then mirror FLAG as invisibility between FROM and TO."
+  "Apply FLAG with ORIGINAL, then mirror the resulting folds from FROM to TO."
   (let ((ems--voiceify-overlays nil)
         (beginning from)
         (inhibit-read-only t))
@@ -91,12 +92,12 @@
       ;; Outline accepts zero as a sentinel, but text properties do not.
       (when (zerop beginning)
         (setq beginning (point-min)))
-      ;; In Org, the native overlay hides the body while text properties
-      ;; independently hide link targets.
-      (unless (derived-mode-p 'org-mode)
-        (with-silent-modifications
-          (put-text-property
-           beginning to 'invisible (and flag 'outline))))
+      ;; Reopening a fold must preserve independent hidden spans.
+      (when (fboundp 'ems--mirror-overlay-invisibility)
+        (ems--mirror-overlay-invisibility
+         (current-buffer)
+         (max (point-min) (min beginning to))
+         (min (point-max) (max beginning to))))
       result)))
 
 (advice-add
