@@ -856,6 +856,11 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
+(defun emacsvox-gnus--article-revision ()
+  "Identify the current article buffer and its text, ignoring face changes."
+  (when-let* ((article (gnus-buffer-live-p gnus-article-buffer)))
+    (cons article (buffer-chars-modified-tick article))))
+
 (cl-loop
  for target in
  '(gnus-summary-prev-article gnus-summary-next-article
@@ -865,16 +870,23 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
    gnus-summary-next-same-subject
    gnus-summary-first-unread-article
    gnus-summary-goto-last-article)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Speak after interactive movement to a Gnus article."
-       (when (ems-interactive-p ',target)
-         (emacsvox-gnus-speak-article-body)))
+     (defun ,function (original &rest arguments)
+       "Read an article only when ORIGINAL displays one with ARGUMENTS."
+       (if (not (ems-interactive-p ',target))
+           (apply original arguments)
+         ;; At a boundary Gnus can return a message string, which is
+         ;; non-nil even though the previous article is still displayed.
+         (let ((before (emacsvox-gnus--article-revision)))
+           (prog1 (apply original arguments)
+             (when-let* ((after (emacsvox-gnus--article-revision))
+                         ((not (equal before after))))
+               (emacsvox-gnus-speak-article-body))))))
      (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+      ',target :around #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-gnus-article-show-summary-after (&rest _)
   "Speak the modeline.\nIndicate change of selection with\n  an auditory icon if possible."

@@ -638,21 +638,21 @@
 (defconst emacsvox-test--gnus-summary-article-after-targets
   '(gnus-summary-show-article
     gnus-summary-beginning-of-article
-    gnus-summary-end-of-article
-    gnus-summary-prev-article gnus-summary-next-article
-    gnus-summary-next-unread-article
-    gnus-summary-prev-unread-article
-    gnus-summary-prev-same-subject
-    gnus-summary-next-same-subject
-    gnus-summary-first-unread-article
-    gnus-summary-goto-last-article)
+    gnus-summary-end-of-article)
   "Gnus summary article-display commands with direct after advice.")
 
 (ert-deftest emacsvox-gnus-summary-article-advice-is-directly-registered ()
   "Gnus summary article-display advice uses native advice directly."
   (dolist (target '(gnus-summary-read-group gnus-summary-show-article
                     gnus-summary-next-page gnus-summary-prev-page
-                    gnus-summary-prev-page-or-article gnus-mouse-pick-article))
+                    gnus-summary-prev-page-or-article gnus-mouse-pick-article
+                    gnus-summary-prev-article gnus-summary-next-article
+                    gnus-summary-next-unread-article
+                    gnus-summary-prev-unread-article
+                    gnus-summary-prev-same-subject
+                    gnus-summary-next-same-subject
+                    gnus-summary-first-unread-article
+                    gnus-summary-goto-last-article))
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
       (should (fboundp function))
@@ -730,10 +730,8 @@
         (insert "Subject: Header\n\nStart here.\nLast line.\n"))
       (dolist (emacsvox-gnus-large-article '(3 2))
         (with-temp-buffer
-          (let* ((ems--interactive-fn-name 'gnus-summary-next-article)
-                 (result
-                  (emacsvox-test--gnus-output
-                   #'emacsvox--advice-gnus-summary-next-article-after))
+          (let* ((result
+                  (emacsvox-test--gnus-output #'emacsvox-gnus-speak-article-body))
                  (wire (car result))
                  (plan (car (last (cadr result)))))
             (should-not (string-match-p "Header\\|large-movement" wire))
@@ -786,16 +784,6 @@
         (let ((wire (car (emacsvox-test--gnus-output
                           #'emacsvox-gnus-speak-article-body))))
           (should-not (string-match-p "Header" wire)))))))
-
-(ert-deftest emacsvox-gnus-summary-article-movement-is-target-aware ()
-  "Only matching interactive article movement speaks the article."
-  (let ((ems--interactive-fn-name 'gnus-summary-next-unread-article)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-gnus-speak-article-body)
-               (lambda () (push 'speak-article events))))
-      (emacsvox--advice-gnus-summary-prev-unread-article-after)
-      (emacsvox--advice-gnus-summary-next-unread-article-after))
-    (should (equal events '(speak-article)))))
 
 (ert-deftest emacsvox-gnus-summary-boundary-speech-is-unconditional ()
   "Article boundary commands speak even when invoked internally."
@@ -982,6 +970,65 @@
                         (lambda () (execute-kbd-macro (kbd "SPC")))))))
        (should (= start (window-start window)))
        (should-not (string-match-p "scroll\\|^s$\\|Line " wire))))))
+
+(ert-deftest emacsvox-gnus-article-navigation-needs-a-displayed-result ()
+  "Read each fetched article once and leave stale bodies alone at the edge."
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (let* ((pos (save-excursion
+                   (goto-char (point-max))
+                   (prog1 (point)
+                     (insert (propertize "  2. Next\n" 'gnus-number 2)))))
+            (gnus-newsgroup-data
+             (append gnus-newsgroup-data
+                     (list (gnus-data-make 2 gnus-ticked-mark pos nil 0))))
+            (gnus-newsgroup-data-reverse nil)
+            (gnus-newsgroup-unreads nil)
+            (gnus-newsgroup-unfetched nil)
+            (gnus-auto-extend-newsgroup nil)
+            (gnus-auto-select-next nil)
+            (gnus-auto-select-same nil)
+            (gnus-last-article nil)
+            (gnus-group-buffer (current-buffer))
+            (gnus-summary-display-article-function
+             (lambda (id &rest _)
+               (setq gnus-current-article id
+                     gnus-article-current (cons "test" id))
+               (with-current-buffer gnus-article-buffer
+                 (let ((inhibit-read-only t))
+                   (insert "Subject: Test\n\n"
+                           (if (= id 2) "Second body.\n" "First body.\n"))))
+               t)))
+       (cl-letf (((symbol-function 'gnus-summary-jump-to-group) #'ignore)
+                 ((symbol-function 'gnus-summary-search-group) #'ignore)
+                 ((symbol-function 'gnus-summary-best-group) #'ignore)
+                 ((symbol-function 'gnus-ephemeral-group-p) #'ignore))
+         (let ((ems--interactive-fn-name 'gnus-summary-next-page))
+           (should
+            (equal '("" nil)
+                   (emacsvox-test--gnus-output #'gnus-summary-next-article)))
+           (should (= gnus-current-article 2))
+           (should
+            (equal '("" nil)
+                   (emacsvox-test--gnus-output #'gnus-summary-prev-article)))
+           (should (= gnus-current-article 1)))
+         (dolist (step '((gnus-summary-next-article 2 "Second body")
+                         (gnus-summary-next-article 2)
+                         (gnus-summary-next-unread-article 2)
+                         (gnus-summary-first-unread-article 2)
+                         (gnus-summary-prev-article 1 "First body")
+                         (gnus-summary-prev-article 1)
+                         (gnus-summary-goto-last-article 1)))
+           (pcase-let* ((`(,command ,number . ,expected) step)
+                        (before (window-point window))
+                        (wire
+                         (car (emacsvox-test--gnus-output
+                               (lambda () (call-interactively command))))))
+             (should (= number gnus-current-article))
+             (if expected
+                 (should (string-match-p (car expected) wire))
+               (should (= before (window-point window)))
+               (should-not (string-match-p "body\\|select-object" wire))))))))))
 
 (defconst emacsvox-test--gnus-article-after-targets
   '(gnus-article-show-summary
