@@ -242,29 +242,39 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
    (emacsvox-gnus-message-facts 'focus-entered)
    'navigation))
 
+(defun emacsvox-gnus--first-page-end (start)
+  "Return the end of the first screenful of article text from START."
+  (let* ((window (get-buffer-window (current-buffer)))
+         (bottom (and window (<= (window-start window) start)
+                      (window-end window t))))
+    ;; A long header can fill the whole window.  In that case or without
+    ;; an article window, measure a screenful from the body itself.
+    (save-excursion
+      (goto-char start)
+      (vertical-motion (max 1 (window-body-height window)) window)
+      (if (and bottom (> bottom start)) (min bottom (point)) (point)))))
+
 (defun emacsvox-gnus-speak-article-body ()
   "Speak the visible Gnus article body with semantic context."
-  (emacsvox-gnus--call-with-aural-presentation
-   (emacsvox-gnus-message-part-facts 'body 'show 'focus-entered)
-   'navigation #'emacsvox-gnus--speak-article-body-compatibility))
+  (when (gnus-buffer-live-p gnus-article-buffer)
+    (with-current-buffer gnus-article-buffer
+      (when (and (article-goto-body) (not (eobp)))
+        (emacsvox-gnus--call-with-aural-presentation
+         (emacsvox-gnus-message-part-facts 'body 'show 'focus-entered)
+         'navigation #'emacsvox-gnus--speak-article-body-compatibility)))))
 
 (defun emacsvox-gnus--speak-article-body-compatibility ()
-  "Speak the Gnus article body using the established feedback."
-  (with-current-buffer gnus-article-buffer
-    (goto-char (point-min))
-    (search-forward "\n\n")
-    (cond
-     ((< (count-lines (point) (point-max))
-         emacsvox-gnus-large-article)
-      (emacsvox-speak-rest-of-buffer))
-     (t (emacsvox-icon 'large-movement)
-        (let ((start (point))
-              (window (get-buffer-window (current-buffer))))
-          (with-selected-window window
-            (save-excursion
-              (move-to-window-line -1)
-              (end-of-line)
-              (emacsvox-speak-region start (point)))))))))
+  "Read the article from point, tracking short articles when supported."
+  (let* ((start (point))
+         (short (<= (count-lines start (point-max)) emacsvox-gnus-large-article)))
+    (if (and short (not tts-quiet) (tts-tracked-playback-completion-p))
+        (emacsvox-speak-rest-of-buffer)
+      (let ((body (and short (emacsvox-speak-region-content start (point-max)))))
+        (emacsvox-aural--submit-passage
+         (or body
+             (emacsvox-aural-source-substring
+              start (emacsvox-gnus--first-page-end start)))
+         (if body 'select-object 'large-movement))))))
 
 ;;;  Advise top-level gnus command
 

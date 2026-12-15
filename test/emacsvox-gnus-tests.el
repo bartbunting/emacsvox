@@ -692,6 +692,100 @@
       shr-external-rendering-functions
       '(external-renderer)))))
 
+(defun emacsvox-test--gnus-output (reader)
+  "Run READER with a speech pipe and return protocol output and plans."
+  (let* ((speaker (make-pipe-process :name "gnus-body" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (target text)
+                     (when (eq speaker target) (push text writes)))))
+          (funcall reader)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)))
+      (delete-process speaker))))
+
+(ert-deftest emacsvox-gnus-reads-through-the-line-limit-without-tracking ()
+  "A short article can be read from the summary without tracked playback."
+  (with-temp-buffer
+    (let ((gnus-article-buffer (current-buffer)))
+      (gnus-article-mode)
+      (setq-local emacsvox-use-icons t)
+      (let ((inhibit-read-only t))
+        (insert "Subject: Header\n\nStart here.\nLast line.\n"))
+      (dolist (emacsvox-gnus-large-article '(3 2))
+        (with-temp-buffer
+          (let* ((ems--interactive-fn-name 'gnus-summary-next-article)
+                 (result
+                  (emacsvox-test--gnus-output
+                   #'emacsvox--advice-gnus-summary-next-article-after))
+                 (wire (car result))
+                 (plan (car (last (cadr result)))))
+            (should-not (string-match-p "Header\\|large-movement" wire))
+            (should (string-match-p "select-object" wire))
+            (should (string-match-p "Start here" wire))
+            (should (string-match-p "Last line" wire))
+            (should
+             (eq 'body (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                  :message-part-kind)))
+            (let ((context (emacsvox-aural-concrete-plan-context plan)))
+              (should (eq 'gnus (plist-get context :module)))
+              (should (eq 'navigation (plist-get context :occasion))))))))))
+
+(ert-deftest emacsvox-gnus-reads-only-the-first-screen-of-a-long-body ()
+  "A tall header or a hidden article window cannot displace the body."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((summary (current-buffer))
+            (window (split-window-below))
+            (emacsvox-gnus-large-article 1))
+        (with-temp-buffer
+          (let ((gnus-article-buffer (current-buffer)))
+            (setq-local emacsvox-use-icons t)
+            (dotimes (_ (window-height window)) (insert "X-Test: Header\n"))
+            (insert "\nFirst line.\n")
+            (dotimes (_ (window-height)) (insert "Paragraph.\n"))
+            (insert "Beyond.\n")
+            (goto-char (point-min))
+            (dolist (displayed '(t nil))
+              (set-window-buffer window (if displayed gnus-article-buffer summary))
+              (set-window-start window 1)
+              (redisplay t)
+              (with-current-buffer summary
+                (let ((wire
+                       (car (emacsvox-test--gnus-output
+                             #'emacsvox-gnus-speak-article-body))))
+                  (should (string-match-p "large-movement" wire))
+                  (should (string-match-p "First line" wire))
+                  (should-not (string-match-p "Header\\|Beyond" wire))
+                  (should (eq summary (window-buffer))))))))))))
+
+(ert-deftest emacsvox-gnus-body-reader-tolerates-an-absent-body ()
+  "Do not mistake a header or an empty body for article text."
+  (dolist (text '("Subject: Header" "Subject: Header\n\n"))
+    (with-temp-buffer
+      (let ((gnus-article-buffer (current-buffer)))
+        (insert text)
+        (let ((wire (car (emacsvox-test--gnus-output
+                          #'emacsvox-gnus-speak-article-body))))
+          (should-not (string-match-p "Header" wire)))))))
+
 (ert-deftest emacsvox-gnus-summary-article-movement-is-target-aware ()
   "Only matching interactive article movement speaks the article."
   (let ((ems--interactive-fn-name 'gnus-summary-next-unread-article)
