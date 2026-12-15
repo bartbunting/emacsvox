@@ -1166,16 +1166,28 @@ For a TRANSIENT buffer release its generated HTML file after use."
 
 ;;;  Advice readable
 
+(defvar emacsvox-eww--restoring-article nil
+  "Non-nil when the restore command will announce the full page.")
+
 (defun emacsvox--advice-eww-readable-around (original &rest arguments)
   "Call ORIGINAL once and speak the resulting readable contents."
   (let* ((inhibit-read-only t)
          (previous (emacsvox-eww-current-dom))
+         (position (point))
          (result (apply original arguments)))
     ;; Failed extraction leaves the document and EWW's explanation in place.
     (unless (eq previous (emacsvox-eww-current-dom))
       (emacsvox-eww--clear-filter-choices)
-      (emacsvox-icon 'open-object)
-      (emacsvox-speak-buffer))
+      (unless eww-readable-adds-to-history
+        ;; The previous history entry belongs to a different page.
+        (setq eww-data
+              (plist-put eww-data :emacsvox-article-position
+                         (and (plist-get eww-data :readable)
+                              (or (plist-get eww-data :emacsvox-article-position)
+                                  position)))))
+      (unless emacsvox-eww--restoring-article
+        (emacsvox-icon 'open-object)
+        (emacsvox-speak-buffer)))
     result))
 
 (advice-add
@@ -1439,7 +1451,7 @@ for use as a DOM filter."
     (let ((page (copy-sequence eww-data)))
       (eww-save-history)
       (eww--before-browse)
-      (setq eww-data page))
+      (setq eww-data (plist-put page :emacsvox-article-position nil)))
     (erase-buffer)
     (goto-char (point-min))
     (condition-case
@@ -1819,7 +1831,12 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
   "Restore buffer to pre-filtered canonical state."
   (interactive)
   
-  (eww-back-url)
+  (if-let* ((position (plist-get eww-data :emacsvox-article-position)))
+      (let ((eww-readable-adds-to-history nil)
+            (emacsvox-eww--restoring-article t))
+        (eww-readable -1)
+        (goto-char position))
+    (eww-back-url))
   (emacsvox-speak-header-line)
   (emacsvox-icon 'open-object))
 

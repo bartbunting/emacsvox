@@ -1942,5 +1942,35 @@
                               'eww-view-dom-having-id)
                              '("article"))))))))))
 
+(ert-deftest emacsvox-eww-restore-readable-in-place-stays-on-the-article ()
+  "Without article history, restore the full page locally and keep its point."
+  (skip-unless (libxml-available-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--eww-open-article directory)
+        (goto-char (point-min))
+        (search-forward "menu")
+        (let* ((eww-readable-adds-to-history nil)
+               (position (point)) (address (eww-current-url))
+               (saved (length eww-history)))
+          (emacsvox-test--eww-output (lambda () (call-interactively #'eww-readable)))
+          (should (plist-get eww-data :readable))
+          (should-not (string-search "menu" (buffer-string)))
+          (let ((wire (car (emacsvox-test--eww-output
+                            (lambda () (call-interactively #'emacsvox-eww-restore))))))
+            (should (equal address (eww-current-url)))
+            (should (string-search "menu" (buffer-string)))
+            (should (= position (point)))
+            (should-not (plist-get eww-data :readable))
+            (should-not (string-search "Local story" wire))
+            (when (display-graphic-p)
+              (should (string-search "News" wire))
+              (should-not (string-search "Other" wire))))
+          (should (= saved (length eww-history)))
+          (emacsvox-test--eww-output (lambda () (call-interactively #'eww-back-url)))
+          (should (equal "Other" (emacsvox-eww-current-title))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
