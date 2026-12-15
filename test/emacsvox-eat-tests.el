@@ -350,14 +350,58 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          (intern (format "emacsvox--advice-%s-after" target))))
       (should (equal content expected)))))
 
+(ert-deftest emacsvox-eat-mouse-paste-protects-the-clicked-terminal ()
+  "Select the destination before excluding a mouse paste from output speech."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let* ((destination (current-buffer))
+             (event (list 'mouse-2 (list (selected-window) 1 '(1 . 1) 0)))
+             (other (split-window-below))
+             sent speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'gui-get-primary-selection)
+                       (lambda () "sample"))
+                      ((symbol-function 'gui-get-selection)
+                       (lambda (&rest _) "sample"))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech))))
+              (eat-term-set-parameter eat-terminal 'input-function
+                                      (lambda (_ text) (push text sent)))
+              (eat-semi-char-mode)
+              (emacsvox-eat-test--deliver-queued-output "$ ")
+              (dolist (target '(eat-mouse-yank-primary eat-mouse-yank-secondary))
+                (with-temp-buffer
+                  (set-window-buffer other (current-buffer))
+                  (select-window other)
+                  (let ((origin (current-buffer)))
+                    (setq sent nil speech nil)
+                    (funcall-interactively target event)
+                    (should (eq destination (current-buffer)))
+                    (should (equal sent '("sample")))
+                    (emacsvox-eat-test--deliver-queued-output "sample")
+                    (should (equal speech
+                                   (list (alist-get target emacsvox-eat--yank-labels))))
+                    (should-not (buffer-local-value
+                                 'emacsvox-eat--output-skip-row-p origin))
+                    (emacsvox-eat-test--deliver-queued-output "\r\nreply\r\n")
+                    (should (equal (car speech) "reply"))))))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
+
 (ert-deftest emacsvox-eat-paste-invalidates-completion-before-content-is-sent ()
   "Any terminal paste clears stale completion and character echo state."
   (with-temp-buffer
-    (let ((emacsvox-eat--completion-snapshot
+    (let ((eat-terminal 'terminal)
+          (emacsvox-eat--completion-snapshot
            '(:screen (:text "private candidate")))
           (emacsvox-eat--completion-timer (run-at-time 60 nil #'ignore))
           (emacsvox-eat--recent-input '(0 ?x 9999999999.0)))
-      (emacsvox-eat--before-terminal-paste "never speak this secret")
+      (emacsvox-eat--before-terminal-paste eat-terminal "never speak this secret")
       (should-not emacsvox-eat--completion-snapshot)
       (should-not emacsvox-eat--completion-timer)
       (should-not emacsvox-eat--recent-input))))

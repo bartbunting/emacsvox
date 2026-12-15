@@ -173,14 +173,16 @@ the recalled input's navigation presentation.  Other messages remain audible."
     (eat-mouse-yank-secondary . "Pasted secondary selection"))
   "Human fallback feedback for EAT terminal paste commands.")
 
-(defun emacsvox-eat--before-terminal-paste (&rest _)
-  "Invalidate input-correlated state before sending terminal paste content."
-  (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
-  (emacsvox-eat--output-input-boundary)
-  (emacsvox-eat--resolve-deletion-as-cue)
-  (emacsvox-eat--cancel-completion)
-  (emacsvox-eat--remember-input-row-offset)
-  (setq emacsvox-eat--recent-input nil))
+(defun emacsvox-eat--before-terminal-paste (terminal _text)
+  "Invalidate input feedback in the buffer receiving a paste to TERMINAL.
+Mouse paste commands select their destination just before sending."
+  (when (eq terminal eat-terminal)
+    (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
+    (emacsvox-eat--output-input-boundary)
+    (emacsvox-eat--resolve-deletion-as-cue)
+    (emacsvox-eat--cancel-completion)
+    (emacsvox-eat--remember-input-row-offset)
+    (setq emacsvox-eat--recent-input nil)))
 
 (defun emacsvox-eat--present-terminal-paste (target &optional text)
   "Present a paste by TARGET, reading bounded TEXT for keyboard yank."
@@ -362,14 +364,10 @@ NO-NEWLINE and edits before the terminal end leave speech running."
     (emacsvox-eat--interrupt-for-submit)))
 
 (defconst emacsvox-eat--before-advice
-  (append
-   '((eat-reset . emacsvox--advice-eat-reset-before)
-     (eat-reload . emacsvox--advice-eat-reload-before)
-     (eat-line-send-input . emacsvox--advice-eat-line-send-input-before))
-   (mapcar
-    (lambda (target)
-      (cons target #'emacsvox-eat--before-terminal-paste))
-    emacsvox-eat--yank-targets))
+  '((eat-reset . emacsvox--advice-eat-reset-before)
+    (eat-reload . emacsvox--advice-eat-reload-before)
+    (eat-line-send-input . emacsvox--advice-eat-line-send-input-before)
+    (eat-term-send-string-as-yank . emacsvox-eat--before-terminal-paste))
   "EAT targets and native before-advice used for state invalidation.")
 
 (defconst emacsvox-eat--around-advice
@@ -390,6 +388,10 @@ NO-NEWLINE and edits before the terminal end leave speech running."
   (when (fboundp 'eat-self-input)
     (advice-remove
      'eat-self-input 'emacsvox--advice-eat-self-input-after))
+  ;; Older installations prepared each paste before EAT selected a window.
+  (dolist (target emacsvox-eat--yank-targets)
+    (when (fboundp target)
+      (advice-remove target #'emacsvox-eat--before-terminal-paste)))
   (dolist (target emacsvox-eat--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
