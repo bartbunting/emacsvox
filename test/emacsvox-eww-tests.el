@@ -1584,5 +1584,30 @@
       (should-error (emacsvox-eww-delete-mark "Place") :type 'file-error)
       (should (equal (gethash "Place" emacsvox-eww-marks) mark)))))
 
+(ert-deftest emacsvox-eww-local-mark-matches-only-its-rendered-file ()
+  "Ignore an HTTPS suffix collision, a short URL and an unfinished load."
+  (save-window-excursion
+    (let ((mark (make-emacsvox-eww-mark :type 'local-file
+                  :book "/example.invalid/book.html" :name "Place" :point 6))
+          (eww-mode-hook nil)
+          (emacsvox-use-icons nil)
+          (tts-quiet t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eww-mode)
+        (let ((inhibit-read-only t)) (insert "Text saved"))
+        (goto-char (point-min))
+        (dolist (url '("https://example.invalid/book.html" "cid:x"))
+          (setq-local eww-data (list :url url :source "Other book"))
+          (setq-local list-buffers-directory url)
+          (should-not (emacsvox-eww-jump-to-mark mark))
+          (should (bobp)))
+        (setq-local eww-data '(:url "file:///example.invalid/book.html" :title ""))
+        (should-not (emacsvox-eww-jump-to-mark mark))
+        (setq-local list-buffers-directory (eww-current-url))
+        (emacsvox-test--eww-output
+         (lambda () (should (emacsvox-eww-jump-to-mark mark))))
+        (should (looking-at "saved"))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

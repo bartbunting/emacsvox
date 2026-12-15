@@ -2284,12 +2284,17 @@ Keep the working set intact if writing the file fails."
      buffer
      (cond
       ((eq type 'local-file)
-       (cl-find-if
-        #'(lambda (b)
-            (string= book (with-current-buffer b
-                            (and (eww-current-url)
-                                 (substring (eww-current-url) 7)))))
-        (buffer-list)))
+       (let ((url (concat "file://" book)))
+         (cl-find-if
+          (lambda (candidate)
+            (with-current-buffer candidate
+              ;; EWW sets the URL before loading.  A failed request may
+              ;; leave only a loading message at the requested address.
+              (and (derived-mode-p 'eww-mode)
+                   (equal url (eww-current-url))
+                   (or (plist-get eww-data :source)
+                       (equal url list-buffers-directory)))))
+          (buffer-list))))
       ((eq type 'epub)
        (require 'emacsvox-epub)
        (let ((path (emacsvox-epub--filename book)))

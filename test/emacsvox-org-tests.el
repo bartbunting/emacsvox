@@ -3002,7 +3002,8 @@
       (unwind-protect
           (with-temp-buffer
             (let ((eww-mode-hook nil)) (eww-mode))
-            (setq-local eww-data '(:url "file:///example/reader.html"))
+            (setq-local eww-data '(:url "file:///example/reader.html"
+                                   :source "First\nSaved place\n"))
             (let ((inhibit-read-only t)) (insert "First\nSaved place\n"))
             (let ((book (current-buffer)))
               (puthash "place" (make-emacsvox-eww-mark
