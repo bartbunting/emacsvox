@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-15
+#+date: 2026-12-16
 #+startup: overview
 
 * Scope and evidence
@@ -56,10 +56,18 @@ and enabled diagnostic logs.
 - Decide whether single-line scrolling in a Gnus summary should read
   the newly visible text, and whether to announce the beginning of an
   article when Gnus is silent.
+- In Message, decide how draft summaries should handle Bcc and
+  Newsgroups, how much of a wrapped header to read after a jump and
+  what to say when a signature is absent. Custom send methods that
+  do not record deliveries can leave a copy-only result ambiguous.
+- Workstation status describes the connection as the check begins.
+  With no worker available, speaking the report can itself reconnect.
+  Review whether to signal that change without attempting a second
+  connection.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
-  EAT has a separate investigation. The inventory includes integrations that have not yet
-  been exercised interactively.
+  EAT has a separate investigation. Some integrations in the inventory
+  still need interactive checks.
 
 * Ivy and Proced
 
@@ -247,6 +255,21 @@ A printed string can include its properties. Printing a list containing
 protected text could therefore disclose a value even after ordinary
 messages had been fixed. The formatter now protects these conversions
 before the message enters speech, history or diagnostics.  (=f01482a50=)
+
+** Protected values inside labels
+
+Printing a label could read a protected value in its help text or in
+a button action. The value then reached Recent Feedback, diagnostics,
+message replay and the kill ring. Emacsvox now checks the properties
+that the formatter prints. Ordinary labels still read normally, even
+when the help text refers to the label itself.  (=c0558184c=)
+
+** Copying a cached announcement
+
+A label could sound right and still carry private help text into the
+kill ring when you repeated the cached message. Replay and notification
+copies now omit properties containing protected text. The visible label,
+its voice and ordinary help text remain available.  (=68d718076=)
 
 ** Repeated and truncated messages
 
@@ -1446,6 +1469,15 @@ readings, so the device and audible warning still need checking.
 
 * Speech delivery and interruption
 
+** Workstation connection status
+
+A failed notification connection could expose protected details in
+its warning and in subsequent status reports. A manual reconnect
+could keep an old failure even after both workers started. Startup,
+retry and frame reports now mask private parts of errors. A fresh
+connection clears the previous failure and reports any new one.
+Checks used simulated workers and errors.  (=16ab78071=)
+
 ** Resuming in the right buffer
 
 When playback finished a sentence with a short summary selected, the
@@ -1605,6 +1637,113 @@ articles” and sound like a new result. The same thing happened with
 an empty reading history. Emacsvox now checks whether Gnus displayed
 a new buffer or refreshed its contents before reading.  (=ba224e3cf=)
 
+** Wrapping to the first page
+
+With circular navigation, moving past the last page could read
+only the subject. Emacs had moved to the start while the window still
+showed the previous page. Emacsvox now checks the visible page after
+the move and reads the first page once.  (=984a1b1e3=)
+
+** Reviewing a draft
+
+The draft summary could expose a protected sender, recipient or subject
+in speech, Recent Feedback and diagnostics. Message drops text properties
+as it combines repeated fields and continuation lines. The summary now
+masks private values before parsing. Ordinary folded headers remain
+available for explicit review. The draft stays unchanged.  (=1a172445b=)
+
+** Private details in send errors
+
+A send hook can include a private value in an error. Formatting the
+error could expose that value even when it was marked secret. Emacsvox
+now protects the feedback copy and gives Emacs the original error.
+(=6e9e1e7ee=)
+
+** Partial delivery
+
+A first delivery method can succeed before another fails. Saying
+“Message was not sent” in this case risked a duplicate send. An
+incomplete result now says “Send failed or incomplete”.  (=f7c8ca6eb=)
+
+** When speech fails during a send
+
+A speech error could prevent a send, replace a cancellation or report
+failure after a successful send. Message now keeps its original result.
+A problem preparing the announcement is recorded separately when
+diagnostics are enabled.  (=cd21157a0=)
+
+** Sending and confirming a message
+
+A successful send could produce four announcements. Each status also
+stopped its own sound. Message now presents the progress and result
+once each, with the existing cues and distinct operation events.
+Unrelated notices such as a scheduling message still come through.
+(=6dfe5de7e=)
+
+** Inserting a signature
+
+=C-c C-w= used to say “Signed the article” even if no footer appeared.
+That could also suggest a cryptographic signature. Message now reports
+whether it inserted a text signature.  (=7b32816c1=)
+
+** Beginning of a line or field
+
+=C-a= can move to a header value, a continuation or the start of a
+line. It used to announce the beginning of the line before moving,
+then stop its own selection sound. The cue now precedes the actual
+destination, including a wrapped body line.  (=329eb5b0f=)
+
+** Opening a draft
+
+The first line used to interrupt “Compose message”, which in turn
+stopped the opening sound. Message now presents the opening followed
+by the line or the configured blank-line cue. The speech data
+distinguishes the compose view from its header or body.  (=fe69c73a2=)
+
+** Moving to a header
+
+A header jump could cut off the movement sound and lose the name
+of the field. The sound and line now travel together. The speech
+data identifies the field and marks an empty value, even when
+Message just created the header.  (=4dd7da56f=)
+
+** Private attachment details
+
+A protected name could reach the confirmation, a second notice and
+the attachment tag when read aloud. A quoted buffer name could even
+contain printed text properties and no longer identify the buffer.
+Message now keeps the original characters in the tag, marks protected
+values for speech and reports an offscreen insertion once. An ordinary
+filename remains audible when only its directory is private. Plain
+text saved to disk cannot retain these in-memory markings.
+(=a5a96f03b=)
+
+** Inline content and attachments
+
+An inline file or buffer used to sound like a separate attachment,
+even when the summary correctly said there were no attachments. The
+confirmation now identifies inline content and the type of part.
+Both confirmations keep the save sound ahead of the words.
+(=28d1591cc=)
+
+** Message body and formatting sounds
+
+When speech and notifications shared a speaker, announcing a jump
+to the body or a reformatted newline could cancel its movement or
+formatting sound. The sound now follows the interruption and comes
+before the words. With separate outputs it stays on the main speaker.
+Body movement, formatting and signature reports carry Message events.
+(=71802ccbb=)
+
+** Filing a copy without a delivery
+
+With an Fcc or Gcc, Message can complete the command after you
+decline a resend or choose to process just the copy. Emacsvox said
+“Message sent” even when no delivery ran. It now checks the
+built-in methods’ delivery record and identifies a copy-only result
+as a save. A new delivery with a copy still says “Message sent”.
+(=8df9c10c2=)
+
 ** Quotation depth
 
 The same third-level reply could use any of three voices in Gnus,
@@ -1698,6 +1837,20 @@ insertion filters and avoids a duplicate minibuffer echo. Errors and
 manual line reading remain available.  (=b5bdea080=)
 
 * Regression coverage
+
+** Temporary Flyspell drafts
+
+Closing a synthetic draft could ask for confirmation and stop a
+graphical test run. The spelling tests now keep those drafts in
+memory, without changing normal draft handling.  (=b07f306b6=)
+
+** Checking a retry with spoken warnings
+
+A graphical startup can use main speech for a warning about the
+missing notification worker. A test included that work in its count
+for the later retry. The test now checks each stage separately and
+requires the retry to configure only the replacement notification
+worker.  (=836a7bd3f=)
 
 ** Checking a long Messages buffer
 
