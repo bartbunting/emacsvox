@@ -76,6 +76,16 @@ and enabled diagnostic logs.
 - Bookshare checks used synthetic responses and local transfers.
   Check speech with a real catalogue separately. Listen to opening
   a DAISY book and resuming at its mark.
+- With the default window point setting, =C-x C-SPC= can return to
+  the position last shown in that window. In fresh Emacs 30 and 31
+  without Emacsvox, a mark at position 10 landed at position 1.
+  Speech follows the actual landing.
+- A header that runs Lisp can supply a protected label when it is
+  read. Ordinary speech does not evaluate arbitrary header code.
+  Until then a name marked only by that code can appear in feedback.
+- Review window-name completion, empty headers, EWW history, delayed
+  page titles and filter choices. In Bookshare, check the cue after
+  a retry and the indication for downloads in other formats.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   EAT has a separate investigation. Some integrations in the inventory
@@ -1416,6 +1426,51 @@ Home, status speech and diagnostic records use the same label.
 Separate buffers with identical protected labels still retrieve their
 own feedback. Emacs keeps the original buffer names.
 (=6ee1a95bb=, =a33b1428d=, =d02756913=)
+
+** The first line in a protected buffer
+
+A program could open a buffer and read a line before announcing its
+header. The body sounded right, but the name in Recent Feedback,
+inspection and diagnostics exposed the protected title. Literal titles
+and formatted name fields now protect the first record too, including
+when a literal title acquires a mask in place. (=d0d95feca=)
+
+** A name shown twice in the header
+
+A second copy could expose a protected part of the first, or vice
+versa. Matching copies now share explicit masks in speech, replay and
+the feedback label. Reviewing the header keeps its field order.
+Switching to the buffer still reads its name once. (=6fee7297b=)
+
+** Describing the windows
+
+Both forms of =C-e M-t= could read another window’s protected name
+and store it in Recent Feedback. Each window now has a safe label,
+its own identity and the modified and read-only states of its buffer.
+The prefix still adds coordinates. (=bd8a5a8a4=)
+
+** Jumping to a global mark
+
+The line was safe, but the separate notification used the raw buffer
+name. It now uses the protected label for speech, the notification
+log and replay. The jump still reads the line where point lands.
+(=f53b65331=)
+
+** Displaying a buffer without selecting it
+
+An interactive display request could confirm a window that never
+opened, read a protected name or cancel its opening sound. The
+confirmation now uses the window Emacs returned. It reports the
+displayed buffer’s state and keeps the sound after any speech stop.
+(=d512dd0c8=)
+
+** Voice control confirmations
+
+Changing legacy voices exposed the target name and could attribute
+the change to the calling buffer. Feedback now comes from the affected
+buffer and protects its label. This control and the visual face control
+report an actual change once. Repeating an explicit setting reports
+the current value as an inspection. (=1cce58c48=)
 
 ** Reviewing the other window
 
