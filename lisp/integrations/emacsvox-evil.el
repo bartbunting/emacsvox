@@ -36,6 +36,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-completion)
 (autoload 'emacsvox--speak-navigation-character "emacsvox-advice")
 
 ;;;  Map Faces:
@@ -190,37 +191,18 @@
 
 (cl-loop
  for target in
- '(evil-complete-next evil-complete-previous)
+ '(evil-complete-next evil-complete-previous
+   evil-complete-next-line evil-complete-previous-line)
+ for method = (if (memq target '(evil-complete-next-line evil-complete-previous-line))
+                  'hippie-expand 'dabbrev-expand)
  for advice-function =
  (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(defun ,advice-function (original &rest args)
      ,(format "Call `%s' and speak the completed text." target)
-     (if (ems-interactive-p ',target)
-         (let ((start
-                (save-excursion
-                  (skip-syntax-backward "^ >")
-                  (point))))
-           (ems-with-messages-silenced
-            (let ((result (apply original args)))
-              (emacsvox-icon 'complete)
-              (if (< start (point))
-                  (tts-speak (buffer-substring start (point)))
-                (tts-speak (word-at-point)))
-              result)))
-       (apply original args))))
+     (emacsvox--expanding-completion-around ',target original args 'evil ',method)))
  (push (list target :around advice-function) emacsvox-evil--advice))
-
-(defun emacsvox-evil--line-completion-feedback ()
-  "Speak a line completed by Evil."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'complete)
-    (emacsvox-speak-line)))
-
-(emacsvox-evil--register-after-group
- '(evil-complete-next-line evil-complete-previous-line)
- #'emacsvox-evil--line-completion-feedback)
 
 ;;;  Marks:
 

@@ -98,6 +98,7 @@ positions.  ARGUMENTS are passed to ORIGINAL unchanged."
 (defvar he-num)
 (defvar he-string-beg)
 (defvar he-string-end)
+(defvar dabbrev--last-expansion)
 
 (defun emacsvox-advice-completion--private-p (protected changed)
   "Protect completion feedback before and after a replacement.
@@ -115,8 +116,19 @@ masked edit feedback if the replacement is in a password field."
    :compatibility-actions
    (when icon (list (emacsvox-aural-compatibility-icon icon)))))
 
-(defun emacsvox--expanding-completion-around (target original arguments)
-  "Call ORIGINAL with ARGUMENTS and announce the actual expansion by TARGET."
+(defun emacsvox-advice-completion--dabbrev-start ()
+  "Return the start of the last Dabbrev expansion if it ends at point."
+  (when-let* ((text (bound-and-true-p dabbrev--last-expansion))
+              ((stringp text))
+              (beg (- (point) (length text)))
+              ((<= (point-min) beg (1- (point))))
+              ((equal text (buffer-substring-no-properties beg (point)))))
+    beg))
+
+(defun emacsvox--expanding-completion-around
+    (target original arguments &optional module method)
+  "Call ORIGINAL with ARGUMENTS and announce the actual expansion by TARGET.
+MODULE identifies a caller delegating to expansion METHOD."
   (if (not (ems-interactive-p target))
       (apply original arguments)
     (let* ((source (current-buffer))
@@ -127,7 +139,8 @@ masked edit feedback if the replacement is in a password field."
            (changed (/= tick (buffer-chars-modified-tick))))
       (when (and (eq source (current-buffer))
                  (not (emacsvox-advice-completion--private-p protected changed)))
-        (let* ((hippie (eq target 'hippie-expand))
+        (let* ((module (or module target))
+               (hippie (eq (or method target) 'hippie-expand))
                (undo (and hippie (car arguments)
                           (not (and (integerp (car arguments)) (> (car arguments) 0)))))
                (bounds (and hippie (markerp (bound-and-true-p he-string-beg))
@@ -135,22 +148,25 @@ masked edit feedback if the replacement is in a password field."
                             (eq source (marker-buffer he-string-beg))
                             (eq source (marker-buffer he-string-end))
                             (= (point) he-string-end)))
-               (beg (if bounds he-string-beg start))
+               (beg (or (and bounds he-string-beg)
+                        (and (eq method 'dabbrev-expand)
+                             (emacsvox-advice-completion--dabbrev-start))
+                        start))
                (text (and changed (<= (point-min) beg (1- (point)))
                           (emacsvox-aural-source-substring beg (point)))))
           (cond
            ((not text)
             (emacsvox-advice-completion--report-expansion
-             (if undo "No expansion to undo" "No expansion found") target 'operation-failed))
+             (if undo "No expansion to undo" "No expansion found") module 'operation-failed))
            (undo
             (emacsvox-advice-completion--report-expansion
-             (concat "Expansion undone, " text) target 'operation-completed))
+             (concat "Expansion undone, " text) module 'operation-completed))
            ((and bounds (< he-num 0))
             (emacsvox-advice-completion--report-expansion
-             (concat "No further expansions, restored " text) target 'operation-failed))
+             (concat "No further expansions, restored " text) module 'operation-failed))
            (t
             (emacsvox-advice-completion--report-expansion
-             text target 'completion-input-updated 'complete)))))
+             text module 'completion-input-updated 'complete)))))
       result)))
 
 (declare-function emacsvox-vertico--note-minibuffer-content-presented
@@ -174,8 +190,6 @@ masked edit feedback if the replacement is in a password field."
   "Announce accepting or exiting minibuffer completion."
   (when (ems-interactive-p 'minibuffer-choose-completion-or-exit)
     (emacsvox-speak-line) (emacsvox-icon 'close-object)))
-
-(defvar dabbrev--last-expansion)
 
 (defun emacsvox--minibuffer-completion-around
     (target original arguments)

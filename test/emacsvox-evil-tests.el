@@ -5,6 +5,8 @@
 (require 'package)
 (package-initialize)
 (require 'evil)
+(require 'hippie-exp)
+(require 'dabbrev)
 (load (expand-file-name "../lisp/integrations/emacsvox-evil.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -147,8 +149,8 @@
           (calls 0)
           spoken)
       (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
-                ((symbol-function 'tts-speak)
-                 (lambda (text) (setq spoken text))))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (setq spoken text))))
         (should
          (eq 'result
              (emacsvox--advice-evil-complete-next-around
@@ -248,6 +250,47 @@
           (should (= (point) 1))
           (should (equal (car kill-ring) (if (equal keys "y w") "Zebra " "Z")))
           (should-not reports))))))
+
+(ert-deftest emacsvox-evil-expansion-protects-fields-and-reports-the-replacement ()
+  "Use Evil's word and line commands with the native expansion functions."
+  (require 'eww)
+  (dolist (command '(evil-complete-next evil-complete-previous
+                     evil-complete-next-line evil-complete-previous-line))
+    (dolist (kind '(plain password hidden))
+      (ert-info ((format "%s %s" command kind))
+        (with-temp-buffer
+          (eww-form-text
+           `(input ((type . ,(if (eq kind 'password) "password" "text"))
+                    (value . "Mango") (size . "24"))))
+          (when (eq kind 'hidden)
+            (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+          (goto-char (point-max))
+          (insert "\nMangoSample")
+          (goto-char (+ (point-min) 5))
+          (let* ((this-command command) last-command
+                 (evil-complete-all-buffers nil)
+                 (dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+                 (evil-complete-next-line-func
+                  (lambda (arg)
+                    (let ((hippie-expand-try-functions-list '(try-expand-line)))
+                      (hippie-expand arg))))
+                 (evil-complete-previous-line-func evil-complete-next-line-func)
+                 (he-num -1) (he-string-beg (make-marker)) (he-string-end (make-marker))
+                 speech)
+            (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                      ((symbol-function 'tts-speak)
+                       (lambda (text) (push text speech)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest options)
+                         (push (list text (plist-get options :module)
+                                     (plist-get options :facts)) speech))))
+              (call-interactively command))
+            (should (equal (buffer-substring-no-properties (point-min) (point))
+                           "MangoSample"))
+            (if (eq kind 'plain)
+                (should (equal speech '(("MangoSample" evil
+                                         (:role candidate :events (completion-input-updated))))))
+              (should-not (string-search "Mango" (prin1-to-string speech))))))))))
 
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here
