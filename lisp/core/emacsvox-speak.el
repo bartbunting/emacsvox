@@ -215,34 +215,40 @@ Argument BODY specifies forms to execute."
 (defvar-local  emacsvox-speak-voice-annotated-paragraphs nil
   "Records if paragraphs in this buffer have been voice annotated.")
 
+(defun emacsvox-speak--mark-paragraphs (start end &optional copy)
+  "Mark unvoiced parts of paragraph openings between START and END.
+Write to the speech COPY when supplied.  Only explicit annotation
+writes to the buffer."
+  (let ((offset (if copy start 0)))
+    (save-excursion
+      (save-match-data
+        (goto-char start)
+        (while (re-search-forward "\n[ \t\n\r]*\n" end t)
+          (skip-syntax-forward " " end)
+          (let ((pos (point)))
+            (skip-syntax-forward "^ " end)
+            (while (< pos (point))
+              (let ((next (next-char-property-change pos (point))))
+                ;; A single word can contain several voices, including
+                ;; a muted suffix.  Keep mapped faces and overlays too.
+                (unless (or (get-text-property (- pos offset) 'personality copy)
+                            (cl-some #'tts-get-voice-for-face
+                                     (emacsvox-aural--source-face-names
+                                      (emacsvox-aural-capture-source-faces pos))))
+                  (put-text-property (- pos offset) (- next offset)
+                                     'personality emacsvox-speak-paragraph-personality copy))
+                (setq pos next)))))))))
+
 (defun emacsvox-speak-voice-annotate-paragraphs ()
   "Locate paragraphs and voice annotate the first word.
 Here, paragraph is taken to mean a chunk of text preceded by a blank line.
 Useful to do this before you listen to an entire buffer."
   (interactive)
-  (when
-      (and  emacsvox-speak-paragraph-personality
-            (null emacsvox-speak-voice-annotated-paragraphs)) ; memoized
-    (save-excursion
-      (goto-char (point-min))
-      (condition-case
-          nil
-          (let ((start nil)
-                (blank-line "\n[ \t\n\r]*\n")
-                (inhibit-modification-hooks t)
-                (deactivate-mark nil))
-            (with-silent-modifications
-              (while
-                  (re-search-forward blank-line nil t)
-                (skip-syntax-forward " ")
-                (setq start (point))
-                (unless (get-text-property start 'personality)
-                  (skip-syntax-forward "^ ")
-                  (put-text-property
-                   start (point)
-                   'personality emacsvox-speak-paragraph-personality)))))
-        (error nil))
-      (setq emacsvox-speak-voice-annotated-paragraphs t))))
+  (when (and emacsvox-speak-paragraph-personality
+             (not emacsvox-speak-voice-annotated-paragraphs))
+    (with-silent-modifications
+      (emacsvox-speak--mark-paragraphs (point-min) (point-max)))
+    (setq emacsvox-speak-voice-annotated-paragraphs t)))
 
 (require 'emacsvox-speak-presentation)
 
@@ -311,14 +317,15 @@ Return nil if the count could reveal protected text."
 For a region smaller than `ems--large-text-size', preserve source formatting
 and apply the paragraph voice annotation used by `emacsvox-speak-region'.
 Return nil for a region large enough to require windowful speech."
-  (let ((inhibit-modification-hooks t)
-        (deactivate-mark nil))
-    (when (< (abs (- start end)) ems--large-text-size)
-      (unless emacsvox-speak-voice-annotated-paragraphs
-        (save-restriction
-          (narrow-to-region start end)
-          (emacsvox-speak-voice-annotate-paragraphs)))
-      (emacsvox-aural-source-substring start end))))
+  (when (< (abs (- start end)) ems--large-text-size)
+    (let ((inhibit-modification-hooks t)
+          (deactivate-mark nil))
+      (when (> start end) (cl-rotatef start end))
+      (let ((text (emacsvox-aural-source-substring start end)))
+        (when (and emacsvox-speak-paragraph-personality
+                   (not emacsvox-speak-voice-annotated-paragraphs))
+          (emacsvox-speak--mark-paragraphs start end text))
+        text))))
 
 (defun emacsvox-speak--windowful-in-range (start end)
   "Read at most one windowful from the beginning of START through END.
@@ -1061,11 +1068,6 @@ Negative prefix arg will read from start of current paragraph to point. "
 With prefix ARG, speaks the rest of the buffer from point.
 Negative prefix arg speaks from start of buffer to point. "
   (interactive "P")
-  (when
-      (and
-       (< (buffer-size) ems--large-text-size)
-       (not emacsvox-speak-voice-annotated-paragraphs))
-    (emacsvox-speak-voice-annotate-paragraphs))
   (when arg (setq arg (prefix-numeric-value arg)))
   (tts-stop 'all)
   (let ((tts-stop-immediately nil) ; Both lanes have already stopped.
@@ -1080,8 +1082,8 @@ Negative prefix arg speaks from start of buffer to point. "
             end (point-max)))
      (t (setq start (point-min)
               end (point))))
-    (if (< (abs (- start end )) ems--large-text-size)
-        (emacsvox-aural--submit-passage (emacsvox-aural-source-substring start end))
+    (if-let* ((text (emacsvox-speak-region-content start end)))
+        (emacsvox-aural--submit-passage text)
       (if arg
           (emacsvox-speak--windowful-in-range start end)
         (emacsvox-speak-windowful)))))

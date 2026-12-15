@@ -1585,5 +1585,58 @@
                       (should (length= emacsvox-aural-presentation-history 1)))))))
           (delete-process tts-speaker-process))))))
 
+(ert-deftest emacsvox-speak-passage-voices-stay-on-the-reading-copy ()
+  "Reading a fragment cannot move point or disable later paragraph emphasis."
+  (with-temp-buffer
+    (insert "Opening.\n\nParagraph words.\n\nFurther text.")
+    (let ((end (point-max)) (emacsvox-speak-paragraph-personality 'voice-animate))
+      (set-buffer-modified-p nil)
+      (should (equal (emacsvox-speak-region-content 5 1) "Open"))
+      (should (= (point) end))
+      (dolist (word '("Paragraph" "Added"))
+        (when (equal word "Added")
+          (insert "\n\nAdded later.")
+          (set-buffer-modified-p nil))
+        (let* ((text (emacsvox-speak-region-content (point-max) (point-min)))
+               (index (string-search word text)))
+          (should (eq (get-text-property index 'personality text) 'voice-animate))
+          (should-not (get-text-property (+ (point-min) index) 'personality))
+          (should-not (buffer-modified-p)))))))
+
+(ert-deftest emacsvox-speak-passage-voices-preserve-silence-and-emphasis ()
+  "Paragraph emphasis respects explicit voices and faces within the first word."
+  (with-temp-buffer
+    (insert "Starting here.\n\nTest" (propertize "Sample" 'personality 'inaudible)
+            " phrase.\n\n" (propertize "Bold" 'face 'bold) " text.\n\nMore.")
+    (let ((emacsvox-speak-paragraph-personality 'voice-animate)
+          (emacsvox-aural-presentation-history-limit 12) (voice-lock-mode t)
+          (original (buffer-string)))
+      (set-buffer-modified-p nil)
+      (dolist (reader '(emacsvox-speak-region emacsvox-speak-buffer))
+        (let* ((emacsvox-aural-presentation-history nil)
+               (text (apply #'emacsvox-speak-test--queued-text reader
+                            (when (eq reader 'emacsvox-speak-region)
+                              (list (point-min) (point-max)))))
+               (runs (emacsvox-aural-presentation-record-runs
+                      (car emacsvox-aural-presentation-history))))
+          (should-not (string-search "Sample" text))
+          (should (string-search "Test phrase." text))
+          (dolist (entry '(("Test" animate) ("Bold" bolden) ("More." animate)))
+            (let ((plan (car (should (cl-find (car entry) runs :key #'cadr :test #'equal)))))
+              (should (eq (emacsvox-aural-concrete-content-voice-request
+                           (emacsvox-aural-concrete-plan-content plan))
+                          (cadr entry)))))
+          (should (equal-including-properties original (buffer-string)))
+          (should-not (buffer-modified-p))))
+      ;; Explicit annotation still marks the source for subsequent line reading.
+      (emacsvox-speak-voice-annotate-paragraphs)
+      (goto-char (point-min))
+      (search-forward "Test")
+      (should (eq (get-text-property (1- (point)) 'personality) 'voice-animate))
+      (should (eq (get-text-property (point) 'personality) 'inaudible))
+      (should-not (string-search "Sample"
+                                 (emacsvox-speak-test--queued-text #'emacsvox-speak-line)))
+      (should-not (buffer-modified-p)))))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here
