@@ -39,10 +39,10 @@
     },
     {
       "name": "eat",
-      "commit": "c91451f2d17453c19d3fa76faa4945cbe54e14ce",
-      "url": "https://elpa.nongnu.org/nongnu/eat-0.9.4.tar",
-      "sha256": "14971fc562f0820794eb6af78beebc7dc3ba898221e785c2d272a9f0fccfc54a",
-      "archive_root": "eat-0.9.4",
+      "commit": "c10a9b8d6c2e0b6cf98b98d1232ce8d00bd13cc8",
+      "url": "https://codeberg.org/benthamite/emacs-eat/archive/c10a9b8d6c2e0b6cf98b98d1232ce8d00bd13cc8.tar.gz",
+      "sha256": "ff1e30877367290f1b1fed8886610e7effe34707ce6616c12fba29ec903aa3c0",
+      "archive_root": "emacs-eat",
       "subdirectory": "."
     },
     {
