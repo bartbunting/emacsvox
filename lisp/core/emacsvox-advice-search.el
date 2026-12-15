@@ -396,13 +396,14 @@ Preserve its characters and offsets, even when copying without properties."
          (and (derived-mode-p 'occur-mode)
               (emacsvox-search--private-p (car occur-revert-arguments))))))
 
-(defun emacsvox-occur--present-target (private)
-  "Announce the selected destination, giving only its position if PRIVATE."
+(defun emacsvox-occur--present-target (private preview)
+  "Announce a jump or PREVIEW, giving only the position if PRIVATE."
   (with-current-buffer (window-buffer (selected-window))
     (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
           (emacsvox-aural-submission-occasion 'navigation)
           (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
-          (actions (list (emacsvox-aural-compatibility-icon 'large-movement 'after))))
+          (actions (list (emacsvox-aural-compatibility-icon
+                          (if preview 'select-object 'large-movement) 'after))))
       (if private
           (emacsvox-aural-submit
            (emacsvox-search--hidden-hit (window-point))
@@ -412,9 +413,18 @@ Preserve its characters and offsets, even when copying without properties."
 
 (defun emacsvox-occur--visit-around (original &rest args)
   "Remember the query before ORIGINAL leaves its results buffer."
-  (let ((command ems--interactive-fn-name))
-    (if (not (and (memq command '(occur-mode-goto-occurrence occur-mode-mouse-goto
-                                  occur-mode-goto-occurrence-other-window occur-next-error))
+  ;; Next Error calls occur-next-error with the results current.  Read its
+  ;; target before a preview restores the old window and before generic
+  ;; compilation feedback can read an unprotected copy of the query.
+  (let* ((command ems--interactive-fn-name)
+         (preview (memq command '(next-error-no-select previous-error-no-select
+                                  next-error-this-buffer-no-select
+                                  previous-error-this-buffer-no-select))))
+    (if (not (and (or preview
+                      (memq command '(occur-mode-goto-occurrence occur-mode-mouse-goto
+                                      occur-mode-goto-occurrence-other-window occur-next-error
+                                      next-error previous-error first-error
+                                      goto-next-locus next-match)))
                   (ems-interactive-p command)))
         (apply original args)
       (let* ((event (and (memq command '(occur-mode-goto-occurrence occur-mode-mouse-goto))
@@ -423,7 +433,7 @@ Preserve its characters and offsets, even when copying without properties."
              (private (emacsvox-occur--protected-results-p
                        (if (window-live-p window) (window-buffer window) (current-buffer)))))
         (prog1 (apply original args)
-          (emacsvox-occur--present-target private))))))
+          (emacsvox-occur--present-target private preview))))))
 
 (provide 'emacsvox-advice-search)
 ;;; emacsvox-advice-search.el ends here

@@ -1253,5 +1253,57 @@
                                                'core 'navigation '(focus-entered)))))))
               (when (get-buffer output) (kill-buffer output)))))))))
 
+(ert-deftest emacsvox-occur-graphical-next-error-reads-destination-once ()
+  "Read the selected source before a preview restores the original window."
+  (skip-unless (display-graphic-p))
+  (require 'replace)
+  (save-window-excursion
+    (dolist (case '((next-error 2) (previous-error 1) (first-error 2)
+                    (next-error-no-select 2) (previous-error-no-select 1)))
+      (dolist (protected '(nil t))
+        (delete-other-windows)
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "entry apple\nnone\nsecond entry pear\nmore\n")
+          (goto-char 13)
+          (let ((source (current-buffer))
+                (output (generate-new-buffer-name "*Test Occur*"))
+                (this-command (car case)) (current-prefix-arg (cadr case))
+                (next-error-last-buffer nil) (next-error-verbose nil)
+                (next-error-highlight nil) (next-error-highlight-no-select nil)
+                (list-matching-lines-jump-to-current-line nil)
+                (emacsvox-use-icons nil) (emacsvox-speak-messages nil) spoken)
+            (unwind-protect
+                (with-temp-buffer
+                  (insert "unrelated text")
+                  (occur-1 (if protected (propertize "entry" 'secret t) "entry")
+                           0 (list source) output)
+                  (setq next-error-last-buffer (get-buffer output))
+                  (with-current-buffer next-error-last-buffer
+                    (goto-char (if (= current-prefix-arg 1) (point-max) (point-min))))
+                  (let ((origin (if protected source (current-buffer))))
+                    (switch-to-buffer origin)
+                    (cl-letf (((symbol-function 'tts--speak)
+                               (lambda (text)
+                                 (push (list (emacsvox-aural--feedback-copy text)
+                                             emacsvox-aural-submission-module
+                                             emacsvox-aural-submission-occasion
+                                             (plist-get emacsvox-aural-submission-facts :events))
+                                       spoken))))
+                      (call-interactively this-command))
+                    (ert-info ((format "%S, protected %S" case protected))
+                      (should (eq (window-buffer)
+                                  (if (memq this-command '(next-error-no-select
+                                                           previous-error-no-select))
+                                      origin source)))
+                      (should (seq-some (lambda (win) (= (window-point win) 25))
+                                        (get-buffer-window-list source)))
+                      (should (equal spoken
+                                     (list (list (if protected
+                                                     "Hidden match, line 3, column 7"
+                                                   "second entry pear")
+                                                 'core 'navigation '(focus-entered))))))))
+              (when (get-buffer output) (kill-buffer output)))))))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
