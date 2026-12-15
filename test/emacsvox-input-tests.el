@@ -1272,5 +1272,66 @@ Return the reader's result and the speech and stop events in order."
                     (should (eq hidden (not (string-search "Optional" printed))))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-input-graphical-answer-does-not-repeat-the-prompt ()
+  "Repeat a real question.  Keep the full echo for replay."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "ask-main" :noquery t))
+         (tts-notify-process (make-pipe-process :name "ask-answer" :noquery t))
+         (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (emacsvox-last-message nil) (emacsvox-read-char-prompt-cache nil)
+         (use-dialog-box nil) (last-nonmenu-event ?s)
+         (prompt (concat "Continue " (propertize "PrivateValue" 'secret t) " now?")))
+    (unwind-protect
+        (dolist (modal '(nil t))
+          (dolist (answer '(?y ?n ?n))
+            (let ((y-or-n-p-use-read-key modal)
+                  (unread-command-events (list answer))
+                  (emacsvox-aural-presentation-history nil)
+                  (emacsvox-aural-presentation-history-limit 15)
+                  main notify)
+              (ert-info ((format "Modal %s, answer %c" modal answer))
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text)
+                             (if (eq tts-speaker-process tts-notify-process)
+                                 (push text notify) (push text main)))))
+                  (should (eq (y-or-n-p prompt) (= answer ?y)))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                  (emacsvox-aural-flush-pending-deliveries tts-notify-process))
+                (should (string-match-p "Continue" (apply #'concat (reverse main))))
+                (should (equal notify (list (char-to-string answer))))
+                (should (string-match-p "Continue" emacsvox-last-message))
+                (should (string-suffix-p (char-to-string answer) emacsvox-last-message))
+                (should-not (string-match-p
+                             "PrivateValue"
+                             (format "%S" (list main notify emacsvox-last-message
+                                                emacsvox-aural-presentation-history))))))))
+      (delete-process tts-notify-process)
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-input-graphical-question-passes-through-other-messages ()
+  "Only own the native answer echo.  Leave other presenters in place."
+  (skip-unless (display-graphic-p))
+  (let* ((y-or-n-p-use-read-key nil) (last-nonmenu-event ?s)
+         (use-dialog-box nil) (unread-command-events (list ?n))
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (emacsvox-last-message nil) other answers
+         (emacsvox--message-presenter
+          (lambda (_args result)
+            (push result other)
+            (equal result "Unrelated y"))))
+    (cl-letf (((symbol-function 'tts--speak) #'ignore)
+              ((symbol-function 'emacsvox--announce-message)
+               (lambda (text &rest _)
+                 (setq emacsvox-last-message text)
+                 (push text answers))))
+      (minibuffer-with-setup-hook (lambda () (message "%s%c" "Background " ?n))
+        (should-not (y-or-n-p "Continue? ")))
+      (message "%s%c" "Unrelated " ?y))
+    (should (member "Background n" other))
+    (should (member "Unrelated y" other))
+    (should (equal answers '("n" "Background n")))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here

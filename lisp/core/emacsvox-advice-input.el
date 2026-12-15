@@ -64,6 +64,9 @@
 (defvar emacsvox-prefix)
 (defvar read-char-choice-use-read-key)
 (defvar ems--message-filter)
+(defvar emacsvox--message-presenter)
+
+(declare-function emacsvox--announce-message "emacsvox-advice-messages")
 
 (declare-function rmc--show-help "rmc")
 (declare-function rmc--add-key-description "rmc")
@@ -353,10 +356,31 @@ played afterward according to the result."
     (emacsvox--question-around
      'ask-question 'yes-answer 'no-answer original arguments)))
 
+(defun emacsvox--answer-presenter (prompt)
+  "Speak just the answer when Emacs echoes PROMPT with the result."
+  (let ((outer emacsvox--message-presenter)
+        (depth (minibuffer-depth)))
+    (lambda (args result)
+      (if (and (= depth (minibuffer-depth))
+               (equal (car args) "%s%c") (memq (nth 2 args) '(?y ?n))
+               (stringp (cadr args)) (string-prefix-p prompt (cadr args))
+               (stringp result) (> (length result) 0))
+          (progn
+            (when (and emacsvox-speak-messages (not inhibit-message))
+              (let ((copy (emacsvox-aural--feedback-copy result))
+                    (answer (emacsvox-aural--feedback-copy (substring result -1))))
+                (unless (or (string-blank-p answer) (string-match-p ems--message-filter copy))
+                  (emacsvox--announce-message answer t)
+                  ;; Repeat should still give the question and its answer.
+                  (setq emacsvox-last-message copy))))
+            t)
+        (and outer (funcall outer args result))))))
+
 (defun emacsvox--advice-y-or-n-p-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and cue a short question and answer."
-  (emacsvox--question-around
-   'ask-short-question 'y-answer 'n-answer original arguments))
+  (let ((emacsvox--message-presenter (emacsvox--answer-presenter (car arguments))))
+    (emacsvox--question-around
+     'ask-short-question 'y-answer 'n-answer original arguments)))
 
 (defun emacsvox--advice-ask-user-about-lock-around
     (original &rest arguments)
