@@ -1221,5 +1221,63 @@
                     :type 'user-error)
       (should (equal kill-ring '("previous"))))))
 
+(ert-deftest emacsvox-speak-status-graphical-line-number-at-point ()
+  "A column within a line still belongs to that line, including after narrowing."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Alpha\nBeta\nGamma")
+      (let ((line-number-mode t) (column-number-mode nil) (header-line-format nil)
+            (mode-line-format '("Status")) (emacsvox-mail-alert nil)
+            (emacsvox-use-icons nil) spoken)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'tts--speak) (lambda (text) (setq spoken text))))
+          (dolist (pos '(1 2 6 7 10 11 16 17 8))
+            (when (= pos 8) (narrow-to-region 7 12))
+            (goto-char pos)
+            (call-interactively #'emacsvox-speak-mode-line)
+            (should (string-match-p (format "line %d" (line-number-at-pos nil t)) spoken))
+            (should (= pos (point)))))
+        (should (= (point-min) 7))
+        (should (= (point-max) 12))))))
+
+(ert-deftest emacsvox-speak-status-graphical-percentage-respects-restrictions ()
+  "The percentage command and buffer jumps refer to the same accessible text."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert (make-string 1500 ?x))
+      (narrow-to-region 601 1101)
+      (goto-char 851)
+      (let ((emacsvox-use-icons nil) (emacsvox-speak-messages nil) notices)
+        (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                  ((symbol-function 'tts--speak)
+                   (lambda (text)
+                     (when (eq emacsvox-aural-submission-lane 'notification)
+                       (push (string-trim text) notices)))))
+          (should (string-match-p "50%.*narrowed" (call-interactively #'emacsvox-speak-current-percentage)))
+          (call-interactively #'beginning-of-buffer)
+          (should (bobp))
+          (should (equal notices '("top")))
+          (call-interactively #'end-of-buffer)
+          (should (eobp))
+          (should (equal notices '("bottom" "top")))
+          (should (equal (point-min) 601))
+          (should (equal (point-max) 1101)))))))
+
+(ert-deftest emacsvox-speak-status-rounded-percent-is-not-a-boundary ()
+  "Near either end there is still text in the direction of movement."
+  (with-temp-buffer
+    (should (string-match-p "0%" (call-interactively #'emacsvox-speak-current-percentage)))
+    (insert (make-string 50099 ?x))
+    (goto-char 2)
+    (should (equal "less than 1%" (string-trim (emacsvox-get-current-percentage-verbosely))))
+    (goto-char 25050)
+    (should (string-match-p "50%" (call-interactively #'emacsvox-speak-current-percentage)))
+    (goto-char (1- (point-max)))
+    (should (equal "over 99%" (string-trim (emacsvox-get-current-percentage-verbosely))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

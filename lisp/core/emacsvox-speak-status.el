@@ -63,14 +63,16 @@ speech library load independently during native compilation.")
 ;;;  compute percentage into the buffer:
 
 (defsubst emacsvox-get-current-percentage-into-buffer ()
-  "Return percentage of position into current buffer."
-  (let* ((pos (point))
-         (total (buffer-size))
-         (percent (if (> total 50000)
-                      ;; Avoid overflow from multiplying by 100!
-                      (/ (+ (/ total 200) (1- pos)) (max (/ total 100) 1))
-                    (/ (+ (/ total 2) (* 100 (1- pos))) (max total 1)))))
-    percent))
+  "Return the rounded percentage of accessible text before point."
+  (let ((total (- (point-max) (point-min))))
+    (/ (+ (* 100 (- (point) (point-min))) (/ total 2)) (max total 1))))
+
+(defun emacsvox-speak--position-percentage ()
+  "Report the percentage without rounding an interior point to an endpoint."
+  (let ((percent (emacsvox-get-current-percentage-into-buffer)))
+    (cond ((and (zerop percent) (not (bobp))) "less than 1%")
+          ((and (= 100 percent) (not (eobp))) "over 99%")
+          (t (format "%d%%" percent)))))
 
 (defun emacsvox-speak--percentage-description (percent)
   "Format PERCENT for a spoken position notification."
@@ -81,8 +83,11 @@ speech library load independently during native compilation.")
    'personality 'voice-monotone-extra))
 
 (defun emacsvox-get-current-percentage-verbosely ()
-  "Return percentage of position into current buffer as a string."
-  (emacsvox-speak--percentage-description (emacsvox-get-current-percentage-into-buffer)))
+  "Describe point within the accessible part of the buffer."
+  (cond ((bobp) (emacsvox-speak--percentage-description 0))
+        ((eobp) (emacsvox-speak--percentage-description 100))
+        (t (propertize (format " %s " (emacsvox-speak--position-percentage))
+                       'personality 'voice-monotone-extra))))
 
 ;;;  mail check
 
@@ -181,12 +186,7 @@ indicating the arrival  of new mail when displaying the mode line.")
 
 ;; compute current line number
 (defsubst emacsvox-get-current-line-number ()
-  (let ((start (point)))
-    (save-excursion
-      (save-restriction
-        (widen)
-        (goto-char (point-min))
-        (+ 1 (count-lines start (point)))))))
+  (line-number-at-pos nil t))
 
 (defun emacsvox-speak--hidden-function-source-p (name)
   "Check the definition of NAME for hidden or masked components.

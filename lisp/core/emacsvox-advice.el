@@ -568,7 +568,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
     (emacsvox--speak-scrolled-window)
     (tts-notify
      (propertize
-      (format "%d%% " (emacsvox-get-current-percentage-into-buffer))
+      (concat (emacsvox-speak--position-percentage) " ")
       'personality 'voice-smoothen))))
 
 ;;;  Advise modify case commands to speak

@@ -205,10 +205,11 @@ Signal a user error without moving at the accessible buffer beginning."
   (message "Column %d" (current-column)))
 
 (defun emacsvox-speak-current-percentage ()
-  "Announce the percentage into the current buffer."
+  "Announce the percentage into the accessible part of the buffer."
   (interactive)
-  (message "Point is  %d%% into  the current buffer"
-           (emacsvox-get-current-percentage-into-buffer)))
+  (message "Point is %s into the %s buffer"
+           (emacsvox-speak--position-percentage)
+           (if (buffer-narrowed-p) "narrowed" "current")))
 
 (defun emacsvox-mark-backward-mark ()
   "Cycle backward through the mark ring.
