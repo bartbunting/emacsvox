@@ -6611,6 +6611,32 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
       (when (buffer-live-p review) (kill-buffer review))
       (when (buffer-live-p source) (kill-buffer source)))))
 
+(ert-deftest emacsvox-eat-frozen-review-end-of-buffer ()
+  "The position after the final newline belongs to the last captured row."
+  (with-temp-buffer
+    (emacsvox-eat-review-mode)
+    (setq emacsvox-eat-review--snapshot
+          '(:rows ("Top" "Middle" "Last") :cursor-row 2)
+          emacsvox-eat-review--completion '(:rows ("one" "two" "")))
+    (let (spoken)
+      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                 (lambda (text &rest _) (push (substring-no-properties text) spoken))))
+        (emacsvox-eat-review--render 'screen)
+        (goto-char (point-max))
+        (emacsvox-eat-review-speak-current-line)
+        (should (eobp))
+        (emacsvox-eat-review-previous-line)
+        (goto-char (point-max))
+        (emacsvox-eat-review-next-line)
+        (emacsvox-eat-review--render 'completion)
+        (goto-char (point-max))
+        (emacsvox-eat-review-speak-current-line)
+        (emacsvox-eat-review-previous-line))
+      (should (equal (nreverse spoken)
+                     '("Terminal row 3 of 3, captured cursor: Last"
+                       "Middle" "Last retained row. Last"
+                       "Completion row 3 of 3 is blank" "two"))))))
+
 (ert-deftest emacsvox-eat-frozen-review-quit-announces-close-boundary ()
   "Quitting frozen review immediately cues and announces its closure."
   (let ((source (generate-new-buffer " *emacsvox-eat-review-quit*"))
