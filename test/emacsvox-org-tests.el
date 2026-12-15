@@ -2990,5 +2990,38 @@
         (let ((last-command 'self-insert-command))
           (emacsvox-speak-line-with-speaker (lambda (s) (should (equal s "└── Two")))))))))
 
+(ert-deftest emacsvox-org-ebook-follow-never-deletes-the-mark ()
+  "Org passes a prefix to the link handler.  Following a link only opens it."
+  (require 'emacsvox-eww)
+  (save-window-excursion
+    (let ((emacsvox-eww-marks (make-hash-table :test #'equal))
+          (emacsvox-eww-marks-file (make-temp-file "emacsvox-book-marks-"))
+          (emacsvox-speak-messages nil)
+          (tts-quiet t)
+          (emacsvox-use-icons nil))
+      (unwind-protect
+          (with-temp-buffer
+            (let ((eww-mode-hook nil)) (eww-mode))
+            (setq-local eww-data '(:url "file:///example/reader.html"))
+            (let ((inhibit-read-only t)) (insert "First\nSaved place\n"))
+            (let ((book (current-buffer)))
+              (puthash "place" (make-emacsvox-eww-mark
+                                :type 'local-file :book "/example/reader.html"
+                                :name "place" :point 7)
+                       emacsvox-eww-marks)
+              (dolist (prefix '(nil (4) (16)))
+                (with-current-buffer book (goto-char (point-min)))
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (emacsvox-test--activate-org-mode #'org-mode)
+                  (insert "[[ebook:place][My book]]")
+                  (goto-char 3)
+                  (let ((current-prefix-arg prefix))
+                    (call-interactively (key-binding (kbd "C-c C-o"))))
+                  (should (gethash "place" emacsvox-eww-marks))
+                  (should (eq book (window-buffer)))
+                  (should (looking-at "Saved place"))))))
+        (delete-file emacsvox-eww-marks-file)))))
+
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

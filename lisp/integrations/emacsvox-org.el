@@ -2790,7 +2790,9 @@ Press `y' to play to next amark."
 
 (org-link-set-parameters
  "ebook"
- :follow #'emacsvox-eww-open-mark
+ ;; Org passes the link prefix as a second argument.  Only the
+ ;; explicit EWW mark command should interpret a prefix as deletion.
+ :follow (lambda (name &optional _arg) (emacsvox-eww-open-mark name))
  :store #'org-ebook-store-link
  :display 'org-link)
 
