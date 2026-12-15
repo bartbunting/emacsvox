@@ -11,21 +11,14 @@
 (require 'menu-bar)
 (require 'emacsvox-advice)
 
-(defconst emacsvox-test--search-after-targets
-  '(search-forward search-backward
-    word-search-forward word-search-backward
-    nonincremental-search-forward nonincremental-search-backward
-    nonincremental-re-search-forward nonincremental-re-search-backward
-    nonincremental-repeat-search-forward nonincremental-repeat-search-backward)
-  "Non-incremental search commands using generated native after advice.")
-
 (defconst emacsvox-test--isearch-query-targets
   '(isearch-yank-word isearch-yank-kill isearch-yank-line
     isearch-ring-advance isearch-ring-retreat)
   "Interactive commands for changing or recalling a search query.")
 
 (defconst emacsvox-test--replace-direct-advice
-  '((perform-replace :around emacsvox--advice-perform-replace-around)
+  '((funcall-interactively :around emacsvox-search--interactive-around)
+    (perform-replace :around emacsvox--advice-perform-replace-around)
     (replace-highlight :after emacsvox--advice-replace-highlight-after)
     (occur-mode-goto-occurrence :around emacsvox-occur--visit-around)
     (occur-mode-goto-occurrence-other-window :around emacsvox-occur--visit-around)
@@ -45,10 +38,6 @@
 
 (ert-deftest emacsvox-replace-advice-is-directly-registered ()
   "Migrated replacement advice uses native advice directly."
-  (dolist (target emacsvox-test--search-after-targets)
-    (let ((function (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp function))
-      (should (advice-member-p function target))))
   (dolist (target emacsvox-test--isearch-query-targets)
     (should (commandp target))
     (should (advice-member-p #'emacsvox-isearch--query-around target)))
@@ -83,21 +72,19 @@
       (emacsvox--advice-replace-highlight-after))
     (should (equal events '(speak-line)))))
 
-(ert-deftest emacsvox-nonincremental-search-preserves-feedback-order ()
-  "Interactive search speaks its destination before the hit icon."
-  (let ((ems--interactive-fn-name 'search-forward)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'speak-line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-search-backward-after)
-      (emacsvox--advice-search-forward-after)
-      (emacsvox--advice-search-forward-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon search-hit))))))
+(ert-deftest emacsvox-nonincremental-search-ignores-no-hit-and-zero-count ()
+  "Neither a nil result nor zero requested matches announces a hit."
+  (with-temp-buffer
+    (insert "found example")
+    (goto-char 1)
+    (let (events)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (push 'speech events)))
+                ((symbol-function 'emacsvox-icon)
+                 (lambda (icon) (push icon events))))
+        (should-not (funcall-interactively #'search-forward "missing" nil t))
+        (should (= (funcall-interactively #'search-forward "example" nil nil 0) 1))
+        (should-not events)))))
 
 (ert-deftest emacsvox-nonincremental-commands-speak-destination-once ()
   "Real search commands announce hits, including history and nested repeats."
@@ -1460,6 +1447,63 @@
                     ;; Editing legitimately reads the initial minibuffer contents too.
                     (unless (eq start 'edit) (should (equal spoken (list expected))))))
               (when isearch-mode (isearch-done)))))))))
+
+(ert-deftest emacsvox-nonincremental-search-protects-query-and-repeats ()
+  "A search from history must not expose an ordinary copy of a hidden query."
+  (let* ((tts-speaker-process (make-pipe-process :name "test-search" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (dolist (case '((search-forward string) (word-search-backward string)
+                        (nonincremental-search-forward string)
+                        (nonincremental-re-search-backward regexp)
+                        (nonincremental-search-backward string empty)
+                        (nonincremental-re-search-forward regexp empty)
+                        (nonincremental-repeat-search-forward string repeat)
+                        (nonincremental-repeat-search-backward regexp repeat)))
+          (with-temp-buffer
+            (insert "heading\none sampleterm here\nlast\n")
+            (goto-char (if (string-suffix-p "backward" (symbol-name (car case)))
+                           (point-max) 1))
+            (let* ((this-command (car case)) (menu-bar-last-search-type (nth 1 case))
+                   (query (propertize "sampleterm" 'secret t))
+                   (search-ring (list query)) (regexp-search-ring (list query))
+                   (emacsvox-aural-presentation-history nil)
+                   (emacsvox-aural-diagnostic-log-file (make-temp-file "search-log"))
+                   (submit (symbol-function 'emacsvox-aural-submit))
+                   report packets diagnostics)
+              (unwind-protect
+                  (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                             (lambda (&rest args) (setq report (apply submit args))))
+                            ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                            ((symbol-function 'process-send-string)
+                             (lambda (_process packet) (push packet packets))))
+                    (ert-info ((format "%S" case))
+                      (pcase (nth 2 case)
+                        ('repeat (call-interactively this-command))
+                        ('empty (funcall-interactively this-command ""))
+                        (_ (funcall-interactively this-command query)))
+                      (should (equal (match-string-no-properties 0) "sampleterm"))
+                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                      (setq diagnostics (with-temp-buffer
+                                          (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                                          (buffer-string)))
+                      (should (string-search "Hidden match" (apply #'concat packets)))
+                      (should (string-search "line 2" (apply #'concat packets)))
+                      (should (string-search "column 4" (apply #'concat packets)))
+                      (should (string-match-p "submission-" diagnostics))
+                      (let ((plans (emacsvox-aural-submission-plans report)))
+                        (should plans)
+                        (dolist (plan plans)
+                          (should (memq 'focus-entered
+                                        (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                   :events)))))
+                      (should emacsvox-aural-presentation-history)
+                      (dolist (output (list packets diagnostics emacsvox-aural-presentation-history))
+                        (should-not (string-search "sampleterm" (format "%S" output))))))
+                (delete-file emacsvox-aural-diagnostic-log-file)))))
+      (delete-process tts-speaker-process))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

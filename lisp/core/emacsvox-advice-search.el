@@ -47,6 +47,7 @@
 (defvar emacsvox--message-presenter)
 (defvar emacsvox-last-message)
 (defvar emacsvox--replacement-status)
+(defvar menu-bar-last-search-type)
 
 (defvar emacsvox-replace--prompt-state nil
   "Non-nil during query replacement.
@@ -62,6 +63,42 @@
     (goto-char start)
     (format "Hidden match, line %d, column %d"
             (line-number-at-pos nil t) (current-column))))
+
+(defconst emacsvox-search--commands
+  '(search-forward search-backward word-search-forward word-search-backward
+    nonincremental-search-forward nonincremental-search-backward
+    nonincremental-re-search-forward nonincremental-re-search-backward
+    nonincremental-repeat-search-forward nonincremental-repeat-search-backward)
+  "Commands that locate one nonincremental search result.")
+
+(defun emacsvox-search--command-query (command input)
+  "Return the query used by COMMAND, including history for empty menu INPUT."
+  (if (and (string-prefix-p "nonincremental-" (symbol-name command))
+           (or (null input) (equal input "")))
+      (car (if (eq menu-bar-last-search-type 'regexp) regexp-search-ring search-ring))
+    input))
+
+(defun emacsvox-search--interactive-around (original command &rest args)
+  "Report successful interactive searches without advising inner search loops."
+  (let ((result (apply original command args)))
+    (when (and result (memq command emacsvox-search--commands)
+               (not (eq (nth 3 args) 0)))
+      (save-match-data
+        (let ((start (match-beginning 0))
+              (end (match-end 0))
+              (query (emacsvox-search--command-query command (car args))))
+          (when (and start end (<= (point-min) start end (point-max)))
+            (if (emacsvox-search--private-p query)
+                (emacsvox-aural-submit
+                 (emacsvox-search--hidden-hit start)
+                 :module (or emacsvox-aural-module 'core) :occasion 'navigation
+                 :facts (emacsvox-advice--navigation-facts)
+                 :compatibility-actions
+                 (list (emacsvox-aural-compatibility-icon 'search-hit 'after)))
+              (ems-set-personality-temporarily start end 'voice-bolden
+                (emacsvox-speak-line))
+              (emacsvox-icon 'search-hit))))))
+    result))
 
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)

@@ -1712,23 +1712,8 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 ;;;  advice non-incremental searchers
 
-(emacsvox-advice--define-interactive-after-advice
-    (search-forward search-backward
-                    word-search-forward word-search-backward
-                    nonincremental-search-forward nonincremental-search-backward
-                    nonincremental-re-search-forward
-                    nonincremental-re-search-backward
-                    nonincremental-repeat-search-forward
-                    nonincremental-repeat-search-backward)
-    "Speak the line reached by an interactive search."
-  (save-match-data
-    (let ((start (match-beginning 0))
-          (end (match-end 0)))
-      (if (and start end (<= (point-min) start end (point-max)))
-          (ems-set-personality-temporarily start end 'voice-bolden
-            (emacsvox-speak-line))
-        (emacsvox-speak-line))))
-  (emacsvox-icon 'search-hit))
+(advice-add 'funcall-interactively :around #'emacsvox-search--interactive-around
+            '((name . emacsvox-search)))
 
 ;;;  customize isearch:
 
