@@ -170,27 +170,37 @@ effective visibility from the original text and overlays at speech time."
         (with-silent-modifications
           (put-text-property start end 'invisible value))))))
 
-(defun emacsvox--advice-remove-overlays-around
-    (original &rest arguments)
-  "Clean up properties mirrored from overlays."
-  (let ((ems--voiceify-overlays nil)
-        (beg (or (nth 0 arguments) (point-min)))
-        (end (or (nth 1 arguments) (point-max)))
-        (name (nth 2 arguments)))
-    (when (and (integerp beg) (zerop beg))
-      (setq beg (point-min)))
-    ;; `remove-overlays' accepts bounds just outside the accessible portion
-    ;; of a narrowed buffer.  Text-property primitives do not, so clamp only
-    ;; the mirrored-property cleanup and leave ORIGINAL's arguments intact.
-    (let ((property-beg (max (point-min) (min beg (point-max))))
-          (property-end (max (point-min) (min end (point-max)))))
-      (when (< property-beg property-end)
-        (if (eq name 'invisible)
-            (ems--mirror-overlay-invisibility
-             (current-buffer) property-beg property-end nil)
-          (with-silent-modifications
-            (put-text-property property-beg property-end name nil)))))
-    (apply original arguments)))
+(defun emacsvox--advice-remove-overlays-around (original &rest arguments)
+  "Clear only properties mirrored from the overlays ORIGINAL removes.
+ARGUMENTS name a selector, which need not be a speech or visibility
+property.  Emacs may split a matching overlay into two surviving pieces."
+  (if (not ems--voiceify-overlays)
+      (apply original arguments)
+    (let ((beg (or (nth 0 arguments) (point-min)))
+          (end (or (nth 1 arguments) (point-max)))
+          (name (nth 2 arguments)) (value (nth 3 arguments))
+          ranges)
+      (when (> beg end) (cl-rotatef beg end))
+      (dolist (overlay (overlays-in beg end))
+        (when (eq (overlay-get overlay name) value)
+          (let ((hidden (overlay-get overlay 'invisible))
+                (voice (emacsvox--overlay-voice
+                        overlay (or (overlay-get overlay 'face)
+                                    (overlay-get overlay 'font-lock-face)))))
+            (when (or hidden voice)
+              (push (list (max beg (overlay-start overlay))
+                          (min end (overlay-end overlay)) hidden voice)
+                    ranges)))))
+      (prog1 (let ((ems--voiceify-overlays nil))
+               (apply original arguments))
+        (save-restriction
+          ;; The native operation may have removed an overlay that
+          ;; extended outside the narrowing.
+          (widen)
+          (pcase-dolist (`(,start ,limit ,hidden ,voice) ranges)
+            (when (and hidden (< start limit))
+              (ems--mirror-overlay-invisibility (current-buffer) start limit nil))
+            (when voice (ems--remove-personality start limit voice))))))))
 
 (advice-add
  'remove-overlays :around #'emacsvox--advice-remove-overlays-around

@@ -24,53 +24,53 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-remove-overlays-cleans-mirrored-properties ()
-  "Removing overlays clears mirrored properties and calls the original once."
+(ert-deftest emacsvox-remove-overlays-preserves-unrelated-properties ()
+  "A selection criterion does not give Emacsvox ownership of a text property."
   (with-temp-buffer
-    (insert "abcdef")
-    (put-text-property 2 5 'personality 'voice-bolden)
-    (put-text-property 5 7 'personality 'voice-smoothen)
-    (let ((ems--voiceify-overlays t)
-          (calls 0)
-          observed)
-      (should
-       (eq
-        (emacsvox--advice-remove-overlays-around
-         (lambda (&rest arguments)
-           (cl-incf calls)
-           (setq observed
-                 (list arguments ems--voiceify-overlays))
-           'remove-result)
-         2 5 'personality 'voice-bolden)
-        'remove-result))
-      (should (= calls 1))
-      (should
-       (equal observed
-              '((2 5 personality voice-bolden) nil)))
-      (should-not (get-text-property 2 'personality))
-      (should (eq (get-text-property 5 'personality)
-                  'voice-smoothen))
-      (should ems--voiceify-overlays))))
+    (insert "a" (propertize "private" 'invisible 'secret
+                             'personality 'voice-smoothen 'owner 'label) "z")
+    (setq-local buffer-invisibility-spec '(secret))
+    (overlay-put (make-overlay 2 9) 'owner 'to-remove)
+    (remove-overlays 1 (point-max) 'owner 'to-remove)
+    (remove-overlays 1 (point-max) 'personality 'voice-bolden)
+    (remove-overlays 1 (point-max) 'invisible 'fold)
+    (should-not (overlays-at 2))
+    (should (eq (get-text-property 2 'owner) 'label))
+    (should (eq (get-text-property 2 'personality) 'voice-smoothen))
+    (should (invisible-p 2))
+    (should (equal "az" (emacsvox-aural--feedback-copy (ems--this-line))))))
 
-(ert-deftest emacsvox-remove-overlays-clamps-mirrored-property-cleanup ()
-  "Overlay bounds outside a narrowing remain valid for the original call."
+(ert-deftest emacsvox-remove-overlays-reveals-only-the-cleared-range ()
+  "Splitting a fold should release only its removed part, including its voice."
+  (with-temp-buffer
+    (insert "ABCDEFGHI")
+    (let ((overlay (make-overlay 2 9)))
+      (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                 (lambda (face) (and (eq face 'highlight) 'voice-bolden))))
+        (overlay-put overlay 'owner 'example)
+        (overlay-put overlay 'face 'highlight)
+        (overlay-put overlay 'invisible t)
+        (remove-overlays 6 4 'owner 'example)
+        (should (equal "ADEI" (emacsvox-aural--feedback-copy (ems--this-line))))
+        (dolist (position '(2 6))
+          (should (get-text-property position 'invisible))
+          (should (eq (get-text-property position 'personality) 'voice-bolden)))
+        (should-not (get-text-property 4 'personality))
+        (remove-overlays)
+        (should (equal "ABCDEFGHI" (emacsvox-aural--feedback-copy (ems--this-line))))
+        (should-not (text-property-not-all 1 (point-max) 'personality nil))))))
+
+(ert-deftest emacsvox-remove-overlays-accepts-bounds-beyond-the-narrowing ()
+  "Do not reject a cleanup that extends past the accessible text."
   (with-temp-buffer
     (insert "abcdef")
-    (put-text-property 2 7 'personality 'voice-bolden)
-    (narrow-to-region 2 6)
-    (let (observed)
-      (should
-       (eq
-        (emacsvox--advice-remove-overlays-around
-         (lambda (&rest arguments)
-           (setq observed arguments)
-           'remove-result)
-         2 7 'personality 'voice-bolden)
-        'remove-result))
-      (should (equal observed '(2 7 personality voice-bolden))))
-    (widen)
-    (should-not (get-text-property 2 'personality))
-    (should (eq (get-text-property 6 'personality) 'voice-bolden))))
+    (let ((overlay (make-overlay 2 7)))
+      (overlay-put overlay 'invisible t)
+      (narrow-to-region 2 6)
+      (remove-overlays 2 7 'invisible t)
+      (widen)
+      (should-not (overlay-buffer overlay))
+      (should-not (text-property-not-all 1 (point-max) 'invisible nil)))))
 
 (ert-deftest emacsvox-overlay-put-mirrors-face-and-invisibility ()
   "Overlay face and invisibility properties are mirrored into buffer text."
