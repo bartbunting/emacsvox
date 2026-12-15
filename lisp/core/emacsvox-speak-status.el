@@ -581,9 +581,24 @@ Keep the header's protection on every matching field."
         (push (substring name pos) parts)
         (apply #'concat (nreverse parts))))))
 
+(defun emacsvox-speak--name-with-title-masks (source)
+  "Keep the explicit masks on SOURCE without retaining form or display data."
+  (let ((name (substring-no-properties source))
+        (masked (emacsvox-aural--mask-passwords source))
+        (property 'emacsvox-aural--masked-password)
+        (end 0) start)
+    (while (setq start (text-property-not-all end (length name) property nil masked))
+      (setq end (next-single-property-change start property masked (length name)))
+      (put-text-property start end 'emacsvox-aural--password-source
+                         (get-text-property start property masked) name))
+    name))
+
 (defun emacsvox-speak--destination-header (header)
   "Put the buffer name before HEADER once and remember its protection."
   (let* ((name (buffer-name))
+         ;; Only a field actually shown in this header can replace its mask.
+         (prior (car emacsvox-aural--protected-source-name))
+         (base (if (equal name prior) prior name))
          (case-fold-search nil)
          (pattern (emacsvox-speak--header-name-pattern name))
          (trim (concat emacsvox-speak--header-separator "+"))
@@ -598,17 +613,19 @@ Keep the header's protection on every matching field."
     (push (if label (string-trim-left (substring header pos) trim) header) parts)
     (unless label
       (when-let* ((name-with-header
-                   (emacsvox-speak--name-with-header-field name header)))
+                   (emacsvox-speak--name-with-header-field base header)))
         (setq label name-with-header parts nil)))
     (let* ((rest (apply #'emacsvox-speak--join-status-fields (nreverse parts)))
            (fields (and (not (string-empty-p rest))
                         (emacsvox-speak--protected-title-fields
-                         (or label name) rest (emacsvox-aural--mask-passwords rest))))
-           (title (emacsvox-aural--feedback-copy (or (car fields) label name)))
+                         (or label base) rest (emacsvox-aural--mask-passwords rest))))
+           (source (or (car fields) label base))
+           (title (emacsvox-aural--feedback-copy source))
            (detail (string-trim (emacsvox-aural--feedback-copy (or (cdr fields) rest)))))
       (setq emacsvox-aural--protected-source-name
             (unless (equal title name)
-              (cons name (substring-no-properties title))))
+              (cons (emacsvox-speak--name-with-title-masks source)
+                    (substring-no-properties title))))
       (unless (string-empty-p detail)
         ;; The header cue belongs with its content, after the name.
         (put-text-property 0 (length detail) emacsvox-aural-object-property

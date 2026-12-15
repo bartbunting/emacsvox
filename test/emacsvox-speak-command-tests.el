@@ -1631,6 +1631,8 @@
                             ("Sample" "SampleTitle: SampleAuthor Sample")
                             (((:propertize "SampleTitle" secret t))
                              "hidden password: SampleAuthor" "SampleTitle")
+                            ("Loading" "hidden password: SampleAuthor Loading")
+                            ("SampleTitle" "SampleTitle: SampleAuthor")
                             (((:propertize "SampleAuthor" secret t))
                              "SampleTitle: hidden password" "SampleAuthor")))
             (switch-to-buffer origin)
@@ -1946,7 +1948,10 @@
       (rename-buffer "PrivateTitle: Reader")
       (switch-to-buffer (current-buffer))
       (setq-local emacsvox-use-icons nil emacsvox-mail-alert nil)
-      (dolist (sample '((((:propertize "PrivateTitle" secret t) " Ready")
+      ;; A partial word on its own cannot mark a whole title.
+      (dolist (sample '((((:propertize "Private" secret t) " Ready")
+                         "PrivateTitle: Reader hidden password Ready" "hidden password Ready")
+                        (((:propertize "PrivateTitle" secret t) " Ready")
                          "hidden password: Reader Ready" "hidden password Ready")
                         (("Ready | " (:propertize "PrivateTitle" secret t))
                          "hidden password: Reader Ready" "Ready | hidden password")
@@ -1956,9 +1961,7 @@
                         (((:propertize "PrivateTitle" secret t) " | "
                           (:propertize "Reader" secret t) " Ready")
                          "hidden password: hidden password Ready"
-                         "hidden password | hidden password Ready")
-                        (((:propertize "Private" secret t) " Ready")
-                         "PrivateTitle: Reader hidden password Ready" "hidden password Ready")))
+                         "hidden password | hidden password Ready")))
         (setq-local header-line-format (car sample))
         (let ((tts-speaker-process nil) status review)
           (cl-letf (((symbol-function 'tts-stop) #'ignore)
@@ -2102,6 +2105,44 @@
                              "PrivateTitle"
                              (prin1-to-string emacsvox-aural-presentation-history)))))))
       (delete-process speaker))))
+
+(ert-deftest emacsvox-speak-status-graphical-keep-absent-title-masks ()
+  "Keep each private field while the header shows only a status or another field."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "PrivateTitle: Writer")
+      (insert "Public body")
+      (goto-char (point-min))
+      (setq-local header-line-format '((:propertize "PrivateTitle" secret t))
+                  emacsvox-use-icons nil emacsvox-mail-alert nil)
+      (should (equal "hidden password: Writer"
+                     (emacsvox-aural--feedback-buffer-name)))
+      (dolist (header '("Loading" ((:eval "Ready")) " " "Writer" nil))
+        (setq-local header-line-format header)
+        (let ((tts-speaker-process nil) status)
+          (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'tts-speak) (lambda (text) (setq status text))))
+            (emacsvox-speak--destination 'select-object))
+          (should (string-search "hidden password" status))
+          (should-not (string-search "PrivateTitle" status))
+          (should (equal "hidden password: Writer"
+                         (emacsvox-aural--feedback-buffer-name)))))
+      (setq-local header-line-format '((:propertize "Writer" secret t)))
+      (should (equal "hidden password: hidden password"
+                     (emacsvox-aural--feedback-buffer-name)))
+      ;; A matching title field can change its own protection.
+      (setq-local header-line-format "PrivateTitle")
+      (should (equal "PrivateTitle: hidden password"
+                     (emacsvox-aural--feedback-buffer-name)))
+      (setq-local header-line-format "%b")
+      (should (equal (buffer-name) (emacsvox-aural--feedback-buffer-name)))
+      (setq-local header-line-format '((:propertize "%b" secret t)))
+      (should (equal "hidden password" (emacsvox-aural--feedback-buffer-name)))
+      (rename-buffer "Other")
+      (setq-local header-line-format "Loading")
+      (should (equal "Other" (emacsvox-aural--feedback-buffer-name))))))
 
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
