@@ -30,7 +30,6 @@
     message-goto-reply-to
     message-goto-body
     message-beginning-of-line
-    message-goto-signature
     message-goto-distribution
     message-insert-citation-line
     message-insert-to
@@ -48,6 +47,8 @@
    (advice-member-p
     #'emacsvox--advice-message-send-around
     'message-send))
+  (should (advice-member-p #'emacsvox--advice-message-goto-signature-filter-return
+                           'message-goto-signature))
   (should (advice-member-p #'emacsvox--advice-message-insert-signature-around
                            'message-insert-signature))
   (should (advice-member-p #'emacsvox--advice-mml-attach-file-around
@@ -901,6 +902,40 @@
         (if (eq kind 'empty)
             (should (string-search "No primary recipients" wire))
           (should-not (string-search "No primary recipients" wire)))))))
+
+(ert-deftest emacsvox-posting-message-goto-signature-reports-the-actual-landing ()
+  "Distinguish an absent separator from a signature at the end of a draft."
+  (dolist (suffix '("" "\n" "\n-- \nWriter" "\n-- \n" "\n==\nWriter"))
+    (with-temp-buffer
+      (message-mode)
+      (setq-local buffer-file-name nil)
+      (insert "Subject: Test\n" mail-header-separator "\nEnd of draft" suffix)
+      (goto-char (point-min))
+      (let* ((message-signature-separator (if (string-search "==" suffix) "^==$" "^-- $"))
+             (present (> (length suffix) 1))
+             (emacsvox-use-icons t)
+             landed
+             (result (emacsvox-test--posting-output
+                      (lambda ()
+                        (setq landed (call-interactively (key-binding (kbd "C-c C-i")))))))
+             (items (emacsvox-test--posting-sequence (car result))))
+        (should (eq (not (null landed)) present))
+        (should (equal (seq-take items 2) '(stop large-movement)))
+        (if present
+            (progn
+              (should-not (string-search "No signature" (car result)))
+              (when (string-search "Writer" suffix)
+                (should (looking-at-p "Writer"))
+                (should (string-search "Writer" (car result)))))
+          (should (eobp))
+          (should (equal (string-join (nthcdr 2 items) " ")
+                         "No signature. End of message"))
+          (should-not (string-search "End of draft" (car result)))
+          (let ((context (emacsvox-aural-concrete-plan-context (car (cadr result)))))
+            (should (eq 'message (plist-get context :module)))
+            (should (eq 'navigation (plist-get context :occasion)))))
+        (should (string-empty-p
+                 (car (emacsvox-test--posting-output #'message-goto-signature))))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

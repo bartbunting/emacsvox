@@ -422,7 +422,6 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
        (message-goto-newsgroups . newsgroups)
        (message-goto-followup-to . followup-to)
        (message-goto-reply-to . reply-to)
-       (message-goto-signature)
        (message-goto-distribution . distribution)
        (message-insert-citation-line)
        (message-insert-to)
@@ -433,6 +432,22 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
   (eval
    `(emacsvox-message--define-advice ,target :after
       (emacsvox-message--speak-destination ',field))))
+
+(defun emacsvox--advice-message-goto-signature-filter-return (result)
+  "Describe where the signature command landed and preserve RESULT."
+  (when (ems-interactive-p 'message-goto-signature)
+    (if result
+        (emacsvox-message--speak-destination nil)
+      (emacsvox-message--present
+       "No signature. End of message"
+       '(:role message-part :message-part-kind body :mail-action-kind select
+         :events (focus-entered))
+       'large-movement 'navigation)))
+  result)
+
+(advice-add 'message-goto-signature :filter-return
+            #'emacsvox--advice-message-goto-signature-filter-return
+            '((name . emacsvox)))
 
 (defun emacsvox-message--echo (text facts occasion &optional icon)
   "Report TEXT with FACTS for OCCASION, keeping ICON on the main speaker."
