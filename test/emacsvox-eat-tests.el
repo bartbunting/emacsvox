@@ -1098,6 +1098,18 @@ to one Space.  REPLY overrides the rendered response to KEYS."
     (let ((eat-term-scrollback-size 5))
       (should-not (emacsvox-eat-test--echo-space prompt "xxxxxxxx build" nil t)))))
 
+(ert-deftest emacsvox-eat-input-echo-at-an-immediate-wrap ()
+  "The last echoed cell can precede a wrap and a cursor at column zero."
+  (dolist (case '(("123456789" ?x "x \r") ("12345678" ?界 "界 \r")))
+    (should (equal (apply #'emacsvox-eat-test--type case) (list (cadr case)))))
+  (should (equal (emacsvox-eat-test--echo-space "$ " "command" nil t "  \r")
+                 '("command")))
+  (should (equal (emacsvox-eat-test--echo-space "$ " "com" nil t "mand  \r" "mand ")
+                 '("command")))
+  (should-not (emacsvox-eat-test--type "123456789" ?x "x\r\n"))
+  (should-not (emacsvox-eat-test--type "123456789" ?x "\e[8mx\e[0m \r"))
+  (should-not (emacsvox-eat-test--echo-space "$ " "command" nil t " \r\n")))
+
 (ert-deftest emacsvox-eat-space-echoes-only-a-visible-input-word ()
   "Word echo has precedence at a verified Space and works without key echo."
   (dolist (case '(("$ " "build" t t ("build"))

@@ -1485,9 +1485,16 @@ Leave an isolated character to the standard character reader."
                 ((not (equal text (plist-get previous :text))))
                 (old-offset (plist-get previous :cursor-offset))
                 (offset (plist-get snapshot :cursor-offset))
-                ;; EAT returns an integer on the last cell when the cursor
-                ;; has passed the right margin.  Otherwise it follows input.
-                (index (if (integerp cursor) offset (1- offset)))
+                ;; EAT can leave the cursor on the last cell pending a
+                ;; wrap, or Bash can force the wrap and return to column
+                ;; zero. In both cases the last cell holds the echo.
+                (index (cond
+                        ((integerp cursor) offset)
+                        ((and (> offset 1) (eq (char-before cursor) ?\n)
+                              (emacsvox-eat--output-wrap-p
+                               (1- cursor) (car (plist-get snapshot :size))))
+                         (- offset 2))
+                        (t (1- offset))))
                 ((<= 0 index (1- (length text))))
                 ;; A redraw elsewhere can leave the same letter behind
                 ;; a stationary cursor.  Scrolling shifts the origin.
