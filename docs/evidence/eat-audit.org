@@ -1,0 +1,70 @@
+#+title: EAT speech accessibility audit
+#+startup: overview
+
+* Progress
+
+The audit starts at =bb43140ae= on =audit/eat-accessibility=. A checked
+area has both a review and an exercise of the user interaction. Listening
+acceptance is recorded separately.
+
+- [X] Read the EAT chapter, integration, tests, design history and package code.
+- [X] Establish the baseline in a separate worktree.
+- [ ] Terminal input and editing in all four modes.
+- [ ] Automatic speech, including partial output, progress and prompt status.
+- [ ] Screen reading, scrollback, Unicode, wrapping and frozen review.
+- [ ] Focus, background monitoring and session changes.
+- [ ] Interactive programs, multiplexer, delayed local peer and embedded Eshell.
+- [ ] Protected input, concealed text and clipboard boundaries.
+- [ ] Keymaps, settings, Help, cues and speech consistency.
+- [ ] Performance, timers, cleanup and speech delivery.
+- [ ] Manual accuracy and regression coverage.
+- [ ] Final gates, branch diff, history and worktree review.
+
+* Baseline
+
+Fresh Emacs 31.0.90 on Linux used private test directories and disposable
+terminals. The pinned =eat/eat.el= and installed =eat-0.9.4/eat.elc= both
+identify EAT 0.9.4. The two source files have the same SHA-256 digest.
+The pinned integration gate passed 852 batch tests including 290 EAT
+cases. The isolated X11 gate passed 31 graphical tests including two EAT
+cases. No pre-existing failure appeared in either gate. All 290 batch
+EAT cases also passed with the installed package. An initial standalone
+run omitted core navigation advice, so its line-reading case failed.
+Loading the same advice as the integration gate resolved that setup error.
+
+* Findings awaiting regression checks
+
+- EAT-01, High. A concealed test character reached typing and prompt
+  navigation feedback even though the retained screen had a blank.
+- EAT-02, Medium. A title update or cursor move after a key could read an
+  unrelated character. The last column could echo the previous character.
+- EAT-03, Medium. Disabling character echo still allowed terminal typing
+  feedback in the Terminal profile.
+- EAT-04, Medium. Wide glyphs acquired extra spaces in automatic output
+  and identified prompts.
+- EAT-05, Medium. At the end of a nonempty frozen review, Space reported
+  no rows and previous row jumped to the first row.
+- EAT-06, High. Opening a screen with 3,800 short colour runs exceeded
+  the normal Lisp nesting limit, preventing review.
+- EAT-07, Medium. The clipboard guidance implied a content-free
+  confirmation even for keyboard yank, which reads the pasted text.
+- EAT-08, High. With a synthetic yank transformation, keyboard paste
+  spoke the original clipboard text even though EAT sent different text.
+
+* Decisions
+
+- Pending, high priority. Standard Emacsvox character, word and line
+  commands can read underlying concealed text in a live terminal.
+  Masking it would improve privacy and limit raw inspection.
+- Pending, medium priority. Offer a per-terminal content-free keyboard
+  paste confirmation. Keeping the current default preserves existing
+  feedback. A short confirmation by default would reduce disclosure.
+- Pending, medium priority. Honour word echo at a verified Space after
+  visible input. This would confirm a command word in place of naming
+  Space. Return would keep its current behaviour.
+
+* Evidence still needed
+
+Check repeated command status, background changes, redraws, secure-input
+recovery and the cost of heavily styled screens. Separate speech submission
+from synthesis and personal listening. No listening acceptance yet.
