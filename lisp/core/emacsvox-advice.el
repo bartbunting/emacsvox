@@ -1767,9 +1767,11 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
  'isearch-search :after #'emacsvox--advice-isearch-search-after
  '((name . emacsvox)))
 
-(advice-add
- 'isearch-delete-char :after #'emacsvox--advice-isearch-delete-char-after
- '((name . emacsvox)))
+;; On a successful search `isearch-abort' signals quit.  It returns
+;; normally only when it has restored an earlier search state.
+(dolist (command '(isearch-delete-char isearch-abort))
+  (advice-add command :after #'emacsvox--advice-isearch-delete-char-after
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
     (isearch-yank-word isearch-yank-kill isearch-yank-line)

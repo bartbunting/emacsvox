@@ -113,8 +113,10 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
           (cdr args))))
 
 (defun emacsvox--advice-isearch-message-around (original &rest args)
-  "Protect the rendered query that ORIGINAL built from individual characters."
-  (let ((isearch-message
+  "Protect the rendered query and speak only the final search status.
+With ELLIPSIS in ARGS, ORIGINAL displays a prompt before trying the query."
+  (let ((emacsvox-speak-messages (and emacsvox-speak-messages (not (cadr args))))
+        (isearch-message
          (if (emacsvox-isearch--private-p isearch-string)
              (propertize isearch-message 'emacsvox-aural--password-source 'hidden)
            isearch-message)))
@@ -250,9 +252,10 @@ Extending a reverse match can skip `isearch-search' altogether."
           (emacsvox--advice-isearch-search-after))))))
 
 (defun emacsvox--advice-isearch-delete-char-after (&rest _)
-  "Speak the shortened isearch string and current hit."
+  "Speak the restored query and match after undo or failure recovery."
   (unless (emacsvox-isearch--report-nonmatch t)
-    (tts-speak (propertize isearch-string 'personality 'voice-bolden))
+    (unless emacsvox-speak-messages
+      (tts-speak (propertize isearch-string 'personality 'voice-bolden)))
     (emacsvox--isearch-speak-hit)))
 
 (defun emacsvox--advice-isearch-toggle-case-fold-after (&rest _)
