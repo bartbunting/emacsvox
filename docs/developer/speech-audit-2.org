@@ -71,6 +71,11 @@ cannot establish how speech sounds or which cues you can hear.
   the protection through case conversion and regexp quoting. Tests
   cover both directions and the earlier kill selected with Meta-Y.
   Emacs still stores the actual search string.
+- Replaying a replacement question could reveal text captured from a
+  protected match. =60262eb37= protects the preview. A protected query
+  could also expose another copy in the current line or a later match.
+  =801966402= gives its line and column during search and replacement.
+  Tests check queued output, diagnostics, prompt replay and Recent Feedback.
 - Lowercasing a multibyte string can discard text properties.
   =f44de6b96= protects status fields before converting them.
 
@@ -136,7 +141,27 @@ cannot establish how speech sounds or which cues you can hear.
   original protection. A custom rule and a protocol capture verify one
   change announcement and one history entry.
 
+* Search and replacement
+
+- Undo could announce a hit after restoring a failed or empty query.
+  An incomplete regexp could read the previous line. =d1bfc478d=
+  reports the search state. =08bfa1a06= gives the password test a
+  nonempty match so it still exercises speech.
+- Counted searches spoke intermediate results. Some reverse matches
+  were silent. =56b448a6c= reports the final result, including immediate
+  wraps, direction changes and repeats with no previous search.
+- A hit ending in a newline could read the following line. =ae9205fea=
+  keeps two adjacent lines together and reads the destination line for
+  longer matches. The search cue and focus event share a submission.
+  Empty and whitespace lines retain their configured line cues.
+- A failed search could announce two prompts. Control G could silently
+  restore an earlier match. =5b795ea9a= reports the final query and hit.
+
 * Windows and position
+
+- Widening could claim a read-only buffer was editable. Repeating a
+  narrowing command could announce a change without moving either
+  boundary. =b85502297= reports the restriction that remains.
 
 - Line commands could use the wrong window's point. Scrolling could undo
   the move or read twice the displayed area. Graphical checks compare
@@ -186,5 +211,6 @@ cannot establish how speech sounds or which cues you can hear.
 
 * Next checks
 
-Check widening, search failures, replacement and Occur. Continue with file
-and buffer management, structured text, messages and speech backends.
+Check repeated query feedback, replacement counts, matches ending in
+newlines and Occur. Continue with file and buffer management, structured
+text, messages and speech backends.
