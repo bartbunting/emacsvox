@@ -223,11 +223,13 @@ the original run."
     (if parts (apply #'concat (nreverse (cons (substring text offset) parts)))
       text)))
 
-(defun emacsvox-aural--password-mask (length)
-  "Keep LENGTH character positions for point and column calculations.
+(defun emacsvox-aural--password-mask (length &optional source)
+  "Keep LENGTH character positions and the kind of protected SOURCE.
 Build fresh text because EWW also stores the value in form properties."
   (propertize (make-string length ?*) 'emacsvox-aural--masked-password
-              (if emacsvox-aural--private-completions 'completion t)))
+              (cond (emacsvox-aural--private-completions 'completion)
+                    ((eq source 'hidden) 'hidden)
+                    (t t))))
 
 (defun emacsvox-aural--mask-passwords (text &optional start)
   "Protect password spans in a speech copy of TEXT.
@@ -242,7 +244,7 @@ speech strings can still carry EWW form properties without a position."
         (setq text
               (emacsvox-aural--replace-property-runs
                text property
-               (lambda (_ length) (emacsvox-aural--password-mask length)))))
+               (lambda (value length) (emacsvox-aural--password-mask length value)))))
       (emacsvox-aural--replace-property-runs
        text 'eww-form
        (lambda (form length)
@@ -254,7 +256,10 @@ speech strings can still carry EWW form properties without a position."
   (emacsvox-aural--replace-property-runs
    (emacsvox-aural--mask-passwords text) 'emacsvox-aural--masked-password
    (lambda (value _length)
-     (if (eq value 'completion) "hidden completion" "hidden password"))))
+     (pcase value
+       ('completion "hidden completion")
+       ('hidden "hidden text")
+       (_ "hidden password")))))
 
 (defun emacsvox-aural-transform-source-text (text)
   "Apply the current mode-specific source transformation to TEXT."

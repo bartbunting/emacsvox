@@ -132,11 +132,33 @@ the existing Emacs message log."
     (when (and emacsvox-speak-messages (not inhibit-message))
       (emacsvox--announce-new-message (current-message)))))
 
+(defun emacsvox--private-printed-value-p (value)
+  "Return non-nil if printing VALUE would expose protected strings.
+Check shared or circular containers once without copying their contents."
+  (let ((pending (list value)) seen hidden)
+    (while (and pending (not hidden))
+      (let ((item (pop pending)))
+        (cond
+         ((stringp item)
+          (setq hidden (not (equal-including-properties
+                             item (emacsvox-aural--feedback-copy item)))))
+         ((or (consp item) (vectorp item) (recordp item) (hash-table-p item))
+          (unless seen (setq seen (make-hash-table :test #'eq)))
+          (unless (gethash item seen)
+            (puthash item t seen)
+            (cond
+             ((consp item) (push (cdr item) pending) (push (car item) pending))
+             ((hash-table-p item)
+              (maphash (lambda (key val) (push key pending) (push val pending)) item))
+             (t (dotimes (i (length item)) (push (aref item i) pending)))))))))
+    hidden))
+
 (defun emacsvox--feedback-argument (value)
   "Apply visibility rules before a formatter can print VALUE's properties."
-  (if (stringp value)
-      (substring-no-properties (emacsvox-aural--feedback-copy value))
-    value))
+  (cond
+   ((stringp value) (substring-no-properties (emacsvox-aural--feedback-copy value)))
+   ((emacsvox--private-printed-value-p value) "hidden text")
+   (t value)))
 
 (defun emacsvox--advice-minibuffer-message-around
     (original &rest arguments)
@@ -187,12 +209,43 @@ Keep the characters and omit all form data from the markings."
                   (let ((end (next-single-property-change
                               start property mask limit)))
                     (put-text-property (+ base start) (+ base end)
-                                       'emacsvox-aural--password-source t)
+                                       'emacsvox-aural--password-source
+                                       (get-text-property start property mask))
                     (setq start (text-property-not-all
                                  end limit property nil mask))))))))))))
 
+(defun emacsvox--protect-message-format (control args)
+  "Mark conversions in CONTROL that print private data from ARGS.
+Emacs copies properties on the directive to the rendered text.  Plain
+%s preserves a string's own properties, but %S prints them as text and
+both conversions discard protection on strings inside containers."
+  (let ((start 0) (index 0) copy
+        (private (and (minibufferp (current-buffer) t)
+                      (emacsvox-aural--protected-input-p))))
+    (save-match-data
+      (while (string-match "%\\(?:\\([0-9]+\\)\\$\\)?[-+ #0-9.]*\\(.\\)" control start)
+        (setq start (match-end 0))
+        (let ((conversion (aref control (match-beginning 2))))
+          (unless (eq conversion ?%)
+            (setq index (if (match-beginning 1)
+                            (string-to-number (match-string 1 control))
+                          (1+ index)))
+            (let ((value (nth (1- index) args)))
+              (when (or (and private (memq conversion '(?s ?S ?c)))
+                        (and (or (eq conversion ?S)
+                                 (and (eq conversion ?s) (not (stringp value))))
+                             (save-match-data (emacsvox--private-printed-value-p value))))
+                (unless copy (setq copy (copy-sequence control)))
+                (put-text-property (match-beginning 0) start
+                                   'emacsvox-aural--password-source 'hidden copy)))))))
+    (or copy control)))
+
 (defun emacsvox--advice-message-around (original &rest arguments)
   "Call ORIGINAL and speak a new message."
+  (when (and (cdr arguments) (stringp (car arguments)))
+    (setq arguments (cons (emacsvox--protect-message-format
+                           (car arguments) (cdr arguments))
+                          (cdr arguments))))
   (let ((result (emacsvox--message-around original arguments)))
     (when (and message-log-max (stringp result))
       (emacsvox--protect-logged-message result))
