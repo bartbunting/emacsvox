@@ -82,7 +82,8 @@
 
 (defun emacsvox-company-speak-this ()
   "Echo the Company selection and speak it when message speech is enabled."
-  (when-let* ((candidate (ems-company-current)))
+  (when-let* (((not (emacsvox-aural--protected-input-p)))
+              (candidate (ems-company-current)))
     (let* ((metadata (company-fetch-metadata))
            (text (if (and metadata (not (string-empty-p metadata)))
                      (concat candidate " "
@@ -107,21 +108,27 @@
   (cl-case command
     ((show hide) (setq emacsvox-company--last-selection 'closed))
     (post-command
-     (when company-candidates
-       (let* ((candidate (ems-company-current))
-              (selection (and candidate (cons company-selection candidate))))
-         (unless (equal selection emacsvox-company--last-selection)
-           (when (eq emacsvox-company--last-selection 'closed)
-             (emacsvox-icon 'open-object))
-           (setq emacsvox-company--last-selection selection)
-           (when candidate (emacsvox-company-speak-this))))))))
+     (if (emacsvox-aural--protected-input-p)
+         (setq emacsvox-company--last-selection 'closed)
+       (when company-candidates
+         (let* ((candidate (ems-company-current))
+                (selection (and candidate (cons company-selection candidate))))
+           (unless (equal selection emacsvox-company--last-selection)
+             (when (eq emacsvox-company--last-selection 'closed)
+               (emacsvox-icon 'open-object))
+             (setq emacsvox-company--last-selection selection)
+             (when candidate (emacsvox-company-speak-this)))))))))
 
 (defvar emacsvox-company--accepted-index nil
   "Index of the candidate being inserted during this completion.")
 
+(defvar emacsvox-company--private-completion nil
+  "Non-nil when Company started inserting in a protected field.")
+
 (defun emacsvox--advice-company-finish-around (original candidate)
   "Remember CANDIDATE's index while ORIGINAL clears the list and runs hooks."
-  (let ((emacsvox-company--accepted-index
+  (let ((emacsvox-company--private-completion (emacsvox-aural--protected-input-p))
+        (emacsvox-company--accepted-index
          (if (eq candidate (ems-company-current))
              company-selection
            ;; A numbered choice can differ from the highlighted row.
@@ -130,6 +137,12 @@
 
 (defun emacsvox-company--finished (candidate)
   "Confirm insertion of CANDIDATE after Company accepts it."
+  (unless (or emacsvox-company--private-completion
+              (emacsvox-aural--protected-input-p))
+    (emacsvox-company--present-acceptance candidate)))
+
+(defun emacsvox-company--present-acceptance (candidate)
+  "Present the accepted CANDIDATE or the line updated by a numbered choice."
   (if (and (ems-interactive-p 'company-complete-selection)
            (not (string-empty-p candidate)))
       (emacsvox-aural-submit

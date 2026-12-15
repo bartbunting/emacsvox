@@ -181,5 +181,34 @@
                 ("alpha" (:role candidate :events (focus-entered)
                          :states (selected) :completion-index 0))))))))
 
+(ert-deftest emacsvox-company-keeps-hidden-completions-out-of-speech-and-messages ()
+  "Company can select and accept a private value without announcing it."
+  (require 'eww)
+  (dolist (kind '(password hidden plain))
+    (emacsvox-company-test--with-feedback events
+      (eww-form-text
+       `(input ((type . ,(if (eq kind 'password) "password" "text"))
+                (value . "Mango") (size . "20"))))
+      (goto-char (+ (point-min) 5))
+      (when (eq kind 'hidden)
+        (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (let (messages)
+        (cl-letf (((symbol-function 'message)
+                   (lambda (&rest args) (push (apply #'format-message args) messages))))
+          (company-begin-with '("MangoSample" "MangoSimple") 5)
+          (company-call-frontends 'post-command)
+          (company-select-next)
+          (company-call-frontends 'post-command)
+          (unless (eq kind 'plain)
+            (should (eq emacsvox-company--last-selection 'closed)))
+          (call-interactively #'company-complete-selection))
+        (should (equal (buffer-substring-no-properties (point-min) (point))
+                       "MangoSimple"))
+        (if (eq kind 'plain)
+            (should (equal (car events) '(state-change "MangoSimple")))
+          (should-not
+           (string-search "Mango" (prin1-to-string
+                                   (list events messages emacsvox-last-message)))))))))
+
 (provide 'emacsvox-company-tests)
 ;;; emacsvox-company-tests.el ends here
