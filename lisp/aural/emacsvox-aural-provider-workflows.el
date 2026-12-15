@@ -348,13 +348,13 @@
      :kind state
      :summary "An item is marked for a later operation"
      :owner dired
-     :occasions (navigation state-change)
+     :occasions (navigation state-change inspection)
      :phases (before content after))
     (deletion-flagged
      :kind state
      :summary "A filesystem entry is flagged for deletion"
      :owner dired
-     :occasions (navigation state-change)
+     :occasions (navigation state-change inspection)
      :phases (before content after))
     (entry-marked
      :kind event

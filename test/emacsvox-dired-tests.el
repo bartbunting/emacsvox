@@ -116,6 +116,7 @@
   (let* ((directory (make-temp-file "emacsvox-dired-size-" t))
          (file (expand-file-name "sample" directory))
          (subdirectory (expand-file-name "folder" directory))
+         (last-command nil)
          (tts-speaker-process 'main)
          (tts-notify-process 'notifications)
          buffer)
@@ -2521,6 +2522,50 @@
                              ("File details shown" expanded nil nil))))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory directory t))))
+
+(ert-deftest emacsvox-dired-size-preserves-marks-through-inspection ()
+  "A mark or deletion flag must not block inspection or replay a mark cue."
+  (let* ((root (make-temp-file "dired-mark-inspect" t))
+         (file (expand-file-name "Sample" root))
+         (last-command nil)
+         (tts-speaker-process (make-pipe-process :name "dired-inspect" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages nil) (emacsvox-play-program nil)
+         (emacsvox-aural-active-scheme 'default)
+         (emacsvox-aural-user-rules nil) (emacsvox-aural-session-rules nil)
+         (emacsvox-aural-presentation-history nil)
+         buffer plans packets
+         (emacsvox-aural-plan-presented-hook (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (save-window-excursion
+          (write-region "x" nil file nil 'silent)
+          (switch-to-buffer (setq buffer (dired-noselect root "-l")))
+          (setq-local emacsvox-use-icons t)
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'emacsvox-queue-resource) #'ignore)
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text &rest _) (push text packets))))
+            (dolist (state '(marked deletion-flagged))
+              (should (dired-goto-file file))
+              (if (eq state 'marked) (dired-mark 1) (dired-flag-file-deletion 1))
+              (should (dired-goto-file file))
+              (setq plans nil packets nil)
+              (execute-kbd-macro "z")
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (should (equal packets '("File size 1 byte")))
+              (should (= 1 (length plans)))
+              (let* ((plan (car plans))
+                     (facts (emacsvox-aural-concrete-plan-facts plan)))
+                (should (equal (list state) (plist-get facts :states)))
+                (should (equal '(entry-inspected) (plist-get facts :events)))
+                (should (eq 'inspection
+                            (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)))
+                (should (equal '(select-object)
+                               (mapcar #'emacsvox-aural-concrete-action-cue
+                                       (emacsvox-aural-concrete-plan-before plan))))))))
+      (delete-process tts-speaker-process)
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory root t))))
 
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here

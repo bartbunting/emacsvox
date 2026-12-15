@@ -238,7 +238,7 @@ Operational semantic contract version: =1=.
 | =completion-separator-inserted= | =event= | =corfu= | - | - | - | - | - | =edit= | =before=, =content=, =after= | - | A completion separator was inserted without accepting a candidate |
 | =completion-session-closed= | =event= | =core= | - | =candidate= | - | - | - | =state-change= | =before=, =content=, =after= | - | An interactive completion session was dismissed |
 | =confirmation-request= | =role= | =core= | - | - | - | - | - | =notification= | =before=, =content=, =after= | - | A prompt asking the user to confirm an action |
-| =deletion-flagged= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A filesystem entry is flagged for deletion |
+| =deletion-flagged= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change=, =inspection= | =before=, =content=, =after= | - | A filesystem entry is flagged for deletion |
 | =edit-operation= | =attribute= | =core= | =deletion=, =line-created=, =uppercase=, =lowercase=, =capitalize= | - | - | - | - | =edit= | - | - | The text-editing operation being presented |
 | =empty= | =state= | =core= | - | =field= | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | A structured field contains no text |
 | =entry-deletion-flagged= | =event= | =dired= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A filesystem entry was flagged for deletion |
@@ -325,7 +325,7 @@ Operational semantic contract version: =1=.
 | =markdown-table-row= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | One logical row of a Markdown table |
 | =markdown-task= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | A Markdown task-list item |
 | =markdown-task-state= | =attribute= | =markdown= | =checked=, =unchecked= | =markdown-task= | - | - | - | - | - | - | Whether a Markdown task is checked or unchecked |
-| =marked= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | An item is marked for a later operation |
+| =marked= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change=, =inspection= | =before=, =content=, =after= | - | An item is marked for a later operation |
 | =message= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A mail or communication message |
 | =message-deleted= | =event= | =core= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A message was marked or removed as deleted |
 | =message-marked= | =event= | =core= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A message mark or persistent attention state changed |
