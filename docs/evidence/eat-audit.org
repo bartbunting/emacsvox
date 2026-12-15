@@ -34,8 +34,8 @@ Loading the same advice as the integration gate resolved that setup error.
 
 * Confirmed and corrected
 
-45 Emacsvox issues were corrected, including problems uncovered while
-testing new features. There were 21 high, 23 medium and one low severity
+49 Emacsvox issues were corrected, including problems uncovered while
+testing new features. There were 25 high, 23 medium and one low severity
 issue. None was critical. EAT package limitations are counted separately.
 
 ** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
@@ -458,6 +458,48 @@ only the reply afterwards, even during scrolling. Tests on both packages
 used separately rendered rows to avoid the stable hang in U-01. All
 138 split typing cases also passed, including wide characters.
 
+** EAT-46. High. Switching could expose a delayed paste. Fixed in f183e97f1.
+
+Paste three lines and briefly mute speech or leave the terminal.
+After the clipboard confirmation, you could hear the last two lines
+when a slow program echoed them. Discarding speech also erased the
+fingerprint used to recognise the paste. Emacsvox now keeps that
+evidence without keeping the clipboard text or collecting background
+replies. A delayed graphical terminal and 276 cases with different
+split points confirmed the matching echo stayed quiet and the reply
+spoke. An incomplete foreground echo remains a separate risk.
+
+** EAT-47. High. Returning after a paste lost a result. Fixed in f183e97f1.
+
+Paste two Bash commands with a final newline. Switch away and back
+before Return. You could hear only the second result, leaving the
+outcome of the first command unknown. The switch erased the position
+of the verified empty row where Bash can print its first result.
+Emacsvox now checks that position again at Return. Regression tests
+and graphical Bash with both packages confirmed both results in order,
+including after muting and resuming speech.
+
+** EAT-48. High. A quick return silenced fresh output. Fixed in 8a31a2274.
+
+Switch back or unmute just before a result arrives. You could miss it
+if Emacs was still waiting to finish the previous group of updates.
+The new reply inherited the silence of the discarded group. Emacsvox
+now starts a fresh group from the last observed screen. A graphical
+terminal reproduced the loss within 60 milliseconds. The same
+program then confirmed just the new reply. A regression test also
+covered a paste with an earlier response pending.
+
+** EAT-49. High. Resuming speech could reveal earlier text. Fixed in 8a31a2274.
+
+A program printed the start of a line while you were away. When it
+added “20%” or finished a question after you returned, you could
+hear the earlier text as well. The status and question readers used
+the whole row. Emacsvox now tracks the first cell of the interrupted
+row and reads just the new text while that cell remains in place.
+Tests and a graphical terminal checked both switching and muting.
+Replacing the whole line still gave the full progress update or
+question. Choice menus have a separate decision below.
+
 * Upstream limitations
 
 These results concern the stable EAT 0.9.4 package. A different test
@@ -605,6 +647,13 @@ Recorded on 2026-12-15 and 2026-12-16.
   would distinguish insertion from sending, at the cost of an extra
   message. Both kill-ring settings gave the same behaviour. The stable
   package ignores the event in this mode. The guide explains both.
+- Pending, high priority. A choice menu can start a question in the
+  background and complete the choices after you return. Both Survey
+  and Expo examples then included the earlier question. Prefer
+  announcing only a newly drawn choice, for example “First”. This
+  reduces disclosure but may require review for context. Alternatives
+  are to keep the full question or wait for an arrow. The guide covers
+  interruptions and this exception in =7f7f75405=.
 
 * Interaction checks
 
@@ -648,11 +697,12 @@ measurements exclude rendering and audio.
 
 Fresh compiled Emacs negotiated two Omnivox 1.19.2 workers with eSpeak
 and null audio. With each of the installed and combined EAT packages,
-all 21 individually tracked requests completed. They included typing,
+all 24 individually tracked requests completed. They included typing,
 word echo, concealed output, pager movement, completion, a split line
 ending, a wrap, muting and resuming, delayed output, cancelling a
-command, a paste and its two results, a final result and an exit
-notice. A fast follow-up word could interrupt its predecessor
+command, an interrupted paste and its two results, a quick return,
+a resumed percentage and question, a final result and an exit notice.
+A fast follow-up word could interrupt its predecessor
 when sent without waiting. The separate frame tests passed with local
 workers and loopback services. Null audio cannot establish real-time
 ordering, intelligibility or physical playback.
@@ -675,8 +725,8 @@ Use a fresh profile built from the branch and disposable shells.
    Bash may also print “exit”.
 5. In Bash with bracketed paste enabled, paste two lines with ~C-y~,
    =echo first= and =echo last=, including a final newline. Wait for the
-   keyboard preview. Press Return. Expect “first” and “last” in order,
-   with no second reading of the commands.
+   keyboard preview. Switch away and back, then press Return. Expect
+   “first” and “last” in order, with no second reading of the commands.
 
 * Evidence still needed
 
@@ -688,4 +738,4 @@ interruption. The original trigger is unknown. After EAT-35 a separate
 another discrepancy.
 
 Complete the final checks and branch review. Listening acceptance
-and both paste decisions remain open.
+and the decisions about pasting and choice menus remain open.
