@@ -356,7 +356,7 @@
 (ert-deftest emacsvox-eww-link-navigation-preserves-feedback ()
   "Interactive link movement speaks the link without an earcon."
   (with-temp-buffer
-    (insert (propertize "link" 'help-echo "Link"))
+    (insert " " (propertize "link" 'help-echo "Link" 'shr-tab-stop t))
     (goto-char (point-min))
     (let ((ems--interactive-fn-name 'shr-next-link)
           (emacsvox-we-url-executor nil)
@@ -368,11 +368,11 @@
                 ((symbol-function 'emacsvox-speak-region)
                  (lambda (start end)
                    (push (list 'speak-region start end) events))))
-        (emacsvox--advice-shr-next-link-after))
+        (call-interactively #'shr-next-link))
       (should
        (equal
         (nreverse events)
-        '((speak-region 1 5)))))))
+        '((speak-region 2 6)))))))
 
 (ert-deftest emacsvox-eww-link-navigation-does-not-notify-url ()
   "SHR speaks labels without URL notifications in web and mail buffers."
@@ -419,6 +419,7 @@
               (call-interactively command)))
           (should (equal (nreverse labels)
                          '("Reset password" "Contact support" "Reset password")))
+          (setq labels nil)
           (should (equal echo "https://example.invalid/reset?key=private"))
           (should-not notifications)
           ;; Boundary feedback and ordinary messages must remain audible.
@@ -430,6 +431,7 @@
           (let ((ems--interactive-fn-name 'shr-previous-link))
             (call-interactively #'shr-previous-link))
           (should (equal (car notifications) "No previous link"))
+          (should-not labels)
           (message "Unrelated message")
           (should (equal (car notifications) "Unrelated message"))
           (message "%s" "https://example.invalid/explicit")
@@ -1258,6 +1260,35 @@
             (should (looking-at (cadr step)))
             (should (string-match-p (cadr step) wire))
             (should (string-match-p (caddr step) wire))))))))
+
+(ert-deftest emacsvox-eww-link-navigation-at-boundaries ()
+  "An unsuccessful link command must leave the boundary message alone."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (p nil "Before")
+           (a ((href . "https://example.invalid/last")) "Only link")
+           (p nil "After")))
+    (let ((emacsvox-eww-a-speaker nil))
+      (let ((wire (car (emacsvox-test--eww-output
+                        (lambda () (call-interactively (key-binding "f")))))))
+        (should (looking-at "Only"))
+        (should (string-match-p "Only link" wire))
+        (should-not (string-match-p "example\\|After" wire)))
+      (dolist (key '("f" "b"))
+        (let ((origin (point)))
+          (pcase-let ((`(,wire ,plans)
+                       (emacsvox-test--eww-output
+                        (lambda () (call-interactively (key-binding key))))))
+            (should (= (point) origin))
+            (should-not plans)
+            (should (string-empty-p wire)))))
+      (goto-char (point-min))
+      (should-not (cadr (emacsvox-test--eww-output
+                         (lambda () (call-interactively (key-binding "b"))))))
+      (search-forward "After")
+      (backward-char 2)
+      (let ((emacsvox-eww-a-speaker (lambda () (ert-fail "No link to read"))))
+        (call-interactively (key-binding "f"))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
