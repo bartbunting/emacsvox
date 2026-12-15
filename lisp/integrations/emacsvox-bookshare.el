@@ -974,15 +974,24 @@ b Browse
          :module 'bookshare :occasion 'inspection
          :interruption-policy (if tts-stop-immediately 'lane 'none)))))))
 
+(defun emacsvox-bookshare--download-source (&optional format)
+  "Return the book ID and archive path for FORMAT on the current line."
+  (emacsvox-bookshare-assert)
+  (save-excursion
+    (beginning-of-line)
+    (let ((id (emacsvox-bookshare-get-id)))
+      (when (or (null id) (string-blank-p id))
+        (user-error "No Bookshare result here"))
+      (cons id (emacsvox-bookshare-generate-target
+                (emacsvox-bookshare-get-author)
+                (emacsvox-bookshare-get-title) format)))))
+
 (defun emacsvox-bookshare-download-daisy-at-point ()
   "Download Daisy version of book under point.
 Target location is generated from author and title."
   (interactive)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title)))
+  (pcase-let ((inhibit-read-only t)
+              (`(,id . ,target) (emacsvox-bookshare--download-source)))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)
@@ -1006,11 +1015,8 @@ Target location is generated from author and title."
   "Download audio version of book under point.
 Target location is generated from author and title."
   (interactive)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title "audio")))
+  (pcase-let ((inhibit-read-only t)
+              (`(,id . ,target) (emacsvox-bookshare--download-source "audio")))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)
@@ -1034,11 +1040,8 @@ Target location is generated from author and title."
   "Download epub-3 version of book under point.
 Target location is generated from author and title."
   (interactive)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title "epub-3")))
+  (pcase-let ((inhibit-read-only t)
+              (`(,id . ,target) (emacsvox-bookshare--download-source "epub-3")))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)
@@ -1062,11 +1065,8 @@ Target location is generated from author and title."
   "Download Braille version of book under point.
 Target location is generated from author and title."
   (interactive)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title "brf")))
+  (pcase-let ((inhibit-read-only t)
+              (`(,id . ,target) (emacsvox-bookshare--download-source "brf")))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)

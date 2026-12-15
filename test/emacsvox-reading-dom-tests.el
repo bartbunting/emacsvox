@@ -425,6 +425,7 @@
              (lambda ()
                (emacsvox-test--bookshare-results)
                (search-forward "Blue")
+               (end-of-line)
                (cl-letf (((symbol-function 'emacsvox-bookshare-download-internal)
                           (lambda (url path)
                             (should (string-match "/1/version/\\([01]\\)/" url))
@@ -444,6 +445,8 @@
                                   (with-temp-buffer
                                     (insert-file-contents (cdr request))
                                     (buffer-string)))))
+                 (should (eolp))
+                 (beginning-of-line)
                  (should (equal (emacsvox-bookshare-get-target)
                                 (cdr (assoc "1" requests)))))))))
       (should (= 2 (cl-count-if (lambda (text)
@@ -454,6 +457,24 @@
       (should (= 2 (cl-count-if
                     (lambda (line) (string-match-p "task-done" line))
                     (split-string (car output) "\n")))))))
+
+(ert-deftest emacsvox-bookshare-download-needs-a-result ()
+  "Download keys do not attempt a request from a heading or a missing ID."
+  (let ((result
+         (emacsvox-test--bookshare-output
+          (lambda ()
+            (cl-letf (((symbol-function 'emacsvox-bookshare-download-internal)
+                       (lambda (&rest _) (ert-fail "No book selected"))))
+              (dolist (key '("D" "B" "3" "A"))
+                (should-error (call-interactively (key-binding key)) :type 'user-error))
+              (let ((inhibit-read-only t))
+                (emacsvox-bookshare-result-handler
+                 '(result nil (title nil "Unlisted") (author nil "North")))
+                (beginning-of-line))
+              (dolist (key '("D" "B" "3" "A"))
+                (should-error (call-interactively (key-binding key)) :type 'user-error)))))))
+    (should (string-empty-p (car result)))
+    (should-not (cadr result))))
 
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
