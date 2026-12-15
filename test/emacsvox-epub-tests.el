@@ -537,5 +537,42 @@ If DISPLAY is non-nil, show the chapter in the selected window."
       (when (buffer-live-p original) (kill-buffer original))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-epub-and-bookshare-opening-cues ()
+  "Stop before announcing an opened library or book once."
+  (skip-unless (display-graphic-p))
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (dolist (reader '(bookshare epub))
+    (let* ((emacsvox-bookshare-interaction-buffer (generate-new-buffer-name "*Library*"))
+           (eww-mode-hook nil)
+           (emacsvox-eww-post-hook nil)
+           (emacsvox-mail-alert nil)
+           shown
+           (result
+            (save-window-excursion
+              (unwind-protect
+                  (emacsvox-test--bookshare-output
+                   (lambda ()
+                     (if (eq reader 'epub)
+                         (emacsvox-epub-eww
+                          (emacsvox-test--epub-create default-directory "book.epub"))
+                       (call-interactively #'emacsvox-bookshare))
+                     (setq shown (current-buffer))))
+                (when (buffer-live-p shown) (kill-buffer shown)))))
+           (wire (car result))
+           (title (if (eq reader 'epub) "Fixture Book" "Bookshare Library")))
+      (should (string-match "^s$" wire))
+      (should (string-match "open-object" wire (match-end 0)))
+      (should (string-match title wire (match-end 0)))
+      (should-not (string-match-p title wire (match-end 0)))
+      (should-not (string-match-p "select-object" wire))
+      (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+      (should (seq-some
+               (lambda (plan)
+                 (let ((context (emacsvox-aural-concrete-plan-context plan)))
+                   (and (eq (plist-get context :module) reader)
+                        (eq (plist-get context :occasion) 'state-change))))
+               (cadr result))))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

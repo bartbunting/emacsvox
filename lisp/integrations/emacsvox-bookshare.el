@@ -906,8 +906,8 @@ b Browse
         (setq buffer-read-only t)
         (emacsvox-bookshare-mode))
       (switch-to-buffer emacsvox-bookshare-interaction-buffer)))
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (let ((emacsvox-aural-submission-module 'bookshare))
+      (emacsvox-speak--destination 'open-object))))
 ;; All actions such as searches are handled here.
 ;; This is also the 
 ;; top-level entry point for parsing the response.
@@ -1354,8 +1354,8 @@ Useful for fulltext search in a book."
           (setq ready t))
       (unless ready (kill-buffer buffer)))
     (switch-to-buffer buffer)
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (let ((emacsvox-aural-submission-module 'bookshare))
+      (emacsvox-speak--destination 'open-object))))
 
 (defvar-local emacsvox-bookshare-this-book nil
   "Directory of the current DAISY book, if any.")
@@ -1416,9 +1416,11 @@ Useful for fulltext search in a book."
        (setq eww-data (plist-put eww-data :emacsvox-bookshare directory))
        (emacsvox-bookshare--restore-page)
        (emacsvox-speak-load-directory-settings directory)
-       (emacsvox-icon 'open-object)
-       (emacsvox-speak-mode-line)
-       (when position (emacsvox-eww--read-mark position)))
+       (let ((emacsvox-aural-submission-module 'bookshare))
+         (emacsvox-speak--destination 'open-object)
+         (when position
+           (let ((tts-stop-immediately nil))
+             (emacsvox-eww--read-mark position)))))
      nil t)))
 
 ;;;  Navigation in  Bookshare Interaction

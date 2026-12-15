@@ -1009,9 +1009,10 @@ in the epub file."
       (plist-put eww-data :dom nil)
       (when emacsvox-eww-post-hook
         (emacsvox-eww-run-post-process-hook))
-      (goto-char (point-min))
-      (emacsvox-icon 'open-object))
-    (funcall-interactively #'switch-to-buffer eww-epub)))
+      (goto-char (point-min)))
+    (prog1 (switch-to-buffer eww-epub)
+      (let ((emacsvox-aural-submission-module 'epub))
+        (emacsvox-speak--destination 'open-object)))))
 
 (defvar emacsvox-epub-google-search-template
   (concat  "http://books.google.com/books/feeds/volumes?"
