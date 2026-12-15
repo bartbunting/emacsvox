@@ -581,7 +581,8 @@ Return the reader's result and the speech and stop events in order."
 
 (ert-deftest emacsvox-long-question-preserves-call-and-positive-result ()
   "A long question cues a positive answer around exactly one call."
-  (let ((calls 0)
+  (let ((use-short-answers nil)
+        (calls 0)
         events)
     (cl-letf (((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events))))
@@ -622,6 +623,35 @@ Return the reader's result and the speech and stop events in order."
       '((icon ask-short-question)
         (original ("Continue?"))
         (icon n-answer))))))
+
+(ert-deftest emacsvox-input-graphical-confirmations-cue-one-question-and-answer ()
+  "Play one pair of cues for the reader that actually takes the answer."
+  (skip-unless (display-graphic-p))
+  (let ((use-dialog-box nil) (last-nonmenu-event ?s)
+        (emacsvox-use-icons nil) (emacsvox-speak-messages t))
+    (dolist (reader '(yes-or-no-p y-or-n-p))
+      (dolist (short '(t nil))
+        (dolist (modal '(nil t))
+          (dolist (yes '(t nil))
+            (let* ((use-short-answers short)
+                   (y-or-n-p-use-read-key modal)
+                   (single (or short (eq reader 'y-or-n-p)))
+                   (unread-command-events
+                    (if single (list (if yes ?y ?n))
+                      (append (kbd (if yes "y e s RET" "n o RET")) nil)))
+                   (emacsvox-last-message nil) cues)
+              (ert-info ((format "%s short %s modal %s yes %s" reader short modal yes))
+                (cl-letf (((symbol-function 'emacsvox-icon)
+                           (lambda (icon)
+                             (when (memq icon '(ask-question ask-short-question
+                                                yes-answer no-answer y-answer n-answer))
+                               (push icon cues))))
+                          ((symbol-function 'tts--speak) #'ignore))
+                  (should (eq (funcall reader "Continue? ") yes)))
+                (should (equal (nreverse cues)
+                               (if single
+                                   (list 'ask-short-question (if yes 'y-answer 'n-answer))
+                                 (list 'ask-question (if yes 'yes-answer 'no-answer)))))))))))))
 
 (ert-deftest emacsvox-lock-help-cue-remains-unconditional ()
   "Lock-conflict help always plays its help cue."

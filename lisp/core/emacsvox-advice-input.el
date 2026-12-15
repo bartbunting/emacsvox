@@ -347,8 +347,11 @@ played afterward according to the result."
 
 (defun emacsvox--advice-yes-or-no-p-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and cue a long question and answer."
-  (emacsvox--question-around
-   'ask-question 'yes-answer 'no-answer original arguments))
+  (if use-short-answers
+      ;; Emacs delegates to `y-or-n-p', which gives its own pair of cues.
+      (apply original arguments)
+    (emacsvox--question-around
+     'ask-question 'yes-answer 'no-answer original arguments)))
 
 (defun emacsvox--advice-y-or-n-p-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and cue a short question and answer."
