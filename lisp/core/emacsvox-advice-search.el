@@ -157,34 +157,53 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
     (emacsvox-isearch--restore-message-state)
     (emacsvox-icon 'close-object)))
 
-(defun emacsvox--isearch-speak-hit ()
-  "Highlight the visible part of the current hit in the speech copy."
-  (let* ((start (line-beginning-position))
-         (end (line-end-position))
-         (line (emacsvox-aural-source-substring start end)))
-    (when isearch-other-end
-      (let ((from (max start (min (point) isearch-other-end)))
-            (to (min end (max (point) isearch-other-end))))
-        (when (< from to)
-          ;; A protected query can also match a visible copy elsewhere.
-          (when (emacsvox-isearch--private-p isearch-string)
-            (put-text-property (- from start) (- to start)
-                               'emacsvox-aural--password-source 'hidden line))
-          (put-text-property (- from start) (- to start)
-                             'personality 'voice-bolden line))))
-    (let ((emacsvox-aural-submission-occasion 'navigation))
-      (tts-speak line))))
+(defun emacsvox-isearch--hit-text ()
+  "Highlight a match in a speech copy of the lines containing it.
+Include both lines of a match across a line break.  For longer spans,
+keep the line at the destination.  A final newline belongs to the line
+it ends, even when point has advanced to the following line."
+  (let* ((inhibit-field-text-motion t)
+         (other (or isearch-other-end (point)))
+         (first (min (point) other))
+         (limit (max (point) other))
+         (last (max first (1- limit)))
+         (destination (if (= first (point)) first last))
+         (short (save-excursion (goto-char first) (<= last (pos-eol 2))))
+         (start (save-excursion (goto-char (if short first destination)) (pos-bol)))
+         (end (save-excursion (goto-char (if short last destination)) (pos-eol)))
+         (line (emacsvox-aural-source-substring start end))
+         (from (- (max start first) start))
+         (to (- (min end limit) start)))
+    (when (< from to)
+      ;; A protected query can also match a visible copy elsewhere.
+      (when (emacsvox-isearch--private-p isearch-string)
+        (put-text-property from to 'emacsvox-aural--password-source 'hidden line))
+      (put-text-property from to 'personality 'voice-bolden line))
+    line))
 
-(defun emacsvox-isearch--present (text cue &optional event)
-  "Present TEXT and CUE together for a search EVENT."
+(defun emacsvox-isearch--present (text cue &optional event condition)
+  "Present TEXT and CUE together for a search EVENT and line CONDITION."
   (let ((options
          (list :module (or emacsvox-aural-module 'core) :occasion 'navigation
-               :facts (when event (list :events (list event)))
-               :compatibility-actions (when cue (list (emacsvox-aural-compatibility-icon cue)))
+               :facts (append (when event (list :events (list event)))
+                              (when condition (list :line-condition condition)))
+               :compatibility-actions
+               (when cue (list (emacsvox-aural-compatibility-icon cue)))
                :delivery-policy 'replaceable :replacement-key 'speaker
                :interruption-policy 'lane)))
     (if text (apply #'emacsvox-aural-submit text options)
       (apply #'emacsvox-aural-submit-actions options))))
+
+(defun emacsvox--isearch-speak-hit ()
+  "Present a single hit with its cue, or just the cue during rapid input."
+  (if (not (sit-for 0.1))
+      (emacsvox-isearch--present nil 'search-hit 'focus-entered)
+    (let* ((text (emacsvox-isearch--hit-text))
+           (blank (cond ((string-empty-p text) 'empty)
+                        ((string-match-p emacsvox-speak-blank-line-regexp text)
+                         'whitespace-only))))
+      (emacsvox-isearch--present
+       (unless blank text) 'search-hit 'focus-entered blank))))
 
 (defun emacsvox-isearch--report-nonmatch (&optional review)
   "Report an error, miss or empty search and return non-nil when handled.
@@ -215,8 +234,7 @@ already includes the query and failure when match counting is enabled."
   "Speak a hit only when a complete query matched."
   (unless (or emacsvox-isearch--defer-result
               (emacsvox-isearch--report-nonmatch))
-    (emacsvox-icon 'search-hit)
-    (when (sit-for 0.1) (emacsvox--isearch-speak-hit))))
+    (emacsvox--isearch-speak-hit)))
 
 (defun emacsvox--advice-isearch-result-around (original &rest args)
   "Report the result when ORIGINAL finishes a search command.
@@ -235,9 +253,7 @@ Extending a reverse match can skip `isearch-search' altogether."
   "Speak the shortened isearch string and current hit."
   (unless (emacsvox-isearch--report-nonmatch t)
     (tts-speak (propertize isearch-string 'personality 'voice-bolden))
-    (when (sit-for 0.1)
-      (emacsvox-icon 'search-hit)
-      (emacsvox--isearch-speak-hit))))
+    (emacsvox--isearch-speak-hit)))
 
 (defun emacsvox--advice-isearch-toggle-case-fold-after (&rest _)
   "Announce the new isearch case-fold state."

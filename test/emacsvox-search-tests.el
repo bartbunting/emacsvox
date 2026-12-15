@@ -265,7 +265,6 @@
        (equal
         (nreverse events)
         '(((:events (operation-failed)) (search-miss))
-          (icon search-hit)
           (speak "alpha beta" voice-bolden))))
       (should-not (get-text-property 1 'personality)))))
 
@@ -777,6 +776,62 @@
               (should-not isearch-success)
               (should (equal spoken '("No match" "No match"))))
           (when isearch-mode (isearch-done)))))))
+
+(ert-deftest emacsvox-isearch-graphical-hit-includes-the-match-and-focus ()
+  "Inspect real submissions for line endings, short spans and blank hits."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (spec '((t "alpha\n" "one alpha")
+                    (nil "alpha\n" "one alpha")
+                    (t "alpha\nnext" "one alpha\nnext row")
+                    (nil "alpha\nnext" "one alpha\nnext row")
+                    (t "alpha" "one alpha")
+                    (t "alpha\nnext row\n\n   \nend" "end")
+                    (nil "alpha\nnext row\n\n   \nend" "one alpha")
+                    (t "^$" empty)
+                    (nil "^ +$" whitespace-only)))
+      (pcase-let ((`(,forward ,query ,expected) spec))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "one alpha\nnext row\n\n   \nend")
+          (goto-char (if forward (point-min) (point-max)))
+          (let ((isearch-lazy-count nil) (isearch-lazy-highlight nil)
+                (isearch-wrap-pause 'yes) (search-ring nil) (regexp-search-ring nil)
+                (emacsvox-isearch--message-states nil) (emacsvox-use-icons nil)
+                (submit (symbol-function 'emacsvox-aural-submit))
+                (actions (symbol-function 'emacsvox-aural-submit-actions))
+                (original (buffer-string)) results)
+            (unwind-protect
+                (progn
+                  (isearch-mode forward (symbolp expected))
+                  (cl-letf (((symbol-function 'sit-for) (lambda (&rest _) t))
+                            ((symbol-function 'tts--speak) #'ignore)
+                            ((symbol-function 'emacsvox-aural-submit)
+                             (lambda (&rest args) (car (push (apply submit args) results))))
+                            ((symbol-function 'emacsvox-aural-submit-actions)
+                             (lambda (&rest args) (car (push (apply actions args) results)))))
+                    (isearch-process-search-string query query))
+                  (should isearch-success)
+                  (should (equal-including-properties original (buffer-string)))
+                  (should (length= results 1))
+                  (let* ((result (car results))
+                         (context (emacsvox-aural-submission-context result))
+                         (facts (emacsvox-aural-submission-facts result))
+                         (plans (emacsvox-aural-submission-plans result)))
+                    (should (eq (plist-get context :module) 'core))
+                    (should (eq (plist-get context :occasion) 'navigation))
+                    (should (memq 'focus-entered (plist-get facts :events)))
+                    (should (equal '(search-hit)
+                                   (mapcar #'emacsvox-aural-compatibility-action-value
+                                           (emacsvox-aural-submission-compatibility-actions result))))
+                    (should plans)
+                    (if (symbolp expected)
+                        (should (eq (plist-get facts :line-condition) expected))
+                      (should (equal (emacsvox-aural-submission-content result) expected))
+                      (should (equal (delete-dups (mapcar #'emacsvox-aural-concrete-plan-object-id
+                                                         plans))
+                                     (list (list 'submission (emacsvox-aural-submission-id result))))))))
+              (when isearch-mode (isearch-done)))))))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
