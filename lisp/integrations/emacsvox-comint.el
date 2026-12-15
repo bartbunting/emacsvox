@@ -39,6 +39,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-speak-completion)
 (require 'comint)
 (require 'shell)
 
@@ -979,8 +980,7 @@ replace pending progress output."
               (next-single-property-change
                (point) 'completion--string nil limit)
               limit))))
-        (when-let* ((candidate (completion-list-candidate-at-point)))
-          (car candidate))))))
+        (emacsvox-speak-completion--candidate (point))))))
 
 (defun emacsvox--advice-comint-dynamic-list-completions-around
     (original completions &optional common-substring)
@@ -1134,8 +1134,9 @@ Routine Comint history-position messages are silenced while ORIGINAL runs."
                       (lambda (&rest _) 'emacsvox-comint-nonblocking)))
              (setq result
                    (save-current-buffer (funcall original))))))
-        (when-let* ((history-buffer (get-buffer " *Input History*")))
-          (emacsvox-comint--select-visible-completion history-buffer))
+        (when-let* ((history-buffer (get-buffer " *Input History*"))
+                    (entry (emacsvox-comint--select-visible-completion history-buffer)))
+          (setq first-history entry))
         (with-current-buffer source-buffer
           (emacsvox-comint--submit
            first-history

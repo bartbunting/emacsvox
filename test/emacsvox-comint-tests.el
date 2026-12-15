@@ -1683,5 +1683,63 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
             (delete-process source)
             (delete-process tts-speaker-process)))))))
 
+(ert-deftest emacsvox-comint-reads-the-displayed-completion-and-history-entry ()
+  "A mask in the list protects speech without changing what Return selects."
+  (dolist (history '(nil t))
+    (ert-info ((if history "History" "Completions"))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (shell-mode)
+          (let* ((list-name (if history " *Input History*" "*Completions*"))
+                 (choice "Apricot MangoSample Peach")
+                 (comint-input-ring (make-ring 3))
+                 (completion-setup-hook
+                  (append completion-setup-hook
+                          (list (lambda ()
+                                  (with-current-buffer standard-output
+                                    (save-excursion
+                                      (goto-char (point-min))
+                                      (search-forward "MangoSample")
+                                      (overlay-put (make-overlay (match-beginning 0) (point))
+                                                   'secret ?*)))))))
+                 (emacsvox-aural-presentation-history nil)
+                 (emacsvox-aural-presentation-history-limit 10)
+                 (emacsvox-aural-diagnostic-log-file (make-temp-file "comint-candidates"))
+                 (emacsvox-use-icons nil)
+                 (tts-quiet nil) (tts-program "log-null")
+                 (tts-speaker-process (make-pipe-process :name "audition" :noquery t))
+                 (tts-notify-process tts-speaker-process)
+                 packets)
+            (unwind-protect
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text) (push text packets))))
+                  (if history
+                      (progn
+                        (ring-insert comint-input-ring "Zebra")
+                        (ring-insert comint-input-ring choice)
+                        (call-interactively #'comint-dynamic-list-input-ring))
+                    (comint-dynamic-list-completions (list "Zebra" choice)))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                  (with-current-buffer list-name
+                    (should (equal choice (get-text-property (point) 'completion--string)))
+                    (should (get-char-property (+ (point) 8) 'secret)))
+                  (let ((spoken (apply #'concat (reverse packets))))
+                    (should (string-search "Apricot" spoken))
+                    (should (string-search "Peach" spoken))
+                    (should (string-search "hidden password" spoken))
+                    (should-not (string-search "MangoSample" spoken)))
+                  (should emacsvox-aural-presentation-history)
+                  (should-not (string-search "MangoSample"
+                                             (format "%S" emacsvox-aural-presentation-history)))
+                  (with-temp-buffer
+                    (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                    (should (string-search "submission-start" (buffer-string)))
+                    (should-not (string-search "MangoSample" (buffer-string)))))
+              (delete-file emacsvox-aural-diagnostic-log-file)
+              (when-let* ((buffer (get-buffer list-name))) (kill-buffer buffer))
+              (delete-process tts-speaker-process))))))))
+
 (provide 'emacsvox-comint-tests)
 ;;; emacsvox-comint-tests.el ends here
