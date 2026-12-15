@@ -9999,11 +9999,16 @@ Line-mode history navigation speaks the recalled command once. EAT's
 history-item counter and input-restored message remain visible in the echo
 area without speaking over the command on the notification stream.
 
-An echoed Space is named without rereading the prompt or line.
+In the Terminal profile@comma{} character and word echo follow your
+@ref{Controlling Echo,typing preferences,,emacsvox,} in semi-character and character modes. With word
+echo on@comma{} type @code{build} and press Space. When the terminal shows the
+word followed by a space@comma{} you hear “build”@comma{} even with character echo
+off. If there is no clear word@comma{} an echoed Space is named only with
+character echo on. Speech leaves out the prompt.
 
-With the Terminal profile@comma{} Emacsvox compares the visible row before and
-after a deletion. It reads the removed character or text when the change
-is clear. Padding and trailing blanks do not prevent word feedback.
+Emacsvox compares the visible row before and after a deletion. It
+reads the removed character or text when the change is clear. Padding
+and trailing blanks do not prevent word feedback.
 Backspace@comma{} Delete@comma{} @kbd{M-d} and @kbd{C-k} give only a deletion cue when the
 removal is uncertain@comma{} including when the program does not echo input.
 

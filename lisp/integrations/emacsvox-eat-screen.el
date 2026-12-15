@@ -382,6 +382,7 @@ Only public EAT terminal accessors and rendered buffer properties are used."
        :rows (emacsvox-eat--split-screen-rows text)
        :styles (nth 1 content)
        :cursor-offset (nth 2 content)
+       :cursor-past-margin (integerp cursor-marker)
        :cursor-row (car coordinates)
        :cursor-column (cdr coordinates)
        :cursor-type (eat-term-cursor-type eat-terminal)

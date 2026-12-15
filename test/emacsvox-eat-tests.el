@@ -967,6 +967,73 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
     (should (equal (emacsvox-eat-test--type "$ a" ?\s " ") '(32)))
     (should (equal (emacsvox-eat-test--type "prompt> a" ?\s " ") '(32)))))
 
+(defun emacsvox-eat-test--echo-space (prompt input chars words &optional reply)
+  "Capture one Space after INPUT following PROMPT in a ten-column terminal.
+CHARS and WORDS select the independent echo preferences.
+REPLY overrides the rendered response to Space."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min))
+                  emacsvox-character-echo chars
+                  emacsvox-word-echo words)
+      (let (speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char speech)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech))))
+              (eat-term-resize eat-terminal 10 5)
+              (eat-term-process-output eat-terminal prompt)
+              (eat-term-redisplay eat-terminal)
+              (goto-char (eat-term-display-cursor eat-terminal))
+              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (when (> (length input) 0)
+                (eat-self-input 1 (aref input 0))
+                (emacsvox-eat-test--deliver-queued-output input))
+              (setq speech nil)
+              (eat-self-input 1 ?\s)
+              (emacsvox-eat-test--deliver-queued-output (or reply " "))
+              (nreverse speech))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
+(ert-deftest emacsvox-eat-space-echoes-only-a-visible-input-word ()
+  "Word echo has precedence at a verified Space and works without key echo."
+  (dolist (case '(("$ " "build" t t ("build"))
+                  ("Name" "build" nil t ("build"))
+                  ("$ " "build" t nil (32))
+                  ("$ " "build" nil nil nil)
+                  ("$ " "café" t t ("café"))
+                  ("$ " "界" t t ("界"))
+                  ("$ " "file_id" t t ("file_id"))
+                  ("$ " "wrap_here" t t ("wrap_here"))
+                  ("$ " "12345678" t t ("12345678"))
+                  ("1234567890" "build" nil t ("build"))
+                  ("1234567890\r\n$ " "build" nil t ("build"))
+                  ("$ " "123456界" nil t ("123456界"))
+                  ("$ " "wrapped_word" nil t ("wrapped_word"))
+                  ("$ " "two words" t t ("words"))
+                  ("Name" "" t t (32))
+                  ("$ " "build " t t (32))
+                  ("$ " "build!" t t (32))
+                  ("$ " "\e[8mhidden\e[0m" nil t nil)
+                  ("$ " "a\e[8mb\e[0mc" t t (32))))
+    (pcase-let ((`(,prompt ,input ,chars ,words ,expected) case))
+      (ert-info ((format "Echo case %S" case))
+        (should (equal (emacsvox-eat-test--echo-space prompt input chars words)
+                       expected))))))
+
+(ert-deftest emacsvox-eat-space-never-echoes-an-unrelated-response ()
+  "An unrelated reply ending in a space is not a completed input word."
+  (should-not (emacsvox-eat-test--echo-space "Name" "" nil t "other "))
+  (should-not (emacsvox-eat-test--echo-space "$ " "12345678" nil t "\r\n "))
+  (should-not (emacsvox-eat-test--echo-space "$ " "build" nil t " response "))
+  (should-not (emacsvox-eat-test--echo-space "$ " "build" nil t "\r$ wrong ")))
+
 (ert-deftest emacsvox-eat-input-concealed-echo-stays-silent ()
   "Do not disclose a concealed echo or announce a redacted blank as input."
   (should-not (emacsvox-eat-test--type "$ " ?Z "\e[8mZ\e[0m"))

@@ -4348,14 +4348,18 @@ no movement stays silent.
 history-item counter and input-restored message remain visible in the
 echo area without speaking over the command on the notification stream.
 
-   An echoed Space is named without rereading the prompt or line.
+   In the Terminal profile, character and word echo follow your *note
+typing preferences: (emacsvox)Controlling Echo. in semi-character and
+character modes.  With word echo on, type ‘build’ and press Space.  When
+the terminal shows the word followed by a space, you hear “build”, even
+with character echo off.  If there is no clear word, an echoed Space is
+named only with character echo on.  Speech leaves out the prompt.
 
-   With the Terminal profile, Emacsvox compares the visible row before
-and after a deletion.  It reads the removed character or text when the
-change is clear.  Padding and trailing blanks do not prevent word
-feedback.  Backspace, Delete, ‘M-d’ and ‘C-k’ give only a deletion cue
-when the removal is uncertain, including when the program does not echo
-input.
+   Emacsvox compares the visible row before and after a deletion.  It
+reads the removed character or text when the change is clear.  Padding
+and trailing blanks do not prevent word feedback.  Backspace, Delete,
+‘M-d’ and ‘C-k’ give only a deletion cue when the removal is uncertain,
+including when the program does not echo input.
 
    For ‘C-w’, Meta-Backspace, ‘C-u’ and ‘C-d’, you get deletion feedback
 only when the terminal shows a removal.  For example, in Bash, type ‘two

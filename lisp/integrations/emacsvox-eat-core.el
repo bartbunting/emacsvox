@@ -333,7 +333,8 @@ Do nothing when an input start is already known for the current prompt."
         (let ((starts (emacsvox-eat--row-start-offsets text)))
           (when (< -1 row (length starts))
             (setq emacsvox-eat--input-row-offset
-                  (- offset (aref starts row))
+                  (+ (- offset (aref starts row))
+                     (if (plist-get snapshot :cursor-past-margin) 1 0))
                   emacsvox-eat--input-start-row row))))))
   emacsvox-eat--input-row-offset)
 

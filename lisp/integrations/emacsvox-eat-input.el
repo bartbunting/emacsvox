@@ -35,6 +35,7 @@
 (require 'emacsvox-eat-core)
 (defvar eat-terminal)
 (defvar emacsvox-character-echo)
+(defvar emacsvox-word-echo)
 (declare-function eat-term-display-beginning "eat" (terminal))
 (declare-function eat-term-display-cursor "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))
@@ -1295,8 +1296,48 @@ through its input row remains as a prefix after scroll alignment, and
      content '(:role candidate :events (operation-completed))
      'state-change))))
 
+(defun emacsvox-eat--visible-input (previous snapshot cursor index)
+  "Return visible input through INDEX at CURSOR, excluding the prompt.
+Require the prefix at the PREVIOUS cursor to survive in SNAPSHOT.  Join
+only real wraps, since a full-width row can also end in a hard newline."
+  (when-let* ((before (plist-get previous :text))
+              (after (plist-get snapshot :text))
+              (old-end (+ (plist-get previous :cursor-offset)
+                          (if (plist-get previous :cursor-past-margin) 1 0)))
+              ((<= old-end index))
+              ((eq t (compare-strings before 0 old-end after 0 old-end)))
+              ((equal (plist-get previous :display-beginning)
+                      (plist-get snapshot :display-beginning)))
+              (row emacsvox-eat--input-start-row)
+              (offset emacsvox-eat--input-row-offset)
+              (start (emacsvox-eat--snapshot-row-start snapshot row))
+              ((<= 0 offset))
+              ((<= (+ start offset) old-end))
+              ((not (emacsvox-eat--snapshot-range-concealed-p
+                     snapshot (+ start offset) (1+ index))))
+              ((save-excursion
+                 (goto-char (plist-get snapshot :display-beginning))
+                 (forward-line row)
+                 (not (emacsvox-eat--forward-output-line
+                       cursor (car (plist-get snapshot :size))))))
+              ;; Space itself may have wrapped to the next row.
+              ((or (= old-end index)
+                   (and (= (1+ old-end) index) (eq (aref after old-end) ?\n)))))
+    (string-replace "\n" "" (substring after (+ start offset) (1+ index)))))
+
+(defun emacsvox-eat--word-before-space (text)
+  "Return the word immediately before the final Space in TEXT."
+  (let* ((end (1- (length text)))
+         (start end))
+    (while (and (> start 0)
+                (let ((char (aref text (1- start))))
+                  (or (eq char ?_) (eq (char-syntax char) ?w))))
+      (cl-decf start))
+    (when (< start end)
+      (emacsvox-eat--bounded-output (list (substring text start end))))))
+
 (defun emacsvox-eat--speak-input-correlated-update (cursor previous)
-  "Echo a visible typed character at CURSOR after a change from PREVIOUS."
+  "Echo verified input at CURSOR after a change from PREVIOUS."
   (let ((input emacsvox-eat--recent-input)
         (snapshot emacsvox-eat--screen-snapshot))
     (setq emacsvox-eat--recent-input nil)
@@ -1304,7 +1345,8 @@ through its input row remains as a prefix after scroll alignment, and
                 ((= (car input) emacsvox-eat--generation))
                 ((<= (float-time) (caddr input)))
                 ((characterp (cadr input)))
-                (emacsvox-character-echo)
+                ((or emacsvox-character-echo
+                     (and emacsvox-word-echo (eq (cadr input) ?\s))))
                 (emacsvox-eat--pending-screen-diff)
                 ((emacsvox-eat--raw-input-feedback-eligible-p))
                 (text (plist-get snapshot :text))
@@ -1323,8 +1365,19 @@ through its input row remains as a prefix after scroll alignment, and
                 ((eq (aref text index) (cadr input)))
                 ((not (emacsvox-eat--snapshot-range-concealed-p
                        snapshot index (1+ index)))))
-      (emacsvox-speak-this-char (aref text index))
-      t)))
+      (if-let* ((emacsvox-word-echo)
+                ((eq (aref text index) ?\s))
+                (visible (emacsvox-eat--visible-input previous snapshot cursor index))
+                (word (emacsvox-eat--word-before-space visible)))
+          (progn
+            (emacsvox-eat--submit
+             word (emacsvox-eat--facts 'command-input 'object-changed nil
+                                       '(:command-input-origin current))
+             'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
+            t)
+        (when emacsvox-character-echo
+          (emacsvox-speak-this-char (aref text index))
+          t)))))
 
 (provide 'emacsvox-eat-input)
 
