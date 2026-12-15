@@ -12,9 +12,9 @@
 
 (defconst emacsvox-test--overlay-direct-advice
   '((remove-overlays :around emacsvox--advice-remove-overlays-around)
-    (delete-overlay :before emacsvox--advice-delete-overlay-before)
+    (delete-overlay :around emacsvox--advice-relocate-overlay-around)
     (overlay-put :after emacsvox--advice-overlay-put-after)
-    (move-overlay :before emacsvox--advice-move-overlay-before))
+    (move-overlay :around emacsvox--advice-relocate-overlay-around))
   "Overlay functions using individually defined native advice.")
 
 (ert-deftest emacsvox-overlay-advice-is-directly-registered ()
@@ -93,17 +93,14 @@
   "Deleting an overlay removes its mirrored voice and invisibility."
   (with-temp-buffer
     (insert "abcdef")
-    (let ((overlay (make-overlay 2 5))
-          (ems--voiceify-overlays nil))
-      (overlay-put overlay 'face 'highlight)
-      (overlay-put overlay 'invisible t)
-      (put-text-property 2 5 'personality 'voice-bolden)
-      (put-text-property 2 5 'invisible t)
-      (let ((ems--voiceify-overlays t))
-        (cl-letf (((symbol-function 'tts-get-voice-for-face)
-                   (lambda (face)
-                     (and (eq face 'highlight) 'voice-bolden))))
-          (emacsvox--advice-delete-overlay-before overlay)))
+    (let ((overlay (make-overlay 2 5)))
+      (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                 (lambda (face) (and (eq face 'highlight) 'voice-bolden))))
+        (overlay-put overlay 'face 'highlight)
+        (overlay-put overlay 'invisible t)
+        (should (get-text-property 2 'personality))
+        (should (get-text-property 2 'invisible))
+        (delete-overlay overlay))
       (should-not (get-text-property 2 'personality))
       (should-not (get-text-property 2 'invisible)))))
 
@@ -151,20 +148,12 @@
           (insert "abcdef")
           (with-current-buffer target
             (insert "uvwxyz"))
-          (let ((overlay (make-overlay 2 4 source))
-                (ems--voiceify-overlays nil))
-            (overlay-put overlay 'face 'highlight)
-            (overlay-put overlay 'invisible t)
-            (with-current-buffer source
-              (put-text-property 2 4 'personality 'voice-bolden)
-              (put-text-property 2 4 'invisible t))
-            (let ((ems--voiceify-overlays t))
-              (cl-letf (((symbol-function 'tts-get-voice-for-face)
-                         (lambda (face)
-                           (and (eq face 'highlight)
-                                'voice-bolden))))
-                (emacsvox--advice-move-overlay-before
-                 overlay 3 6 target)))
+          (let ((overlay (make-overlay 2 4 source)))
+            (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                       (lambda (face) (and (eq face 'highlight) 'voice-bolden))))
+              (overlay-put overlay 'face 'highlight)
+              (overlay-put overlay 'invisible t)
+              (move-overlay overlay 3 6 target))
             (with-current-buffer source
               (should-not (get-text-property 2 'personality))
               (should-not (get-text-property 2 'invisible)))
@@ -176,6 +165,47 @@
         (kill-buffer source))
       (when (buffer-live-p target)
         (kill-buffer target)))))
+
+(ert-deftest emacsvox-overlay-moving-honors-native-bounds-and-failure ()
+  "Only a successful move should transfer a voice or hide a new range."
+  (with-temp-buffer
+    (insert "abcdefgh")
+    (let ((overlay (make-overlay 1 4)))
+      (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                 (lambda (face) (and (eq face 'highlight) 'voice-bolden))))
+        (overlay-put overlay 'face 'highlight)
+        (overlay-put overlay 'invisible t)
+        (should-error (move-overlay overlay 4 'invalid) :type 'wrong-type-argument)
+        (should (eq (get-text-property 2 'personality) 'voice-bolden))
+        (should (get-text-property 2 'invisible))
+        (narrow-to-region 4 7)
+        (should (eq overlay (move-overlay overlay 13 (copy-marker 5))))
+        (should (= (point-min) 4))
+        (should (= (point-max) 7))
+        (widen)
+        (should (= (overlay-start overlay) 5))
+        (should (= (overlay-end overlay) 9))
+        (should (equal (emacsvox-aural--feedback-copy (ems--this-line)) "abcd"))
+        (should-not (get-text-property 2 'personality))
+        (should (eq (get-text-property 8 'personality) 'voice-bolden))
+        (delete-overlay overlay)
+        (should (equal (emacsvox-aural--feedback-copy (ems--this-line)) "abcdefgh"))
+        (should-not (get-text-property 8 'personality))))))
+
+(ert-deftest emacsvox-overlay-font-lock-face-follows-the-overlay ()
+  "A font-lock voice should follow a move and disappear on deletion."
+  (with-temp-buffer
+    (insert "abcdefgh")
+    (let ((overlay (make-overlay 1 4)))
+      (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                 (lambda (face) (and (eq face 'highlight) 'voice-bolden))))
+        (overlay-put overlay 'font-lock-face 'highlight)
+        (should (eq (get-text-property 2 'personality) 'voice-bolden))
+        (move-overlay overlay 5 8)
+        (should-not (get-text-property 2 'personality))
+        (should (eq (get-text-property 6 'personality) 'voice-bolden))
+        (delete-overlay overlay)
+        (should-not (get-text-property 6 'personality))))))
 
 (provide 'emacsvox-overlay-tests)
 ;;; emacsvox-overlay-tests.el ends here

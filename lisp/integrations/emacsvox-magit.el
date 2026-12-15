@@ -62,7 +62,6 @@
 (defvar transient-current-command)
 (defvar with-editor-post-cancel-hook)
 (defvar with-editor-post-finish-hook)
-(defvar ems--voiceify-overlays)
 
 ;;;  Map voices to faces:
 
@@ -2058,14 +2057,12 @@ When ASYNCHRONOUS is non-nil, use process facts for terminal states."
              (emacsvox-aural-face-names (overlay-get overlay 'face))
              (emacsvox-aural-face-names (overlay-get overlay 'font-lock-face))))))))
 
-(defun emacsvox-magit--preserve-highlighted-source (original overlay &rest arguments)
-  "Call legacy overlay adapter ORIGINAL without mirroring Magit focus voices.
-OVERLAY and ARGUMENTS are passed unchanged.  Source faces and deliberate
-personality properties remain authoritative, including custom hash voices."
-  (let ((ems--voiceify-overlays
-         (and ems--voiceify-overlays
-              (not (emacsvox-magit--focus-overlay-p overlay)))))
-    (apply original overlay arguments)))
+(defun emacsvox-magit--preserve-highlighted-source (original overlay face)
+  "Use ORIGINAL to resolve FACE unless OVERLAY represents Magit focus.
+Keep deliberate personalities, including custom hash voices, during
+highlight creation, movement and removal."
+  (unless (emacsvox-magit--focus-overlay-p overlay)
+    (funcall original overlay face)))
 
 (defun emacsvox-magit--source-faces (original &optional position buffer)
   "Capture source faces through ORIGINAL at POSITION in BUFFER.
@@ -2087,11 +2084,10 @@ with Magit navigation about the source text's voices."
               #'emacsvox-magit--source-faces))
 
 (with-eval-after-load 'emacsvox-advice
-  (dolist (target '(emacsvox--advice-overlay-put-after
-                    emacsvox--advice-delete-overlay-before
-                    emacsvox--advice-move-overlay-before))
-    (unless (advice-member-p #'emacsvox-magit--preserve-highlighted-source target)
-      (advice-add target :around #'emacsvox-magit--preserve-highlighted-source))))
+  (unless (advice-member-p #'emacsvox-magit--preserve-highlighted-source
+                           'emacsvox--overlay-voice)
+    (advice-add 'emacsvox--overlay-voice :around
+                #'emacsvox-magit--preserve-highlighted-source)))
 
 ;;; Repository list:
 

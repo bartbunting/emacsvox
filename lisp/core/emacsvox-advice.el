@@ -216,24 +216,42 @@ the buffer would overwrite existing voices as the match moves."
                    (string-prefix-p "isearch-group-" (symbol-name face))))
     (tts-get-voice-for-face face)))
 
-(defun emacsvox--advice-delete-overlay-before (overlay)
-  "Augment voice lock."
-  (when ems--voiceify-overlays
-    (let* ((buffer (overlay-buffer overlay))
-           (start (overlay-start overlay))
-           (end (overlay-end overlay))
-           (voice
-            (emacsvox--overlay-voice overlay (overlay-get overlay 'face)))
-           (invisible (overlay-get overlay 'invisible)))
-      (when (and start end voice buffer)
-        (with-current-buffer buffer
-          (save-restriction
-            (widen) (ems--remove-personality start end voice buffer))))
-      (when (and start end invisible)
-        (ems--mirror-overlay-invisibility buffer start end nil)))))
+(defun emacsvox--advice-relocate-overlay-around (original overlay &rest arguments)
+  "Transfer the mirrored properties of OVERLAY after a successful move or deletion.
+Call ORIGINAL with ARGUMENTS unchanged.  Use the actual destination because
+Emacs can reverse, clamp or resolve marker arguments, even outside a narrowing."
+  (if (not ems--voiceify-overlays)
+      (apply original overlay arguments)
+    (let ((source (overlay-buffer overlay))
+          (start (overlay-start overlay))
+          (end (overlay-end overlay))
+          (voice (emacsvox--overlay-voice
+                  overlay (or (overlay-get overlay 'face)
+                              (overlay-get overlay 'font-lock-face))))
+          (hidden (overlay-get overlay 'invisible)))
+      (prog1 (apply original overlay arguments)
+        (when (and source (or voice hidden))
+          (with-current-buffer source
+            (save-restriction
+              (widen)
+              (when voice (ems--remove-personality start end voice))
+              (when hidden (ems--mirror-overlay-invisibility source start end nil)))))
+        (when (and (overlay-buffer overlay) (or voice hidden))
+          (with-current-buffer (overlay-buffer overlay)
+            (save-restriction
+              (widen)
+              (when voice
+                (ems--add-personality (overlay-start overlay) (overlay-end overlay) voice))
+              (when hidden
+                (ems--mirror-overlay-invisibility
+                 (current-buffer) (overlay-start overlay) (overlay-end overlay) hidden)))))))))
 
 (advice-add
- 'delete-overlay :before #'emacsvox--advice-delete-overlay-before
+ 'delete-overlay :around #'emacsvox--advice-relocate-overlay-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'move-overlay :around #'emacsvox--advice-relocate-overlay-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-overlay-put-after (overlay property value)
@@ -259,31 +277,6 @@ the buffer would overwrite existing voices as the match moves."
 
 (advice-add
  'overlay-put :after #'emacsvox--advice-overlay-put-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-move-overlay-before
-    (overlay beginning end &optional object)
-  "Used by emacsvox to augment voice lock."
-  (when ems--voiceify-overlays
-    (let* ((buffer (overlay-buffer overlay))
-           (voice
-            (emacsvox--overlay-voice overlay (overlay-get overlay 'face)))
-           (invisible (overlay-get overlay 'invisible)))
-      (unless object (setq object (or buffer (current-buffer))))
-      (when
-          (and voice (integerp (overlay-start overlay))
-               (integerp (overlay-end overlay)))
-        (ems--remove-personality (overlay-start overlay)
-                                 (overlay-end overlay) voice buffer)
-        (ems--add-personality beginning end voice object))
-      (when invisible
-        (when buffer
-          (ems--mirror-overlay-invisibility
-           buffer (overlay-start overlay) (overlay-end overlay) nil))
-        (ems--mirror-overlay-invisibility object beginning end invisible)))))
-
-(advice-add
- 'move-overlay :before #'emacsvox--advice-move-overlay-before
  '((name . emacsvox)))
 
 ;;;  advice cursor movement commands to speak

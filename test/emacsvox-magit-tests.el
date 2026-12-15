@@ -2715,15 +2715,17 @@
     (emacsvox-magit-test--with-sections
       (forward-line 1)
       (let ((inhibit-read-only t))
-        (put-text-property (point) (1+ (point)) 'personality 'voice-animate))
+        (put-text-property (point) (+ 2 (point)) 'personality 'voice-animate))
       (magit-section-update-highlight t)
       (let ((overlay (car magit-section-highlight-overlays)))
         (overlay-put overlay 'font-lock-face face)
         ;; Font Lock can later copy font-lock-face into face outside Magit.
         (overlay-put overlay 'face face)
         (move-overlay overlay (1+ (point)) (line-end-position))
+        (should (eq (get-text-property (1+ (point)) 'personality) 'voice-animate))
         (delete-overlay overlay))
-      (should (eq (get-text-property (point) 'personality) 'voice-animate)))))
+      (should (eq (get-text-property (point) 'personality) 'voice-animate))
+      (should (eq (get-text-property (1+ (point)) 'personality) 'voice-animate)))))
 
 (ert-deftest emacsvox-magit-completion-and-entry-have-independent-lanes ()
   (let ((process (make-process :name "emacsvox-magit-test" :command '("true")
