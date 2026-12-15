@@ -95,7 +95,7 @@
                   (emacsvox-icon 'task-done)
                   (tts-speak "Message sent"))
               (emacsvox-icon 'warn-user)
-              (tts-speak "Message was not sent"))
+              (tts-speak "Send failed or incomplete"))
             result)
         (quit
          (emacsvox-icon 'warn-user)

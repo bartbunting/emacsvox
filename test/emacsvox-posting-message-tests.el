@@ -471,5 +471,28 @@
       (should (string-match-p "hidden password" (car result)))
       (should-not (string-match-p "PrivateToken" (prin1-to-string result))))))
 
+(ert-deftest emacsvox-posting-message-accounts-for-partial-delivery ()
+  "A failed second method does not undo a successful first method."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (setq-local message-kill-buffer-query nil)
+    (insert "From: One <one@example.invalid>\nTo: Two <two@example.invalid>\n"
+            "Subject: Test\n" mail-header-separator "\nBody\n")
+    (let* (methods
+           (message-send-method-alist
+            (list (list 'first #'always (lambda (_) (push 'first methods) t))
+                  (list 'second #'always (lambda (_) (push 'second methods) nil))))
+           (message-syntax-checks '((bogus-recipient . disabled)))
+           (message-send-hook nil)
+           (message-confirm-send nil)
+           (result
+            (emacsvox-test--posting-output
+             (lambda ()
+               (should-not (call-interactively #'message-send))))))
+      (should (equal methods '(second first)))
+      (should (string-match-p "Send failed or incomplete" (car result)))
+      (should-not (string-match-p "Message was not sent" (car result))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
