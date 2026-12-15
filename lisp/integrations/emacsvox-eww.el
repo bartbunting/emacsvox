@@ -1826,7 +1826,7 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
 
 (defun emacsvox-eww--move-element (element speak backward)
   "Find the next ELEMENT, searching in reverse when BACKWARD.
-Read its contents when SPEAK or automatic reading is enabled."
+SPEAK is a raw prefix argument or a request for speech from Lisp."
   (let* ((property (if (eq element 'li) 'shr-continuation-indentation element))
          (match (save-excursion
                   (if backward
@@ -1836,12 +1836,21 @@ Read its contents when SPEAK or automatic reading is enabled."
         (progn
           (goto-char (prop-match-beginning match))
           (setq emacsvox-eww-el-nav-history element)
-          (when (or emacsvox-eww-autospeak speak)
+          (when (cond
+                 ((null speak) emacsvox-eww-autospeak)
+                 ((equal speak '(16))
+                  (setq emacsvox-eww-autospeak (not emacsvox-eww-autospeak)))
+                 ((or (consp speak) (numberp speak) (eq speak '-))
+                  (not emacsvox-eww-autospeak))
+                 (t t))
             (emacsvox-speak-region (point) (prop-match-end match))))
       (message "Did not move."))))
 
 (defun emacsvox-eww-next-element (el &optional speak)
-  "Move forward to the next specified element."
+  "Move to the next specified HTML element.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success.
+From Lisp, pass t for SPEAK to request speech."
   (interactive
    (list
     (progn
@@ -1855,7 +1864,10 @@ Read its contents when SPEAK or automatic reading is enabled."
   (emacsvox-eww--move-element el speak nil))
 
 (defun emacsvox-eww-previous-element (el &optional speak)
-  "Move backward  to the previous  specified element."
+  "Move to the previous specified HTML element.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success.
+From Lisp, pass t for SPEAK to request speech."
   (interactive
    (list
     (progn
@@ -1868,23 +1880,27 @@ Read its contents when SPEAK or automatic reading is enabled."
   (emacsvox-eww--move-element el speak t))
 
 (defun emacsvox-eww-next-element-from-history ()
-  "Uses element navigation history to decide where we jump."
+  "Move to the next element of the last type visited.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success."
   (interactive)
   
   (cond
    (emacsvox-eww-el-nav-history
     (funcall-interactively #'emacsvox-eww-next-element
-                           emacsvox-eww-el-nav-history))
+                           emacsvox-eww-el-nav-history current-prefix-arg))
    (t (error "No elements in navigation history"))))
 
 (defun emacsvox-eww-previous-element-from-history ()
-  "Uses element navigation history to decide where we jump."
+  "Move to the previous element of the last type visited.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success."
   (interactive)
   
   (cond
    (emacsvox-eww-el-nav-history
     (funcall-interactively #'emacsvox-eww-previous-element
-                           emacsvox-eww-el-nav-history))
+                           emacsvox-eww-el-nav-history current-prefix-arg))
    (t (error "No elements in navigation history"))))
 
 (defun emacsvox-eww-here-tags ()
@@ -1929,18 +1945,22 @@ Read its contents when SPEAK or automatic reading is enabled."
           nil emacsvox-eww-el-cache))))))
 
 (defun emacsvox-eww-next-element-like-this (element)
-  "Moves to next element like current.
-Prompts if content at point is enclosed by multiple elements."
+  "Move to the next element of the type at point.
+Choose a type if several elements enclose point.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success."
   (interactive
    (list (emacsvox-eww-read-tags-like-this)))
-  (funcall-interactively #'emacsvox-eww-next-element  element))
+  (funcall-interactively #'emacsvox-eww-next-element element current-prefix-arg))
 
 (defun emacsvox-eww-previous-element-like-this (element)
-  "Moves to next element like current.
-Prompts if content at point is enclosed by multiple elements."
+  "Move to the previous element of the type at point.
+Choose a type if several elements enclose point.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success."
   (interactive
    (list (emacsvox-eww-read-tags-like-this)))
-  (funcall-interactively #'emacsvox-eww-previous-element  element))
+  (funcall-interactively #'emacsvox-eww-previous-element element current-prefix-arg))
 
 (defun emacsvox-eww--element-at-point ()
   "Return (TAG START END) for the current element, or nil.
@@ -1974,9 +1994,9 @@ read the smallest enclosing element."
 
 ;; Generate next and previous structural navigators:
 (defcustom emacsvox-eww-autospeak t
-  "Turn this on to make section navigation autospeak.
-This also reverses the meaning of the prefix-arg to section nav
-  commands."
+  "Read the element reached by a successful structural jump.
+A prefix reverses this setting for one jump.  A double universal
+prefix changes the setting for this and subsequent jumps."
   :type 'boolean
   :group 'emacsvox-eww)
 
@@ -1986,14 +2006,10 @@ This also reverses the meaning of the prefix-arg to section nav
  do
  (eval
   `(defun ,(intern (format "emacsvox-eww-next-%s" f)) (&optional speak)
-     ,(format
-       "Move forward to the next %s.
-Optional interactive prefix arg speaks the %s.  Second
-interactive prefix toggles this flag.  See user option
-`emacsvox-eww-autospeak' on how to reverse this behavior.
-Second interactive prefix arg toggles default value of this flag.
-The %s is automatically spoken if there is no user activity."
-       f f f)
+     ,(format "Move to the next %s.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success.
+From Lisp, pass t for SPEAK to request speech." f)
      (interactive "P")
      
      (let ((s (intern ,(format "%s" f))))
@@ -2003,17 +2019,13 @@ The %s is automatically spoken if there is no user activity."
          (emacsvox-icon 'item))
        (when (eq s 'p)
          (emacsvox-icon 'paragraph))
-       (when (and speak (= 16 (car speak)))
-         (setq emacsvox-eww-autospeak (not emacsvox-eww-autospeak)))
        (funcall-interactively #'emacsvox-eww-next-element s speak))))
  (eval
   `(defun ,(intern (format "emacsvox-eww-previous-%s" f)) (&optional speak)
-     ,(format "Move backward to the next %s.
-Optional interactive prefix arg speaks the %s.
-Second interactive prefix toggles this flag.
-See user option `emacsvox-eww-autospeak' on how to reverse this behavior.
-The %s is automatically spoken if there is no user activity."
-              f f f)
+     ,(format "Move to the previous %s.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success.
+From Lisp, pass t for SPEAK to request speech." f)
      (interactive "P")
      
      (let ((s (intern ,(format "%s" f))))
@@ -2023,9 +2035,7 @@ The %s is automatically spoken if there is no user activity."
          (emacsvox-icon 'item))
        (when (eq s 'p)
          (emacsvox-icon 'paragraph))
-       (when (and speak (= 16 (car speak)))
-         (setq emacsvox-eww-autospeak (not emacsvox-eww-autospeak)))
-       (funcall-interactively #'emacsvox-eww-previous-element s)))))
+       (funcall-interactively #'emacsvox-eww-previous-element s speak)))))
 
 (defun emacsvox--advice-google-url-filter-args (arguments)
   "Canonicalize a Google result URL in the first of ARGUMENTS."

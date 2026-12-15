@@ -1368,5 +1368,42 @@
       (should-error (call-interactively (key-binding (kbd "M-SPC")))
                     :type 'user-error))))
 
+(ert-deftest emacsvox-eww-structural-prefix-applies-in-either-direction ()
+  "A single prefix reverses automatic reading for one successful jump."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (h1 nil "First") (h2 nil "Middle") (h3 nil "Last")))
+    (dolist (key '("." "," "N" "P"))
+      (dolist (auto '(nil t))
+        (dolist (prefix '(nil (4) (16) 3 16 - -1 0))
+          (goto-char (if (member key '("." "N")) (point-min) (point-max)))
+          (unless (bobp) (search-backward "Last"))
+          (let* ((current-prefix-arg prefix)
+                 (emacsvox-eww-autospeak auto)
+                 (emacsvox-eww-el-nav-history 'h)
+                 (wire (car (emacsvox-test--eww-output
+                             (lambda () (call-interactively (key-binding key)))))))
+            (should (looking-at "Middle"))
+            (should (eq (and (string-match-p "Middle" wire) t)
+                        (if prefix (not auto) auto)))
+            (should (eq emacsvox-eww-autospeak
+                        (if (equal prefix '(16)) (not auto) auto)))))))))
+
+(ert-deftest emacsvox-eww-structural-prefix-keeps-explicit-requests ()
+  "Lisp can request speech and a failed jump cannot change autospeak."
+  (with-temp-buffer
+    (emacsvox-test--eww-page '(div nil (h1 nil "First") (h2 nil "Last")))
+    (let ((emacsvox-eww-el-nav-history nil))
+      (dolist (auto '(nil t))
+        (goto-char (point-min))
+        (let* ((emacsvox-eww-autospeak auto)
+               (wire (car (emacsvox-test--eww-output
+                           (lambda () (emacsvox-eww-next-h 'speak))))))
+          (should (string-match-p "Last" wire))
+          (let ((current-prefix-arg '(16)))
+            (emacsvox-test--eww-output
+             (lambda () (call-interactively (key-binding ".")))))
+          (should (eq emacsvox-eww-autospeak auto)))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
