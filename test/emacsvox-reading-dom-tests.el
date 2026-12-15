@@ -257,6 +257,7 @@
                   ("n" "Snow" "3" "Night" "select-object")
                   ("M-n" "A short" "3" "Night" "select-object")
                   ("p" "Night" "2" "Snow Day" "item")
+                  ("p" "By Beta" "1" "Blue" "select-object")
                   ("M-p" "Snow" "1" "Blue" "select-object")))
     (pcase-let* ((`(,key ,from ,id ,title ,cue) step)
                  (result
@@ -299,6 +300,82 @@
                 (should (= here (point)))))))))
     (should (string-empty-p (car result)))
     (should-not (cadr result))))
+
+(ert-deftest emacsvox-bookshare-expand-once ()
+  "Space keeps the search and the identity of the book throughout its details."
+  (let* ((calls 0)
+         (result
+          (emacsvox-test--bookshare-output
+           (lambda ()
+             (let ((inhibit-read-only t))
+               (emacsvox-bookshare-bookshare-handler
+                '(bookshare nil (book nil (list nil
+                                (result nil (id nil "1") (title nil "Harbour")
+                                        (author nil "North"))
+                                (result nil (id nil "2") (title nil "Lake")
+                                        (author nil "South")))))))
+             (goto-char (point-min))
+             (setq emacsvox-bookshare-last-action-uri
+                   (emacsvox-bookshare-rest-endpoint "book/browse/latest" ""))
+             (let ((search emacsvox-bookshare-last-action-uri)
+                   (command (key-binding " ")))
+               (cl-letf (((symbol-function 'emacsvox-bookshare-get-result)
+                          (lambda (request)
+                            (cl-incf calls)
+                            (should (string-search "/book/id/1/for/" request))
+                            '(bookshare nil
+                              (book nil
+                               (metadata nil (summary nil "Winter reading")
+                                         (download-format nil "daisy")))))))
+                 (search-forward "Harbour")
+                 (let ((title (point)))
+                   (call-interactively command)
+                   (let ((detail (point)))
+                     (should (looking-at-p "    Summary:"))
+                     (should (equal "1" (emacsvox-bookshare-get-id)))
+                     (should (equal "Harbour" (emacsvox-bookshare-get-title)))
+                     (call-interactively command)
+                     (should (= detail (point))))
+                   (search-forward "Winter")
+                   (should (equal "North" (emacsvox-bookshare-get-author)))
+                   (call-interactively command)
+                   (goto-char title)
+                   (call-interactively command)
+                   (should (= title (point)))
+                   (should (= calls 1))
+                   (should (equal search emacsvox-bookshare-last-action-uri)))
+                 (call-interactively (key-binding "n"))
+                 (should (equal "2" (emacsvox-bookshare-get-id)))))))))
+    (let* ((wire (car result))
+           (plan (car (cadr result)))
+           (context (emacsvox-aural-concrete-plan-context plan)))
+      (should (string-match "^s$" wire))
+      (should (string-match "open-object" wire (match-end 0)))
+      (should (string-match "Winter reading" wire (match-end 0)))
+      (should (string-match "daisy" wire (match-end 0)))
+      (should (string-match "large-movement" wire (match-end 0)))
+      (should-not (string-match-p "open-object" wire (match-end 0)))
+      (should (eq 'bookshare (plist-get context :module)))
+      (should (eq 'inspection (plist-get context :occasion)))
+      (should (equal '(bookshare-result "1")
+                     (emacsvox-aural-concrete-plan-object-id plan))))))
+
+(ert-deftest emacsvox-bookshare-expand-failure ()
+  "Reject a non-result and leave a failed expansion available to retry."
+  (let ((result
+         (emacsvox-test--bookshare-output
+          (lambda ()
+            (emacsvox-test--bookshare-results)
+            (let ((command (key-binding " ")))
+              (should-error (call-interactively command) :type 'user-error)
+              (search-forward "Blue")
+              (let ((before (buffer-string)) (here (point)))
+                (cl-letf (((symbol-function 'emacsvox-bookshare-get-result)
+                           (lambda (_request) nil)))
+                  (should-error (call-interactively command))
+                  (should (equal-including-properties before (buffer-string)))
+                  (should (= here (point))))))))))
+    (should-not (string-match-p "open-object\\|large-movement" (car result)))))
 
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

@@ -752,7 +752,7 @@ b Browse
       (add-text-properties
        start (point)
        (list
-        'author author 'title title 'id id
+        'bookshare-result t 'author author 'title title 'id id
         emacsvox-aural-object-property
         (unless (string-empty-p id) (list 'bookshare-result id))
         'directory directory 'target target
@@ -814,7 +814,7 @@ b Browse
                                         ; Show availability:
     (insert
      (format "Available: %s"
-             (mapconcat #'dom-inner-text available " ")))))
+             (mapconcat #'emacsvox-dom-inner-text available " ")))))
 
 ;;;  Generate Declarations:
 (declare-function emacsvox-bookshare-get-author    "emacsvox-bookshare" nil)
@@ -924,36 +924,55 @@ b Browse
       (?l (call-interactively 'emacsvox-bookshare-action))
       (otherwise (error "Unrecognized browse action.")))))
 
+(defun emacsvox-bookshare--insert-details (id)
+  "Insert details for ID without replacing the search used for paging."
+  (let* ((emacsvox-bookshare-last-action-uri nil)
+         (response (emacsvox-bookshare-id-search id))
+         (inhibit-read-only t)
+         (title (line-beginning-position))
+         (end (line-end-position))
+         (properties
+          (append (list 'metadata t)
+                  (cl-loop for key in (list 'id 'author 'title 'directory 'target
+                                             emacsvox-aural-object-property)
+                           append (list key (get-text-property title key))))))
+    (unless (and response (dom-by-tag response 'metadata))
+      (user-error "No Bookshare details for this result"))
+    (atomic-change-group
+      (goto-char end)
+      (insert "\n")
+      (let ((start (point)))
+        (emacsvox-bookshare-bookshare-handler response)
+        (indent-rigidly start (point) 4)
+        (add-text-properties start (point) properties)
+        (put-text-property title end 'metadata t)
+        (cons start (point))))))
+
 (defun emacsvox-bookshare-expand-at-point ()
-  "Expand entry at point by retrieving metadata.
-Once retrieved, memoize to avoid multiple retrievals."
+  "Read details for the current result and keep them below its title."
   (interactive)
   (emacsvox-bookshare-assert)
-  (emacsvox-icon 'open-object)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title))
-         (metadata (emacsvox-bookshare-get-metadata))
-         (start nil)
-         (response (emacsvox-bookshare-id-search id)))
+  (let* ((title (line-beginning-position))
+         (id (get-text-property title 'id)))
     (cond
-     (metadata (message "Entry already expanded."))
+     ((or (null id) (string-empty-p id))
+      (user-error "No Bookshare result here"))
+     ((get-text-property title 'metadata) (message "Entry already expanded."))
      (t
-      (add-text-properties (line-beginning-position)
-                           (line-end-position)
-                           (list  'metadata t))
-      (goto-char (line-end-position))
-      (insert "\n")
-      (setq start (point))
-      (emacsvox-bookshare-bookshare-handler response)
-      (add-text-properties start (point)
-                           (list 'metadata t 'id id 'target target))
-      (indent-rigidly start (point) 4)
-      (emacsvox-speak-region start (point))))
-    (goto-char start)
-    (emacsvox-icon 'large-movement)))
+      (pcase-let ((`(,start . ,end)
+                   (save-excursion (emacsvox-bookshare--insert-details id))))
+        (goto-char start)
+        (emacsvox-aural-call-with-submission
+         (lambda ()
+           (if-let* ((text (emacsvox-speak-region-content start end)))
+               (emacsvox-aural-submit
+                text
+                :compatibility-actions
+                (list (emacsvox-aural-compatibility-icon 'open-object)
+                      (emacsvox-aural-compatibility-icon 'large-movement 'after)))
+             (emacsvox-speak--windowful-in-range start end)))
+         :module 'bookshare :occasion 'inspection
+         :interruption-policy (if tts-stop-immediately 'lane 'none)))))))
 
 (defun emacsvox-bookshare-download-daisy-at-point ()
   "Download Daisy version of book under point.
@@ -1342,9 +1361,10 @@ Useful for fulltext search in a book."
   "Visit the next title, or the previous one when BACKWARD is non-nil."
   ;; Expanded descriptions have the same ID as the title.
   (let ((match (save-excursion
+                 (beginning-of-line)
                  (if backward
-                     (text-property-search-backward 'title nil nil t)
-                   (text-property-search-forward 'title nil nil t)))))
+                     (text-property-search-backward 'bookshare-result nil nil t)
+                   (text-property-search-forward 'bookshare-result nil nil t)))))
     (unless match
       (user-error "No %s Bookshare result" (if backward "previous" "next")))
     (goto-char (prop-match-beginning match))
