@@ -377,6 +377,35 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
   (emacsvox--region-deletion-around
    'delete-region original beginning end nil))
 
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice"
+                  (start end properties &optional object))
+
+(defun emacsvox--extract-kill (extract beg end &optional delete)
+  "Pass BEG, END and DELETE to EXTRACT, retaining protection from overlays."
+  (let* ((filter-buffer-substring-function extract)
+         (start (min beg end)) (limit (max beg end)) (pos start) ranges)
+    (while (< pos limit)
+      (let ((next (next-single-char-property-change pos 'secret nil limit)))
+        (when (get-char-property pos 'secret)
+          (push (cons (- pos start) (- next start)) ranges))
+        (setq pos next)))
+    (let* ((original (and ranges (buffer-substring-no-properties start limit)))
+           (text (funcall extract beg end delete)))
+      (when (and ranges (stringp text))
+        (setq text (copy-sequence text))
+        ;; A filter may change the offsets of the protected characters.
+        (unless (equal text original) (setq ranges (list (cons 0 (length text)))))
+        (pcase-dolist (`(,from . ,to) ranges)
+          (put-text-property from to 'emacsvox-aural--password-source t text)
+          (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text)))
+      text)))
+
+(defun emacsvox--advice-protect-kill-around (original &rest arguments)
+  "Protect the ranges that ORIGINAL actually copies or deletes."
+  (let ((filter-buffer-substring-function
+         (apply-partially #'emacsvox--extract-kill filter-buffer-substring-function)))
+    (apply original arguments)))
+
 (defun emacsvox--advice-kill-region-around
     (original beginning end &rest arguments)
   "Call ORIGINAL and announce an interactive kill from BEGINNING to END."

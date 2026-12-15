@@ -1119,6 +1119,10 @@ to ORIGINAL unchanged."
  'delete-region :around #'emacsvox--advice-delete-region-around
  '((name . emacsvox)))
 
+(dolist (cmd '(kill-region copy-region-as-kill))
+  (advice-add cmd :around #'emacsvox--advice-protect-kill-around
+              '((name . emacsvox-kill-protection))))
+
 (advice-add
  'kill-region :around #'emacsvox--advice-kill-region-around
  '((name . emacsvox)))

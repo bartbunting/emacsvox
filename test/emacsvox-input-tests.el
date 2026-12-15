@@ -789,5 +789,51 @@ Return the reader's result and the speech and stop events in order."
                      " ")))
     (should (equal (nreverse heard) '("Prompt: " "space")))))
 
+(ert-deftest emacsvox-input-secret-overlay-survives-copy-kill-and-paste ()
+  "Copy in either direction and keep public text on both sides readable."
+  (dolist (command '(kill-region kill-ring-save))
+    (dolist (forward '(nil t))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (last-command nil) (transient-mark-mode t) (select-active-regions nil)
+            (interprogram-paste-function nil) (interprogram-cut-function nil)
+            (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+            (emacsvox-aural-presentation-history nil) queued)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'tts--speak)
+                   (lambda (text) (push (emacsvox-aural--feedback-copy text) queued))))
+          (with-temp-buffer
+            (insert "From SamplePhrase here")
+            (overlay-put (make-overlay 6 18) 'secret t)
+            (goto-char (if forward (point-max) (point-min)))
+            (set-mark (if forward (point-min) (point-max)))
+            (call-interactively command)
+            (should (eq (zerop (buffer-size)) (eq command 'kill-region))))
+          (should (equal (car kill-ring) "From SamplePhrase here"))
+          (with-temp-buffer
+            (call-interactively #'emacsvox-speak-current-kill)
+            (call-interactively #'yank)
+            (should (equal (buffer-string) "From SamplePhrase here"))
+            (call-interactively #'emacsvox-speak-line)
+            (should (member "From hidden password here" queued))
+            (should-not (string-match-p "SamplePhrase" (format "%S" queued)))))))))
+
+(ert-deftest emacsvox-input-secret-overlay-respects-the-kill-filter ()
+  "Call a transforming filter once and avoid assuming unchanged offsets."
+  (with-temp-buffer
+    (insert "From SamplePhrase here")
+    (overlay-put (make-overlay 6 18) 'secret t)
+    (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+           (last-command nil) (interprogram-cut-function nil) (calls 0)
+           (filter-buffer-substring-function
+            (lambda (beg end delete)
+              (cl-incf calls)
+              (should-not delete)
+              (string-remove-prefix "From " (buffer-substring beg end)))))
+      (copy-region-as-kill (point-min) (point-max))
+      (should (= calls 1))
+      (should (equal (car kill-ring) "SamplePhrase here"))
+      (should (equal (emacsvox-aural--feedback-copy (car kill-ring)) "hidden password"))
+      (should-not (get-text-property 6 'emacsvox-aural--password-source)))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here
