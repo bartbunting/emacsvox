@@ -541,9 +541,6 @@ Useful if table of contents in toc.ncx is empty."
            (locator (cl-first fields))
            (fragment (cl-second fields)))
       (when fragment (setq fragment (format "#%s" fragment)))
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda nil (ems--fastload emacsvox-speak-directory-settings)))
       (emacsvox-epub-browse-content
        emacsvox-epub-this-epub locator fragment)))
    (t (browse-url url))))

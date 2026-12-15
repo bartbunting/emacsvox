@@ -227,5 +227,80 @@
         nil
         ("plocate" "-i" "Accessible Emacs"))))))
 
+(defun emacsvox-test--epub-read (html tracked reader)
+  "Render HTML in EWW and record speech from READER with TRACKED support."
+  (unless (libxml-available-p) (ert-skip "EWW needs libxml"))
+  (require 'emacsvox-tracked-reading)
+  (let* ((speaker (make-pipe-process :name "epub-test" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox--tracked-reading-session nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-speak-messages nil)
+         (emacsvox-speak-directory-settings ".emacsvox-absent-fixture.el")
+         (emacsvox-epub-scratch (generate-new-buffer " *epub-test*"))
+         (book (make-emacsvox-epub :base "OPS/" :path "fixture.epub"
+                                   :ls '("OPS/part.xhtml")))
+         (url "file:///tmp/epub-test.html")
+         (emacsvox-eww-post-hook nil)
+         (emacsvox-eww-rename-buffer nil)
+         (eww-mode-hook nil)
+         writes)
+    (unwind-protect
+        (with-temp-buffer
+          (let ((target (current-buffer)))
+            (eww-mode)
+            (setq-local eww-data (list :url url :title "Chapter"))
+            (setq-local emacsvox-use-icons t)
+            (process-put speaker tts--tracked-playback-completion-property tracked)
+            (cl-letf (((symbol-function 'emacsvox-epub--archive-output)
+                       (lambda (&rest _) html))
+                      ((symbol-function 'browse-url-of-buffer)
+                       (lambda ()
+                         (goto-char (point-min))
+                         (eww-display-html 'utf-8 url nil nil target)
+                         (with-current-buffer target
+                           (emacsvox-eww-after-render-hook))))
+                      ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'process-send-string)
+                       (lambda (process text)
+                         (when (eq process speaker) (push text writes)))))
+              (with-temp-buffer
+                (setq emacsvox-epub-this-epub book)
+                (funcall reader))
+              (emacsvox-aural-flush-pending-deliveries speaker)
+              (should (eq emacsvox-epub-this-epub book))
+              (should (eq emacsvox-we-url-executor #'emacsvox-epub-url-executor))
+              (should-not emacsvox-eww-post-hook)
+              (apply #'concat (nreverse writes)))))
+      (when emacsvox--tracked-reading-session
+        (emacsvox--tracked-reading-cancel t))
+      (kill-buffer emacsvox-epub-scratch)
+      (delete-process speaker))))
+
+(ert-deftest emacsvox-epub-link-reads-without-directory-settings ()
+  "An optional settings file cannot prevent reading a chapter link."
+  (let ((wire (emacsvox-test--epub-read
+               "<html><head><title>Chapter</title></head><body>Opening.</body></html>"
+               t (lambda ()
+                   (funcall-interactively #'emacsvox-epub-url-executor
+                                          "cid:part.xhtml")))))
+    (should (string-match-p "select-object" wire))
+    (should (string-match-p "Opening" wire))))
+
+(ert-deftest emacsvox-epub-missing-chapter-leaves-other-pages-alone ()
+  "A broken link cannot schedule settings for the next EWW document."
+  (let ((emacsvox-epub-this-epub (make-emacsvox-epub :base "OPS/"))
+        (emacsvox-eww-post-hook '(ignore)))
+    (should-error (emacsvox-epub-url-executor "cid:absent.xhtml"))
+    (should (equal emacsvox-eww-post-hook '(ignore)))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here
