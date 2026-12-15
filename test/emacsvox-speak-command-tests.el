@@ -1041,5 +1041,34 @@
                     (should-not spoken)
                   (should (equal spoken (list expected))))))))))))
 
+(ert-deftest emacsvox-speak-navigation-graphical-toggling-buffer-ends-reports-position-once ()
+  "The delegated motion already speaks its position and respects the mode."
+  ;; Batch mode skips the interactive-only notification that duplicated it.
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "start\nend")
+      (goto-char 1)
+      (let ((emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+            (emacsvox-last-message nil) notices)
+        (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                  ((symbol-function 'tts--speak)
+                   (lambda (text)
+                     (when (eq emacsvox-aural-submission-lane 'notification)
+                       (push (string-trim text) notices)))))
+          (call-interactively #'emacsvox-beginning-or-end)
+          (should (eobp))
+          (should (equal notices '("bottom")))
+          (setq notices nil)
+          (call-interactively #'emacsvox-beginning-or-end)
+          (should (bobp))
+          (should (equal notices '("top")))
+          (setq notices nil)
+          (let ((major-mode 'agent-shell-mode))
+            (call-interactively #'emacsvox-beginning-or-end)
+            (should (eobp))
+            (should-not notices)))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

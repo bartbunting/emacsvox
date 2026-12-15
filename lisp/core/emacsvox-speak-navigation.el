@@ -260,15 +260,9 @@ To cycle forward, use pop-to-mark-command bound to \\[pop-to-mark-command] "
 
 ;;; go top or bottom
 (defun emacsvox-beginning-or-end ()
-  "Move to start or end of buffer."
+  "Move to the start of the buffer or, if already there, to the end."
   (interactive)
-  (cond
-   ((= (point) (point-min)) (call-interactively 'end-of-buffer))
-   ((= (point) (point-max)) (call-interactively 'beginning-of-buffer))
-   (t (call-interactively 'beginning-of-buffer)))
-  (when (called-interactively-p 'interactive)
-    (tts-notify
-     (format "%s%%" (emacsvox-get-current-percentage-into-buffer)))))
+  (call-interactively (if (bobp) #'end-of-buffer #'beginning-of-buffer)))
 
 ;;; Smarter selective-display:
 
