@@ -513,5 +513,75 @@
                   (lambda (line) (string-match-p "task-done" line))
                   (split-string (car output) "\n"))))))
 
+(ert-deftest emacsvox-bookshare-action-reads-the-first-result ()
+  "Read the title itself when the reply starts with a list."
+  (let* ((output
+          (emacsvox-test--bookshare-output
+           (lambda ()
+             (let ((last-input-event ?l))
+               (cl-letf (((symbol-function 'emacsvox-bookshare-get-result)
+                          (lambda (_)
+                            '(bookshare nil
+                              (book nil (list nil
+                                (result nil (id nil "31") (title nil "Lake")
+                                        (author nil "Lee"))))))))
+                 (call-interactively (key-binding "l"))
+                 (should (equal "31" (emacsvox-bookshare-get-id))))))))
+         (wire (car output))
+         (plan (car (cadr output)))
+         (context (emacsvox-aural-concrete-plan-context plan)))
+    (should (string-match "^s$" wire))
+    (should (string-match "task-done" wire (match-end 0)))
+    (should (string-match-p "Lake .*Lee" wire (match-end 0)))
+    (should (eq 'bookshare (plist-get context :module)))
+    (should (eq 'state-change (plist-get context :occasion)))
+    (should (memq 'operation-completed
+                  (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))))
+
+(ert-deftest emacsvox-bookshare-action-status ()
+  "Report refused requests without a success cue or a second status message."
+  (dolist (status '("403" "200"))
+    (let* (messages
+           (output
+            (emacsvox-test--bookshare-output
+             (lambda ()
+               (let ((last-input-event ?l))
+                 (setq emacsvox-bookshare-last-action-uri "previous")
+                 (cl-letf (((symbol-function 'emacsvox-bookshare-get-result)
+                            (lambda (_)
+                              (list 'bookshare nil (list 'status-code nil status))))
+                           ((symbol-function 'message)
+                            (lambda (fmt &rest args)
+                              (when fmt (push (apply #'format fmt args) messages)))))
+                   (call-interactively (key-binding "l"))
+                   (should (eq (equal status "403")
+                               (equal "previous" emacsvox-bookshare-last-action-uri))))))))
+           (events (plist-get (emacsvox-aural-concrete-plan-facts
+                               (car (cadr output))) :events)))
+      (should-not (seq-some (lambda (text) (string-search status text)) messages))
+      (should (string-search status (car output)))
+      (if (equal status "403")
+          (progn (should (memq 'operation-failed events))
+                 (should-not (string-search "task-done" (car output))))
+        (should (memq 'operation-completed events))
+        (should (string-search "task-done" (car output)))))))
+
+(ert-deftest emacsvox-bookshare-action-failure ()
+  "A failed request does not move point or append an empty page."
+  (let ((result
+         (emacsvox-test--bookshare-output
+          (lambda ()
+            (emacsvox-test--bookshare-results)
+            (search-forward "Blue")
+            (let ((last-input-event ?l)
+                  (before (buffer-string))
+                  (here (point)))
+              (cl-letf (((symbol-function 'emacsvox-bookshare-get-result)
+                         (lambda (_) '(error nil "No reply"))))
+                (should-error (call-interactively (key-binding "l")))
+                (should (= here (point)))
+                (should (equal-including-properties before (buffer-string)))))))))
+    (should-not (string-search "task-done" (car result)))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

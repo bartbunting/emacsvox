@@ -699,7 +699,6 @@ b Browse
   "Handlestatus-code element."
   
   (let ((start (point)))
-    (message "Status-Code: %s" (emacsvox-dom-inner-text status-code))
     (insert "Status Code: ")
     (insert (emacsvox-dom-inner-text status-code))
     (insert "\t")
@@ -915,21 +914,38 @@ b Browse
 ;; We expect the response to be in a bookshare element.
 ;; We initiate the recursive descent parse in the function below.
 
-(defun emacsvox-bookshare-action  ()
-  "Call action specified by  invoking key."
+(defun emacsvox-bookshare-action ()
+  "Run the action on the invoking key and read the first line of its reply."
   (interactive)
   (emacsvox-bookshare-assert)
-  (goto-char (point-max))
-  (let* ((inhibit-read-only t)
-         (key (format "%c" last-input-event))
-         (start nil)
-         (response (call-interactively (emacsvox-bookshare-action-get key))))
-    (insert "\n\f\n")
-    (setq start (point))
-    (emacsvox-bookshare-bookshare-handler response) ;  recursive descent 
+  (let ((key (format "%c" last-input-event))
+        (inhibit-read-only t)
+        start failed next-uri)
+    (let* ((emacsvox-bookshare-last-action-uri emacsvox-bookshare-last-action-uri)
+           (response (call-interactively (emacsvox-bookshare-action-get key)))
+           (status (dom-child-by-tag response 'status-code)))
+      (setq failed (and status (string-match-p
+                                "\\`[45][0-9][0-9]\\'"
+                                (string-trim (emacsvox-dom-inner-text status)))))
+      (save-excursion
+        (atomic-change-group
+          (goto-char (point-max))
+          (insert "\n\f\n")
+          (setq start (point))
+          (emacsvox-bookshare-bookshare-handler response)))
+      (setq next-uri emacsvox-bookshare-last-action-uri))
+    (unless failed (setq emacsvox-bookshare-last-action-uri next-uri))
     (goto-char start)
-    (emacsvox-icon 'task-done)
-    (emacsvox-speak-line)))
+    ;; A result list starts with a separator before its first title.
+    (skip-chars-forward " \t\n")
+    (beginning-of-line)
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :module 'bookshare :occasion 'state-change
+     :facts (if failed '(:events (operation-failed)) '(:events (operation-completed)))
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :arguments (list nil (unless failed
+                            (list (emacsvox-aural-compatibility-icon 'task-done)))))))
 
 (defun emacsvox-bookshare-browse ()
   "Browse Bookshare."
