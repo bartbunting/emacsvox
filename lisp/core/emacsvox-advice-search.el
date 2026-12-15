@@ -69,6 +69,8 @@
 
 (defconst emacsvox-search--commands
   '(search-forward search-backward word-search-forward word-search-backward
+    word-search-forward-lax word-search-backward-lax
+    re-search-forward re-search-backward search-forward-regexp search-backward-regexp
     nonincremental-search-forward nonincremental-search-backward
     nonincremental-re-search-forward nonincremental-re-search-backward
     nonincremental-repeat-search-forward nonincremental-repeat-search-backward)

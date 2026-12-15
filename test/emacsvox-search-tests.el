@@ -149,6 +149,9 @@
   "Search feedback boldens the match and leaves buffer text unchanged."
   (dolist (command '(search-forward search-backward
                      word-search-forward word-search-backward
+                     word-search-forward-lax word-search-backward-lax
+                     re-search-forward re-search-backward
+                     search-forward-regexp search-backward-regexp
                      nonincremental-search-forward nonincremental-search-backward
                      nonincremental-re-search-forward
                      nonincremental-re-search-backward
@@ -157,7 +160,7 @@
     (with-temp-buffer
       (insert "before\nfound cov here\nafter\n")
       (set-buffer-modified-p nil)
-      (goto-char (if (string-suffix-p "backward" (symbol-name command))
+      (goto-char (if (string-search "backward" (symbol-name command))
                      (point-max) (point-min)))
       (let ((search-ring '("cov"))
             (regexp-search-ring '("c.v"))
@@ -1454,6 +1457,8 @@
          (emacsvox-aural-presentation-history-limit 20))
     (unwind-protect
         (dolist (case '((search-forward string) (word-search-backward string)
+                        (re-search-forward regexp) (search-backward-regexp regexp)
+                        (word-search-backward-lax string)
                         (nonincremental-search-forward string)
                         (nonincremental-re-search-backward regexp)
                         (nonincremental-search-backward string empty)
@@ -1462,7 +1467,7 @@
                         (nonincremental-repeat-search-backward regexp repeat)))
           (with-temp-buffer
             (insert "heading\none sampleterm here\nlast\n")
-            (goto-char (if (string-suffix-p "backward" (symbol-name (car case)))
+            (goto-char (if (string-search "backward" (symbol-name (car case)))
                            (point-max) 1))
             (let* ((this-command (car case)) (menu-bar-last-search-type (nth 1 case))
                    (query (propertize "sampleterm" 'secret t))
@@ -1542,6 +1547,38 @@
                                '(search-hit)))
                 (should (eq (emacsvox-aural-compatibility-action-phase (car actions))
                             'after))))))))))
+
+(ert-deftest emacsvox-nonincremental-direct-commands-read-the-result-after-the-prompt ()
+  "Return from a regexp or partial word prompt announces the matching line once."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "direct-search" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (command '(re-search-forward re-search-backward
+                             search-forward-regexp search-backward-regexp
+                             word-search-forward-lax word-search-backward-lax))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (insert "heading\none entry here\nlast\n")
+              (goto-char (if (string-search "backward" (symbol-name command)) (point-max) 1))
+              (let* ((this-command command) (last-nonmenu-event ?a)
+                     (unread-command-events nil) (search-ring nil) (regexp-search-ring nil)
+                     (partial (string-prefix-p "word-" (symbol-name command)))
+                     packets)
+                (ert-info ((format "%s" command))
+                  (cl-letf (((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text &rest _) (push (substring-no-properties text) packets))))
+                    (minibuffer-with-setup-hook
+                        (lambda ()
+                          (insert (if partial "entr" "en.ry"))
+                          (setq unread-command-events (list ?\r)))
+                      (should (= (call-interactively command) (point))))
+                    (should (equal (match-string-no-properties 0) (if partial "entr" "entry")))
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                    (should (= 1 (cl-count "one entry here" packets :test #'equal)))))))))
+      (delete-process tts-speaker-process))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
