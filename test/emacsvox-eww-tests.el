@@ -2090,5 +2090,66 @@
                 (should (equal "Updated" (emacsvox-eww-current-title)))
                 (should-not (string-search "Updated" wire))))))))))
 
+(defun emacsvox-test--eww-check-page-title (result title)
+  "Check the spoken destination and navigation plan in RESULT for TITLE."
+  (pcase-let ((`(,wire ,plans) result))
+    (should (= (cl-count-if (lambda (s) (string-search "open-object" s))
+                            (split-string wire "\n")) 1))
+    (should-not (string-search "untitled" wire))
+    (should (= (cl-count-if (lambda (s) (string-search title s))
+                            (split-string wire "\n")) 1))
+    (should (cl-some
+             (lambda (plan)
+               (let ((context (emacsvox-aural-concrete-plan-context plan)))
+                 (and (eq 'eww (plist-get context :module))
+                      (eq 'navigation (plist-get context :occasion))
+                      (memq 'focus-entered
+                            (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                       :events)))))
+             plans))))
+
+(ert-deftest emacsvox-eww-related-pages-announce-the-rendered-title-once ()
+  "Next, Previous, Up and Top announce one heading even if retrieval waits."
+  (skip-unless (and (display-graphic-p) (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eww-mode-hook nil) (eww-header-line-format "%t ")
+              (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+              (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
+              (first (expand-file-name "first.html" directory))
+              (second (expand-file-name "second.html" directory)))
+          (eww-mode)
+          (with-temp-file first
+            (insert "<html><head><title>First</title>")
+            (dolist (rel '("next" "prev" "up" "start"))
+              (insert (format "<link rel='%s' href='second.html'>" rel)))
+            (insert "</head><body>Introduction</body></html>"))
+          (with-temp-file second
+            (insert "<html><head><title>Second</title></head><body>Story</body></html>"))
+          (dolist (delay '(nil t))
+            (dolist (command '(eww-next-url eww-previous-url eww-up-url eww-top-url))
+              (emacsvox-test--eww-output (lambda () (eww-open-file first)))
+              (let ((fetch (symbol-function 'eww-retrieve)) pending result)
+                (cl-letf (((symbol-function 'eww-retrieve)
+                           (lambda (&rest args)
+                             (if delay (setq pending args) (apply fetch args)))))
+                  (setq result (emacsvox-test--eww-output
+                                (lambda () (call-interactively command)))))
+                (when delay
+                  (should pending)
+                  (should-not (string-search "untitled" (car result)))
+                  (should-not (string-search "First" (car result)))
+                  (setq result (emacsvox-test--eww-output
+                                (lambda () (apply fetch pending)))))
+                (emacsvox-test--eww-check-page-title result "Second"))
+              (emacsvox-test--eww-check-page-title
+               (emacsvox-test--eww-output (lambda () (call-interactively #'eww-back-url)))
+               "First")
+              (emacsvox-test--eww-check-page-title
+               (emacsvox-test--eww-output (lambda () (call-interactively #'eww-forward-url)))
+               "Second"))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

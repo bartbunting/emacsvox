@@ -815,20 +815,36 @@ are available are cued by an auditory icon on the header line."
 
 ;;;  Advice Interactive Commands:
 
+(defconst emacsvox-eww--related-commands
+  '(eww-up-url eww-top-url eww-next-url eww-previous-url)
+  "Commands that open a related page through the render hook.")
+
+(defvar-local emacsvox-eww--opening-page nil
+  "Page awaiting a navigation announcement after retrieval.")
+
+(defun emacsvox-eww--announce-page ()
+  "Announce the destination of an EWW navigation command."
+  (emacsvox-icon 'open-object)
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak-header-line
+   :facts '(:events (focus-entered)) :module 'eww :occasion 'navigation
+   :lane 'notification :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+   :interruption-policy (if tts-stop-immediately 'lane 'none)))
+
 (cl-loop
  for target in
- '(eww-up-url eww-top-url
-              eww-next-url eww-previous-url
-              eww-back-url eww-forward-url)
+ (append emacsvox-eww--related-commands '(eww-back-url eww-forward-url))
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Cue and speak after interactive EWW URL navigation."
+       "Announce a restored page or wait for its title after retrieval."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-header-line)))
+         (if (or (memq ',target emacsvox-eww--related-commands)
+                 (and eww-data (eq eww-data emacsvox-eww--reload-page)))
+             (setq emacsvox-eww--opening-page eww-data)
+           (emacsvox-eww--announce-page))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -927,8 +943,15 @@ speech rate and any explicit punctuation override."
   (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
         (reload (and eww-data (eq eww-data emacsvox-eww--reload-page)))
+        ;; Inline rendering runs before the command's after advice.  Later
+        ;; callbacks can only claim the page that the command opened.
+        (opening (or (and eww-data (eq eww-data emacsvox-eww--opening-page))
+                     (and (eq (current-buffer) (window-buffer))
+                          (memq ems--interactive-fn-name emacsvox-eww--related-commands)
+                          (ems-interactive-p ems--interactive-fn-name))))
         (alt (dom-alternate-links (emacsvox-eww-current-dom))))
-    (setq emacsvox-eww--reload-page nil)
+    (setq emacsvox-eww--reload-page nil
+          emacsvox-eww--opening-page nil)
     (when (= 0 (length title))
       (setq title "U")
       (sox-sin .5 "%-2:%-1""fade h .1 .5 .4 gain -8 "))
@@ -941,7 +964,10 @@ speech rate and any explicit punctuation override."
     (when (and reload (emacsvox-eww-current-dom))
       (emacsvox-eww-post-render-actions))
     (cond
-     (emacsvox-eww-post-hook (emacsvox-eww-run-post-process-hook))
+     (emacsvox-eww-post-hook
+      (when opening (emacsvox-icon 'open-object))
+      (emacsvox-eww-run-post-process-hook))
+     (opening (emacsvox-eww--announce-page))
      ((not reload) (emacsvox-speak-header-line)))))
 
 (add-hook 'eww-after-render-hook 'emacsvox-eww-after-render-hook)
