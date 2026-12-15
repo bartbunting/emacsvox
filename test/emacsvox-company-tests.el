@@ -45,9 +45,7 @@
                   (lambda (text &rest options)
                     (dolist (action (plist-get options :compatibility-actions))
                       (push (emacsvox-aural-compatibility-action-value action) ,events))
-                    (push (list (plist-get options :occasion) text) ,events)))
-                 ((symbol-function 'emacsvox-speak-line)
-                  (lambda () (push 'line ,events))))
+                    (push (list (plist-get options :occasion) text) ,events))))
          ,@body))))
 
 (ert-deftest emacsvox-company-address-completion-speaks-changes-once ()
@@ -109,7 +107,7 @@
     (let ((last-command-event ?2))
       (call-interactively #'company-complete-tooltip-row))
     (should (equal (buffer-string) "To: beta"))
-    (should (equal (reverse events) '(close-object line)))))
+    (should (equal (reverse events) '(close-object (state-change "To: beta"))))))
 
 (ert-deftest emacsvox-company-metadata-retains-annotation ()
   "The visible echo preserves literal text and metadata without a second cue."
@@ -242,6 +240,61 @@
           (should-not
            (string-search "Mango" (prin1-to-string
                                    (list events messages emacsvox-last-message)))))))))
+
+(ert-deftest emacsvox-company-does-not-deliver-obsolete-previews ()
+  "Accept, change or cancel a choice before its navigation timer fires."
+  (dolist (case '(accept numbered abort deselect private changed))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (let* ((company-frontends '(emacsvox-company-frontend))
+               (company-idle-delay nil)
+               (emacsvox-last-message nil)
+               (emacsvox-speak-messages t) (inhibit-message nil)
+               (tts-speaker-process (make-pipe-process :name "company" :noquery t))
+               (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+               (tts-punctuation-mode 'all)
+               (emacsvox-use-icons t) (emacsvox-play-program nil)
+               (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+               writes)
+          (unwind-protect
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'process-send-string)
+                         (lambda (_ packet) (push packet writes))))
+                (company-mode 1)
+                (insert "Choose ")
+                (company-begin-with '("Mango" "Orange"))
+                (company-call-frontends 'post-command)
+                (should (= 1 (hash-table-count emacsvox-aural--pending-deliveries)))
+                (setq writes nil)
+                (pcase case
+                  ('accept (call-interactively #'company-complete-selection))
+                  ('numbered (let ((last-command-event ?2))
+                               (call-interactively #'company-complete-tooltip-row)))
+                  ('abort (call-interactively #'company-abort))
+                  ('deselect
+                   (company-set-selection nil)
+                   (company-call-frontends 'post-command))
+                  ('private
+                   (overlay-put (make-overlay (point-min) (point)) 'invisible t)
+                   (company-call-frontends 'post-command))
+                  ('changed
+                   (emacsvox-aural-submit "Another line" :occasion 'navigation)
+                   (call-interactively #'company-abort)))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                (let ((text (pcase case ('accept "Mango") ('numbered "Orange") (_ ""))))
+                  (should (equal (buffer-string) (concat "Choose " text))))
+                (pcase case
+                  ((or 'abort 'deselect 'private) (should-not writes))
+                  ('changed (should (string-search "Another line" (car writes))))
+                  (_ (should (= (length writes) 2))
+                     (should (equal (cadr writes) "s\n"))
+                     (should (string-search "close-object." (car writes)))
+                     (should (string-search (if (eq case 'accept) "Mango" "Choose Orange")
+                                            (car writes)))))
+                (unless (eq case 'accept)
+                  (should-not (string-search "Mango" (string-join writes)))))
+            (emacsvox-aural-cancel-pending-deliveries tts-speaker-process)
+            (delete-process tts-speaker-process)))))))
 
 (provide 'emacsvox-company-tests)
 ;;; emacsvox-company-tests.el ends here

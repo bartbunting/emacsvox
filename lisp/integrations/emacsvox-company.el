@@ -54,6 +54,8 @@
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-speak-messages)
 (declare-function company-fetch-metadata "company" nil)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
+                  (&optional arg compatibility-actions))
 
 ;;;  map faces:
 (voice-setup-add-map
@@ -68,6 +70,16 @@
 ;;;  Helpers:
 (defvar-local emacsvox-company--last-selection 'closed
   "Last presented (INDEX . CANDIDATE), nil for no selection, or `closed'.")
+
+(defvar-local emacsvox-company--preview-key nil
+  "Replacement key for pending previews in this buffer.")
+
+(defun emacsvox-company--cancel-preview ()
+  "Discard a pending selection when its list or selected row disappears."
+  (when emacsvox-company--preview-key
+    (emacsvox-aural-cancel-pending-deliveries
+     tts-speaker-process emacsvox-company--preview-key)
+    (setq emacsvox-company--preview-key nil)))
 
 (defun ems-company-current ()
   "Return the selected Company candidate, if any."
@@ -95,8 +107,11 @@
                  (not (and ems--message-filter
                            (string-match-p ems--message-filter text))))
         (tts-with-punctuations 'all
+          (unless emacsvox-company--preview-key
+            (setq emacsvox-company--preview-key (make-symbol "company-preview")))
           (emacsvox-aural-submit
            text :module 'company :occasion 'navigation
+           :replacement-key emacsvox-company--preview-key
            :facts (emacsvox-company--candidate-facts 'focus-entered company-selection)))
         (setq emacsvox-last-message text)))))
 
@@ -105,10 +120,14 @@
 (defun emacsvox-company-frontend (command)
   "Present the first visible Company list and changes to its selection."
   (cl-case command
-    ((show hide) (setq emacsvox-company--last-selection 'closed))
+    ((show hide)
+     (emacsvox-company--cancel-preview)
+     (setq emacsvox-company--last-selection 'closed))
     (post-command
      (if (emacsvox-aural--protected-input-p)
-         (setq emacsvox-company--last-selection 'closed)
+         (progn
+           (emacsvox-company--cancel-preview)
+           (setq emacsvox-company--last-selection 'closed))
        (when company-candidates
          (let* ((candidate (ems-company-current))
                 (selection (and candidate (cons company-selection candidate))))
@@ -116,7 +135,8 @@
              (when (eq emacsvox-company--last-selection 'closed)
                (emacsvox-icon 'open-object))
              (setq emacsvox-company--last-selection selection)
-             (when candidate (emacsvox-company-speak-this)))))))))
+             (if candidate (emacsvox-company-speak-this)
+               (emacsvox-company--cancel-preview)))))))))
 
 (defvar emacsvox-company--accepted-index nil
   "Index of the candidate being inserted during this completion.")
@@ -142,21 +162,21 @@
 
 (defun emacsvox-company--present-acceptance (candidate)
   "Present the accepted CANDIDATE or the line updated by a numbered choice."
-  (if (and (ems-interactive-p 'company-complete-selection)
+  (let ((facts (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index))
+        (actions (list (emacsvox-aural-compatibility-icon 'close-object))))
+    (cond
+     ((and (ems-interactive-p 'company-complete-selection)
            (not (string-empty-p candidate)))
       (emacsvox-aural-submit
-       candidate :module 'company :occasion 'state-change
-       :facts (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index)
-       :interruption-policy 'lane
-       :compatibility-actions
-       (list (emacsvox-aural-compatibility-icon 'close-object)))
-    (emacsvox-icon 'close-object)
-    (when (ems-interactive-p 'company-complete-tooltip-row)
+       candidate :module 'company :occasion 'state-change :facts facts
+       :interruption-policy 'lane :compatibility-actions actions))
+     ((ems-interactive-p 'company-complete-tooltip-row)
       (let ((emacsvox-aural-submission-module 'company)
             (emacsvox-aural-submission-occasion 'state-change)
-            (emacsvox-aural-submission-facts
-             (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index)))
-        (emacsvox-speak-line)))))
+            (emacsvox-aural-submission-interruption-policy 'lane)
+            (emacsvox-aural-submission-facts facts))
+        (emacsvox-speak--present-physical-line nil actions)))
+     (t (emacsvox-icon 'close-object)))))
 
 ;;;  Advice Interactive Commands:
 
