@@ -328,9 +328,16 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
            private (- end (- (buffer-size) size)) end)))
       (when (and notice hidden)
         (let ((emacsvox-speak-messages nil)) (message notice label)))
-      (emacsvox-icon 'save-object)
-      (tts-speak (concat (if from-buffer "Attached buffer " "Attached ") label
-                         (when notice " at the end of the message")))
+      (let ((inline (equal (downcase (or (nth 3 arguments) "")) "inline")))
+        (emacsvox-message--present
+         (concat (if inline "Inserted " "Attached ")
+                 (when from-buffer "buffer ") label
+                 (when inline " inline")
+                 (when notice " at the end of the message"))
+         (list :role 'message-part
+               :message-part-kind (if inline 'mime-part 'attachment)
+               :mail-action-kind 'modify :events '(operation-completed))
+         'save-object))
       result)))
 
 (defun emacsvox--advice-mml-attach-file-around (original &rest arguments)

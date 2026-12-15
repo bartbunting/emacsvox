@@ -676,7 +676,10 @@
            (output (emacsvox-test--posting-output
                     (lambda () (mml-attach-file file "text/plain" nil "attachment")))))
       (should (string-match-p "Attached status.txt" (car output)))
-      (should (string-match-p "save-object" (car output)))
+      (should (equal (seq-take (emacsvox-test--posting-sequence (car output)) 2)
+                     '(stop save-object)))
+      (let ((facts (emacsvox-aural-concrete-plan-facts (car (cadr output)))))
+        (should (eq 'attachment (plist-get facts :message-part-kind))))
       (should-not (string-match-p "PrivateFolder" (prin1-to-string output)))
       (should (= 1 (emacsvox-message--attachment-count))))))
 
@@ -758,6 +761,31 @@
         (should (equal filename (alist-get 'filename (cdr tag))))
         (should (string-match-p "Notes" (car line)))
         (should-not (string-match-p "Private" (prin1-to-string (list output line))))))))
+
+(ert-deftest emacsvox-posting-message-inline-content-matches-the-draft-summary ()
+  "The confirmation identifies an inline part, with the sound before its name."
+  (dolist (action '(mml-attach-file mml-attach-buffer))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (setq-local emacsvox-use-icons t)
+      (insert "Subject: Test\n" mail-header-separator "\nBody.\n")
+      (let* ((mml-attach-file-at-the-end nil)
+             (result (emacsvox-test--posting-output
+                      (lambda ()
+                        (funcall-interactively action "example.txt" "text/plain"
+                                               nil "inline"))))
+             (plan (car (cadr result)))
+             (facts (emacsvox-aural-concrete-plan-facts plan))
+             (context (emacsvox-aural-concrete-plan-context plan)))
+        (should (zerop (emacsvox-message--attachment-count)))
+        (should (string-match-p "inline" (car result)))
+        (should-not (string-match-p "Attached" (car result)))
+        (should (equal (seq-take (emacsvox-test--posting-sequence (car result)) 2)
+                       '(stop save-object)))
+        (should (eq 'message (plist-get context :module)))
+        (should (eq 'state-change (plist-get context :occasion)))
+        (should (eq 'mime-part (plist-get facts :message-part-kind)))
+        (should (memq 'operation-completed (plist-get facts :events)))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
