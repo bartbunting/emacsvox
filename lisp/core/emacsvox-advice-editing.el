@@ -219,12 +219,10 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
     (emacsvox-icon 'center)
     (message "Centered current line")))
 
-(defun emacsvox--advice-center-region-after (beginning end)
-  "Announce centering the region from BEGINNING to END."
-  (when (ems-interactive-p 'center-region)
-    (emacsvox-icon 'center)
-    (message "Centered current region containing %s lines"
-             (count-lines beginning end))))
+(defun emacsvox--advice-center-region-around (original &rest arguments)
+  "Report the selection centered by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'center-region "Centered" original arguments 'center))
 
 (defun emacsvox--advice-center-paragraph-after ()
   "Announce completion of interactive paragraph centering."
@@ -232,12 +230,10 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
     (emacsvox-icon 'center)
     (message "Centered current paragraph")))
 
-(defun emacsvox--advice-fill-region-after (beginning end &rest _)
-  "Announce filling the region from BEGINNING to END."
-  (when (ems-interactive-p 'fill-region)
-    (emacsvox-icon 'fill-object)
-    (message "Filled current region containing %s lines"
-             (count-lines beginning end))))
+(defun emacsvox--advice-fill-region-around (original &rest arguments)
+  "Report the selection filled by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'fill-region "Filled" original arguments 'fill-object))
 
 (defun emacsvox--advice-comment-dwim-after (&rest _)
   "Speak the affected text after an interactive comment command."
@@ -261,19 +257,38 @@ ARGUMENT is the optional prefix argument accepted by `comment-region'."
        "Commented")
      (count-lines beginning end))))
 
-(defun emacsvox--speak-region-result (text &optional operation)
-  "Display TEXT and replace main speech with the result of OPERATION."
+(defun emacsvox--speak-region-result (text &optional occasion operation icon)
+  "Display and speak TEXT once for OCCASION with optional OPERATION and ICON."
   (let ((emacsvox-speak-messages nil))
     (message "%s" text))
   (emacsvox-aural-submit
    text :module (or emacsvox-aural-module 'core)
-   :occasion (if operation 'edit 'state-change) :lane 'main
+   :occasion (or occasion 'state-change) :lane 'main
    :facts (when operation (list :edit-operation operation))
    :compatibility-actions
-   (when (eq operation 'deletion)
-     (list (emacsvox-aural-compatibility-icon 'delete-object)))
+   (when icon (list (emacsvox-aural-compatibility-icon icon)))
    :delivery-policy 'replaceable :replacement-key 'speaker
    :interruption-policy 'lane))
+
+(defun emacsvox--region-edit-around (target action original arguments &optional icon)
+  "Report ACTION and ICON when interactive TARGET edits the selection.
+Count the range in ARGUMENTS before ORIGINAL can move its end."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((count (count-lines (car arguments) (cadr arguments)))
+           (source (current-buffer))
+           changed
+           (record (lambda (_start _end _old-length)
+                     (when (eq source (current-buffer)) (setq changed t))))
+           (result (let ((after-change-functions
+                          (cons record after-change-functions)))
+                     (apply original arguments))))
+      (if changed
+          (emacsvox--speak-region-result
+           (format "%s %d selected line%s" action count (if (= count 1) "" "s"))
+           'edit nil icon)
+        (emacsvox--speak-region-result "No change"))
+      result)))
 
 (defun emacsvox--region-deletion-around
     (target original beginning end arguments)
@@ -290,7 +305,7 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
            (format "%s region containing %d line%s"
                    (if (eq target 'delete-region) "Deleted" "Killed")
                    count (if (= count 1) "" "s"))
-           'deletion))
+           'edit 'deletion 'delete-object))
         result)
     (apply original beginning end arguments)))
 

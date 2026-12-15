@@ -847,7 +847,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  '((name . emacsvox)))
 
 (advice-add
- 'center-region :after #'emacsvox--advice-center-region-after
+ 'center-region :around #'emacsvox--advice-center-region-around
  '((name . emacsvox)))
 
 (advice-add
@@ -861,7 +861,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
   (message "Filled current paragraph"))
 
 (advice-add
- 'fill-region :after #'emacsvox--advice-fill-region-after
+ 'fill-region :around #'emacsvox--advice-fill-region-around
  '((name . emacsvox)))
 
 ;;;  vc:
