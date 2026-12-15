@@ -477,6 +477,12 @@ status text changes.  All overlapping rows above it must agree."
          :delivery-policy 'replaceable :replacement-key key)))
     t))
 
+(defun emacsvox-eat--navigation-coordinate (position key)
+  "Return the logical column or offset KEY at terminal POSITION.
+EAT displays a cursor past the right margin on the last character."
+  (when-let* ((value (plist-get position key)))
+    (if (plist-get position :cursor-past-margin) (1+ value) value)))
+
 (defun emacsvox-eat--main-screen-navigation-text (diff snapshot)
   "Return conservative terminal editing feedback for DIFF and SNAPSHOT.
 Left and right movement name the rendered character reached.  Word movement
@@ -490,9 +496,9 @@ resulting rendered input or history row without its observed prompt prefix."
               ((not (plist-get diff :alternate-screen-changed)))
               (direction (plist-get navigation :direction))
               (old-row (plist-get navigation :cursor-row))
-              (old-column (plist-get navigation :cursor-column))
+              (old-column (emacsvox-eat--navigation-coordinate navigation :cursor-column))
               (new-row (plist-get snapshot :cursor-row))
-              (new-column (plist-get snapshot :cursor-column)))
+              (new-column (emacsvox-eat--navigation-coordinate snapshot :cursor-column)))
     (pcase direction
       ((or 'left 'right 'forward 'backward)
        (when (and
@@ -501,8 +507,8 @@ resulting rendered input or history row without its observed prompt prefix."
                (if (memq direction '(left backward)) 'backward 'forward)
                old-row old-column new-row new-column))
          (let* ((text (plist-get snapshot :text))
-                (offset (plist-get snapshot :cursor-offset))
-                (old-offset (plist-get navigation :cursor-offset))
+                (offset (emacsvox-eat--navigation-coordinate snapshot :cursor-offset))
+                (old-offset (emacsvox-eat--navigation-coordinate navigation :cursor-offset))
                 (word-movement-p (eq (plist-get navigation :unit) 'word))
                 (wrap-limit (plist-get navigation :wrap-limit))
                 (word
@@ -530,7 +536,8 @@ resulting rendered input or history row without its observed prompt prefix."
             (word-movement-p nil)
             ;; A tmux status line below the input adds a row separator
             ;; even when the command ends at the cursor.
-            ((or (and (integerp offset) (= offset (length text)))
+            ((or (plist-get snapshot :cursor-past-margin)
+                 (and (integerp offset) (= offset (length text)))
                  (and (plist-get snapshot :alternate-screen) (eq character ?\n)))
              "End of terminal row")
             (character

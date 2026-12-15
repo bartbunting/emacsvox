@@ -1746,6 +1746,21 @@ With QUOTE, use the semi-character quoted input command."
       (emacsvox-eat--main-screen-navigation-text backward snapshot)
       "status"))))
 
+(ert-deftest emacsvox-eat-navigation-distinguishes-the-last-cell-from-row-end ()
+  "The logical cursor can move while EAT keeps it on the last visible cell."
+  (let ((prefix (concat (make-string 76 ?x) " ")))
+    (dolist (case '(("las" ?\M-b "\e[1;78H" "las")
+                    ("las\e[1;78H" ?\M-f "las" "las")
+                    ("las" left "\b" "s")
+                    ("las\b" right "s" "End of terminal row")
+                    ("las\b" right "\e[C" nil)
+                    ("a界" ?\M-b "\e[1;78H" "a界")))
+      (pcase-let ((`(,row ,key ,response ,speech) case))
+        (ert-info ((format "%S" case))
+          (should (equal (cadr (emacsvox-eat-test--shell-edit
+                                (concat prefix row) key response))
+                         (and speech (list speech)))))))))
+
 (ert-deftest emacsvox-eat-word-navigation-joins-only-soft-wraps ()
   "Word movement should cross a visual wrap without splitting the word."
   (let ((prefix (concat (make-string 75 ?x) "界 ")))

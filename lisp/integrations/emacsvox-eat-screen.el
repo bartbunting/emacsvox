@@ -478,9 +478,11 @@ Snapshots from different terminal generations are intentionally not compared."
                (not
                 (equal
                  (list (plist-get old :cursor-row)
-                       (plist-get old :cursor-column))
+                       (plist-get old :cursor-column)
+                       (plist-get old :cursor-past-margin))
                  (list (plist-get new :cursor-row)
-                       (plist-get new :cursor-column))))))
+                       (plist-get new :cursor-column)
+                       (plist-get new :cursor-past-margin))))))
          (cursor-type-changed
           (and comparable-p
                (not (equal (plist-get old :cursor-type)

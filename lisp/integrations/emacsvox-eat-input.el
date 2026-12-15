@@ -874,6 +874,7 @@ padding, but require all unrelated rows to remain equal."
            :cursor-offset (plist-get screen :cursor-offset)
            :cursor-row (plist-get screen :cursor-row)
            :cursor-column (plist-get screen :cursor-column)
+           :cursor-past-margin (plist-get screen :cursor-past-margin)
            :input-row-offset emacsvox-eat--input-row-offset
            :input-start-row emacsvox-eat--input-start-row))))
 
