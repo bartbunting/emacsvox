@@ -99,6 +99,13 @@
        (when faces (list :faces faces))
        (when attributes (list :attributes attributes))))))
 
+(defun emacsvox-eat--same-color-p (first second)
+  "Return non-nil when FIRST and SECOND name the same displayed colour."
+  (and (stringp first) (stringp second)
+       (or (equal first second)
+           (when-let* ((rgb (color-values first)))
+             (equal rgb (color-values second))))))
+
 (defun emacsvox-eat--style-traits (face mouse-face interactive-p)
   "Return stable semantic traits for FACE, MOUSE-FACE, and INTERACTIVE-P."
   (let* ((faces (plist-get face :faces))
@@ -141,11 +148,10 @@
                 (equal foreground default-background)
                 (equal background default-foreground)))
       (push 'inverse-like traits))
-    (when (and foreground-entry
-               (or
-                (and background-entry (equal foreground background))
-                (and (null background-entry)
-                     (equal foreground default-background))))
+    (when (and (or foreground-entry background-entry)
+               (emacsvox-eat--same-color-p
+                (or foreground default-foreground)
+                (or background default-background)))
       (push 'concealed traits))
     (when foreground-entry (push 'foreground-color traits))
     (when background-entry (push 'background-color traits))

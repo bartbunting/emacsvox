@@ -5163,6 +5163,31 @@ With QUOTE, use the semi-character quoted input command."
     (should-not (emacsvox-aural--password-at-p (point-min)))
     (should (equal "visible" (emacsvox-aural-source-substring (point-min) (point-max))))))
 
+(ert-deftest emacsvox-eat-conceals-equivalent-terminal-colours ()
+  "Matching displayed colours protect text in snapshots and ordinary speech."
+  (with-temp-buffer
+    (eat-mode)
+    (setq-local eat-terminal (eat-term-make (current-buffer) (point-min))
+                buffer-read-only nil)
+    (unwind-protect
+        (cl-letf (((symbol-function 'face-foreground) (lambda (&rest _) "black"))
+                  ((symbol-function 'face-background) (lambda (&rest _) "white")))
+          (eat-term-resize eat-terminal 40 3)
+          (eat-term-process-output
+           eat-terminal
+           (concat "a\e[38;2;255;255;255mX\e[0mb\e[48;2;0;0;0mY\e[0mc"
+                   "\e[30;48;2;0;0;0mZ\e[0md\e[38;2;0;0;255mOK\e[0m"))
+          (eat-term-redisplay eat-terminal)
+          (should (equal (buffer-string) "aXbYcZdOK"))
+          (should (equal (plist-get (emacsvox-eat--capture-screen) :text)
+                         "a b c dOK"))
+          (should (equal (emacsvox-aural-source-substring (point-min) (point-max))
+                         "a b c dOK"))
+          (should (emacsvox-aural--password-at-p (1+ (point-min))))
+          (should-not (emacsvox-aural--password-at-p (1- (point-max)))))
+      (emacsvox-eat--clear-transient-state)
+      (eat-term-delete eat-terminal))))
+
 (ert-deftest emacsvox-eat-real-concealed-output-is-never-retained-or-spoken ()
   "A real EAT conceal sequence cannot disclose its underlying characters."
   (with-temp-buffer
