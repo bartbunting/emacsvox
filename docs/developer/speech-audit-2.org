@@ -70,6 +70,15 @@ and enabled diagnostic logs.
 - Check the ordering of the Maps completion and selection sounds and
   the start of automatic EWW reading by ear. Tests used local pages
   and synthetic service responses.
+- Decide whether to extend EWW heading and repeat sounds, and how to
+  read a parent item around a nested list. Listen to the existing
+  movement sounds and the return to a reading mark.
+- Single-chapter EPUB marks lack a chapter identifier. Decide how to
+  store new chapter marks and whether to read a line or a screenful
+  when returning. Test reopening a chapter after closing the book.
+- In Notmuch, returning to the search with a prefix at the last
+  message is silent. Decide whether to read the result or announce
+  the transition.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   EAT has a separate investigation. Some integrations in the inventory
@@ -1663,6 +1672,117 @@ tracked playback. Either assumption could leave an article silent. The
 template now skips a header only if another paragraph follows and reads
 the article using the available server.  (=f38213494=)
 
+** Finding the next element
+
+A gap between headings could send point to the wrong heading. At the
+edges of a page, movement could fail with a Lisp error or make the first
+element unreachable. A jump now uses the beginning of a matching span
+and leaves point and the last successful search intact on failure.
+(=a44641464=)
+
+** Complete words and wrapped lines
+
+HTML rendering cut off the last character of some links, including the
+only character of a short link. It also counted separator lines and
+stopped several times within one wrapped heading or paragraph. The
+markers now cover all the words and bridge a line break only within
+the same element.  (=783dacae7=, =696c85a63=)
+
+** Link boundaries
+
+At the last link, moving forward could repeat its label. With no link,
+it could read the rest of the page. The shared HTML commands now read
+a label only when they reach another link.  (=0a9e7d434=)
+
+** Adjacent links and emphasis
+
+Several one-letter links could share one stop, even when their labels
+differed. HTML link movement now reaches each label. EWW also keeps
+adjacent links and emphasis separate during structural navigation.
+(=7aa5c443d=, =8f2170634=)
+
+** Reviewing the element at point
+
+=M-SPC= could read the next element, repeat text or fail before the
+first jump. It now reads the enclosing element once. It prefers the
+last kind of element visited when that kind contains point, then tries
+the smallest enclosing span. Review keeps point and movement history.
+(=1292c8f61=)
+
+** Speech prefixes in EWW
+
+A prefix could reverse speech in one direction but fail in the other.
+A numeric prefix could raise an error. A single universal prefix now
+reverses speech for one jump, and a double prefix changes the default
+on a successful jump. Repeat commands also respect the prefix.
+(=25b0e8522=)
+
+** Sounds and heading levels
+
+A new jump could interrupt its own cue or play it on a failed search.
+The existing cue now travels with the destination. A heading retains
+its voice and reports its level. Review interrupts the previous reading
+and identifies the action as inspection.  (=8b1185579=)
+
+** Lists
+
+The =o= and =O= commands could read only a bullet or number. They now
+read the text across wrapped lines and paragraphs. Each child item has
+its own stop. Reading a parent currently stops at its first nested list.
+(=7d15d2beb=)
+
+** Following an ebook link from Org
+
+Opening a link with a prefix accidentally invoked the command to delete
+its mark. A prefix in Org now follows the link. Explicit deletion remains
+available in the reading mark command.  (=bf4fcc8cc=)
+
+** Saving and changing a mark
+
+Saving the first mark could succeed on disk and then fail while storing
+its Org link. The link store now initializes on first use and keeps one
+copy. Updates and deletions report success once, and a failed write
+leaves the previous mark in memory.  (=5c803c842=, =5f9d1b9d7=)
+
+** Returning to a marked page
+
+Reopening a full EPUB could read from the saved position and then move
+point back to the top. The reader now restores the position after the
+book opens.  (=dc3e3d69c=)
+
+** Local file marks
+
+A web address could match a local filename, and a failed load could
+leave a request that moved the next page to the wrong position. Marks
+now match the rendered file URL. The reader runs once for its own page,
+including when loading finishes later.  (=43d91d65c=, =571ecc473=)
+
+* Bookshare
+
+** Paging after cancelling a category
+
+Cancelling the category prompt could replace the last search with the
+category lookup. Pressing =+= then exposed the API key in speech,
+Recent Feedback and diagnostics. Paging now keeps the search. Headings
+and their text properties omit both the account path and the key.
+(=457b3ac22=)
+
+** Moving among results
+
+Moving by result could stop on a description or leave the last title
+and raise a Lisp error. Movement now lands at the start of each title
+and stays put at a boundary. The result carries its book ID, and the
+existing selection or availability sound plays once after interruption.
+(=eea5548d1=)
+
+** Expanding book details
+
+Repeating Space could request the same details again with an empty
+book ID or report an error after saying the entry was expanded. The
+details now keep the title, book ID and file information through the
+indentation. Repeating Space leaves the entry alone. The availability
+list also uses the text reader supported by Emacs 30.2.  (=185f6c2a0=)
+
 * Maps
 
 ** Speaking a new search
@@ -1989,6 +2109,13 @@ One Python provider can omit the enclosing class after narrowing. An
 assertion tied to a single provider could miss the protection check. The
 regression now verifies private name handling with either provider.
 (=51b2cb20c=)
+
+** Mail boundary tests
+
+A Gnus paging prefix leaked into the next test. Notmuch then returned
+to the search while its test checked an earlier message. Each test now
+sets its own prefix and checks for one new response to each command.
+(=64c5948c1=)
 
 ** Masked search fixtures
 
