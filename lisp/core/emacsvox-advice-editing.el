@@ -420,6 +420,28 @@ The after-advice owns the spoken result."
   (emacsvox--region-edit-around
    'capitalize-region "Capitalized" original arguments nil 'capitalize))
 
+(defvar emacsvox--newline-echo-count nil
+  "Number of separators in the next typing echo for a newline command.
+Zero means the command already owns all remaining feedback.")
+
+(defun emacsvox--advice-newline-around (original &rest arguments)
+  "Announce one completed line or one creation cue after ORIGINAL.
+Use the count in ARGUMENTS even when Emacs inserts one newline at a time."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(newline newline-and-indent electric-newline-and-maybe-indent))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let* ((count (prefix-numeric-value (car arguments)))
+             (emacsvox--newline-echo-count
+              (cond ((or emacsvox-line-echo (<= count 0)) 0)
+                    ((eq command 'newline) count)
+                    (t 1))))
+        (prog1 (apply original arguments)
+          (when (> count 0)
+            (if emacsvox-line-echo
+                (emacsvox-read-previous-line count)
+              (emacsvox-speak-edit-operation 'line-created))))))))
+
 (defun emacsvox--advice-open-line-after (count)
   "Announce COUNT lines opened by an interactive `open-line'."
   (when (ems-interactive-p 'open-line)

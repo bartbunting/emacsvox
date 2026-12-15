@@ -1324,14 +1324,8 @@ to ORIGINAL unchanged."
   (let ((emacsvox-show-point t))
     (emacsvox-speak-line)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (newline newline-and-indent electric-newline-and-maybe-indent)
-    "Speak the previous line if line echo is on.
-See command \\[emacsvox-toggle-line-echo]. Otherwise cue the user to
-the newly created  line."
-  (if emacsvox-line-echo
-      (emacsvox-read-previous-line)
-    (emacsvox-speak-edit-operation 'line-created)))
+(dolist (command '(newline newline-and-indent electric-newline-and-maybe-indent))
+  (advice-add command :around #'emacsvox--advice-newline-around '((name . emacsvox))))
 
 (defun emacsvox--eval-filter-return (target result)
   "Speak an interactive evaluation RESULT and return it unchanged.

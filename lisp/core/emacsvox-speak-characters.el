@@ -105,6 +105,8 @@ Look only in the current field, before the newly inserted characters."
             (emacsvox-speak-word)
             t))))))
 
+(defvar emacsvox--newline-echo-count nil)
+
 (defun emacsvox-post-self-insert-hook ()
   "Speaks the character if emacsvox-character-echo is true.
 See  command emacsvox-toggle-word-echo bound to
@@ -119,9 +121,13 @@ Speech flushes as you type."
                    (eq (get-char-property (1- (point)) 'secret) last-command-event)))
               ((not executing-kbd-macro))
               ((not noninteractive))
-              (count (if (memq this-command '(self-insert-command newline))
-                         (prefix-numeric-value current-prefix-arg)
-                       1))
+              (count (cond
+                      ((and (eq last-command-event ?\n) emacsvox--newline-echo-count)
+                       (prog1 emacsvox--newline-echo-count
+                         (setq emacsvox--newline-echo-count 0)))
+                      ((eq this-command 'self-insert-command)
+                       (prefix-numeric-value current-prefix-arg))
+                      (t 1)))
               ((> count 0)))
     (let ((display (get-char-property (1- (point)) 'display))
           (placeholder (emacsvox-speak--character-placeholder (1- (point)))))
@@ -134,7 +140,7 @@ Speech flushes as you type."
        (placeholder (when emacsvox-character-echo (tts-speak placeholder)))
        ((stringp display) (when emacsvox-character-echo (tts-speak display)))
        ((and emacsvox-word-echo
-             (= (char-syntax last-command-event) ?\s)
+             (or (eq last-command-event ?\n) (= (char-syntax last-command-event) ?\s))
              (emacsvox-speak--echo-completed-word count)))
        (emacsvox-character-echo
         (emacsvox-speak-this-char (preceding-char)))))))

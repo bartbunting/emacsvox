@@ -185,8 +185,7 @@
     next-buffer previous-buffer switch-to-buffer-other-frame
     delete-windows-on delete-other-frames delete-completion-window
     split-window-below split-window-right
-    shrink-window shrink-window-if-larger-than-buffer balance-windows
-    newline newline-and-indent electric-newline-and-maybe-indent)
+    shrink-window shrink-window-if-larger-than-buffer balance-windows)
   "Core commands migrated with generated native after advice.")
 
 (defconst emacsvox-test--core-before-targets
@@ -249,6 +248,9 @@
     (comment-dwim :after emacsvox--advice-comment-dwim-after)
     (comment-region :around emacsvox--advice-comment-region-around)
     (uncomment-region :around emacsvox--advice-uncomment-region-around)
+    (newline :around emacsvox--advice-newline-around)
+    (newline-and-indent :around emacsvox--advice-newline-around)
+    (electric-newline-and-maybe-indent :around emacsvox--advice-newline-around)
     (open-line :after emacsvox--advice-open-line-after)
     (set-selective-display :after
      emacsvox--advice-set-selective-display-after))
@@ -307,16 +309,16 @@
           events)
       (cl-letf
           (((symbol-function 'emacsvox-read-previous-line)
-            (lambda () (push 'previous-line events)))
+            (lambda (count) (push (list 'previous-line count) events)))
            ((symbol-function 'emacsvox-speak-edit-operation)
             (lambda (operation)
               (push (list 'edit-operation operation) events))))
-        (emacsvox--advice-newline-after))
+        (should (equal (emacsvox--advice-newline-around #'list 3 t) '(3 t))))
       (should
        (equal
         (nreverse events)
         (if line-echo
-            '(previous-line)
+            '((previous-line 3))
           '((edit-operation line-created))))))))
 
 (ert-deftest emacsvox-core-migrated-advice-is-native ()
