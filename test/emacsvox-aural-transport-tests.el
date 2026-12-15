@@ -7486,5 +7486,48 @@ is the default inherited by a newly created TTS scratch buffer."
         (delete-process tts-notify-process)
         (delete-process tts-speaker-process)))))
 
+(ert-deftest emacsvox-aural-skipped-formatting-run-keeps-its-opening-actions ()
+  "A separate initial voice can own a pause and a tone before the first word."
+  (emacsvox-test--with-transport-scheme
+    (dolist (prefix '(" \t " ";;; "))
+      (let* ((text (concat (propertize prefix 'personality 'voice-bolden 'pause 150)
+                           "Alpha"))
+             (result (emacsvox-test--capture-native-timeline
+                      text :occasion 'edit :facts '(:edit-operation deletion)))
+             (timeline (plist-get result :timeline))
+             (actions (plist-get timeline :actions)))
+        (should (equal (mapcar (lambda (s) (plist-get s :text)) (plist-get timeline :spans))
+                       '("Alpha")))
+        (should (equal (mapcar (lambda (a) (plist-get a :type)) actions)
+                       '("silence" "tone" "semantic_event")))
+        (should (= (plist-get (car actions) :duration_ms) 150))
+        (dolist (action actions)
+          (should (equal (plist-get action :position)
+                         '(:position "span_boundary" :span_id 1 :affinity "before"))))))))
+
+(ert-deftest emacsvox-aural-whitespace-edit-keeps-only-its-actions ()
+  "A cleaned-up deletion must play its configured tone without speaking spaces."
+  (emacsvox-test--with-transport-scheme
+    (dolist (text '("\n" " \t \n" "[]"))
+      (let* ((emacsvox-aural-presentation-history nil)
+             (result (emacsvox-test--capture-native-timeline
+                      text :occasion 'edit :facts '(:edit-operation deletion)))
+             (wire (plist-get result :wire)))
+        (should (string-match-p "t 500 75" wire))
+        (should-not (string-match-p "q {" wire))
+        (should (= (length emacsvox-aural-presentation-history) 1))
+        (let* ((record (car emacsvox-aural-presentation-history))
+               (plan (emacsvox-aural-presentation-record-plan record)))
+          (should (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :edit-operation)
+                      'deletion))
+          (should-not (emacsvox-aural-concrete-content-text
+                       (emacsvox-aural-concrete-plan-content plan))))))
+    (dolist (text (list " " (propertize "secret" 'invisible t)))
+      (let* ((emacsvox-aural-presentation-history nil)
+             (result (emacsvox-test--capture-native-timeline
+                      text :occasion 'edit :facts (unless (equal text " ") '(:edit-operation deletion)))))
+        (should-not (string-match-p "t 500 75" (plist-get result :wire)))
+        (should-not emacsvox-aural-presentation-history)))))
+
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here

@@ -1136,6 +1136,28 @@ Argument COMPLEMENT  is the complement of separator."
     start emacsvox-aural-concrete-plan-property
     (current-buffer) end)))
 
+(defun tts--queue-skipped-opening-actions (end)
+  "Keep actions from complete formatting runs skipped before END.
+Whitespace or punctuation cleanup can consume a whole run.  A run
+extending into the first spoken chunk keeps its own opening actions."
+  (let ((pos (point-min)) runs)
+    (while (< pos end)
+      (let* ((plan (emacsvox-aural-concrete-plan-at pos))
+             (next (next-single-property-change
+                    pos emacsvox-aural-concrete-plan-property nil (point-max))))
+        (when (and plan (<= next end))
+          (let ((pause (get-text-property pos 'pause))
+                (context (emacsvox-aural-concrete-plan-context plan)))
+            (when (or (and pause (< end (point-max)))
+                      (cl-some
+                       (lambda (action)
+                         (emacsvox-aural--concrete-action-output-p action context))
+                       (append (emacsvox-aural-concrete-plan-before plan)
+                               (emacsvox-aural-concrete-plan-after plan))))
+              (push (list plan nil pause) runs))))
+        (setq pos next)))
+    (when runs (emacsvox-aural-queue-concrete-runs (nreverse runs)))))
+
 (defun tts--concrete-plan-slice (plan start end)
   "Return PLAN and its leading pause clipped to START through END.
 
@@ -2767,6 +2789,8 @@ by the audio device's buffering latency."
               (goto-char (point-min))         ; text is ready to be spoken
               (skip-syntax-forward "-")       ;skip leading whitespace
               (setq start (point))
+              (when (> start (point-min))
+                (tts--queue-skipped-opening-actions start))
               (while (and (not (eobp))
                           (tts-move-across-a-chunk chunk-sep complement-sep))
                 (unless ;;;If  embedded punctuations, continue
