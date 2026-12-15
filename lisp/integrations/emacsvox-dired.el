@@ -1049,7 +1049,8 @@ unless `dired-listing-switches' contains -l"
 (defun emacsvox-dired--next-field ()
   "Move to the next labelled listing field and read its name and value."
   (interactive)
-  (let ((next (next-single-property-change (point) 'field-name)))
+  (let ((next (next-single-property-change (point) 'field-name))
+        (row-end (line-end-position)))
     (when (and next (not (get-text-property next 'field-name)))
       (setq next (next-single-property-change next 'field-name)))
     (unless next (user-error "No next field"))
@@ -1060,6 +1061,9 @@ unless `dired-listing-switches' contains -l"
                (eq (get-char-property next 'invisible) 'dired-hide-details-detail))
       (setq disable-point-adjustment t))
     (let* ((field (get-text-property next 'field-name))
+           (label (concat field " "))
+           (kind (intern (string-replace " " "-" field)))
+           (facts (list :role 'field :field-kind kind :events '(focus-entered)))
            (end (next-single-property-change next 'field-name nil (point-max)))
            (value
             (let ((buffer-invisibility-spec
@@ -1069,9 +1073,21 @@ unless `dired-listing-switches' contains -l"
               (emacsvox-aural-source-substring next end))))
       (when (and dired-filename-display-length (equal field "name"))
         (emacsvox-dired--expand-ellipsis value next end))
-      (emacsvox-dired--submit-text
-       (concat field " " value)
-       (emacsvox-dired-entry-facts 'focus-entered) 'navigation))))
+      ;; The label can announce entry into a different row.  The field
+      ;; value keeps its own voice without replaying the row's mark cue.
+      (when (> next row-end)
+        (add-text-properties
+         0 (length label)
+         (list emacsvox-aural-object-property 'dired-row
+               emacsvox-aural-facts-property (emacsvox-dired-entry-facts 'focus-entered))
+         label)
+        (add-text-properties
+         0 (length value)
+         (list emacsvox-aural-object-property 'dired-field
+               emacsvox-aural-facts-property facts)
+         value)
+        (setq facts nil))
+      (emacsvox-dired--submit-text (concat label value) facts 'navigation))))
 
 ;;;  Additional status speaking commands
 
