@@ -1163,8 +1163,7 @@ to ORIGINAL unchanged."
     (delete-windows-on delete-other-frames delete-completion-window
                        split-window-below split-window-right)
     "Announce a change to the window configuration."
-  (emacsvox-icon 'window-resize)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'window-resize))
 
 (emacsvox-advice--define-interactive-after-advice
     (other-frame other-window
@@ -1174,8 +1173,7 @@ to ORIGINAL unchanged."
                  next-buffer previous-buffer
                  switch-to-buffer-other-frame)
     "Announce a change of selected buffer, window, or frame."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'select-object))
 
 (advice-add
  'pop-to-buffer :after #'emacsvox--advice-pop-to-buffer-after

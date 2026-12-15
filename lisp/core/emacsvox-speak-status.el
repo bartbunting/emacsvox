@@ -291,7 +291,8 @@ the sound before the server starts it."
   (let ((emacsvox-speak--destination-started t)
         (tts-stop-immediately nil)
         (emacsvox-aural-submission-occasion
-         (or emacsvox-aural-submission-occasion 'state-change)))
+         (or emacsvox-aural-submission-occasion
+             (if (memq icon '(select-object tick-tick)) 'navigation 'state-change))))
     (emacsvox-icon icon)
     (emacsvox-speak-mode-line)))
 
@@ -317,7 +318,9 @@ Interactive prefix arg speaks buffer info."
       (emacsvox-speak-header-line))
      (buffer-info (emacsvox-speak-buffer-info))
      (t                                 ; main branch
-      (let ((emacsvox-aural-submission-module
+      ;; Speech has already stopped before the destination and status cues.
+      (let ((tts-stop-immediately nil)
+            (emacsvox-aural-submission-module
              (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
             (emacsvox-aural-submission-occasion
              (or emacsvox-aural-submission-occasion

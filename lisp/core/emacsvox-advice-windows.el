@@ -75,7 +75,7 @@ on a second call.  Remember Emacs's choice during the command."
 (defun emacsvox--advice-find-file-after (&rest _)
   "Play an auditory icon if possible."
   (when (ems-interactive-p 'find-file)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'open-object)))
 
 (defvar emacsvox--batch-save-observer nil
   "Function to call for each completed save in an interactive batch.")
@@ -126,12 +126,12 @@ Consume the interactive marker before cleanup can kill related buffers."
 (defun emacsvox--advice-pop-to-buffer-after (&rest _)
   "Announce an interactive buffer pop."
   (when (ems-interactive-p 'pop-to-buffer)
-    (emacsvox-icon 'tick-tick) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'tick-tick)))
 
 (defun emacsvox--advice-scratch-buffer-after (&rest _)
   "Announce switching to the scratch buffer."
   (when (ems-interactive-p 'scratch-buffer)
-    (emacsvox-icon 'tick-tick) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'tick-tick)))
 
 (defun emacsvox--advice-display-buffer-after (buffer-or-name &rest _)
   "Announce interactively displaying BUFFER-OR-NAME."
@@ -166,7 +166,7 @@ Consume the interactive marker before cleanup can kill related buffers."
   "Announce interactively deleting all other windows."
   (when (ems-interactive-p 'delete-other-windows)
     (message "Deleted all other windows")
-    (emacsvox-icon 'window-resize) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'window-resize)))
 
 (defun emacsvox--advice-split-window-vertically-after (&rest _)
   "Announce an interactive vertical window split."
@@ -200,8 +200,7 @@ Consume the interactive marker before cleanup can kill related buffers."
            (result (apply original arguments)))
       ;; A mode-specific reverter can replace the contents and return nil.
       (when (or result (/= tick (buffer-chars-modified-tick)))
-        (emacsvox-icon 'open-object)
-        (emacsvox-speak-mode-line))
+        (emacsvox-speak--destination 'open-object))
       result)))
 
 (provide 'emacsvox-advice-windows)
