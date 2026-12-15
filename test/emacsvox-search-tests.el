@@ -531,5 +531,83 @@
               (when isearch-mode (isearch-done t))))
           (should (equal-including-properties original (buffer-string))))))))
 
+(ert-deftest emacsvox-isearch-graphical-protects-query-through-recall ()
+  "Exercise actual yank, failed extension, undo and both search ring interfaces."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "search-test" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (isearch-lazy-highlight nil)
+         (emacsvox-isearch--message-states nil)
+         (emacsvox-aural-presentation-history-limit 50)
+         (isearch-invisible t) (inhibit-message nil)
+         (interprogram-paste-function nil)
+         (search-upper-case 'not-yanks) (case-fold-search t))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (spec '((isearch-yank-line secret t nil)
+                          (isearch-yank-word-or-char secret nil t)
+                          (isearch-yank-word invisible nil nil)
+                          (isearch-yank-kill private-kill t t)
+                          (isearch-forward-symbol-at-point secret t nil)
+                          (isearch-yank-line nil nil nil)))
+            (pcase-let ((`(,cmd ,kind ,isearch-lazy-count ,regexp) spec))
+              (ert-info ((format "%S" spec))
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (insert "first\nSamplePhrase.tmp\nlast\n")
+                  (when (memq kind '(secret invisible))
+                    (overlay-put (make-overlay 7 19) kind t))
+                  (goto-char 7)
+                  (setq-local emacsvox-speak-messages t)
+                  (let ((kill-ring (list (propertize "SamplePhrase.tmp" 'secret t)))
+                        (kill-ring-yank-pointer nil)
+                        (search-ring nil) (regexp-search-ring nil)
+                        (search-ring-update (not isearch-lazy-count))
+                        (unread-command-events nil) (emacsvox-last-message nil)
+                        (emacsvox-aural-presentation-history nil)
+                        (emacsvox-aural-diagnostic-log-file (make-temp-file "search-log"))
+                        query packets diagnostics)
+                    (unwind-protect
+                        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                                  ((symbol-function 'process-send-string)
+                                   (lambda (_process packet) (push packet packets))))
+                          (unless (eq cmd 'isearch-forward-symbol-at-point)
+                            (isearch-mode (not (eq cmd 'isearch-yank-word-or-char)) regexp))
+                          (let ((this-command cmd)) (call-interactively cmd))
+                          (setq query isearch-string)
+                          (should (string-match-p "samplephrase" query))
+                          (when regexp
+                            (should (string-match-p query "samplephrase.tmp")))
+                          (let ((last-command-event ?x))
+                            (call-interactively #'isearch-printing-char))
+                          (should-not isearch-success)
+                          (call-interactively #'isearch-delete-char)
+                          (should (equal isearch-string query))
+                          (call-interactively #'isearch-exit)
+                          (goto-char 1)
+                          (isearch-mode t regexp)
+                          (minibuffer-with-setup-hook
+                              (lambda () (setq unread-command-events (list ?\r)))
+                            (call-interactively #'isearch-ring-retreat))
+                          (should (equal isearch-string query))
+                          (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                          (setq diagnostics
+                                (with-temp-buffer
+                                  (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                                  (buffer-string)))
+                          (should (string-match-p "submission" diagnostics))
+                          (should emacsvox-aural-presentation-history)
+                          (if kind
+                              (progn
+                                (should (string-match-p "hidden" (apply #'concat packets)))
+                                (dolist (output (list packets emacsvox-last-message diagnostics
+                                                      emacsvox-aural-presentation-history))
+                                  (let ((leak (string-match-p "samplephrase" (format "%S" output))))
+                                    (should-not leak))))
+                            (should (string-match-p "samplephrase" (apply #'concat packets)))))
+                      (when isearch-mode (isearch-done))
+                      (delete-file emacsvox-aural-diagnostic-log-file))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

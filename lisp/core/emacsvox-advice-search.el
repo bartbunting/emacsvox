@@ -48,6 +48,54 @@
   "Speak the line after highlighting a replacement."
   (emacsvox-speak-line))
 
+(defvar emacsvox-isearch--private-yank nil
+  "Non-nil while Isearch transforms protected text into a query.")
+
+(defun emacsvox-isearch--private-p (string)
+  "Return non-nil if STRING contains protected or hidden text."
+  (not (equal-including-properties string (emacsvox-aural--feedback-copy string))))
+
+(defun emacsvox--advice-isearch-yank-internal-around (original jump)
+  "Remember the source range before ORIGINAL strips its properties.
+JUMP runs at the actual yank position, even in failed or reverse searches."
+  (let (emacsvox-isearch--private-yank)
+    (funcall original
+             (lambda ()
+               (let* ((start (point)) (end (funcall jump)))
+                 (setq emacsvox-isearch--private-yank
+                       (emacsvox-isearch--private-p
+                        (emacsvox-aural-source-substring start end)))
+                 end)))))
+
+(defun emacsvox--advice-isearch-yank-string-around (original string)
+  "Carry protection through case conversion and regexp quoting in ORIGINAL."
+  (let ((emacsvox-isearch--private-yank
+         (or emacsvox-isearch--private-yank
+             (emacsvox-isearch--private-p string)
+             ;; These commands copy the text at point without properties.
+             (and (memq this-command '(isearch-forward-symbol-at-point
+                                       isearch-forward-thing-at-point))
+                  (let ((end (+ (point) (length string))))
+                    (and (<= end (point-max))
+                         (emacsvox-isearch--private-p
+                          (emacsvox-aural-source-substring (point) end))))))))
+    (funcall original string)))
+
+(defun emacsvox--advice-isearch-process-search-string-args (args)
+  "Protect the query addition in ARGS without changing what it matches."
+  (if (not emacsvox-isearch--private-yank) args
+    (setq emacsvox-isearch--private-yank nil)
+    (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
+          (cdr args))))
+
+(defun emacsvox--advice-isearch-message-around (original &rest args)
+  "Protect the rendered query that ORIGINAL built from individual characters."
+  (let ((isearch-message
+         (if (emacsvox-isearch--private-p isearch-string)
+             (propertize isearch-message 'emacsvox-aural--password-source 'hidden)
+           isearch-message)))
+    (apply original args)))
+
 (defvar emacsvox-isearch--message-states nil
   "Stack of message-speech states owned by active Isearch sessions.
 Each entry records the originating buffer, prior locality, and prior value.
@@ -94,6 +142,10 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
       (let ((from (max start (min (point) isearch-other-end)))
             (to (min end (max (point) isearch-other-end))))
         (when (< from to)
+          ;; A protected query can also match a visible copy elsewhere.
+          (when (emacsvox-isearch--private-p isearch-string)
+            (put-text-property (- from start) (- to start)
+                               'emacsvox-aural--password-source 'hidden line))
           (put-text-property (- from start) (- to start)
                              'personality 'voice-bolden line))))
     (let ((emacsvox-aural-submission-occasion 'navigation))

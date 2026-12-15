@@ -1702,6 +1702,15 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 ;; `isearch-mode-end-hook-quit' is a boolean bound while the end hook runs,
 ;; not a separate hook.  The end hook above handles both exit and quit.
 
+(advice-add 'isearch-yank-internal :around #'emacsvox--advice-isearch-yank-internal-around
+            '((name . emacsvox)))
+(advice-add 'isearch-yank-string :around #'emacsvox--advice-isearch-yank-string-around
+            '((name . emacsvox)))
+(advice-add 'isearch-process-search-string :filter-args
+            #'emacsvox--advice-isearch-process-search-string-args '((name . emacsvox)))
+(advice-add 'isearch-message :around #'emacsvox--advice-isearch-message-around
+            '((name . emacsvox)))
+
 ;; Advice isearch-search to speak
 
 (advice-add
