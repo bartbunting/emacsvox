@@ -114,6 +114,15 @@ parent or an edit prompt. Emacsvox now protects the value through the
 whole interaction and preserves the original input for the widget. The
 checks cover both real masked fields and ordinary text.  (=862d718b8=)
 
+** Partly protected fields
+
+When only part of a field was marked secret, Tab and the field boundary
+commands could read the entire value. The widget reader discarded the
+protection, and moving the value into an ordinary minibuffer could erase
+it on Return. Emacsvox checks the field and its children before asking
+for a value. Edit protected spans directly in the field. Ordinary
+password widgets still use a password prompt.  (=1a1069cf9=)
+
 ** Reading beside a protected value
 
 A password label could run into the surrounding words or digits. In
@@ -240,6 +249,14 @@ entire inserted value. Pasting the same public text elsewhere remains
 audible.  (=3c4fac8bc=)
 
 * Visibility and voices
+
+** Starting Voice Lock
+
+On Emacs 30 the global setting said Voice Lock was on, but new buffers
+ignored the mappings until the next toggle. Emacs 30 set the option
+without installing the mode hook. Emacsvox now starts it once when
+enabled. Saved and local opt-outs still work. Emacs 31 already starts
+the mode.  (=a55512f21=)
 
 ** Backward reading
 
@@ -1377,7 +1394,52 @@ even outside Agent Shell. The integration now records timing only within
 its own shell and viewport buffers. Other modes retain control of their
 prompts.  (=d8cc83871=)
 
+* Reading and writing mail
+
+** Quotation depth
+
+The same third-level reply could use any of three voices in Gnus,
+depending on the other levels in the article. Quoted text sounded like
+your own in Message. Notmuch used one voice for plain quotations and
+could lose the distinction in HTML. The three modes now carry the
+actual depth and use Bolden Medium, Lighten, Lighten Extra and Smoothen
+in order. Deeper replies keep the fourth voice. Inline links and emphasis
+retain their own voices.  (=72024bfd2=)
+
+** Shared choices and exceptions
+
+A tone or earcon can help when two voices sound alike. Choose the
+depth in =C-e H o m= and preview a choice. A mode can override the shared
+choice at that depth. Preview uses a sample sentence. Apply and Save
+affect the displayed level, leaving other depths alone. Compare the
+four levels in Message, Notmuch and Gnus by ear.  (=c5476c762=,
+[[file:../manual/chapters/aural-presentation.org::*Choose how quoted mail sounds][quotation settings guide]])
+
+** Links and emphasis in quoted replies
+
+Gnus could read a link in an old citation voice when the quotation
+overlay covered the button. With Voice Lock off, the link and other
+emphasised words could drop into the ordinary reading voice. The speech
+copy now keeps the active inline voice or follows the quotation when
+that mapping is off. Local silencing still applies.  (=5d743b507=)
+
+** Search fields in Notmuch Hello
+
+Tab and Shift-Tab could put a protected query in speech, Recent Feedback
+and diagnostics. Notmuch used the original value even when the widget
+displayed a mask. It now uses the protected field reader, which also
+keeps the general widget hint from duplicating the field announcement
+when Notmuch loads on its own. Ordinary queries remain audible.
+(=c842bd87c=)
+
 * Shell and other Comint buffers
+
+** Prompt after a command
+
+With Shell autospeak on, an empty Return and a silent command in Bash
+both produced a submission earcon and a ready earcon. With icons off
+there was no feedback. The ready event intentionally omits the prompt
+text. Decide whether to read the prompt after commands without output.
 
 ** Reading filtered output
 
