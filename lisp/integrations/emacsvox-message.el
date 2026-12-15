@@ -81,32 +81,40 @@
 (defvar-local emacsvox-message--send-active nil
   "Non-nil while Emacsvox is reporting a Message send operation.")
 
+(defun emacsvox-message--send-feedback (icon text &optional data)
+  "Report TEXT with ICON and optional error DATA without affecting delivery."
+  (condition-case err
+      (progn
+        (emacsvox-icon icon)
+        (tts-speak
+         (if data
+             (format "%s: %s" text (emacsvox-aural--feedback-error-text data))
+           text)))
+    (error
+     (emacsvox-aural-diagnostic-log-event
+      'message-feedback-error :operation 'message-send :condition (car err)))))
+
 (defun emacsvox--advice-message-send-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report the complete send outcome."
   (if emacsvox-message--send-active
       (apply original arguments)
-    (let ((emacsvox-message--send-active t))
-      (emacsvox-icon 'progress)
-      (tts-speak "Sending message")
+    (let ((emacsvox-message--send-active t)
+          result)
+      (emacsvox-message--send-feedback 'progress "Sending message")
       (condition-case error-data
-          (let ((result (apply original arguments)))
-            (if result
-                (progn
-                  (emacsvox-icon 'task-done)
-                  (tts-speak "Message sent"))
-              (emacsvox-icon 'warn-user)
-              (tts-speak "Send failed or incomplete"))
-            result)
+          (setq result (apply original arguments))
         (quit
-         (emacsvox-icon 'warn-user)
-         (tts-speak "Send interrupted; delivery status unknown")
+         (emacsvox-message--send-feedback
+          'warn-user "Send interrupted. Delivery status unknown")
          (signal (car error-data) (cdr error-data)))
         (error
-         (emacsvox-icon 'warn-user)
-         (tts-speak
-          (format "Send failed or incomplete: %s"
-                  (emacsvox-aural--feedback-error-text error-data)))
-         (signal (car error-data) (cdr error-data)))))))
+         (emacsvox-message--send-feedback
+          'warn-user "Send failed or incomplete" error-data)
+         (signal (car error-data) (cdr error-data))))
+      (if result
+          (emacsvox-message--send-feedback 'task-done "Message sent")
+        (emacsvox-message--send-feedback 'warn-user "Send failed or incomplete"))
+      result)))
 
 (advice-add
  'message-send :around #'emacsvox--advice-message-send-around

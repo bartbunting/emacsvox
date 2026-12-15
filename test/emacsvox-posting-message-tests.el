@@ -129,7 +129,7 @@
         (speak "Sending message")
         original
         (icon warn-user)
-        (speak "Send interrupted; delivery status unknown"))))))
+        (speak "Send interrupted. Delivery status unknown"))))))
 
 (ert-deftest emacsvox-posting-message-setup-announces-composition ()
   "A prepared compose buffer announces itself and its current line."
@@ -493,6 +493,38 @@
       (should (equal methods '(second first)))
       (should (string-match-p "Send failed or incomplete" (car result)))
       (should-not (string-match-p "Message was not sent" (car result))))))
+
+(ert-deftest emacsvox-posting-message-speech-errors-preserve-delivery ()
+  "Losing a spoken status cannot change the action, its result or its error."
+  (dolist (failure '("Sending message" "Message sent" "Send failed" "Send interrupted"))
+    (let ((prepare (symbol-function 'emacsvox-aural-prepare-text))
+          attempted broken caught result)
+      (cl-letf (((symbol-function 'emacsvox-aural-prepare-text)
+                 (lambda (text &rest args)
+                   (if (string-prefix-p failure text)
+                       (progn (setq broken t) (error "No speech"))
+                     (apply prepare text args)))))
+        (setq result
+              (emacsvox-test--posting-output
+               (lambda ()
+                 (condition-case err
+                     (setq caught
+                           (emacsvox--advice-message-send-around
+                            (lambda ()
+                              (setq attempted t)
+                              (pcase failure
+                                ("Send interrupted" (signal 'quit nil))
+                                ("Send failed" (error "Delivery error"))
+                                (_ 'sent)))))
+                   ((error quit) (setq caught err)))))))
+      (should broken)
+      (should attempted)
+      (should (equal caught
+                     (pcase failure
+                       ("Send interrupted" '(quit))
+                       ("Send failed" '(error "Delivery error"))
+                       (_ 'sent))))
+      (should-not (string-match-p "No speech" (car result))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
