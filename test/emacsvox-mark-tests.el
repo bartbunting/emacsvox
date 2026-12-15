@@ -328,5 +328,54 @@
         (delete-process tts-speaker-process)
         (delete-process tts-notify-process)))))
 
+(ert-deftest emacsvox-global-mark-keeps-title-out-of-notifications ()
+  "The line and the notification describe the actual protected destination."
+  (let* ((target (generate-new-buffer "PrivateMark: Reader"))
+         (tts-speaker-process (make-pipe-process :name "mark-main" :noquery t))
+         (tts-notify-process (make-pipe-process :name "mark-label" :noquery t))
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-diagnostic-log-file (make-temp-file "mark-log-"))
+         (emacsvox-aural-presentation-history-limit 20)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-notifications-buffer (generate-new-buffer " *mark notices*"))
+         (global-mark-ring
+          (with-current-buffer target
+            (setq-local header-line-format (propertize "PrivateMark" 'secret t)
+                        emacsvox-use-icons nil)
+            (insert "before\nvisible row\n")
+            (list (copy-marker 10))))
+         (emacsvox-last-message nil) main notices)
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text &rest _)
+                       (if (eq tts-speaker-process tts-notify-process)
+                           (push text notices)
+                         (push text main)))))
+            (let ((this-command 'pop-global-mark))
+              (call-interactively this-command))
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+            (emacsvox-aural-flush-pending-deliveries tts-notify-process))
+          (should (eq (current-buffer) target))
+          (should (= 10 (point)))
+          (should (equal "visible row" (apply #'concat (nreverse main))))
+          (should (equal "hidden password: Reader" (apply #'concat (nreverse notices))))
+          (should (equal emacsvox-last-message "hidden password: Reader"))
+          (should-not (string-search "PrivateMark"
+                                     (prin1-to-string emacsvox-aural-presentation-history)))
+          (with-current-buffer emacsvox-notifications-buffer
+            (should (equal (string-trim (buffer-string)) "hidden password: Reader")))
+          (with-temp-buffer
+            (insert-file-contents emacsvox-aural-diagnostic-log-file)
+            (should (string-search "visible row" (buffer-string)))
+            (should-not (string-search "PrivateMark" (buffer-string)))))
+      (delete-file emacsvox-aural-diagnostic-log-file)
+      (delete-process tts-speaker-process)
+      (delete-process tts-notify-process)
+      (kill-buffer emacsvox-notifications-buffer)
+      (kill-buffer target))))
+
 (provide 'emacsvox-mark-tests)
 ;;; emacsvox-mark-tests.el ends here

@@ -1871,7 +1871,8 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
           (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts)))
       (emacsvox-speak-line))
     (emacsvox-aural-submit-notification
-     (buffer-name) :occasion 'navigation :module emacsvox-aural-submission-module
+     (emacsvox-aural--feedback-buffer-name)
+     :occasion 'navigation :module emacsvox-aural-submission-module
      :facts (emacsvox-aural--buffer-entry-facts (current-buffer))
      :replacement-key 'global-mark)))
 
