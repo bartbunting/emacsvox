@@ -465,6 +465,32 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
 (defvar-local emacsvox-epub-this-epub nil
   "EPub associated with current buffer.")
 
+(defun emacsvox-epub--defer-reader (url reader)
+  "Run READER only if the pending EWW page at URL finishes rendering."
+  (with-current-buffer (window-buffer)
+    (when (and (derived-mode-p 'eww-mode) (equal url (eww-current-url))
+               (not (emacsvox-eww-current-dom)))
+      (let ((page eww-data) prepare)
+        (setq prepare
+              (lambda ()
+                (remove-hook 'eww-after-render-hook prepare t)
+                (when (and (eq eww-data page) (equal url (eww-current-url)))
+                  (add-hook 'emacsvox-eww-post-hook reader 'at-end))))
+        (add-hook 'eww-after-render-hook prepare -10 t)))))
+
+(defun emacsvox-epub--browse (reader)
+  "Browse this EPUB buffer, keeping READER scoped to its EWW page."
+  (add-hook 'emacsvox-eww-post-hook reader 'at-end)
+  (unwind-protect
+      (prog1 (browse-url-of-buffer)
+        ;; EWW reads local files inline unless a separate program fetches
+        ;; them.  A handoff to a different browser has no EWW page to read.
+        (when (and (memq reader emacsvox-eww-post-hook)
+                   browse-url-temp-file-name (consp eww-retrieve-command))
+          (emacsvox-epub--defer-reader
+           (browse-url-file-url browse-url-temp-file-name) reader)))
+    (remove-hook 'emacsvox-eww-post-hook reader)))
+
 (defun emacsvox-epub-browse-content (epub element _ffragment &optional style)
   "Browse content in specified element of EPub."
   
@@ -476,18 +502,15 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
     (unless (string-match (format "^%s" base) element)
       (setq element (concat base element)))
     (setq content (emacsvox-epub-get-contents epub element))
-    (add-hook
-     'emacsvox-eww-post-hook
-     #'(lambda nil
+    (with-current-buffer content
+      (when style
+        (emacsvox-xslt-region style (point-min) (point-max)))
+      (emacsvox-epub--browse
+       (lambda ()
          (emacsvox-speak-load-directory-settings)
          (setq emacsvox-epub-this-epub epub
                emacsvox-we-url-executor 'emacsvox-epub-url-executor)
-         (emacsvox-speak-rest-of-buffer))
-     'at-end)
-    (with-current-buffer content
-      (when style
-        (emacsvox-xslt-region style   (point-min) (point-max)))
-      (browse-url-of-buffer))))
+         (emacsvox-speak-rest-of-buffer))))))
 
 (defun emacsvox-epub-browse-files (epub)
   "Browse list of HTML files in  EPub.
@@ -509,14 +532,11 @@ Useful if table of contents in toc.ncx is empty."
                (insert
                 (format "<li><a href=\"%s\">%s</a></li>\n" f f)))
       (insert "</ol>\n")
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda nil
-           (setq emacsvox-epub-this-epub epub
-                 emacsvox-we-url-executor 'emacsvox-epub-url-executor)
-           (emacsvox-speak-buffer))
-       'at-end)
-      (browse-url-of-buffer))))
+      (emacsvox-epub--browse
+       (lambda ()
+         (setq emacsvox-epub-this-epub epub
+               emacsvox-we-url-executor 'emacsvox-epub-url-executor)
+         (emacsvox-speak-buffer))))))
 
 (defconst epub-toc-xsl (emacsvox-xslt-get "epub-toc.xsl")
   "XSL to process .ncx file.")

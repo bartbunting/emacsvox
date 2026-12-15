@@ -302,5 +302,76 @@
     (should-error (emacsvox-epub-url-executor "cid:absent.xhtml"))
     (should (equal emacsvox-eww-post-hook '(ignore)))))
 
+(ert-deftest emacsvox-epub-unrendered-pages-leave-no-reader-behind ()
+  "A failed transformation, browser failure or handoff leaves other pages alone."
+  (let ((book (make-emacsvox-epub :base "OPS/" :path "fixture.epub"
+                                  :html '("OPS/part.xhtml")
+                                  :ls '("OPS/part.xhtml"))))
+    (dolist (view '(chapter files transform))
+      (dolist (exit '(error quit external))
+        (with-temp-buffer
+          (let* ((emacsvox-epub-scratch (current-buffer))
+                 (emacsvox-eww-post-hook '(ignore))
+                 (open (lambda ()
+                         (if (eq view 'files)
+                             (emacsvox-epub-browse-files book)
+                           (emacsvox-epub-browse-content
+                            book "part.xhtml" nil (and (eq view 'transform) "toc"))))))
+            (cl-letf (((symbol-function 'emacsvox-epub--archive-output)
+                       (lambda (&rest _) "<p>Opening.</p>"))
+                      ((symbol-function 'emacsvox-xslt-region)
+                       (lambda (&rest _) (user-error "Conversion failed")))
+                      ((symbol-function 'browse-url-of-buffer)
+                       (lambda ()
+                         (pcase exit
+                           ('error (user-error "Browser failed"))
+                           ('quit (signal 'quit nil))
+                           ('external 'opened)))))
+              (cond
+               ((or (eq view 'transform) (eq exit 'error))
+                (should-error (funcall open) :type 'user-error))
+               ((eq exit 'quit)
+                (should (eq 'quit (condition-case nil (funcall open)
+                                    (quit 'quit)))))
+               (t (should (eq (funcall open) 'opened))))
+              (should (equal emacsvox-eww-post-hook '(ignore))))))))))
+
+(ert-deftest emacsvox-epub-delayed-reading-belongs-to-one-page ()
+  "Delayed retrieval reads only the requested page, even if EWW is reused."
+  (save-window-excursion
+    (dolist (navigate '(nil t))
+      (with-temp-buffer
+        (let ((target (current-buffer))
+              (eww-mode-hook nil)
+              (emacsvox-eww-rename-buffer nil)
+              (eww-retrieve-command '("delayed-reader"))
+              (emacsvox-eww-post-hook nil)
+              (emacsvox-epub-scratch (generate-new-buffer " *epub-test*"))
+              (book (make-emacsvox-epub :base "OPS/" :html '("OPS/part.xhtml")))
+              (url "file:///tmp/epub-test.html")
+              spoken)
+          (unwind-protect
+              (progn
+                (eww-mode)
+                (setq-local eww-data (list :url url :title ""))
+                (switch-to-buffer target)
+                (cl-letf (((symbol-function 'browse-url-of-buffer)
+                           (lambda () (setq-local browse-url-temp-file-name
+                                                  "/tmp/epub-test.html")))
+                          ((symbol-function 'browse-url-file-url) (lambda (_) url))
+                          ((symbol-function 'emacsvox-speak-header-line) #'ignore)
+                          ((symbol-function 'emacsvox-speak-buffer)
+                           (lambda () (push (current-buffer) spoken))))
+                  (emacsvox-epub-browse-files book)
+                  (should-not emacsvox-eww-post-hook)
+                  (when navigate
+                    (setq eww-data (list :url url :title "Another book")))
+                  (plist-put eww-data :title "Chapter")
+                  (run-hooks 'eww-after-render-hook)
+                  (run-hooks 'eww-after-render-hook)
+                  (should (equal spoken (unless navigate (list target))))
+                  (should-not emacsvox-eww-post-hook)))
+            (kill-buffer emacsvox-epub-scratch)))))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here
