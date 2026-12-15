@@ -114,6 +114,9 @@ DOCSTRING and BODY define the feedback function for each command."
  'replace-highlight :after #'emacsvox--advice-replace-highlight-after
  '((name . emacsvox)))
 
+(advice-add 'read-key :filter-args #'emacsvox-replace--protect-key-prompt
+            '((name . emacsvox-replace) (depth . -10)))
+
 ;;;  advice overlays
 
 ;;; Helpers:

@@ -39,14 +39,32 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 
+(defvar emacsvox-replace--prompt-state nil
+  "Non-nil during query replacement, and `private' for a protected match.")
+
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)
   "Call ORIGINAL with replacement messages silenced."
-  (ems-with-messages-silenced (apply original arguments)))
+  (let ((emacsvox-replace--prompt-state (and (nth 2 arguments) 'query)))
+    (ems-with-messages-silenced (apply original arguments))))
 
-(defun emacsvox--advice-replace-highlight-after (&rest _)
+(defun emacsvox--advice-replace-highlight-after (&optional start end &rest _)
   "Speak the line after highlighting a replacement."
+  (when (and emacsvox-replace--prompt-state start end)
+    (setq emacsvox-replace--prompt-state
+          (if (emacsvox-isearch--private-p
+               (emacsvox-aural-source-substring start end))
+              'private 'query)))
   (emacsvox-speak-line))
+
+(defun emacsvox-replace--protect-key-prompt (args)
+  "Keep captured text from a protected match out of the key prompt in ARGS.
+Emacs 31 reads the answer with `read-key'.  Backreferences in its preview
+can lose the overlay that hid the original.  Leave the replacement intact."
+  (if (and (eq emacsvox-replace--prompt-state 'private)
+           (stringp (car args)) (string-prefix-p "Query replacing " (car args)))
+      (cons "Replace hidden text? Press question mark for help." (cdr args))
+    args))
 
 (defvar emacsvox-isearch--private-yank nil
   "Non-nil while Isearch transforms protected text into a query.")

@@ -877,5 +877,44 @@
                 (should-not (member "alpha first" spoken)))
             (when isearch-mode (isearch-done))))))))
 
+(ert-deftest emacsvox-query-replace-graphical-protects-captured-prompt ()
+  "Capture a secret from an overlay, then replay the cached question."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (answer '("n" "y" "nn"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "pass samplephrase\n")
+        (overlay-put (make-overlay 6 18) 'secret t)
+        (when (equal answer "nn") (insert "pass public\n"))
+        (goto-char (point-min))
+        (let ((query-replace-highlight t) (query-replace-lazy-highlight nil)
+              (query-replace-show-replacement t) (case-fold-search nil)
+              (search-invisible t) (unread-command-events (string-to-list answer))
+              (emacsvox-last-message nil) (emacsvox-read-char-prompt-cache nil)
+              (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+              (kill-ring nil) (interprogram-cut-function nil) spoken)
+          (cl-letf (((symbol-function 'tts--speak)
+                     (lambda (text) (push (emacsvox-aural--feedback-copy text) spoken))))
+            (funcall-interactively 'query-replace-regexp "pass \\(.*\\)" "prefix-\\1")
+            (should-not unread-command-events)
+            (should (equal (buffer-string)
+                           (pcase answer
+                             ("y" "prefix-samplephrase\n")
+                             ("n" "pass samplephrase\n")
+                             (_ "pass samplephrase\npass public\n"))))
+            ;; Emacs 31 uses read-key.  Emacs 30 uses read-event and
+            ;; does not cache a prompt for this operation.
+            (when (>= emacs-major-version 31)
+              (if (equal answer "nn")
+                  (should (string-search "prefix-public" emacsvox-read-char-prompt-cache))
+                (should (string-search "hidden text" emacsvox-read-char-prompt-cache))))
+            (let ((current-prefix-arg '(4)))
+              (call-interactively #'emacsvox-speak-message-again))
+            (should spoken)
+            (dolist (text (append spoken kill-ring
+                                  (list emacsvox-last-message emacsvox-read-char-prompt-cache)))
+              (when text (should-not (string-search "samplephrase" text))))))))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
