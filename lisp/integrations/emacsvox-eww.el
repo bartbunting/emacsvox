@@ -2341,8 +2341,9 @@ Keep the working set intact if writing the file fails."
     (require 'ol)
     (emacsvox-eww--save-mark-change name bm)
     (cl-pushnew (list (concat "ebook:" name) name) org-stored-links :test #'equal)
-    (emacsvox-icon 'mark-object)
-    (message "Created  EWW mark %s." name)))
+    (emacsvox-speak--echo-result
+     'eww (format "Created  EWW mark %s." name)
+     '(:events (operation-completed)) 'state-change 'mark-object)))
 
 (defun emacsvox-eww-jump-to-mark (bm)
   "Jump to eww-mark `bm' if  there is a buffer displaying that content."
@@ -2397,8 +2398,9 @@ Keep the working set intact if writing the file fails."
   "Delete the saved EWW mark NAME."
   (interactive "sMark Name: ")
   (emacsvox-eww--save-mark-change name nil)
-  (emacsvox-icon 'delete-object)
-  (message "Removed Emacsvox EWW mark %s" name))
+  (emacsvox-speak--echo-result
+   'eww (format "Removed Emacsvox EWW mark %s" name)
+   '(:events (operation-completed)) 'state-change 'delete-object))
 
 (declare-function emacsvox-bookshare--open-eww "emacsvox-bookshare" (directory position))
 

@@ -80,7 +80,6 @@
         ',target ,where #',function '((name . emacsvox))))))
 
 (defvar emacsvox--message-presenter)
-(defvar emacsvox--message-leading-icon)
 (defvar emacsvox-speak-messages)
 
 (defvar-local emacsvox-message--send-active nil
@@ -477,20 +476,7 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
 
 (defun emacsvox-message--echo (text facts occasion &optional icon)
   "Report TEXT with FACTS for OCCASION, keeping ICON on the main speaker."
-  (let ((emacsvox--message-leading-icon
-         (and icon (not tts-quiet) (eq tts-speaker-process (tts-notify-process))
-              icon)))
-    (cl-flet ((play-cue ()
-                (emacsvox-aural-call-with-submission
-                 #'emacsvox-icon :arguments (list icon)
-                 :module 'message :occasion occasion :facts facts)))
-      (when (and icon (not emacsvox--message-leading-icon)) (play-cue))
-      (emacsvox-aural-call-with-submission
-       #'message :arguments (list "%s" text)
-       :module 'message :occasion occasion :facts facts :lane 'notification
-       :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
-       :interruption-policy (if tts-stop-immediately 'lane 'none))
-      (when emacsvox--message-leading-icon (play-cue)))))
+  (emacsvox-speak--echo-result 'message text facts occasion icon))
 
 (emacsvox-message--define-advice message-goto-body :after
   (emacsvox-message--echo

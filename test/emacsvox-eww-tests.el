@@ -1730,5 +1730,51 @@
                               (plist-get (emacsvox-aural-concrete-plan-facts
                                           (car (cadr result))) :level))))))))))))
 
+(ert-deftest emacsvox-eww-mark-confirmations-keep-their-sound ()
+  "On a shared speaker, stop before the cue and confirm each change once."
+  (skip-unless (display-graphic-p))
+  (require 'ol)
+  (ert-with-temp-directory directory
+    (with-temp-buffer
+      (let ((eww-mode-hook nil)) (eww-mode))
+      (let ((emacsvox-eww-marks-file (expand-file-name "marks" directory))
+            (emacsvox-eww-marks (make-hash-table :test #'equal))
+            (org-stored-links nil)
+            (eww-data '(:url "file:///example/book.html" :title "Book")))
+        (dolist (mode '(shared muted filtered))
+          (dolist (op '(add delete))
+            (ert-info ((format "%s %s" mode op))
+              (let* ((added (eq op 'add))
+                     (icon (if added "mark-object" "delete-object"))
+                     (result
+                      (emacsvox-test--eww-output
+                       (lambda ()
+                         (let ((emacsvox-last-message nil)
+                               (inhibit-message nil)
+                               (emacsvox-speak-messages (not (eq mode 'muted)))
+                               (ems--message-filter (if (eq mode 'filtered) "Sample"
+                                                      ems--message-filter))
+                               (tts-notify-process tts-speaker-process))
+                           (if added
+                               (funcall-interactively #'emacsvox-eww-add-mark "Sample")
+                             (funcall-interactively #'emacsvox-eww-open-mark "Sample" '(4)))))))
+                     (wire (car result)))
+                (should (eq added (not (null (gethash "Sample" emacsvox-eww-marks)))))
+                (should (string-match icon wire))
+                (should-not (string-match-p icon wire (match-end 0)))
+                (should-not (string-match-p "^s$" wire (match-end 0)))
+                (if (eq mode 'shared)
+                    (progn
+                      (should (string-match "Sample" wire (match-end 0)))
+                      (should-not (string-match-p "Sample" wire (match-end 0)))
+                      (let* ((plan (car (last (cadr result))))
+                             (context (emacsvox-aural-concrete-plan-context plan)))
+                        (should (eq (plist-get context :module) 'eww))
+                        (should (eq (plist-get context :occasion) 'state-change))
+                        (should (memq 'operation-completed
+                                      (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                 :events)))))
+                  (should-not (string-search "Sample" wire)))))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

@@ -42,6 +42,7 @@
 
 (defvar emacsvox-comint-autospeak)
 (defvar emacsvox-last-message)
+(defvar emacsvox--message-leading-icon)
 (defvar emacsvox-speak-messages)
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function which-function "which-func" ())
@@ -231,6 +232,26 @@ name is covered by an overlay.  Check the definition before quoting it."
                 (emacsvox-speak--hidden-function-source-p name))
             'hidden
           name)))))
+
+(defun emacsvox-speak--echo-result (module text facts occasion &optional icon)
+  "Report TEXT for MODULE with FACTS and OCCASION.
+Keep ICON on the main speaker.  When it also handles notifications,
+queue the icon after the stop or play it alone if the message is filtered."
+  (let ((emacsvox--message-leading-icon
+         (and icon (not tts-quiet) (eq tts-speaker-process (tts-notify-process))
+              icon)))
+    (cl-flet ((play-cue ()
+                (emacsvox-aural-call-with-submission
+                 #'emacsvox-icon :arguments (list icon)
+                 :module module :occasion occasion :facts facts)))
+      (when (and icon (not emacsvox--message-leading-icon)) (play-cue))
+      (prog1
+          (emacsvox-aural-call-with-submission
+           #'message :arguments (list "%s" text)
+           :module module :occasion occasion :facts facts :lane 'notification
+           :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+           :interruption-policy (if tts-stop-immediately 'lane 'none))
+        (when emacsvox--message-leading-icon (play-cue))))))
 
 (defun emacsvox-speak--status-report (text requested)
   "Display TEXT and speak each REQUESTED inspection once.
