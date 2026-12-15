@@ -32,14 +32,55 @@ EAT cases also passed with the installed package. An initial standalone
 run omitted core navigation advice, so its line-reading case failed.
 Loading the same advice as the integration gate resolved that setup error.
 
+* Confirmed and corrected
+
+** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
+
+When a program concealed its echo or you moved to a prompt containing
+hidden text, speech could reveal it. Both paths read the underlying
+terminal buffer. Typing now checks the redacted screen and prompt jumps
+read the visible line. Tests rendered hidden letters and spaces, moved
+a prompt into scrollback and verified that only visible content reached
+feedback. Ordinary Emacs reading commands are a separate decision below.
+
+** EAT-02. Medium. Typing could name the wrong character. Fixed in 52c14db6c.
+
+Type at the right edge and you could hear the previous letter. A title
+change after a key could also read an unrelated character. This made
+it hard to confirm a command. The old code always looked behind the
+cursor. EAT leaves it on the final cell before wrapping. Feedback now
+checks for a matching visible key at the correct position on the live
+main screen. Tests cover wrapping, wide characters, unrelated redraws
+and scrollback.
+
+** EAT-03. Medium. Character echo ignored its switch. Fixed in 52c14db6c.
+
+Turn off character echo and type at the shell prompt. Emacsvox still
+read each visible key, making quiet editing difficult. Terminal typing
+called the character reader unconditionally. It now checks the typing
+preference. Tests confirm silence when disabled and single character
+feedback when enabled.
+
+** EAT-08. High. Paste could reveal removed text. Fixed in 7f6d34ecf.
+
+If a yank transformation replaced clipboard text before sending it,
+you still heard the original. That could disclose removed details and
+misrepresent the command. Emacsvox consulted the kill ring after paste.
+It now reads the bounded text passed to EAT for that keyboard paste.
+Tests compared the actual bracketed send with speech and checked that
+a nested xterm paste still gave one content-free confirmation.
+
+** EAT-09. High. Installing EAT after compilation broke updates. Fixed in eb1661a94.
+
+Compile Emacsvox without EAT and install EAT later. A terminal update
+could raise a missing-function error before delivering speech. The
+compiler needed EAT to expand an assignment to its terminal parameters.
+The prompt and bell hooks now call the public setter directly. A fresh
+Emacs regression compiles without EAT, loads it afterwards and checks
+both callbacks. All 295 batch EAT cases then passed in that compiled build.
+
 * Findings awaiting regression checks
 
-- EAT-01, High. A concealed test character reached typing and prompt
-  navigation feedback even though the retained screen had a blank.
-- EAT-02, Medium. A title update or cursor move after a key could read an
-  unrelated character. The last column could echo the previous character.
-- EAT-03, Medium. Disabling character echo still allowed terminal typing
-  feedback in the Terminal profile.
 - EAT-04, Medium. Wide glyphs acquired extra spaces in automatic output
   and identified prompts.
 - EAT-05, Medium. At the end of a nonempty frozen review, Space reported
@@ -48,8 +89,6 @@ Loading the same advice as the integration gate resolved that setup error.
   the normal Lisp nesting limit, preventing review.
 - EAT-07, Medium. The clipboard guidance implied a content-free
   confirmation even for keyboard yank, which reads the pasted text.
-- EAT-08, High. With a synthetic yank transformation, keyboard paste
-  spoke the original clipboard text even though EAT sent different text.
 
 * Decisions
 
@@ -65,6 +104,8 @@ Loading the same advice as the integration gate resolved that setup error.
 
 * Evidence still needed
 
-Check repeated command status, background changes, redraws, secure-input
-recovery and the cost of heavily styled screens. Separate speech submission
+The first reply after protected input was silent in a synthetic trial.
+Check it in a live disposable process, along with repeated command
+status, background changes, redraws and heavily styled screens.
+Separate speech submission
 from synthesis and personal listening. No listening acceptance yet.
