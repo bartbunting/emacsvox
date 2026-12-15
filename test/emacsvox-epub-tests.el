@@ -794,5 +794,41 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                     (should-not (string-search "Fixture Author" (buffer-string))))))
             (kill-buffer emacsvox-epub-scratch)))))))
 
+(ert-deftest emacsvox-epub-mark-remembers-contents-order ()
+  "An open copy in filename order cannot receive a mark from contents order."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (require 'ol)
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (file (emacsvox-test--epub-create directory "edition.epub"))
+           (emacsvox-eww-marks-file (expand-file-name "marks"))
+           (emacsvox-eww-marks (make-hash-table :test #'equal))
+           (org-stored-links nil) (eww-mode-hook nil) (emacsvox-eww-post-hook nil)
+           (emacsvox-speak-messages nil) (tts-quiet t)
+           (shr-use-fonts nil) (shr-width 65) ordered ordinary)
+      (with-temp-file "OPS/before.xhtml"
+        (insert "<html><body><p>Preface absent from the contents.</p></body></html>"))
+      (should (zerop (call-process "zip" nil nil nil "-q" file "OPS/before.xhtml")))
+      (unwind-protect
+          (save-window-excursion
+            (emacsvox-epub-eww file t)
+            (setq ordered (current-buffer))
+            (search-forward "Saved")
+            (goto-char (match-beginning 0))
+            (emacsvox-eww-add-mark "Place")
+            (kill-buffer ordered)
+            (emacsvox-epub-eww file)
+            (setq ordinary (current-buffer))
+            (should (looking-at "Preface"))
+            (emacsvox-eww-open-mark "Place")
+            (setq ordered (current-buffer))
+            (should (looking-at "Saved"))
+            (should-not (eq ordinary ordered))
+            (should-not (string-search "Preface" (buffer-string)))
+            (should (with-current-buffer ordinary (looking-at "Preface"))))
+        (dolist (buffer (list ordinary ordered))
+          (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

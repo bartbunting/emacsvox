@@ -2429,12 +2429,14 @@ arg `delete', delete that mark instead."
       (cl-assert book nil "Book not set.")
       (cond
        ((emacsvox-eww-jump-to-mark bm) t)
-       ((and (eq type 'epub) (consp book))
+       ((and (eq type 'epub) (consp book) (plist-member book :member))
         (emacsvox-epub--open-page-mark book point))
        ((eq type 'epub)
         ;; Full books render synchronously and finish by selecting the
         ;; first page.  Restore the mark after that move, even on a retry.
-        (prog1 (emacsvox-epub-eww book)
+        (prog1 (if (stringp book)
+                   (emacsvox-epub-eww book)
+                 (emacsvox-epub-eww (plist-get book :path) (plist-get book :use-ncx)))
           (when point (emacsvox-eww--read-mark point))))
        ((eq type 'local-file)
         (if point

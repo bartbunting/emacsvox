@@ -571,11 +571,15 @@ Useful if table of contents in toc.ncx is empty."
 
 (defun emacsvox-epub--mark-location ()
   "Return the current book and page, without copying the book metadata.
-A full book uses the original filename format.  A nil member in a
-page mark identifies the file list."
+A full book in the default order uses the original filename format.
+A nil member in a page mark identifies the file list."
   (let ((book emacsvox-epub-this-epub))
     (cond
-     ((stringp book) (emacsvox-epub--filename book))
+     ((stringp book)
+      (let ((path (emacsvox-epub--filename book)))
+        (if (plist-get eww-data :emacsvox-epub-use-ncx)
+            (list :path path :use-ncx t)
+          path)))
      ((and (emacsvox-epub-p book) (eq book (plist-get eww-data :emacsvox-epub))
            (plist-member eww-data :emacsvox-epub-member))
       (list :path (emacsvox-epub-path book)
@@ -1076,6 +1080,7 @@ in the epub file."
         "%s: %s"
         (emacsvox-epub-title this-epub) (emacsvox-epub-author this-epub))
        'unique)
+      (setq eww-data (plist-put eww-data :emacsvox-epub-use-ncx (and use-ncx t)))
       (plist-put eww-data :author (emacsvox-epub-author this-epub))
       (plist-put eww-data :title (emacsvox-epub-title this-epub))
       (eww-update-header-line-format)
