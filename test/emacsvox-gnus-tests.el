@@ -880,6 +880,9 @@
       (insert (propertize "  1. Test\n" 'gnus-number 1))
       (goto-char (point-min))
       (let ((summary (current-buffer))
+            ;; Keyboard macros leave their final prefix in the command loop.
+            (prefix-arg nil)
+            (current-prefix-arg nil)
             (window (split-window-below)))
         (with-temp-buffer
           (gnus-article-mode)
