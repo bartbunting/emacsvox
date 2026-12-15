@@ -76,9 +76,13 @@ the existing Emacs message log."
         ;; afterward because `tts-notify' updates the cache before delivery.
         (let ((emacsvox-last-message text))
           (if echo-area
-              (progn
-                (emacsvox-icon 'key)
-                (tts-with-punctuations 'all (tts-notify text 'dont-log)))
+              (tts-with-punctuations 'all
+                (emacsvox-aural-submit
+                 text :module 'core :occasion 'notification :lane 'notification
+                 :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+                 :interruption-policy (if tts-stop-immediately 'lane 'none)
+                 :compatibility-actions
+                 (list (emacsvox-aural-compatibility-icon 'key))))
             (tts-notify text)))
         (setq emacsvox-last-message (emacsvox-aural--feedback-copy text)))
     (error

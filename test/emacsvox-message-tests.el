@@ -41,11 +41,13 @@
         events)
     (cl-letf (((symbol-function 'current-message)
                (lambda () "  Hello world  "))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-notify)
-               (lambda (text &optional mode)
-                 (push (list 'notify text mode) events))))
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (text &rest args)
+                 (push (list text (plist-get args :module)
+                             (plist-get args :lane) (plist-get args :occasion)
+                             (mapcar #'emacsvox-aural-compatibility-action-value
+                                     (plist-get args :compatibility-actions)))
+                       events))))
       (should
        (eq
         (emacsvox--advice-message-around
@@ -60,8 +62,7 @@
      (equal
       (nreverse events)
       '((original ("Hello %s" "world"))
-        (icon key)
-        (notify "Hello world" dont-log))))
+        ("Hello world" core notification notification (key)))))
     (should (equal emacsvox-last-message "Hello world"))))
 
 (ert-deftest emacsvox-message-advice-throttles-duplicates ()
@@ -76,9 +77,7 @@
           feedback)
       (cl-letf (((symbol-function 'current-message)
                  (lambda () "Repeated"))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (&rest _) (setq feedback t)))
-                ((symbol-function 'tts-notify)
+                ((symbol-function 'emacsvox-aural-submit)
                  (lambda (&rest _) (setq feedback t))))
         (should
          (eq
@@ -100,7 +99,7 @@
         inspected)
     (cl-letf (((symbol-function 'current-message)
                (lambda () (setq inspected t)))
-              ((symbol-function 'tts-notify)
+              ((symbol-function 'emacsvox-aural-submit)
                (lambda (&rest _) (setq inspected t))))
       (should
        (eq
@@ -126,8 +125,8 @@
          (emacsvox-last-message nil) events)
     (unwind-protect
         (cl-letf (((symbol-function 'current-message) (lambda () "Starting"))
-                  ((symbol-function 'emacsvox-icon) (lambda (icon) (push icon events)))
-                  ((symbol-function 'tts-notify) (lambda (text &rest _) (push text events))))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text events))))
           (cl-flet ((show () (emacsvox--advice-message-around #'identity "Starting"))
                     (ack (lane)
                       (omnivox--accept-registration-response
@@ -149,13 +148,13 @@
             ;; Without a separate notifier the same message can use ready main speech.
             (let ((tts-notify-process nil) (emacsvox-last-message nil))
               (show)
-              (should (equal events '("Starting" key))))
+              (should (equal events '("Starting"))))
             (setq events nil)
             (ack notify)
             (emacsvox-aural-set-delivery-readiness main 'pending)
             (show)
             (show)
-            (should (equal events '("Starting" key)))))
+            (should (equal events '("Starting")))))
       (delete-process notify)
       (delete-process main))))
 
@@ -166,9 +165,9 @@
         (emacsvox-last-message "Previous") (calls 0))
     (dolist (failing '(icon notification))
       (cl-letf (((symbol-function 'current-message) (lambda () "Starting"))
-                ((symbol-function 'emacsvox-icon)
+                ((symbol-function 'emacsvox-aural-compatibility-icon)
                  (lambda (_) (when (eq failing 'icon) (error "Cue unavailable"))))
-                ((symbol-function 'tts-notify)
+                ((symbol-function 'emacsvox-aural-submit)
                  (lambda (text &rest _)
                    (setq emacsvox-last-message text)
                    (error "Notification unavailable"))))
@@ -454,6 +453,43 @@
                     (list 'wrong-type-argument 'symbolp field))))
       (should (string-search "hidden password" report))
       (should-not (string-search "private" report)))))
+
+(ert-deftest emacsvox-message-cue-and-speech-share-the-notification-process ()
+  "A displayed message reaches one speaker and one Recent Feedback entry."
+  (require 'emacsvox-aural-history)
+  (let* ((main (make-pipe-process :name "message-main" :noquery t))
+         (notify (make-pipe-process :name "message-notify" :noquery t))
+         (tts-speaker-process main)
+         (tts-program "log-null") (tts-quiet nil)
+         (tts-notification-device "default") (tts-punctuation-mode 'all)
+         (emacsvox-use-icons t) (emacsvox-play-program nil)
+         (emacsvox-speak-messages t) (inhibit-message nil)
+         (emacsvox-aural-presentation-history-limit 10))
+    (unwind-protect
+        (dolist (tts-notify-process (list notify nil))
+          (dolist (tts-stop-immediately '(t nil))
+            (let ((emacsvox-last-message nil)
+                  (emacsvox-aural-presentation-history nil)
+                  (target (or tts-notify-process main))
+                  writes)
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'process-send-string)
+                         (lambda (process packet) (push (cons process packet) writes)))
+                        ((symbol-function 'current-message) (lambda () "Test message")))
+                (dotimes (_ 2)
+                  (emacsvox--advice-message-around #'identity "Test message")))
+              (should (= (length writes) (if tts-stop-immediately 2 1)))
+              (when tts-stop-immediately
+                (should (equal (cdadr writes) "s\n")))
+              (should (cl-every (lambda (write) (eq (car write) target)) writes))
+              (should (cl-some (lambda (write)
+                                 (and (string-search "key." (cdr write))
+                                      (string-search "Test message" (cdr write))))
+                               writes))
+              (should (= (length emacsvox-aural-presentation-history) 1))
+              (should (equal emacsvox-last-message "Test message")))))
+      (delete-process notify)
+      (delete-process main))))
 
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here
