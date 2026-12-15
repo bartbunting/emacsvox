@@ -34,8 +34,7 @@
   "Completion commands using generated native around advice.")
 
 (defconst emacsvox-test--completion-direct-advice
-  '((pcomplete-list :after emacsvox--advice-pcomplete-list-after)
-    (pcomplete-show-completions :around
+  '((pcomplete-show-completions :around
      emacsvox--advice-pcomplete-show-completions-around)
     (pcomplete :around emacsvox--advice-pcomplete-around)
     (completion-at-point :around
@@ -151,15 +150,6 @@
         'completion-result)))
     (should (= calls 1))
     (should-not feedback)))
-
-(ert-deftest emacsvox-pcomplete-list-preserves-icon-order ()
-  "Interactive completion listings emit help then completion icons."
-  (let ((ems--interactive-fn-name 'pcomplete-list)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-pcomplete-list-after))
-    (should (equal (nreverse events) '(help complete)))))
 
 (ert-deftest emacsvox-minibuffer-history-advice-preserves-feedback ()
   "History navigation emits its selection icon and inserted contents."
@@ -940,6 +930,38 @@
                 (progn (should-not reports) (should-not (memq 'complete icons)))
               (should (equal reports (list (list expected 'completion 'state-change
                                                  '(completion-input-updated))))))))))))
+
+(ert-deftest emacsvox-pcomplete-graphical-list-reports-before-dismissal ()
+  "Present the visible result while PComplete waits for Space."
+  (skip-unless (display-graphic-p))
+  (dolist (case '((pcomplete-list "amb" "First match, amber")
+                  (pcomplete-list "z" "No matches")
+                  (pcomplete "amb" "First match, amber")))
+    (pcase-let ((`(,command ,input ,expected) case))
+      (ert-info ((symbol-name command))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert input)
+            (let ((this-command command) (last-command nil)
+                  (pcomplete-command-completion-function
+                   (lambda () (pcomplete-here '("amber" "amble"))))
+                  (pcomplete-autolist nil) (pcomplete-cycle-completions nil)
+                  (pcomplete-last-window-config nil) (pcomplete-restore-window-delay nil)
+                  (unread-command-events '(32)) (emacsvox-speak-messages t)
+                  (emacsvox-use-icons nil) reports icons)
+              (cl-letf (((symbol-function 'emacsvox-icon)
+                         (lambda (icon) (push icon icons)))
+                        ((symbol-function 'tts--speak)
+                         (lambda (text)
+                           (push (list text emacsvox-aural-submission-module
+                                       (and (get-buffer-window "*Completions*") t))
+                                 reports))))
+                (call-interactively command))
+              (should-not unread-command-events)
+              (should (equal (buffer-string) input))
+              (should (equal reports (list (list expected 'completion t))))
+              (should (equal icons '(help))))))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

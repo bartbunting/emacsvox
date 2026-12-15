@@ -46,15 +46,20 @@
 (defvar emacsvox--private-completion-source nil
   "Buffer whose completion provider may quote masked input in a message.")
 
-(defun emacsvox--advice-pcomplete-list-after (&rest _)
-  "Announce an interactive PComplete listing."
-  (when (ems-interactive-p 'pcomplete-list)
-    (emacsvox-icon 'help) (emacsvox-icon 'complete)))
+(defun emacsvox-advice-completion--pcomplete-display ()
+  "Preview the PComplete list before Emacs waits for a key."
+  (when (and (derived-mode-p 'completion-list-mode)
+             (get-buffer-window (current-buffer)))
+    (emacsvox-speak-completions-if-available)))
 
 (defun emacsvox--advice-pcomplete-show-completions-around
     (original &rest arguments)
-  "Run ORIGINAL with PComplete messages silenced."
-  (ems-with-messages-silenced (apply original arguments)))
+  "Report interactive PComplete listings while ORIGINAL displays them."
+  (let ((temp-buffer-show-hook
+         (if (memq ems--interactive-fn-name '(pcomplete pcomplete-list))
+             (cons #'emacsvox-advice-completion--pcomplete-display temp-buffer-show-hook)
+           temp-buffer-show-hook)))
+    (ems-with-messages-silenced (apply original arguments))))
 
 (defun emacsvox--advice-pcomplete-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report an actual PComplete edit.

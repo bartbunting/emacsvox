@@ -673,10 +673,6 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (require 'emacsvox-advice-completion)
 
 (advice-add
- 'pcomplete-list :after #'emacsvox--advice-pcomplete-list-after
- '((name . emacsvox)))
-
-(advice-add
  'pcomplete-show-completions :around
  #'emacsvox--advice-pcomplete-show-completions-around
  '((name . emacsvox)))
