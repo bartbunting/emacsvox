@@ -912,6 +912,7 @@ speech rate and any explicit punctuation override."
 (defun emacsvox-eww-after-render-hook ()
   "Setup Emacsvox for rendered buffer. "
   
+  (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
         (alt (dom-alternate-links (emacsvox-eww-current-dom))))
     (when (= 0 (length title))
@@ -1198,7 +1199,7 @@ For a TRANSIENT buffer release its generated HTML file after use."
 
 (defun emacsvox--advice-eww-restore-history-after (&rest _)
   "Invalidate and rebuild EWW DOM caches after restoring history."
-  (setq emacsvox-eww-cache-updated nil)
+  (emacsvox-eww--clear-filter-choices)
   (emacsvox-eww-prepare-eww))
 
 (advice-add
@@ -1225,6 +1226,16 @@ For a TRANSIENT buffer release its generated HTML file after use."
 
 (defvar-local emacsvox-eww-el-cache nil
   "Cache of element names. Is buffer-local.")
+
+(defun emacsvox-eww--clear-filter-choices ()
+  "Discard the previous page's element and attribute choices."
+  (setq emacsvox-eww-cache-updated nil
+        emacsvox-eww-el-cache nil
+        eww-id-cache nil
+        eww-class-cache nil
+        eww-role-cache nil
+        eww-property-cache nil
+        eww-itemprop-cache nil))
 
 (defun eww-update-cache (dom)
   "Update element, role, class and id cache."
@@ -1426,6 +1437,7 @@ for use as a DOM filter."
         nil
         (shr-insert-document filtered-dom)
       (error nil))
+    (emacsvox-eww--clear-filter-choices)
     (emacsvox-eww-set-dom filtered-dom)
     (emacsvox-eww-set-url url)
     (emacsvox-eww-set-title title)

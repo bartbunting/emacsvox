@@ -1776,5 +1776,87 @@
                                                  :events)))))
                   (should-not (string-search "Sample" wire)))))))))))
 
+(defun emacsvox-test--eww-filter-choices (command)
+  "Collect COMMAND's first completion choices before it alters the page."
+  (catch 'choices
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_prompt choices &rest _)
+                 (throw 'choices (all-completions "" choices)))))
+      (call-interactively command))))
+
+(ert-deftest emacsvox-eww-filter-choices-follow-page-and-history ()
+  "Offer only fields from the displayed page, including after Back."
+  (skip-unless (libxml-available-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eww-mode-hook nil)
+              (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+              (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
+              (first (expand-file-name "one.html" directory))
+              (second (expand-file-name "two.html" directory)))
+          (eww-mode)
+          (cl-labels
+              ((page (path label tag)
+                 (with-temp-file path
+                   (insert
+                    (format (concat "<html><head><title>%s</title></head><body>"
+                                    "<%s id='%s' role='%s' class='%s' property='%s'"
+                                    " itemprop='%s'>Example</%s></body></html>")
+                            label tag label label label label label tag))))
+               (check (label tag other)
+                 (dolist (command '(eww-view-dom-having-id
+                                    eww-view-dom-having-role
+                                    eww-view-dom-having-class
+                                    eww-view-dom-having-property
+                                    eww-view-dom-having-itemprop))
+                   (should (equal (emacsvox-test--eww-filter-choices command)
+                                  (list label))))
+                 (let ((elements (emacsvox-test--eww-filter-choices
+                                  'eww-view-dom-having-elements)))
+                   (should (member tag elements))
+                   (should-not (member other elements)))))
+            (page first "one" "h2")
+            (page second "two" "p")
+            (emacsvox-test--eww-output
+             (lambda ()
+               (eww-open-file first)
+               (check "one" "h2" "p")
+               (eww-open-file second)
+               (check "two" "p" "h2")
+               (call-interactively #'eww-back-url)
+               (check "one" "h2" "p")
+               (call-interactively #'eww-forward-url)
+               (check "two" "p" "h2")))))))))
+
+(ert-deftest emacsvox-eww-filter-choices-follow-the-filtered-view ()
+  "A second filter offers only IDs still in the rendered view."
+  (skip-unless (libxml-available-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eww-mode-hook nil)
+              (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+              (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
+              (page (expand-file-name "example.html" directory)))
+          (eww-mode)
+          (with-temp-file page
+            (insert "<html><head><title>News</title></head><body>"
+                    "<p id='keep'>Article</p><p id='drop'>Footer</p></body></html>"))
+          (emacsvox-test--eww-output
+           (lambda ()
+             (eww-open-file page)
+             (cl-letf (((symbol-function 'completing-read)
+                        (lambda (_prompt choices &rest _)
+                          (should (member "drop" choices))
+                          "keep")))
+               (call-interactively #'eww-view-dom-having-id))))
+          (should (string-search "Article" (buffer-string)))
+          (should-not (string-search "Footer" (buffer-string)))
+          (should (equal (emacsvox-test--eww-filter-choices 'eww-view-dom-having-id)
+                         '("keep"))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
