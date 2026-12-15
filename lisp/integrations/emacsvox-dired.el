@@ -91,13 +91,33 @@
 
 ;;;   functions:
 
+(defun emacsvox-dired--protected-filename ()
+  "Return a safe filename when Dired's displayed name has hidden spans."
+  ;; `dired-get-filename' decodes escapes and strips all properties.
+  ;; Offsets in the decoded filename need not match the displayed name.
+  (save-excursion
+    (when-let* ((start (dired-move-to-filename))
+                (end (dired-move-to-end-of-filename t)))
+      (let* ((text (emacsvox-aural-source-substring start end))
+             (hidden emacsvox-aural-source-invisible-property)
+             (replace (lambda (_ _size) " hidden text ")))
+        (when (or (text-property-not-all 0 (length text) hidden nil text)
+                  (text-property-not-all
+                   0 (length text) 'emacsvox-aural--masked-password nil text))
+          (string-trim
+           (substring-no-properties
+            (emacsvox-aural--replace-property-runs
+             (emacsvox-aural--replace-property-runs text hidden replace)
+             'emacsvox-aural--masked-password replace))))))))
+
 (defun emacsvox-dired--current-entry-content ()
   "Return voice-preserving speech content for the current Dired entry."
   (let ((filename
          (dired-get-filename (if (eq major-mode 'locate-mode) nil 'no-dir) t))
         (personality (tts-get-style)))
     (when filename
-      (propertize filename 'personality personality))))
+      (propertize (or (emacsvox-dired--protected-filename) filename)
+                  'personality personality))))
 
 (defun emacsvox-dired--speak-line-compatibility ()
   "Speak the Dired line intelligently.
