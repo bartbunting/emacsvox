@@ -11,10 +11,6 @@
 (require 'menu-bar)
 (require 'emacsvox-advice)
 
-(defconst emacsvox-test--replace-after-targets
-  '(query-replace query-replace-regexp)
-  "Replacement commands using generated native after advice.")
-
 (defconst emacsvox-test--search-after-targets
   '(search-forward search-backward
     word-search-forward word-search-backward
@@ -46,10 +42,6 @@
 
 (ert-deftest emacsvox-replace-advice-is-directly-registered ()
   "Migrated replacement advice uses native advice directly."
-  (dolist (target emacsvox-test--replace-after-targets)
-    (let ((function (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp function))
-      (should (advice-member-p function target))))
   (dolist (target emacsvox-test--search-after-targets)
     (let ((function (intern (format "emacsvox--advice-%s-after" target))))
       (should (fboundp function))
@@ -62,17 +54,6 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp function))
       (should (advice-member-p function target)))))
-
-(ert-deftest emacsvox-query-replace-feedback-is-interactive-only ()
-  "Query replacement completion is announced once only when interactive."
-  (let ((ems--interactive-fn-name 'query-replace)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-query-replace-regexp-after)
-      (emacsvox--advice-query-replace-after)
-      (emacsvox--advice-query-replace-after))
-    (should (equal events '(task-done)))))
 
 (ert-deftest emacsvox-perform-replace-preserves-silenced-call ()
   "Replacement execution is silenced and preserves arguments and result."
@@ -996,6 +977,71 @@
           (should (equal (buffer-string) "draft new\nsecond line\n"))
           (should-not unread-command-events)
           (should (equal spoken '(("draft one" core (focus-entered))))))))))
+
+(ert-deftest emacsvox-query-replace-graphical-count-comes-from-finished-command ()
+  "Compare the actual edits, including undo and skipped matches, with the report."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (spec '((query-replace "draft" "ynn" 1 done)
+                    (query-replace "draft" "ynn" 1 silent)
+                    (query-replace "draft" "yn" 1 skipped)
+                    (query-replace "draft" "q" 0 stopped)
+                    (query-replace "draft" "yq" 1 stopped)
+                    (query-replace "draft" "yunnn" 0 undo)
+                    (query-replace "draft" "nnn" 0 none)
+                    (query-replace "missing" "" 0 none)
+                    (query-replace-regexp "dr.ft" "!" 3 done)
+                    (replace-string "draft" "" 3 done)
+                    (replace-regexp "dr.ft" "" 3 done)
+                    (query-replace "draft" "ynn" 1 program)))
+      (pcase-let ((`(,command ,from ,keys ,count ,kind) spec))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (buffer-enable-undo)
+          (insert "draft one\ndraft two\ndraft last\n")
+          (when (eq kind 'skipped) (put-text-property 1 6 'read-only t))
+          (goto-char (point-min))
+          (let ((query-replace-highlight t) (query-replace-lazy-highlight nil)
+                (query-replace-skip-read-only t) (emacsvox-use-icons nil)
+                (emacsvox-speak-messages (not (eq kind 'silent)))
+                (emacsvox-last-message nil) (emacsvox-read-char-prompt-cache nil)
+                (unread-command-events (string-to-list keys))
+                (submit (symbol-function 'emacsvox-aural-submit))
+                (completed (memq kind '(done silent skipped))) reports icons)
+            (cl-letf (((symbol-function 'emacsvox-icon)
+                       (lambda (icon) (push icon icons)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (content &rest args)
+                         (let ((result (apply submit content args)))
+                           (when (eq (plist-get args :occasion) 'state-change)
+                             (push result reports))
+                           result)))
+                      ((symbol-function 'tts--speak) #'ignore))
+              (if (eq kind 'program)
+                  (funcall command from "final")
+                (funcall-interactively command from "final")))
+            (ert-info ((format "%S" spec))
+              (should-not unread-command-events)
+              (should (= count (how-many "final" (point-min) (point-max))))
+              (should-not (memq 'task-done icons))
+              (if (eq kind 'program) (should-not reports)
+                (should (length= reports 1))
+                (let* ((report (car reports))
+                       (facts (emacsvox-aural-submission-facts report))
+                       (context (emacsvox-aural-submission-context report))
+                       (cues (mapcar #'emacsvox-aural-compatibility-action-value
+                                     (emacsvox-aural-submission-compatibility-actions report))))
+                  (should (equal (emacsvox-aural-submission-content report)
+                                 (format "Replaced %d occurrence%s%s" count
+                                         (if (= 1 count) "" "s")
+                                         (if (eq kind 'skipped) " (skipped 1 read-only)" ""))))
+                  (should (eq (plist-get context :module) 'core))
+                  (should (eq (plist-get context :occasion) 'state-change))
+                  (should (equal (plist-get facts :events)
+                                 (if completed '(operation-completed) '(activity-ended))))
+                  (should (equal cues
+                                 (when (and completed (memq command '(query-replace query-replace-regexp)))
+                                   '(task-done)))))))))))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

@@ -99,11 +99,6 @@ DOCSTRING and BODY define the feedback function for each command."
 
 (voice-setup-add-map '((query-replace voice-animate)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (query-replace query-replace-regexp)
-    "Cue completion of an interactive query replacement."
-  (emacsvox-icon 'task-done))
-
 (require 'emacsvox-advice-search)
 
 (advice-add

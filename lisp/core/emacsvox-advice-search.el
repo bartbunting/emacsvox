@@ -40,6 +40,7 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
+(defvar emacsvox--replacement-status)
 
 (defvar emacsvox-replace--prompt-state nil
   "Non-nil during query replacement.
@@ -58,11 +59,31 @@
 
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)
-  "Call ORIGINAL with replacement messages silenced."
-  (let ((emacsvox-replace--prompt-state
-         (when (nth 2 arguments)
-           (if (emacsvox-search--private-p (car arguments)) 'private-query 'query))))
-    (ems-with-messages-silenced (apply original arguments))))
+  "Silence repeated prompts from ORIGINAL and report interactive results."
+  (let* ((command ems--interactive-fn-name)
+         (query (nth 2 arguments))
+         (emacsvox-replace--prompt-state
+          (when query
+            (if (emacsvox-search--private-p (car arguments)) 'private-query 'query)))
+         (emacsvox--replacement-status
+          (when (and (memq command '(query-replace query-replace-regexp
+                                     map-query-replace-regexp replace-string replace-regexp
+                                     isearch-query-replace isearch-query-replace-regexp))
+                     (ems-interactive-p command))
+            'pending))
+         (result (ems-with-messages-silenced (apply original arguments))))
+    (when (consp emacsvox--replacement-status)
+      ;; Query replacement returns nil on an early stop, even after edits.
+      (let ((completed (and (> (car emacsvox--replacement-status) 0)
+                            (or (not query) result))))
+        (emacsvox-aural-submit
+         (cdr emacsvox--replacement-status)
+         :module (or emacsvox-aural-module 'core) :occasion 'state-change
+         :facts (if completed '(:events (operation-completed)) '(:events (activity-ended)))
+         :compatibility-actions
+         (when (and completed (memq command '(query-replace query-replace-regexp)))
+           (list (emacsvox-aural-compatibility-icon 'task-done))))))
+    result))
 
 (defun emacsvox--advice-replace-highlight-after (&optional start end &rest _)
   "Read the line containing the start of the match from START to END."

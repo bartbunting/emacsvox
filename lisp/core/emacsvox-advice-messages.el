@@ -278,6 +278,9 @@ both conversions discard protection on strings inside containers."
                                    'emacsvox-aural--password-source 'hidden copy)))))))
     (or copy control)))
 
+(defvar emacsvox--replacement-status nil
+  "While replacing, `pending' or the count and final message from Emacs.")
+
 (defun emacsvox--advice-message-around (original &rest arguments)
   "Call ORIGINAL and speak a new message."
   (when (and (cdr arguments) (stringp (car arguments)))
@@ -285,6 +288,12 @@ both conversions discard protection on strings inside containers."
                            (car arguments) (cdr arguments))
                           (cdr arguments))))
   (let ((result (emacsvox--message-around original arguments)))
+    ;; Keep the count after undo and skips even while prompts are silent.
+    (when (and (eq emacsvox--replacement-status 'pending)
+               (integerp (cadr arguments)) (stringp result)
+               (member (car arguments)
+                       '("Replaced %d occurrence%s" "Replaced %d occurrences%s")))
+      (setq emacsvox--replacement-status (cons (cadr arguments) result)))
     (when (and message-log-max (stringp result))
       (emacsvox--protect-logged-message result))
     result))
