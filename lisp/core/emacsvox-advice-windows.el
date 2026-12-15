@@ -39,6 +39,39 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 
+(defun emacsvox--speak-scrolled-window ()
+  "Read the selected window at its actual size and scroll position."
+  (let ((text (emacsvox-get-window-contents))
+        (module (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
+        (actions (list (emacsvox-aural-compatibility-icon 'scroll))))
+    (if (string-empty-p text)
+        (emacsvox-aural-submit-actions
+         :module module :occasion 'navigation :compatibility-actions actions)
+      (emacsvox-aural-submit
+       text :module module :occasion 'navigation :compatibility-actions actions))))
+
+(defun emacsvox--advice-scroll-other-window-around (original &rest arguments)
+  "Read the window scrolled by ORIGINAL with ARGUMENTS.
+The window selector can display a buffer or return a different window
+on a second call.  Remember Emacs's choice during the command."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(scroll-other-window scroll-other-window-up
+                                  scroll-other-window-down))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let* ((selector (symbol-function 'other-window-for-scrolling))
+             target
+             (result
+              (cl-letf (((symbol-function 'other-window-for-scrolling)
+                         (lambda ()
+                           (let ((window (funcall selector)))
+                             (unless target (setq target window))
+                             window))))
+                (apply original arguments))))
+        (when (window-live-p target)
+          (with-selected-window target (emacsvox--speak-scrolled-window)))
+        result))))
+
 (defun emacsvox--advice-find-file-after (&rest _)
   "Play an auditory icon if possible."
   (when (ems-interactive-p 'find-file)

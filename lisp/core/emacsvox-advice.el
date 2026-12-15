@@ -553,13 +553,11 @@ When on a close delimiter, speak matching delimiter after a small delay. "
     (emacsvox-icon 'scroll)
     (emacsvox-speak-page)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (scroll-other-window scroll-other-window-up scroll-other-window-down)
-    "Speak the window that was scrolled."
-  (let ((emacsvox-aural-submission-occasion 'navigation))
-    (save-window-excursion
-      (with-selected-window (other-window-for-scrolling)
-        (emacsvox-speak-windowful)))))
+(require 'emacsvox-advice-windows)
+
+(dolist (command '(scroll-other-window scroll-other-window-up scroll-other-window-down))
+  (advice-add command :around #'emacsvox--advice-scroll-other-window-around
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
     (scroll-up scroll-down scroll-up-command scroll-down-command)
@@ -1138,8 +1136,6 @@ to ORIGINAL unchanged."
 (advice-add
  'kill-ring-save :after #'emacsvox--advice-kill-ring-save-after
  '((name . emacsvox)))
-
-(require 'emacsvox-advice-windows)
 
 (advice-add
  'find-file :after #'emacsvox--advice-find-file-after

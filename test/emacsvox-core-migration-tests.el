@@ -174,7 +174,6 @@
     forward-paragraph backward-paragraph
     forward-list backward-list up-list backward-up-list down-list
     forward-page backward-page
-    scroll-other-window scroll-other-window-up scroll-other-window-down
     scroll-up scroll-down scroll-up-command scroll-down-command
     kill-current-buffer quit-window
     other-frame other-window
@@ -221,6 +220,9 @@
     (delete-all-space :around emacsvox--advice-delete-space-around)
     (kill-ring-save :after emacsvox--advice-kill-ring-save-after)
     (untabify :after emacsvox--advice-untabify-after)
+    (scroll-other-window :around emacsvox--advice-scroll-other-window-around)
+    (scroll-other-window-up :around emacsvox--advice-scroll-other-window-around)
+    (scroll-other-window-down :around emacsvox--advice-scroll-other-window-around)
     (pop-to-buffer :after emacsvox--advice-pop-to-buffer-after)
     (scratch-buffer :after emacsvox--advice-scratch-buffer-after)
     (display-buffer :after emacsvox--advice-display-buffer-after)
@@ -597,31 +599,39 @@
           (icon large-movement)
           (speak-region 1 6 t)))))))
 
-(ert-deftest emacsvox-core-scroll-other-window-speaks-target-window ()
-  "Other-window scrolling speaks there and restores the selected window."
-  (let* ((original-window (selected-window))
-         (target-buffer (generate-new-buffer " *emacsvox-scroll-test*"))
-         (target-window (split-window-right))
-         (ems--interactive-fn-name 'scroll-other-window)
-         spoken-window
-         spoken-buffer)
-    (unwind-protect
-        (progn
-          (set-window-buffer target-window target-buffer)
-          (cl-letf (((symbol-function 'other-window-for-scrolling)
-                     (lambda () target-window))
-                    ((symbol-function 'emacsvox-speak-windowful)
-                     (lambda ()
-                       (setq spoken-window (selected-window)
-                             spoken-buffer (current-buffer)))))
-            (emacsvox--advice-scroll-other-window-after))
-          (should (eq spoken-window target-window))
-          (should (eq spoken-buffer target-buffer))
-          (should (eq (selected-window) original-window)))
-      (when (window-live-p target-window)
-        (delete-window target-window))
-      (when (buffer-live-p target-buffer)
-        (kill-buffer target-buffer)))))
+(ert-deftest emacsvox-speak-windows-scroll-other-window-uses-visible-range ()
+  "Read the scrolled window without resizing it or asking for another target."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (row 200) (insert (format "row%03d\n" row)))
+      (goto-char 3)
+      (let ((origin (selected-window)) (target (split-window-below))
+            (current-prefix-arg 2) (emacsvox-use-icons nil)
+            (other-window-scroll-buffer nil) events)
+        (dolist (step '((scroll-other-window 295) (scroll-other-window-down 267)))
+          (set-window-start target 281)
+          (set-window-point target 316)
+          (redisplay t)
+          (let* ((calls 0)
+                 (other-window-scroll-default
+                  (lambda () (if (= (cl-incf calls) 1) target origin))))
+            (setq events nil)
+            (cl-letf (((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text (selected-window) emacsvox-aural-submission-occasion)
+                               events))))
+              (call-interactively (car step)))
+            (redisplay t)
+            (should (= calls 1))
+            (should (eq (selected-window) origin))
+            (should (= (point) 3))
+            (should (= (window-start target) (cadr step)))
+            (should (equal events
+                           (list (list (buffer-substring-no-properties
+                                        (window-start target) (window-end target t))
+                                       target 'navigation))))))))))
 
 (ert-deftest emacsvox-core-scroll-advice-preserves-semantic-feedback ()
   "Current-window scrolling emits its icon, contents, and percentage."
