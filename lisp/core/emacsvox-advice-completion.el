@@ -246,16 +246,17 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   (if (ems-interactive-p target)
       (let ((source (current-buffer))
             (prior (point))
+            (protected (emacsvox-aural--protected-input-p))
             result)
         (ems-with-messages-silenced
           ;; A repeated Tab scrolls or enters the existing list.  Switching
           ;; to it announces the selection in the destination buffer.
           (setq result (apply original arguments))
-          (when (and (eq source (current-buffer))
-                     (not (emacsvox-aural--password-input-start)))
+          (when (and (eq source (current-buffer)) (not protected)
+                     (not (emacsvox-aural--protected-input-p)))
             (if (> (point) prior)
                 (tts-with-punctuations
-                 'all (tts-speak (buffer-substring (point) prior)))
+                 'all (tts-speak (emacsvox-aural-source-substring prior (point))))
               (emacsvox-speak-completions-if-available))))
         result)
     (apply original arguments)))
@@ -330,9 +331,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
     (emacsvox-icon 'select-object)
     (tts-with-punctuations
      'all
-     (tts-speak
-      (or (minibuffer-contents)
-          (emacsvox-get-current-completion))))
+     (tts-speak (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))))
     (when (fboundp 'emacsvox-vertico--note-minibuffer-content-presented)
       (emacsvox-vertico--note-minibuffer-content-presented))))
 

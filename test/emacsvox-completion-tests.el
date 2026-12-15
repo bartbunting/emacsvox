@@ -163,13 +163,13 @@
   "History navigation emits its selection icon and inserted contents."
   (let ((ems--interactive-fn-name 'next-history-element)
         events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'minibuffer-contents)
-               (lambda () "history entry"))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-next-history-element-after))
+    (with-temp-buffer
+      (insert "history entry")
+      (cl-letf (((symbol-function 'emacsvox-icon)
+                 (lambda (icon) (push (list 'icon icon) events)))
+                ((symbol-function 'tts-speak)
+                 (lambda (text) (push (list 'speak text) events))))
+        (emacsvox--advice-next-history-element-after)))
     (should
      (equal
       (nreverse events)
@@ -585,6 +585,60 @@
                 (should (= (length starts) 3))
                 (should (apply #'> starts))
                 (should-not selected)))))))))
+
+(defvar emacsvox-test--private-prompt-history)
+
+(ert-deftest emacsvox-completion-graphical-masked-prompt-guards-setup-history-and-tab ()
+  "Keep an overlay's initial, recalled and completed values out of speech."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "test-prompt" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil))
+    (unwind-protect
+        (dolist (style '(plain secret hidden protected))
+          (dolist (action (if (eq style 'protected) '(expand) '(history expand)))
+            (ert-info ((format "%s %s" style action))
+              (let* ((unread-command-events nil)
+                     (emacsvox-test--private-prompt-history '("RecallSample"))
+                     (minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+                     (completion-auto-help t) (completion-styles '(basic))
+                     (completion-auto-select nil) (emacsvox-speak-messages t)
+                     (emacsvox-use-icons nil) (emacsvox-aural-presentation-history nil)
+                     (emacsvox-aural-presentation-history-limit 20)
+                     (initial "StartSample") output result)
+                (define-key minibuffer-local-completion-map [f5] #'minibuffer-complete)
+                (define-key minibuffer-local-completion-map [f6] #'previous-history-element)
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'process-send-string)
+                           (lambda (_process packet) (push packet output))))
+                  (setq result
+                        (minibuffer-with-setup-hook
+                            (lambda ()
+                              (let ((start (minibuffer-prompt-end)))
+                                (pcase style
+                                  ('secret (overlay-put (make-overlay start (point-max) nil nil t)
+                                                        'secret ?*))
+                                  ('hidden (overlay-put (make-overlay start (point-max) nil nil t)
+                                                        'invisible t))
+                                  ('protected (put-text-property start (point-max)
+                                                                 'emacsvox-aural--password-source t)))
+                                (setq unread-command-events
+                                      (if (eq action 'history) '(f6 13) '(f5 13)))))
+                          (completing-read "Value: " '("StartSampleField") nil nil initial
+                                           'emacsvox-test--private-prompt-history "DefaultSample"))))
+                (should (equal result (if (eq action 'history) "RecallSample" "StartSampleField")))
+                (let ((text (apply #'concat (nreverse output))))
+                  (should (string-search "Value" text))
+                  (should emacsvox-aural-presentation-history)
+                  (cond
+                   ((eq style 'plain)
+                    (should (string-search initial text))
+                    (should (string-search "DefaultSample" text))
+                    (should (string-search (if (eq action 'history) "RecallSample" "Field") text)))
+                   (t
+                    (should-not (string-match-p "Sample\\|Field" text))
+                    (should-not (string-match-p "Sample\\|Field"
+                                                (prin1-to-string emacsvox-aural-presentation-history))))))))))
+      (delete-process tts-speaker-process))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

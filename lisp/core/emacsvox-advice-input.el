@@ -306,8 +306,10 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
        'all
        (tts-speak
         (concat
-         (buffer-string)
-         (if (stringp minibuffer-default) minibuffer-default ""))))))))
+         (emacsvox-aural-source-substring (point-min) (point-max))
+         (when (and (stringp minibuffer-default)
+                    (not (emacsvox-aural--protected-input-p)))
+           minibuffer-default))))))))
 
 (defun emacsvox-minibuffer-exit-hook ()
   "Actions performed when exiting the minibuffer with Emacsvox loaded."
