@@ -814,9 +814,9 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  #'emacsvox--advice-read-passwd-toggle-visibility-after
  '((name . emacsvox)))
 
+;; `read-key' passes the same prompt to `read-key-sequence-vector'.
 (emacsvox-advice--define-read-prompt-advice
- (read-key read-key-sequence read-key-sequence-vector
-           read-char read-char-exclusive))
+ (read-key-sequence read-key-sequence-vector read-char read-char-exclusive))
 
 (advice-add
  'read-char-choice :before #'emacsvox--advice-read-char-choice-before

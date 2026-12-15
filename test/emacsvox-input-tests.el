@@ -14,7 +14,7 @@
 (require 'emacsvox-advice)
 
 (defconst emacsvox-test--input-before-targets
-  '(read-key read-key-sequence read-key-sequence-vector
+  '(read-key-sequence read-key-sequence-vector
     read-char read-char-exclusive)
   "Input readers migrated with generated native prompt advice.")
 
@@ -61,10 +61,13 @@
               ((symbol-function 'ems--log-message) #'ignore)
               ((symbol-function 'sox-tones) #'ignore)
               ((symbol-function 'tts-speak-list) #'ignore))
-      (dolist (target (cons 'read-event emacsvox-test--input-before-targets))
-        (funcall (intern (format "emacsvox--advice-%s-before" target))
-                 "Continue?")))
-    (should (equal speech (make-list 6 "Continue?")))))
+      (dolist (target (append '(read-event read-key) emacsvox-test--input-before-targets))
+        (let ((unread-command-events (list ?x)))
+          (setq speech nil)
+          (ert-info ((symbol-name target))
+            (let ((answer (funcall target "Continue?")))
+              (should (equal (if (sequencep answer) (aref answer 0) answer) ?x)))
+            (should (equal speech '("Continue?")))))))))
 
 (ert-deftest emacsvox-reading-unit-prompt-is-spoken-once-on-main ()
   "Reading choices keep their full instructions and return the chosen extent."
@@ -319,7 +322,8 @@ Pass SHOW-HELP and LONG-FORM to the native reader."
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'tts-speak)
                (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-read-key-before "Continue?"))
+      (let ((unread-command-events (list ?y)))
+        (should (eq (read-key "Continue?") ?y))))
     (should (equal emacsvox-last-message "Continue?"))
     (should (equal emacsvox-read-char-prompt-cache "Continue?"))
     (should
@@ -337,7 +341,8 @@ Pass SHOW-HELP and LONG-FORM to the native reader."
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'tts-speak)
                (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-read-key-before "Continue?"))
+      (let ((unread-command-events (list ?n)))
+        (should (eq (read-key "Continue?") ?n))))
     (should (equal emacsvox-last-message "Continue?"))
     (should (equal emacsvox-read-char-prompt-cache "Continue?"))
     (should-not events)))
