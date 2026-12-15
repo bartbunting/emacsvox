@@ -804,9 +804,7 @@ the terminal still existed instead of consulting its deleted cursor."
       (progn
         (emacsvox-eat--commit-background-output-burst)
         (emacsvox-eat--present-unread-output-count))
-    ;; A deletion result belongs only to the terminal selection in which its
-    ;; key was delivered.
-    (emacsvox-eat--cancel-deletion)))
+    (emacsvox-eat--check-foreground)))
 
 (defun emacsvox-eat--clear-sensitive-screen-state ()
   "Forget content-bearing EAT observation state in the current buffer."
@@ -1017,6 +1015,8 @@ Ignore a stale or duplicate exit after another process has become active."
                 emacsvox-eat--last-exited-process nil))
   (add-hook 'window-selection-change-functions
             #'emacsvox-eat--window-selection-changed nil t)
+  (add-hook 'window-buffer-change-functions
+            #'emacsvox-eat--window-selection-changed nil t)
   (add-hook 'post-command-hook #'emacsvox-eat--check-foreground nil t)
   (add-hook 'kill-buffer-hook #'emacsvox-eat--kill-review-buffer nil t)
   (add-hook 'change-major-mode-hook #'emacsvox-eat--kill-review-buffer nil t)
@@ -1178,11 +1178,19 @@ Ordered output has already been sent.  Never stop a shared speech process."
 
 (defun emacsvox-eat--check-foreground ()
   "Discard automatic feedback when this terminal loses eligibility."
-  (when (and (eq emacsvox-eat-application-profile 'vim)
-             (not (emacsvox-eat--foreground-p)))
-    (emacsvox-eat--vim-reset))
-  (unless (emacsvox-eat--automatic-eligible-p)
-    (emacsvox-eat--discard-automatic-feedback)))
+  (let ((live (and (emacsvox-eat--foreground-p)
+                   (emacsvox-eat--following-live-p))))
+    ;; Requested input feedback can outlive autospeak, but belongs only to
+    ;; the live terminal where the key was pressed.
+    (unless live
+      (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
+      (emacsvox-eat--cancel-completion)
+      (emacsvox-eat--cancel-deletion)
+      (setq emacsvox-eat--recent-input nil
+            emacsvox-eat--recent-navigation-intent nil
+            emacsvox-eat--pending-navigation-intent nil))
+    (unless (and live emacsvox-eat-autospeak)
+      (emacsvox-eat--discard-automatic-feedback))))
 
 (defun emacsvox-eat--foreground-context-changed (&rest _)
   "Recheck initialized terminals after window, minibuffer, or frame changes."
