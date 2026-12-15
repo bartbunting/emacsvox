@@ -785,8 +785,8 @@
                           #'emacsvox-gnus-speak-article-body))))
           (should-not (string-match-p "Header" wire)))))))
 
-(ert-deftest emacsvox-gnus-summary-boundary-speech-is-unconditional ()
-  "Article boundary commands speak even when invoked internally."
+(ert-deftest emacsvox-gnus-summary-boundary-reads-the-line-outside-paging ()
+  "Keep boundary line feedback outside a page command."
   (with-temp-buffer
     (let ((gnus-article-buffer (current-buffer))
           events)
@@ -955,6 +955,32 @@
      (should (equal '("" nil)
                     (emacsvox-test--gnus-output
                      (lambda () (call-interactively #'gnus-summary-next-page))))))))
+
+(ert-deftest emacsvox-gnus-picking-the-last-page-reads-the-first-page-once ()
+  "Selecting the same article at its end wraps before window redisplay."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (with-selected-window window
+       (goto-char (point-max))
+       (recenter -3))
+     (redisplay t)
+     (let* ((gnus-summary-stop-at-end-of-message nil)
+            (event (list 'mouse-2 (posn-at-point (point-min) (selected-window))))
+            (wire (car (emacsvox-test--gnus-output
+                        (lambda ()
+                          (funcall-interactively 'gnus-mouse-pick-article event))))))
+       (redisplay t)
+       (should (= (window-start window) 1))
+       (should (string-match-p "scroll" wire))
+       (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+       (should (= 2 (length (split-string wire "Subject"))))
+       (let ((visible
+              (with-current-buffer (window-buffer window)
+                (buffer-substring-no-properties
+                 (window-start window) (window-end window t)))))
+         (should (equal (emacsvox-test--gnus-line-numbers wire)
+                        (emacsvox-test--gnus-line-numbers visible))))))))
 
 (ert-deftest emacsvox-gnus-paging-at-the-end-does-not-cut-off-the-boundary ()
   "Leave the end message intact and do not announce another page."

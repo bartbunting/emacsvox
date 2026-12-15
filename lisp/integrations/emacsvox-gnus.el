@@ -802,12 +802,19 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
  #'emacsvox--advice-gnus-summary-show-article-after
  '((name . emacsvox)))
 
+(defvar emacsvox-gnus--page-motion nil
+  "While paging, `scroll' for ordinary motion or `restart' after wrapping.")
+
 (defun emacsvox-gnus--visible-page ()
   "Return the displayed article, its text revision and visible bounds."
   (when-let* ((article (gnus-buffer-live-p gnus-article-buffer))
               (window (get-buffer-window article)))
     (with-current-buffer article
-      (let ((start (max (point-min) (window-start window))))
+      ;; A circular page command moves point to the beginning before
+      ;; redisplay has replaced the last page in the article window.
+      (let ((start (if (eq emacsvox-gnus--page-motion 'restart)
+                       (point-min)
+                     (max (point-min) (window-start window)))))
         (list article (buffer-chars-modified-tick)
               start (emacsvox-gnus--first-page-end start))))))
 
@@ -815,7 +822,8 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
   "Read the visible article page if it changed from BEFORE.
 Gnus can leave the cursor near the bottom after scrolling backwards."
   (when-let* ((page (emacsvox-gnus--visible-page))
-              ((not (equal page before))))
+              ((or (eq emacsvox-gnus--page-motion 'restart)
+                   (not (equal page before)))))
     (pcase-let ((`(,article ,_ ,start ,end) page))
       (with-current-buffer article
         (emacsvox-gnus--call-with-aural-presentation
@@ -835,7 +843,8 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
        "Report one interactive page change after ORIGINAL runs with ARGUMENTS."
        (if (not (ems-interactive-p ',target))
            (apply original arguments)
-         (let ((before (emacsvox-gnus--visible-page)))
+         (let ((before (emacsvox-gnus--visible-page))
+               (emacsvox-gnus--page-motion 'scroll))
            (prog1 (apply original arguments)
              (emacsvox-gnus--present-new-page before)))))
      (advice-add
@@ -850,9 +859,13 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Speak the current line in the Gnus article buffer."
-       (with-current-buffer gnus-article-buffer
-         (emacsvox-speak-line)))
+       "Read the boundary line unless the enclosing command reads its page."
+       (if (and emacsvox-gnus--page-motion
+                (eq ',target 'gnus-summary-beginning-of-article))
+           (setq emacsvox-gnus--page-motion 'restart)
+         (when (gnus-buffer-live-p gnus-article-buffer)
+           (with-current-buffer gnus-article-buffer
+             (emacsvox-speak-line)))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
