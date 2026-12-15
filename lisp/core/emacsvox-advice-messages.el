@@ -236,10 +236,28 @@ Keep the characters and omit all form data from the markings."
 (defvar ems--lazy-error-time (current-time)
   "Time error was spoken")
 
+(defun emacsvox--command-error-text (data)
+  "Return safe text for command error DATA before displaying or caching it.
+Errors with arguments can quote unmarked fragments of the current input.
+Keep fixed messages such as quit and buffer boundaries."
+  (if (and (cdr-safe data) (emacsvox-aural--protected-input-p))
+      "Command failed in hidden input"
+    ;; Formatting can discard properties or print them as part of a value.
+    ;; Apply the source masks before passing strings to Emacs.
+    (let* ((arguments
+            (mapcar (lambda (value)
+                      (if (stringp value)
+                          (substring-no-properties
+                           (emacsvox-aural--feedback-copy value))
+                        value))
+                    (cdr data)))
+           (text (error-message-string (cons (car data) arguments))))
+      (if (string-empty-p text) "Command failed" text))))
+
 (defun emacsvox--present-command-error (data)
   "Display and present command error DATA as one bounded transaction."
   (let* ((quit-p (eq (car-safe data) 'quit))
-         (text (error-message-string data))
+         (text (emacsvox--command-error-text data))
          (content (propertize text 'face 'error))
          (facts
           (unless quit-p
@@ -271,7 +289,7 @@ Keep the characters and omit all form data from the markings."
 
 (defun emacsvox-fancy-error-handler (data _ caller)
   "Custom error handler."
-  (let ((m (error-message-string data))
+  (let ((m (emacsvox--command-error-text data))
         (fn (if caller (symbol-name caller) "")))
     (when                               ; speak conditionally
         (and

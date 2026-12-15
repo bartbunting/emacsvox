@@ -191,6 +191,18 @@ the display, which may happen after the command has spoken."
                            (get-text-property position 'eww-form))))
              (equal (plist-get form :type) "password")))))
 
+(defun emacsvox-aural--protected-input-p ()
+  "Return non-nil when feedback could quote masked or hidden input.
+Completion and error strings can lose source properties.  Inspect both
+sides of point because a completion can start or end at a field boundary."
+  (or (emacsvox-aural--password-input-start)
+      (cl-some (lambda (pos)
+                 (and (<= (point-min) pos) (< pos (point-max))
+                      (or (emacsvox-aural--password-at-p pos)
+                          (get-char-property pos 'secret)
+                          (invisible-p pos))))
+               (list (point) (1- (point))))))
+
 (defun emacsvox-aural--replace-property-runs (text property replace)
   "Replace runs of PROPERTY in TEXT, preserving surrounding text.
 REPLACE receives the property value and run length.  A nil result keeps

@@ -666,5 +666,37 @@ Return the reader's result and the speech and stop events in order."
                  "MangoSample"
                  (prin1-to-string (list queued emacsvox-aural-presentation-history))))))
 
+(ert-deftest emacsvox-read-passwd-failed-expansion-never-repeats-input ()
+  "Emacs includes the typed text in failed expansion errors."
+  (require 'dabbrev)
+  (dolist (command '(dabbrev-expand dabbrev-completion))
+    (let (reported cached)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (when (memq 'operation-failed
+                               (plist-get (plist-get options :facts) :events))
+                     (push text reported)))))
+        (pcase-let
+            ((`(,result ,events)
+              (emacsvox-test--read-password
+               "MangoSample <f7> RET" nil nil
+               (lambda ()
+                 (setq-local dabbrev-check-other-buffers nil
+                             dabbrev-check-all-buffers nil)
+                 (define-key read-passwd-map [f7]
+                             (lambda ()
+                               (interactive)
+                               ;; Keyboard macros propagate errors instead of
+                               ;; invoking the command loop's error handler.
+                               (condition-case data
+                                   (call-interactively command)
+                                 (user-error
+                                  (funcall command-error-function data nil command)
+                                  (setq cached emacsvox-last-message)))))))))
+          (should (equal result "MangoSample"))
+          (should-not (string-search "Mango" (prin1-to-string events)))))
+      (should (equal reported '("Command failed in hidden input")))
+      (should (equal cached (car reported))))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here

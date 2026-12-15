@@ -407,5 +407,53 @@
       (should (equal (emacsvox-fancy-error-handler (list 'user-error text) nil nil)
                      text)))))
 
+(ert-deftest emacsvox-command-error-hides-private-expansion-input ()
+  "Dabbrev errors quote the input even when they lose its text properties."
+  (require 'dabbrev)
+  (require 'eww)
+  (dolist (kind '(password hidden plain))
+    (with-temp-buffer
+      (eww-form-text
+       `(input ((type . ,(if (eq kind 'password) "password" "text"))
+                (value . "MangoSample") (size . "20"))))
+      (goto-char (+ (point-min) (length "MangoSample")))
+      (when (eq kind 'hidden)
+        (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (let ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+            (emacsvox-last-message nil) (emacsvox-use-icons nil)
+            (emacsvox-speak-messages nil) (last-command nil)
+            (this-command 'dabbrev-expand) display spoken)
+        (let ((failure (should-error (call-interactively #'dabbrev-expand)
+                                     :type 'user-error)))
+          (should (string-search "MangoSample" (error-message-string failure)))
+          (cl-letf (((symbol-function 'message)
+                     (lambda (&rest args) (setq display (apply #'format-message args))))
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (content &rest arguments)
+                       (setq spoken (list content (plist-get arguments :facts))))))
+            (emacsvox-error-handler failure nil this-command)))
+        (should (equal display emacsvox-last-message))
+        (should (equal spoken (list display '(:events (operation-failed)))))
+        (if (eq kind 'plain)
+            (should (string-search "MangoSample" display))
+          (should (equal display "Command failed in hidden input")))))))
+
+(ert-deftest emacsvox-command-errors-keep-safe-details ()
+  "Fixed errors remain useful and copied error text respects its own masks."
+  (with-temp-buffer
+    (insert (propertize "a" 'secret ?a))
+    (dolist (data '((quit) (end-of-buffer) (beginning-of-buffer)))
+      (should (equal (emacsvox--command-error-text data)
+                     (error-message-string data))))
+    (erase-buffer)
+    (let ((text (concat "Missing " (propertize "private" 'invisible t) "file")))
+      (should (equal (emacsvox--command-error-text (list 'user-error text))
+                     "Missing file")))
+    (let* ((field (propertize "private" 'eww-form '(:type "password")))
+           (report (emacsvox--command-error-text
+                    (list 'wrong-type-argument 'symbolp field))))
+      (should (string-search "hidden password" report))
+      (should-not (string-search "private" report)))))
+
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here
