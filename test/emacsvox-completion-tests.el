@@ -269,8 +269,8 @@
           (tts-punctuation-mode 'all)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push (list 'speak text) events))))
         (should
          (eq
           (emacsvox--advice-minibuffer-complete-around
@@ -639,6 +639,45 @@
                     (should-not (string-match-p "Sample\\|Field"
                                                 (prin1-to-string emacsvox-aural-presentation-history))))))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-completion-graphical-tab-reports-the-outcome-once ()
+  "Preserve inline status, exact matches and the part that changed."
+  (skip-unless (display-graphic-p))
+  (let* ((map (copy-keymap minibuffer-local-completion-map))
+         (minibuffer-local-completion-map map)
+         (completion-auto-help nil) (completion-show-inline-help t)
+         (completion-auto-select nil) (completion-styles '(basic))
+         (completion-ignore-case t) (completion-cycle-threshold nil)
+         (minibuffer-message-timeout 0.01) (emacsvox-use-icons nil)
+         (emacsvox-speak-messages t))
+    (define-key map [f5] #'minibuffer-complete)
+    (define-key map [f6] #'minibuffer-complete-word)
+    (pcase-dolist
+        (`(,key ,input ,expected ,outcome ,events)
+         '((f5 "zz" "zz" "No match" (operation-failed))
+           (f6 "zz" "zz" "No match" (operation-failed))
+           (f5 "blue" "blue" "Sole completion" nil)
+           (f5 "a" "a" "Next char not unique" nil)
+           (f5 "b" "blue" "lue" (completion-input-updated))
+           (f5 "BLUE" "blue" "blue" (completion-input-updated))
+           (f5 ("amb" . 2) "amber" "amber" (completion-input-updated))))
+      (ert-info ((format "%s %s" key input))
+        (let ((unread-command-events nil) reports)
+          (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (push (list (substring-no-properties text)
+                                   emacsvox-aural-submission-module
+                                   (plist-get emacsvox-aural-submission-facts :events))
+                             reports))))
+            (should
+             (equal (minibuffer-with-setup-hook
+                        (lambda () (setq unread-command-events (list key 13)))
+                      (completing-read "Pick: " '("amber" "able" "blue") nil nil input))
+                    expected)))
+          (should (equal (car reports) (list outcome 'completion events)))
+          (should (= 1 (cl-count "Pick: " reports :key #'car :test #'string-prefix-p)))
+          (should (= 1 (cl-count 'completion reports :key #'cadr))))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

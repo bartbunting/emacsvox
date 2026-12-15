@@ -160,20 +160,26 @@ Check shared or circular containers once without copying their contents."
    ((emacsvox--private-printed-value-p value) "hidden text")
    (t value)))
 
+(defvar emacsvox--minibuffer-completion-status nil
+  "Input buffer and last inline status while a completion owns the feedback.")
+
 (defun emacsvox--advice-minibuffer-message-around
     (original &rest arguments)
   "Call ORIGINAL and speak a new minibuffer message."
   (prog1 (apply original arguments)
     ;; Outside the minibuffer Emacs delegates to `message'.  Inside it the
     ;; transient overlay may already have been removed when Emacs returns.
-    (when (and emacsvox-speak-messages (not inhibit-message)
-               (minibufferp (current-buffer) t)
-               (not (emacsvox-aural--protected-input-p)))
-      (emacsvox--announce-new-message
-       (if (cdr arguments)
-           (apply #'format-message (car arguments)
-                  (mapcar #'emacsvox--feedback-argument (cdr arguments)))
-         (car arguments))))))
+    (let ((capture (eq (car emacsvox--minibuffer-completion-status) (current-buffer))))
+      (when (and (or capture (and emacsvox-speak-messages (not inhibit-message)))
+                 (minibufferp (current-buffer) t)
+                 (not (emacsvox-aural--protected-input-p)))
+        (let ((text (if (cdr arguments)
+                        (apply #'format-message (car arguments)
+                               (mapcar #'emacsvox--feedback-argument (cdr arguments)))
+                      (car arguments))))
+          (if capture
+              (setcdr emacsvox--minibuffer-completion-status text)
+            (emacsvox--announce-new-message text)))))))
 
 (defun emacsvox--advice-set-minibuffer-message-around
     (original &rest arguments)

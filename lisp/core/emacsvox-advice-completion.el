@@ -239,25 +239,47 @@ the range passed to Emacs without requesting completions a second time."
   (when (ems-interactive-p 'minibuffer-choose-completion-or-exit)
     (emacsvox-speak-line) (emacsvox-icon 'close-object)))
 
+(defvar emacsvox--minibuffer-completion-status)
+
+(defun emacsvox-advice-completion--minibuffer-result (before at-end result status)
+  "Report a change from BEFORE, inline STATUS or a list of matches.
+AT-END means completion started at the end of the input.  RESULT is
+the original command's return value."
+  (let ((after (minibuffer-contents-no-properties)))
+    (cond
+     ((and result (not (string-empty-p after)) (not (equal before after)))
+      ;; Preserve suffix feedback on simple extensions.  With a changed
+      ;; prefix or text after point, the old cursor can split the result.
+      (let ((start (minibuffer-prompt-end)))
+        (when (and at-end (string-prefix-p before after))
+          (cl-incf start (length before)))
+        (tts-with-punctuations 'all
+          (emacsvox-advice-completion--report-expansion
+           (emacsvox-aural-source-substring start (point-max))
+           'completion 'completion-input-updated))))
+     (status
+      (emacsvox-aural-submit
+       status :module 'completion :occasion 'state-change
+       :facts (unless result '(:events (operation-failed)))))
+     (t (emacsvox-speak-completions-if-available)))))
+
 (defun emacsvox--minibuffer-completion-around
     (target original arguments)
   "Call ORIGINAL once and announce minibuffer completion by TARGET.
 ARGUMENTS are passed to ORIGINAL unchanged."
   (if (ems-interactive-p target)
-      (let ((source (current-buffer))
-            (prior (point))
-            (protected (emacsvox-aural--protected-input-p))
-            result)
-        (ems-with-messages-silenced
-          ;; A repeated Tab scrolls or enters the existing list.  Switching
-          ;; to it announces the selection in the destination buffer.
-          (setq result (apply original arguments))
-          (when (and (eq source (current-buffer)) (not protected)
-                     (not (emacsvox-aural--protected-input-p)))
-            (if (> (point) prior)
-                (tts-with-punctuations
-                 'all (tts-speak (emacsvox-aural-source-substring prior (point))))
-              (emacsvox-speak-completions-if-available))))
+      (let* ((source (current-buffer))
+             (at-end (eobp))
+             (protected (emacsvox-aural--protected-input-p))
+             (before (unless protected (minibuffer-contents-no-properties)))
+             (status (list source))
+             (result (let ((emacsvox--minibuffer-completion-status status))
+                       (ems-with-messages-silenced (apply original arguments)))))
+        ;; A repeated Tab scrolls or enters the existing list.  Switching
+        ;; to it announces the selection in the destination buffer.
+        (when (and (eq source (current-buffer)) (not protected)
+                   (not (emacsvox-aural--protected-input-p)))
+          (emacsvox-advice-completion--minibuffer-result before at-end result (cdr status)))
         result)
     (apply original arguments)))
 
