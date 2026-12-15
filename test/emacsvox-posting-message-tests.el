@@ -105,24 +105,6 @@
     (lookup-key message-mode-map (kbd "C-c C-f C-p"))
     #'emacsvox-message-speak-compose-status)))
 
-(ert-deftest emacsvox-posting-message-body-and-format-feedback-differ ()
-  "Body movement and newline formatting retain distinct announcements."
-  (let ((ems--interactive-fn-name 'message-newline-and-reformat)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-message-goto-body-after)
-      (emacsvox--advice-message-newline-and-reformat-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon fill-object) (message "newline and reformat"))))))
-
 (ert-deftest emacsvox-posting-message-counts-attachment-parts-in-a-draft ()
   "Count buffer and file attachments once each and ignore inline content."
   (with-temp-buffer
@@ -521,7 +503,10 @@
                          (string-trim
                           (buffer-substring-no-properties start (point-max))))))
         (when (display-graphic-p)
-          (should (string-match-p expected (car result))))
+          (should (string-match-p expected (car result)))
+          (let ((facts (emacsvox-aural-concrete-plan-facts (car (last (cadr result))))))
+            (should (eq 'body (plist-get facts :message-part-kind)))
+            (should (eq add (and (memq 'operation-completed (plist-get facts :events)) t)))))
         (should-not (string-match-p "PrivateFooter\\|Signed the article"
                                     (prin1-to-string result)))))))
 
@@ -786,6 +771,40 @@
         (should (eq 'state-change (plist-get context :occasion)))
         (should (eq 'mime-part (plist-get facts :message-part-kind)))
         (should (memq 'operation-completed (plist-get facts :events)))))))
+
+(ert-deftest emacsvox-posting-message-body-and-format-feedback-differ ()
+  "The notification must not interrupt the movement or formatting cue."
+  (skip-unless (display-graphic-p))
+  (pcase-dolist
+      (`(,command ,cue ,occasion ,label)
+       '((message-goto-body large-movement navigation "Beginning of message body")
+         (message-newline-and-reformat fill-object state-change "newline and reformat")))
+    (dolist (echo '(t nil filtered))
+      (with-temp-buffer
+        (let ((message-auto-save-directory nil)) (message-mode))
+        (insert "Subject: Draft\n" mail-header-separator "\nBody of the message.\n")
+        (goto-char (point-min))
+        (when (eq command 'message-newline-and-reformat) (search-forward "Body"))
+        (setq-local emacsvox-use-icons t)
+        (let* ((result
+                (emacsvox-test--posting-output
+                 (lambda ()
+                   (let ((emacsvox-speak-messages echo)
+                         (emacsvox-last-message nil)
+                         (ems--message-filter (if (eq echo 'filtered) label "never-match"))
+                         (tts-notify-process tts-speaker-process))
+                     (call-interactively command)))))
+               (items (emacsvox-test--posting-sequence (car result))))
+          (if (not (eq echo t))
+              (should (equal items (list cue)))
+            (should (equal items (list 'stop cue 'key label)))
+            (should (= 1 (length (nth 2 result))))
+            (let* ((plan (car (last (cadr result))))
+                   (facts (emacsvox-aural-concrete-plan-facts plan))
+                   (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (eq 'body (plist-get facts :message-part-kind)))
+              (should (eq 'message (plist-get context :module)))
+              (should (eq occasion (plist-get context :occasion))))))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

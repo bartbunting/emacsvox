@@ -66,6 +66,11 @@
      (t (not (and (fboundp 'omnivox--process-supports-p)
                   (omnivox--process-supports-p lane "logical_voice_registration")))))))
 
+(defvar emacsvox--message-leading-icon nil
+  "Icon to include before the key cue of the next echo-area announcement.
+Bind this for a single message.  If the message is filtered out, the
+caller can still play the icon separately.")
+
 (defun emacsvox--announce-message (text &optional echo-area)
   "Announce TEXT when its notification lane is ready.
 For ECHO-AREA messages, play the key cue, speak all punctuation and use
@@ -82,7 +87,10 @@ the existing Emacs message log."
                  :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
                  :interruption-policy (if tts-stop-immediately 'lane 'none)
                  :compatibility-actions
-                 (list (emacsvox-aural-compatibility-icon 'key))))
+                 (prog1
+                     (mapcar #'emacsvox-aural-compatibility-icon
+                             (delq nil (list emacsvox--message-leading-icon 'key)))
+                   (setq emacsvox--message-leading-icon nil))))
             (tts-notify text)))
         (setq emacsvox-last-message (emacsvox-aural--feedback-copy text)))
     (error

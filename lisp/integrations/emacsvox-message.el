@@ -80,6 +80,7 @@
         ',target ,where #',function '((name . emacsvox))))))
 
 (defvar emacsvox--message-presenter)
+(defvar emacsvox--message-leading-icon)
 (defvar emacsvox-speak-messages)
 
 (defvar-local emacsvox-message--send-active nil
@@ -398,9 +399,29 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
    `(emacsvox-message--define-advice ,target :after
       (emacsvox-message--speak-destination ',field))))
 
+(defun emacsvox-message--echo (text facts occasion &optional icon)
+  "Report TEXT with FACTS for OCCASION, keeping ICON on the main speaker."
+  (let ((emacsvox--message-leading-icon
+         (and icon (not tts-quiet) (eq tts-speaker-process (tts-notify-process))
+              icon)))
+    (cl-flet ((play-cue ()
+                (emacsvox-aural-call-with-submission
+                 #'emacsvox-icon :arguments (list icon)
+                 :module 'message :occasion occasion :facts facts)))
+      (when (and icon (not emacsvox--message-leading-icon)) (play-cue))
+      (emacsvox-aural-call-with-submission
+       #'message :arguments (list "%s" text)
+       :module 'message :occasion occasion :facts facts :lane 'notification
+       :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+       :interruption-policy (if tts-stop-immediately 'lane 'none))
+      (when emacsvox--message-leading-icon (play-cue)))))
+
 (emacsvox-message--define-advice message-goto-body :after
-  (emacsvox-icon 'large-movement)
-  (message "Beginning of message body"))
+  (emacsvox-message--echo
+   "Beginning of message body"
+   '(:role message-part :message-part-kind body :mail-action-kind select
+     :events (focus-entered))
+   'navigation 'large-movement))
 
 (defun emacsvox--advice-message-insert-signature-around (original &rest arguments)
   "Report whether ORIGINAL inserted a signature with ARGUMENTS."
@@ -408,9 +429,12 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
       (apply original arguments)
     (let ((size (buffer-size)))
       (prog1 (apply original arguments)
-        (message (if (> (buffer-size) size)
-                     "Signature inserted"
-                   "No signature inserted"))))))
+        (let ((inserted (> (buffer-size) size)))
+          (emacsvox-message--echo
+           (if inserted "Signature inserted" "No signature inserted")
+           (append '(:role message-part :message-part-kind body :mail-action-kind modify)
+                   (when inserted '(:events (operation-completed))))
+           'state-change))))))
 
 (advice-add 'message-insert-signature :around
             #'emacsvox--advice-message-insert-signature-around
@@ -436,8 +460,11 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
      'select-object 'navigation)))
 
 (emacsvox-message--define-advice message-newline-and-reformat :after
-  (emacsvox-icon 'fill-object)
-  (message "newline and reformat"))
+  (emacsvox-message--echo
+   "newline and reformat"
+   '(:role message-part :message-part-kind body :mail-action-kind modify
+     :events (operation-completed))
+   'state-change 'fill-object))
 
 (defun emacsvox-message--aural-context ()
   "Identify a draft when reading or editing its contents."
