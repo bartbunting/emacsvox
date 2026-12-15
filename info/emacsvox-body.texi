@@ -10007,6 +10007,13 @@ Space. When the terminal shows the word followed by a space@comma{} you hear
 echoed Space is named only with character echo on. Speech leaves out
 the prompt.
 
+A word can span more than one row. Emacsvox keeps it together when EAT
+shows that the line wrapped and the start of the input is still on
+screen. If the word ends in the last column@comma{} Bash may already have
+drawn a blank at the start of the next row. On the main screen@comma{} you
+hear the word when you press Space and Bash moves the cursor over
+that blank.
+
 A slow terminal may echo several keys at once. Emacsvox checks the
 visible text against the keys and reads a matching group of up to 32
 characters together. With only word echo on@comma{} type @code{one two} quickly.

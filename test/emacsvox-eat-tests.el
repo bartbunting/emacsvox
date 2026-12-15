@@ -1110,6 +1110,23 @@ to one Space.  REPLY overrides the rendered response to KEYS."
   (should-not (emacsvox-eat-test--type "123456789" ?x "\e[8mx\e[0m \r"))
   (should-not (emacsvox-eat-test--echo-space "$ " "command" nil t " \r\n")))
 
+(ert-deftest emacsvox-eat-space-completes-a-word-on-a-wrapped-blank ()
+  "Bash can prefill a blank and then move over it in response to Space."
+  (dolist (chars '(nil t))
+    (should (equal (emacsvox-eat-test--echo-space "$ " "go build \r" chars t)
+                   '("build"))))
+  ;; Neither a hard break nor a move through the middle of the row
+  ;; confirms a word, even when both forms of typing echo are enabled.
+  (dolist (case '(("go build\r\n \r" t t)
+                  ("build \e[D" t t)
+                  ("go build \r" t nil)
+                  ("go build  \r" t t "\e[2C")
+                  ("go build \r" t t "\e[C" "x")
+                  ("go build \r" t t "\e[C" "x ")
+                  ("go build\e[8m \e[0m\r" t t "\e[C")
+                  ("go build \r" t t "\e[C" "  ")))
+    (should-not (apply #'emacsvox-eat-test--echo-space "$ " case))))
+
 (ert-deftest emacsvox-eat-space-echoes-only-a-visible-input-word ()
   "Word echo has precedence at a verified Space and works without key echo."
   (dolist (case '(("$ " "build" t t ("build"))

@@ -1482,7 +1482,6 @@ Leave an isolated character to the standard character reader."
     (when-let* ((current)
                 (emacsvox-eat--pending-screen-diff)
                 (text (plist-get snapshot :text))
-                ((not (equal text (plist-get previous :text))))
                 (old-offset (plist-get previous :cursor-offset))
                 (offset (plist-get snapshot :cursor-offset))
                 ;; EAT can leave the cursor on the last cell pending a
@@ -1505,7 +1504,20 @@ Leave an isolated character to the standard character reader."
                 ((not (emacsvox-eat--snapshot-range-concealed-p
                        snapshot index (1+ index)))))
       (let* ((alternate (plist-get snapshot :alternate-screen))
-             (visible (and (or alternate (nth 3 input)
+             (changed (not (equal text (plist-get previous :text))))
+             ;; Bash can prefill the first blank on a continuation row.
+             ;; Accept movement alone only for a single Space completing
+             ;; a visible word across a verified wrap on the main screen.
+             (wrapped-space
+              (and (not changed) (not alternate) emacsvox-word-echo
+                   (eq (cadr input) ?\s) (not (nth 3 input))
+                   (= old-offset index) (= offset (1+ index))
+                   (eq (plist-get previous :cursor-column) 0)
+                   (eq (plist-get snapshot :cursor-column) 1)
+                   (equal (plist-get previous :cursor-row)
+                          (plist-get snapshot :cursor-row))))
+             (visible (and (or changed wrapped-space)
+                           (or alternate (nth 3 input)
                                (and emacsvox-word-echo (eq (aref text index) ?\s)))
                            (emacsvox-eat--visible-input
                             previous snapshot cursor index (nth 3 input) from)))
@@ -1518,7 +1530,7 @@ Leave an isolated character to the standard character reader."
                                          '(:command-input-origin current))
            'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
           t)
-         ((and emacsvox-character-echo (or (not alternate) visible))
+         ((and changed emacsvox-character-echo (or (not alternate) visible))
           (emacsvox-speak-this-char (aref text index))
           t))))))
 
