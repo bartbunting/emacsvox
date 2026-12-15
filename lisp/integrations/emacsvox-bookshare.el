@@ -225,14 +225,16 @@ Optional argument `noauth' says no user auth needed."
               emacsvox-bookshare-user-id
               emacsvox-bookshare-api-key)))))
 
+(defun emacsvox-bookshare--result-uri (url)
+  "Return the part of URL before the account path or API key."
+  (substring url 0 (string-match "[?#]\\|/for/" url)))
+
 (defun emacsvox-bookshare-destruct-rest-url (url)
-  "Return operator and operand used to construct this REST end-point."
-  
-  (let* ((start (length emacsvox-bookshare-api-base))
-         (end (string-match "for/" url)))
-    (nthcdr 2
-            (split-string
-             (substring url start end) "/" 'no-null))))
+  "Return the operation and search terms for display."
+  (nthcdr 2 (split-string
+             (substring (emacsvox-bookshare--result-uri url)
+                        (length emacsvox-bookshare-api-base))
+             "/" 'no-null)))
 
 (defun emacsvox-bookshare-download-url (id fmt)
   "Return  URL  end point for content download.
@@ -326,11 +328,13 @@ Optional argument `no-auth' says we dont need a user auth."
    emacsvox-bookshare-categories
    (setq
     emacsvox-bookshare-categories
-    (let ((result
-           (dom-by-tag
-            (emacsvox-bookshare-api-call
-             "reference/category/list" "" 'no-auth)
-            'result)))
+    ;; Cancelling the category prompt must leave the last search pageable.
+    (let* ((emacsvox-bookshare-last-action-uri nil)
+           (result
+            (dom-by-tag
+             (emacsvox-bookshare-api-call
+              "reference/category/list" "" 'no-auth)
+             'result)))
       (cl-loop
        for r in result collect
        (url-encode-url (emacsvox-dom-inner-text (dom-by-tag r 'name))))))))
@@ -666,9 +670,10 @@ b Browse
       (emacsvox-bookshare-destruct-rest-url
        emacsvox-bookshare-last-action-uri)
       " "))
-    (add-text-properties  start (point)
-                          (list 'uri emacsvox-bookshare-last-action-uri
-                                'face 'font-lock-string-face))
+    (add-text-properties
+     start (point)
+     (list 'uri (emacsvox-bookshare--result-uri emacsvox-bookshare-last-action-uri)
+           'face 'font-lock-string-face))
     (insert "\n")))
 
 (defun emacsvox-bookshare-status-code-handler (status-code)
@@ -685,9 +690,10 @@ b Browse
       (emacsvox-bookshare-destruct-rest-url
        emacsvox-bookshare-last-action-uri)
       " "))
-    (add-text-properties  start (point)
-                          (list 'uri emacsvox-bookshare-last-action-uri
-                                'face 'font-lock-string-face))
+    (add-text-properties
+     start (point)
+     (list 'uri (emacsvox-bookshare--result-uri emacsvox-bookshare-last-action-uri)
+           'face 'font-lock-string-face))
     (insert "\n")))
 
 (defun emacsvox-bookshare-page-handler (page)

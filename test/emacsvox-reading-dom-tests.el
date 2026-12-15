@@ -127,5 +127,110 @@
             "Public-Domain-Book.m3u")))
       (delete-file rss))))
 
+(defun emacsvox-test--bookshare-output (reader)
+  "Run READER in an isolated library and collect speech and result text."
+  (let* ((speaker (make-pipe-process :name "bookshare" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil)
+         (emacsvox-use-icons t)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural-presentation-history-limit 20)
+         (emacsvox-aural-diagnostic-log-file (make-temp-file "bookshare-log"))
+         (emacsvox-bookshare-directory (make-temp-file "bookshare" t))
+         (emacsvox-bookshare-downloads-directory emacsvox-bookshare-directory)
+         (emacsvox-bookshare-user-id "account@example.invalid")
+         (emacsvox-bookshare-api-key "test-access-key")
+         (emacsvox-bookshare-md5-cached-token "test-digest")
+         (emacsvox-bookshare-last-action-uri nil)
+         (emacsvox-bookshare-categories nil)
+         (current-prefix-arg nil)
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (with-temp-buffer
+          (emacsvox-bookshare-mode)
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'process-send-string)
+                     (lambda (target text)
+                       (when (eq speaker target) (push text writes))))
+                    ((symbol-function 'emacsvox-bookshare-get-result)
+                     (lambda (_cmd) (ert-fail "Unexpected Bookshare request"))))
+            (funcall reader)
+            (emacsvox-aural-flush-pending-deliveries speaker)
+            (list (apply #'concat (nreverse writes)) (nreverse plans)
+                  (buffer-string) emacsvox-aural-presentation-history
+                  (with-temp-buffer
+                    (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                    (buffer-string)))))
+      (delete-process speaker)
+      (delete-file emacsvox-aural-diagnostic-log-file)
+      (delete-directory emacsvox-bookshare-directory t))))
+
+(ert-deftest emacsvox-bookshare-key-stays-out-of-results ()
+  "Read status and messages without storing account details on the text."
+  (dolist (request '(("reference/category/list" "" t)
+                     ("book/searchFTS/title" "Harbour")))
+    (let ((output
+           (emacsvox-test--bookshare-output
+            (lambda ()
+              (let ((inhibit-read-only t))
+                (erase-buffer)
+                (setq emacsvox-bookshare-last-action-uri
+                      (apply #'emacsvox-bookshare-rest-endpoint request))
+                (emacsvox-bookshare-bookshare-handler
+                 '(bookshare nil (messages nil (string nil "No matches"))
+                             (status-code nil "200")))
+                (goto-char (point-min))
+                (emacsvox-speak-line))))))
+      (dolist (record output)
+        (let ((text (prin1-to-string record)))
+          (should (string-match-p "No matches" text))
+          (should-not (string-match-p "test-access-key\\|account" text))))
+      (should (string-match-p "Status Code: 200" (nth 2 output)))
+      (when (equal "Harbour" (cadr request))
+        (should (string-match-p "title Harbour" (car output)))))))
+
+(ert-deftest emacsvox-bookshare-key-after-cancelled-filter ()
+  "After cancelling the category choice, plus pages the previous search."
+  (let* (request
+         (output
+          (emacsvox-test--bookshare-output
+           (lambda ()
+             (setq emacsvox-bookshare-last-action-uri
+                   (emacsvox-bookshare-rest-endpoint "book/searchFTS/title" "Bay"))
+             (cl-letf (((symbol-function 'emacsvox-bookshare-get-result)
+                        (lambda (cmd)
+                          (setq request cmd)
+                          (if (string-search "/reference/" cmd)
+                              '(bookshare nil (result nil (name nil "Sample")))
+                            '(bookshare nil (messages nil (string nil "Next page"))))))
+                       ((symbol-function 'read-from-minibuffer)
+                        (lambda (&rest _) "Harbour"))
+                       ((symbol-function 'completing-read)
+                        (lambda (_ categories &rest _)
+                          (should (equal categories '("Sample")))
+                          (signal 'quit nil))))
+               (let ((last-input-event ?t) (current-prefix-arg '(4)))
+                 (condition-case nil
+                     (progn (call-interactively (key-binding "t"))
+                            (ert-fail "Expected the category prompt"))
+                   (quit nil)))
+               (let ((last-input-event ?+))
+                 (call-interactively (key-binding "+"))))))))
+    (should (string-search "/title/Bay/page/2/for/account" request))
+    (should (string-search "test-access-key" request))
+    (should (string-search "Next page" (car output)))
+    (should-not (string-search "test-access-key" (prin1-to-string output)))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
