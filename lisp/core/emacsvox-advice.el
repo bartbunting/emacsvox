@@ -863,6 +863,10 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (define-key minibuffer-local-completion-map "\C-o" 'switch-to-completions)
 
 (advice-add
+ 'display-completion-list :after #'emacsvox-speak-completion--remember-order
+ '((name . emacsvox)))
+
+(advice-add
  'switch-to-completions :after
  #'emacsvox--advice-switch-to-completions-after
  '((name . emacsvox)))

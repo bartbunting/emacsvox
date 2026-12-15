@@ -298,7 +298,11 @@ ARGUMENTS are passed to ORIGINAL unchanged."
               ((not (string-empty-p candidate))))
     (emacsvox-aural-submit
      candidate :module 'completion :occasion 'navigation
-     :facts '(:role candidate :states (selected) :events (focus-entered))
+     :facts (append '(:role candidate :states (selected) :events (focus-entered))
+                    (when-let* ((window (emacsvox-speak-completion--window))
+                                (index (with-current-buffer (window-buffer window)
+                                         (emacsvox-speak-completion--index (window-point window)))))
+                      (list :completion-index index)))
      :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))
 
 (defun emacsvox--advice-switch-to-completions-after (&rest _)

@@ -43,6 +43,36 @@
 
 ;;;  Completion helper:
 
+(defvar-local emacsvox-speak-completion--order nil
+  "Original candidate strings and their positions in this completion list.")
+
+(defun emacsvox-speak-completion--remember-order (choices &rest _)
+  "Remember the order of CHOICES displayed by `display-completion-list'.
+Vertical columns reorder the buffer, and groups can display identical
+labels for different choices.  Emacs keeps each original string in
+`completion--string', including on rows inserted later while scrolling."
+  (when (buffer-live-p standard-output)
+    (with-current-buffer standard-output
+      (let ((order (make-hash-table :test #'eq :weakness 'key))
+            (index 0) previous)
+        (dolist (item choices)
+          ;; The renderer collapses consecutive duplicates.
+          (unless (equal item previous)
+            (let ((key (if (consp item) (car item) item)))
+              (puthash key (if (gethash key order) 'ambiguous index) order))
+            (setq previous item)
+            (cl-incf index)))
+        (setq emacsvox-speak-completion--order order)))))
+
+(defun emacsvox-speak-completion--index (position)
+  "Return the unambiguous zero-based index of the choice at POSITION."
+  (when-let* ((order emacsvox-speak-completion--order)
+              (key (or (get-text-property position 'completion--string)
+                       (and (> position (point-min))
+                            (get-text-property (1- position) 'completion--string))))
+              (index (gethash key order)))
+    (when (integerp index) index)))
+
 (defun emacsvox-speak-completion--candidate (position)
   "Return the displayed candidate at or just before POSITION without moving."
   (when-let* ((inside (cond
@@ -94,7 +124,9 @@ Read the current line when no completion window is visible."
              (selected
               (emacsvox-aural-submit
                selected :module 'completion :occasion 'navigation
-               :facts '(:role candidate :states (selected))))
+               :facts (append '(:role candidate :states (selected))
+                              (when-let* ((index (emacsvox-speak-completion--index position)))
+                                (list :completion-index index)))))
              (first
               (emacsvox-aural-submit
                (concat "First match, " (emacsvox-speak-completion--candidate first))

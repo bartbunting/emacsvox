@@ -801,5 +801,39 @@
       (should (member '("No selection" nil -1) reports))
       (should (= 1 (cl-count "amber" reports :key #'car :test #'equal))))))
 
+(ert-deftest emacsvox-speak-completion-graphical-position-follows-the-displayed-list ()
+  "Keep the displayed order when columns or grouping change the visible labels."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((choices (cl-loop for i below 17 collect (format "value-%02d" i)))
+           (completions-max-height 30)
+           (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+           (format-label (lambda (_value transform) (if transform "Choice" "Group"))))
+      (dolist (completions-format '(horizontal vertical one-column))
+        (ert-info ((symbol-name completions-format))
+          (let ((items (if (eq completions-format 'one-column)
+                           (reverse choices) choices)) reports)
+            (with-output-to-temp-buffer "*Completions*"
+              (display-completion-list
+               (cons (car items) items) nil format-label))
+            (with-selected-window (get-buffer-window "*Completions*")
+              (cl-letf (((symbol-function 'tts--speak)
+                         (lambda (text)
+                           (when (eq emacsvox-aural-submission-module 'completion)
+                             (push (list (substring-no-properties text)
+                                         (plist-get emacsvox-aural-submission-facts :states)
+                                         (plist-get emacsvox-aural-submission-facts :completion-index))
+                                   reports)))))
+                (goto-char (text-property-not-all (point-min) (point-max) 'completion--string nil))
+                (dolist (cmd '(emacsvox-speak-completions-if-available
+                               next-completion next-completion previous-completion))
+                  (let ((before (length reports)))
+                    (call-interactively cmd)
+                    (let* ((value (get-text-property (point) 'completion--string))
+                           (index (cl-position value items :test #'equal)))
+                      (should index)
+                      (should (= (length reports) (1+ before)))
+                      (should (equal (car reports) (list "Choice" '(selected) index))))))))))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
