@@ -223,7 +223,7 @@ when the terminal is selected again."
   "Monotonic serial number for observed EAT screen updates.")
 
 (defvar-local emacsvox-eat--recent-input nil
-  "Generation, event, and deadline for one input-correlated screen update.")
+  "Generation, last key, deadline and optional digest of preceding rapid keys.")
 
 (defvar-local emacsvox-eat--recent-navigation-intent nil
   "Content-free terminal navigation intent awaiting its first screen update.")

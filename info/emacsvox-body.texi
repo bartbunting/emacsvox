@@ -9999,12 +9999,17 @@ Line-mode history navigation speaks the recalled command once. EAT's
 history-item counter and input-restored message remain visible in the echo
 area without speaking over the command on the notification stream.
 
-In the Terminal profile@comma{} character and word echo follow your
-@ref{Controlling Echo,typing preferences,,emacsvox,} in semi-character and character modes. With word
-echo on@comma{} type @code{build} and press Space. When the terminal shows the
-word followed by a space@comma{} you hear “build”@comma{} even with character echo
-off. If there is no clear word@comma{} an echoed Space is named only with
-character echo on. Speech leaves out the prompt.
+In semi-character and character modes@comma{} the Terminal profile follows
+your @ref{Controlling Echo,typing preferences,,emacsvox,}. With word echo on@comma{} type @code{build} and press
+Space. When the terminal shows the word followed by a space@comma{} you hear
+“build”@comma{} even with character echo off. If there is no clear word@comma{} an
+echoed Space is named only with character echo on. Speech leaves out
+the prompt.
+
+A slow terminal may echo several keys at once. Emacsvox checks the
+visible text against the keys and reads a matching group of up to 32
+characters together. With only word echo on@comma{} type @code{one two} quickly.
+You hear “one” when the space appears and “two” after the next Space.
 
 Emacsvox compares the visible row before and after a deletion. It
 reads the removed character or text when the change is clear. Padding

@@ -887,6 +887,13 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
       (emacsvox-eat--cancel-completion)
       nil)))
 
+(defconst emacsvox-eat--maximum-echo-keys 32
+  "Maximum number of rapid keys to confirm together from one screen update.")
+
+(defun emacsvox-eat--extend-input-digest (digest char)
+  "Include CHAR in DIGEST without keeping an unconfirmed input string."
+  (secure-hash 'sha256 (concat digest (number-to-string char))))
+
 (defun emacsvox-eat--record-input (event)
   "Record one non-completion terminal input EVENT for correlated feedback."
   (let* ((basic (and event (event-basic-type event)))
@@ -905,8 +912,17 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
           emacsvox-eat--pending-navigation-intent nil
           emacsvox-eat--recent-input
           (when recordable-p
-            (list emacsvox-eat--generation (if (characterp event) event basic)
-                  (+ (float-time) 0.5))))))
+            (let ((prior emacsvox-eat--recent-input)
+                  (now (float-time)))
+              (list emacsvox-eat--generation (if (characterp event) event basic)
+                    (+ now 0.5)
+                    (when (and (not emacsvox-eat--secure-input-active-p)
+                               (or emacsvox-word-echo emacsvox-character-echo)
+                               (characterp event) (characterp (cadr prior))
+                               (= (car prior) emacsvox-eat--generation)
+                               (<= now (caddr prior)))
+                      (emacsvox-eat--extend-input-digest
+                       (nth 3 prior) (cadr prior)))))))))
 
 (defun emacsvox-eat--remember-menu-submit ()
   "Remember the rendered confirmation expected from the current terminal menu."
@@ -1296,10 +1312,11 @@ through its input row remains as a prefix after scroll alignment, and
      content '(:role candidate :events (operation-completed))
      'state-change))))
 
-(defun emacsvox-eat--visible-input (previous snapshot cursor index)
-  "Return visible input through INDEX at CURSOR, excluding the prompt.
+(defun emacsvox-eat--visible-input (previous snapshot cursor index digest)
+  "Return visible input and its echo start through INDEX at CURSOR.
 Require the prefix at the PREVIOUS cursor to survive in SNAPSHOT.  Join
-only real wraps, since a full-width row can also end in a hard newline."
+only real wraps, since a full-width row can also end in a hard newline.
+Check DIGEST against any preceding keys in the same short echo."
   (when-let* ((before (plist-get previous :text))
               (after (plist-get snapshot :text))
               (old-end (+ (plist-get previous :cursor-offset)
@@ -1320,21 +1337,42 @@ only real wraps, since a full-width row can also end in a hard newline."
                  (forward-line row)
                  (not (emacsvox-eat--forward-output-line
                        cursor (car (plist-get snapshot :size))))))
-              ;; Space itself may have wrapped to the next row.
-              ((or (= old-end index)
-                   (and (= (1+ old-end) index) (eq (aref after old-end) ?\n)))))
-    (string-replace "\n" "" (substring after (+ start offset) (1+ index)))))
+              (extra (string-replace "\n" "" (substring after old-end index)))
+              ((< (length extra) emacsvox-eat--maximum-echo-keys))
+              ((equal digest
+                      (seq-reduce #'emacsvox-eat--extend-input-digest extra nil))))
+    (let ((visible (string-replace "\n" "" (substring after (+ start offset) (1+ index)))))
+      (cons visible (- (length visible) (length extra) 1)))))
 
-(defun emacsvox-eat--word-before-space (text)
-  "Return the word immediately before the final Space in TEXT."
-  (let* ((end (1- (length text)))
-         (start end))
-    (while (and (> start 0)
-                (let ((char (aref text (1- start))))
-                  (or (eq char ?_) (eq (char-syntax char) ?w))))
-      (cl-decf start))
-    (when (< start end)
-      (emacsvox-eat--bounded-output (list (substring text start end))))))
+(defun emacsvox-eat--word-start (text end)
+  "Return the start of the word ending just before END in TEXT."
+  (while (and (> end 0)
+              (let ((char (aref text (1- end))))
+                (or (eq char ?_) (eq (char-syntax char) ?w))))
+    (cl-decf end))
+  end)
+
+(defun emacsvox-eat--typing-feedback (text start)
+  "Return word or grouped typing feedback for confirmed TEXT from START.
+Leave an isolated character to the standard character reader."
+  (let ((pos start) (from start) words)
+    (when emacsvox-word-echo
+      (while (setq pos (string-match " " text pos))
+        (let ((begin (emacsvox-eat--word-start text pos)))
+          (when (< begin pos)
+            (setq from (min from begin))
+            (push (substring text begin pos) words)))
+        (cl-incf pos)))
+    (cond
+     ((and emacsvox-character-echo (> (- (length text) start) 1))
+      ;; Include the beginning of a completed word, but keep punctuation
+      ;; and any partial word in the same group of echoed characters.
+      (let ((echo (substring text from)))
+        (if (string-blank-p echo)
+            (format "%d spaces" (length echo))
+          (emacsvox-eat--bounded-output (list (string-trim-right echo))))))
+     (words
+      (emacsvox-eat--bounded-output (list (string-join (nreverse words) " ")))))))
 
 (defun emacsvox-eat--speak-input-correlated-update (cursor previous)
   "Echo verified input at CURSOR after a change from PREVIOUS."
@@ -1346,7 +1384,8 @@ only real wraps, since a full-width row can also end in a hard newline."
                 ((<= (float-time) (caddr input)))
                 ((characterp (cadr input)))
                 ((or emacsvox-character-echo
-                     (and emacsvox-word-echo (eq (cadr input) ?\s))))
+                     (and emacsvox-word-echo
+                          (or (nth 3 input) (eq (cadr input) ?\s)))))
                 (emacsvox-eat--pending-screen-diff)
                 ((emacsvox-eat--raw-input-feedback-eligible-p))
                 (text (plist-get snapshot :text))
@@ -1365,14 +1404,15 @@ only real wraps, since a full-width row can also end in a hard newline."
                 ((eq (aref text index) (cadr input)))
                 ((not (emacsvox-eat--snapshot-range-concealed-p
                        snapshot index (1+ index)))))
-      (if-let* ((emacsvox-word-echo)
-                ((eq (aref text index) ?\s))
-                (visible (emacsvox-eat--visible-input previous snapshot cursor index))
-                (word (emacsvox-eat--word-before-space visible)))
+      (if-let* (((or (nth 3 input)
+                     (and emacsvox-word-echo (eq (aref text index) ?\s))))
+                (visible (emacsvox-eat--visible-input
+                          previous snapshot cursor index (nth 3 input)))
+                (feedback (emacsvox-eat--typing-feedback (car visible) (cdr visible))))
           (progn
             (emacsvox-eat--submit
-             word (emacsvox-eat--facts 'command-input 'object-changed nil
-                                       '(:command-input-origin current))
+             feedback (emacsvox-eat--facts 'command-input 'object-changed nil
+                                           '(:command-input-origin current))
              'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
             t)
         (when emacsvox-character-echo

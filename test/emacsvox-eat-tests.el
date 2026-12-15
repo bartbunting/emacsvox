@@ -967,10 +967,10 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
     (should (equal (emacsvox-eat-test--type "$ a" ?\s " ") '(32)))
     (should (equal (emacsvox-eat-test--type "prompt> a" ?\s " ") '(32)))))
 
-(defun emacsvox-eat-test--echo-space (prompt input chars words &optional reply)
-  "Capture one Space after INPUT following PROMPT in a ten-column terminal.
-CHARS and WORDS select the independent echo preferences.
-REPLY overrides the rendered response to Space."
+(defun emacsvox-eat-test--echo-space (prompt input chars words &optional reply keys)
+  "Capture feedback after INPUT following PROMPT in a ten-column terminal.
+CHARS and WORDS select the independent echo preferences.  KEYS defaults
+to one Space.  REPLY overrides the rendered response to KEYS."
   (save-window-excursion
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
@@ -995,8 +995,8 @@ REPLY overrides the rendered response to Space."
                 (eat-self-input 1 (aref input 0))
                 (emacsvox-eat-test--deliver-queued-output input))
               (setq speech nil)
-              (eat-self-input 1 ?\s)
-              (emacsvox-eat-test--deliver-queued-output (or reply " "))
+              (mapc (lambda (key) (eat-self-input 1 key)) (or keys " "))
+              (emacsvox-eat-test--deliver-queued-output (or reply keys " "))
               (nreverse speech))
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
@@ -1033,6 +1033,36 @@ REPLY overrides the rendered response to Space."
   (should-not (emacsvox-eat-test--echo-space "$ " "12345678" nil t "\r\n "))
   (should-not (emacsvox-eat-test--echo-space "$ " "build" nil t " response "))
   (should-not (emacsvox-eat-test--echo-space "$ " "build" nil t "\r$ wrong ")))
+
+(ert-deftest emacsvox-eat-input-groups-only-matching-visible-echoes ()
+  "Combine rapid echoed keys once, with independent word and character echo."
+  (dolist (case '(("" "abc" t nil ("abc"))
+                  ("" "abc" nil t nil)
+                  ("" "abc" nil nil nil)
+                  ("" "   " t nil ("3 spaces"))
+                  ("" "build " nil t ("build"))
+                  ("" "bee dee " nil t ("bee dee"))
+                  ("" "bee dee " t t ("bee dee"))
+                  ("" "bee dee" nil t ("bee"))
+                  ("bu" "ild " nil t ("build"))
+                  ("bu" "ild go" t t ("build go"))
+                  ("bu" "ild go" t nil ("ild go"))
+                  ("" "two   words " nil t ("two words"))
+                  ("" "café 界 " nil t ("café 界"))
+                  ("" "wrapped_word " nil t ("wrapped_word"))
+                  ("" "abc " nil t nil "xyz ")
+                  ("" "abc " nil t nil "ab ")
+                  ("" "abc " nil t nil "\e[8mabc\e[0m ")
+                  ("" "abc" t nil nil "\e[8mabc\e[0m")
+                  ;; A real line break starts output of its own.
+                  ("" "abc " nil t ("c ") "ab\r\nc ")
+                  ("bu" "ild --flag " t t ("build --flag"))
+                  ("a" "-b " t t ("-b"))))
+    (pcase-let ((`(,prior ,keys ,chars ,words ,expected . ,reply) case))
+      (ert-info ((format "Echo group %S" case))
+        (should (equal
+                 (emacsvox-eat-test--echo-space "$ " prior chars words (car reply) keys)
+                 expected))))))
 
 (ert-deftest emacsvox-eat-input-concealed-echo-stays-silent ()
   "Do not disclose a concealed echo or announce a redacted blank as input."
