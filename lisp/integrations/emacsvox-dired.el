@@ -1222,43 +1222,90 @@ SOURCE-FACTS preserve the selected Dired entry."
 
 ;;;   labeling fields in the dired buffer:
 
+(defun emacsvox-dired--label-columns (start end labels)
+  "Label successive nonblank columns from START to END with LABELS."
+  (goto-char start)
+  (while (and labels (re-search-forward "[^ \t\n]+" end t))
+    (put-text-property (match-beginning 0) (match-end 0)
+                       'field-name (pop labels))))
+
+(defun emacsvox-dired--label-date (start end)
+  "Label the date and time between START and END in a directory listing."
+  (goto-char start)
+  (skip-chars-forward " \t" end)
+  (setq start (point))
+  (goto-char end)
+  (skip-chars-backward " \t" start)
+  (setq end (point))
+  (goto-char start)
+  (cond
+   ((looking-at (rx (? (= 4 digit) "-") (= 2 digit) "-" (= 2 digit)))
+    (put-text-property start (match-end 0) 'field-name "modified on")
+    (goto-char (match-end 0))
+    (skip-chars-forward " T\t" end)
+    (when (< (point) end)
+      (put-text-property (point) end 'field-name "modified at")))
+   (t
+    (let ((day-first (looking-at-p "[0-9]"))
+          (year (and (>= (- end start) 5)
+                     (string-match-p (rx blank (= 4 digit) eos)
+                                     (buffer-substring-no-properties (- end 5) end)))))
+      (emacsvox-dired--label-columns
+       start end (list (if day-first "modified on" "modified in")
+                       (if day-first "modified in" "modified on")
+                       (if year "modified in" "modified at")))))))
+
 (defun emacsvox-dired-label-fields-on-current-line ()
-  "Labels the fields on a dired line.
-Assumes that `dired-listing-switches' contains  -l"
+  "Label the fields present in the current Dired row."
   (save-excursion
     (save-match-data
-      (when (dired-move-to-filename nil)
-        (let ((name (point))
-              (fields '("permissions" "links" "owner" "group" "size"
-                        "modified in" "modified on" "modified at")))
-          (dired-move-to-end-of-filename)
-          (put-text-property name (point) 'field-name "name")
-          ;; The first column contains the Dired mark, even on marked rows.
-          (goto-char (1+ (pos-bol)))
-          (while (and fields (re-search-forward "[^ \t\n]+" name t))
-            (put-text-property (match-beginning 0) (match-end 0)
-                               'field-name (pop fields))))))))
+      (when-let* ((name (dired-move-to-filename)))
+        (dired-move-to-end-of-filename)
+        (put-text-property name (point) 'field-name "name")
+        (when-let* ((size (emacsvox-dired--size-bounds name)))
+          (put-text-property (car size) (cdr size) 'field-name "size")
+          (emacsvox-dired--label-date (cdr size) name)
+          (beginning-of-line)
+          (when (re-search-forward dired-re-perms (car size) t)
+            (let* ((permissions (match-beginning 0))
+                   (switches (or (and dired-switches-alist
+                                      (cdr (assoc-string (dired-current-directory)
+                                                         dired-switches-alist)))
+                                 dired-actual-switches dired-listing-switches)))
+              ;; Some ls implementations put the inode before Dired's padding.
+              (goto-char (pos-bol))
+              (skip-chars-forward "^0-9" permissions)
+              (emacsvox-dired--label-columns
+               (point) permissions
+               (delq nil (list (when (dired-check-switches switches "i" "inode") "inode")
+                               (when (dired-check-switches switches "s" "size") "blocks"))))
+              (emacsvox-dired--label-columns
+               permissions (car size)
+               (delq nil (list "permissions" "links"
+                               (unless (dired-check-switches switches "g") "owner")
+                               (unless (dired-check-switches switches "[oG]" "no-group")
+                                 "group")))))))))))
 
 (defun emacsvox-dired-label-fields ()
-  "Labels the fields of the listing in the dired buffer.
-Currently is a no-op  unless
-unless `dired-listing-switches' contains -l"
+  "Label the visible and folded fields of a long Dired listing."
   (interactive)
-  
-  (when (string-match-p "l" dired-listing-switches)
-    (with-silent-modifications
-      (save-excursion
-        (remove-text-properties (point-min) (point-max) '(field-name nil))
-        (goto-char (point-min))
-        (dired-goto-next-nontrivial-file)
-        (while (not (eobp))
-          (emacsvox-dired-label-fields-on-current-line)
-          (forward-line 1))))))
+  (with-silent-modifications
+    (save-excursion
+      (remove-text-properties (point-min) (point-max) '(field-name nil))
+      (goto-char (point-min))
+      (dired-goto-next-nontrivial-file)
+      (while (not (eobp))
+        (emacsvox-dired-label-fields-on-current-line)
+        (forward-line 1)))))
 
 (defun emacsvox-dired--next-field ()
   "Move to the next labelled listing field and read its name and value."
   (interactive)
-  (let ((next (next-single-property-change (point) 'field-name))
+  (let ((next (if (and (bolp)
+                       (not (eq last-command 'emacsvox-dired--next-field))
+                       (member (get-text-property (point) 'field-name) '("inode" "blocks")))
+                  (point)
+                (next-single-property-change (point) 'field-name)))
         (row-end (line-end-position)))
     (when (and next (not (get-text-property next 'field-name)))
       (setq next (next-single-property-change next 'field-name)))
@@ -1389,12 +1436,12 @@ options passed to command `file'."
     (apply #'emacsvox-dired--spoken-size
            (split-string (file-size-human-readable bytes nil " ")))))
 
-(defun emacsvox-dired--size-bounds ()
-  "Return the bounds of the size preceding Dired's date, if recognised."
+(defun emacsvox-dired--size-bounds (&optional name)
+  "Return bounds of the size preceding Dired's date and filename at NAME."
   (save-excursion
     ;; Searching backwards finds the last digit before the date even when
     ;; a mark, block count or missing owner changes the column numbers.
-    (when (and (dired-move-to-filename)
+    (when (and (if name (goto-char name) (dired-move-to-filename))
                (re-search-backward directory-listing-before-filename-regexp (pos-bol) t))
       (skip-chars-backward "^ \t" (pos-bol))
       (let ((start (point)))

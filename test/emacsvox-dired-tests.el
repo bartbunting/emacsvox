@@ -2637,5 +2637,60 @@
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory root t))))
 
+(ert-deftest emacsvox-dired-tab-follows-displayed-columns ()
+  "Tab speaks optional columns, omitted owners and ISO times in row order."
+  (let* ((root (make-temp-file "dired-columns" t))
+         (file (expand-file-name "Sample" root))
+         (last-command nil)
+         buffer reports)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "demo" nil file nil 'silent)
+          (switch-to-buffer (setq buffer (dired-noselect root "-l")))
+          (should (dired-goto-file file))
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest options)
+                       (push (list (plist-get (plist-get options :facts) :field-kind)
+                                   text)
+                             reports))))
+            (cl-labels
+                ((read-row (switches row count)
+                   (let ((inhibit-read-only t) (dired-actual-switches switches)
+                         (last-command nil))
+                     (delete-region (pos-bol) (pos-eol))
+                     (insert row " Sample")
+                     (beginning-of-line)
+                     (emacsvox-dired-label-fields)
+                     (setq reports nil)
+                     (execute-kbd-macro (make-string count ?\t))
+                     (should (equal "name" (get-text-property (point) 'field-name)))
+                     (nreverse reports))))
+              (should
+               (equal (read-row "-ilsg" "* 829 8 -rw-r--r-- 1 team 4 2026-10-23 09:41" 9)
+                      '((inode "inode 829") (blocks "blocks 8")
+                        (permissions "permissions -rw-r--r--") (links "links 1")
+                        (group "group team") (size "size 4")
+                        (modified-on "modified on 2026-10-23")
+                        (modified-at "modified at 09:41") (name "name Sample"))))
+              (should
+               (equal (read-row "-ils" "829 8   -rw-r--r-- 1 Alpha team 4 2026-10-23" 9)
+                      '((inode "inode 829") (blocks "blocks 8")
+                        (permissions "permissions -rw-r--r--") (links "links 1")
+                        (owner "owner Alpha") (group "group team") (size "size 4")
+                        (modified-on "modified on 2026-10-23") (name "name Sample"))))
+              (should
+               (equal (read-row "-lG" "  -rw-r--r-- 1 Alpha 4 Oct 23 2023" 8)
+                      '((permissions "permissions -rw-r--r--") (links "links 1")
+                        (owner "owner Alpha") (size "size 4")
+                        (modified-in "modified in Oct") (modified-on "modified on 23")
+                        (modified-in "modified in 2023") (name "name Sample"))))
+              (should
+               (equal (read-row "-log" "  -rw-r--r-- 1 4 2026-10-23 09:41:10 +0000" 6)
+                      '((permissions "permissions -rw-r--r--") (links "links 1")
+                        (size "size 4") (modified-on "modified on 2026-10-23")
+                        (modified-at "modified at 09:41:10 +0000") (name "name Sample")))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory root t))))
+
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here
