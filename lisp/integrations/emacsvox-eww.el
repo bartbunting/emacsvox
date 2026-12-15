@@ -2347,13 +2347,19 @@ arg `delete', delete that mark instead."
       (cl-assert  type nil "Mark type is not set.")
       (cl-assert book nil "Book not set.")
       (cond
-       ((emacsvox-eww-jump-to-mark bm) t) ;;; Found a buffer with
-       ;; book open.
-       (t ;;; so we need to first open the book:
+       ((emacsvox-eww-jump-to-mark bm) t)
+       ((eq type 'epub)
+        ;; Full books render synchronously and finish by selecting the
+        ;; first page.  Restore the mark after that move, even on a retry.
+        (prog1 (emacsvox-epub-eww book)
+          (when point
+            (goto-char point)
+            (emacsvox-speak-windowful)
+            (emacsvox-icon 'large-movement))))
+       (t
         (setq handler
               (cond
                ((eq type 'daisy) #'emacsvox-bookshare-eww)
-               ((eq type 'epub) #'emacsvox-epub-eww)
                ((eq type 'local-file) #'eww-open-file)
                (t (error "Unknown book type."))))
         (when point
