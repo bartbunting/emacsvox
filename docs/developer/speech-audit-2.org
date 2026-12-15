@@ -49,6 +49,13 @@ and enabled diagnostic logs.
   line and edit sounds, and the timing of completion
   and confirmation cues by ear. Automated tests do not establish
   listening comfort or prove physical playback.
+- Check the timing of the two opening sounds and any fold count in
+  Gnus. Compare the quote levels and the return to ordinary prose with
+  both tracked and untracked reading. Check that a boundary notice is
+  audible when no further article is available.
+- Decide whether single-line scrolling in a Gnus summary should read
+  the newly visible text, and whether to announce the beginning of an
+  article when Gnus is silent.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   EAT has a separate investigation. The inventory includes integrations that have not yet
@@ -838,6 +845,28 @@ and protected arguments are checked separately.  (=4e86f9d14=)
 
 * Prompts and messages
 
+** Answering a multiple-choice question
+
+Some prompts invited you to type a letter when the reader required the
+full name. Typing that letter could fail even though a name worked. In
+this mode the prompt and Help give the accepted names and tell you to
+press Return. Single-key questions still give the keys.  (=ff5d9ae2d=)
+
+** Repeating the whole question
+
+Recent Feedback could fill up with the individual words and choices
+from a single question. The question itself could be gone by the time
+you asked to hear it again. The prompt, its choices and its opening
+sound now stay together. A repeat or a return from Help keeps the
+original buffer and module as the source.  (=b806741f1=)
+
+** Recognising the same prompt
+
+A masked or indented prompt could be read twice because the echo area
+showed a different version of the same question. The check now uses the
+visible text and ignores leading space. A wrong key still gives its
+own feedback.  (=6e34ce61d=)
+
 ** Reading one key
 
 The key reader passed the same prompt to a second reader. Both spoke,
@@ -1417,6 +1446,36 @@ readings, so the device and audible warning still need checking.
 
 * Speech delivery and interruption
 
+** Resuming in the right buffer
+
+When playback finished a sentence with a short summary selected, the
+reader could save its next position in the summary. It could then jump
+back into a sender’s address and repeat it. Completion now saves the
+position in the buffer being read.  (=356515f9d=)
+
+** Tracking the article window
+
+After the first sentence the article cursor could stay at the header
+and later sentences lost their description as message text. The cursor
+now follows the reading in the article window. Later sentences keep
+the source and role while quotes retain their level. The opening event
+does not recur with each sentence.  (=65c7552b9=)
+
+** Finishing a failed reading
+
+A write failure, muting or a change to the accessible text could leave
+a reading active with no speech to complete it. The next command then
+stopped unrelated speech. The reader now releases its hooks on those
+paths. A test also checks that text arriving during playback leaves
+point at the end saved when reading began.  (=fabb3d38f=)
+
+** Errors in playback callbacks
+
+Playback and shutdown failures could print a marked secret in Messages.
+An error in a playback callback also sent the value to speech. The error
+reports now protect values before formatting, while keeping the name of
+the failed operation and the type of error.  (=76c5b914e=)
+
 ** Reading a row of Recent Feedback
 
 Space read the preview in one voice, including words that the original
@@ -1514,6 +1573,38 @@ prompts.  (=d8cc83871=)
 
 * Reading and writing mail
 
+** Finding the article body in Gnus
+
+A short article could raise an error on a server without playback
+tracking. A tall header could take the place of the body, and a missing
+window could stop reading. Gnus now reads a short body with ordinary
+speech when needed and honours the line limit. For a long body it reads
+up to a screenful without crossing into the header. An empty body does
+not start a reading.  (=b5e9fdf4c=)
+
+** Opening a Gnus message
+
+The announcement “Hid 0 blocks” could interrupt the opening sound and
+then be interrupted itself. Emacsvox now stops old speech first. The
+opening identifies the message and its mark. The body has its own role,
+and automatic folding gives a count only when it hid something. Asking
+to fold text explicitly still reports zero.  (=49733cc36=)
+
+** Moving between article pages
+
+After going back a page, the window showed lines 16 through 32 but
+speech read only lines 31 and 32. The cursor was near the bottom.
+Emacsvox now reads the visible page and places the scroll sound before
+the text. An unchanged page leaves Gnus’s boundary message audible.
+A missing article window no longer causes an error.  (=da44e2d28=)
+
+** Finding the next article
+
+When no article matched, the old message could interrupt “No more
+articles” and sound like a new result. The same thing happened with
+an empty reading history. Emacsvox now checks whether Gnus displayed
+a new buffer or refreshed its contents before reading.  (=ba224e3cf=)
+
 ** Quotation depth
 
 The same third-level reply could use any of three voices in Gnus,
@@ -1607,6 +1698,13 @@ insertion filters and avoids a duplicate minibuffer echo. Errors and
 manual line reading remain available.  (=b5bdea080=)
 
 * Regression coverage
+
+** Checking a long Messages buffer
+
+Several tests recorded a numeric position before an action logged a
+message. When Emacs trimmed older entries, the tests could miss the new
+text or fail with a position outside the buffer. Their markers now
+follow the same place as the log changes.  (=429dc4360=)
 
 ** Checking mail settings at startup
 
