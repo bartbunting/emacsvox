@@ -1322,5 +1322,75 @@
                         (should (string-match-p "sampleprivate" recent))))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-speak-status-graphical-display-and-voice-agree ()
+  "Use this buffer's format and the rendered values when reading a string."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "Sample status" t)
+      (insert "Alpha\nBeta\nGamma")
+      (goto-char 10)
+      (setq-local mode-line-format "See %b %l %c"
+                  header-line-format nil
+                  minor-mode-alist '((line-number-mode "Local minor mode"))
+                  line-number-mode t column-number-mode t
+                  emacsvox-mail-alert nil)
+      (redisplay t)
+      (let ((emacsvox-use-icons nil) spoken)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'tts--speak)
+                   (lambda (text)
+                     (push (list text emacsvox-aural-submission-module
+                                 emacsvox-aural-submission-occasion) spoken))))
+          (call-interactively #'emacsvox-speak-mode-line))
+        (let ((expected (format-mode-line mode-line-format)))
+          (should (string-match-p (regexp-quote (buffer-name)) expected))
+          (should (equal spoken (list (list (downcase expected) 'core 'inspection))))
+          (should (equal (emacsvox-return-mode-line) expected))
+          (should (equal (emacsvox-return-minor-mode-line) "Local minor mode")))))))
+
+(ert-deftest emacsvox-speak-status-graphical-separates-adjacent-fields ()
+  "Check field boundaries with no leading space in the mode name or the time."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Alpha\nBeta\nGamma")
+      (goto-char 10)
+      (setq-local mode-line-format '("Status") header-line-format nil
+                  line-number-mode t column-number-mode t mode-name "Demo"
+                  global-mode-string '("Build OK") emacsvox-mail-alert nil)
+      (let ((emacsvox-use-icons nil) (emacsvox-speak-time-brief-format "12 o'clock")
+            spoken notified)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'tts--speak) (lambda (text) (setq spoken text)))
+                  ((symbol-function 'tts-notify) (lambda (text) (setq notified text))))
+          (call-interactively #'emacsvox-speak-mode-line)
+          (call-interactively #'emacsvox-speak-header-line))
+        (should (string-match "line 2 column 3 demo build ok" spoken))
+        (should (eq (get-text-property (string-match "demo" spoken) 'personality spoken)
+                    'voice-animate))
+        (should (equal notified (concat (buffer-name) " 12 o'clock")))))))
+
+(ert-deftest emacsvox-speak-status-graphical-buffer-info-includes-end-restriction ()
+  "A prefix reports the accessible size even if only the end is hidden."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "A\nB")
+      (let ((emacsvox-mail-alert nil) (emacsvox-use-icons nil)
+            (current-prefix-arg '(4)) (emacsvox-speak-messages nil))
+        (cl-letf (((symbol-function 'tts-stop) #'ignore))
+          (narrow-to-region 1 2)
+          (should (equal (call-interactively #'emacsvox-speak-mode-line)
+                         "Buffer has 1 line and 1 character with narrowing in effect"))
+          (widen)
+          (should (equal (call-interactively #'emacsvox-speak-mode-line)
+                         "Buffer has 2 lines and 3 characters")))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

@@ -240,12 +240,12 @@ name is covered by an overlay.  Check the definition before quoting it."
 
 (defun emacsvox-speak-buffer-info ()
   "Speak buffer information."
-  (message "Buffer has %s lines and %s characters %s "
-           (count-lines (point-min) (point-max))
-           (- (point-max) (point-min))
-           (if (= 1 (point-min))
-               ""
-             "with narrowing in effect. ")))
+  (let ((lines (count-lines (point-min) (point-max)))
+        (characters (- (point-max) (point-min))))
+    (message "Buffer has %d line%s and %d character%s%s"
+             lines (if (= lines 1) "" "s")
+             characters (if (= characters 1) "" "s")
+             (if (buffer-narrowed-p) " with narrowing in effect" ""))))
 
 (defsubst ems--comint-autospeak nil
   "Predicate to test if comint autospeak applies."
@@ -255,6 +255,10 @@ name is covered by an overlay.  Check the definition before quoting it."
 (defun emacsvox-speak--status-field (text)
   "Protect TEXT before lowercasing can discard multibyte text properties."
   (downcase (emacsvox-aural--feedback-copy text)))
+
+(defun emacsvox-speak--join-status-fields (&rest fields)
+  "Separate populated FIELDS even when they share a voice."
+  (string-join (seq-remove #'string-empty-p (delq nil fields)) " "))
 
 (defun emacsvox-speak-mode-line (&optional buffer-info)
   "Speak the mode-line.
@@ -278,7 +282,12 @@ Interactive prefix arg speaks buffer info."
       (emacsvox-speak-header-line))
      (buffer-info (emacsvox-speak-buffer-info))
      (t                                 ; main branch
-      (let ((global-info (emacsvox-speak--status-field (format-mode-line global-mode-string)))
+      (let ((emacsvox-aural-submission-module
+             (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
+            (emacsvox-aural-submission-occasion
+             (or emacsvox-aural-submission-occasion
+                 (and (called-interactively-p 'interactive) 'inspection)))
+            (global-info (emacsvox-speak--status-field (format-mode-line global-mode-string)))
             (window-count (length (window-list)))
             (autospeak
              (when (ems--comint-autospeak)
@@ -295,9 +304,10 @@ Interactive prefix arg speaks buffer info."
                (abbreviate-file-name default-directory))))
         (when (> window-count 1) (emacsvox--sox-multiwindow))
         (setq window-count ;;; int->string
-              (if (> window-count 1) (format " %s " window-count) nil))
+              (when (> window-count 1) (number-to-string window-count)))
         (cond
-         ((stringp mode-line-format) (tts-speak (emacsvox-speak--status-field mode-line-format)))
+         ((stringp mode-line-format)
+          (tts-speak (emacsvox-speak--status-field (format-mode-line mode-line-format))))
          (t                             ;process modeline
           (unless (zerop (length global-info))
             (put-text-property
@@ -312,17 +322,17 @@ Interactive prefix arg speaks buffer info."
           (tts-with-punctuations
            'all
            (tts-speak
-            (concat
+            (emacsvox-speak--join-status-fields
              autospeak
              dir-info
              (propertize (buffer-name) 'personality
                          'voice-lighten-medium)
-             (emacsvox-get-current-percentage-verbosely)
+             (string-trim (emacsvox-get-current-percentage-verbosely))
              (when window-count
                (propertize window-count 'personality 'voice-smoothen))
              (when vc-mode
                (propertize (emacsvox-speak--status-field vc-mode) 'personality 'voice-smoothen))
-             (when vc-state (format " %s " vc-state))
+             (when vc-state (format "%s" vc-state))
              (when line-number-mode
                (format "line %d" (emacsvox-get-current-line-number)))
              (when column-number-mode
@@ -334,15 +344,13 @@ Interactive prefix arg speaks buffer info."
 
 (defun emacsvox-return-mode-line ()
   "Debug tool: return visually displayed mode-line as a string."
-  (with-temp-buffer
-    (insert (format-mode-line mode-line-format))
-    (buffer-substring-no-properties (point-min) (point-max))))
+  (substring-no-properties
+   (emacsvox-aural--feedback-copy (format-mode-line mode-line-format))))
 
 (defun emacsvox-return-minor-mode-line ()
   "Debug tool: return visually displayed minor-mode-line as a string."
-  (with-temp-buffer
-    (insert (format-mode-line minor-mode-alist))
-    (buffer-substring-no-properties (point-min) (point-max))))
+  (substring-no-properties
+   (emacsvox-aural--feedback-copy (format-mode-line minor-mode-alist))))
 
 (defun emacsvox-speak-current-buffer-name ()
   "Speak name of current buffer."
@@ -422,9 +430,9 @@ Displays name of current buffer.")
       (tts-notify (format-mode-line header-line-format))))
    (t
     (tts-notify
-     (concat
+     (emacsvox-speak--join-status-fields
       (propertize (buffer-name) 'personality 'voice-smoothen)
-      (format-time-string emacsvox-speak-time-brief-format))))))
+      (string-trim (format-time-string emacsvox-speak-time-brief-format)))))))
 
 (defun emacsvox-toggle-header-line ()
   "Toggle Emacsvox's default header line."
