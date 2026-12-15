@@ -64,6 +64,12 @@ and enabled diagnostic logs.
   With no worker available, speaking the report can itself reconnect.
   Review whether to signal that change without attempting a second
   connection.
+- Query Replace uses Animate at startup and Bolden after restarting
+  speech. Decide which voice should be the default. Verify it by ear
+  both before and after a restart.
+- Check the ordering of the Maps completion and selection sounds and
+  the start of automatic EWW reading by ear. Tests used local pages
+  and synthetic service responses.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   EAT has a separate investigation. Some integrations in the inventory
@@ -1131,6 +1137,13 @@ that could reveal it in speech, replay or diagnostics.  (=18b43e639=)
 
 * Search and replacement
 
+** Highlighting a match or mark
+
+A temporary voice could replace a silent voice on part of a match or
+on the first character after a mark. Search and mark feedback now apply
+the highlight to audible spans only. Query Replace still uses its
+configured voice for the match.  (=b47dfa273=)
+
 ** Protected incremental search
 
 A pasted query could become audible during a failed extension, undo or
@@ -1602,6 +1615,75 @@ A partial read could put the entire physical line in the diagnostic log,
 even outside Agent Shell. The integration now records timing only within
 its own shell and viewport buffers. Other modes retain control of their
 prompts.  (=d8cc83871=)
+
+* EWW and electronic books
+
+** Following a chapter link
+
+A chapter link tried to load the directory speech settings whether or
+not the file existed. With no file, EWW displayed the chapter silently.
+The chapter now uses the same optional lookup as a direct open, and a
+missing chapter leaves no settings request behind.  (=3873413e8=)
+
+** When a browser cannot open a chapter
+
+An error, cancellation or handoff to another browser left a reader
+waiting for the next EWW page. That could start reading an unrelated
+document as a book. The request now ends with the handoff. When EWW uses
+a separate retrieval program, the reader follows that page in its own
+buffer.  (=dd24d32c6=)
+
+** Going Back and Forward
+
+EWW can show several books and ordinary documents in the same buffer.
+The most recent book kept handling links on other pages. The book now
+travels with the EWW history entry so each page uses the appropriate
+link handler.  (=8bcea7c30=)
+
+** Automatic chapter reading
+
+On a server without tracked playback, chapters displayed without speech.
+A chapter now uses tracked reading when available and ordinary passage
+reading otherwise. A long chapter starts with one screenful, leaving
+point and the window layout intact. Both kinds of reading identify EPUB
+as the source. The explicit tracked reading command still checks for
+playback support.  (=f74b7d8ab=)
+
+** EWW prose settings
+
+The reading preset set the rate and punctuation, then raised an error on
+a server without tracking. The old test replaced the reader with a stub.
+The command now reads from point on either kind of server, and the test
+checks the actual words as well as the settings.  (=9c1e88cb9=)
+
+** Reading a print view
+
+The Cricinfo print template assumed the page had a header and the server
+tracked playback. Either assumption could leave an article silent. The
+template now skips a header only if another paragraph follows and reads
+the article using the available server.  (=f38213494=)
+
+* Maps
+
+** Speaking a new search
+
+A successful Maps search played its completion sound just before a stop
+command. Servers without playback tracking then reported an error. The
+reader now stops first, keeps the two existing cues in order and reads
+the new result with Maps as the source.  (=a7f6db792=)
+
+** An empty search
+
+An empty Maps search left point beyond the message, so no words were
+read. Looking nearby without a filter raised an error, including when a
+prefix cleared the filter. The message now starts at point and describes
+only the active filter.  (=46b1590b5=)
+
+** Reading several filters
+
+Maps joined field values and labels into words such as “booksName”.
+The description now separates the active filters, omits empty fields
+and leaves the search parameters alone.  (=db5a80de2=)
 
 * Reading and writing mail
 
