@@ -48,6 +48,7 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function custom-file "cus-edit" (&optional no-error))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
 
 (require 'emacsvox-advice-input)
 
@@ -1156,9 +1157,7 @@ to ORIGINAL unchanged."
 (emacsvox-advice--define-interactive-after-advice
     (quit-window)
     "Announce the destination after quitting a window."
-  (emacsvox-icon 'close-object)
-  (tts-stop 'all)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'close-object 'all))
 
 (emacsvox-advice--define-interactive-after-advice
     (delete-windows-on delete-other-frames delete-completion-window

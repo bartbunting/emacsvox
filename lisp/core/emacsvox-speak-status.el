@@ -280,13 +280,28 @@ Automatic notices still follow the message preference and duplicate filter."
   "Separate populated FIELDS even when they share a voice."
   (string-join (seq-remove #'string-empty-p (delq nil fields)) " "))
 
+(defvar emacsvox-speak--destination-started nil
+  "Non-nil once a destination announcement has stopped previous speech.")
+
+(defun emacsvox-speak--destination (icon &optional all)
+  "Stop previous speech, play ICON and read the selected buffer's status.
+With ALL also interrupt notifications.  A stop after ICON can discard
+the sound before the server starts it."
+  (tts-stop all)
+  (let ((emacsvox-speak--destination-started t)
+        (tts-stop-immediately nil)
+        (emacsvox-aural-submission-occasion
+         (or emacsvox-aural-submission-occasion 'state-change)))
+    (emacsvox-icon icon)
+    (emacsvox-speak-mode-line)))
+
 (defun emacsvox-speak-mode-line (&optional buffer-info)
   "Speak the mode-line.
 Speaks header-line if that is set when called non-interactively.
 Interactive prefix arg speaks buffer info."
   (interactive "P")
   (with-current-buffer (window-buffer (selected-window))
-    (tts-stop)
+    (unless emacsvox-speak--destination-started (tts-stop))
     (force-mode-line-update)
     (when
         (or
