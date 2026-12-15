@@ -17,8 +17,8 @@
     (save-buffer :around emacsvox--advice-save-buffer-around)
     (save-some-buffers :around emacsvox--advice-save-some-buffers-around)
     (find-file :after emacsvox--advice-find-file-after)
-    (revert-buffer-quick :after
-     emacsvox--advice-revert-buffer-quick-after)
+    (revert-buffer-quick :around
+     emacsvox--advice-revert-buffer-quick-around)
     (ask-user-about-lock :around
      emacsvox--advice-ask-user-about-lock-around))
   "File functions using individually defined native advice.")
@@ -101,7 +101,7 @@
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'emacsvox-speak-mode-line)
                (lambda () (push 'mode-line events))))
-      (emacsvox--advice-revert-buffer-quick-after)
+      (should (emacsvox--advice-revert-buffer-quick-around (lambda () t)))
       (emacsvox--advice-find-file-after))
     (should
      (equal
@@ -299,6 +299,42 @@
             (when (buffer-live-p buffer)
               (with-current-buffer buffer (set-buffer-modified-p nil) (kill-buffer buffer))))
           (mapc #'delete-file paths))))))
+
+(ert-deftest emacsvox-file-graphical-quick-revert-checks-the-outcome ()
+  "Read the mode line after reloading, never after declining the prompt."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (case '(refuse accept clean refresh))
+      (let* ((path (make-temp-file "revert-check" nil ".txt" "saved\n"))
+             (source (find-file-noselect path))
+             (use-dialog-box nil) (last-nonmenu-event ?g)
+             (revert-buffer-quick-short-answers t) (y-or-n-p-use-read-key t)
+             (revert-without-query nil)
+             (current-prefix-arg nil) (this-command 'revert-buffer-quick)
+             (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+             (unread-command-events (pcase case ('accept (list ?y)) ('refuse (list ?n))))
+             events)
+        (unwind-protect
+            (ert-info ((symbol-name case))
+              (switch-to-buffer source)
+              (unless (eq case 'clean) (insert "new "))
+              (when (eq case 'refresh)
+                (setq-local buffer-file-name nil
+                            revert-buffer-function
+                            (lambda (&rest _) (erase-buffer) (insert "refresh") nil)))
+              (cl-letf (((symbol-function 'emacsvox-icon)
+                         (lambda (icon) (when (eq icon 'open-object) (push icon events))))
+                        ((symbol-function 'emacsvox-speak-mode-line)
+                         (lambda () (push (buffer-string) events))))
+                (let ((result (call-interactively this-command)))
+                  (should (eq (not result) (and (memq case '(refuse refresh)) t)))))
+              (should (equal (buffer-string)
+                             (pcase case ('refuse "new saved\n") ('refresh "refresh") (_ "saved\n"))))
+              (should (equal events (unless (eq case 'refuse)
+                                      (list (buffer-string) 'open-object)))))
+          (when (buffer-live-p source)
+            (with-current-buffer source (set-buffer-modified-p nil) (kill-buffer source)))
+          (delete-file path))))))
 
 (provide 'emacsvox-file-tests)
 ;;; emacsvox-file-tests.el ends here

@@ -2671,7 +2671,7 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
 ;;; C-x x commands
 
 (advice-add
- 'revert-buffer-quick :after #'emacsvox--advice-revert-buffer-quick-after
+ 'revert-buffer-quick :around #'emacsvox--advice-revert-buffer-quick-around
  '((name . emacsvox)))
 
 ;;; Battery:

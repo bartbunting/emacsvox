@@ -195,10 +195,16 @@ Consume the interactive marker before cleanup can kill related buffers."
   (emacsvox-speak-mode-line)
   (emacsvox-icon 'open-object))
 
-(defun emacsvox--advice-revert-buffer-quick-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'revert-buffer-quick)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+(defun emacsvox--advice-revert-buffer-quick-around (original &rest arguments)
+  "Announce a successful refresh by ORIGINAL, leaving a refusal quiet."
+  (if (not (ems-interactive-p 'revert-buffer-quick)) (apply original arguments)
+    (let* ((tick (buffer-chars-modified-tick))
+           (result (apply original arguments)))
+      ;; A mode-specific reverter can replace the contents and return nil.
+      (when (or result (/= tick (buffer-chars-modified-tick)))
+        (emacsvox-icon 'open-object)
+        (emacsvox-speak-mode-line))
+      result)))
 
 (provide 'emacsvox-advice-windows)
 ;;; emacsvox-advice-windows.el ends here
