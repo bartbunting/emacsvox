@@ -4396,5 +4396,41 @@
                 (should (equal emacsvox-aural-presentation-history (list record)))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-aural-tools-recent-feedback-one-review-per-entry ()
+  "Recording interface speech keeps the reviewed object in a short history."
+  (let* ((tts-speaker-process (make-pipe-process :name "interface" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-use-icons nil)
+         (emacsvox-aural-history-record-interface-presentations t)
+         (emacsvox-aural-presentation-history-limit 3)
+         (emacsvox-aural-presentation-history nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+          (with-temp-buffer
+            (let ((voice-lock-mode t))
+              (emacsvox-aural-submit
+               (concat "An " (propertize "important" 'personality 'voice-animate)
+                       " detail.")
+               :module 'core :occasion 'continuous)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+          (let ((source (car emacsvox-aural-presentation-history)) ids)
+            (with-temp-buffer
+              (emacsvox-aural-recent-feedback-mode)
+              (emacsvox-aural-recent-feedback-refresh)
+              (dolist (key '("." "SPC"))
+                (call-interactively (key-binding (kbd key)))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                (should (eq (emacsvox-aural-recent-feedback--record) source))
+                (let* ((entry (car emacsvox-aural-presentation-history))
+                       (id (emacsvox-aural-presentation-record-transaction-id entry))
+                       (runs (emacsvox-aural-presentation-record-runs entry)))
+                  (should (string-search "An important detail."
+                                         (mapconcat #'cadr runs "")))
+                  (should (and (natnump id) (not (member id ids))))
+                  (push id ids)
+                  (should (= (length emacsvox-aural-presentation-history)
+                             (1+ (length ids)))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-aural-tools-tests)
 ;;; emacsvox-aural-tools-tests.el ends here

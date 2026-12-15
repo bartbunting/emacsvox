@@ -636,7 +636,7 @@ aural/emacsvox-aural-description.elc aural/emacsvox-aural-preview.elc \
 aural/emacsvox-aural-inspection.elc ui/emacsvox-aural-semantics.elc \
 aural/emacsvox-aural-explanation.elc
 ui/emacsvox-aural-recent-feedback.elc: \
-aural/emacsvox-aural-tools.elc aural/emacsvox-aural-explanation.elc
+aural/emacsvox-aural-tools.elc aural/emacsvox-aural-explanation.elc aural/emacsvox-aural-submission.elc
 ui/emacsvox-aural-feedback-details.elc: \
 ui/emacsvox-aural-recent-feedback.elc aural/emacsvox-aural-planner.elc
 ui/emacsvox-aural-change-feedback.elc: ui/emacsvox-aural-feedback-details.elc
