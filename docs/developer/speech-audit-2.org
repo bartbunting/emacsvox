@@ -50,6 +50,12 @@ cannot establish how speech sounds or which cues you can hear.
   matches. Secret properties and overlays were missing from character
   Help, typing echo, quoted insertion and source extraction. See
   =14a64028f=, =6ad8e300a=, =bbf6818e4= and =64c3e2cf3=.
+- Printing a protected value, including one inside a list, could expose
+  it in speech, Recent Feedback and diagnostics. Repeated or truncated
+  messages could lose their masks on replay. Minibuffer setup, recall
+  and completion could also reveal protected text. See =f01482a50=,
+  =3d30f1d1d= and =c6bfbc0e6=. Native message text remains available
+  to Emacs.
 
 * Reading, editing and completion
 
@@ -81,6 +87,19 @@ cannot establish how speech sounds or which cues you can hear.
   announce a header. Completing a field could report success after
   “No match”, read adjacent punctuation or expose a protected suffix.
   See =b4a0b6c11= and =c3bad8fa5=.
+- Repeating Tab could lose scrolling or automatic selection. Prompt
+  messages could lag by one command. Completion could omit a failure
+  or give the wrong replacement. See =c8ea2b651=, =02ce4f5d1= and
+  =9c5a19a95=.
+- Column navigation in Emacs 31 was silent. After deselection, review
+  could name a choice that Return would ignore. The focused candidate
+  now carries its index in the offered list, including in grouped and
+  vertical layouts. An ambiguous index is omitted. See =b814760ea=,
+  =df9aa93dc= and =1366c3b67=.
+- Acceptance feedback now follows the text actually inserted and
+  distinguishes an open prompt from a closed one. A letter search
+  no longer treats prompt text as a regular expression or stops in a
+  list heading. See =ad4ce50dc= and =10319a5e2=.
 
 * Delivery and interruption
 
@@ -100,6 +119,6 @@ cannot establish how speech sounds or which cues you can hear.
 
 * Next checks
 
-Check repeated minibuffer completion, navigating and accepting matches,
-and editing at boundaries. Extend command coverage to other integrations
-and compare speech backends.
+Check completion from history and defaults, shell completion and editing
+at boundaries. Extend command coverage to other integrations and compare
+speech backends.
