@@ -381,10 +381,20 @@ put in the kill ring for convenience."
   (interactive "P")
   (let ((tts-caps t)
         (location (or (buffer-file-name) default-directory)))
+    (unless (and (stringp location) (not (string-empty-p location)))
+      (user-error "No file or directory for this buffer"))
     (when filename
-      (setq location (file-name-nondirectory location)))
+      ;; A root directory is its own last component.
+      (let ((name (file-name-nondirectory (directory-file-name location))))
+        (unless (string-empty-p name) (setq location name))))
     (kill-new location)
-    (tts-speak location)))
+    (tts-with-punctuations
+      (if (string-match-p "[[:alnum:]]" location) tts-punctuation-mode 'all)
+      (emacsvox-aural-submit
+       location :module (or emacsvox-aural-module 'core) :occasion 'inspection
+       :facts (if (buffer-file-name)
+                  '(:role filesystem-entry)
+                '(:role filesystem-entry :entry-kind directory))))))
 
 ;;;  Speak header-line
 

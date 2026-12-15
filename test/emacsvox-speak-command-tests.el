@@ -1186,5 +1186,40 @@
     (should (equal (call-interactively #'emacsvox-speak-which-function)
                    "Hidden function name"))))
 
+(ert-deftest emacsvox-speak-status-filename-and-next-paste-agree ()
+  "Inspect a file or directory and paste its last component, including at root."
+  (dolist (spec '(("/example/Reports/" nil "Reports")
+                  ("/" nil "/")
+                  ("/example/Reports/" "/example/Reports/Plan%2" "Plan%2")))
+    (with-temp-buffer
+      (let ((default-directory (car spec)) (buffer-file-name (cadr spec))
+            (current-prefix-arg '(4)) (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (tts-punctuation-mode 'none) calls)
+        (kill-new "previous")
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest args)
+                     (push (list text (plist-get args :occasion)
+                                 (plist-get (plist-get args :facts) :role)
+                                 tts-punctuation-mode) calls))))
+          (call-interactively #'emacsvox-speak-buffer-filename))
+        (yank)
+        (should (equal (buffer-string) (caddr spec)))
+        (should (equal (cadr kill-ring) "previous"))
+        (should (equal (length calls) 1))
+        (should (equal (seq-take (car calls) 3)
+                       (list (buffer-string) 'inspection 'filesystem-entry)))
+        (when (equal (buffer-string) "/")
+          (should (eq (nth 3 (car calls)) 'all)))
+        (should (eq tts-punctuation-mode 'none))))))
+
+(ert-deftest emacsvox-speak-status-missing-directory-keeps-last-copy ()
+  "An unavailable location has no path to copy."
+  (with-temp-buffer
+    (let ((default-directory nil) (kill-ring '("previous")) (current-prefix-arg '(4)))
+      (should-error (call-interactively #'emacsvox-speak-buffer-filename)
+                    :type 'user-error)
+      (should (equal kill-ring '("previous"))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
