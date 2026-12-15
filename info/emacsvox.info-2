@@ -4648,15 +4648,20 @@ The program can also print it again later as ordinary spoken output.
 no public echo-state signal, and a quiet repaint is not evidence of
 password entry.  Typing a secret through normal terminal input can leave
 keystrokes in the recent key history, called lossage.  Backspace or
-Delete may give a content-free deletion tone, but speech names content
-only when one unambiguous visible removal is exposed.
+Delete can give a deletion cue.  You hear the removed text only when a
+single visible change confirms the deletion.
 
-   When a terminal program conceals text, ‘C-e c’ says “dot” on a
-concealed character.  ‘C-e w’ and ‘C-e l’ leave those characters blank,
-including when you spell a word or read scrollback.  The underlying
-buffer still contains the text.  Copying it can reveal it.  Frozen
-review blanks concealed cells when it takes its own copy, which stays in
-memory until you kill it.
+   Emacsvox recognises concealed text when EAT displays it in the same
+colour as its background.  ‘C-e c’ says “dot” on a concealed character.
+‘C-e w’ and ‘C-e l’ leave those characters blank, including when you
+spell a word or read scrollback.  Frozen review blanks concealed cells
+in its copy, which stays in memory until you close it with ‘q’.  Copying
+from the original terminal buffer can still reveal the text.
+
+   Some programs combine concealment with reverse video, which swaps the
+text and background colours.  With the default background, EAT 0.9.4 can
+display that text as an ordinary highlight.  Emacsvox can then read it
+aloud.
 
    Ordinary foreground output can contain sensitive information and be
 spoken.  Verbose title and directory announcements can reveal host names
@@ -4672,13 +4677,17 @@ comes first.  This happens even if the terminal hides your input.  Use
 ‘eat-send-password’ for passwords.
 
    With ‘M-y’, the kill-ring chooser can read entries as you browse.
-After you choose, you hear “Pasted selected kill-ring input”.  EAT’s
-mouse and xterm paste commands also announce the source without reading
-the text.
+After you choose, you hear “Pasted selected kill-ring input”.  In
+character mode, these keyboard shortcuts go to the terminal program.
 
-   In character mode these keyboard shortcuts go to the terminal
-program.  In line mode, ‘C-y’ uses Emacs’s ordinary yank command to edit
-the draft.
+   EAT’s mouse paste commands announce the source without reading the
+text.  If your terminal sends Emacs an xterm paste event in
+semi-character or character mode, you hear “Pasted clipboard input”.
+
+   In line mode, ‘C-y’ uses Emacs’s ordinary yank command to edit the
+draft.  The NonGNU ELPA release of EAT 0.9.4 ignores xterm paste events
+in this mode.  Versions that bind the event to ‘xterm-paste’ insert the
+text silently in the draft.  Press ‘<RET>’ to send it.
 
 
 File: emacsvox.info,  Node: EAT Clipboard Trust,  Next: EAT Full-screen Applications,  Prev: EAT Passwords And Privacy,  Up: EAT Terminal Access
