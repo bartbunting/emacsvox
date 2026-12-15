@@ -124,13 +124,21 @@ the existing Emacs message log."
                 (string-match-p ems--message-filter output))
       (emacsvox--announce-message output t))))
 
+(defvar emacsvox--message-presenter nil
+  "Temporary presenter for an operation's own echo-area result.
+Called with the message arguments and result.  Return non-nil only when
+the operation owns the announcement.")
+
 (defun emacsvox--message-around (original arguments)
   "Call ORIGINAL with ARGUMENTS and speak a new echo-area message."
-  (prog1 (apply original arguments)
+  (let ((result (apply original arguments)))
     ;; Minibuffer messages have their own display hooks.  Their old overlays
     ;; can still contain text after Emacs has replaced or cleared them.
-    (when (and emacsvox-speak-messages (not inhibit-message))
-      (emacsvox--announce-new-message (current-message)))))
+    (unless (and emacsvox--message-presenter
+                 (funcall emacsvox--message-presenter arguments result))
+      (when (and emacsvox-speak-messages (not inhibit-message))
+        (emacsvox--announce-new-message (current-message))))
+    result))
 
 (defun emacsvox--private-printed-value-p (value)
   "Return non-nil if printing VALUE would expose protected strings.

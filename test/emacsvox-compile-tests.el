@@ -24,13 +24,12 @@
 
 (defconst emacsvox-test--compile-direct-advice
   '((next-error :after emacsvox--advice-next-error-after)
-    (compile :after emacsvox--advice-compile-after)
-    (compilation-sentinel :after
-     emacsvox--advice-compilation-sentinel-after))
+    (compilation-handle-exit :around emacsvox-compile--exit-around))
   "Compilation functions using individually named native advice.")
 
 (ert-deftest emacsvox-compile-advice-is-directly-registered ()
   "Migrated compilation advice uses native advice directly."
+  (should (memq #'emacsvox-compile--started compilation-start-hook))
   (dolist (target emacsvox-test--compile-navigation-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -85,47 +84,6 @@ Expect a navigation failure with no submission when TEXT is nil."
         (call-interactively #'emacsvox-compilation-speak-error))
       (should (= (point) 7))
       (should (equal spoken (list (list (buffer-string) 'compile 'inspection)))))))
-
-(ert-deftest emacsvox-compile-launch-feedback-is-target-aware ()
-  "An interactive compilation reports launch before its completion cue."
-  (let ((ems--interactive-fn-name 'compile)
-        events)
-    (cl-letf (((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-compile-after))
-    (should
-     (equal
-      (nreverse events)
-      '((message "Launched compilation") (icon task-done))))))
-
-(ert-deftest emacsvox-compilation-sentinel-uses-explicit-arguments ()
-  "The compilation sentinel reports its explicit process and status."
-  (let (events)
-    (cl-letf (((symbol-function 'process-name)
-               (lambda (process)
-                 (should (eq process 'test-process))
-                 "compiler"))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-compilation-sentinel-after
-       'test-process "finished\n"))
-    (should
-     (equal
-      (nreverse events)
-      '((icon task-done)
-        (message "process compiler finished\n"))))))
 
 (ert-deftest emacsvox-compile-graphical-next-error-follows-source ()
   "Check visits and previews from the log and a third, unrelated buffer."
@@ -202,6 +160,102 @@ Expect a navigation failure with no submission when TEXT is nil."
           (should (equal (buffer-substring-no-properties
                           (line-beginning-position) (line-end-position))
                          (or (cadr case) first))))))))
+
+(ert-deftest emacsvox-compile-graphical-announces-start-and-outcome-once ()
+  "Check real success, failure and termination, including calls to finish hooks."
+  (skip-unless (and (display-graphic-p) (executable-find "sh") (executable-find "sleep")))
+  (require 'compile)
+  (require 'emacsvox-speak-messages)
+  (save-window-excursion
+    (let* ((default-directory temporary-file-directory)
+           (shell-file-name (executable-find "sh"))
+           (next-error-last-buffer nil)
+           (compilation-read-command nil)
+           (compilation-mode-hook (list (lambda () (setq-local emacsvox-speak-messages t))))
+           (compilation-save-buffers-predicate #'ignore)
+           (compilation-buffer-name-function
+            (lambda (_) (generate-new-buffer-name "*Test Compilation*")))
+           (old-directory (default-value 'compilation-directory))
+           (compilation-finish-functions (list (lambda (&rest _) (message "Hook ran"))))
+           (submit (symbol-function 'emacsvox-aural-submit))
+           (emacsvox-last-message nil)
+           (emacsvox-use-icons nil) (emacsvox-speak-messages t))
+      (unwind-protect
+          (dolist (case '(("exit 0" operation-completed task-done "finished")
+                          ("exit 3" operation-failed warn-user "code 3")
+                          ("exec sleep 3" activity-ended close-object "killed")))
+            (let ((compile-command (car case)) (this-command 'compile)
+                  buffer process reports)
+              (unwind-protect
+                  (cl-letf (((symbol-function 'tts--speak) #'ignore)
+                            ((symbol-function 'emacsvox-aural-submit)
+                             (lambda (text &rest args)
+                               (when (string-match-p "[Cc]ompilation\\|Hook ran" text)
+                                 (push (list (string-trim text) (plist-get args :module)
+                                             (plist-get args :occasion)
+                                             (plist-get args :lane)
+                                             (plist-get (plist-get args :facts) :events)
+                                             (mapcar #'emacsvox-aural-compatibility-action-value
+                                                     (plist-get args :compatibility-actions)))
+                                       reports))
+                               (apply submit text args))))
+                    (setq buffer (call-interactively 'compile)
+                          process (get-buffer-process buffer))
+                    (when (eq (cadr case) 'activity-ended) (kill-process process))
+                    (with-timeout (5 (ert-fail "Compilation did not finish"))
+                      (while (memq process compilation-in-progress)
+                        (accept-process-output nil 0.05)))
+                    (setq reports (nreverse reports))
+                    (ert-info ((format "%S, %S" case reports))
+                      (should (length= reports 3))
+                      (should (equal (car reports)
+                                     '("Launched compilation" compile state-change main
+                                       (operation-started) (progress))))
+                      (should (string-match-p (nth 3 case) (car (cadr reports))))
+                      (should (equal (cdadr reports)
+                                     (list 'compile 'notification 'notification
+                                           (list (cadr case)) (list (nth 2 case)))))
+                      (should (equal (car (nth 2 reports)) "Hook ran"))))
+                (when (and process (process-live-p process)) (delete-process process))
+                (when (buffer-live-p buffer) (kill-buffer buffer)))))
+        (setq-default compilation-directory old-directory)))))
+
+(ert-deftest emacsvox-compile-reports-grep-results-and-respects-message-preferences ()
+  "Use Grep's formatter and keep cues when the result text is muted."
+  (require 'grep)
+  (dolist (case '((1 nil t operation-completed "Grep finished with no matches found")
+                  (0 2 t operation-completed "Grep finished with 2 matches found")
+                  (2 0 t operation-failed "Grep failed")
+                  (2 0 nil operation-failed nil)))
+    (pcase-let ((`(,code ,matches ,enabled ,event ,expected) case))
+      (with-temp-buffer
+        (grep-mode)
+        (setq-local compilation--start-time (float-time)
+                    emacsvox-speak-messages enabled
+                    compilation-exit-message-function #'grep-exit-message
+                    grep-num-matches-found (or matches 0))
+        (set-buffer-modified-p matches)
+        (let ((compilation-finish-functions nil) results)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit-notification)
+                     (lambda (text &rest args)
+                       (push (list text (plist-get args :module)
+                                   (plist-get (plist-get args :facts) :events)) results))))
+            (compilation-handle-exit 'exit code "failed\n"))
+          (should (equal results (list (list expected 'grep (list event))))))))))
+
+(ert-deftest emacsvox-compile-delivery-failure-does-not-prevent-finish-hooks ()
+  "A broken notification lane must leave Emacs free to finish the job."
+  (require 'compile)
+  (with-temp-buffer
+    (compilation-mode)
+    (setq-local compilation--start-time (float-time))
+    (let* ((done nil)
+           (compilation-finish-functions
+            (list (lambda (_ reason) (setq done reason)))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit-notification)
+                 (lambda (&rest _) (error "Test notification failure"))))
+        (compilation-handle-exit 'exit 0 "finished\n"))
+      (should (equal done "finished\n")))))
 
 (provide 'emacsvox-compile-tests)
 ;;; emacsvox-compile-tests.el ends here
