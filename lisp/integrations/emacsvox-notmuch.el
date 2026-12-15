@@ -54,6 +54,7 @@
 (require 'emacsvox-text-tree)
 (require 'subr-x)
 (require 'wid-edit)
+(require 'emacsvox-widget)
 
 (declare-function notmuch-sanitize "notmuch-lib" (str))
 (declare-function notmuch-interactive-region "notmuch-lib" ())
@@ -982,7 +983,8 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 (defun emacsvox-notmuch--hello-widget-summary ()
   "Speak the Notmuch Hello widget at point."
   (when-let* ((widget (widget-at (point))))
-    (let* ((label (emacsvox-notmuch--prepare-field-text (widget-value widget) "widget label"))
+    (let* ((label (emacsvox-notmuch--prepare-field-text
+                   (emacsvox-widget--field-value widget) "widget label"))
            (search-field (and (eq (widget-type widget) 'editable-field)
                               (eq (widget-get widget :action) 'notmuch-hello-search)))
            (count

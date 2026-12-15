@@ -5606,5 +5606,63 @@ Return the beginning of the inserted row."
                                  (emacsvox-aural-concrete-plan-content plan)) (nth 2 case))))
                 (should (eq (plist-get facts :message-part-kind) 'page))))))))))
 
+(ert-deftest emacsvox-notmuch-hello-search-respects-field-protection ()
+  "Tab in either direction reads an ordinary query and protects a secret."
+  (save-window-excursion
+    (dolist (kind '(widget overlay text ordinary))
+      (ert-info ((format "Query type %s" kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (notmuch-hello-mode)
+          (let* ((inhibit-read-only t)
+                 (query "SampleQuery")
+                 (expected (if (eq kind 'ordinary) query "hidden value"))
+                 (tts-speaker-process (make-pipe-process :name "hello" :noquery t))
+                 (tts-notify-process tts-speaker-process)
+                 (tts-quiet nil) (tts-program "log-null") (emacsvox-use-icons nil)
+                 (emacsvox-speak-messages t)
+                 (emacsvox-aural-presentation-history nil)
+                 (emacsvox-aural-presentation-history-limit 10)
+                 (emacsvox-aural-diagnostic-log-file (make-temp-file "hello-test"))
+                 packets)
+            (unwind-protect
+                (progn
+                  (insert "Search: ")
+                  (let ((field (widget-create 'editable-field
+                                              :secret (and (eq kind 'widget) ?*)
+                                              :action #'notmuch-hello-search query)))
+                    (notmuch-hello-insert-buttons
+                     '((:name "Review" :query "tag:x" :count 2)))
+                    (widget-setup)
+                    (let ((beg (1+ (widget-field-start field)))
+                          (end (widget-field-end field)))
+                      (pcase kind
+                        ('text (put-text-property beg end 'secret ?*))
+                        ('overlay (overlay-put (make-overlay beg end) 'secret ?*))))
+                    (goto-char (point-min))
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'tts--protocol-queue-text)
+                               (lambda (text) (push text packets))))
+                      (dolist (key '("TAB" "TAB" "<backtab>"))
+                        (setq packets nil)
+                        (call-interactively (key-binding (kbd key)))
+                        (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                        (should (equal (apply #'concat (nreverse packets))
+                                       (if (eq (widget-at (point)) field)
+                                           (concat "Search field, " expected)
+                                         "Review, 2 messages")))))
+                    (should (eq (widget-at (point)) field))
+                    (should (equal (widget-value field) query)))
+                  (let ((history (prin1-to-string emacsvox-aural-presentation-history))
+                        (log (with-temp-buffer
+                               (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                               (buffer-string))))
+                    (dolist (output (list history log))
+                      (should (string-search expected output))
+                      (unless (eq kind 'ordinary)
+                        (should-not (string-search query output))))))
+              (delete-process tts-speaker-process)
+              (delete-file emacsvox-aural-diagnostic-log-file))))))))
+
 (provide 'emacsvox-notmuch-tests)
 ;;; emacsvox-notmuch-tests.el ends here

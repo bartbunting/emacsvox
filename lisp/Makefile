@@ -782,7 +782,7 @@ integrations/emacsvox-mail-quotes.elc: emacsvox-preamble.elc aural/emacsvox-aura
 integrations/emacsvox-gnus.elc integrations/emacsvox-message.elc integrations/emacsvox-notmuch-show.elc: integrations/emacsvox-mail-quotes.elc
 
 integrations/emacsvox-notmuch-search.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-search.elc
+integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-search.elc integrations/emacsvox-widget.elc
 
 integrations/emacsvox-notmuch-show.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc integrations/emacsvox-shr.elc
 integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-show.elc
