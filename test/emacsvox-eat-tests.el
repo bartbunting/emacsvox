@@ -281,16 +281,17 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                      (format "%S" submissions)))))
 
 (ert-deftest emacsvox-eat-keyboard-yank-speaks-yanked-content ()
-  "An interactive EAT keyboard yank presents the selected kill-ring text."
+  "An interactive EAT keyboard yank presents the text sent to EAT once."
   (let ((ems--interactive-fn-name 'eat-yank)
-        (kill-ring-yank-pointer
-         (list (propertize "echo first\necho second" 'face 'bold)))
+        (eat-terminal 'terminal)
         submission)
     (cl-letf (((symbol-function 'emacsvox-aural-compatibility-icon)
                (lambda (icon) (list 'icon icon)))
               ((symbol-function 'emacsvox-aural-submit)
                (lambda (content &rest arguments)
                  (setq submission (list content arguments)))))
+      (emacsvox--advice-eat-term-send-string-as-yank-after
+       eat-terminal (propertize "echo first\necho second" 'face 'bold))
       (emacsvox--advice-eat-yank-after))
     (should
      (equal
@@ -304,6 +305,36 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          :module eat
          :occasion edit
          :compatibility-actions ((icon yank-object))))))))
+
+(ert-deftest emacsvox-eat-keyboard-yank-presents-only-transported-text ()
+  "Match the text EAT sent after yank transformations, including bracketed paste."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((kill-ring (list "original clipboard"))
+            (interprogram-paste-function nil)
+            (yank-transform-functions (list (lambda (_) "public replacement")))
+            sent speech)
+        (unwind-protect
+            (let ((kill-ring-yank-pointer kill-ring))
+              (eat-term-set-parameter eat-terminal 'input-function
+                                      (lambda (_ text) (push text sent)))
+              (eat-term-process-output eat-terminal "\e[?2004h")
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text speech))))
+                (call-interactively #'eat-yank)
+                (should (equal sent '("\e[200~public replacement\e[201~")))
+                (should (equal speech '("public replacement")))
+                ;; Xterm paste can call eat-yank.  Only the outer command speaks.
+                (let ((xterm-store-paste-on-kill-ring t)
+                      (ems--interactive-fn-name 'eat-xterm-paste))
+                  (eat-xterm-paste '(xterm-paste "nested clipboard")))
+                (should (equal speech '("Pasted clipboard input" "public replacement")))))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-paste-feedback-covers-every-public-entry-point ()
   "Keyboard, kill-ring, xterm, and mouse paste paths have human labels."

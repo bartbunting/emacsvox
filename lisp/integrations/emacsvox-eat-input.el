@@ -181,23 +181,24 @@ the recalled input's navigation presentation.  Other messages remain audible."
   (emacsvox-eat--remember-input-row-offset)
   (setq emacsvox-eat--recent-input nil))
 
-(defun emacsvox-eat--keyboard-yank-content ()
-  "Return bounded content most recently yanked by `eat-yank'."
-  (when-let* ((text (car-safe kill-ring-yank-pointer))
-              ((stringp text)))
-    (emacsvox-eat--bounded-output
-     (split-string (substring-no-properties text) "\n" nil))))
-
-(defun emacsvox-eat--present-terminal-paste (target)
-  "Present a terminal paste performed by EAT command TARGET."
+(defun emacsvox-eat--present-terminal-paste (target &optional text)
+  "Present a paste by TARGET, reading bounded TEXT for keyboard yank."
   (emacsvox-eat--submit
-   (or (and (eq target 'eat-yank)
-            (emacsvox-eat--keyboard-yank-content))
+   (or (and (eq target 'eat-yank) (stringp text)
+            (emacsvox-eat--bounded-output
+             (split-string (substring-no-properties text) "\n" nil)))
        (alist-get target emacsvox-eat--yank-labels)
        "Pasted terminal input")
    (emacsvox-eat--facts
     'command-input 'object-changed nil '(:command-input-origin copied))
    'edit 'yank-object))
+
+(defun emacsvox--advice-eat-term-send-string-as-yank-after (terminal text)
+  "Read TEXT actually sent to TERMINAL for an interactive keyboard yank.
+A yank transformation may have removed private text from the kill-ring
+entry.  Consume the interactive marker here so the outer command stays quiet."
+  (when (and (eq terminal eat-terminal) (ems-interactive-p 'eat-yank))
+    (emacsvox-eat--present-terminal-paste 'eat-yank text)))
 
 (cl-loop
  for target in emacsvox-eat--yank-targets
@@ -337,7 +338,7 @@ reaches this advice."
           emacsvox-eat--history-isearch-targets
           emacsvox-eat--prompt-navigation-targets
           emacsvox-eat--yank-targets
-          '(eat-reload eat-reset)
+          '(eat-term-send-string-as-yank eat-reload eat-reset)
           emacsvox-eat--mode-targets
           '(eat))
   "Current Eat targets that receive native after advice.")
