@@ -330,12 +330,15 @@ Return nil for a region large enough to require windowful speech."
 (defun emacsvox-speak--windowful-in-range (start end)
   "Read at most one windowful from the beginning of START through END.
 Point may be at the far end of the selection or partway along a line.
-Keep both the preceding and following text outside window extraction."
+Measure the text in place without recentering or changing the layout."
   (save-excursion
     (save-restriction
       (narrow-to-region start end)
       (goto-char (point-min))
-      (emacsvox-speak-windowful))))
+      (let ((window (get-buffer-window (current-buffer))))
+        (vertical-motion (max 1 (window-body-height window)) window))
+      (emacsvox-aural--submit-passage
+       (emacsvox-aural-source-substring (point-min) (point)) 'scroll))))
 
 (defun emacsvox-speak-region (start end)
   "Speak region bounded by start and end. "
@@ -1100,9 +1103,13 @@ Negative prefix arg speaks from start of buffer to point. "
               end (point))))
     (if-let* ((text (emacsvox-speak-region-content start end)))
         (emacsvox-aural--submit-passage text)
-      (if arg
-          (emacsvox-speak--windowful-in-range start end)
-        (emacsvox-speak-windowful)))))
+      ;; A whole-buffer fallback starts on the current display line.
+      ;; A background buffer has no selected line, so start at its point.
+      (unless arg
+        (setq start (save-excursion
+                      (when (eq (current-buffer) (window-buffer)) (vertical-motion 0))
+                      (point))))
+      (emacsvox-speak--windowful-in-range start end))))
 
 (defun emacsvox-speak-other-buffer (buffer)
   "Speak specified buffer.
