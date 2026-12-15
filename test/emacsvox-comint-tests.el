@@ -1625,10 +1625,11 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
   "Protect filtered text before buffering, speaking and recording it."
   (dolist (case '((8 "MangoSample" "") (8192 "MangoSample" "")
                   (8 "Man" "goSample") (8192 "Man" "goSample")
-                  (8 "Man" "goSample" prompt) (8192 "Man" "goSample" exit)))
+                  (8 "Man" "goSample" prompt) (8192 "Man" "goSample" exit)
+                  (8 "Man" "goSample" shell) (8192 "Man" "goSample" shell)))
     (ert-info ((format "Output split %S" case))
       (with-temp-buffer
-        (comint-mode)
+        (if (eq (nth 3 case) 'shell) (shell-mode) (comint-mode))
         (let* ((source (make-pipe-process :name "masked-output" :buffer (current-buffer)
                                           :noquery t))
                (tts-speaker-process (make-pipe-process :name "masked-speech" :noquery t))
@@ -1647,7 +1648,8 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                           (when (search-forward "MangoSample" nil t)
                             (overlay-put (make-overlay (match-beginning 0) (point))
                                          'secret ?*))))))
-               (prompt (eq (nth 3 case) 'prompt))
+               (shell (eq (nth 3 case) 'shell))
+               (prompt (or shell (eq (nth 3 case) 'prompt)))
                (exit (eq (nth 3 case) 'exit))
                packets)
           (unwind-protect
@@ -1655,6 +1657,11 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                         ((symbol-function 'tts--protocol-queue-text)
                          (lambda (text) (push text packets))))
                 (set-marker (process-mark source) (point-min))
+                (when shell
+                  (let ((comint-input-sender (lambda (_process _text)))
+                        (comint-input-filter-functions nil)
+                        (comint-process-echoes nil))
+                    (call-interactively #'comint-send-input)))
                 (comint-output-filter source (concat "Apricot " (nth 1 case)))
                 (should-not (string-search "MangoSample" (emacsvox-comint--pending-output-text)))
                 (comint-output-filter source (concat (nth 2 case) " Peach"
@@ -1667,8 +1674,9 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                 (let ((diagnostics (with-temp-buffer
                                      (insert-file-contents emacsvox-aural-diagnostic-log-file)
                                      (buffer-string))))
-                  (if prompt
-                      (should (equal emacsvox-comint--last-prompt "Apricot *********** Peach $ "))
+                  (when prompt
+                    (should (equal emacsvox-comint--last-prompt "Apricot *********** Peach $ ")))
+                  (when (or shell (not prompt))
                     (let ((spoken (apply #'concat (reverse packets))))
                       (should (string-search "submission-start" diagnostics))
                       (should (string-search "hidden password" spoken))
@@ -1740,6 +1748,70 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
               (delete-file emacsvox-aural-diagnostic-log-file)
               (when-let* ((buffer (get-buffer list-name))) (kill-buffer buffer))
               (delete-process tts-speaker-process))))))))
+
+(ert-deftest emacsvox-shell-autospeak-reads-the-prompt-after-a-silent-command ()
+  "Read one Shell prompt after Return, keeping ordinary output cue-only."
+  (save-window-excursion
+    (with-temp-buffer
+      (shell-mode)
+      (switch-to-buffer (current-buffer))
+      (let* ((source (make-pipe-process :name "prompt-source" :buffer (current-buffer)
+                                        :noquery t))
+             (speaker (make-pipe-process :name "prompt-speaker" :noquery t))
+             (tts-speaker-process speaker) (tts-notify-process nil)
+             (tts-program "log-null") (tts-quiet nil)
+             (emacsvox-play-program nil) (emacsvox-use-icons t)
+             (emacsvox-speak-messages nil)
+             (emacsvox-comint-autospeak t) (emacsvox-comint-output-monitor nil)
+             (comint-input-sender (lambda (_process _text)))
+             (comint-input-filter-functions nil) (comint-output-filter-functions nil)
+             (comint-process-echoes nil)
+             (comint-prompt-regexp "^[^$\n]*[$] *")
+             (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+             (emacsvox-aural-presentation-history nil)
+             packets plans
+             (emacsvox-aural-plan-presented-hook (list (lambda (plan) (push plan plans)))))
+        (unwind-protect
+            (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'process-send-string)
+                       (lambda (process text)
+                         (when (eq process speaker) (push text packets)))))
+              (set-marker (process-mark source) (point-min))
+              (cl-labels
+                  ((run (input &rest chunks)
+                     (setq packets nil plans nil)
+                     (when input
+                       (goto-char (point-max))
+                       (insert input)
+                       (call-interactively (key-binding (kbd "RET"))))
+                     (dolist (chunk chunks) (comint-output-filter source chunk))
+                     (emacsvox-aural-flush-pending-deliveries speaker)
+                     (apply #'concat (nreverse packets))))
+                (should-not (string-search "project" (run nil "project $ ")))
+                (dolist (input '("" "" ":"))
+                  (let* ((wire (run input "project $ "))
+                         (plan (car plans))
+                         (facts (emacsvox-aural-concrete-plan-facts plan))
+                         (context (emacsvox-aural-concrete-plan-context plan)))
+                    (should (string-match "project" wire))
+                    (should-not (string-match-p "project" wire (match-end 0)))
+                    (should (eq 'shell (plist-get context :module)))
+                    (should (eq 'notification (plist-get context :occasion)))
+                    (should (eq 'command-prompt (plist-get facts :role)))
+                    (should (memq 'command-prompt-ready (plist-get facts :events)))))
+                (dolist (chunks '(("hello\nproject $ ") ("hello\n" "project $ ")
+                                  ("hello" "project $ ")))
+                  (let ((wire (apply #'run "printf hello" chunks)))
+                    (should (string-search "hello" wire))
+                    (should (string-search "item.ogg" wire))
+                    (should-not (string-search "project" wire))))
+                (let ((emacsvox-use-icons nil))
+                  (should (string-search "other" (run "cd other" "oth" "er $" " "))))
+                (should-not (string-search "other" (run nil "other $ ")))
+                (let ((emacsvox-comint-autospeak nil))
+                  (should-not (string-search "other" (run "" "other $ "))))))
+          (delete-process source)
+          (delete-process speaker))))))
 
 (provide 'emacsvox-comint-tests)
 ;;; emacsvox-comint-tests.el ends here
