@@ -1508,14 +1508,6 @@
          dired)
         mode-line)))))
 
-(ert-deftest emacsvox-dired-query-cue-remains-unconditional ()
-  "Dired queries always cue before deciding whether prompting is needed."
-  (let (events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-dired-query-before))
-    (should (equal events '(ask-short-question)))))
-
 (ert-deftest emacsvox-dired-stale-entry-and-marked-fields ()
   "Read actual fields and report a failed inspection after a file disappears."
   (let* ((dir (make-temp-file "emacsvox-dired-fields" t))
@@ -1998,6 +1990,44 @@
       (delete-process tts-speaker-process)
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory dir t))))
+
+(ert-deftest emacsvox-dired-graphical-query-cues-only-real-questions ()
+  "Apply a stored answer to the rest of the files without asking again."
+  (skip-unless (display-graphic-p))
+  (let* ((directory (make-temp-file "dired-query" t))
+         (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+         (first (expand-file-name "alpha" directory)) buffer)
+    (unwind-protect
+        (save-window-excursion
+          (dolist (name '("alpha" "bravo" "charlie"))
+            (write-region "test" nil (expand-file-name name directory) nil 'silent))
+          (switch-to-buffer (setq buffer (dired-noselect directory "-al")))
+          (dolist (modal '(t nil))
+            (dolist (sample '(("!" 0) ("q" 3) ("n!" 1) ("ynq" 2)))
+              (let ((read-char-choice-use-read-key modal)
+                    (unread-command-events (append (car sample) nil))
+                    (prompt-count 0) cues)
+                (dired-goto-file first)
+                (dired-mark 3)
+                (ert-info ((format "Modal %s, answers %s" modal (car sample)))
+                  (let ((read (symbol-function 'read-char-choice)))
+                    (cl-letf (((symbol-function 'emacsvox-icon)
+                               (lambda (icon)
+                                 (when (eq icon 'ask-short-question)
+                                   (push (plist-get emacsvox-aural-submission-facts :role) cues))))
+                              ((symbol-function 'tts--speak) #'ignore)
+                              ((symbol-function 'read-char-choice)
+                               (lambda (&rest args)
+                                 (cl-incf prompt-count)
+                                 (apply read args))))
+                      (funcall-interactively #'dired-unmark-all-files ?\r '(4))))
+                  (should-not unread-command-events)
+                  (should (= prompt-count (length (car sample))))
+                  (should (equal cues (make-list prompt-count 'confirmation-request)))
+                  (should (= (length (dired-get-marked-files nil 'marked))
+                             (cadr sample))))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory directory t))))
 
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here

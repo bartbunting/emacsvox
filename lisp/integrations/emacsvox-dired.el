@@ -725,11 +725,12 @@ Each specification has the form (TARGET OPERATION ICON FALLBACK)."
  #'emacsvox--advice-dired-number-of-marked-files-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-dired-query-before (&rest _)
-  "Present a Dired confirmation request."
-  (emacsvox-dired--present-feedback
-   '(:role confirmation-request) 'notification
-   'ask-short-question #'ignore))
+(defun emacsvox--advice-dired-query-before (answer &rest _)
+  "Cue a Dired question unless ANSWER already decides the remaining files."
+  (unless (memq (symbol-value answer) '(?! ?q ?\e))
+    (emacsvox-dired--present-feedback
+     '(:role confirmation-request) 'notification
+     'ask-short-question #'ignore)))
 
 (advice-add 'dired-query :before
             #'emacsvox--advice-dired-query-before)
