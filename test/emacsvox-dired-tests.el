@@ -2592,5 +2592,50 @@
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory root t))))
 
+(ert-deftest emacsvox-dired-size-uses-listing-when-attributes-omit-size ()
+  "A mark or missing owner cannot shift the size onto another field."
+  (let* ((root (make-temp-file "dired-listed" t))
+         (file (expand-file-name "Sample" root))
+         (attributes (symbol-function 'file-attributes))
+         (last-command nil)
+         buffer spoken)
+    (unwind-protect
+        (save-window-excursion
+          (write-region (make-string 1536 ?a) nil file nil 'silent)
+          (switch-to-buffer (setq buffer (dired-noselect root "-l")))
+          (should (dired-goto-file file))
+          (dired-mark 1)
+          (should (dired-goto-file file))
+          (cl-letf (((symbol-function 'file-attributes)
+                     (lambda (path &rest args)
+                       (let ((attrs (apply attributes path args)))
+                         (when (and attrs (equal path file))
+                           (setf (nth 7 attrs) -1))
+                         attrs)))
+                    ((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push text spoken))))
+            (execute-kbd-macro "zz")
+            (should (equal (nreverse spoken)
+                           '("File size 1.5 kilobytes" "File size 1536 bytes")))
+            ;; Simulate a server that omits the owner and rounds to kilobytes.
+            (let ((inhibit-read-only t))
+              (delete-region (pos-bol) (pos-eol))
+              (insert "  -rw-r--r-- 1 group 1.5K 2026-10-23 09:41 Sample"))
+            (should (dired-move-to-filename))
+            (setq spoken nil last-command nil)
+            (execute-kbd-macro "zz")
+            (should (equal (nreverse spoken)
+                           '("Listed size 1.5 kilobytes"
+                             "Exact byte count unavailable. Listed size 1.5 kilobytes")))
+            (save-excursion
+              (search-backward "1.5K")
+              (overlay-put (make-overlay (point) (+ (point) 4)) 'secret t))
+            (setq spoken nil last-command nil)
+            (execute-kbd-macro "z")
+            (should (equal spoken '("Listed size hidden text")))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory root t))))
+
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here

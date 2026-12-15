@@ -1373,17 +1373,55 @@ options passed to command `file'."
 (defvar-local emacsvox-dired--last-size nil
   "Entry, completion time and optional disk usage for a quick repeat of z.")
 
+(defun emacsvox-dired--spoken-size (number unit)
+  "Expand a size NUMBER and UNIT for speech."
+  (format "%s %sbyte%s" number
+          (pcase (upcase unit)
+            ("K" "kilo") ("M" "mega") ("G" "giga")
+            ("T" "tera") ("P" "peta") ("E" "exa")
+            ("Z" "zetta") ("Y" "yotta") ("R" "ronna") ("Q" "quetta"))
+          (if (equal number "1") "" "s")))
+
 (defun emacsvox-dired--size-text (bytes exact)
   "Describe BYTES in spoken units, keeping the byte count when EXACT."
   (if (or exact (< bytes 1024))
       (format "%d byte%s" bytes (if (= bytes 1) "" "s"))
-    (pcase-let ((`(,number ,unit)
-                 (split-string (file-size-human-readable bytes nil " "))))
-      (format "%s %sbyte%s" number
-              (pcase unit
-                ("k" "kilo") ("M" "mega") ("G" "giga")
-                ("T" "tera") ("P" "peta") ("E" "exa"))
-              (if (equal number "1") "" "s")))))
+    (apply #'emacsvox-dired--spoken-size
+           (split-string (file-size-human-readable bytes nil " ")))))
+
+(defun emacsvox-dired--size-bounds ()
+  "Return the bounds of the size preceding Dired's date, if recognised."
+  (save-excursion
+    ;; Searching backwards finds the last digit before the date even when
+    ;; a mark, block count or missing owner changes the column numbers.
+    (when (and (dired-move-to-filename)
+               (re-search-backward directory-listing-before-filename-regexp (pos-bol) t))
+      (skip-chars-backward "^ \t" (pos-bol))
+      (let ((start (point)))
+        (skip-chars-forward "^ \t" (pos-eol))
+        (cons start (point))))))
+
+(defun emacsvox-dired--file-size (attributes)
+  "Return bytes from ATTRIBUTES or use the size listed by a remote host.
+Keep rounded or scaled listings descriptive when the byte count is unknown."
+  (let ((size (file-attribute-size attributes)))
+    (if (not (eq size -1))
+        size
+      (when-let* ((bounds (emacsvox-dired--size-bounds)))
+        (let* ((buffer-invisibility-spec
+                (if (listp buffer-invisibility-spec)
+                    (remq 'dired-hide-details-detail buffer-invisibility-spec)
+                  buffer-invisibility-spec))
+               (text (emacsvox-aural-source-substring (car bounds) (cdr bounds))))
+          (cond
+           ((emacsvox-dired--masked-p text) "hidden text")
+           ((string-match-p (rx bos (+ (in "0-9")) (? "B") eos) text)
+            (if (string-match-p "--block-size" (or dired-actual-switches ""))
+                (concat text (if (equal text "1") " block" " blocks"))
+              (string-to-number text)))
+           ((string-match (rx bos (group (+ digit) (? (any ".,") (+ digit)))
+                              (group (any "kKMGTPEZYRQ")) eos) text)
+            (emacsvox-dired--spoken-size (match-string 1 text) (match-string 2 text)))))))))
 
 (defun emacsvox-dired--disk-usage (filename)
   "Return space used by FILENAME in bytes, or nil if du fails."
@@ -1430,15 +1468,14 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
              'size (format "Could not determine directory size for %s" name)
              'warn-user t)))
       (emacsvox-dired--inspect-attribute
-       'size filename #'file-attribute-size
+       'size filename #'emacsvox-dired--file-size
        (lambda (size)
-         (format "File size %s"
-                 (if (= size -1)
-                     ;; Some remote listings only have a displayed size.
-                     (nth 4 (split-string (ems--this-line)))
-                   (unless repeat
-                     (setq emacsvox-dired--last-size (list filename (float-time))))
-                   (emacsvox-dired--size-text size repeat))))))))
+         (unless repeat
+           (setq emacsvox-dired--last-size (list filename (float-time))))
+         (if (numberp size)
+             (concat "File size " (emacsvox-dired--size-text size repeat))
+           (concat (when repeat "Exact byte count unavailable. ")
+                   "Listed size " size)))))))
 
 (defun emacsvox-dired-speak-file-modification-time ()
   "Speak modification time  of the current file."
