@@ -397,13 +397,47 @@ beginning or end of a physical line produces an  auditory icon."
  #'emacsvox--advice-blink-matching-open-after
  '((name . emacsvox)))
 
+(defun emacsvox--speak-adjusted-character ()
+  "Read the final position after Emacs skips invisible text.
+The command loop adjusts point after even the post-command hooks.
+Discard the pending review on new input, speech, edits or a focus change."
+  (let ((buffer (current-buffer))
+        (window (selected-window))
+        (tick (buffer-chars-modified-tick))
+        (sequence emacsvox-aural--submission-sequence)
+        (command this-command)
+        cancel timer)
+    (setq cancel (lambda ()
+                   (remove-hook 'pre-command-hook cancel)
+                   (cancel-timer timer))
+          timer
+          (run-at-time
+           0 nil
+           (lambda ()
+             (funcall cancel)
+             (when (and (eq command last-command)
+                        (eq window (selected-window))
+                        (eq buffer (window-buffer window))
+                        (= sequence emacsvox-aural--submission-sequence)
+                        (not (input-pending-p)))
+               (with-current-buffer buffer
+                 (when (= tick (buffer-chars-modified-tick))
+                   (let ((emacsvox-aural-submission-occasion 'navigation))
+                     (emacsvox-speak-char t))))))))
+    (add-hook 'pre-command-hook cancel)))
+
 (emacsvox-advice--define-interactive-after-advice
     (left-char right-char backward-char forward-char)
     "Speak char under point.
 When on a close delimiter, speak matching delimiter after a small delay. "
   (let ((emacsvox-aural-submission-occasion 'navigation))
     (and tts-stop-immediately (tts-stop))
-    (emacsvox-speak-char t)
+    (if (and (invisible-p (point))
+             (memq this-command '(left-char right-char backward-char forward-char))
+             (eq (current-buffer) (window-buffer))
+             (not (or disable-point-adjustment global-disable-point-adjustment)))
+        (emacsvox--speak-adjusted-character)
+      (emacsvox-speak-char t))
     (when
         (and
          (not (emacsvox-speak--character-placeholder (point)))
