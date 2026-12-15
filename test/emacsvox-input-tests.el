@@ -1650,5 +1650,36 @@ Return the reader's result and the speech and stop events in order."
               (should (equal (nreverse questions) '(notification inspection))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-choice-graphical-modal-echo-respects-masked-prompts ()
+  "Skip the native echo after masking, but keep an invalid answer audible."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "echo" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil)
+         (use-dialog-box nil) (last-nonmenu-event ?x)
+         (read-char-choice-use-read-key t)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t))
+    (unwind-protect
+        (dolist (source (list " Replace file? "
+                              (concat "Replace " (propertize "Ginger" 'secret t) "? ")
+                              (concat "Replace " (propertize "Ginger" 'invisible t) "? ")))
+          (dolist (retry '(nil t))
+            (let ((unread-command-events (if retry '(?x ?n) '(?n)))
+                  (emacsvox-last-message nil)
+                  (emacsvox-aural-presentation-history nil)
+                  pieces)
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push (substring-no-properties text) pieces))))
+                (should (eq ?n (car (read-multiple-choice
+                                     source '((?y "yes") (?n "no")) "Check both files."))))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (let ((text (apply #'concat (nreverse pieces))))
+                (should-not (string-search "Ginger" text))
+                (should (string-search "Check both files" text))
+                (should (eq (not (null (string-search "Invalid choice" text))) retry))
+                (should (= (length (split-string text "Replace" nil)) (if retry 3 2)))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here

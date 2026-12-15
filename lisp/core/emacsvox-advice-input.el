@@ -205,11 +205,13 @@ SHOW-HELP and LONG-FORM retain their native meaning."
                  "\n"
                  (substitute-command-keys
                   "\\[emacsvox-speak-message-again] repeats this question. \\[emacsvox-speak-help] reviews Help; q returns to the question. C-g cancels."))))
-         ;; Native modal readers echo the prompt on every pass through the
-         ;; loop.  Keep that display without duplicating foreground speech.
+         ;; Match the same protected, trimmed text as message feedback.
+         ;; A retry begins with “Invalid choice” and should still be heard.
          (ems--message-filter
-          (concat ems--message-filter "\\|\\`\\(?:Invalid choice\\. \\)?"
-                  (regexp-quote prompt) " (")))
+          (concat ems--message-filter "\\|\\`"
+                  (regexp-quote
+                   (string-trim-left
+                    (concat (emacsvox-aural--feedback-copy prompt) " ("))))))
     (ems--log-message (plist-get emacsvox--choice-context :text))
     (unwind-protect
         (progn
