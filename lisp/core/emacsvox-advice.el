@@ -1713,6 +1713,12 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
             '((name . emacsvox)))
 (advice-add 'isearch-yank-string :around #'emacsvox--advice-isearch-yank-string-around
             '((name . emacsvox)))
+(advice-add 'isearch-yank-from-kill-ring :around
+            #'emacsvox--advice-isearch-yank-from-kill-ring-around '((name . emacsvox)))
+(advice-add 'read-from-kill-ring :filter-return #'emacsvox-isearch--selected-kill
+            '((name . emacsvox-isearch)))
+(advice-add 'isearch-update-from-string-properties :before
+            #'emacsvox-isearch--protect-resumed-query '((name . emacsvox)))
 (advice-add 'isearch-process-search-string :filter-args
             #'emacsvox--advice-isearch-process-search-string-args '((name . emacsvox)))
 (advice-add 'isearch-message :around #'emacsvox--advice-isearch-message-around

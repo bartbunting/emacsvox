@@ -51,9 +51,33 @@
 (defvar emacsvox-isearch--private-yank nil
   "Non-nil while Isearch transforms protected text into a query.")
 
+(defvar emacsvox-isearch--ring-start nil
+  "Start of the addition while Isearch reads a kill in the minibuffer.")
+
 (defun emacsvox-isearch--private-p (string)
   "Return non-nil if STRING contains protected or hidden text."
   (not (equal-including-properties string (emacsvox-aural--feedback-copy string))))
+
+(defun emacsvox--advice-isearch-yank-from-kill-ring-around (original)
+  "Track a kill selected while ORIGINAL suspends Isearch.
+This path builds the resumed query without calling `isearch-yank-string'."
+  (let ((emacsvox-isearch--ring-start (length isearch-string))
+        emacsvox-isearch--private-yank)
+    (funcall original)))
+
+(defun emacsvox-isearch--selected-kill (text)
+  "Remember whether TEXT needs protection before Isearch transforms it."
+  (when emacsvox-isearch--ring-start
+    (setq emacsvox-isearch--private-yank (emacsvox-isearch--private-p text)))
+  text)
+
+(defun emacsvox-isearch--protect-resumed-query (query)
+  "Restore protection after Isearch lowercases or quotes the selected kill."
+  (when (and emacsvox-isearch--ring-start emacsvox-isearch--private-yank
+             (< emacsvox-isearch--ring-start (length query)))
+    (put-text-property emacsvox-isearch--ring-start (length query)
+                       'emacsvox-aural--password-source 'hidden query)
+    (setq emacsvox-isearch--private-yank nil)))
 
 (defun emacsvox--advice-isearch-yank-internal-around (original jump)
   "Remember the source range before ORIGINAL strips its properties.

@@ -609,5 +609,50 @@
                       (delete-file emacsvox-aural-diagnostic-log-file))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-isearch-graphical-protects-kill-ring-selection ()
+  "Select a private kill while Isearch is suspended, then recall the query."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (regexp '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Context SamplePhrase.tmp tail")
+        (goto-char 1)
+        (let* ((kill-ring (list (propertize "SamplePhrase.tmp" 'secret t)))
+               (kill-ring-yank-pointer kill-ring)
+               (interprogram-paste-function nil) (unread-command-events nil)
+               (last-command nil) (emacsvox-last-message nil)
+               (search-ring nil) (regexp-search-ring nil)
+               (isearch-lazy-count t) (isearch-lazy-highlight nil)
+               (search-upper-case 'not-yanks) (case-fold-search t)
+               (search-ring-update t) (emacsvox-use-icons nil) output)
+          (setq-local emacsvox-speak-messages t)
+          (unwind-protect
+              (cl-letf (((symbol-function 'tts--speak)
+                         (lambda (text) (push (emacsvox-aural--feedback-copy text) output)))
+                        ((symbol-function 'emacsvox--announce-message)
+                         (lambda (text &rest _) (push text output))))
+                (isearch-mode t regexp)
+                (isearch-yank-string "context ")
+                ;; The initial public query reads the ordinary visible line.
+                (setq output nil)
+                (minibuffer-with-setup-hook
+                    (lambda () (setq unread-command-events (append (kbd "M-p RET") nil)))
+                  (call-interactively #'isearch-yank-from-kill-ring))
+                (should isearch-success)
+                (should (= (point) 25))
+                (should (equal isearch-string
+                               (if regexp "context samplephrase\\.tmp" "context samplephrase.tmp")))
+                (call-interactively #'isearch-exit)
+                (goto-char 1)
+                (isearch-mode t regexp)
+                (call-interactively #'isearch-ring-retreat)
+                (should isearch-success)
+                (let ((text (mapconcat #'identity output " ")))
+                  (should (string-match-p "tail" text))
+                  (should (string-match-p "hidden" text))
+                  (should-not (string-match-p "samplephrase" text))))
+            (when isearch-mode (isearch-done))))))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
