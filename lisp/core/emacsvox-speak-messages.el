@@ -46,11 +46,13 @@
 ;;; Helper: Log Message Quietly
 
 (defun ems--log-message (m)
-  "Log  message M without echoing it."
-  (let ((inhibit-read-only t))
+  "Log the spoken copy of M without echoing it."
+  ;; Apply masks and visibility rules in the source buffer.
+  (let ((inhibit-read-only t)
+        (text (emacsvox-aural--feedback-copy (format "%s" m))))
     (with-current-buffer (messages-buffer)
       (goto-char (point-max))
-      (insert (format "%s\n" m)))))
+      (insert text "\n"))))
 
 (defvar-local emacsvox-speak-messages t
   "Option indicating if messages are spoken.  If nil,

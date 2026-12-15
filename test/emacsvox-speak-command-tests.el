@@ -2144,5 +2144,30 @@
       (setq-local header-line-format "Loading")
       (should (equal "Other" (emacsvox-aural--feedback-buffer-name))))))
 
+(ert-deftest emacsvox-speak-status-graphical-log-spoken-minor-mode-fields ()
+  "The prefix stores the spoken minor modes using the source visibility rules."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local line-number-mode t
+                  buffer-invisibility-spec '(collapsed)
+                  minor-mode-alist
+                  (list '(line-number-mode "Modes ")
+                        (list 'line-number-mode (propertize "SecretField" 'secret t))
+                        (list 'line-number-mode
+                              (propertize "FoldedField" 'invisible 'collapsed))
+                        '(line-number-mode " active")))
+      (let ((start (with-current-buffer (messages-buffer) (point-max)))
+            (tts-quiet t)
+            (current-prefix-arg '(4)))
+        (call-interactively #'emacsvox-speak-minor-mode-line)
+        (with-current-buffer (messages-buffer)
+          (let ((saved (buffer-substring-no-properties start (point-max))))
+            (should (string-search "Modes hidden password active"
+                                   (string-clean-whitespace saved)))
+            (should-not (string-search "SecretField" saved))
+            (should-not (string-search "FoldedField" saved))))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
