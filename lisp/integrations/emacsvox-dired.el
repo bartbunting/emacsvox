@@ -1370,40 +1370,72 @@ options passed to command `file'."
                     (or (emacsvox-dired--protected-filename) filename))
        'warn-user t))))
 
+(defvar-local emacsvox-dired--last-size nil
+  "Entry, completion time and optional disk usage for a quick repeat of z.")
+
+(defun emacsvox-dired--size-text (bytes exact)
+  "Describe BYTES in spoken units, keeping the byte count when EXACT."
+  (if (or exact (< bytes 1024))
+      (format "%d byte%s" bytes (if (= bytes 1) "" "s"))
+    (pcase-let ((`(,number ,unit)
+                 (split-string (file-size-human-readable bytes nil " "))))
+      (format "%s %sbyte%s" number
+              (pcase unit
+                ("k" "kilo") ("M" "mega") ("G" "giga")
+                ("T" "tera") ("P" "peta") ("E" "exa"))
+              (if (equal number "1") "" "s")))))
+
+(defun emacsvox-dired--disk-usage (filename)
+  "Return space used by FILENAME in bytes, or nil if du fails."
+  (emacsvox-dired--submit-actions
+   (emacsvox-dired-inspection-facts 'size) 'inspection 'progress)
+  (with-temp-buffer
+    ;; Specify the block size.  The default depends on the host and environment.
+    (when (and (equal 0 (condition-case nil
+                            (process-file "du" nil t nil "-sk" "--"
+                                          (file-local-name filename))
+                          (file-error nil)))
+               (progn (goto-char (point-min)) (looking-at "[0-9]+[ \t]")))
+      (* 1024 (string-to-number (match-string 0))))))
+
 (defun emacsvox-dired-speak-file-size ()
-  "Speak the size of the current file.
-On a directory line, run du -s on the directory to speak its size."
+  "Speak the size of the file at point in units such as kilobytes.
+Press z again within half a second to hear the byte count.
+For a directory, report disk usage measured by du in 1024-byte blocks."
   (interactive)
   ;; Stop obsolete main speech before a potentially slow directory scan.
   (tts-stop)
-  (let ((filename (dired-get-filename nil t)))
-    (cond
-     ((and filename
-           (file-directory-p filename))
-      (emacsvox-dired--submit-actions
-       (emacsvox-dired-inspection-facts 'size)
-       'inspection 'progress)
-      (let ((protected (emacsvox-dired--protected-filename)) status output)
-        (with-temp-buffer
-          (setq
-           status (condition-case nil (call-process "du" nil t nil "-s" "--" filename)
-                    (file-error nil))
-           output (string-trim-right (buffer-string))))
-        (if (and (equal status 0) (string-match "\\`[0-9][^[:space:]]*" output))
+  (let* ((filename (dired-get-filename nil t))
+         (previous emacsvox-dired--last-size)
+         (repeat (and previous (eq last-command 'emacsvox-dired-speak-file-size)
+                      (equal filename (car previous))
+                      (<= 0 (- (float-time) (cadr previous)) 0.5))))
+    (setq emacsvox-dired--last-size nil)
+    (if (and filename (file-directory-p filename))
+        (let ((name (or (emacsvox-dired--protected-filename)
+                        (dired-get-filename 'no-dir)))
+              (bytes (or (and repeat (caddr previous))
+                         (emacsvox-dired--disk-usage filename))))
+          (if bytes
+              (progn
+                (unless repeat
+                  (setq emacsvox-dired--last-size (list filename (float-time) bytes)))
+                (emacsvox-dired--present-inspection
+                 'size (format "%s on disk for %s"
+                               (emacsvox-dired--size-text bytes repeat) name)))
             (emacsvox-dired--present-inspection
-             'size (if protected (concat (match-string 0 output) " " protected) output))
-          (emacsvox-dired--present-inspection
-           'size (format "Could not determine directory size for %s"
-                         (or protected filename))
-           'warn-user t))))
-     (t
+             'size (format "Could not determine directory size for %s" name)
+             'warn-user t)))
       (emacsvox-dired--inspect-attribute
        'size filename #'file-attribute-size
        (lambda (size)
-         ;; Some remote listings report size only in the listing itself.
-         (format "File size %s" (if (= size -1)
-                                   (nth 4 (split-string (ems--this-line)))
-                                 size))))))))
+         (format "File size %s"
+                 (if (= size -1)
+                     ;; Some remote listings only have a displayed size.
+                     (nth 4 (split-string (ems--this-line)))
+                   (unless repeat
+                     (setq emacsvox-dired--last-size (list filename (float-time))))
+                   (emacsvox-dired--size-text size repeat))))))))
 
 (defun emacsvox-dired-speak-file-modification-time ()
   "Speak modification time  of the current file."
