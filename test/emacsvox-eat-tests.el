@@ -1231,7 +1231,8 @@ point in scrollback."
   "Capture feedback after INPUT following PROMPT in a ten-column terminal.
 INPUT is a rendered string or a sequence of (EVENT . RESPONSE) pairs.
 CHARS and WORDS select the independent echo preferences.  KEYS defaults
-to one Space.  REPLY overrides the rendered response to KEYS."
+to one Space.  REPLY overrides the rendered response to KEYS with
+one string or a list of separate updates."
   (save-window-excursion
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
@@ -1259,7 +1260,8 @@ to one Space.  REPLY overrides the rendered response to KEYS."
                 (emacsvox-eat-test--deliver-queued-output (cdr step)))
               (setq speech nil)
               (mapc (lambda (key) (eat-self-input 1 key)) (or keys " "))
-              (emacsvox-eat-test--deliver-queued-output (or reply keys " "))
+              (dolist (update (if (consp reply) reply (list (or reply keys " "))))
+                (emacsvox-eat-test--deliver-queued-output update))
               (nreverse speech))
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
@@ -1401,6 +1403,22 @@ to one Space.  REPLY overrides the rendered response to KEYS."
         (should (equal
                  (emacsvox-eat-test--echo-space "$ " prior chars words (car reply) keys)
                  expected))))))
+
+(ert-deftest emacsvox-eat-grouped-input-survives-separate-screen-updates ()
+  "A split echo can confirm all pending keys without repeating a prefix."
+  (dolist (case '(("build " ("build" " ") nil t ("build"))
+                  ("bee dee " ("bee " "dee" " ") nil t ("bee dee"))
+                  ("abc" ("a" "b" "c") t nil ("abc"))
+                  ("aba" ("a" "ba") t nil ("aba"))
+                  ("café 界 " ("caf" "é 界" " ") nil t ("café 界"))
+                  ("wrapped_word " ("wrap" "ped_" "word ") nil t ("wrapped_word"))
+                  ("echo " ("ec" "\e]0;title\a" "ho ") nil t ("echo"))
+                  ("echo " ("ac" "ho ") nil t nil)
+                  ("echo " ("\e[8mec\e[0m" "ho ") nil t nil)))
+    (pcase-let ((`(,keys ,updates ,chars ,words ,expected) case))
+      (ert-info ((format "Echo updates %S" case))
+        (should (equal (emacsvox-eat-test--echo-space "$ " "" chars words updates keys)
+                       expected))))))
 
 (ert-deftest emacsvox-eat-input-concealed-echo-stays-silent ()
   "Do not disclose a concealed echo or announce a redacted blank as input."

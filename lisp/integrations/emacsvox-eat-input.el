@@ -961,17 +961,19 @@ padding, but require all unrelated rows to remain equal."
           emacsvox-eat--pending-navigation-intent nil
           emacsvox-eat--recent-input
           (when recordable-p
-            (let ((prior emacsvox-eat--recent-input)
-                  (now (float-time)))
-              (list emacsvox-eat--generation (if (characterp event) event basic)
-                    (+ now 0.5)
-                    (when (and (not emacsvox-eat--secure-input-active-p)
+            (let* ((prior emacsvox-eat--recent-input)
+                   (now (float-time))
+                   (group (and (not emacsvox-eat--secure-input-active-p)
                                (or emacsvox-word-echo emacsvox-character-echo)
                                (characterp event) (characterp (cadr prior))
                                (= (car prior) emacsvox-eat--generation)
-                               (<= now (caddr prior)))
-                      (emacsvox-eat--extend-input-digest
-                       (nth 3 prior) (cadr prior)))))))))
+                               (<= now (caddr prior)))))
+              (list emacsvox-eat--generation (if (characterp event) event basic)
+                    (+ now 0.5)
+                    (when group
+                      (emacsvox-eat--extend-input-digest (nth 3 prior) (cadr prior)))
+                    (if group (1+ (or (nth 4 prior) 1)) 1)
+                    (if group (or (nth 5 prior) 0) 0)))))))
 
 (defun emacsvox-eat--remember-menu-submit ()
   "Remember the rendered confirmation expected from the current terminal menu."
@@ -1395,11 +1397,12 @@ prompt no longer occupies that row in SNAPSHOT."
        (t (setq emacsvox-eat--input-start-row nil
                 emacsvox-eat--input-row-anchor nil))))))
 
-(defun emacsvox-eat--visible-input (previous snapshot cursor index digest from)
-  "Return visible input and its echo start through INDEX at CURSOR.
+(defun emacsvox-eat--visible-input (previous snapshot cursor index input from)
+  "Return visible text and its echo start for INPUT through INDEX at CURSOR.
+For an incomplete group return only the number of characters seen so far.
 Require the prefix FROM the surviving part of PREVIOUS through its cursor
 to match SNAPSHOT.  Join only real wraps, since a full-width row can also
-end in a hard newline.  Check DIGEST against preceding keys in the echo."
+end in a hard newline."
   (when-let* ((before (plist-get previous :text))
               (after (plist-get snapshot :text))
               (from)
@@ -1423,11 +1426,20 @@ end in a hard newline.  Check DIGEST against preceding keys in the echo."
                  (not (emacsvox-eat--forward-output-line
                        cursor (car (plist-get snapshot :size))))))
               (extra (string-replace "\n" "" (substring after old-end index)))
-              ((< (length extra) emacsvox-eat--maximum-echo-keys))
-              ((equal digest
-                      (seq-reduce #'emacsvox-eat--extend-input-digest extra nil))))
-    (let ((visible (string-replace "\n" "" (substring after (+ start offset) (1+ index)))))
-      (cons visible (- (length visible) (length extra) 1)))))
+              (seen (+ (or (nth 5 input) 0) (length extra) 1))
+              (count (or (nth 4 input) 1))
+              ((<= seen count emacsvox-eat--maximum-echo-keys)))
+    (if (< seen count)
+        seen
+      ;; Check the entire group against the current screen, including
+      ;; characters first drawn in an earlier update.
+      (let* ((text (string-replace "\n" "" (substring after (+ start offset) (1+ index))))
+             (begin (- (length text) seen)))
+        (when (and (>= begin 0) (eq (aref after index) (cadr input))
+                   (equal (nth 3 input)
+                          (seq-reduce #'emacsvox-eat--extend-input-digest
+                                      (substring text begin -1) nil)))
+          (cons text begin))))))
 
 (defun emacsvox-eat--word-start (text end)
   "Return the start of the word ending just before END in TEXT."
@@ -1503,7 +1515,7 @@ Leave an isolated character to the standard character reader."
                 ((or (>= index (- old-offset (or from 0)))
                      (not (equal (plist-get previous :display-beginning)
                                  (plist-get snapshot :display-beginning)))))
-                ((eq (aref text index) (cadr input)))
+                ((or (nth 3 input) (eq (aref text index) (cadr input))))
                 ((not (emacsvox-eat--snapshot-range-concealed-p
                        snapshot index (1+ index)))))
       (let* ((alternate (plist-get snapshot :alternate-screen))
@@ -1523,17 +1535,23 @@ Leave an isolated character to the standard character reader."
                            (or alternate (nth 3 input)
                                (and emacsvox-word-echo (eq (aref text index) ?\s)))
                            (emacsvox-eat--visible-input
-                            previous snapshot cursor index (nth 3 input) from)))
-             (feedback (and visible
+                            previous snapshot cursor index input from)))
+             (feedback (and (consp visible)
                             (emacsvox-eat--typing-feedback (car visible) (cdr visible)))))
         (cond
+         ((integerp visible)
+          ;; Preserve the deadline and fingerprint without retaining text.
+          (setf (nth 5 input) visible)
+          (setq emacsvox-eat--recent-input input)
+          nil)
          (feedback
           (emacsvox-eat--submit
            feedback (emacsvox-eat--facts 'command-input 'object-changed nil
                                          '(:command-input-origin current))
            'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
           t)
-         ((and changed emacsvox-character-echo (or (not alternate) visible))
+         ((and changed emacsvox-character-echo (eq (aref text index) (cadr input))
+               (or (not alternate) visible))
           (emacsvox-speak-this-char (aref text index))
           t))))))
 
