@@ -909,6 +909,9 @@ speech rate and any explicit punctuation override."
 (defvar emacsvox-eww-rename-buffer t
   "Result buffer is renamed to document title.")
 
+(defvar-local emacsvox-eww--automatic-name nil
+  "The last buffer name assigned by Emacsvox for an EWW page.")
+
 (defun emacsvox-eww-after-render-hook ()
   "Setup Emacsvox for rendered buffer. "
   
@@ -918,7 +921,9 @@ speech rate and any explicit punctuation override."
     (when (= 0 (length title))
       (setq title "U")
       (sox-sin .5 "%-2:%-1""fade h .1 .5 .4 gain -8 "))
-    (when emacsvox-eww-rename-buffer (rename-buffer title 'unique))
+    (when emacsvox-eww-rename-buffer
+      (setq emacsvox-eww--automatic-name (rename-buffer title 'unique)
+            eww-data (plist-put eww-data :emacsvox-buffer-title title)))
     (when alt
       (put-text-property 0 1 'auditory-icon 'mark-object  header-line-format))
     (emacsvox-speak-voice-annotate-paragraphs)
@@ -1214,7 +1219,12 @@ For a TRANSIENT buffer release its generated HTML file after use."
 ;; Mark cache to be dirty if we restore history:
 
 (defun emacsvox--advice-eww-restore-history-after (&rest _)
-  "Rebuild filter choices when history restores an HTML page."
+  "Restore the automatic buffer title and the page's filter choices."
+  ;; History can restore saved text without running the render hook.
+  (when-let* ((title (plist-get eww-data :emacsvox-buffer-title))
+              (emacsvox-eww-rename-buffer)
+              ((equal (buffer-name) emacsvox-eww--automatic-name)))
+    (setq emacsvox-eww--automatic-name (rename-buffer title 'unique)))
   (emacsvox-eww--clear-filter-choices)
   (when (emacsvox-eww-current-dom)
     (emacsvox-eww-prepare-eww)))

@@ -2000,5 +2000,47 @@
           (should (equal (emacsvox-test--eww-filter-choices 'eww-view-dom-having-id)
                          '("story"))))))))
 
+(ert-deftest emacsvox-eww-history-updates-only-automatic-buffer-names ()
+  "Back and Forward keep buffer feedback in step with the visible page."
+  (skip-unless (libxml-available-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (dolist (rename '(auto off manual))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let ((eww-mode-hook nil)
+                (eww-auto-rename-buffer nil)
+                (emacsvox-eww-rename-buffer (not (eq rename 'off)))
+                (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
+                (first (expand-file-name "start.html" directory))
+                (second (expand-file-name "next.html" directory))
+                (start (generate-new-buffer-name "First story"))
+                (next (generate-new-buffer-name "Next story"))
+                (initial (buffer-name)))
+            (eww-mode)
+            (dolist (pair (list (cons first start) (cons second next)))
+              (with-temp-file (car pair)
+                (insert (format "<html><head><title>%s</title></head><body>News</body></html>"
+                                (cdr pair)))))
+            (emacsvox-test--eww-output
+             (lambda ()
+               (eww-open-file first)
+               (should (equal (buffer-name) (if (eq rename 'off) initial start)))
+               (eww-open-file second)
+               (when (eq rename 'manual)
+                 (setq initial (rename-buffer "Reading list" t)))
+               (call-interactively #'eww-back-url)
+               (should (equal (emacsvox-eww-current-title) start))
+               (should (equal (buffer-name) (if (eq rename 'auto) start initial)))
+               (when (eq rename 'auto)
+                 (let ((wire (car (emacsvox-test--eww-output
+                                   (lambda ()
+                                     (call-interactively #'emacsvox-speak-mode-line))))))
+                   (should (string-search start wire))
+                   (should-not (string-search next wire))))
+               (call-interactively #'eww-forward-url)
+               (should (equal (emacsvox-eww-current-title) next))
+               (should (equal (buffer-name) (if (eq rename 'auto) next initial)))))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
