@@ -1165,6 +1165,24 @@ offset. Default  is to speak the previous word. "
   (emacsvox-icon 'emacsvox)
   (message "Emacsvox %s" emacsvox-version))
 
+(defun emacsvox-speak--copy-content (text &optional source)
+  "Describe folds in TEXT without announcing Org markup around visible text.
+For a paste, SOURCE is the original copy, before Emacs removed properties."
+  (let ((source (or source text))
+        (hidden emacsvox-aural-source-invisible-property)
+        (limit (length text)) (end 0) start parts)
+    (while (setq start (text-property-not-all end limit hidden nil text))
+      (push (substring text end start) parts)
+      (setq end (next-single-property-change start hidden text limit))
+      ;; A whole hidden selection still needs a description.  So does a
+      ;; collapsed paragraph that happens to contain a link or emphasis.
+      (unless (and (< (- end start) limit)
+                   (or (not (text-property-not-all start end 'invisible 'org-link source))
+                       (and (not (text-property-not-all start end 'invisible t source))
+                            (not (text-property-any start end 'org-emphasis nil source)))))
+        (push " hidden text " parts)))
+    (if parts (apply #'concat (nreverse (cons (substring text end) parts))) text)))
+
 (defun emacsvox-speak-current-kill (&optional count)
   "Speak the kill that \\[yank] would insert with the same prefix COUNT.
 With no prefix or a plain \\[universal-argument], read the current kill.
@@ -1172,9 +1190,7 @@ A numeric prefix selects that entry without rotating the kill ring."
   (interactive "P")
   (let* ((number (if (listp count) 1 (prefix-numeric-value count)))
          (context (propertize (format "kill %d " number) 'personality 'voice-annotate))
-         (text (emacsvox-aural--replace-property-runs
-                (current-kill (1- number) t) emacsvox-aural-source-invisible-property
-                (lambda (_value _length) " hidden text "))))
+         (text (emacsvox-speak--copy-content (current-kill (1- number) t))))
     (emacsvox-aural-submit
      (concat context text) :module (or emacsvox-aural-module 'core)
      :occasion 'inspection :delivery-policy 'replaceable

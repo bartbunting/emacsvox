@@ -516,6 +516,8 @@ An isolated password at the start of a copy only masks its own span."
            (emacsvox-aural--password-at-p start)
            (>= (next-char-property-change start end) end))))
 
+(declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
+
 (defun emacsvox--folded-yank-text (source start end)
   "Respect both SOURCE folds and destination visibility between START and END."
   (let ((text (and (equal source (buffer-substring-no-properties start end))
@@ -527,7 +529,7 @@ An isolated password at the start of a copy only masks its own span."
       (while (setq from (text-property-not-all pos limit hidden nil source))
         (setq pos (next-single-property-change from hidden source limit))
         (put-text-property from pos hidden t text))
-      (emacsvox-aural--replace-property-runs text hidden (lambda (_ _size) " hidden text ")))))
+      (emacsvox-speak--copy-content text source))))
 
 (defun emacsvox--advice-kill-region-around
     (original beginning end &rest arguments)
