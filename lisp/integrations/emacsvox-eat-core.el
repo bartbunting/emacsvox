@@ -416,9 +416,8 @@ Do nothing when an input start is already known for the current prompt."
             (emacsvox-eat--present-alternate-screen-transitions states))
           t))
        ((when-let* ((deletion (plist-get diff :deletion)))
-          (emacsvox-eat--retain-screen-change diff snapshot)
-          (emacsvox-eat--present-observed-deletion deletion snapshot)
-          t))
+          (emacsvox-eat--present-observed-deletion deletion snapshot))
+        (emacsvox-eat--retain-screen-change diff snapshot))
        ((when-let* ((completion
                      (emacsvox-eat--pending-inline-completion snapshot)))
           (emacsvox-eat--retain-screen-change

@@ -1029,8 +1029,11 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
   "Return and deletion events normalize without retaining their raw event."
   (dolist (event '(10 13 linefeed return))
     (should (eq (emacsvox-eat--raw-input-action event) 'submit)))
-  (dolist (event '(127 backspace C-backspace M-backspace))
+  (dolist (event '(127 backspace C-backspace))
     (should (eq (emacsvox-eat--raw-input-action event) 'backspace)))
+  (dolist (event '(?\C-w ?\C-u ?\M-\d M-backspace))
+    (should (eq (emacsvox-eat--raw-input-action event) 'backward-kill)))
+  (should (eq (emacsvox-eat--raw-input-action ?\C-d) 'delete-or-eof))
   (dolist (event '(delete deletechar C-delete M-deletechar))
     (should (eq (emacsvox-eat--raw-input-action event) 'delete)))
   (dolist (event `(11 ,(aref (kbd "C-k") 0) ,(aref (kbd "M-d") 0)))
@@ -1328,6 +1331,75 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
       (when (and terminal (eat-term-live-p terminal))
         (let ((inhibit-read-only t)) (eat-term-delete terminal)))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(defun emacsvox-eat-test--shell-edit (input key response &optional quote)
+  "Send KEY through EAT after INPUT and return transport and RESPONSE feedback.
+With QUOTE, use the semi-character quoted input command."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let (sent feedback)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char feedback)))
+                      ((symbol-function 'emacsvox-speak-edit-operation)
+                       (lambda (operation) (push operation feedback)))
+                      ((symbol-function 'emacsvox-aural-submit-actions)
+                       (lambda (&rest _) (push 'cue feedback)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args)
+                         (when-let* ((op (plist-get (plist-get args :facts) :edit-operation)))
+                           (push op feedback))
+                         (push text feedback))))
+              (eat-term-set-parameter eat-terminal 'input-function
+                                      (lambda (_term bytes) (push bytes sent)))
+              (if quote (eat-semi-char-mode) (eat-char-mode))
+              (eat-term-process-output eat-terminal input)
+              (eat-term-redisplay eat-terminal)
+              (goto-char (eat-term-display-cursor eat-terminal))
+              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen)
+                    feedback nil)
+              (if quote
+                  (progn
+                    (should (eq (key-binding (kbd "C-u")) 'universal-argument))
+                    (should (eq (key-binding (kbd "C-q")) 'eat-quoted-input))
+                    (cl-letf (((symbol-function 'read-event) (lambda (&rest _) key)))
+                      (call-interactively #'eat-quoted-input)))
+                (should (eq (key-binding (vector key)) 'eat-self-input))
+                (eat-self-input 1 key))
+              (should-not feedback)
+              (when response
+                (emacsvox-eat-test--deliver-queued-output response))
+              (emacsvox-eat--expire-deletion
+               (current-buffer) emacsvox-eat--generation emacsvox-eat--deletion-serial)
+              (list (apply #'concat (nreverse sent)) (nreverse feedback)))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
+
+(ert-deftest emacsvox-eat-shell-edit-confirms-visible-removals ()
+  "Use rendered removals for shell editing, preserving EAT transport."
+  (dolist (key '(?\C-w ?\M-\d M-backspace))
+    (should (equal (emacsvox-eat-test--shell-edit
+                    "$ two words" key "\e[5D\e[K")
+                   (list (if (eq key ?\C-w) "\C-w" "\e\177") '(deletion "words")))))
+  (dolist (quote '(nil t))
+    (should (equal (emacsvox-eat-test--shell-edit
+                    "$ left right\e[5D" ?\C-u "\e[5D\e[5P" quote)
+                   '("\C-u" (deletion "left ")))))
+  (should (equal (emacsvox-eat-test--shell-edit "$ book\e[3D" ?\C-d "\e[P")
+                 '("\C-d" (deletion ?o)))))
+
+(ert-deftest emacsvox-eat-shell-edit-needs-proof-of-deletion ()
+  "No deletion cue on silence or EOF.  An unrelated reply remains audible."
+  (dolist (key '(?\C-w ?\C-u ?\C-d ?\M-\d M-backspace))
+    (should-not (cadr (emacsvox-eat-test--shell-edit "$ " key nil))))
+  (should (equal (cadr (emacsvox-eat-test--shell-edit "$ " ?\C-d "\r\nfinished\r\n"))
+                 '("finished")))
+  (should-not (cadr (emacsvox-eat-test--shell-edit
+                     "$ \e[8mhidden\e[0m" ?\C-w "\e[6D\e[K"))))
 
 (ert-deftest emacsvox-eat-real-delete-speaks-rendered-deletion ()
   "Real EAT Delete speaks the cell removed at the rendered cursor."

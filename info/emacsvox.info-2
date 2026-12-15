@@ -4348,19 +4348,25 @@ no movement stays silent.
 history-item counter and input-restored message remain visible in the
 echo area without speaking over the command on the notification stream.
 
-   An echoed Space is named without rereading the prompt or line.  For
-Backspace, Delete, ‘M-d’, and ‘C-k’, Emacsvox compares the visible
-screen before and after the key.  One unambiguous same-row removal is
-read as the actual character or text removed.  Otherwise only a deletion
-tone is given; adjacent prompt or screen text is not guessed as deleted
-content.  Padding and trailing input blanks do not prevent an otherwise
-unambiguous word deletion.
+   An echoed Space is named without rereading the prompt or line.
 
-   When a program does not echo input, there is no visible deletion to
-announce.  With the default Terminal profile, this editing feedback
-requires the selected window to follow the live cursor on the main
-screen.  Entering a protected password, switching terminals or reviewing
-scrollback suppresses it.
+   With the Terminal profile, Emacsvox compares the visible row before
+and after a deletion.  It reads the removed character or text when the
+change is clear.  Padding and trailing blanks do not prevent word
+feedback.  Backspace, Delete, ‘M-d’ and ‘C-k’ give only a deletion cue
+when the removal is uncertain, including when the program does not echo
+input.
+
+   For ‘C-w’, Meta-Backspace, ‘C-u’ and ‘C-d’, you get deletion feedback
+only when the terminal shows a removal.  For example, in Bash, type ‘two
+words’ and press ‘C-w’ to hear the deletion cue and “words”.  In
+semi-character mode, use ‘C-q C-u’ to send ‘C-u’ to the terminal.  In
+character mode, press ‘C-u’ directly.  Take care with ‘C-d’ on an empty
+line.  It can end the session.
+
+   Editing feedback requires the selected window to follow the live
+cursor on the main screen.  Entering a protected password, switching
+terminals or reviewing scrollback suppresses it.
 
 12.2.4 Bells and application-screen changes
 -------------------------------------------

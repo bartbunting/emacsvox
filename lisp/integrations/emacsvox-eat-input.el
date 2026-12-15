@@ -461,9 +461,12 @@ NO-NEWLINE and edits before the terminal end leave speech running."
                      (memq basic '(left right))))
         'word))))
 
+(defconst emacsvox-eat--deletion-actions
+  '(backspace delete kill backward-kill delete-or-eof)
+  "Main-screen actions that may cause a visible deletion.")
+
 (defun emacsvox-eat--raw-input-action (event)
-  "Return the content-free main-screen action represented by EVENT.
-The return value is one of `submit', `backspace', `delete', `kill', or nil."
+  "Return the main-screen submit or deletion action represented by EVENT."
   (when event
     (let* ((modifiers (event-modifiers event))
            (basic (event-basic-type event)))
@@ -471,6 +474,10 @@ The return value is one of `submit', `backspace', `delete', `kill', or nil."
        ((or (memq event '(10 13))
             (memq basic '(linefeed return)))
         'submit)
+       ((eq event ?\C-d) 'delete-or-eof)
+       ((or (memq event '(?\C-w ?\C-u))
+            (and (memq 'meta modifiers) (memq basic '(127 backspace))))
+        'backward-kill)
        ((or (eq event 127) (eq basic 'backspace)) 'backspace)
        ((memq basic '(delete deletechar)) 'delete)
        ((or (eq event 11)
@@ -528,11 +535,17 @@ The return value is one of `submit', `backspace', `delete', `kill', or nil."
    :replacement-key
    (emacsvox-eat--terminal-delivery-key 'deletion)))
 
+(defun emacsvox-eat--deletion-cue-allowed-p (intent)
+  "Return non-nil when INTENT warrants a cue without a visible removal.
+Shell editing shortcuts can signal end of input or an application command."
+  (not (memq (plist-get intent :action) '(backward-kill delete-or-eof))))
+
 (defun emacsvox-eat--resolve-deletion-as-cue ()
   "Resolve a transported deletion as a cue, or clear it when ineligible."
   (when-let* ((intent emacsvox-eat--deletion-intent))
     (let ((present-p
            (and (plist-get intent :transported)
+                (emacsvox-eat--deletion-cue-allowed-p intent)
                 (emacsvox-eat--raw-input-feedback-eligible-p))))
       (emacsvox-eat--cancel-deletion)
       (when present-p (emacsvox-eat--present-deletion-cue)))))
@@ -540,7 +553,7 @@ The return value is one of `submit', `backspace', `delete', `kill', or nil."
 (defun emacsvox-eat--begin-deletion (action count)
   "Begin an observed terminal deletion for ACTION repeated COUNT times.
 Return its serial, or nil when rendered feedback would be unsafe."
-  (when (and (memq action '(backspace delete kill))
+  (when (and (memq action emacsvox-eat--deletion-actions)
              (not (eq emacsvox-eat-application-profile 'vim))
              (emacsvox-eat--raw-input-feedback-eligible-p))
     (when-let* ((screen (ignore-errors (emacsvox-eat--capture-screen))))
@@ -657,7 +670,7 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
                (emacsvox-eat--snapshot-row-local-cursor snapshot row))
               (row-start (emacsvox-eat--snapshot-row-start old row)))
     (pcase (plist-get intent :action)
-      ('backspace
+      ((or 'backspace 'backward-kill)
        (when (and (< new-cursor old-cursor)
                   (<= 0 new-cursor old-cursor (length old-row)))
          (let* ((candidate (substring old-row new-cursor old-cursor))
@@ -673,7 +686,7 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
                    (emacsvox-eat--snapshot-range-concealed-p
                     old (+ row-start new-cursor) (+ row-start old-cursor))))
              candidate))))
-      ((or 'delete 'kill)
+      ((or 'delete 'kill 'delete-or-eof)
        (when (and (= new-cursor old-cursor)
                   (<= 0 old-cursor (length old-row)))
          ;; A longest common prefix can pass the cursor when neighbouring
@@ -684,6 +697,8 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
                                     (string-trim-right (substring new-row new-cursor))))
                      (removed (- (length before) (length after)))
                      ((> removed 0))
+                     ((or (not (eq (plist-get intent :action) 'delete-or-eof))
+                          (<= removed (plist-get intent :count))))
                      (end (+ old-cursor removed))
                      ((equal after (concat (substring before 0 old-cursor)
                                            (substring before end))))
@@ -736,21 +751,22 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
     content))
 
 (defun emacsvox-eat--present-observed-deletion (intent snapshot)
-  "Present deletion INTENT from its rendered result in SNAPSHOT."
+  "Present INTENT from SNAPSHOT and return non-nil if this handled the update."
   (let ((text (emacsvox-eat--observed-deleted-text intent snapshot)))
     (emacsvox-eat--cancel-deletion)
-    (cond
-     ((null text) (emacsvox-eat--present-deletion-cue))
-     ((length= text 1) (emacsvox-eat--speak-deleted-character (aref text 0)))
-     (t
-      (emacsvox-eat--submit
-       (emacsvox-eat--deleted-text-content text intent)
-       (emacsvox-eat--facts
-        'command-input 'object-changed nil
-        '(:command-input-origin current :edit-operation deletion))
-       'edit nil 'replaceable
-       (emacsvox-eat--terminal-delivery-key 'deletion))))
-    t))
+    (when (or text (emacsvox-eat--deletion-cue-allowed-p intent))
+      (cond
+       ((null text) (emacsvox-eat--present-deletion-cue))
+       ((length= text 1) (emacsvox-eat--speak-deleted-character (aref text 0)))
+       (t
+        (emacsvox-eat--submit
+         (emacsvox-eat--deleted-text-content text intent)
+         (emacsvox-eat--facts
+          'command-input 'object-changed nil
+          '(:command-input-origin current :edit-operation deletion))
+         'edit nil 'replaceable
+         (emacsvox-eat--terminal-delivery-key 'deletion))))
+      t)))
 
 (defun emacsvox-eat--navigation-intent-current-p (intent)
   "Return non-nil when content-free navigation INTENT is still current."
@@ -921,7 +937,7 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
          (action (emacsvox-eat--raw-input-action event))
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
-    (unless (memq action '(backspace delete kill))
+    (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
     (cond
      ((eq emacsvox-eat-application-profile 'vim)
@@ -959,9 +975,8 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
 (defun emacsvox--advice-eat-self-input-around
     (original count &optional event)
   "Call ORIGINAL, observing rendered deletion for COUNT copies of EVENT.
-Return is deliberately silent.  Backspace, Delete, and forward kills are
-announced only from their later public-screen result, with an action cue when
-that is ambiguous."
+Return is deliberately silent.  Wait for a visible removal before naming
+text.  Only unambiguous deletion keys can give a cue on their own."
   (let* ((event (or event last-command-event))
          (action (emacsvox-eat--raw-input-action event))
          (serial (emacsvox-eat--begin-deletion action count))
