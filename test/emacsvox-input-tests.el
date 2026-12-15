@@ -963,5 +963,48 @@ Return the reader's result and the speech and stop events in order."
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-input-copy-filters-preserve-protected-spans ()
+  "A filter stripping formatting must not expose password or private fields."
+  (dolist (command '(kill-ring-save kill-region))
+    (dolist (property '(eww-form emacsvox-aural--password-source ordinary))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+            (global-mark-ring nil) (transient-mark-mode t) (select-active-regions nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+            (emacsvox-aural-presentation-history nil) (calls 0) queued)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'tts--speak)
+                   (lambda (text) (push (emacsvox-aural--feedback-copy text) queued))))
+          (with-temp-buffer
+            (insert "From SamplePhrase here")
+            (put-text-property 6 18 property
+                               (if (eq property 'eww-form) '(:type "password") 'hidden))
+            (setq-local filter-buffer-substring-function
+                        (lambda (start end delete)
+                          (cl-incf calls)
+                          (prog1 (buffer-substring-no-properties start end)
+                            (when delete (delete-region start end)))))
+            (set-mark (point-max))
+            (goto-char 1)
+            (call-interactively command)
+            (should (= calls 1))
+            (should (eq (zerop (buffer-size)) (eq command 'kill-region))))
+          (should (equal (car kill-ring) "From SamplePhrase here"))
+          (should-not (get-text-property 6 'eww-form (car kill-ring)))
+          (with-temp-buffer
+            (call-interactively #'emacsvox-speak-current-kill)
+            (call-interactively #'yank)
+            (should (equal (buffer-string) (car kill-ring)))
+            (call-interactively #'emacsvox-speak-line))
+          (let ((expected (pcase property
+                            ('eww-form "From hidden password here")
+                            ('ordinary "From SamplePhrase here")
+                            (_ "From hidden text here"))))
+            (should (member (concat "kill 1 " expected) queued))
+            (should (member expected queued))
+            (unless (eq property 'ordinary)
+              (should-not (string-search "SamplePhrase"
+                                         (format "%S" (list queued emacsvox-aural-presentation-history)))))))))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here

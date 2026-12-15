@@ -381,22 +381,25 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
                   (start end properties &optional object))
 
 (defun emacsvox--extract-kill (extract beg end &optional delete)
-  "Pass BEG, END and DELETE to EXTRACT, retaining protection from overlays."
+  "Pass BEG, END and DELETE to EXTRACT, retaining source protection."
   (let* ((filter-buffer-substring-function extract)
          (start (min beg end)) (limit (max beg end)) (pos start) ranges)
     (while (< pos limit)
-      (let ((next (next-single-char-property-change pos 'secret nil limit)))
-        (when (get-char-property pos 'secret)
-          (push (cons (- pos start) (- next start)) ranges))
+      (let ((next (next-char-property-change pos limit)))
+        (when (or (get-char-property pos 'secret) (emacsvox-aural--password-at-p pos))
+          (push (list (- pos start) (- next start)
+                      (if (eq (get-text-property pos 'emacsvox-aural--password-source) 'hidden)
+                          'hidden t))
+                ranges))
         (setq pos next)))
     (let* ((original (and ranges (buffer-substring-no-properties start limit)))
            (text (funcall extract beg end delete)))
       (when (and ranges (stringp text))
         (setq text (copy-sequence text))
         ;; A filter may change the offsets of the protected characters.
-        (unless (equal text original) (setq ranges (list (cons 0 (length text)))))
-        (pcase-dolist (`(,from . ,to) ranges)
-          (put-text-property from to 'emacsvox-aural--password-source t text)
+        (unless (equal text original) (setq ranges (list (list 0 (length text) t))))
+        (pcase-dolist (`(,from ,to ,kind) ranges)
+          (put-text-property from to 'emacsvox-aural--password-source kind text)
           (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text)))
       text)))
 
