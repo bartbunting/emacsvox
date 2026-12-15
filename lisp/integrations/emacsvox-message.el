@@ -389,6 +389,23 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
 (advice-add 'mml-attach-buffer :around #'emacsvox--advice-mml-attach-buffer-around
             '((name . emacsvox)))
 
+(defvar emacsvox-speak--reading-transform-function)
+
+(defun emacsvox-message--field-line-reader (field)
+  "Include the name of FIELD when point is on a continuation line."
+  (let ((reader (bound-and-true-p emacsvox-speak--reading-transform-function))
+        (label
+         (and field
+              (save-match-data
+                (save-excursion
+                  (beginning-of-line)
+                  (when (and (looking-at-p "[ \t]")
+                             (re-search-backward "^[^ \t\n:]+:" nil t))
+                    (emacsvox-aural-source-substring (point) (match-end 0))))))))
+    (if (not label) reader
+      (lambda (text start end unit)
+        (concat label " " (if reader (funcall reader text start end unit) text))))))
+
 (defun emacsvox-message--speak-destination (field)
   "Read the destination of a jump to FIELD or another part of the draft."
   (let ((facts
@@ -404,11 +421,13 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
             '(:states (empty))))))
     (if tts-quiet
         (emacsvox-message--present nil facts 'large-movement 'navigation)
-      (emacsvox-aural-call-with-submission
-       #'emacsvox-speak--present-physical-line
-       :module 'message :occasion 'navigation :facts facts
-       :arguments (list nil (list (emacsvox-aural-compatibility-icon
-                                   'large-movement)))))))
+      (let ((emacsvox-speak--reading-transform-function
+             (emacsvox-message--field-line-reader field)))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox-speak--present-physical-line
+         :module 'message :occasion 'navigation :facts facts
+         :arguments (list nil (list (emacsvox-aural-compatibility-icon
+                                     'large-movement))))))))
 
 (pcase-dolist
     (`(,target . ,field)

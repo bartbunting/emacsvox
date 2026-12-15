@@ -937,5 +937,36 @@
         (should (string-empty-p
                  (car (emacsvox-test--posting-output #'message-goto-signature))))))))
 
+(ert-deftest emacsvox-posting-message-folded-field-jump-reads-label-and-current-line ()
+  "Identify the field without repeating other recipients or exposing a mask."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (insert "To: First,\n   Final\nCc: Another,\n\tLast "
+            (propertize "PrivateAddress" 'secret t)
+            "\nSubject: Simple\n" mail-header-separator "\nBody")
+    (font-lock-ensure)
+    (set-buffer-modified-p nil)
+    (let ((emacsvox-use-icons t))
+      (pcase-dolist
+          (`(,command ,label ,value)
+           '((message-goto-to "To:" "Final")
+             (message-goto-cc "Cc:" "Last")
+             (message-goto-subject "Subject:" "Simple")))
+        (let* ((result (emacsvox-test--posting-output
+                        (lambda () (call-interactively command))))
+               (sequence (emacsvox-test--posting-sequence (car result)))
+               (text (string-join (nthcdr 2 sequence) " ")))
+          (should (eolp))
+          (should-not (buffer-modified-p))
+          (should (equal (seq-take sequence 2) '(stop large-movement)))
+          (should (string-prefix-p label text))
+          (should-not (string-search label text (length label)))
+          (should (string-search value text))
+          (should-not (string-match-p "Another\\|First\\|PrivateAddress"
+                                      (prin1-to-string result)))
+          (when (eq command 'message-goto-cc)
+            (should (string-search "hidden password" text))))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
