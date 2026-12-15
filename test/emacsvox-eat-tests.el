@@ -1475,6 +1475,7 @@ With QUOTE, use the semi-character quoted input command."
               (eat-term-set-parameter eat-terminal 'input-function
                                       (lambda (_term bytes) (push bytes sent)))
               (if quote (eat-semi-char-mode) (eat-char-mode))
+              (eat-term-resize eat-terminal 80 6)
               (eat-term-process-output eat-terminal input)
               (eat-term-redisplay eat-terminal)
               (goto-char (eat-term-display-cursor eat-terminal))
@@ -1509,6 +1510,23 @@ With QUOTE, use the semi-character quoted input command."
                    '("\C-u" (deletion "left ")))))
   (should (equal (emacsvox-eat-test--shell-edit "$ book\e[3D" ?\C-d "\e[P")
                  '("\C-d" (deletion ?o)))))
+
+(ert-deftest emacsvox-eat-deletions-include-the-last-cell-before-wrap ()
+  "At the right edge EAT can leave the visual cursor on the erased cell."
+  (let ((prefix (make-string 76 ?x)))
+    (dolist (erase '("\b \b" "\b\e[K"))
+      (should (equal (cadr (emacsvox-eat-test--shell-edit
+                            (concat prefix " las") 'backspace erase))
+                     '(deletion ?s))))
+    (should (equal (cadr (emacsvox-eat-test--shell-edit
+                          (concat prefix " las") ?\C-w "\r\e[77C\e[K"))
+                   '(deletion "las")))
+    (should (equal (cadr (emacsvox-eat-test--shell-edit
+                          (concat prefix "  界") 'backspace "\r\e[78C\e[K"))
+                   '(deletion ?界)))
+    (should (equal (cadr (emacsvox-eat-test--shell-edit
+                          (concat prefix " la\e[8ms\e[m") 'backspace "\b\e[K"))
+                   '(cue)))))
 
 (ert-deftest emacsvox-eat-shell-edit-needs-proof-of-deletion ()
   "No deletion cue on silence or EOF.  An unrelated reply remains audible."

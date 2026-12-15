@@ -617,14 +617,15 @@ Return its serial, or nil when rendered feedback would be unsafe."
       (when (< -1 row (length starts)) (aref starts row)))))
 
 (defun emacsvox-eat--snapshot-row-local-cursor (snapshot row)
-  "Return SNAPSHOT's cursor offset relative to ROW, or nil."
+  "Return SNAPSHOT's logical cursor offset relative to ROW, or nil."
   (when-let* ((offset (plist-get snapshot :cursor-offset))
               ((integerp offset))
               (cursor-row (plist-get snapshot :cursor-row))
               ((integerp cursor-row))
               ((= row cursor-row))
               (start (emacsvox-eat--snapshot-row-start snapshot row)))
-    (- offset start)))
+    ;; A pending wrap leaves the displayed cursor on the last character.
+    (+ (- offset start) (if (plist-get snapshot :cursor-past-margin) 1 0))))
 
 (defun emacsvox-eat--rows-equal-except-p (old-rows new-rows row)
   "Return non-nil when OLD-ROWS and NEW-ROWS differ, if at all, only at ROW."
