@@ -118,9 +118,24 @@ Returns a string with appropriate personality."
      (p (emacsvox-widget-summarize p))
      (t (message "Widget at point has no parent")))))
 
+(defun emacsvox-widget--protected-field-p (widget)
+  "Check WIDGET before its value reader removes protection and overlays."
+  (when-let* ((buffer (widget-field-buffer widget)))
+    (with-current-buffer buffer
+      (save-restriction
+        (widen)
+        (let ((pos (widget-field-start widget))
+              (end (widget-field-end widget)))
+          (while (and (< pos end)
+                      (not (or (get-char-property pos 'secret)
+                               (emacsvox-aural--password-at-p pos))))
+            (setq pos (next-char-property-change pos end)))
+          (< pos end))))))
+
 (defun emacsvox-widget--masked-p (widget)
   "Return non-nil if WIDGET or one of its children masks its value."
   (or (widget-get widget :secret)
+      (emacsvox-widget--protected-field-p widget)
       (cl-some #'emacsvox-widget--masked-p (widget-get widget :children))))
 
 (defun emacsvox-widget--summary (widget)
@@ -677,7 +692,9 @@ widget before summarizing."
                           (read-passwd (format "%s: " (or tag "Value"))
                                        nil (widget-apply w :value-get))))
            ((emacsvox-widget--masked-p w)
-            (user-error "Edit the masked fields individually"))
+            (if (widget-field-buffer w)
+                (user-error "Edit protected text in the field")
+              (user-error "Edit the masked fields individually")))
            (t (widget-apply w :prompt-value tag (widget-value w) nil)))))
     (widget-value-set w value)
     (widget-setup)

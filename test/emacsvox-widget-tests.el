@@ -455,5 +455,56 @@
                                             (list minibuffer-history speech))))
       (should (string-match-p "Key.*hidden" (car speech))))))
 
+(ert-deftest emacsvox-widget-protected-span-stays-in-place ()
+  "Do not expand a protected part of a field into speech or a prompt."
+  (dolist (kind '(text overlay paste))
+    (ert-info ((format "Protection by %s" kind))
+      (with-temp-buffer
+        (use-local-map widget-keymap)
+        (let* ((value "Before PrivateSample After")
+               (parent (widget-create
+                        '(group :tag "Form"
+                                (editable-field :tag "Name")
+                                (editable-field :tag "Note"))
+                        :value (list "Example" value)))
+               (name (car (widget-get parent :children)))
+               (note (cadr (widget-get parent :children)))
+               speech messages)
+          (widget-setup)
+          (goto-char (widget-field-start note))
+          (search-forward "PrivateSample")
+          (let ((beg (match-beginning 0)) (end (point)))
+            (pcase kind
+              ('text (put-text-property beg end 'secret ?*))
+              ('overlay (overlay-put (make-overlay beg end) 'secret ?*))
+              ('paste (emacsvox--protect-yanked-range beg end t)))
+            (goto-char (widget-field-start name))
+            (cl-letf (((symbol-function 'tts-speak)
+                       (lambda (text) (push text speech)))
+                      ((symbol-function 'emacsvox-icon) #'ignore)
+                      ((symbol-function 'message)
+                       (lambda (fmt &rest args)
+                         (when fmt (push (apply #'format fmt args) messages)))))
+              (call-interactively #'widget-forward)
+              (should (eq note (widget-at (point))))
+              (call-interactively #'emacsvox-widget-summarize-parent)
+              (call-interactively #'widget-end-of-line)
+              (call-interactively #'widget-beginning-of-line)
+              (call-interactively #'widget-backward))
+            (should-not (string-match-p
+                         "PrivateSample" (prin1-to-string (list speech messages))))
+            (should (string-match-p "Note.*hidden" (nth 2 speech)))
+            (should (string-match-p "Form.*hidden" (nth 1 speech)))
+            (should (string-match-p "Example" (car speech)))
+            (goto-char (widget-field-start note))
+            (cl-letf (((symbol-function 'read-from-minibuffer)
+                       (lambda (&rest _) (ert-fail "Opened an unprotected prompt"))))
+              (should-error
+               (call-interactively #'emacsvox-widget-update-from-minibuffer)
+               :type 'user-error))
+            (should (equal value (widget-value note)))
+            (should (or (get-char-property beg 'secret)
+                        (emacsvox-aural--password-at-p beg)))))))))
+
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here
