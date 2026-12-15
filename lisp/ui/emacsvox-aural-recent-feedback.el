@@ -341,9 +341,10 @@ the value across sessions."
          (summary
           (format
            (concat
-            "%s. Object %s. Source %s. Occasion %s. Voice %s. "
-            "Earcons %s. Status %s. Heard at %s.")
+            "%s%s Object %s. Source %s. Occasion %s. Voice %s. "
+            "Earcons %s. Status %s. Queued at %s.")
            (aref entry 0)
+           (if (string-match-p (rx (any ".?!…") eos) (aref entry 0)) "" ".")
            (aref entry 1)
            (aref entry 2)
            (aref entry 3)
@@ -351,9 +352,12 @@ the value across sessions."
            (aref entry 5)
            (aref entry 6)
            (aref entry 7))))
-    (if (fboundp 'tts-speak)
-        (tts-speak summary)
-      (message "%s" summary))
+    (emacsvox-aural-ui--speak-feedback
+     (propertize summary
+                 emacsvox-aural-facts-property '(:role aural-interface)
+                 emacsvox-aural-object-property
+                 (list 'recent-feedback (tabulated-list-get-id)))
+     nil)
     summary))
 
 (defun emacsvox-aural-recent-feedback-explain ()
