@@ -783,5 +783,41 @@
                  (should-not (file-exists-p file))))
            (when (buffer-live-p target) (kill-buffer target))))))))
 
+(ert-deftest emacsvox-bookshare-empty-list-has-a-readable-result ()
+  "Read an empty list once and keep a supplied explanation or error."
+  (dolist (reply '(("<book><list/></book>" "No Bookshare results")
+                   ("<book><list>  </list></book>" "No Bookshare results")
+                   ("<status-code>200</status-code><book><list/></book>"
+                    "No Bookshare results")
+                   ("<book><page>1</page><num-pages>0</num-pages><list/></book>"
+                    "No Bookshare results")
+                   ("<status-code>200</status-code><messages><string>Try again</string></messages><list/>"
+                    "Try again")
+                   ("<messages><string>Nothing matches</string></messages><book><list/></book>"
+                    "Nothing matches")
+                   ("<status-code>403</status-code><book><list/></book>" "403")))
+    (let* ((response (with-temp-buffer
+                       (insert "<bookshare>" (car reply) "</bookshare>")
+                       (libxml-parse-xml-region (point-min) (point-max))))
+           (output
+            (emacsvox-test--bookshare-output
+             (lambda ()
+               (let ((last-input-event ?l))
+                 (cl-letf (((symbol-function 'emacsvox-bookshare-get-result)
+                            (lambda (_) response)))
+                   (call-interactively (key-binding "l"))
+                   (should (looking-at-p (concat ".*" (cadr reply)))))))))
+           (wire (car output))
+           (plan (car (cadr output)))
+           (facts (emacsvox-aural-concrete-plan-facts plan)))
+      (should (string-match (cadr reply) wire))
+      (should-not (string-match-p (cadr reply) wire (match-end 0)))
+      (should-not (plist-get facts :line-condition))
+      (should (eq 'bookshare (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                        :module)))
+      (if (equal (cadr reply) "No Bookshare results")
+          (should (memq 'operation-completed (plist-get facts :events)))
+        (should-not (string-search "No Bookshare results" (nth 2 output)))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

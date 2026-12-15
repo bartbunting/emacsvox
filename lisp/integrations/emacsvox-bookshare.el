@@ -654,13 +654,9 @@ b Browse
 
 (defun emacsvox-bookshare-apply-handler (element)
   "Lookup and apply installed handler."
-  (let* ((tag (dom-tag element))
-         (handler  (emacsvox-bookshare-handler-get tag)))
-    (cond
-     ((and handler (fboundp handler))
-      (funcall handler element))
-     (t ; Can't get here:
-      (insert (format "Handler for %s not implemented yet.\n" tag))))))
+  ;; libxml can preserve whitespace inside an otherwise empty list.
+  (unless (and (stringp element) (string-blank-p element))
+    (funcall (emacsvox-bookshare-handler-get (dom-tag element)) element)))
 
 (defun emacsvox-bookshare-bookshare-handler (response)
   "Handle Bookshare response."
@@ -681,7 +677,9 @@ b Browse
   "Handle messages element."
   
   (let ((start (point)))
-    (insert (emacsvox-dom-inner-text (dom-child-by-tag messages 'string)))
+    (let ((explanation (emacsvox-dom-inner-text (dom-child-by-tag messages 'string))))
+      (unless (string-blank-p explanation)
+        (insert (propertize explanation 'bookshare-message t))))
     (insert "\t")
     (insert
      (mapconcat
@@ -932,7 +930,15 @@ b Browse
           (goto-char (point-max))
           (insert "\n\f\n")
           (setq start (point))
-          (emacsvox-bookshare-bookshare-handler response)))
+          (emacsvox-bookshare-bookshare-handler response)
+          (when (and (not failed) (dom-by-tag response 'list)
+                     (not (dom-by-tag response 'result)))
+            ;; A status code or page count alone does not explain an empty list.
+            (if-let* ((message-start (text-property-any start (point) 'bookshare-message t)))
+                (setq start message-start)
+              (unless (bolp) (insert "\n"))
+              (setq start (point))
+              (insert "No Bookshare results\n")))))
       (setq next-uri emacsvox-bookshare-last-action-uri))
     (unless failed (setq emacsvox-bookshare-last-action-uri next-uri))
     (goto-char start)
