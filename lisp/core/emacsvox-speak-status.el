@@ -307,11 +307,49 @@ Automatic notices still follow the message preference and duplicate filter."
 (defvar emacsvox-speak--prepared-destination nil
   "Destination text prepared before the first sound is recorded.")
 
+(defconst emacsvox-speak--header-separator "[[:space:]|:–—]"
+  "Boundary between the buffer name and other header fields.")
+
+(defun emacsvox-speak--header-name-pattern (name)
+  "Match NAME as a complete header field, capturing its text in group one."
+  (let ((separator emacsvox-speak--header-separator))
+    (concat "\\(?:\\`\\|" separator "\\)\\(" (regexp-quote name)
+            "\\)\\(?:\\'\\|" separator "\\)")))
+
+(defun emacsvox-speak--protect-header-names (header)
+  "Keep explicit masks on every complete copy of the buffer name in HEADER."
+  (let ((masked (emacsvox-aural--mask-passwords header)))
+    (when (text-property-not-all 0 (length masked) 'emacsvox-aural--masked-password
+                                 nil masked)
+      (let* ((name (buffer-name))
+             (pattern (emacsvox-speak--header-name-pattern name))
+             (case-fold-search nil) (pos 0) starts)
+        (save-match-data
+          (while (string-match pattern header pos)
+            (push (match-beginning 1) starts)
+            (setq pos (match-end 1))))
+        (when (cdr starts)
+          ;; Masks preserve character positions.  Merge their coverage before
+          ;; replacing them with words, even when different parts are marked.
+          (setq header (copy-sequence header))
+          (dotimes (offset (length name))
+            (when-let* ((kind (seq-some
+                               (lambda (start)
+                                 (get-text-property (+ start offset)
+                                                    'emacsvox-aural--masked-password masked))
+                               starts)))
+              (dolist (start starts)
+                (let ((at (+ start offset)))
+                  (put-text-property at (1+ at) 'emacsvox-aural--password-source
+                                     kind header)))))))))
+  header)
+
 (defun emacsvox-speak--formatted-header ()
   "Keep a literal header's text properties even without redisplay."
-  (if (and (stringp header-line-format) (not (string-search "%" header-line-format)))
-      header-line-format
-    (format-mode-line header-line-format nil nil (current-buffer))))
+  (emacsvox-speak--protect-header-names
+   (if (and (stringp header-line-format) (not (string-search "%" header-line-format)))
+       header-line-format
+     (format-mode-line header-line-format nil nil (current-buffer)))))
 
 (defun emacsvox-speak--destination (icon &optional all)
   "Stop previous speech, play ICON and read the selected buffer's status.
@@ -522,10 +560,8 @@ Keep the header's protection on every matching field."
   "Put the buffer name before HEADER once and remember its protection."
   (let* ((name (buffer-name))
          (case-fold-search nil)
-         (separator "[[:space:]|:–—]")
-         (pattern (concat "\\(?:\\`\\|" separator "\\)\\(" (regexp-quote name)
-                          "\\)\\(?:\\'\\|" separator "\\)"))
-         (trim (concat separator "+"))
+         (pattern (emacsvox-speak--header-name-pattern name))
+         (trim (concat emacsvox-speak--header-separator "+"))
          (pos 0) label parts)
     (save-match-data
       (while (string-match pattern header pos)

@@ -1886,5 +1886,52 @@
       (kill-buffer first)
       (kill-buffer second))))
 
+(ert-deftest emacsvox-speak-status-graphical-protects-repeated-header-names ()
+  "A repeated buffer name cannot restore a masked part of another copy."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "header-copies" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-speak-messages nil)
+         (emacsvox-play-program nil) (emacsvox-last-message nil)
+         (emacsvox-aural-presentation-history-limit 30)
+         (emacsvox-notifications-buffer (generate-new-buffer " *header copies*")))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (sample '((("%b | " (:propertize "%b" secret t)) "hidden password")
+                            (((:propertize "%b" secret t) " | %b") "hidden password")
+                            (("%b | " (:propertize "PrivateTitle" secret t) ": Reader")
+                             "hidden password: Reader")
+                            (((:propertize "PrivateTitle" secret t) ": Reader | PrivateTitle: "
+                              (:propertize "Reader" secret t))
+                             "hidden password: hidden password")))
+            (with-temp-buffer
+              (rename-buffer "PrivateTitle: Reader")
+              (switch-to-buffer (current-buffer))
+              (setq-local header-line-format (car sample) emacsvox-use-icons nil
+                          emacsvox-mail-alert nil)
+              (let ((emacsvox-aural-presentation-history nil) packets)
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text &rest _) (push text packets))))
+                  (emacsvox-speak--destination 'select-object)
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                  (should (equal (string-clean-whitespace (apply #'concat (nreverse packets)))
+                                 (cadr sample)))
+                  (should (equal (emacsvox-aural--feedback-buffer-name) (cadr sample)))
+                  (setq packets nil)
+                  (call-interactively #'emacsvox-speak-header-line)
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (should (equal emacsvox-last-message
+                               (concat (cadr sample) " | " (cadr sample))))
+                (should packets)
+                (should-not (string-search "PrivateTitle" (apply #'concat packets)))
+                (should-not (string-search "PrivateTitle"
+                                           (prin1-to-string emacsvox-aural-presentation-history)))
+                (should (string-search "PrivateTitle" (format-mode-line header-line-format))))))
+          (with-current-buffer emacsvox-notifications-buffer
+            (should-not (string-search "PrivateTitle" (buffer-string)))))
+      (delete-process tts-speaker-process)
+      (kill-buffer emacsvox-notifications-buffer))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
