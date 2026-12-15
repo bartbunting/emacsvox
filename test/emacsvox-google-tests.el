@@ -52,5 +52,67 @@
       (get-text-property (point-min) 'face)
       'font-lock-doc-face))))
 
+(defun emacsvox-test--gmaps-search (response tracked command)
+  "Run COMMAND with a local RESPONSE and optional TRACKED speech.
+Return the protocol writes and semantic plans for the result."
+  (let* ((speaker (make-pipe-process :name "maps-test" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-use-icons t)
+         (emacsvox-speak-messages nil)
+         (emacsvox--tracked-reading-session nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         (gmaps-api-key nil)
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'g-json-from-url) (lambda (_) response))
+                  ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (target text)
+                     (when (eq speaker target) (push text writes)))))
+          (process-put speaker tts--tracked-playback-completion-property tracked)
+          (funcall command)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)))
+      (when emacsvox--tracked-reading-session
+        (emacsvox--tracked-reading-cancel t))
+      (delete-process speaker))))
+
+(ert-deftest emacsvox-google-places-reads-only-the-new-results ()
+  "Interrupt older results before the completion cue on either server."
+  (dolist (tracked '(t nil))
+    (with-temp-buffer
+      (let ((gmaps-my-address nil)) (gmaps-mode))
+      (let ((inhibit-read-only t)) (insert "Earlier result.\n"))
+      (let* ((result
+              (emacsvox-test--gmaps-search
+               '((status . "OK")
+                 (results . [((name . "Hill Park") (types . "park")
+                              (vicinity . "Hill Road"))]))
+               tracked (lambda ()
+                         (funcall-interactively #'gmaps-places-search "Park"))))
+             (wire (car result))
+             (stop (string-match "^s$" wire))
+             (done (string-match "task-done" wire))
+             (select (string-match "select-object" wire))
+             (words (string-match "Hill Park" wire)))
+        (should (looking-at "Places"))
+        (should (and stop done select words (< stop done select words)))
+        (should-not (string-match-p "^s$" wire done))
+        (should-not (string-match-p "Earlier result" wire))
+        (should (eq (and (string-match-p "tracked_dispatch" wire) t) tracked))
+        (should (eq 'gmaps (plist-get (emacsvox-aural-concrete-plan-context
+                                       (car (last (cadr result)))) :module)))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here
