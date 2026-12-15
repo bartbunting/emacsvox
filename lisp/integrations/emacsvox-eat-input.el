@@ -240,6 +240,8 @@ reaches this advice."
         (with-current-buffer terminal-buffer
           (emacsvox-eat--clear-sensitive-screen-state)
           (setq emacsvox-eat--secure-input-active-p nil)
+          ;; Exclude any delayed echo, including soft wraps of the input row.
+          (when completed-p (setq emacsvox-eat--output-skip-row-p 'protected))
           (when (and interactive-p (emacsvox-eat--selected-buffer-p))
             ;; Feedback must not prevent a password send or mask its error.
             (condition-case nil

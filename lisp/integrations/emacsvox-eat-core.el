@@ -624,9 +624,20 @@ the terminal still existed instead of consulting its deleted cursor."
 
 (defun emacsvox-eat--observe-screen ()
   "Capture and aggregate the current EAT screen without producing speech."
-  (when-let* ((new (emacsvox-eat--capture-screen)))
+  ;; An echo split across updates can look like a progress indicator.
+  ;; End the burst without retaining or classifying the protected row.
+  (when-let* ((new (if (eq emacsvox-eat--output-skip-row-p 'protected)
+                       (progn (emacsvox-eat--cancel-quiescence) nil)
+                     (emacsvox-eat--capture-screen))))
     (let ((old emacsvox-eat--screen-snapshot)
           (navigation (emacsvox-eat--current-navigation-intent)))
+      ;; Protected input drops the previous screen.  Use the new screen as
+      ;; its own baseline so only independently collected replies can speak.
+      (when (and (null old)
+                 (or emacsvox-eat--collected-output
+                     emacsvox-eat--unfinished-output
+                     emacsvox-eat--pending-prompt))
+        (setq old new))
       ;; An application can exit while its terminal is in the background.
       (when (and (eq emacsvox-eat-application-profile 'vim)
                  (plist-get old :alternate-screen)
@@ -712,6 +723,7 @@ the terminal still existed instead of consulting its deleted cursor."
                  (not (and (eq emacsvox-eat-application-profile 'vim)
                            (emacsvox-eat--vim-unchanged-input-p)))
                  (zerop emacsvox-eat--collected-output-lines)
+                 (null emacsvox-eat--unfinished-output)
                  (null emacsvox-eat--pending-prompt)
                  (null emacsvox-eat--pending-alternate-screen-transitions))
             (emacsvox-eat--cancel-quiescence)
@@ -807,6 +819,7 @@ the terminal still existed instead of consulting its deleted cursor."
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
   (setq emacsvox-eat--screen-snapshot nil
+        emacsvox-eat--output-skip-row-p nil
         emacsvox-eat--recent-input nil
         emacsvox-eat--recent-navigation-intent nil
         emacsvox-eat--pending-navigation-intent nil

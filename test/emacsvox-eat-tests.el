@@ -611,6 +611,58 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
             :compatibility-actions ((icon task-done)))))))
       (should-not (string-match-p secret (format "%S" submissions))))))
 
+(ert-deftest emacsvox-eat-password-resumes-with-fresh-output-once ()
+  "Only the reply below the protected input row is automatic output."
+  (dolist (case '((("\r\naccepted\r\nNext? ") ("accepted\nNext? "))
+                   (("\r\nAgain? ") ("Again? "))
+                   (("sample" "-input" "\r\ntry again\r\n") ("try again"))
+                   (("sample-input\r\naccepted\r\n") ("accepted"))
+                   (("1" " 2%" "\r\nreply\r\n") ("reply"))
+                   (("1" away " 2%" back " 3%" "\r\nreply\r\n") ("reply"))
+                   ((away "sample\r\nreply\r\n" back) nil)
+                   (("\e]51;e;B\e\\home$ \e]51;e;C\e\\") ("home$ "))
+                   (("\r\n\e[8mhidden\e[0m\r\nanswer\r\n") ("      \nanswer"))))
+    (with-temp-buffer
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((ems--interactive-fn-name 'eat-send-password)
+            (foreground t)
+            speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () foreground))
+                      ((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
+                      ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech)))
+                      ((symbol-function 'read-passwd) (lambda (&rest _) "sample-input"))
+                      ((symbol-function 'eat-term-send-string) #'ignore)
+                      ((symbol-function 'eat-self-input) #'ignore))
+              (setq-local emacsvox-eat-prompt-feedback 'text
+                          eat-enable-shell-prompt-annotation nil
+                          eat-enable-auto-line-mode nil
+                          eat-query-before-killing-running-terminal nil)
+              (setf (eat-term-parameter eat-terminal 'ui-command-function) #'eat--handle-uic)
+              (emacsvox-eat--install-prompt-observer)
+              (eat-term-resize eat-terminal 20 5)
+              (eat-term-process-output eat-terminal "Secure input> ")
+              (eat-term-redisplay eat-terminal)
+              (eat-send-password)
+              (should-not emacsvox-eat--screen-snapshot)
+              (should (equal speech '("Secure terminal input sent")))
+              (setq speech nil)
+              (dolist (chunk (car case))
+                (pcase chunk
+                  ('away (setq foreground nil) (emacsvox-eat--check-foreground))
+                  ('back (setq foreground t))
+                  (_ (emacsvox-eat-test--deliver-screen eat-terminal chunk))))
+              (should (equal (nreverse speech) (cadr case)))
+              (setq speech nil)
+              (emacsvox-eat-test--deliver-screen eat-terminal "\r\nmore\r\n")
+              (should (equal speech '("more"))))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
+
 (ert-deftest emacsvox-eat-password-cancellation-clears-secure-state ()
   "A quit from protected input is re-signalled after content-free cleanup."
   (with-temp-buffer

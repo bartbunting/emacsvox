@@ -61,7 +61,8 @@
   "Owned marker at the first unfinished rendered output row.")
 
 (defvar-local emacsvox-eat--output-skip-row-p nil
-  "Non-nil when the unfinished rendered row belongs to terminal input.")
+  "Non-nil when the unfinished rendered row belongs to terminal input.
+The value `protected' also excludes delayed echo from screen observation.")
 
 (defvar-local emacsvox-eat--output-partial ""
   "Bounded redacted soft-wrapped prefix of the unfinished logical line.")
@@ -151,8 +152,10 @@
   (emacsvox-eat--forget-submitted-menu)
   (when (markerp emacsvox-eat--output-frontier)
     (set-marker emacsvox-eat--output-frontier nil))
+  ;; Focus changes must not turn delayed protected input into output.
+  (unless (eq emacsvox-eat--output-skip-row-p 'protected)
+    (setq emacsvox-eat--output-skip-row-p nil))
   (setq emacsvox-eat--output-frontier nil
-        emacsvox-eat--output-skip-row-p nil
         emacsvox-eat--output-partial ""
         emacsvox-eat--output-partial-truncated-p nil)
   (emacsvox-eat--clear-collected-output))
@@ -277,6 +280,10 @@ escape parsing or shell-prompt guessing is performed here."
            (setq emacsvox-eat--prompt-result-pending-p nil)
            (cl-incf emacsvox-eat--prompt-result-serial))
          (setcdr range (point-marker))
+         (when (eq emacsvox-eat--output-skip-row-p 'protected)
+           ;; An identified prompt can follow input without a newline.
+           ;; Keep the input row excluded from ordinary output.
+           (setq emacsvox-eat--output-skip-row-p t))
          (let* ((begin (car range))
                 (visible (emacsvox-eat--visible-output
                           begin (point) emacsvox-eat--maximum-output-characters)))
@@ -449,6 +456,13 @@ shorter row. Its rendered buffer uses one position per terminal cell."
          (goto-char newline)
          (>= (- newline (line-beginning-position)) width))))
 
+(defun emacsvox-eat--forward-output-line (limit width)
+  "Move past one hard line break by LIMIT, ignoring soft wraps at WIDTH.
+Return non-nil if a complete line was found."
+  (cl-loop while (and (< (point) limit) (search-forward "\n" limit t))
+           unless (emacsvox-eat--output-wrap-p (1- (point)) width)
+           return t))
+
 (defun emacsvox-eat--resume-after-menu (terminal)
   "Resume ordinary output after TERMINAL replaces a submitted menu with its answer."
   (when emacsvox-eat--submitted-menu
@@ -464,11 +478,8 @@ shorter row. Its rendered buffer uses one position per terminal cell."
           ;; split that line at the right margin or deliver it in fragments.
           (let ((limit (min (eat-term-display-cursor terminal)
                             (+ start (* 2 (1+ (length answer)))))))
-            (when (and (< start limit)
-                       (cl-loop while (search-forward "\n" limit t)
-                                unless (emacsvox-eat--output-wrap-p
-                                        (1- (point)) (car (eat-term-size terminal)))
-                                return t)
+            (when (and (emacsvox-eat--forward-output-line
+                        limit (car (eat-term-size terminal)))
                        (equal answer (string-replace
                                       "\n" "" (car (emacsvox-eat--display-content
                                                     start (1- (point)) nil)))))
@@ -539,6 +550,16 @@ be mistaken for appended output, even when the replacement text is identical."
                                 emacsvox-eat--output-continuity-lost-p t
                                 emacsvox-eat--output-partial ""
                                 emacsvox-eat--output-partial-truncated-p nil)
+                          ;; Focus can change while protected input is in
+                          ;; flight.  Notice a hard break even when no output
+                          ;; can be collected from this update.
+                          (when (and (eq emacsvox-eat--output-skip-row-p 'protected)
+                                     (or (eat-term-in-alternative-display-p terminal)
+                                         (save-excursion
+                                           (goto-char anchor)
+                                           (emacsvox-eat--forward-output-line
+                                            (eat-term-display-cursor terminal) (car size)))))
+                            (setq emacsvox-eat--output-skip-row-p nil))
                           (set-marker emacsvox-eat--output-frontier
                                       (eat-term-display-cursor terminal)))
                       (save-excursion
