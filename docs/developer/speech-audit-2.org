@@ -33,6 +33,12 @@ cannot establish how speech sounds or which cues you can hear.
 
 * Privacy and visibility
 
+Masked passwords and secret fields need protection in speech, history
+and diagnostics. A fold usually controls which parts of a document you
+hear as you read. A display abbreviation can hide information that an
+explicit inspection should include. Check the purpose of each command
+before deciding what to omit.
+
 - Masked widgets, password recall, expansion, kill review and paste
   exposed values. See =862d718b8=, =ef92fc5c9= and =74d75111b=.
   Masking protects Emacsvox feedback. External clipboard consumers
@@ -87,6 +93,10 @@ cannot establish how speech sounds or which cues you can hear.
   Tests check queued output, diagnostics, prompt replay and Recent Feedback.
 - Lowercasing a multibyte string can discard text properties.
   =f44de6b96= protects status fields before converting them.
+- Agent Shell logged the full physical line even for partial reads
+  outside its buffers. =d8cc83871= limits its diagnostics to timing in
+  the shell and viewports. =3c4fac8bc= covers a paste into an EWW
+  password field before the field refreshes its mask.
 
 * Reading, editing and completion
 
@@ -158,6 +168,31 @@ cannot establish how speech sounds or which cues you can hear.
   repeated global jumps. =653dcd0ec= keeps only the latest line during
   rapid changes. =d85f6c330= avoids a success cue for an empty selection
   and omits character counts for protected text.
+- Large pastes could close a split and read unrelated text. Repeated
+  paste rotations queued obsolete versions. =171794fd9= checks the
+  actual insertion on both sides of the size threshold.
+- A single key prompt could sound twice. Replaying it in another
+  buffer could change the text or reveal a password. =0380a3e2c= and
+  =0c328cea9= cover real input and replay, including copying the prompt.
+
+* Files and buffers
+
+- Declined buffer kills and reverts could sound successful. A save
+  prompt could produce a cue even when no write took place.
+  =b0610184d=, =a46c9f500= and =8019aa4f4= check the command outcome.
+- Dired decodes filenames and removes their properties. =80bc2be37=
+  preserves explicit masks in navigation. =796d79a2d= restores the
+  full name when Dired shortens it to fit the window. Two files that
+  look alike can still be distinguished by ear.
+- Reading the header included the first file in listings without
+  totals. =edea150c4= checks the second row. =661eb5759= handles
+  stale files and protected paths in inspection results. Explicit
+  link inspection still reads a target folded by Hide Details.
+- =0546e585e= checks real media duration totals for empty directories
+  and failed scans. =0c12bbc4f= tracks marks that actually changed,
+  including negative prefixes, regions and refused deletion flags.
+- Emacs 30 and 31 also fail to count marked files after a listed file
+  disappears. The same error occurs without Emacsvox in =emacs -Q=.
 
 * Search and replacement
 
@@ -263,6 +298,8 @@ cannot establish how speech sounds or which cues you can hear.
 
 * Next checks
 
-Check selection and paste results, file and buffer management,
-structured text, messages and speech backends. Listen to rapid movement,
-interrupted speech and the timing of completion cues separately.
+Check explicit inspections of folded data, confirmations, selection,
+structured text, messages and speech backends. Follow face and property
+mappings through the chosen voice and the output sent to the backend.
+Listen to rapid movement, interrupted speech, voice contrasts and the
+timing of completion cues separately.
