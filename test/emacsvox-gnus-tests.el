@@ -637,7 +637,6 @@
 
 (defconst emacsvox-test--gnus-summary-article-after-targets
   '(gnus-summary-show-article
-    gnus-summary-next-page gnus-summary-prev-page
     gnus-summary-beginning-of-article
     gnus-summary-end-of-article
     gnus-summary-prev-article gnus-summary-next-article
@@ -651,7 +650,9 @@
 
 (ert-deftest emacsvox-gnus-summary-article-advice-is-directly-registered ()
   "Gnus summary article-display advice uses native advice directly."
-  (dolist (target '(gnus-summary-read-group gnus-summary-show-article))
+  (dolist (target '(gnus-summary-read-group gnus-summary-show-article
+                    gnus-summary-next-page gnus-summary-prev-page
+                    gnus-summary-prev-page-or-article gnus-mouse-pick-article))
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
       (should (fboundp function))
@@ -876,6 +877,111 @@
              "Hid 0 blocks"
              (car (emacsvox-test--gnus-output
                    #'emacsvox-hide-all-blocks-in-buffer))))))
+
+(defun emacsvox-test--gnus-with-page (fn)
+  "Call FN with the article window from a one-message Gnus summary."
+  (save-window-excursion
+    ;; A long ERT status message can occupy an extra row until the first key.
+    (message nil)
+    (redisplay t)
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq major-mode 'gnus-summary-mode)
+      (use-local-map gnus-summary-mode-map)
+      (insert (propertize "  1. Test\n" 'gnus-number 1))
+      (goto-char (point-min))
+      (let ((summary (current-buffer))
+            (window (split-window-below)))
+        (with-temp-buffer
+          (gnus-article-mode)
+          (setq-local emacsvox-use-icons t)
+          (let ((gnus-article-buffer (current-buffer))
+                (gnus-summary-buffer summary)
+                (gnus-newsgroup-name "test")
+                (gnus-newsgroup-data
+                 (list (gnus-data-make 1 gnus-ticked-mark 1 nil 0)))
+                (gnus-current-article 1)
+                (gnus-article-current (cons "test" 1))
+                (gnus-auto-center-summary nil)
+                (gnus-summary-stop-at-end-of-message t)
+                (gnus-article-skip-boring nil)
+                (gnus-article-over-scroll nil)
+                (gnus-break-pages nil)
+                (scroll-margin 0)
+                (inhibit-read-only t))
+            (insert "Subject: Test\n\n")
+            (dotimes (n (* 4 (window-height window)))
+              (insert (format "Line %d.\n" (+ 3 n))))
+            (goto-char (point-min))
+            (set-window-buffer window (current-buffer))
+            (set-window-start window (point-min))
+            (redisplay t)
+            (with-current-buffer summary
+              ;; Keep Gnus in this two-window layout and isolate its globals.
+              (cl-letf (((symbol-function 'gnus-set-global-variables) #'ignore)
+                        ((symbol-function 'gnus-configure-windows) #'ignore)
+                        ((symbol-function 'gnus-summary-select-article)
+                         (lambda (&rest _) 'old)))
+                (funcall fn window)))))))))
+
+(defun emacsvox-test--gnus-line-numbers (text)
+  "Extract the numbered lines from a displayed or queued page in TEXT."
+  (let ((start 0) numbers)
+    (while (string-match "Line \\([0-9]+\\)" text start)
+      (push (string-to-number (match-string 1 text)) numbers)
+      (setq start (match-end 0)))
+    (nreverse numbers)))
+
+(ert-deftest emacsvox-gnus-summary-page-follows-the-window-in-both-directions ()
+  "The article cursor can be near the bottom after scrolling backwards."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (dolist (key '("SPC" "SPC" "DEL" "C-u 1 SPC"))
+       (let* ((old-start (window-start window))
+              (result (emacsvox-test--gnus-output
+                       (lambda () (execute-kbd-macro (kbd key)))))
+              (wire (car result))
+              (plan (car (last (cadr result)))))
+         (redisplay t)
+         (should-not (= old-start (window-start window)))
+         (let ((visible (with-current-buffer (window-buffer window)
+                          (buffer-substring-no-properties
+                           (window-start window) (window-end window t)))))
+           (should (equal (emacsvox-test--gnus-line-numbers wire)
+                          (emacsvox-test--gnus-line-numbers visible))))
+         (should (string-match "scroll" wire))
+         (should-not (string-match-p "^s$" wire (match-end 0)))
+         (should (eq 'page (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                      :message-part-kind)))
+         (should (eq 'navigation
+                     (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                :occasion))))))))
+
+(ert-deftest emacsvox-gnus-paging-without-an-article-window-stays-quiet ()
+  "A missing article window cannot scroll or interfere with other speech."
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (set-window-buffer window (current-buffer))
+     (should (equal '("" nil)
+                    (emacsvox-test--gnus-output
+                     (lambda () (call-interactively #'gnus-summary-next-page))))))))
+
+(ert-deftest emacsvox-gnus-paging-at-the-end-does-not-cut-off-the-boundary ()
+  "Leave the end message intact and do not announce another page."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (with-selected-window window
+       (goto-char (point-max))
+       (recenter -3))
+     (redisplay t)
+     (let* ((start (window-start window))
+            (wire (car (emacsvox-test--gnus-output
+                        (lambda () (execute-kbd-macro (kbd "SPC")))))))
+       (should (= start (window-start window)))
+       (should-not (string-match-p "scroll\\|^s$\\|Line " wire))))))
 
 (defconst emacsvox-test--gnus-article-after-targets
   '(gnus-article-show-summary

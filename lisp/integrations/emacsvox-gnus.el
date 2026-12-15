@@ -802,32 +802,44 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
  #'emacsvox--advice-gnus-summary-show-article-after
  '((name . emacsvox)))
 
+(defun emacsvox-gnus--visible-page ()
+  "Return the displayed article, its text revision and visible bounds."
+  (when-let* ((article (gnus-buffer-live-p gnus-article-buffer))
+              (window (get-buffer-window article)))
+    (with-current-buffer article
+      (let ((start (max (point-min) (window-start window))))
+        (list article (buffer-chars-modified-tick)
+              start (emacsvox-gnus--first-page-end start))))))
+
+(defun emacsvox-gnus--present-new-page (before)
+  "Read the visible article page if it changed from BEFORE.
+Gnus can leave the cursor near the bottom after scrolling backwards."
+  (when-let* ((page (emacsvox-gnus--visible-page))
+              ((not (equal page before))))
+    (pcase-let ((`(,article ,_ ,start ,end) page))
+      (with-current-buffer article
+        (emacsvox-gnus--call-with-aural-presentation
+         (emacsvox-gnus-message-part-facts 'page 'scroll 'focus-entered)
+         'navigation #'emacsvox-aural--submit-passage
+         (emacsvox-aural-source-substring start end) 'scroll)))))
+
 (cl-loop
  for target in
- '(gnus-summary-next-page gnus-summary-prev-page)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ '(gnus-summary-next-page gnus-summary-prev-page
+   gnus-summary-prev-page-or-article gnus-mouse-pick-article)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Cue and speak the visible article page."
-       (emacsvox-gnus--call-with-aural-presentation
-        (emacsvox-gnus-message-part-facts
-         'page 'scroll 'focus-entered)
-        'navigation
-        (lambda ()
-          (tts-stop 'all)
-          (emacsvox-icon 'scroll)
-          (with-current-buffer gnus-article-buffer
-            (let ((start (point))
-                  (window (get-buffer-window (current-buffer))))
-              (with-selected-window window
-                (save-excursion
-                  (move-to-window-line -1)
-                  (end-of-line)
-                  (emacsvox-speak-region start (point)))))))))
+     (defun ,function (original &rest arguments)
+       "Report one interactive page change after ORIGINAL runs with ARGUMENTS."
+       (if (not (ems-interactive-p ',target))
+           (apply original arguments)
+         (let ((before (emacsvox-gnus--visible-page)))
+           (prog1 (apply original arguments)
+             (emacsvox-gnus--present-new-page before)))))
      (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+      ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
  for target in
