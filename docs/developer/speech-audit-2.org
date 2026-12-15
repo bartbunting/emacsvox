@@ -100,6 +100,17 @@ cannot establish how speech sounds or which cues you can hear.
   distinguishes an open prompt from a closed one. A letter search
   no longer treats prompt text as a regular expression or stops in a
   list heading. See =ad4ce50dc= and =10319a5e2=.
+- History could read the entire window and defaults could be silent.
+  PComplete could expose private matches, claim a failed edit or
+  announce a list only after dismissal. See =9abfaecb7=, =7edbcdaa2=,
+  =68d6bbfe4= and =4e86f9d14=.
+- Killing a wrapped line could omit the deleted text. Agent Shell and
+  core advice could then both report it. Tests cover both load orders,
+  prefix arguments and refused edits. See =ac1948499= and =07696d1ee=.
+- Typing a space could repeat a previous word or read the prompt.
+  Return could repeat the last word before reading the line. Tests
+  include counted commands and a zero prefix. See =76f4c66dd= and
+  =ef56417db=.
 
 * Delivery and interruption
 
@@ -116,9 +127,12 @@ cannot establish how speech sounds or which cues you can hear.
   motions within half a second share one announcement. A real held key
   in a graphical Agent Shell test produced 46 commands and one warning.
   Check timing, interruption and the cue by ear during streamed output.
+- Skipping a formatted run could lose a deletion cue or pause. An empty
+  repeat pattern could block subsequent speech. Cleaning punctuation
+  could turn “18...25” into “1825”. Queue checks cover native and
+  fallback output. See =a6d97f685=, =dacd9b206= and =89d6614aa=.
 
 * Next checks
 
-Check completion from history and defaults, shell completion and editing
-at boundaries. Extend command coverage to other integrations and compare
-speech backends.
+Check whitespace edits and movement across window boundaries. Extend
+command coverage to other integrations and compare speech backends.
