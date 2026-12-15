@@ -46,6 +46,10 @@ cannot establish how speech sounds or which cues you can hear.
 - Command errors could fail on a percent sign or quote protected input.
   Corfu and Company could repeat private completions in speech and history.
   See =b245814da=, =e4cd66623=, =a34a8efc7= and =4bd654f1f=.
+- Built-in completion lists could outlive their field and expose its
+  matches. Secret properties and overlays were missing from character
+  Help, typing echo, quoted insertion and source extraction. See
+  =14a64028f=, =6ad8e300a=, =bbf6818e4= and =64c3e2cf3=.
 
 * Reading, editing and completion
 
@@ -69,9 +73,33 @@ cannot establish how speech sounds or which cues you can hear.
   and =3a0eaa089=.
 - =c52d25337= and =20312dadb= isolate optional Org, EAT and Flyspell
   settings so tests exercise the intended paths.
+- Hippie Expand now distinguishes cycling, undo and failed expansion.
+  Evil protects private completions. Dabbrev checks the actual insertion
+  after pending process output, which can change its global result.
+  See =75d9d3d89=, =e2285849c= and =3fd45daf3=.
+- Reading an existing completion list could regenerate the list and
+  announce a header. Completing a field could report success after
+  “No match”, read adjacent punctuation or expose a protected suffix.
+  See =b4a0b6c11= and =c3bad8fa5=.
+
+* Delivery and interruption
+
+- Echo-area cues could interrupt main speech and create a second history
+  entry. Reporting a speech error could retry the failed process.
+  See =fa7b518a3= and =d474d666e=. Tests for Agent Shell, EAT and EWW
+  now check the actual notification route in =e89d13c3c=.
+- An ordered action could ignore an explicit interruption request.
+  Company could replay a pending preview after dismissal or acceptance.
+  See =08f010b70= and =0b8ae6352=.
+- Holding Right at the end of a buffer repeatedly started urgent
+  notifications. The server cancelled most of them. In =ae4a7957b=
+  boundary feedback uses main navigation speech. Consecutive identical
+  motions within half a second share one announcement. A real held key
+  in a graphical Agent Shell test produced 46 commands and one warning.
+  Check timing, interruption and the cue by ear during streamed output.
 
 * Next checks
 
-Check expansion cycles, stale or missing matches and hidden completions
-in Hippie Expand, Dabbrev, Evil and built-in completion. Extend command
-coverage beyond these integrations and compare backend capabilities.
+Check repeated minibuffer completion, navigating and accepting matches,
+and editing at boundaries. Extend command coverage to other integrations
+and compare speech backends.
