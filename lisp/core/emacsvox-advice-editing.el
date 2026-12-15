@@ -406,6 +406,24 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
          (apply-partially #'emacsvox--extract-kill filter-buffer-substring-function)))
     (apply original arguments)))
 
+(defun emacsvox--advice-read-from-kill-ring-around (original prompt)
+  "Keep protection on the result of ORIGINAL without importing formatting."
+  ;; Completion and history edits can change the text.  Read the properties
+  ;; that survived in the prompt, then keep just the protected ranges.
+  (if minibuffer-allow-text-properties (funcall original prompt)
+    (let* ((minibuffer-allow-text-properties t)
+           (selected (funcall original prompt))
+           (result (substring-no-properties selected))
+           (pos 0))
+      (while (< pos (length selected))
+        (let* ((next (next-property-change pos selected (length selected)))
+               (part (substring selected pos next)))
+          (unless (equal-including-properties part (emacsvox-aural--feedback-copy part))
+            (put-text-property pos next 'emacsvox-aural--password-source 'hidden result)
+            (emacsvox--overlay-nonsticky pos next '(emacsvox-aural--password-source) result))
+          (setq pos next)))
+      result)))
+
 (defun emacsvox--advice-kill-region-around
     (original beginning end &rest arguments)
   "Call ORIGINAL and announce an interactive kill from BEGINNING to END."

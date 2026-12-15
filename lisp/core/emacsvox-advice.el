@@ -1123,6 +1123,9 @@ to ORIGINAL unchanged."
   (advice-add cmd :around #'emacsvox--advice-protect-kill-around
               '((name . emacsvox-kill-protection))))
 
+(advice-add 'read-from-kill-ring :around #'emacsvox--advice-read-from-kill-ring-around
+            '((name . emacsvox)))
+
 (advice-add
  'kill-region :around #'emacsvox--advice-kill-region-around
  '((name . emacsvox)))

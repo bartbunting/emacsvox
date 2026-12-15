@@ -835,5 +835,56 @@ Return the reader's result and the speech and stop events in order."
       (should (equal (emacsvox-aural--feedback-copy (car kill-ring)) "hidden password"))
       (should-not (get-text-property 6 'emacsvox-aural--password-source)))))
 
+(ert-deftest emacsvox-input-graphical-older-kill-protects-recall-completion-and-paste ()
+  "Exercise Meta-Y, direct paste and an edited copy from the kill ring."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "paste-test" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (select-enable-clipboard nil) (select-active-regions nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (completion-styles '(basic)) (completion-auto-select nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (spec '((yank-pop "M-p RET" secret)
+                          (yank-from-kill-ring "M-p RET" invisible)
+                          (yank-from-kill-ring "S a m TAB RET" emacsvox-aural--password-source)
+                          (yank-from-kill-ring "M-p M-f DEL RET" eww-form)
+                          (yank-from-kill-ring "M-p RET" nil)))
+            (pcase-let ((`(,cmd ,keys ,property) spec))
+              (ert-info ((format "%S" spec))
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (let* ((item (propertize "SamplePhrase" 'face 'bold))
+                         (kill-ring (list item "Another")) (kill-ring-yank-pointer kill-ring)
+                         (unread-command-events nil) (this-command cmd) (last-command nil)
+                         (emacsvox-aural-presentation-history nil)
+                         (emacsvox-aural-presentation-history-limit 50)
+                         (emacsvox-last-message nil) packets)
+                    (when property
+                      (put-text-property 0 (length item) property
+                                         (if (eq property 'eww-form) '(:type "password") t) item))
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'process-send-string)
+                               (lambda (_process packet) (push packet packets))))
+                      (minibuffer-with-setup-hook
+                          (lambda () (setq unread-command-events (append (kbd keys) nil)))
+                        (call-interactively cmd))
+                      (should (equal (buffer-string)
+                                     (if (string-match-p "DEL" keys) "SamplePhras" "SamplePhrase")))
+                      (should-not (get-text-property 1 'face))
+                      (should-not (get-text-property 1 'eww-form))
+                      (call-interactively #'emacsvox-speak-line)
+                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                    (should emacsvox-aural-presentation-history)
+                    (if property
+                        (progn
+                          (should (string-match-p "hidden" (apply #'concat packets)))
+                          (should-not (string-match-p
+                                       "plePhras"
+                                       (format "%S" (list packets emacsvox-aural-presentation-history)))))
+                      (should (string-match-p "SamplePhrase" (apply #'concat packets))))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here
