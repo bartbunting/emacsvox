@@ -1348,6 +1348,28 @@ Optional interactive prefix arg shuffles playlist."
 
 ;;;  Play Duration Using Soxi:
 
+(defun emacsvox-dired--album-duration (directory)
+  "Return the MP3 duration of DIRECTORY, `empty' or nil on failure."
+  ;; Find calls soxi only for actual files.  Its exit status includes
+  ;; failed batches, whose partial totals would otherwise sound complete.
+  (with-temp-buffer
+    (let* ((status
+            (condition-case nil
+                (call-process "find" nil '(t nil) nil directory
+                              "-name" "*.mp3" "(" "-type" "f" "-o" "-type" "l" ")"
+                              "-exec" "soxi" "-TD" "{}" "+")
+              (file-error nil)))
+           (batches (split-string (buffer-string))))
+      (when (equal status 0)
+        (cond
+         ((null batches) 'empty)
+         ((cl-every (lambda (value)
+                      (string-match-p "\\`[0-9]+\\(?:\\.[0-9]+\\)?\\'" value))
+                    batches)
+          (let ((ticks (round (* 100 (apply #'+ (mapcar #'string-to-number batches))))))
+            (format "%s.%02d" (format-seconds "%02h:%02m:%02s" (/ ticks 100))
+                    (% ticks 100)))))))))
+
 (defun emacsvox-dired-play-duration ()
   "Speak duration of sound files.
 If on a file, speak its duration.
@@ -1359,39 +1381,32 @@ If on a directory, speak the total duration of all sound files under
              t "This command needs soxi installed.")
   (cl-assert (eq major-mode 'dired-mode)
              t "This command is only available in dired buffers.")
-  (let ((f   (dired-get-filename))
-        (case-fold-search t))
+  (let* ((f (dired-get-filename))
+         (safe (or (emacsvox-dired--protected-filename) f))
+         (case-fold-search t))
     (cond
      ((and (not (file-directory-p f))
            (string-match emacsvox-media-extensions f))
       (let (status output)
         (with-temp-buffer
           (setq
-           status (call-process "soxi" nil t nil "-d" f)
+           status (condition-case nil (call-process "soxi" nil '(t nil) nil "-d" f)
+                    (file-error nil))
            output (string-trim (buffer-string))))
-        (emacsvox-dired--present-inspection
-         'duration
-         (if (and (integerp status) (zerop status))
-             (format "%s %s" output (file-name-base f))
-           (format "Could not determine duration for %s" f))
-         (if (and (integerp status) (zerop status))
-             'select-object
-           'warn-user)
-         (not (and (integerp status) (zerop status))))))
+        (if (and (equal status 0) (not (string-empty-p output)))
+            (emacsvox-dired--present-inspection
+             'duration (format "%s %s" output (file-name-base safe)) 'select-object nil)
+          (emacsvox-dired--present-inspection
+           'duration (format "Could not determine duration for %s" safe) 'warn-user t))))
      ((file-directory-p f)
-      (let ((output
-             (string-trim
-              (shell-command-to-string
-               (format
-                "find %s -name '*.mp3' -print0 | xargs -0 soxi -Td 2>/dev/null"
-                (shell-quote-argument f))))))
+      (let ((total (emacsvox-dired--album-duration f)))
         (emacsvox-dired--present-inspection
          'duration
-         (if (string-empty-p output)
-             (format "No MP3 files under %s" (file-name-base f))
-           (format "%s in %s" output (file-name-base f)))
-         (if (string-empty-p output) 'warn-user 'select-object)
-         (string-empty-p output))))
+         (cond ((eq total 'empty) (format "No MP3 files under %s" (file-name-base safe)))
+               (total (format "%s in %s" total (file-name-base safe)))
+               (t (format "Could not determine duration for %s" safe)))
+         (if (stringp total) 'select-object 'warn-user)
+         (not (stringp total)))))
      (t
       (emacsvox-dired--present-inspection
        'duration "No media on current line" 'warn-user t)))))

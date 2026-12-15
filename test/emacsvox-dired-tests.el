@@ -1038,7 +1038,7 @@
           (should
            (equal
             process-call
-            `("soxi" nil t nil ("-d" ,file))))
+            `("soxi" nil (t nil) nil ("-d" ,file))))
           (should
            (equal
             presentation
@@ -1767,6 +1767,55 @@
                   (should (string-search "Track" spoken))
                   (should-not (string-search "Private" spoken)))
                 (overlay-put overlay property nil)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory dir t))))
+
+(ert-deftest emacsvox-dired-duration-checks-empty-failed-and-protected-results ()
+  "Check the duration command on real media, a directory and a failed scan."
+  (skip-unless (and (executable-find "soxi") (executable-find "sox")
+                    (executable-find "find") (not (eq system-type 'windows-nt))))
+  (let* ((dir (make-temp-file "dired-media" t))
+         (song (expand-file-name "PrivateSong.wav" dir))
+         (album (expand-file-name "Private Album" dir))
+         (sox-soxi t) (emacsvox-media-extensions "\\.wav\\'")
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         buffer events)
+    (unwind-protect
+        (save-window-excursion
+          (make-directory album)
+          (should (equal 0 (call-process "sox" nil nil nil "-n" "-r" "8000" "-c" "1"
+                                         song "trim" "0" "0.5")))
+          (setq buffer (dired-noselect dir "-l"))
+          (switch-to-buffer buffer)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest args)
+                       (push (list text (plist-get (plist-get args :facts) :events)) events))))
+            (should (dired-goto-file album))
+            (overlay-put (make-overlay (point) (+ (point) 7)) 'secret t)
+            (call-interactively #'emacsvox-dired-play-duration)
+            (should (string-prefix-p "No MP3" (caar events)))
+            (should (memq 'operation-failed (cadar events)))
+            ;; SoX recognises the waveform from the header.  No MP3 codec
+            ;; is needed to exercise the directory's filename filter.
+            (dolist (name '("Track one.mp3" "Track two.mp3"))
+              (copy-file song (expand-file-name name album)))
+            (call-interactively #'emacsvox-dired-play-duration)
+            (should (string-prefix-p "00:00:01.00" (caar events)))
+            (should (equal (cadar events) '(entry-inspected)))
+            (with-temp-file (expand-file-name "broken.mp3" album) (insert "invalid"))
+            (call-interactively #'emacsvox-dired-play-duration)
+            (should (memq 'operation-failed (cadar events)))
+            (should-not (string-search "00:00" (caar events)))
+            (should (dired-goto-file song))
+            (overlay-put (make-overlay (point) (+ (point) 7)) 'invisible t)
+            (call-interactively #'emacsvox-dired-play-duration)
+            (should (string-prefix-p "00:00:00.50" (caar events)))
+            (should (string-search "Song" (caar events)))
+            (delete-file song)
+            (call-interactively #'emacsvox-dired-play-duration)
+            (should (memq 'operation-failed (cadar events)))
+            (should (length= events 5))
+            (should-not (string-search "Private" (format "%S" events)))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory dir t))))
 
