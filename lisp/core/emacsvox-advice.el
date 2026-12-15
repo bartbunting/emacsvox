@@ -435,7 +435,10 @@ Discard the pending review on new input, speech, edits or a focus change."
              (eq (current-buffer) (window-buffer))
              (not (or disable-point-adjustment global-disable-point-adjustment)))
         (emacsvox--speak-adjusted-character)
-      (emacsvox-speak-char t))))
+      (emacsvox-speak-char t)
+      ;; Landing after the last character already announced this edge.
+      (when (and adjustable (eobp))
+        (emacsvox--repeat-navigation-boundary-p 'end-of-buffer)))))
 
 (emacsvox-advice--define-interactive-after-advice
     (left-char right-char backward-char forward-char)

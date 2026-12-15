@@ -258,9 +258,31 @@ Keep fixed messages such as quit and buffer boundaries."
            (text (error-message-string (cons (car data) arguments))))
       (if (string-empty-p text) "Command failed" text))))
 
+(defvar-local emacsvox--last-navigation-boundary nil
+  "Last buffer edge, motion, prefix, window, input count and time.")
+
+(defun emacsvox--repeat-navigation-boundary-p (edge)
+  "Remember EDGE and return non-nil for a rapid repeat of the same motion.
+Point can change as a streaming buffer grows under a held key.  Compare
+consecutive input commands instead of buffer positions."
+  (let ((previous emacsvox--last-navigation-boundary)
+        (key (list edge this-command current-prefix-arg (selected-window)))
+        (now (float-time)))
+    (setq emacsvox--last-navigation-boundary (list key num-input-keys now))
+    (and (not current-prefix-arg)
+         (equal (car previous) key)
+         (= (1+ (cadr previous)) num-input-keys)
+         (<= 0 (- now (caddr previous)) 0.5))))
+
 (defun emacsvox--present-command-error (data)
   "Display and present command error DATA as one bounded transaction."
   (let* ((quit-p (eq (car-safe data) 'quit))
+         (edge (and (memq this-command
+                          '(right-char left-char forward-char backward-char
+                            next-line previous-line next-logical-line previous-logical-line
+                            scroll-up-command scroll-down-command))
+                    (memq (car-safe data) '(end-of-buffer beginning-of-buffer))
+                    (car data)))
          (text (emacsvox--command-error-text data))
          (content (propertize text 'face 'error))
          (facts
@@ -269,20 +291,22 @@ Keep fixed messages such as quit and buffer boundaries."
     (setq emacsvox-last-message text)
     (let ((emacsvox-speak-messages nil))
       (message "%s" content))
-    (condition-case nil
-        (emacsvox-aural-submit
-         content
-         :facts facts
-         :module 'core
-         :occasion 'notification
-         :lane 'notification
-         :delivery-policy (if quit-p 'replaceable 'urgent)
-         :replacement-key (and quit-p 'command-quit)
-         :compatibility-actions
-         (list (emacsvox-aural-compatibility-icon 'warn-user)))
-      (error
-       ;; Error reporting must remain usable if native presentation fails.
-       (ignore-errors (tts-notify content 'dont-log))))))
+    (unless (and edge (emacsvox--repeat-navigation-boundary-p edge))
+      (condition-case nil
+          (emacsvox-aural-submit
+           content
+           :facts facts
+           :module (or (and edge (bound-and-true-p emacsvox-aural-module)) 'core)
+           :occasion (if edge 'navigation 'notification)
+           :lane (if edge 'main 'notification)
+           :delivery-policy (if (or edge quit-p) 'replaceable 'urgent)
+           :replacement-key (cond (quit-p 'command-quit) (edge 'speaker))
+           :compatibility-actions
+           (list (emacsvox-aural-compatibility-icon 'warn-user)))
+        (error
+         ;; Error reporting must remain usable if native presentation fails.
+         (ignore-errors
+           (if edge (tts-speak content) (tts-notify content 'dont-log))))))))
 
 (defun emacsvox-error-handler (data _ _)
   "Display and present command error DATA."

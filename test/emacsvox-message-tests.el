@@ -539,5 +539,88 @@
             (when tts-notify-process (delete-process tts-notify-process))
             (delete-process tts-speaker-process)))))))
 
+(ert-deftest emacsvox-message-graphical-held-arrows-announce-boundaries-once ()
+  "Run real commands and errors, including entry, repeats and reversal."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Az")
+      (let* ((tts-speaker-process (make-pipe-process :name "arrow-main" :noquery t))
+             (tts-notify-process (make-pipe-process :name "arrow-notify" :noquery t))
+             (tts-program "log-null") (tts-quiet nil)
+             (tts-punctuation-mode 'all) (tts-notification-device "default")
+             (emacsvox-aural-module 'agent-shell)
+             (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+             (emacsvox-delayed-phonetic-mode nil)
+             (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+             (command-error-function #'emacsvox-error-handler)
+             (overriding-terminal-local-map
+              (let ((map (make-sparse-keymap)))
+                (define-key map [f12] #'exit-recursive-edit)
+                map))
+             (unread-command-events
+              '(right right right right left right right right
+                      left left left left left f12))
+             (original (symbol-function 'emacsvox-aural-submit))
+             reports writes)
+        (unwind-protect
+            (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'process-send-string)
+                       (lambda (p packet) (push (cons p packet) writes)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest options)
+                         (push (list text (plist-get options :module)
+                                     (plist-get options :occasion)
+                                     (plist-get options :lane)
+                                     (plist-get options :facts))
+                               reports)
+                         (apply original text options))))
+              (recursive-edit)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (should (= (point) (point-min)))
+              (should (equal (nreverse reports)
+                             '(("End of buffer" agent-shell navigation main
+                                (:events (operation-failed)))
+                               ("Beginning of buffer" agent-shell navigation main
+                                (:events (operation-failed))))))
+              (should-not (assq tts-notify-process writes))
+              (should (cl-some (lambda (entry) (string-search "Beginning of buffer" (cdr entry)))
+                               writes)))
+          (emacsvox-aural-cancel-pending-deliveries tts-speaker-process)
+          (delete-process tts-speaker-process)
+          (delete-process tts-notify-process))))))
+
+(ert-deftest emacsvox-message-navigation-boundary-rearms-after-a-pause-or-other-input ()
+  "A growing transcript should not retrigger speech under a held arrow."
+  (with-temp-buffer
+    (let ((this-command 'right-char) current-prefix-arg
+          (num-input-keys 100) (now 10.0)
+          (emacsvox-last-message nil)
+          (displayed 0) spoken)
+      (cl-letf (((symbol-function 'float-time) (lambda (&optional _) now))
+                ((symbol-function 'message) (lambda (&rest _) (cl-incf displayed)))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (_ &rest options) (push (plist-get options :lane) spoken))))
+        (dotimes (_ 6)
+          (insert "More text\n")
+          (cl-incf num-input-keys)
+          (cl-incf now 0.26)
+          (emacsvox-error-handler '(end-of-buffer) nil nil))
+        (should (equal spoken '(main)))
+        (cl-incf now 0.8)
+        (cl-incf num-input-keys)
+        (emacsvox-error-handler '(end-of-buffer) nil nil)
+        (cl-incf num-input-keys 2)
+        (emacsvox-error-handler '(end-of-buffer) nil nil)
+        (let ((current-prefix-arg 2))
+          (cl-incf num-input-keys)
+          (emacsvox-error-handler '(end-of-buffer) nil nil))
+        (should (equal spoken '(main main main main)))
+        (should (= displayed 9))
+        (let ((this-command 'kill-line))
+          (emacsvox-error-handler '(end-of-buffer) nil nil)
+          (should (eq (car spoken) 'notification)))))))
+
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here
