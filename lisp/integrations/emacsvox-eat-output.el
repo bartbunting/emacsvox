@@ -311,7 +311,11 @@ the bounded prompt-range list.  Text is redacted separately before retention."
              (not emacsvox-eat--prompt-overflow-p)
              (not emacsvox-eat--output-skip-row-p)
              (not (eat-term-in-alternative-display-p eat-terminal)))
-    (let ((end (eat-term-display-cursor eat-terminal)))
+    (let* ((cursor (eat-term-display-cursor eat-terminal))
+           ;; At a pending wrap EAT reports an integer on the last cell.
+           ;; Include that cell before advancing the spoken boundary.
+           (end (if (integerp cursor) (min (1+ cursor) (eat-term-end eat-terminal))
+                  cursor)))
       (when (and (<= (eat-term-beginning eat-terminal)
                      emacsvox-eat--output-frontier end)
                  (or (< emacsvox-eat--output-frontier end)

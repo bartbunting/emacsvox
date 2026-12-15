@@ -7695,6 +7695,16 @@ A nil element in CHUNKS finishes the current burst before later output."
             (emacsvox-eat-test--rendered-burst
              (list (concat "\r\n" row) "\r\nnext\r\n$ "))))))
 
+(ert-deftest emacsvox-eat-rendered-output-settles-at-right-margin ()
+  "An unfinished row can end exactly at the margin before a long pause."
+  (let ((row (concat (make-string 39 ?a) "?")))
+    (dolist (next '("\r\nnext\r\n" "next\r\n"))
+      (should (equal (emacsvox-eat-test--rendered-burst
+                      (list (concat "\r\n" row) nil next))
+                     (list row "next"))))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list (concat "\r\n" row))) (list row)))))
+
 (ert-deftest emacsvox-eat-rendered-output-split-carriage-return ()
   "A carriage return delivered separately cannot discard the following output."
   (should (equal (emacsvox-eat-test--rendered-burst
@@ -7810,7 +7820,10 @@ A nil element in CHUNKS finishes the current burst before later output."
                                                    (emacsvox-eat-test--screen-text))))))
                     (should (emacsvox-eat-test--wait-until
                              process (lambda () (null emacsvox-eat--quiescence-timer)))))
-                   ((equal command "margin") (should (string-match-p "next" text)))
+                   ((equal command "margin")
+                    (should (string-match-p
+                             (make-string (car (eat-term-size eat-terminal)) ?x) text))
+                    (should (string-match-p "next" text)))
                    ((equal command "split 20")
                     (should (string-match-p "row-01" text))
                     (should (string-match-p "row-20" text)))
