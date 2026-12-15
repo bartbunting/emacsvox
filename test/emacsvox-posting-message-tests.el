@@ -119,21 +119,6 @@
         (nreverse events)
         '((icon save-object) (speak "Attached status.txt")))))))
 
-(ert-deftest emacsvox-posting-message-movement-feedback-is-target-aware ()
-  "Only the matching Message field command produces feedback."
-  (let ((ems--interactive-fn-name 'message-goto-subject)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-message-goto-to-after)
-      (emacsvox--advice-message-goto-subject-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon large-movement) line)))))
-
 (ert-deftest emacsvox-posting-message-body-and-format-feedback-differ ()
   "Body movement and newline formatting retain distinct announcements."
   (let ((ems--interactive-fn-name 'message-newline-and-reformat)
@@ -657,6 +642,43 @@
             (should (member "Subject:" items))
           (should (eq 'empty (plist-get destination :line-condition)))
           (should (string-match-p "^t [0-9]" (car result))))))))
+
+(ert-deftest emacsvox-posting-message-movement-feedback-is-target-aware ()
+  "Only the requested header jump should cue and read the resulting field."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (setq-local emacsvox-use-icons t)
+    (insert "To: One,\n    Two\nSubject: Status " (propertize "PrivatePart" 'secret t)
+            "\n" mail-header-separator "\nBody\n")
+    (font-lock-ensure)
+    (should (string-empty-p (car (emacsvox-test--posting-output #'message-goto-to))))
+    (pcase-dolist
+        (`(,key ,kind ,label ,empty)
+         '(("C-c C-f C-s" subject "Status" nil)
+           ("C-c C-f C-t" to "Two" nil)
+           ("C-c C-f C-b" bcc "Bcc" t)
+           ("C-c C-f C-r" reply-to "Reply-To" t)))
+      (let* ((result (emacsvox-test--posting-output
+                      (lambda () (call-interactively (key-binding (kbd key))))))
+             (wire (car result))
+             (items (emacsvox-test--posting-sequence wire)))
+        (should (eolp))
+        (should (string-match-p label wire))
+        (should (equal (seq-take items 2) '(stop large-movement)))
+        (should (cl-every #'stringp (nthcdr 2 items)))
+        (when (eq kind 'subject)
+          (should (string-match-p "hidden password" wire)))
+        (should-not (string-match-p "PrivatePart" (prin1-to-string result)))
+        (should (= 1 (length (nth 2 result))))
+        (should (cadr result))
+        (dolist (plan (cadr result))
+          (let ((facts (emacsvox-aural-concrete-plan-facts plan))
+                (context (emacsvox-aural-concrete-plan-context plan)))
+            (should (eq 'message (plist-get context :module)))
+            (should (eq 'navigation (plist-get context :occasion)))
+            (should (eq 'field (plist-get facts :role)))
+            (should (eq kind (plist-get facts :field-kind)))
+            (should (eq empty (and (memq 'empty (plist-get facts :states)) t)))))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

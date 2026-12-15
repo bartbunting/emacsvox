@@ -38,6 +38,7 @@
 (require 'message)
 (require 'mml)
 (require 'subr-x)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;;  customize
 (defgroup emacsvox-message nil
@@ -275,30 +276,50 @@
  'mml-attach-buffer :after #'emacsvox--advice-mml-attach-buffer-after
  '((name . emacsvox)))
 
-(dolist
-    (target
-     '(message-goto-to
-       message-goto-summary
-       message-goto-subject
-       message-goto-cc
-       message-goto-bcc
-       message-goto-fcc
-       message-goto-keywords
-       message-goto-newsgroups
-       message-goto-followup-to
-       message-goto-reply-to
-       message-goto-signature
-       message-goto-distribution
-       message-insert-citation-line
-       message-insert-to
-       message-insert-newsgroups
-       message-insert-courtesy-copy
-       message-goto-from
-       message-goto-mail-followup-to))
+(defun emacsvox-message--speak-destination (field)
+  "Read the destination of a jump to FIELD or another part of the draft."
+  (let ((facts
+         (append
+          (if field
+              (list :role 'field :field-kind field)
+            (list :role 'message-part
+                  :message-part-kind (if (message-point-in-header-p) 'header 'body)))
+          '(:events (focus-entered) :mail-action-kind select)
+          (when (and field (save-excursion
+                             (beginning-of-line)
+                             (looking-at-p "[^ \t\n:]+:[ \t]*$")))
+            '(:states (empty))))))
+    (if tts-quiet
+        (emacsvox-message--present nil facts 'large-movement 'navigation)
+      (emacsvox-aural-call-with-submission
+       #'emacsvox-speak--present-physical-line
+       :module 'message :occasion 'navigation :facts facts
+       :arguments (list nil (list (emacsvox-aural-compatibility-icon
+                                   'large-movement)))))))
+
+(pcase-dolist
+    (`(,target . ,field)
+     '((message-goto-to . to)
+       (message-goto-summary . summary)
+       (message-goto-subject . subject)
+       (message-goto-cc . cc)
+       (message-goto-bcc . bcc)
+       (message-goto-fcc . fcc)
+       (message-goto-keywords . keywords)
+       (message-goto-newsgroups . newsgroups)
+       (message-goto-followup-to . followup-to)
+       (message-goto-reply-to . reply-to)
+       (message-goto-signature)
+       (message-goto-distribution . distribution)
+       (message-insert-citation-line)
+       (message-insert-to)
+       (message-insert-newsgroups)
+       (message-insert-courtesy-copy)
+       (message-goto-from . from)
+       (message-goto-mail-followup-to . mail-followup-to)))
   (eval
    `(emacsvox-message--define-advice ,target :after
-      (emacsvox-icon 'large-movement)
-      (emacsvox-speak-line))))
+      (emacsvox-message--speak-destination ',field))))
 
 (emacsvox-message--define-advice message-goto-body :after
   (emacsvox-icon 'large-movement)
