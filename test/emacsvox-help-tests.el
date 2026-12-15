@@ -374,5 +374,38 @@
                 (should (string-prefix-p "hidden password" (car notifications)))
                 (should-not (string-search "Char:" (car notifications))))))))))))
 
+(ert-deftest emacsvox-help-does-not-announce-a-folded-character ()
+  "Character reports follow the active fold and keep the real cursor position."
+  (dolist (kind '(folded inactive secret))
+    (dolist (command '(what-cursor-position details describe-char))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "aZebraQ")
+          (let ((overlay (make-overlay 2 7))
+                (buffer-invisibility-spec (unless (eq kind 'inactive) '((fold . t))))
+                (current-prefix-arg (and (eq command 'details) '(4)))
+                (emacsvox-speak-messages t)
+                (help-window-select t)
+                notices help)
+            (if (eq kind 'secret)
+                (overlay-put overlay 'secret ?*)
+              (overlay-put overlay 'invisible 'fold))
+            (goto-char 2)
+            (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                      ((symbol-function 'tts-notify)
+                       (lambda (text &rest _) (push text notices)))
+                      ((symbol-function 'emacsvox-speak-help)
+                       (lambda () (setq help t))))
+              (call-interactively (if (eq command 'details) 'what-cursor-position command)))
+            (if (eq kind 'inactive)
+                (if (eq command 'describe-char) (should help)
+                  (should-not (member "Hidden text, point 2, column 1" notices)))
+              (let ((label (if (eq kind 'secret) "hidden password" "Hidden text")))
+                (should-not help)
+                (should (equal notices
+                               (list (if (eq command 'describe-char) label
+                                       (concat label ", point 2, column 1")))))))))))))
+
 (provide 'emacsvox-help-tests)
 ;;; emacsvox-help-tests.el ends here

@@ -64,9 +64,14 @@ code point, nearby display text and even masked widget properties."
   (cond
    ((not (ems-interactive-p command)) (apply original arguments))
    ((or (emacsvox-aural--password-at-p (point))
-        (get-text-property (point) 'secret))
-    (let* ((label (if emacsvox-aural--private-completions
-                      "hidden completion" "hidden password"))
+        (get-char-property (point) 'secret)
+        ;; Property inspection can explain why a fold is active without
+        ;; announcing the code point underneath it.
+        (and (not (eq command 'describe-text-properties)) (invisible-p (point))))
+    (let* ((label (cond
+                   (emacsvox-aural--private-completions "hidden completion")
+                   ((invisible-p (point)) "Hidden text")
+                   (t "hidden password")))
            (report (if (eq command 'what-cursor-position)
                        (format "%s, point %d, column %d" label (point) (current-column))
                      label)))
