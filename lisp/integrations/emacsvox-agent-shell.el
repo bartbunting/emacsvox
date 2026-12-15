@@ -1339,8 +1339,6 @@ Return non-nil when point represents one of those semantic items."
      emacsvox-agent-shell--end-of-visual-line-around)
     (kill-visual-line :around
      emacsvox-agent-shell--kill-visual-line-around)
-    (kill-region :around
-     emacsvox-agent-shell--kill-region-around)
     (left-char :around emacsvox-agent-shell--backward-char-around)
     (backward-char :around emacsvox-agent-shell--backward-char-around)
     (right-char :around emacsvox-agent-shell--forward-char-around)

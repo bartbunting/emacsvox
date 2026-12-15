@@ -14563,5 +14563,41 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (should (string-match-p (regexp-quote expected)
                                   (cadr (assq 'notify events)))))))))
 
+(ert-deftest emacsvox-agent-shell-live-input-graphical-kill-owns-one-edit ()
+  "Speak the exact removal once and never confirm a read-only copy as an edit."
+  (require 'emacsvox-advice)
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(edit two-lines copy failure))
+    (ert-info ((symbol-name kind))
+      (emacsvox-agent-shell-test--with-explicit-input
+        (visual-line-mode 1)
+        (emacsvox-agent-shell-test--capture-events (emacsvox-agent-shell-edit-input))
+        (goto-char (+ 6 (agent-shell--prompt-input-start)))
+        (redisplay t)
+        (let ((command (key-binding (kbd "C-k")))
+              (current-prefix-arg (and (eq kind 'two-lines) 2))
+              (buffer-read-only (memq kind '(copy failure)))
+              (kill-read-only-ok (eq kind 'copy))
+              (size (buffer-size)) (last-command nil)
+              (kill-ring nil) (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+              reports)
+          (should (eq command 'kill-visual-line))
+          (cl-letf (((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (push (list (substring-no-properties text)
+                                   (plist-get emacsvox-aural-submission-context :module)
+                                   emacsvox-aural-submission-occasion
+                                   (plist-get emacsvox-aural-submission-facts :edit-operation))
+                             reports))))
+            (if (eq kind 'failure)
+                (should-error (call-interactively command) :type 'buffer-read-only)
+              (call-interactively command)))
+          (should (equal (car kill-ring) (if (eq kind 'two-lines) "line\nsecond line" "line")))
+          (if buffer-read-only
+              (progn (should (= size (buffer-size))) (should-not reports))
+            (should (= (- size (buffer-size)) (length (car kill-ring))))
+            (should (equal reports (list (list (car kill-ring) 'agent-shell 'edit 'deletion))))))))))
+
 (provide 'emacsvox-agent-shell-tests)
 ;;; emacsvox-agent-shell-tests.el ends here
