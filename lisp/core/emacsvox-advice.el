@@ -1805,12 +1805,31 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
  'push-mark :around #'emacsvox--advice-push-mark-around
  '((name . emacsvox)))
 
+(defun emacsvox--present-local-mark (jump)
+  "Present the line after a mark JUMP or a change in activation."
+  (let* ((cleared (and (not jump) (not mark-active)))
+         (emacsvox-show-point t)
+         (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+         (emacsvox-aural-submission-occasion (if jump 'navigation 'state-change))
+         (emacsvox-aural-submission-facts
+          (cond (jump (emacsvox-advice--navigation-facts))
+                (cleared '(:events (selection-cleared)))
+                ((use-region-p) '(:events (state-changed) :states (selected)))
+                (t '(:events (state-changed))))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon
+                (if cleared 'deselect-object 'mark-object))))))
+
 (emacsvox-advice--define-interactive-after-advice
-    (set-mark-command pop-to-mark-command)
-    "Announce an interactive mark-ring operation."
-  (emacsvox-icon 'mark-object)
-  (let ((emacsvox-show-point t))
-    (emacsvox-speak-line)))
+    (set-mark-command push-mark-command)
+    "Distinguish activation from a repeated mark jump."
+  ;; Emacs sets this-command to the operation it delegated to.
+  (emacsvox--present-local-mark (memq this-command '(pop-to-mark-command pop-global-mark))))
+
+(emacsvox-advice--define-interactive-after-advice
+    (pop-to-mark-command)
+    "Announce the destination of a local mark jump."
+  (emacsvox--present-local-mark t))
 
 (defun emacsvox--advice-pop-global-mark-after ()
   "Speak the destination and buffer after popping the global mark."

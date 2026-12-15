@@ -14,6 +14,7 @@
   '((push-mark :around emacsvox--advice-push-mark-around)
     (set-mark-command :after
      emacsvox--advice-set-mark-command-after)
+    (push-mark-command :after emacsvox--advice-push-mark-command-after)
     (pop-to-mark-command :after
      emacsvox--advice-pop-to-mark-command-after)
     (pop-global-mark :after
@@ -58,25 +59,61 @@
     (should emacsvox-speak-messages)
     (should-not inhibit-message)))
 
-(ert-deftest emacsvox-mark-ring-feedback-is-target-aware ()
-  "Only the matching mark-ring command cues and speaks with point shown."
-  (let ((ems--interactive-fn-name 'pop-to-mark-command)
-        (emacsvox-show-point nil)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda ()
-                 (push
-                  (list 'speak-line emacsvox-show-point)
-                  events))))
-      (emacsvox--advice-set-mark-command-after 1)
-      (emacsvox--advice-pop-to-mark-command-after))
-    (should-not emacsvox-show-point)
-    (should
-     (equal
-      (nreverse events)
-      '((icon mark-object) (speak-line t))))))
+(ert-deftest emacsvox-mark-ring-feedback-tracks-activation-and-movement ()
+  "Repeat the native mark command, then jump through the local ring."
+  (dolist (command '(set-mark-command push-mark-command))
+    (with-temp-buffer
+      (insert "first\nsecond\nthird")
+      (goto-char 2)
+      (let ((last-command nil) (transient-mark-mode t)
+            (global-mark-ring nil) (mark-ring nil) (set-mark-command-repeat-pop t)
+            (emacsvox-show-point nil) (emacsvox-show-point-presentation 'voice)
+            (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+            (submit (symbol-function 'emacsvox-aural-submit))
+            reports)
+        (cl-letf (((symbol-function 'tts--speak) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest args) (car (push (apply submit args) reports)))))
+          (cl-labels
+              ((check
+                (cmd arg expected event occasion cue)
+                (let ((this-command cmd) (current-prefix-arg arg))
+                  (setq reports nil)
+                  (call-interactively cmd)
+                  (setq last-command this-command)
+                  (should (length= reports 1))
+                  (let* ((report (car reports))
+                         (text (emacsvox-aural-submission-content report))
+                         (context (emacsvox-aural-submission-context report)))
+                    (should (equal text expected))
+                    (should (eq 'core (plist-get context :module)))
+                    (should (eq occasion (plist-get context :occasion)))
+                    (should (memq event (plist-get (emacsvox-aural-submission-facts report) :events)))
+                    (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                           (emacsvox-aural-submission-compatibility-actions report))
+                                   (list cue)))
+                    (should (memq 'point-located
+                                  (plist-get (get-text-property (current-column)
+                                                                emacsvox-aural-facts-property text)
+                                             :events)))))))
+            (check command nil "first" 'state-changed 'state-change 'mark-object)
+            (should (region-active-p))
+            (when (eq command 'set-mark-command)
+              (check command nil "first" 'selection-cleared 'state-change 'deselect-object)
+              (should-not (region-active-p))
+              (check command nil "first" 'state-changed 'state-change 'mark-object)
+              (should (region-active-p)))
+            (goto-char 8)
+            (check 'set-mark-command '(16) "second" 'state-changed 'state-change 'mark-object)
+            (goto-char 16)
+            (check 'set-mark-command '(4) "second" 'focus-entered 'navigation 'mark-object)
+            (should-not (region-active-p))
+            (check 'set-mark-command nil "first" 'focus-entered 'navigation 'mark-object)
+            (check 'pop-to-mark-command nil "second" 'focus-entered 'navigation 'mark-object)
+            (should-not emacsvox-show-point)
+            (setq reports nil)
+            (pop-to-mark-command)
+            (should-not reports)))))))
 
 (ert-deftest emacsvox-global-mark-feedback-preserves-order ()
   "Popping the global mark speaks point before notifying the buffer name."
