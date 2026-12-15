@@ -150,7 +150,8 @@ Check shared or circular containers once without copying their contents."
          ((stringp item)
           (setq hidden (not (equal-including-properties
                              item (emacsvox-aural--feedback-copy item)))))
-         ((or (consp item) (vectorp item) (recordp item) (hash-table-p item))
+         ((or (consp item) (vectorp item) (recordp item) (hash-table-p item)
+              (closurep item))
           (unless seen (setq seen (make-hash-table :test #'eq)))
           (unless (gethash item seen)
             (puthash item t seen)
