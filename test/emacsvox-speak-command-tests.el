@@ -1279,5 +1279,42 @@
     (goto-char (1- (point-max)))
     (should (equal "over 99%" (string-trim (emacsvox-get-current-percentage-verbosely))))))
 
+(ert-deftest emacsvox-speak-status-graphical-protects-multibyte-fields ()
+  "Case conversion can strip the properties needed to hide status text."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "mode-line" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (dolist (field '(mode-line-format mode-name global-mode-string vc-mode))
+            (dolist (mask '(nil secret invisible))
+              (ert-info ((format "%s %s" field mask))
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (setq-local emacsvox-use-icons nil emacsvox-mail-alert nil
+                              mode-line-format '("Status") header-line-format nil)
+                  (let ((text (string-to-multibyte "SamplePrivate"))
+                        (emacsvox-aural-presentation-history nil) packets)
+                    (when mask (put-text-property 0 (length text) mask t text))
+                    (set (make-local-variable field)
+                         (if (eq field 'global-mode-string) (list text) text))
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'process-send-string)
+                               (lambda (_process packet) (push packet packets))))
+                      (call-interactively #'emacsvox-speak-mode-line)
+                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                    (let ((wire (apply #'concat (reverse packets)))
+                          (recent (format "%S" emacsvox-aural-presentation-history)))
+                      (if mask
+                          (progn
+                            (should-not (string-match-p "sampleprivate" wire))
+                            (should-not (string-match-p "sampleprivate" recent))
+                            (when (eq mask 'secret) (should (string-match-p "hidden" wire))))
+                        (should (string-match-p "sampleprivate" wire))
+                        (should (string-match-p "sampleprivate" recent))))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

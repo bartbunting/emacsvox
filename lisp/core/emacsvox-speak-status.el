@@ -252,6 +252,10 @@ name is covered by an overlay.  Check the definition before quoting it."
   (and (bound-and-true-p emacsvox-comint-autospeak)
        (or (derived-mode-p 'comint-mode) (eq 'vterm-mode major-mode))))
 
+(defun emacsvox-speak--status-field (text)
+  "Protect TEXT before lowercasing can discard multibyte text properties."
+  (downcase (emacsvox-aural--feedback-copy text)))
+
 (defun emacsvox-speak-mode-line (&optional buffer-info)
   "Speak the mode-line.
 Speaks header-line if that is set when called non-interactively.
@@ -274,7 +278,7 @@ Interactive prefix arg speaks buffer info."
       (emacsvox-speak-header-line))
      (buffer-info (emacsvox-speak-buffer-info))
      (t                                 ; main branch
-      (let ((global-info (downcase (format-mode-line global-mode-string)))
+      (let ((global-info (emacsvox-speak--status-field (format-mode-line global-mode-string)))
             (window-count (length (window-list)))
             (autospeak
              (when (ems--comint-autospeak)
@@ -293,7 +297,7 @@ Interactive prefix arg speaks buffer info."
         (setq window-count ;;; int->string
               (if (> window-count 1) (format " %s " window-count) nil))
         (cond
-         ((stringp mode-line-format) (tts-speak (downcase mode-line-format)))
+         ((stringp mode-line-format) (tts-speak (emacsvox-speak--status-field mode-line-format)))
          (t                             ;process modeline
           (unless (zerop (length global-info))
             (put-text-property
@@ -317,15 +321,15 @@ Interactive prefix arg speaks buffer info."
              (when window-count
                (propertize window-count 'personality 'voice-smoothen))
              (when vc-mode
-               (propertize (downcase vc-mode) 'personality 'voice-smoothen))
+               (propertize (emacsvox-speak--status-field vc-mode) 'personality 'voice-smoothen))
              (when vc-state (format " %s " vc-state))
              (when line-number-mode
                (format "line %d" (emacsvox-get-current-line-number)))
              (when column-number-mode
                (format "column %d" (current-column)))
              (propertize
-              (downcase
-               (format-mode-line mode-name)) 'personality 'voice-animate)
+              (emacsvox-speak--status-field (format-mode-line mode-name))
+              'personality 'voice-animate)
              global-info frame-info recursion-info))))))))))
 
 (defun emacsvox-return-mode-line ()
