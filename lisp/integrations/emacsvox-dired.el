@@ -91,14 +91,22 @@
 
 ;;;   functions:
 
-(defun emacsvox-dired--protected-filename ()
-  "Return a safe filename when Dired's displayed name has hidden spans."
+(defun emacsvox-dired--protected-filename (&optional target)
+  "Return a safe name when Dired's filename or link TARGET has hidden spans."
   ;; `dired-get-filename' decodes escapes and strips all properties.
   ;; Offsets in the decoded filename need not match the displayed name.
   (save-excursion
-    (when-let* ((start (dired-move-to-filename))
-                (end (dired-move-to-end-of-filename t)))
-      (let* ((text (emacsvox-aural-source-substring start end))
+    (when-let* ((name (dired-move-to-filename))
+                (after-name (dired-move-to-end-of-filename t))
+                (start (if target (search-forward " -> " (line-end-position) t) name))
+                (end (if target (line-end-position) after-name)))
+      ;; A link inspection explicitly requests the target even when
+      ;; Dired folds the details column.  Respect other folds and masks.
+      (let* ((buffer-invisibility-spec
+              (if (and target (listp buffer-invisibility-spec))
+                  (remq 'dired-hide-details-link buffer-invisibility-spec)
+                buffer-invisibility-spec))
+             (text (emacsvox-aural-source-substring start end))
              (hidden emacsvox-aural-source-invisible-property)
              (replace (lambda (_ _size) " hidden text ")))
         (when (or (text-property-not-all 0 (length text) hidden nil text)
@@ -990,25 +998,39 @@ unless `dired-listing-switches' contains -l"
   "Displays type of current file by running command file.
 Like Emacs' built-in dired-show-file-type but allows user to customize
 options passed to command `file'."
-  (interactive (list (dired-get-filename t) current-prefix-arg))
-  (let (status output)
-    (with-temp-buffer
-      (let ((arguments
-             (append
-              (and deref-symlinks '("-L"))
-              (split-string-and-unquote emacsvox-dired-file-cmd-options)
-              (list "--" file))))
-        (setq
-         status (apply #'call-process "file" nil t nil arguments)
-         output (string-trim-right (buffer-string)))))
-    (if (and (integerp status) (zerop status))
-        (emacsvox-dired--present-inspection 'file-type output)
+  (interactive (list (dired-get-filename t t) current-prefix-arg))
+  (let* ((protected (and file (emacsvox-dired--protected-filename)))
+         (link (and file (not deref-symlinks) (file-symlink-p file)))
+         (target (and link (emacsvox-dired--protected-filename t))))
+    (cond
+     ((not file) (emacsvox-dired--present-missing-entry 'file-type))
+     ;; Some versions of file print an error and exit successfully.
+     ((not (or link (file-exists-p file)))
       (emacsvox-dired--present-inspection
-       'file-type
-       (if (string-empty-p output)
-           (format "Could not determine file type for %s" file)
-         output)
-       'warn-user t))))
+       'file-type (format "Cannot access %s" (or protected file)) 'warn-user t))
+     (target
+      (emacsvox-dired--present-inspection
+       'file-type (format "Symbolic link to %s" target)))
+     (t
+      (let ((options (split-string-and-unquote emacsvox-dired-file-cmd-options))
+            status output)
+        (when (and protected (not (member "-b" options)) (not (member "--brief" options)))
+          (push "-b" options))
+        (when deref-symlinks (push "-L" options))
+        (with-temp-buffer
+          (setq status (condition-case nil
+                           (apply #'call-process "file" nil t nil
+                                  (append options (list "--" file)))
+                         (file-error nil))
+                output (string-trim-right (buffer-string))))
+        (if (and (equal status 0) (not (string-empty-p output)))
+            (emacsvox-dired--present-inspection 'file-type output)
+          (emacsvox-dired--present-inspection
+           'file-type
+           (if (or protected (string-empty-p output))
+               (format "Could not determine file type for %s" (or protected file))
+             output)
+           'warn-user t)))))))
 
 (defun emacsvox-dired-speak-header-line()
   "Speak the header line of the dired buffer. "
@@ -1035,7 +1057,9 @@ options passed to command `file'."
               (value (funcall accessor attributes)))
         (emacsvox-dired--present-inspection kind (funcall describe value))
       (emacsvox-dired--present-inspection
-       kind (format "Cannot read file attributes for %s" filename) 'warn-user t))))
+       kind (format "Cannot read file attributes for %s"
+                    (or (emacsvox-dired--protected-filename) filename))
+       'warn-user t))))
 
 (defun emacsvox-dired-speak-file-size ()
   "Speak the size of the current file.
@@ -1050,20 +1074,19 @@ On a directory line, run du -s on the directory to speak its size."
       (emacsvox-dired--submit-actions
        (emacsvox-dired-inspection-facts 'size)
        'inspection 'progress)
-      (let (status output)
+      (let ((protected (emacsvox-dired--protected-filename)) status output)
         (with-temp-buffer
           (setq
-           status (call-process "du" nil t nil "-s" "--" filename)
+           status (condition-case nil (call-process "du" nil t nil "-s" "--" filename)
+                    (file-error nil))
            output (string-trim-right (buffer-string))))
-        (emacsvox-dired--present-inspection
-         'size
-         (if (and (integerp status) (zerop status))
-             output
-           (format "Could not determine directory size for %s" filename))
-         (if (and (integerp status) (zerop status))
-             'select-object
-           'warn-user)
-         (not (and (integerp status) (zerop status))))))
+        (if (and (equal status 0) (string-match "\\`[0-9][^[:space:]]*" output))
+            (emacsvox-dired--present-inspection
+             'size (if protected (concat (match-string 0 output) " " protected) output))
+          (emacsvox-dired--present-inspection
+           'size (format "Could not determine directory size for %s"
+                         (or protected filename))
+           'warn-user t))))
      (t
       (emacsvox-dired--inspect-attribute
        'size filename #'file-attribute-size
@@ -1092,19 +1115,23 @@ On a directory line, run du -s on the directory to speak its size."
 (defun emacsvox-dired-speak-symlink-target ()
   "Speaks the target of the symlink on the current line."
   (interactive)
-  (let ((filename (dired-get-filename nil t)))
+  (let* ((filename (dired-get-filename nil t))
+         (name (and filename (or (emacsvox-dired--protected-filename) filename))))
     (cond
-     (filename
-      (if (file-symlink-p filename)
-          (emacsvox-dired--present-inspection
-           'symbolic-link-target
-           (format "Target is %s" (file-chase-links filename)))
-        (emacsvox-dired--present-inspection
-         'symbolic-link-target
-         (format "%s is not a symbolic link" filename)
-         'warn-user t)))
+     ((not filename)
+      (emacsvox-dired--present-missing-entry 'symbolic-link-target))
+     ((file-symlink-p filename)
+      (emacsvox-dired--present-inspection
+       'symbolic-link-target
+       (format "Target is %s" (or (emacsvox-dired--protected-filename t)
+                                  (file-chase-links filename)))))
      (t
-      (emacsvox-dired--present-missing-entry 'symbolic-link-target)))))
+      (emacsvox-dired--present-inspection
+       'symbolic-link-target
+       (if (file-exists-p filename)
+           (format "%s is not a symbolic link" name)
+         (format "Cannot access %s" name))
+       'warn-user t)))))
 
 (defun emacsvox-dired-speak-file-permissions ()
   "Speak the permissions of the current file."
