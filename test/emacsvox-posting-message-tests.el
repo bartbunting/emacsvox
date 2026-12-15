@@ -806,5 +806,56 @@
               (should (eq 'message (plist-get context :module)))
               (should (eq occasion (plist-get context :occasion))))))))))
 
+(ert-deftest emacsvox-posting-message-distinguishes-filing-from-delivery ()
+  "Check the final words against the mail and copy handlers that actually ran."
+  (dolist (case '(file group both declined resent recipient late-recipient))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil
+                    emacsvox-use-icons t)
+        (insert "From: One <one@example.invalid>\n"
+                (if (memq case '(declined resent recipient)) "To: two@example.invalid\n" "")
+                (if (eq case 'group) "" "Fcc: FilingTest\n")
+                (if (memq case '(group both)) "Gcc: test.group\n" "")
+                "Subject: Test\n" mail-header-separator "\nBody\n")
+        (let* (files delivery
+               (message-fcc-handler-function (lambda (file)
+                                               (push (file-name-nondirectory file) files)))
+               (message-send-method-alist
+                '((news message-news-p message-send-via-news)
+                  (mail message-mail-p message-send-via-mail)))
+               (message-send-news-function #'message-send-news)
+               (message-send-mail-real-function (lambda () (setq delivery t)))
+               (message-sent-message-via (when (memq case '(declined resent)) '(mail)))
+               (message-allow-no-recipients 'always)
+               (message-syntax-checks '((bogus-recipient . disabled)))
+               (message-send-hook
+                (when (eq case 'late-recipient)
+                  (list (lambda () (goto-char (point-min)) (insert "To: two@example.invalid\n")))))
+               (message-sent-hook nil) (message-send-actions nil)
+               (message-confirm-send nil) (message-inhibit-ecomplete t)
+               (message-this-is-news nil) (message-this-is-mail nil)
+               (message-buffer-list nil) (message-send-rename-function #'ignore)
+               (result
+                (emacsvox-test--posting-output
+                 (lambda ()
+                   (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) (eq case 'resent)))
+                             ((symbol-function 'message-multi-smtp-send-mail)
+                              (lambda () (ert-fail "Unexpected mail transport")))
+                             ((symbol-function 'message-send-news)
+                              (lambda (&rest _) (ert-fail "Unexpected news transport"))))
+                     (should (call-interactively #'message-send)))))))
+          (should (equal files (unless (eq case 'group) '("FilingTest"))))
+          (should (eq delivery (and (memq case '(recipient resent late-recipient)) t)))
+          (let* ((sequence (emacsvox-test--posting-sequence (car result)))
+                 (plan (car (last (cadr result))))
+                 (facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (equal (plist-get facts :events) '(operation-completed)))
+            (should (eq (plist-get facts :mail-action-kind) (unless delivery 'save)))
+            (should (equal (memq 'task-done sequence)
+                           (if delivery '(task-done "Message sent")
+                             '(task-done "Copy only." "No message sent"))))))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

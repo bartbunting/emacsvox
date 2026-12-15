@@ -100,17 +100,38 @@
         (apply #'emacsvox-aural-submit-actions options)
       (apply #'emacsvox-aural-submit text options))))
 
-(defun emacsvox-message--send-feedback (event icon text &optional data)
-  "Report EVENT with ICON, TEXT and optional error DATA without affecting delivery."
+(defun emacsvox-message--send-feedback (event icon text &optional data action)
+  "Report EVENT with ICON and TEXT, optional error DATA and mail ACTION."
   (condition-case err
       (emacsvox-message--present
        (if data
            (format "%s: %s" text (emacsvox-aural--feedback-error-text data))
          text)
-       (list :role 'message :events (list event)) icon)
+       (append (list :role 'message :events (list event))
+               (when action (list :mail-action-kind action)))
+       icon)
     (error
      (emacsvox-aural-diagnostic-log-event
       'message-feedback-error :operation 'message-send :condition (car err)))))
+
+(defun emacsvox-message--copy-only-p (draft previous)
+  "Did a successful send in DRAFT process only an Fcc or Gcc?
+The built-in methods push a new entry onto PREVIOUS even on a resend.
+A custom sender may succeed without updating this list."
+  (and (buffer-live-p draft)
+       (with-current-buffer draft
+         (and (derived-mode-p 'message-mode)
+              (eq previous message-sent-message-via)
+              (cl-every
+               (lambda (method)
+                 (pcase method
+                   (`(,_ ,_ message-send-via-mail) t)
+                   (`(,_ ,_ message-send-via-news)
+                    (eq message-send-news-function #'message-send-news))))
+               message-send-method-alist)
+              (save-match-data
+                (or (message-field-value "fcc" t)
+                    (message-field-value "gcc" t)))))))
 
 (defun emacsvox--advice-message-send-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report the complete send outcome."
@@ -118,6 +139,7 @@
       (apply original arguments)
     (let* ((emacsvox-message--send-active t)
            (draft (current-buffer))
+           (previous message-sent-message-via)
            (outer (bound-and-true-p emacsvox--message-presenter))
            (emacsvox--message-presenter
             (lambda (args value)
@@ -137,7 +159,10 @@
           'operation-failed 'warn-user "Send failed or incomplete" error-data)
          (signal (car error-data) (cdr error-data))))
       (if result
-          (emacsvox-message--send-feedback 'operation-completed 'task-done "Message sent")
+          (if (ignore-errors (emacsvox-message--copy-only-p draft previous))
+              (emacsvox-message--send-feedback
+               'operation-completed 'task-done "Copy only. No message sent" nil 'save)
+            (emacsvox-message--send-feedback 'operation-completed 'task-done "Message sent"))
         (emacsvox-message--send-feedback
          'operation-failed 'warn-user "Send failed or incomplete"))
       result)))
