@@ -114,5 +114,40 @@ Return the protocol writes and semantic plans for the result."
         (should (eq 'gmaps (plist-get (emacsvox-aural-concrete-plan-context
                                        (car (last (cadr result)))) :module)))))))
 
+(ert-deftest emacsvox-google-empty-places-read-the-result-that-was-inserted ()
+  "An empty search starts at its own line, including after clearing a filter."
+  (dolist (tracked '(nil t))
+    (with-temp-buffer
+      (let ((gmaps-my-address nil)) (gmaps-mode))
+      (setq gmaps-current-location
+            (make-gmaps--location :address "Town" :lat-lng '((lat . 1) (lng . 2)))
+            gmaps-current-radius 800)
+      (dolist (op '(text nearby clear unfiltered))
+        (setq gmaps-current-filter
+              (and (memq op '(nearby clear))
+                   (make-gmaps-places-filter :type "library")))
+        (let* ((start (point-max))
+               (wire
+                (car
+                 (emacsvox-test--gmaps-search
+                  '((status . "ZERO_RESULTS")) tracked
+                  (lambda ()
+                    (if (eq op 'text)
+                        (funcall-interactively #'gmaps-places-search "Museum")
+                      (let ((current-prefix-arg (and (eq op 'clear) '(4))))
+                        (call-interactively #'gmaps-places-nearby))))))))
+          (should (= start (point)))
+          (should (bolp))
+          (should (looking-at "No places"))
+          (should (string-match-p "No places" wire))
+          (if (eq op 'text)
+              (should (string-match-p "Museum" wire))
+            (should (string-match-p "800" wire))
+            (should-not (string-match-p "Museum" wire)))
+          (if (eq op 'nearby)
+              (should (string-match-p "library" wire))
+            (should-not (string-match-p "library" wire)))
+          (should (eq (and (string-match-p "tracked_dispatch" wire) t) tracked)))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

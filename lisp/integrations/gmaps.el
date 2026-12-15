@@ -736,11 +736,13 @@ Uses default radius. optional interactive prefix arg clears any active filters."
                    (gmaps-places-filter-as-string gmaps-current-filter))))
         (gmaps-display-places .results)
         (goto-char start))
-       ((string= "ZERO_RESULTS"  .status)
-        (insert
-         (format "No places within %sm  matching %s.\n"
-                 gmaps-current-radius
-                 (gmaps-places-filter-as-string gmaps-current-filter))))
+       ((string= "ZERO_RESULTS" .status)
+        (save-excursion
+          (insert (format "No places within %sm" gmaps-current-radius))
+          (when gmaps-current-filter
+            (insert " matching "
+                    (gmaps-places-filter-as-string gmaps-current-filter)))
+          (insert ".\n")))
        (t (error "Status %s from Maps" .status))))))
 
 (defun gmaps-places-search (query &optional clear-filter)
@@ -775,8 +777,9 @@ Optional  prefix arg clears any active filters."
                    (gmaps-places-filter-as-string gmaps-current-filter))))
         (gmaps-display-places .results)
         (goto-char start))
-       ((string= "ZERO_RESULTS"  .status)
-        (insert (format "No places matching %s" query)))
+       ((string= "ZERO_RESULTS" .status)
+        (save-excursion
+          (insert (format "No places matching %s\n" query))))
        (t (error "Status %s from Maps" .status))))))
 
 (defun gmaps-display-places (places)
