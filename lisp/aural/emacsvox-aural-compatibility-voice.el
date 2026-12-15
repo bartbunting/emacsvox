@@ -34,7 +34,6 @@
 (require 'emacsvox-aural)
 
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
-(declare-function tts-speak "tts-speak" (text))
 
 (define-minor-mode voice-lock-mode
   "Toggle the legacy face and personality voice compatibility adapter."
@@ -111,23 +110,17 @@ disable them.  This does not change semantic presentation or explicit
 visual-face presentation rules."
   (interactive "P")
   (let* ((buffer (or buffer (current-buffer)))
-         (enabled
-          (if (null arg)
-              (not
-               (emacsvox-aural-compatibility-voice-enabled-p buffer))
-            (> (prefix-numeric-value arg) 0)))
-         (current
-          (emacsvox-aural-set-compatibility-voice-enabled
-           enabled buffer)))
+         (previous (and (buffer-live-p buffer)
+                        (emacsvox-aural-compatibility-voice-enabled-p buffer)))
+         (enabled (if (null arg) (not previous) (> (prefix-numeric-value arg) 0)))
+         (current (emacsvox-aural-set-compatibility-voice-enabled enabled buffer)))
     (when (called-interactively-p 'interactive)
-      (let ((text
-             (format
-              "Legacy compatibility voices %s in %s."
-              (if current "enabled" "disabled")
-              (buffer-name buffer))))
-        (if (fboundp 'tts-speak)
-            (tts-speak text)
-          (message "%s" text))))
+      (with-current-buffer buffer
+        (emacsvox-aural--report-voice-setting
+         (format "Legacy compatibility voices %s in %s."
+                 (if current "enabled" "disabled")
+                 (emacsvox-aural--feedback-buffer-name))
+         (not (eq current previous)))))
     current))
 
 (provide 'emacsvox-aural-compatibility-voice)

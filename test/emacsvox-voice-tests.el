@@ -789,5 +789,68 @@
           (should (equal (buffer-string)
                          (if (eq setting 'off) "(nil nil)" "(t t)"))))))))
 
+(ert-deftest emacsvox-voice-graphical-toggle-reports-safe-effective-state ()
+  "Identify the affected buffer and distinguish changes from repeated requests."
+  (skip-unless (display-graphic-p))
+  (let* ((target (generate-new-buffer "PrivateVoice: Reader"))
+         (origin (generate-new-buffer "Voice origin"))
+         (tts-speaker-process (make-pipe-process :name "voice-change" :noquery t))
+         (tts-notify-process nil) (tts-quiet nil) (tts-program "log-null")
+         (emacsvox-speak-messages nil) (emacsvox-play-program nil)
+         (emacsvox-aural-face-presentation-enabled nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (with-current-buffer origin
+          (voice-lock-mode -1)
+          (with-current-buffer target
+            (voice-lock-mode -1)
+            (setq-local header-line-format (propertize "PrivateVoice" 'secret t)))
+          (dolist (control '(local face))
+            (dolist (step '((1 t state-change) (1 t inspection) (0 nil state-change)
+                            (-1 nil inspection) (nil t state-change) (nil nil state-change)))
+              (pcase-let ((`(,arg ,enabled ,occasion) step))
+                (let* ((emacsvox-aural-presentation-history nil) plans packets
+                       (emacsvox-aural-plan-presented-hook
+                        (list (lambda (plan) (push plan plans)))))
+                  (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                            ((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text &rest _) (push text packets))))
+                    (if (eq control 'local)
+                        (funcall-interactively
+                         #'emacsvox-aural-toggle-compatibility-voice arg target)
+                      (funcall-interactively #'emacsvox-aural-toggle-face-presentation arg))
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                  (should-not voice-lock-mode)
+                  (when (eq control 'face)
+                    (should-not (emacsvox-aural-voice-lock-enabled-p target)))
+                  (should (eq enabled (if (eq control 'local)
+                                         (emacsvox-aural-voice-lock-enabled-p target)
+                                       emacsvox-aural-face-presentation-enabled)))
+                  (should (equal
+                           (apply #'concat (nreverse packets))
+                           (format (if (eq control 'local)
+                                       "Legacy compatibility voices %s in hidden password: Reader."
+                                     "Visual face presentation %s. Voice Lock remains independent.")
+                                   (if enabled "enabled" "disabled"))))
+                  (should emacsvox-aural-presentation-history)
+                  (should-not (string-search
+                               "PrivateVoice"
+                               (prin1-to-string emacsvox-aural-presentation-history)))
+                  (should plans)
+                  (dolist (plan plans)
+                    (let ((context (emacsvox-aural-concrete-plan-context plan))
+                          (facts (emacsvox-aural-concrete-plan-facts plan)))
+                      (should (eq 'core (plist-get context :module)))
+                      (should (eq occasion (plist-get context :occasion)))
+                      (should (equal (plist-get facts :events)
+                                     (and (eq occasion 'state-change) '(state-changed))))
+                      (should (equal (plist-get context :source-buffer-name)
+                                     (if (eq control 'local)
+                                         "hidden password: Reader" "Voice origin"))))))))))
+      (delete-process tts-speaker-process)
+      (kill-buffer origin)
+      (kill-buffer target))))
+
 (provide 'emacsvox-voice-tests)
 ;;; emacsvox-voice-tests.el ends here
