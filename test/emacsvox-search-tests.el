@@ -40,8 +40,7 @@
     (isearch-toggle-regexp :after
      emacsvox--advice-isearch-toggle-regexp-after)
     (isearch-occur :after emacsvox--advice-isearch-occur-after)
-    (occur-mode-display-occurrence :after
-     emacsvox--advice-occur-mode-display-occurrence-after))
+    (occur-mode-display-occurrence :around emacsvox-occur--display-around))
   "Search and replacement functions using individually defined native advice.")
 
 (ert-deftest emacsvox-replace-advice-is-directly-registered ()
@@ -445,25 +444,6 @@
         (speak " Case is  not significant in search")
         (icon on)
         (speak "Regexp search"))))))
-
-(ert-deftest emacsvox-occur-display-feedback-preserves-order ()
-  "Displaying an occurrence cues its window before the status message."
-  (let ((ems--interactive-fn-name 'occur-mode-display-occurrence)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-occur-mode-display-occurrence-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object)
-        (message "Displayed occurrence in other window"))))))
 
 (ert-deftest emacsvox-isearch-preserves-mixed-personalities ()
   "Highlight both search directions and shortened matches only in speech."
@@ -1344,6 +1324,61 @@
                                                (emacsvox-aural-submission-compatibility-actions report))
                                        '(large-movement)))))))))
           (when (get-buffer output) (kill-buffer output)))))))
+
+(ert-deftest emacsvox-occur-graphical-previews-use-the-temporary-source-window ()
+  "Each preview reads its source and keeps focus in the listing."
+  (skip-unless (display-graphic-p))
+  (require 'replace)
+  (save-window-excursion
+    (dolist (protected '(nil t))
+      (delete-other-windows)
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "entry apple\nnone\nsecond entry pear\nmore\n")
+        (let* ((source (current-buffer)) (output (generate-new-buffer-name "*Test Occur*"))
+               (list-matching-lines-jump-to-current-line nil)
+               (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+               (next-error-last-buffer nil) (next-error-highlight-no-select nil)
+               (this-command 'occur-mode-display-occurrence)
+               (submit (symbol-function 'emacsvox-aural-submit))
+               (spoken nil) (visits nil)
+               (occur-mode-find-occurrence-hook
+                (list (lambda () (push (window-point) visits)))))
+          (unwind-protect
+              (progn
+                (occur-1 (if protected (propertize "entry" 'secret t) "entry")
+                         0 (list source) output)
+                (switch-to-buffer output)
+                (goto-char 1)
+                (cl-letf (((symbol-function 'tts--speak) #'ignore)
+                          ((symbol-function 'emacsvox-aural-submit)
+                           (lambda (&rest args) (car (push (apply submit args) spoken)))))
+                  (should-error (call-interactively this-command))
+                  (should-not spoken)
+                  (dolist (line '(1 2 2))
+                    (goto-char 1)
+                    (forward-line line)
+                    (let ((start (point)))
+                      (call-interactively this-command)
+                      (should (eq (window-buffer) (get-buffer output)))
+                      (should (= (point) start))
+                      (should (= (window-point (get-buffer-window source))
+                                 (if (= line 1) 1 25))))))
+                (should (equal visits '(25 25 1)))
+                (should (equal (mapcar #'emacsvox-aural-submission-content (reverse spoken))
+                               (if protected
+                                   '("Hidden match, line 1, column 0"
+                                     "Hidden match, line 3, column 7"
+                                     "Hidden match, line 3, column 7")
+                                 '("entry apple" "second entry pear" "second entry pear"))))
+                (dolist (report spoken)
+                  (let ((actions (emacsvox-aural-submission-compatibility-actions report)))
+                    (should (eq (emacsvox-aural-submission-lane report) 'main))
+                    (should (equal (mapcar #'emacsvox-aural-compatibility-action-value actions)
+                                   '(open-object)))
+                    (should (eq (emacsvox-aural-compatibility-action-phase (car actions))
+                                'before)))))
+            (when (get-buffer output) (kill-buffer output))))))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

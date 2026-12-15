@@ -2051,16 +2051,8 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 (dolist (command '(occur-prev occur-next))
   (advice-add command :around #'emacsvox-occur--move-around '((name . emacsvox))))
 
-(defun emacsvox--advice-occur-mode-display-occurrence-after ()
-  "Announce interactively displaying an occurrence."
-  (when (ems-interactive-p 'occur-mode-display-occurrence)
-    (emacsvox-icon 'open-object)
-    (message "Displayed occurrence in other window")))
-
-(advice-add
- 'occur-mode-display-occurrence :after
- #'emacsvox--advice-occur-mode-display-occurrence-after
- '((name . emacsvox)))
+(advice-add 'occur-mode-display-occurrence :around #'emacsvox-occur--display-around
+            '((name . emacsvox)))
 
 ;;;  abbrev mode advice
 

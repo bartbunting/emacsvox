@@ -42,6 +42,7 @@
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
 (declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(defvar occur-mode-find-occurrence-hook)
 (defvar occur-revert-arguments)
 (defvar emacsvox--replacement-status)
 
@@ -396,13 +397,13 @@ Preserve its characters and offsets, even when copying without properties."
          (and (derived-mode-p 'occur-mode)
               (emacsvox-search--private-p (car occur-revert-arguments))))))
 
-(defun emacsvox-occur--present-target (private preview)
-  "Announce a jump or PREVIEW, giving only the position if PRIVATE."
+(defun emacsvox-occur--present-target (private cue)
+  "Announce an Occur destination and CUE, giving only the position if PRIVATE."
   (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
         (emacsvox-aural-submission-occasion 'navigation)
         (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
         (actions (list (emacsvox-aural-compatibility-icon
-                        (if preview 'select-object 'large-movement) 'after))))
+                        cue (if (eq cue 'open-object) 'before 'after)))))
     (if private
         (emacsvox-aural-submit
          (emacsvox-search--hidden-hit (point))
@@ -418,7 +419,19 @@ Preserve its characters and offsets, even when copying without properties."
                  (ems-interactive-p command)
                  (/= (point) start))
         (let ((emacsvox-show-point t))
-          (emacsvox-occur--present-target nil nil))))))
+          (emacsvox-occur--present-target nil 'large-movement))))))
+
+(defun emacsvox-occur--display-around (original &rest args)
+  "Read the temporary source window before ORIGINAL returns to the list."
+  (if (not (ems-interactive-p 'occur-mode-display-occurrence))
+      (apply original args)
+    (let* ((private (emacsvox-occur--protected-results-p (current-buffer)))
+           (occur-mode-find-occurrence-hook
+            (append occur-mode-find-occurrence-hook
+                    (list (lambda () (emacsvox-occur--present-target private 'open-object))))))
+      (prog1 (apply original args)
+        (let ((emacsvox-speak-messages nil))
+          (message "Displayed occurrence in other window"))))))
 
 (defun emacsvox-occur--visit-around (original &rest args)
   "Remember the query before ORIGINAL leaves its results buffer."
@@ -443,7 +456,8 @@ Preserve its characters and offsets, even when copying without properties."
                        (if (window-live-p window) (window-buffer window) (current-buffer)))))
         (prog1 (apply original args)
           (with-current-buffer (window-buffer)
-            (emacsvox-occur--present-target private preview)))))))
+            (emacsvox-occur--present-target
+             private (if preview 'select-object 'large-movement))))))))
 
 (provide 'emacsvox-advice-search)
 ;;; emacsvox-advice-search.el ends here
