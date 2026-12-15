@@ -1522,21 +1522,22 @@ Core visual-line presentation owns blank-line semantics and interruption."
 (defun emacsvox-agent-shell--speak-line-around
     (original-function &rest arguments)
   "Add semantic block-entry facts to vertical line speech."
-  (let* ((start (line-beginning-position))
-         (end (line-end-position))
-         (observed-at (float-time)))
-    (emacsvox-aural-diagnostic-log-event
-     'line-presentation-start
-     :command this-command
-     :buffer (buffer-name)
-     :mode major-mode
-     :point (point)
-     :line (line-number-at-pos)
-     :command-elapsed-ms
-     (emacsvox-aural--diagnostic-elapsed-ms
-      emacsvox-aural-command-start-time observed-at)
-     :content-characters (- end start)
-     :content (buffer-substring-no-properties start end))
+  (if (not (derived-mode-p 'agent-shell-mode
+                           'agent-shell-viewport-view-mode
+                           'agent-shell-viewport-edit-mode))
+      (apply original-function arguments)
+    ;; Only the submission knows the selected range and its protected text.
+    (when emacsvox-aural-diagnostic-log-file
+      (emacsvox-aural-diagnostic-log-event
+       'line-presentation-start
+       :command this-command
+       :buffer (buffer-name)
+       :mode major-mode
+       :point (point)
+       :line (line-number-at-pos)
+       :command-elapsed-ms
+       (emacsvox-aural--diagnostic-elapsed-ms
+        emacsvox-aural-command-start-time (float-time))))
     (let ((emacsvox-agent-shell--chat-label-context
            (emacsvox-agent-shell--chat-label-context-at-point))
           (emacsvox-agent-shell--line-navigation-speech-p t)
