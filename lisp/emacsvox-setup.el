@@ -63,6 +63,7 @@
     "ui/emacsvox-tone-editor.el"
     "ui/emacsvox-caps-lock-settings.el"
     "ui/emacsvox-line-cues.el"
+    "ui/emacsvox-mail-quote-settings.el"
     "ui/emacsvox-reading-settings.el"
     "ui/emacsvox-output-settings.el"
     "ui/emacsvox-settings.el"
