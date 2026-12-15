@@ -9,12 +9,12 @@ acceptance is recorded separately.
 
 - [X] Read the EAT chapter, integration, tests, design history and package code.
 - [X] Establish the baseline in a separate worktree.
-- [ ] Terminal input and editing in all four modes.
-- [ ] Automatic speech, including partial output, progress and prompt status.
-- [ ] Screen reading, scrollback, Unicode, wrapping and frozen review.
-- [ ] Focus, background monitoring and session changes.
+- [-] Terminal input and editing in all four modes.
+- [-] Automatic speech, including partial output, progress and prompt status.
+- [-] Screen reading, scrollback, Unicode, wrapping and frozen review.
+- [-] Focus, background monitoring and session changes.
 - [ ] Interactive programs, multiplexer, delayed local peer and embedded Eshell.
-- [ ] Protected input, concealed text and clipboard boundaries.
+- [-] Protected input, concealed text and clipboard boundaries.
 - [ ] Keymaps, settings, Help, cues and speech consistency.
 - [ ] Performance, timers, cleanup and speech delivery.
 - [ ] Manual accuracy and regression coverage.
@@ -125,12 +125,61 @@ covered all verbosity levels, split delivery and disabled feedback.
 A Bash session confirmed repeated failures, repeated verbose successes
 and no extra result on an empty Return.
 
+** EAT-12. High. Protected input swallowed the first reply. Fixed in ec3dd9f54.
+
+Use =eat-send-password= in a program that turns echo off. You heard
+the send confirmation but could miss acceptance, rejection or the next
+question. Clearing the previous screen also discarded the first fresh
+reply. Emacsvox now uses the new screen as a starting point and speaks
+only independently collected output. A local no-echo program confirmed
+the first reply and the next prompt arrived once, without a later replay.
+
+** EAT-13. High. Delayed input could sound like progress. Fixed in ec3dd9f54.
+
+If a program visibly echoed protected input in pieces, a percentage in
+the second piece could cause the whole input row to be read aloud. The
+progress reader treated the echo as a status update. Emacsvox now skips
+the protected row through soft wraps and changes of focus. Tests covered
+fragmented echo, a reply on a fresh line and an identified prompt.
+A program can still print sensitive information as ordinary output.
+
+** EAT-14. Medium. Delete missed repeated characters. Fixed in 82873f4b3.
+
+Press Delete on the first o of book. Only the deletion cue sounded,
+making the edit harder to verify. Comparing matching prefixes skipped
+the identical neighbour. Emacsvox now checks whether the removal at
+the cursor explains the whole row. Bash and regression tests confirmed
+repeated letters and spaces. Concealed or inconsistent edits stay quiet
+apart from the cue.
+
+** EAT-15. High. A buffer switch replayed old output. Fixed in 2359c9548.
+
+Switch away and back in the same window before a response settles. You
+could hear old output as if it had just arrived. The focus check only
+watched selection of a different window. It now watches changes to the
+displayed buffer too. A graphical test kept output pending across both
+switches and verified silence followed by the next fresh response.
+
+** EAT-16. Medium. The unread count arrived late. Fixed in 2359c9548.
+
+Enable monitoring, leave a terminal and return in the same window after
+a background burst. You heard no count until another update, which might
+never come. A buffer change bypassed the return check. It now reports
+the count when you return. The graphical test verified one announcement
+and no replay of the terminal text or its identity.
+
+** EAT-17. Medium. Delayed editing feedback survived a switch. Fixed in 2359c9548.
+
+Press Delete or an arrow, change buffers and return before a slow reply.
+You could hear the old character as a new movement. A pending Tab could
+also consume unrelated output. The requests stayed active beyond their
+original selection. Leaving live input now cancels them. Graphical tests
+covered switching, minibuffer entry and editing with autospeak off.
+
 * Confirmed findings in progress
+
 - EAT-07, Medium. The clipboard guidance implied a content-free
   confirmation even for keyboard yank, which reads the pasted text.
-- EAT-12, High. A disposable no-echo program returned a decision and a
-  new prompt after protected input. Only the send confirmation reached
-  speech. A later update could replay that prompt.
 
 * Upstream limitation
 
@@ -146,19 +195,23 @@ No package files were changed.
 
 * Decisions
 
-- Pending, high priority. Standard Emacsvox character, word and line
-  commands can read underlying concealed text in a live terminal.
-  Masking it would improve privacy and limit raw inspection.
-- Pending, medium priority. Offer a per-terminal content-free keyboard
-  paste confirmation. Keeping the current default preserves existing
-  feedback. A short confirmation by default would reduce disclosure.
-- Pending, medium priority. Honour word echo at a verified Space after
-  visible input. This would confirm a command word in place of naming
-  Space. Return would keep its current behaviour.
+Recorded on 2026-12-15. Each accepted change has its own tests and
+manual update planned.
+
+- Accepted, high priority. Mask concealed content in standard character,
+  word and line reading in a live EAT buffer. A concealed character will
+  say dot. The underlying terminal data remains intact.
+- Accepted, medium priority. Honour word echo on Space after a clearly
+  visible word. Keep Return silent.
+- Accepted, medium priority. Confirm visible deletions made with Control-W,
+  Control-U, Meta-Backspace and Control-D. Keep the bindings and avoid
+  inferring a deletion on an empty line.
+- Declined. A new content-free keyboard paste setting would limit
+  disclosure but add another control. Keep existing feedback and correct
+  the guide.
 
 * Evidence still needed
 
-Check protected replies, background changes, redraws, demanding
-interactive programs and the cost of tracking many styled regions.
-Automated checks so far reach prepared speech. Synthesis and personal
-listening remain separate.
+Exercise demanding interactive programs, delayed input, screen changes
+and the cost of tracking many styled regions. Automated checks so far
+reach prepared speech. Synthesis and personal listening remain separate.
