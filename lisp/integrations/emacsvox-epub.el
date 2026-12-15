@@ -479,9 +479,10 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
 (add-hook 'eww-after-render-hook #'emacsvox-epub--restore-page -20)
 (advice-add 'eww-restore-history :after #'emacsvox-epub--restore-page)
 
-(defun emacsvox-epub--remember-page (epub)
-  "Associate EPUB with this page, including its EWW history entry."
-  (setq eww-data (plist-put eww-data :emacsvox-epub epub))
+(defun emacsvox-epub--remember-page (epub &optional member)
+  "Associate EPUB and its archive MEMBER with this EWW history entry."
+  (setq eww-data (plist-put eww-data :emacsvox-epub epub)
+        eww-data (plist-put eww-data :emacsvox-epub-member member))
   (emacsvox-epub--restore-page))
 
 (defun emacsvox-epub--goto-fragment (fragment)
@@ -496,20 +497,29 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
 (defun emacsvox-epub-browse-content (epub element fragment &optional style)
   "Open ELEMENT in EPUB and start reading at FRAGMENT when available."
   (unless (emacsvox-epub-p epub) (error "Invalid epub"))
-  (let ((base (emacsvox-epub-base epub))
-        (content nil)
-        (emacsvox-xslt-options "--nonet --novalid")
-        (emacsvox-we-xsl-p nil))
-    (unless (string-match (format "^%s" base) element)
+  (let ((base (emacsvox-epub-base epub)))
+    (when (and base (not (string-prefix-p base element))
+               (not (member element (emacsvox-epub-ls epub))))
       (setq element (concat base element)))
-    (setq content (emacsvox-epub-get-contents epub element))
-    (with-current-buffer content
+    (emacsvox-epub--browse-member epub element fragment style)))
+
+(defun emacsvox-epub--browse-member (epub element fragment &optional style)
+  "Read the exact archive ELEMENT in EPUB at FRAGMENT, applying STYLE if given."
+  (let ((emacsvox-xslt-options "--nonet --novalid")
+        (emacsvox-we-xsl-p nil))
+    (with-current-buffer (emacsvox-epub-get-contents epub element)
       (when style
         (emacsvox-xslt-region style (point-min) (point-max)))
+      ;; Keep relative links intact.  Resolving them against a temporary
+      ;; file can discard parent directories before EWW hands us the URL.
+      (goto-char (point-min))
+      (let ((case-fold-search t))
+        (re-search-forward (rx "<head" (or ">" (seq space (* (not ">")) ">"))) nil t))
+      (insert "<base href=\"epub:\">")
       (emacsvox-eww--browse-with-reader
        (lambda ()
          (emacsvox-speak-load-directory-settings)
-         (emacsvox-epub--remember-page epub)
+         (emacsvox-epub--remember-page epub element)
          (emacsvox-epub--goto-fragment fragment)
          (emacsvox-speak--read-from-point 'epub))))))
 
@@ -527,7 +537,7 @@ Useful if table of contents in toc.ncx is empty."
   (let ((files (emacsvox-epub-html epub)))
     (with-current-buffer (get-buffer-create emacsvox-epub-scratch)
       (erase-buffer)
-      (insert  "<ol>\n")
+      (insert "<base href=\"epub:\"><ol>\n")
       (cl-loop for f in files
                do
                (insert
@@ -548,22 +558,43 @@ Useful if table of contents in toc.ncx is empty."
   (let ((toc (emacsvox-epub-toc epub)))
     (emacsvox-epub-browse-content epub toc nil epub-toc-xsl)))
 
+(defun emacsvox-epub--resolve-member (epub path base)
+  "Resolve URL PATH relative to directory BASE inside EPUB."
+  (let* ((file-name-handler-alist nil)
+         ;; Use a virtual root.  A leading tilde is part of the filename.
+         (root (expand-file-name "/"))
+         (name (string-remove-prefix
+                root (expand-file-name (concat "./" path) (concat root base))))
+         (decoded (decode-coding-string (url-unhex-string name) 'utf-8)))
+    (if (member decoded (emacsvox-epub-ls epub)) decoded name)))
+
+(defun emacsvox-epub--link-member (epub link)
+  "Resolve LINK against the chapter displayed from EPUB."
+  (let ((chapter (plist-get eww-data :emacsvox-epub-member))
+        (path (car (url-path-and-query link))))
+    (cond
+     ((and chapter (string-empty-p path)) chapter)
+     ((equal (url-type link) "epub")
+      (emacsvox-epub--resolve-member
+       epub path (and chapter (not (string-prefix-p "/" path))
+                      (file-name-directory chapter))))
+     (t
+      ;; Older renderers use content IDs or file names relative to the TOC.
+      (setq path (string-remove-prefix "/tmp/" path))
+      (if (member path (emacsvox-epub-ls epub)) path
+        (emacsvox-epub--resolve-member epub path (emacsvox-epub-base epub)))))))
+
 (defun emacsvox-epub-url-executor (url)
-  "Custom URL executor for use in EPub Mode."
+  "Follow URL in the current EPUB or open a web link in the browser."
   (interactive "sURL: ")
   (unless emacsvox-epub-this-epub (error "Not an EPub document."))
-  (cond
-   ((not (string-match "^http://" url)) ; relative url
-    (when (string-match "^cid:" url) (setq url (substring url 4)))
-    (when (string-match "^file:" url)
-      (setq url  (cl-second (split-string url  "/tmp/"))))
-    (let* ((fields (split-string url "#"))
-           (locator (cl-first fields))
-           (fragment (cl-second fields)))
-      (when fragment (setq fragment (format "#%s" fragment)))
-      (emacsvox-epub-browse-content
-       emacsvox-epub-this-epub locator fragment)))
-   (t (browse-url url))))
+  (let ((link (url-generic-parse-url url)))
+    (if (member (url-type link) '("http" "https"))
+        (browse-url url)
+      (emacsvox-epub--browse-member
+       emacsvox-epub-this-epub
+       (emacsvox-epub--link-member emacsvox-epub-this-epub link)
+       (url-target link)))))
 
 ;;;  Epub Mode:
 

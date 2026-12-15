@@ -592,5 +592,78 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                         (eq (plist-get context :occasion) 'state-change))))
                (cadr result))))))
 
+(ert-deftest emacsvox-epub-relative-links-follow-the-rendered-page ()
+  "Use each EWW page's chapter for relative links, including on Back."
+  (skip-unless (libxml-available-p))
+  (require 'emacsvox-we)
+  (save-window-excursion
+    (with-temp-buffer
+      (let* ((target (current-buffer))
+             (eww-mode-hook nil)
+             (eww-auto-rename-buffer nil)
+             (emacsvox-eww-rename-buffer nil)
+             (emacsvox-speak-messages nil)
+             (emacsvox-speak-directory-settings ".emacsvox-absent-fixture.el")
+             (emacsvox-eww-post-hook nil)
+             (emacsvox-epub-scratch (generate-new-buffer " *epub-link*"))
+             (members '(("OPS/text/part.xhtml" .
+                         "<h1>Start</h1><h2 id='two'>Second</h2>
+<a href='#two'>Here</a> <a href='next.xhtml#three'>Sibling</a>
+<a href='../other%20file.xhtml#four'>Parent</a>
+<a href='../../absent.xhtml'>Missing</a>
+<a href='https://example.invalid/help#topic'>Website</a>")
+                        ("OPS/text/next.xhtml" .
+                         "<h1>Another chapter</h1><p id='three'>Third</p>")
+                        ("OPS/absent.xhtml" . "<h1>Unrelated chapter</h1>")
+                        ("OPS/other%20file.xhtml" . "<h1>Wrong chapter</h1>")
+                        ("OPS/other file.xhtml" .
+                         "<h1>Other</h1><h2 id='four'>Fourth</h2>")))
+             (book (make-emacsvox-epub :base "OPS/" :path "fixture.epub"
+                                       :ls (mapcar #'car members)))
+             readings external)
+        (eww-mode)
+        (switch-to-buffer target)
+        (unwind-protect
+            (cl-labels
+                ((follow (label)
+                   (goto-char (point-min))
+                   (search-forward label)
+                   (backward-char)
+                   (should (get-text-property (point) 'shr-url))
+                   (call-interactively #'emacsvox-we-url-expand-and-execute))
+                 (render ()
+                   (let ((data (generate-new-buffer " *epub-link-data*"))
+                         (body (buffer-string)))
+                     (with-current-buffer data
+                       (insert "Content-Type: text/html; charset=utf-8\n\n"
+                               "<html><body>" body "</body></html>")
+                       (goto-char (point-min)))
+                     (with-current-buffer target
+                       (eww "file:///tmp/book.html" nil data)))))
+              (cl-letf (((symbol-function 'emacsvox-epub--archive-output)
+                         (lambda (&rest args) (cdr (assoc (car (last args)) members))))
+                        ((symbol-function 'browse-url-of-buffer) #'render)
+                        ((symbol-function 'browse-url)
+                         (lambda (url &rest _) (setq external url)))
+                        ((symbol-function 'emacsvox-speak-header-line) #'ignore)
+                        ((symbol-function 'emacsvox-speak--read-from-point)
+                         (lambda (module &rest _)
+                           (push (list module (string-trim (thing-at-point 'line t)))
+                                 readings))))
+                (emacsvox-epub-browse-content book "text/part.xhtml" nil)
+                (follow "Website")
+                (should (equal external "https://example.invalid/help#topic"))
+                (should-error (follow "Missing"))
+                (should (equal (plist-get eww-data :emacsvox-epub-member)
+                               "OPS/text/part.xhtml"))
+                (follow "Here")
+                (follow "Parent")
+                (eww-back-url)
+                (let ((current-prefix-arg '(4))) (follow "Sibling"))
+                (should (equal (nreverse readings)
+                               '((epub "Start") (epub "Second")
+                                 (epub "Fourth") (epub "Third"))))))
+          (kill-buffer emacsvox-epub-scratch))))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here
