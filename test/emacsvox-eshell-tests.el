@@ -15,6 +15,10 @@
 (require 'em-cmpl)
 (require 'em-rebind)
 
+;; Bind EAT's state dynamically even when running without the package.
+(defvar eat-terminal)
+(defvar emacsvox-eat--eshell-output-owned-p)
+
 (let ((module
        (expand-file-name
         "../lisp/integrations/emacsvox-eshell.el"
@@ -240,11 +244,14 @@
   "A stale EAT terminal value cannot suppress ordinary Eshell output."
   (with-temp-buffer
     (let ((eat-terminal 'dead-terminal)
-          calls)
-      (cl-letf (((symbol-function 'eat-term-live-p) (lambda (_) nil))
+          (emacsvox-eat--eshell-output-owned-p nil)
+          checked calls)
+      (cl-letf (((symbol-function 'eat-term-live-p)
+                 (lambda (terminal) (setq checked terminal) nil))
                 ((symbol-function 'emacsvox-speak-region)
                  (lambda (&rest arguments) (push arguments calls))))
         (emacsvox-eshell-speak-output))
+      (should (eq checked 'dead-terminal))
       (should (= (length calls) 1)))))
 
 (ert-deftest emacsvox-eshell-completion-calls-original-once ()

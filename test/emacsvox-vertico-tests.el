@@ -10,6 +10,9 @@
       nil nil)
 (require 'emacsvox-advice)
 
+;; Flyspell supplies this binding while reading a correction.
+(defvar emacsvox-flyspell--suggestion-count)
+
 (ert-deftest emacsvox-vertico-advice-is-current-and-direct ()
   "Current Vertico targets use native advice directly."
   (dolist (entry emacsvox-vertico--advice)
