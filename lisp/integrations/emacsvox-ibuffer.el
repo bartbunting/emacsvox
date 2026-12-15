@@ -114,13 +114,12 @@
 (defun emacsvox--advice-ibuffer-quit-window-around
     (original &rest arguments)
   "Call ORIGINAL and report an interactive quit originating in Ibuffer."
-  (let ((ibuffer-p (derived-mode-p 'ibuffer-mode))
-        (interactive-p (ems-interactive-p 'quit-window)))
-    (let ((result (apply original arguments)))
-      (when (and ibuffer-p interactive-p)
+  (let ((interactive-p (and (derived-mode-p 'ibuffer-mode)
+                            (ems-interactive-p 'quit-window))))
+    (prog1 (apply original arguments)
+      (when interactive-p
         (emacsvox-icon 'close-object)
-        (emacsvox-speak-mode-line))
-      result)))
+        (emacsvox-speak-mode-line)))))
 
 (advice-add
  'quit-window :around #'emacsvox--advice-ibuffer-quit-window-around

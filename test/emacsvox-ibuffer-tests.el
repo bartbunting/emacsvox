@@ -162,6 +162,7 @@
              (cl-incf calls)
              'quit))
           'quit)))
+      (setq ems--interactive-fn-name 'quit-window)
       (with-temp-buffer
         (should
          (eq
@@ -170,6 +171,7 @@
              (cl-incf calls)
              'quit))
           'quit))))
+    (should (eq ems--interactive-fn-name 'quit-window))
     (should (= calls 2))
     (should
      (equal

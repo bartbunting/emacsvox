@@ -130,6 +130,7 @@
            (lambda ()
              (setq calls (1+ calls))
              'quit)))))
+      (setq ems--interactive-fn-name 'quit-window)
       (with-temp-buffer
         (should
          (eq
@@ -138,6 +139,7 @@
            (lambda ()
              (setq calls (1+ calls))
              'quit))))))
+    (should (eq ems--interactive-fn-name 'quit-window))
     (should (= calls 2))
     (should
      (equal
@@ -171,6 +173,52 @@
               (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
                                      (plist-get args :compatibility-actions))
                              (when (memq 'modified states) '(modified-object)))))))))))
+
+(ert-deftest emacsvox-buff-menu-graphical-help-quit-announces-destination ()
+  "With both buffer lists loaded, q in Help closes it and reads the destination."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'emacsvox-ibuffer)
+  (require 'emacsvox-dired)
+  (let* ((directory (make-temp-file "HelpReturn" t))
+         (file (expand-file-name "Example.txt" directory))
+         (plain (generate-new-buffer "HelpDestination"))
+         (tts-speaker-process (make-pipe-process :name "help-return" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-play-program nil) (emacsvox-speak-messages nil)
+         (help-window-select t) (use-dialog-box nil)
+         (emacsvox-aural-plan-presented-hook nil) dired)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "data" nil file nil 'silent)
+          (setq dired (dired-noselect directory "-al"))
+          (dolist (origin (list dired plain))
+            (delete-other-windows)
+            (switch-to-buffer origin)
+            (setq-local emacsvox-use-icons t)
+            (execute-kbd-macro (kbd "C-h k C-n"))
+            (should (derived-mode-p 'help-mode))
+            (execute-kbd-macro (kbd "C-n"))
+            (should (eq (key-binding "q") 'quit-window))
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+            (let (events)
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'emacsvox-sounds-play-concrete-cue)
+                         (lambda (resource &rest _)
+                           (when (string-search "close-object" resource)
+                             (push 'close events))))
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text &rest _)
+                           (when (string-search (buffer-name origin) text)
+                             (push 'destination events)))))
+                (execute-kbd-macro "q")
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (should (eq (current-buffer) origin))
+              (should (equal (nreverse events) '(close destination))))))
+      (delete-process tts-speaker-process)
+      (when (buffer-live-p plain) (kill-buffer plain))
+      (when (buffer-live-p dired) (kill-buffer dired))
+      (delete-directory directory t))))
 
 (provide 'emacsvox-buff-menu-tests)
 ;;; emacsvox-buff-menu-tests.el ends here
