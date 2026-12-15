@@ -380,27 +380,46 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
 (declare-function emacsvox--overlay-nonsticky "emacsvox-advice"
                   (start end properties &optional object))
 
+(defun emacsvox--kill-protection-at (pos)
+  "Return the protection or effective source visibility to keep at POS."
+  (cond
+   ((eq (get-text-property pos 'emacsvox-aural--password-source) 'hidden) 'hidden)
+   ((or (get-char-property pos 'secret) (emacsvox-aural--password-at-p pos)) t)
+   ((invisible-p pos) 'folded)
+   ((or (get-char-property pos 'invisible)
+        (get-text-property pos emacsvox-aural-source-invisible-property))
+    'visible)))
+
 (defun emacsvox--extract-kill (extract beg end &optional delete)
   "Pass BEG, END and DELETE to EXTRACT, retaining source protection."
   (let* ((filter-buffer-substring-function extract)
-         (start (min beg end)) (limit (max beg end)) (pos start) ranges)
+         (start (min beg end)) (limit (max beg end)) (pos start) ranges fallback)
     (while (< pos limit)
-      (let ((next (next-char-property-change pos limit)))
-        (when (or (get-char-property pos 'secret) (emacsvox-aural--password-at-p pos))
-          (push (list (- pos start) (- next start)
-                      (if (eq (get-text-property pos 'emacsvox-aural--password-source) 'hidden)
-                          'hidden t))
-                ranges))
+      (let ((next (next-char-property-change pos limit))
+            (kind (emacsvox--kill-protection-at pos)))
+        (when kind
+          (unless (eq kind 'visible)
+            (when (or (not fallback) (eq fallback 'folded))
+              (setq fallback kind)))
+          (push (list (- pos start) (- next start) kind) ranges))
         (setq pos next)))
     (let* ((original (and ranges (buffer-substring-no-properties start limit)))
            (text (funcall extract beg end delete)))
       (when (and ranges (stringp text))
         (setq text (copy-sequence text))
         ;; A filter may change the offsets of the protected characters.
-        (unless (equal text original) (setq ranges (list (list 0 (length text) t))))
+        (unless (equal text original)
+          (setq ranges (when fallback (list (list 0 (length text) fallback)))))
         (pcase-dolist (`(,from ,to ,kind) ranges)
-          (put-text-property from to 'emacsvox-aural--password-source kind text)
-          (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text)))
+          (if (memq kind '(visible folded))
+              ;; A fold affects review of the copy.  Rereading pasted text
+              ;; takes a fresh visibility snapshot at its destination.
+              (let ((captured emacsvox-aural--source-visibility-captured-property)
+                    (hidden emacsvox-aural-source-invisible-property))
+                (add-text-properties from to (list captured t hidden (eq kind 'folded)) text)
+                (emacsvox--overlay-nonsticky from to (list captured hidden) text))
+            (put-text-property from to 'emacsvox-aural--password-source kind text)
+            (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text))))
       text)))
 
 (defun emacsvox--advice-protect-kill-around (original &rest arguments)

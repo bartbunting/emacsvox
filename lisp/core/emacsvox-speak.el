@@ -1171,9 +1171,14 @@ With no prefix or a plain \\[universal-argument], read the current kill.
 A numeric prefix selects that entry without rotating the kill ring."
   (interactive "P")
   (let* ((number (if (listp count) 1 (prefix-numeric-value count)))
-         (context (format "kill %d " number)))
-    (put-text-property 0 (length context) 'personality 'voice-annotate context)
-    (tts-speak (concat context (current-kill (1- number) t)))))
+         (context (propertize (format "kill %d " number) 'personality 'voice-annotate))
+         (text (emacsvox-aural--replace-property-runs
+                (current-kill (1- number) t) emacsvox-aural-source-invisible-property
+                (lambda (_value _length) " hidden text "))))
+    (emacsvox-aural-submit
+     (concat context text) :module (or emacsvox-aural-module 'core)
+     :occasion 'inspection :delivery-policy 'replaceable
+     :replacement-key 'speaker :interruption-policy 'lane)))
 
 (defun emacsvox-zap-tts ()
   "Send this command to the TTS directly."
