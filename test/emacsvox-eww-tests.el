@@ -1333,5 +1333,40 @@
           (should (string-match-p (cadr step) wire))
           (should-not (string-match-p (caddr step) wire)))))))
 
+(ert-deftest emacsvox-eww-current-element-reviews-at-point-once ()
+  "Meta-Space reviews the enclosing element without making another jump."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (h1 nil "Chapter A") (p nil "Intro " (b nil "detail") " ends")
+           (h2 nil "Chapter B") (p nil "Final words")))
+    (dolist (auto '(nil t))
+      (dolist (case '(("Chapter A" nil "Chapter A" "Intro")
+                      ("Chapter A" h2 "Chapter A" "Chapter B")
+                      ("detail" nil "detail" "Intro")
+                      ("detail" p "Intro" "Chapter B")
+                      ("Final" p "Final words" "Chapter")))
+        (goto-char (point-min))
+        (search-forward (car case))
+        (backward-char)
+        (let* ((emacsvox-eww-el-nav-history (cadr case))
+               (emacsvox-eww-autospeak auto)
+               (origin (point))
+               (result (emacsvox-test--eww-output
+                        (lambda () (call-interactively (key-binding (kbd "M-SPC"))))))
+               (wire (car result))
+               (context (emacsvox-aural-concrete-plan-context (car (cadr result)))))
+          (should (= (point) origin))
+          (should (eq emacsvox-eww-el-nav-history (cadr case)))
+          (should (string-match "select-object" wire))
+          (should (string-match (nth 2 case) wire (match-end 0)))
+          (should-not (string-match-p (nth 2 case) wire (match-end 0)))
+          (should-not (string-match-p (nth 3 case) wire))
+          (should (eq (plist-get context :module) 'eww))
+          (should (eq (plist-get context :occasion) 'inspection)))))
+    (goto-char (point-max))
+    (let ((emacsvox-eww-el-nav-history 'p))
+      (should-error (call-interactively (key-binding (kbd "M-SPC")))
+                    :type 'user-error))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

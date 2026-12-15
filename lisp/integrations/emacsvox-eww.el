@@ -1942,17 +1942,35 @@ Prompts if content at point is enclosed by multiple elements."
    (list (emacsvox-eww-read-tags-like-this)))
   (funcall-interactively #'emacsvox-eww-previous-element  element))
 
+(defun emacsvox-eww--element-at-point ()
+  "Return (TAG START END) for the current element, or nil.
+Prefer the last navigation type when it encloses point.  Otherwise
+choose the smallest enclosing element."
+  (let ((tags (emacsvox-eww-here-tags))
+        best size)
+    (when (memq emacsvox-eww-el-nav-history tags)
+      (setq tags (list emacsvox-eww-el-nav-history)))
+    (dolist (tag tags best)
+      (let ((start (previous-single-property-change (1+ (point)) tag nil (point-min)))
+            (end (next-single-property-change (point) tag nil (point-max))))
+        (when (or (null size) (< (- end start) size))
+          (setq best (list tag start end)
+                size (- end start)))))))
+
 (defun emacsvox-eww-speak-this-element ()
-  "Speak current ."
+  "Read the current HTML element without moving point.
+Prefer the last navigation type when it encloses point.  Otherwise
+read the smallest enclosing element."
   (interactive)
-  
-  (cl-assert emacsvox-eww-el-nav-history t "No element here")
-  (let  ((start
-          (next-single-property-change (point) emacsvox-eww-el-nav-history)))
-    (save-excursion
-      (emacsvox-eww-next-element  emacsvox-eww-el-nav-history)
-      (emacsvox-icon 'select-object)
-      (emacsvox-speak-region start (point)))))
+  (pcase (emacsvox-eww--element-at-point)
+    (`(,_ ,start ,end)
+     (emacsvox-aural-call-with-submission
+      (lambda ()
+        (if-let* ((text (emacsvox-speak-region-content start end)))
+            (emacsvox-aural--submit-passage text 'select-object)
+          (emacsvox-speak--windowful-in-range start end)))
+      :module 'eww :occasion 'inspection))
+    (_ (user-error "No element here"))))
 
 ;; Generate next and previous structural navigators:
 (defcustom emacsvox-eww-autospeak t
