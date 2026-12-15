@@ -1541,5 +1541,48 @@
                       (error "Incorrect saved position"))))))))
         (ert-info ((buffer-string)) (should (zerop status)))))))
 
+(ert-deftest emacsvox-eww-mark-deletion-announces-only-one-success ()
+  "A prefix deletes an existing mark once.  Unknown names never report success."
+  (ert-with-temp-directory directory
+    (let ((emacsvox-eww-marks-file (expand-file-name "marks" directory))
+          (emacsvox-eww-marks (make-hash-table :test #'equal)))
+      (puthash "Example" (make-emacsvox-eww-mark
+                          :type 'local-file :name "Example" :point 1
+                          :book "/example/book.html")
+               emacsvox-eww-marks)
+      (with-temp-buffer
+        (let ((wire (car (emacsvox-test--eww-output
+                          (lambda ()
+                            (let ((noninteractive nil))
+                              (funcall-interactively #'emacsvox-eww-open-mark
+                                                     "Example" '(4))))))))
+          (should (string-match "delete-object" wire))
+          (should-not (string-match-p "delete-object" wire (match-end 0))))
+        (should-not (gethash "Example" emacsvox-eww-marks))
+        (setq emacsvox-eww-marks nil)
+        (should (hash-table-empty-p (emacsvox-eww-marks-load)))
+        (let ((wire (car (emacsvox-test--eww-output
+                          (lambda ()
+                            (should-error (emacsvox-eww-delete-mark "Missing") :type 'user-error)
+                            (should-error (emacsvox-eww-open-mark "Missing") :type 'user-error))))))
+          (should-not (string-match-p "delete-object" wire)))))))
+
+(ert-deftest emacsvox-eww-mark-changes-keep-the-old-position-on-save-error ()
+  "The current mark survives an unsuccessful write to the marks file."
+  (let* ((emacsvox-eww-marks (make-hash-table :test #'equal))
+         (mark (make-emacsvox-eww-mark :type 'epub :point 23 :name "Place"
+                                       :book "/example/book.epub")))
+    (puthash "Place" mark emacsvox-eww-marks)
+    (cl-letf (((symbol-function 'emacsvox--persist-variable)
+               (lambda (&rest _) (signal 'file-error '("Write failed")))))
+      (with-temp-buffer
+        (setq-local eww-data '(:url "file:///example/new.html"))
+        (should-error (emacsvox-eww-add-mark "Place") :type 'file-error)
+        (should (equal (gethash "Place" emacsvox-eww-marks) mark))
+        (should-error (emacsvox-eww-add-mark "New") :type 'file-error)
+        (should-not (gethash "New" emacsvox-eww-marks)))
+      (should-error (emacsvox-eww-delete-mark "Place") :type 'file-error)
+      (should (equal (gethash "Place" emacsvox-eww-marks) mark)))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

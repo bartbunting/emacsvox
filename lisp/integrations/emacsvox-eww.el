@@ -2227,6 +2227,20 @@ From Lisp, pass t for SPEAK to request speech." f)
     (make-hash-table :test #'equal)))
   "Stores   EWW-marks.")
 
+(defvar org-stored-links)
+
+(defun emacsvox-eww--save-mark-change (name mark)
+  "Save MARK under NAME, or delete NAME if MARK is nil.
+Keep the working set intact if writing the file fails."
+  (let ((updated (copy-hash-table emacsvox-eww-marks)))
+    (cond
+     (mark (puthash name mark updated))
+     ((gethash name updated) (remhash name updated))
+     (t (user-error "No such EWW mark")))
+    (let ((emacsvox-eww-marks updated))
+      (ems-with-messages-silenced (emacsvox-eww-marks-save)))
+    (setq emacsvox-eww-marks updated)))
+
 (defun emacsvox-eww-add-mark (name)
   "Save NAME at point and store its link for insertion in Org."
   (interactive
@@ -2255,8 +2269,7 @@ From Lisp, pass t for SPEAK to request speech." f)
            (substring (eww-current-url) 7))
           :point (point))))
     (require 'ol)
-    (puthash name bm emacsvox-eww-marks)
-    (emacsvox-eww-marks-save)
+    (emacsvox-eww--save-mark-change name bm)
     (cl-pushnew (list (concat "ebook:" name) name) org-stored-links :test #'equal)
     (emacsvox-icon 'mark-object)
     (message "Created  EWW mark %s." name)))
@@ -2302,11 +2315,9 @@ From Lisp, pass t for SPEAK to request speech." f)
       t)))
 
 (defun emacsvox-eww-delete-mark (name)
-  "Interactively delete a mark with name `name' at current position."
+  "Delete the saved EWW mark NAME."
   (interactive "sMark Name: ")
-  
-  (remhash name emacsvox-eww-marks)
-  (emacsvox-eww-marks-save)
+  (emacsvox-eww--save-mark-change name nil)
   (emacsvox-icon 'delete-object)
   (message "Removed Emacsvox EWW mark %s" name))
 
@@ -2321,14 +2332,14 @@ arg `delete', delete that mark instead."
     (progn
       (when (hash-table-empty-p emacsvox-eww-marks)
         (error "No Emacsvox EWW Marks found."))
-      (completing-read "Mark: " emacsvox-eww-marks))
+      (completing-read "Mark: " emacsvox-eww-marks nil t))
     current-prefix-arg))
   
   (cond
-   (delete (emacsvox-eww-delete-mark name)
-           (emacsvox-icon 'delete-object))
+   (delete (emacsvox-eww-delete-mark name))
    (t
-    (let* ((bm (gethash name emacsvox-eww-marks))
+    (let* ((bm (or (gethash name emacsvox-eww-marks)
+                   (user-error "No such EWW mark")))
            (handler nil)
            (type (emacsvox-eww-mark-type bm))
            (point (emacsvox-eww-mark-point bm))
