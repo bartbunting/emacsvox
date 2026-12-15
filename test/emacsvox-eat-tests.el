@@ -674,6 +674,47 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
+(ert-deftest emacsvox-eat-protect-unfinished-input-on-alternate-screen ()
+  "An editing key must not speak a protected echo inside a multiplexer."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min))
+                  emacsvox-eat--alternate-screen-editing t
+                  emacsvox-character-echo t)
+      (let (speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech)))
+                      ((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char speech)))
+                      ((symbol-function 'read-passwd) (lambda (&rest _) "sample"))
+                      ((symbol-function 'tts-stop) #'ignore))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (eat-term-resize eat-terminal 40 5)
+              (emacsvox-eat-test--deliver-queued-output "\e[?1049hEnter: ")
+              (call-interactively #'eat-send-password)
+              (setq speech nil)
+              (emacsvox-eat-test--deliver-queued-output "sample")
+              (eat-self-input 1 ?\C-w)
+              (emacsvox-eat-test--deliver-queued-output "\e[6D\e[K")
+              (should-not speech)
+              (should-not emacsvox-eat--screen-snapshot)
+              (emacsvox-eat-test--deliver-queued-output "\r\nnext> ")
+              (eat-self-input 1 ?a)
+              (emacsvox-eat-test--deliver-queued-output "a")
+              (should (equal speech '(?a)))
+              ;; Leaving the application is a boundary even without a newline.
+              (call-interactively #'eat-send-password)
+              (emacsvox-eat-test--deliver-queued-output "\e[?1049l")
+              (should emacsvox-eat--screen-snapshot)
+              (should-not (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-password-cancellation-clears-secure-state ()
   "A quit from protected input is re-signalled after content-free cleanup."
   (with-temp-buffer

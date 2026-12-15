@@ -517,9 +517,10 @@ be mistaken for appended output, even when the replacement text is identical."
              (anchor (copy-marker cursor))
              (display (eat-term-display-beginning terminal))
              (size (eat-term-size terminal))
+             (alternate (eat-term-in-alternative-display-p terminal))
              (eligible (and emacsvox-eat-autospeak
                             (emacsvox-eat--foreground-p)
-                            (not (eat-term-in-alternative-display-p terminal))
+                            (not alternate)
                             (save-excursion
                               (goto-char cursor)
                               ;; Menus can leave allocated blank rows below
@@ -557,11 +558,11 @@ be mistaken for appended output, even when the replacement text is identical."
                                 emacsvox-eat--output-continuity-lost-p t
                                 emacsvox-eat--output-partial ""
                                 emacsvox-eat--output-partial-truncated-p nil)
-                          ;; Focus can change while protected input is in
-                          ;; flight.  Notice a hard break even when no output
-                          ;; can be collected from this update.
+                          ;; A redraw in the same application can still be a
+                          ;; protected echo.  Resume on a different screen or
+                          ;; a hard break even when output collection is off.
                           (when (and (eq emacsvox-eat--output-skip-row-p 'protected)
-                                     (or (eat-term-in-alternative-display-p terminal)
+                                     (or (xor alternate (eat-term-in-alternative-display-p terminal))
                                          (save-excursion
                                            (goto-char anchor)
                                            (emacsvox-eat--forward-output-line
