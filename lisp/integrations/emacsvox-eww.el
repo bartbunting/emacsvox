@@ -1890,6 +1890,27 @@ Read its contents when SPEAK or automatic reading is enabled."
      if (eq (plist-get eww-tags (nth i eww-tags)) 'shr-tag)
      collect (nth i eww-tags))))
 
+(defun emacsvox--advice-shr-fill-line-around (original)
+  "Keep an element together when ORIGINAL wraps a rendered line."
+  (let ((start (point)))
+    (prog1 (funcall original)
+      ;; SHR inserts newlines and indentation after rendering the tags.
+      ;; Extend only shared navigation properties across these gaps.
+      (save-excursion
+        (save-match-data
+          (let ((end (point)))
+            (goto-char start)
+            (while (search-forward "\n" end t)
+              (let ((gap (1- (point))))
+                (skip-chars-forward " \t" end)
+                (when (> gap start)
+                  (dolist (tag (emacsvox-eww-here-tags))
+                    (when (eq (get-text-property (1- gap) tag) 'shr-tag)
+                      (put-text-property gap (point) tag 'shr-tag))))))))))))
+
+(advice-add 'shr-fill-line :around #'emacsvox--advice-shr-fill-line-around
+            '((name . emacsvox)))
+
 (defun emacsvox-eww-read-tags-like-this(&optional prompt)
   "Read tag for like-this navigation."
   (let ((tags (emacsvox-eww-here-tags)))

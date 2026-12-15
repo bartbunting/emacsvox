@@ -1227,5 +1227,37 @@
       (should (looking-at "Section"))
       (should-not (get-text-property (1- (point)) 'h)))))
 
+(ert-deftest emacsvox-eww-wraps-do-not-create-extra-navigation-stops ()
+  "A filled heading or paragraph is one destination in either direction."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((eww-mode-hook nil)) (eww-mode))
+      (let ((shr-width 19)
+            (shr-use-fonts nil)
+            (shr-fill-text t)
+            (inhibit-read-only t)
+            (emacsvox-eww-autospeak t)
+            (emacsvox-eww-el-nav-history nil))
+        (shr-insert-document
+         '(div nil (p nil "Intro")
+               (h1 nil "Several words in a heading spread over many lines")
+               (p nil "One paragraph with " (b nil "bold type") " and a final word.")
+               (p nil "Following paragraph")
+               (h2 nil "Last heading")))
+        (goto-char (point-min))
+        (search-forward "Several")
+        (should-not (search-forward "lines" (pos-eol) t))
+        (goto-char (point-min))
+        (dolist (step '(("." "Several" "lines") ("." "Last" "heading")
+                        ("," "Several" "lines") ("]" "One" "word")
+                        ("]" "Following" "paragraph") ("[" "One" "word")))
+          (let ((wire (car (emacsvox-test--eww-output
+                            (lambda ()
+                              (call-interactively (key-binding (kbd (car step)))))))))
+            (should (looking-at (cadr step)))
+            (should (string-match-p (cadr step) wire))
+            (should (string-match-p (caddr step) wire))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
