@@ -1071,5 +1071,53 @@ Return the reader's result and the speech and stop events in order."
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-input-graphical-folded-kill-chooser-protects-review ()
+  "Keep the source fold private when recalling or completing an earlier kill."
+  (skip-unless (display-graphic-p))
+  (require 'org)
+  (let* ((tts-speaker-process (make-pipe-process :name "private-kill" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (completion-styles '(basic)) (completion-auto-select nil)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (select-active-regions nil) (select-enable-clipboard nil) (select-enable-primary nil)
+         (emacsvox-aural-presentation-history-limit 40))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (keys '("M-p RET" "V i s TAB RET"))
+            (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+                  (unread-command-events nil)
+                  (source "Visible SamplePhrase end")
+                  (emacsvox-aural-presentation-history nil)
+                  (emacsvox-aural-diagnostic-log-file (make-temp-file "fold-choice"))
+                  packets diagnostics)
+              (unwind-protect
+                  (ert-info (keys)
+                    (with-temp-buffer
+                      (let ((org-mode-hook nil)) (org-mode))
+                      (insert source)
+                      (setq-local buffer-invisibility-spec '(fold))
+                      (overlay-put (make-overlay 9 21) 'invisible 'fold)
+                      (copy-region-as-kill 1 (point-max)))
+                    (with-temp-buffer
+                      (switch-to-buffer (current-buffer))
+                      (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                                ((symbol-function 'tts--protocol-queue-text)
+                                 (lambda (text &rest _) (push text packets))))
+                        (minibuffer-with-setup-hook
+                            (lambda () (setq unread-command-events (append (kbd keys) nil)))
+                          (should (equal (read-from-kill-ring "Choose: ") source)))
+                        (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+                    (setq diagnostics (with-temp-buffer
+                                        (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                                        (buffer-string)))
+                    (should (string-search "ible" (apply #'concat packets)))
+                    (should (string-search "end" (apply #'concat packets)))
+                    (should emacsvox-aural-presentation-history)
+                    (dolist (output (list packets diagnostics emacsvox-aural-presentation-history))
+                      (should-not (string-search "SamplePhrase" (format "%S" output)))))
+                (delete-file emacsvox-aural-diagnostic-log-file)))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here
