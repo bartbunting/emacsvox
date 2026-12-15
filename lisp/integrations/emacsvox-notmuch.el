@@ -82,6 +82,7 @@
 (defvar notmuch-hello-thousands-separator)
 (defvar outline--cycle-buffer-state)
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
 (declare-function outline--cycle-state "outline" ())
 (declare-function notmuch-tag-format-tags "notmuch-tag"
                   (tags orig-tags &optional face))
@@ -1165,6 +1166,44 @@ and folding while presenting the visible row through the core path."
    (if (eq direction 'forward)
        "End of search results"
      "Beginning of search results")))
+
+(defun emacsvox--advice-notmuch-show-next-thread-around (original &rest arguments)
+  "Report the thread or search destination reached by ORIGINAL with ARGUMENTS."
+  (if (not (and (eq major-mode 'notmuch-show-mode)
+                (memq ems--interactive-fn-name
+                      '(notmuch-show-next-thread notmuch-show-next-thread-show
+                        notmuch-show-previous-thread-show))
+                (ems-interactive-p ems--interactive-fn-name)))
+      (apply original arguments)
+    (let* ((parent (bound-and-true-p notmuch-show-parent-buffer))
+           (backward (cadr arguments))
+           (before (and (buffer-live-p parent)
+                        (with-current-buffer parent
+                          (emacsvox-notmuch--current-search-thread-id))))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (or (and (eq parent (current-buffer))
+                       (equal args '("End of search results.")))
+                  (and outer (funcall outer args value)))))
+           (result (apply original arguments)))
+      (cond
+       ((and result (eq major-mode 'notmuch-show-mode))
+        (emacsvox-notmuch--show-feedback))
+       ((and (eq parent (current-buffer)) (eq major-mode 'notmuch-search-mode))
+        (let ((after (emacsvox-notmuch--current-search-thread-id)))
+          (cond
+           ((or (not after) (equal before after))
+            (emacsvox-notmuch--search-boundary-feedback
+             (if backward 'backward 'forward)))
+           ;; When opening a thread fails, keep Notmuch's explanation.
+           ((not (car arguments)) (emacsvox-notmuch-speak-search-result))))))
+      result)))
+
+(push
+ '(notmuch-show-next-thread
+   :around emacsvox--advice-notmuch-show-next-thread-around)
+ emacsvox-notmuch--advice)
 
 (defun emacsvox-notmuch--search-navigation-around
     (target direction original arguments)

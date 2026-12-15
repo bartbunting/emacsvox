@@ -5668,9 +5668,9 @@ Return the beginning of the inserted row."
               (delete-process tts-speaker-process)
               (delete-file emacsvox-aural-diagnostic-log-file))))))))
 
-(ert-deftest emacsvox-notmuch-prefixed-next-reads-the-parent-search ()
-  "Read the actual search destination when C-u n or C-u N leaves Show."
-  (dolist (key '("n" "N"))
+(ert-deftest emacsvox-notmuch-thread-navigation-reports-the-destination ()
+  "Read the actual thread, search result or search boundary after leaving Show."
+  (dolist (key '("n" "N" "M-n" "M-p" next-thread))
     (dolist (last '(nil t))
       (ert-info ((format "%s, last %S" key last))
         (save-window-excursion
@@ -5679,7 +5679,7 @@ Return the beginning of the inserted row."
                 (notmuch-show-mark-read-tags nil)
                 (emacsvox-notmuch-search-result-fields '(subject))
                 (emacsvox-use-icons t)
-                spoken)
+                opened spoken)
             (unwind-protect
                 (progn
                   (switch-to-buffer search)
@@ -5697,22 +5697,47 @@ Return the beginning of the inserted row."
                   (emacsvox-notmuch-test--insert-quote-mail
                    "Only message" '((:id 1 :content-type "text/plain" :content "Hello world")))
                   (emacsvox-notmuch-test--find-text "Hello")
-                  (let ((current-prefix-arg '(4)))
-                    (cl-letf (((symbol-function 'tts-speak)
+                  (let ((current-prefix-arg (and (member key '("n" "N")) '(4)))
+                        (msg '(:id "new" :match t :tags ("inbox") :date_relative "today"
+                               :headers (:From "Reader" :Subject "Destination")
+                               :body ((:id 1 :content-type "text/plain" :content "Body text")))))
+                    (cl-letf (((symbol-function 'notmuch--run-show)
+                               (lambda (&rest _) (list (list (list msg)))))
+                              ((symbol-function 'tts-speak)
                                (lambda (text) (push text spoken))))
-                      (call-interactively (key-binding key))))
-                  (should (eq (current-buffer) search))
-                  (should (equal (plist-get (notmuch-search-get-result) :thread)
-                                 (unless last "last")))
-                  (should (equal spoken (list (if last "End of search results" "Sunshine"))))
+                      (call-interactively
+                       (if (eq key 'next-thread)
+                           #'notmuch-show-next-thread
+                         (key-binding (kbd key))))))
+                  (when (eq major-mode 'notmuch-show-mode)
+                    (setq opened (current-buffer)))
+                  (should (= (length spoken) 1))
                   (let* ((plan (emacsvox-aural-concrete-plan-at 0 (car spoken)))
                          (context (emacsvox-aural-concrete-plan-context plan))
                          (facts (emacsvox-aural-concrete-plan-facts plan)))
                     (should (eq (plist-get context :module) 'notmuch))
-                    (should (eq (plist-get context :occasion) 'navigation))
-                    (should (equal (plist-get facts :events)
-                                   (if last '(operation-failed) '(focus-entered))))
-                    (when last (should (eq (plist-get facts :mail-view-kind) 'search)))))
+                    (if (or (and (equal key "M-n") (not last))
+                            (and (equal key "M-p") last))
+                        (progn
+                          (should opened)
+                          (should (equal (notmuch-show-get-message-id) "id:new"))
+                          (should (string-search "Body text" (car spoken)))
+                          (should (equal (plist-get facts :events) '(message-opened)))
+                          (should (eq (plist-get context :occasion) 'state-change)))
+                      (should (eq (current-buffer) search))
+                      (should (eq (plist-get context :occasion) 'navigation))
+                      (let ((boundary (or last (equal key "M-p"))))
+                        (should (equal (plist-get (notmuch-search-get-result) :thread)
+                                       (cond (last nil) (boundary "first") (t "last"))))
+                        (should (equal (car spoken)
+                                       (cond (last "End of search results")
+                                             (boundary "Beginning of search results")
+                                             (t "Sunshine"))))
+                        (should (equal (plist-get facts :events)
+                                       (if boundary '(operation-failed) '(focus-entered))))
+                        (when boundary
+                          (should (eq (plist-get facts :mail-view-kind) 'search)))))))
+              (when (buffer-live-p opened) (kill-buffer opened))
               (when (buffer-live-p show) (kill-buffer show))
               (when (buffer-live-p search) (kill-buffer search)))))))))
 
