@@ -547,6 +547,9 @@ number prefixes are added.  Other text properties and auditory icons remain."
            start end '(auditory-icon nil) result)))
       result)))
 
+(defvar emacsvox-speak--line-highlight nil
+  "Optional (START END PERSONALITY) to highlight in a spoken line copy.")
+
 (defun emacsvox-speak-line-with-speaker (speaker &optional arg)
   "Present the current line, delivering speakable text to SPEAKER.
 
@@ -581,11 +584,17 @@ interruption so native submissions can apply their complete delivery policy."
      (t (setq end orig)))
     (setq point-facts (emacsvox-speak--point-facts orig start end))
     (when icon (emacsvox-icon icon))
+    (setq line (emacsvox-aural-source-substring start end))
+    (when emacsvox-speak--line-highlight
+      ;; Apply buffer offsets before filtering columns or adding prefixes.
+      (pcase-let* ((`(,from ,to ,voice) emacsvox-speak--line-highlight)
+                   (left (max start from)) (right (min end to)))
+        (when (< left right)
+          (put-text-property (- left start) (- right start) 'personality voice line))))
     (setq line
           (emacsvox-speak--annotate-point
            (emacsvox-speak--remove-captured-line-icon
-            (emacsvox-aural-source-substring start end)
-            icon (- orig start) (- end start))
+            line icon (- orig start) (- end start))
            orig start end point-facts))
     (when (and (null arg) emacsvox-speak-line-column-filter)
       (setq

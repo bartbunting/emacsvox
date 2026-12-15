@@ -47,6 +47,9 @@
 (defvar emacsvox--message-presenter)
 (defvar emacsvox-last-message)
 (defvar emacsvox--replacement-status)
+(defvar emacsvox-speak--line-highlight)
+(defvar emacsvox-speak--reading-transform-function)
+(defvar emacsvox-speak-line-column-filter)
 (defvar menu-bar-last-search-type)
 
 (defvar emacsvox-replace--prompt-state nil
@@ -78,6 +81,31 @@
       (car (if (eq menu-bar-last-search-type 'regexp) regexp-search-ring search-ring))
     input))
 
+(defun emacsvox-search--present-match (start end query)
+  "Announce the match from START to END without changing QUERY or the buffer."
+  (let* ((inhibit-field-text-motion t)
+         (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+         (emacsvox-aural-submission-occasion 'navigation)
+         (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+         (actions (list (emacsvox-aural-compatibility-icon 'search-hit 'after)))
+         (text (cond
+                ((emacsvox-search--private-p query) (emacsvox-search--hidden-hit start))
+                ;; Preserve mode-specific line presentation and column filtering.
+                ((and (not emacsvox-speak-line-column-filter)
+                      (not emacsvox-speak--reading-transform-function)
+                      (save-excursion
+                        (goto-char start)
+                        (and (< (pos-eol) (1- end)) (<= (1- end) (pos-eol 2)))))
+                 (emacsvox-search--hit-text (if (= (point) start) end start))))))
+    (if text
+        (emacsvox-aural-submit
+         text :module emacsvox-aural-submission-module :occasion 'navigation
+         :facts emacsvox-aural-submission-facts :compatibility-actions actions)
+      (save-excursion
+        (when (and (< start end) (= (point) end) (bolp)) (goto-char (1- end)))
+        (let ((emacsvox-speak--line-highlight (list start end 'voice-bolden)))
+          (emacsvox-speak--present-physical-line nil actions))))))
+
 (defun emacsvox-search--interactive-around (original command &rest args)
   "Report successful interactive searches without advising inner search loops."
   (let ((result (apply original command args)))
@@ -88,16 +116,7 @@
               (end (match-end 0))
               (query (emacsvox-search--command-query command (car args))))
           (when (and start end (<= (point-min) start end (point-max)))
-            (if (emacsvox-search--private-p query)
-                (emacsvox-aural-submit
-                 (emacsvox-search--hidden-hit start)
-                 :module (or emacsvox-aural-module 'core) :occasion 'navigation
-                 :facts (emacsvox-advice--navigation-facts)
-                 :compatibility-actions
-                 (list (emacsvox-aural-compatibility-icon 'search-hit 'after)))
-              (ems-set-personality-temporarily start end 'voice-bolden
-                (emacsvox-speak-line))
-              (emacsvox-icon 'search-hit))))))
+            (emacsvox-search--present-match start end query)))))
     result))
 
 (defun emacsvox--advice-perform-replace-around
@@ -264,13 +283,12 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
     (emacsvox-isearch--restore-message-state)
     (emacsvox-icon 'close-object)))
 
-(defun emacsvox-isearch--hit-text ()
-  "Highlight a match in a speech copy of the lines containing it.
+(defun emacsvox-search--hit-text (other)
+  "Highlight a match between point and OTHER in a speech copy of its lines.
 Include both lines of a match across a line break.  For longer spans,
 keep the line at the destination.  A final newline belongs to the line
 it ends, even when point has advanced to the following line."
   (let* ((inhibit-field-text-motion t)
-         (other (or isearch-other-end (point)))
          (first (min (point) other))
          (limit (max (point) other))
          (last (max first (1- limit)))
@@ -309,7 +327,7 @@ it ends, even when point has advanced to the following line."
            (text (if private
                      (emacsvox-search--hidden-hit
                       (min (point) (or isearch-other-end (point))))
-                   (emacsvox-isearch--hit-text)))
+                   (emacsvox-search--hit-text (or isearch-other-end (point)))))
            (blank (cond ((string-empty-p text) 'empty)
                         ((string-match-p emacsvox-speak-blank-line-regexp text)
                          'whitespace-only))))
