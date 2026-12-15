@@ -86,6 +86,9 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+(require 'text-property-search)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (require 'emacsvox-xslt)
 (eval-when-compile (require 'derived)
                    (require 'g-utils))
@@ -750,6 +753,8 @@ b Browse
        start (point)
        (list
         'author author 'title title 'id id
+        emacsvox-aural-object-property
+        (unless (string-empty-p id) (list 'bookshare-result id))
         'directory directory 'target target
         'face face 'auditory-icon icon))))))
 
@@ -1333,22 +1338,32 @@ Useful for fulltext search in a book."
 
 ;;;  Navigation in  Bookshare Interaction
 
-(defun emacsvox-bookshare-next-result ()
-  "Move to next result."
-  (interactive)
-  (goto-char (line-end-position))
-  (goto-char (next-single-property-change (point) 'id))
-  (emacsvox-icon 'select-object)
-  (forward-char 1)
-  (emacsvox-speak-line))
+(defun emacsvox-bookshare--move-result (backward)
+  "Visit the next title, or the previous one when BACKWARD is non-nil."
+  ;; Expanded descriptions have the same ID as the title.
+  (let ((match (save-excursion
+                 (if backward
+                     (text-property-search-backward 'title nil nil t)
+                   (text-property-search-forward 'title nil nil t)))))
+    (unless match
+      (user-error "No %s Bookshare result" (if backward "previous" "next")))
+    (goto-char (prop-match-beginning match))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :module 'bookshare :occasion 'navigation :facts '(:events (focus-entered))
+     :arguments
+     (list nil (unless (get-char-property (point) 'auditory-icon)
+                 (list (emacsvox-aural-compatibility-icon 'select-object)))))))
 
-(defun emacsvox-bookshare-previous-result()
-  "Move to previous result."
+(defun emacsvox-bookshare-next-result ()
+  "Move to the next Bookshare title."
   (interactive)
-  (goto-char (previous-single-property-change (point) 'id))
-  (beginning-of-line)
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
+  (emacsvox-bookshare--move-result nil))
+
+(defun emacsvox-bookshare-previous-result ()
+  "Move to the previous Bookshare title."
+  (interactive)
+  (emacsvox-bookshare--move-result t))
 
 (defun emacsvox-bookshare-flush-lines(regexp)
   "Flush lines matching regexp in Bookshare buffer."

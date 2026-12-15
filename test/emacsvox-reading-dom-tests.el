@@ -232,5 +232,73 @@
     (should (string-search "Next page" (car output)))
     (should-not (string-search "test-access-key" (prin1-to-string output)))))
 
+(defun emacsvox-test--bookshare-results ()
+  "Render three titles with different availability and an expanded middle one."
+  (make-directory (emacsvox-bookshare-generate-directory "Beta" "Snow Day") t)
+  (write-region "Archive" nil
+                (emacsvox-bookshare-generate-target "Gamma" "Night") nil 'quiet)
+  (let ((inhibit-read-only t))
+    (emacsvox-bookshare-bookshare-handler
+     '(bookshare nil
+       (book nil (list nil
+                  (result nil (id nil "1") (title nil "Blue") (author nil "Alpha"))
+                  (result nil (id nil "2") (title nil "Snow Day") (author nil "Beta"))
+                  (result nil (id nil "3") (title nil "Night") (author nil "Gamma"))))))
+    (goto-char (point-min))
+    (search-forward "Snow Day")
+    (end-of-line)
+    (insert "\n" (propertize "    A short story" 'id "2" 'metadata t))
+    (goto-char (point-min))))
+
+(ert-deftest emacsvox-bookshare-result-navigation ()
+  "Move by title across details, with one ordered cue and a stable book ID."
+  (dolist (step '(("n" nil "1" "Blue" "select-object")
+                  ("n" "Blue" "2" "Snow Day" "item")
+                  ("n" "Snow" "3" "Night" "select-object")
+                  ("M-n" "A short" "3" "Night" "select-object")
+                  ("p" "Night" "2" "Snow Day" "item")
+                  ("M-p" "Snow" "1" "Blue" "select-object")))
+    (pcase-let* ((`(,key ,from ,id ,title ,cue) step)
+                 (result
+                  (emacsvox-test--bookshare-output
+                   (lambda ()
+                     (emacsvox-test--bookshare-results)
+                     (when from (search-forward from))
+                     (call-interactively (key-binding (kbd key)))
+                     (should (bolp))
+                     (should (equal id (emacsvox-bookshare-get-id))))))
+                 (wire (car result))
+                 (plan (car (cadr result)))
+                 (context (emacsvox-aural-concrete-plan-context plan)))
+      (should (string-match "^s$" wire))
+      (should (string-match cue wire (match-end 0)))
+      (should (string-match-p title wire (match-end 0)))
+      (should (= 1 (cl-count-if
+                    (lambda (line) (string-match-p "select-object\\|item\\.ogg" line))
+                    (split-string wire "\n"))))
+      (should (eq 'bookshare (plist-get context :module)))
+      (should (eq 'navigation (plist-get context :occasion)))
+      (should (equal (list 'bookshare-result id)
+                     (emacsvox-aural-concrete-plan-object-id plan)))
+      (should (memq 'focus-entered
+                    (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))
+
+(ert-deftest emacsvox-bookshare-result-boundaries ()
+  "An absent result leaves point and speech alone."
+  (let ((result
+         (emacsvox-test--bookshare-output
+          (lambda ()
+            (dolist (step '(("n") ("p") ("p" "Blue") ("n" "Night")))
+              (when (cadr step)
+                (unless (text-property-not-all (point-min) (point-max) 'id nil)
+                  (emacsvox-test--bookshare-results))
+                (search-forward (cadr step)))
+              (let ((here (point)))
+                (should-error (call-interactively (key-binding (car step)))
+                              :type 'user-error)
+                (should (= here (point)))))))))
+    (should (string-empty-p (car result)))
+    (should-not (cadr result))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
