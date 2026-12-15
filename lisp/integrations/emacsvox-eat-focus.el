@@ -179,26 +179,24 @@ DIFF and content-free NAVIGATION provide causal evidence."
              (not (plist-get diff :alternate-screen-changed))
              (equal (plist-get old :generation)
                     (plist-get new :generation)))
-    (let* ((old-regions (emacsvox-eat--highlight-regions old))
-           (new-regions (emacsvox-eat--highlight-regions new))
-           (gained
-            (cl-remove-if
-             (lambda (region)
-               (cl-some
-                (lambda (old-region)
-                  (emacsvox-eat--same-highlight-region-p
-                   region old-region))
-                old-regions))
-             new-regions))
-           (lost
-            (cl-remove-if
-             (lambda (region)
-               (cl-some
-                (lambda (new-region)
-                  (emacsvox-eat--same-highlight-region-p
-                   region new-region))
-                new-regions))
-             old-regions)))
+    (let ((old-regions (emacsvox-eat--highlight-regions old))
+          (new-regions (emacsvox-eat--highlight-regions new))
+          gained lost)
+      ;; Each screen supplies non-overlapping regions in display order.
+      ;; Walk them together and stop as soon as a move is ambiguous.
+      (while (and (or old-regions new-regions) (not (cdr gained)) (not (cdr lost)))
+        (cond
+         ((and old-regions new-regions
+               (emacsvox-eat--same-highlight-region-p
+                (car old-regions) (car new-regions)))
+          (pop old-regions)
+          (pop new-regions))
+         ((or (null old-regions)
+              (and new-regions
+                   (< (plist-get (car new-regions) :start)
+                      (plist-get (car old-regions) :start))))
+          (push (pop new-regions) gained))
+         (t (push (pop old-regions) lost))))
       (when (and (= (length gained) 1) (= (length lost) 1))
         (let* ((new-region (car gained))
                (old-region (car lost))
