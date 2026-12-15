@@ -1010,7 +1010,7 @@
     (should-not feedback)))
 
 (ert-deftest emacsvox-core-buffer-close-advice-preserves-feedback-order ()
-  "Interactive buffer closing emits its icon, stop, and mode line once."
+  "Stop both streams before the close sound and destination status."
   (let ((ems--interactive-fn-name 'kill-buffer)
         events)
     (cl-letf (((symbol-function 'emacsvox-icon)
@@ -1025,7 +1025,7 @@
     (should
      (equal
       (nreverse events)
-      '((icon close-object) (stop all) speak-mode-line)))))
+      '((stop all) (icon close-object) speak-mode-line)))))
 
 (ert-deftest emacsvox-core-buffer-selection-advice-is-interactive-only ()
   "Buffer selection feedback is emitted only for its interactive command."
@@ -1210,6 +1210,59 @@
             (let ((buffer-read-only t))
               (should-error (call-interactively command) :type 'buffer-read-only))
             (should-not events)))))))
+
+(ert-deftest emacsvox-core-graphical-window-feedback-survives-interruption ()
+  "Finish interrupting old speech before the window cue and destination."
+  (skip-unless (display-graphic-p))
+  (let* ((target (generate-new-buffer "WindowTarget"))
+         (other (generate-new-buffer "OtherTarget"))
+         (tts-speaker-process (make-pipe-process :name "window-return" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages nil) (emacsvox-play-program nil)
+         (emacsvox-aural-plan-presented-hook nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (buffer (list target other))
+            (with-current-buffer buffer
+              (setq-local emacsvox-use-icons t)
+              (setq-local header-line-format nil)))
+          (delete-other-windows)
+          (switch-to-buffer target)
+          (cl-labels
+              ((check (command cue destination)
+                 (ert-info ((format "Closing with %s" command))
+                   (let ((send (symbol-function 'process-send-string)) events)
+                     (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                               ((symbol-function 'process-send-string)
+                                (lambda (process packet)
+                                  (when (eq process tts-speaker-process)
+                                    (cond
+                                     ((equal packet "s\n") (push 'stop events))
+                                     ((string-search cue packet) (push 'cue events))
+                                     ((string-search (buffer-name destination) packet)
+                                      (push 'destination events))))
+                                  (funcall send process packet))))
+                       (let ((this-command command) (current-prefix-arg nil))
+                         (if (eq command 'kill-buffer)
+                             (funcall-interactively command (current-buffer))
+                           (call-interactively command)))
+                       (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                     (should (eq (window-buffer) destination))
+                     (should (equal (nreverse events) '(stop cue destination)))))))
+            (select-window (split-window-right))
+            (switch-to-buffer other)
+            (check 'delete-window "close-object" target)
+            (dolist (command '(kill-buffer kill-current-buffer))
+              (let ((source (generate-new-buffer "ClosingBuffer")))
+                (unwind-protect
+                    (progn
+                      (switch-to-buffer source)
+                      (check command "close-object" target)
+                      (should-not (buffer-live-p source)))
+                  (when (buffer-live-p source) (kill-buffer source)))))))
+      (delete-process tts-speaker-process)
+      (when (buffer-live-p target) (kill-buffer target))
+      (when (buffer-live-p other) (kill-buffer other)))))
 
 (provide 'emacsvox-core-migration-tests)
 ;;; emacsvox-core-migration-tests.el ends here

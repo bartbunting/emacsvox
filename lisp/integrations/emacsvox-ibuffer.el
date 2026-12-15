@@ -118,8 +118,7 @@
                             (ems-interactive-p 'quit-window))))
     (prog1 (apply original arguments)
       (when interactive-p
-        (emacsvox-icon 'close-object)
-        (emacsvox-speak-mode-line)))))
+        (emacsvox-speak--destination 'close-object)))))
 
 (advice-add
  'quit-window :around #'emacsvox--advice-ibuffer-quit-window-around

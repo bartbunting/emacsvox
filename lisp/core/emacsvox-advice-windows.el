@@ -120,9 +120,7 @@ Consume the interactive marker before cleanup can kill related buffers."
                           (ems-interactive-p 'kill-current-buffer)))
          (result (apply original arguments)))
     (when (and interactive result)
-      (emacsvox-icon 'close-object)
-      (tts-stop 'all)
-      (emacsvox-speak-mode-line))
+      (emacsvox-speak--destination 'close-object 'all))
     result))
 
 (defun emacsvox--advice-pop-to-buffer-after (&rest _)
@@ -180,7 +178,7 @@ Consume the interactive marker before cleanup can kill related buffers."
 (defun emacsvox--advice-delete-window-after (&rest _)
   "Announce interactively deleting the selected window."
   (when (ems-interactive-p 'delete-window)
-    (emacsvox-icon 'close-object) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'close-object)))
 
 (defun emacsvox--advice-split-window-horizontally-after (&rest _)
   "Announce an interactive horizontal window split."

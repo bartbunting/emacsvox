@@ -497,10 +497,10 @@ The action cue precedes destination speech in one replaceable transaction."
          (result (apply orig-fun arguments)))
     (when interactive-p
       (let ((emacsvox-aural-submission-context context))
-        (emacsvox-dired--present-feedback
+        (emacsvox-dired--call-with-aural-presentation
          '(:role filesystem-listing
            :events (filesystem-listing-closed))
-         'state-change 'close-object #'emacsvox-speak-mode-line)))
+         'state-change #'emacsvox-speak--destination 'close-object)))
     result))
 
 (advice-add
