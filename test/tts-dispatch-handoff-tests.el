@@ -472,6 +472,57 @@
              (should (>= (point) first-end)))
          (emacsvox--tracked-reading-cancel))))))
 
+(ert-deftest tts-handoff-callback-errors-keep-protected-values-out-of-messages ()
+  "Preserve the diagnostic and conceal values before printing error data."
+  (tts-handoff-test--with-process
+    (let* ((value (propertize "HiddenExampleValue" 'secret t))
+           (fail (lambda (&rest _)
+                   (signal 'wrong-type-argument (list 'integerp value))))
+           (emacsvox-aural-last-delivery-failure nil)
+           (start (with-current-buffer "*Messages*" (copy-marker (point-max)))))
+      (cl-letf (((symbol-function 'process-send-string) #'ignore))
+        (let ((id (tts-handoff-test--submit fail fail)))
+          (tts--dispatch-playback-marker-event
+           process (tts-handoff-test--event id))
+          (tts--complete-tracked-dispatch
+           process (format "__EMACSVOX_TRACKED__ %d completed" id))
+          (tts--dispatch-drain process)))
+      (puthash 7 (tts--marker-dispatch-create :process process :callback fail)
+               tts--marker-dispatches)
+      (tts--dispatch-legacy-playback-marker-event
+       process (tts-handoff-test--event 7))
+      (cl-letf (((symbol-function 'emacsvox-aural-diagnostic-log-event) fail))
+        (tts--diagnostic-log-dispatch-event 'test))
+      (let ((tts-stopped-hook (list fail))
+            (emacsvox-aural-delivery-failed-hook (list fail)))
+        (set-process-sentinel process #'tts--speech-process-sentinel)
+        (delete-process process))
+      (let ((log (with-current-buffer "*Messages*"
+                   (buffer-substring-no-properties start (point-max)))))
+        (should (= 2 (cl-count-if
+                      (lambda (line)
+                        (string-match-p "Marker speech callback" line))
+                      (split-string log "\n"))))
+        (dolist (prefix '("Tracked speech callback" "Speech lifecycle diagnostic"
+                          "Speech stopped hook" "Speech failure hook"))
+          (should (string-match-p (concat prefix " failed: .*integerp") log)))
+        (should-not (string-match-p value log))))))
+
+(ert-deftest tts-handoff-retirement-errors-conceal-protected-values ()
+  "Cleanup can still identify the failed stage without revealing its input."
+  (tts-handoff-test--with-process
+    (let* ((value (propertize "HiddenDuringShutdown" 'secret t))
+           (start (with-current-buffer "*Messages*" (copy-marker (point-max))))
+           (tts-stopped-hook
+            (list (lambda (_process)
+                    (signal 'wrong-type-argument (list 'integerp value))))))
+      (cl-letf (((symbol-function 'process-send-string) #'ignore))
+        (tts--retire-process process))
+      (let ((log (with-current-buffer "*Messages*"
+                   (buffer-substring-no-properties start (point-max)))))
+        (should (string-match-p "cleanup error in stopped hook" log))
+        (should-not (string-match-p value log))))))
+
 (ert-deftest tts-handoff-reentrant-drain-and-callback-errors-preserve-order ()
   (tts-handoff-test--with-process
    (let (seen)

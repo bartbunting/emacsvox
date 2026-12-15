@@ -588,8 +588,10 @@ With DEFERRED, require final semantic binding before admission."
                     (condition-case error-data
                         (apply #'emacsvox-aural--call-independent-callback
                                (aref item 1) (aref item 2))
-                      (error (message "Marker speech callback failed: %s"
-                                      (error-message-string error-data))))))))))
+                      (error
+                       (message "Marker speech callback failed: %s"
+                                (emacsvox-aural--feedback-error-text
+                                 error-data))))))))))
         (unless waiting (tts--dispatch-schedule-drain process))))))
 
 (defun tts--dispatch-publish (owner)
@@ -663,7 +665,7 @@ With DEFERRED, require final semantic binding before admission."
         (apply #'emacsvox-aural-diagnostic-log-event event fields)
       (error
        (message "Speech lifecycle diagnostic failed: %s"
-                (error-message-string error-data))))))
+                (emacsvox-aural--feedback-error-text error-data))))))
 
 (defun tts--register-dispatch-lifecycle
     (identifier process submission-id)
@@ -861,7 +863,7 @@ Return non-nil when LINE is a tracked status record."
        callback identifier status)
     (error
      (message "Tracked speech callback failed: %s"
-              (error-message-string error-data)))))
+              (emacsvox-aural--feedback-error-text error-data)))))
 
 (defun tts--dispatch-playback-marker-event (process event &optional observer)
   "Observe owned PROCESS EVENT immediately and deliver callbacks asynchronously."
@@ -941,7 +943,7 @@ Return non-nil when EVENT belongs to a live marker dispatch."
              (tts--marker-dispatch-callback entry) identifier delivered))
         (error
          (message "Marker speech callback failed: %s"
-                  (error-message-string error-data))))
+                  (emacsvox-aural--feedback-error-text error-data))))
       t)))
 
 (defvar-local tts--input-bytes 0)
@@ -1223,14 +1225,14 @@ cannot deliver a second terminal result."
                #'run-hook-with-args 'tts-stopped-hook process)
             (error
              (message "Speech stopped hook failed: %s"
-                      (error-message-string error-data)))))
+                      (emacsvox-aural--feedback-error-text error-data)))))
         (setq emacsvox-aural-last-delivery-failure failure)
         (condition-case error-data
             (run-hook-with-args
              'emacsvox-aural-delivery-failed-hook failure)
           (error
            (message "Speech failure hook failed: %s"
-                    (error-message-string error-data))))
+                    (emacsvox-aural--feedback-error-text error-data))))
         (message
          "Emacsvox speech server %s exited: %s"
          (process-name process)
@@ -1308,7 +1310,8 @@ the same owner is harmless."
              (condition-case error-data
                  (apply function arguments)
                (error
-                (push (format "%s: %s" stage (error-message-string error-data))
+                (push (format "%s: %s" stage
+                              (emacsvox-aural--feedback-error-text error-data))
                       failures))
                (quit (setq quit-data error-data)))))
         (unwind-protect
