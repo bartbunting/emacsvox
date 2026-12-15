@@ -43,7 +43,7 @@
    (Info-emphasis voice-animate)
    (Info-strong voice-bolden)
    (Info-quoted voice-lighten)
-   (info-index-match 'voice-animate)
+   (info-index-match voice-animate)
    (info-title-1 voice-bolden-extra)
    (info-title-2 voice-bolden-medium)
    (info-title-3 voice-bolden)

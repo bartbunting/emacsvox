@@ -31,4 +31,19 @@
     (should
      (equal (nreverse events) '(large-movement line)))))
 
+(ert-deftest emacsvox-treesit-anonymous-node-keeps-named-voice ()
+  "The explorer marks anonymous syntax nodes with an overlay."
+  (with-temp-buffer
+    (insert "break")
+    (overlay-put (make-overlay (point-min) (point-max))
+                 'face 'treesit-explorer-anonymous-node)
+    (let* ((voice-lock-mode t)
+           (text (emacsvox-aural-prepare-text
+                  (emacsvox-aural-source-substring (point-min) (point-max))))
+           (plan (get-text-property 0 emacsvox-aural-concrete-plan-property text))
+           (request (car (emacsvox-aural--build-structured-timeline
+                          1 2 (list (list plan "break" nil))))))
+      (should (equal (plist-get (aref (plist-get request :spans) 0) :logical_voice_id)
+                     "smoothen")))))
+
 (provide 'emacsvox-treesit-tests)

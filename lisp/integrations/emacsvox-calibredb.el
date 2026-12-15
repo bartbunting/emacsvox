@@ -48,7 +48,7 @@
    (calibredb-comment-face voice-monotone)
    (calibredb-date-face voice-lighten)
    (calibredb-edit-annotation-header-title-face voice-brighten)
-   (calibredb-favorite-face (voice-bolden))
+   (calibredb-favorite-face voice-bolden)
    (calibredb-file-face voice-smoothen)
    (calibredb-format-face voice-monotone)
    (calibredb-highlight-face voice-animate)

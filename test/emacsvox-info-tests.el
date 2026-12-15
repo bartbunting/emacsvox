@@ -143,5 +143,16 @@
       (emacsvox--advice-Info-next-reference-after))
     (should-not events)))
 
+(ert-deftest emacsvox-info-index-match-keeps-named-voice ()
+  "An index match must retain its logical voice for routing and replay."
+  (let* ((voice-lock-mode t)
+         (entry (propertize "mark" 'face 'info-index-match))
+         (text (emacsvox-aural-prepare-text entry))
+         (plan (get-text-property 0 emacsvox-aural-concrete-plan-property text))
+         (request (car (emacsvox-aural--build-structured-timeline
+                        1 2 (list (list plan "mark" nil))))))
+    (should (equal (plist-get (aref (plist-get request :spans) 0) :logical_voice_id)
+                   "animate"))))
+
 (provide 'emacsvox-info-tests)
 ;;; emacsvox-info-tests.el ends here
