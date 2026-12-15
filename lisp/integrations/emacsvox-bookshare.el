@@ -1084,27 +1084,36 @@ Target location is generated from author and title."
       (emacsvox-icon 'task-done)
       (message "Downloading content to %s" target)))))
 
+(defun emacsvox-bookshare--unpack (target directory)
+  "Publish DIRECTORY only after TARGET unpacks successfully."
+  (let ((password (cdr (emacsvox-bookshare-get-auth-info)))
+        (parent (file-name-directory directory)))
+    (make-directory parent t)
+    (let ((stage (make-temp-file (expand-file-name ".bookshare-" parent) t)))
+      (unwind-protect
+          (let ((default-directory (file-name-as-directory stage)))
+            (unless (and (equal 0 (call-process "unzip" nil nil nil
+                                                "-qq" "-P" password target))
+                         (not (directory-empty-p stage)))
+              (user-error "Could not unpack the book. Check the archive and password"))
+            (rename-file stage directory)
+            (setq stage nil))
+        (when stage (delete-directory stage t))))))
+
 (defun emacsvox-bookshare-unpack-at-point ()
-  "Unpack downloaded content if necessary."
+  "Unpack the current book and mark the result available on success."
   (interactive)
   (emacsvox-bookshare-assert)
   (let ((inhibit-read-only t)
         (target (emacsvox-bookshare-get-target))
-        (directory nil))
-    (when (null target) (error  "No downloaded content here."))
-    (unless   (file-exists-p target) (error "First download this content."))
-    (setq directory (emacsvox-bookshare-get-directory))
-    (when (file-exists-p directory) (error "Already unpacked."))
-    (make-directory directory 'parents)
-    (shell-command
-     (format "cd \"%s\"; unzip -P %s %s"
-             directory
-             (cdr (emacsvox-bookshare-get-auth-info))
-             target))
+        (directory (emacsvox-bookshare-get-directory)))
+    (unless (and target directory) (user-error "No downloaded content here"))
+    (unless (file-exists-p target) (user-error "First download this content"))
+    (when (file-exists-p directory) (user-error "Already unpacked"))
+    (emacsvox-bookshare--unpack target directory)
     (add-text-properties
      (line-beginning-position) (line-end-position)
-     (list'face 'highlight
-                'auditory-icon 'item))
+     '(face highlight auditory-icon item))
     (message "Unpacked content.")))
 
 (defconst emacsvox-bookshare-xslt
