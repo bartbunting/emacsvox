@@ -560,15 +560,16 @@ When on a close delimiter, speak matching delimiter after a small delay. "
               '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (scroll-up scroll-down scroll-up-command scroll-down-command)
+    (scroll-up scroll-down scroll-up-command scroll-down-command
+     scroll-up-line scroll-down-line)
     "Speak the newly displayed screenful."
-  (let ((emacsvox-aural-submission-occasion 'navigation))
-    (emacsvox-icon 'scroll)
-    (tts-speak (emacsvox-get-window-contents)))
-  (tts-notify
-   (propertize
-    (format "%s " (emacsvox-get-current-percentage-into-buffer))
-    'personality 'voice-smoothen)))
+  (let ((emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module emacsvox-aural-module 'core)))
+    (emacsvox--speak-scrolled-window)
+    (tts-notify
+     (propertize
+      (format "%d%% " (emacsvox-get-current-percentage-into-buffer))
+      'personality 'voice-smoothen))))
 
 ;;;  Advise modify case commands to speak
 

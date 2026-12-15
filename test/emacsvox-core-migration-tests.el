@@ -175,6 +175,7 @@
     forward-list backward-list up-list backward-up-list down-list
     forward-page backward-page
     scroll-up scroll-down scroll-up-command scroll-down-command
+    scroll-up-line scroll-down-line
     kill-current-buffer quit-window
     other-frame other-window
     next-window-any-frame previous-window-any-frame
@@ -633,31 +634,38 @@
                                         (window-start target) (window-end target t))
                                        target 'navigation))))))))))
 
-(ert-deftest emacsvox-core-scroll-advice-preserves-semantic-feedback ()
-  "Current-window scrolling emits its icon, contents, and percentage."
-  (let ((ems--interactive-fn-name 'scroll-up-command)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-get-window-contents)
-               (lambda () "visible text"))
-              ((symbol-function 'emacsvox-get-current-percentage-into-buffer)
-               (lambda () "50%"))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events)))
-              ((symbol-function 'tts-notify)
-               (lambda (text)
-                 (push
-                  (list 'notify (substring-no-properties text)
-                        (get-text-property 0 'personality text))
-                  events))))
-      (emacsvox--advice-scroll-up-command-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon scroll)
-        (speak "visible text")
-        (notify "50% " voice-smoothen))))))
+(ert-deftest emacsvox-speak-windows-scroll-reports-visible-text-and-percentage ()
+  "Test real bounds and integer percentages in source and compiled callers."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (row 200) (insert (format "row%03d\n" row)))
+      (dolist (command '(scroll-up-command scroll-up scroll-up-line
+                         scroll-down-command scroll-down scroll-down-line))
+        (ert-info ((symbol-name command))
+          (goto-char 491)
+          (set-window-start (selected-window) 421)
+          (redisplay t)
+          (let ((current-prefix-arg 1) (emacsvox-use-icons nil)
+                (emacsvox-last-message nil) events)
+            (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                      ((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-occasion
+                                     emacsvox-aural-submission-lane)
+                               events))))
+              (call-interactively command))
+            (redisplay t)
+            (when (display-graphic-p) (should (/= (window-start) 421)))
+            (should (= (point) 491))
+            (should (equal (reverse events)
+                           (list (list (buffer-substring-no-properties
+                                        (window-start) (window-end nil t))
+                                       'navigation 'main)
+                                 '("35% " notification notification))))
+            (should (eq (get-text-property 0 'personality (caar events))
+                        'voice-smoothen))))))))
 
 (ert-deftest emacsvox-core-untabify-advice-uses-explicit-region-arguments ()
   "Untabify cleanup replaces nonbreaking spaces inside its advised region."
