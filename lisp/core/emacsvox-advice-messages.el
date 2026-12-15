@@ -185,34 +185,63 @@ Check shared or circular containers once without copying their contents."
       (emacsvox--announce-new-message (car arguments)))
     displayed))
 
+(defun emacsvox--logged-message-mask (text)
+  "Identify protected runs in TEXT before leaving the source buffer."
+  (let ((mask (emacsvox-aural--mask-passwords text)))
+    (when (or (text-property-not-all 0 (length mask) 'invisible nil mask)
+              (text-property-not-all
+               0 (length mask) emacsvox-aural-source-invisible-property nil mask))
+      (let ((spec buffer-invisibility-spec) (aliases char-property-alias-alist)
+            (inhibit-read-only t) (inhibit-modification-hooks t))
+        (with-temp-buffer
+          (setq buffer-invisibility-spec spec char-property-alias-alist aliases)
+          (insert mask)
+          (let ((start (point-min)))
+            (while (< start (point-max))
+              (let ((end (tts--next-invisibility-change start)))
+                (when (tts--invisible-at-p start)
+                  (put-text-property start end 'emacsvox-aural--masked-password 'hidden))
+                (setq start end))))
+          (setq mask (buffer-string)))))
+    mask))
+
+(defun emacsvox--logged-message-offset (text)
+  "Find the last log entry and return the first surviving offset in TEXT.
+Emacs can truncate the leading lines of TEXT or append a repetition count."
+  (goto-char (point-max))
+  (unless (bobp)
+    (let ((missing (- (forward-line (- (1+ (cl-count ?\n text))))))
+          (offset 0))
+      (dotimes (_ missing)
+        (setq offset (1+ (string-search "\n" text offset))))
+      (let ((end (+ (point) (- (length text) offset))))
+        (when (and (<= end (point-max))
+                   (equal (substring text offset)
+                          (buffer-substring-no-properties (point) end)))
+          offset)))))
+
 (defun emacsvox--protect-logged-message (text)
-  "Restore password markings that Emacs strips when logging TEXT.
+  "Restore markings for hidden text that Emacs strips when logging TEXT.
 Match only the new entry, allowing for a repetition count at the end.
 Keep the characters and omit all form data from the markings."
-  (let* ((mask (emacsvox-aural--mask-passwords text))
+  (let* ((mask (emacsvox--logged-message-mask text))
          (limit (length text))
-         (property 'emacsvox-aural--masked-password)
-         (start (text-property-not-all 0 limit property nil mask)))
-    (when start
+         (property 'emacsvox-aural--masked-password))
+    (when (text-property-not-all 0 limit property nil mask)
       (with-current-buffer (messages-buffer)
         (save-restriction
           (widen)
-          (let ((base (save-excursion
-                        (goto-char (point-max))
-                        (forward-line (- (1+ (cl-count ?\n text))))
-                        (point))))
-            (when (and (<= (+ base limit) (point-max))
-                       (equal text (buffer-substring-no-properties
-                                    base (+ base limit))))
+          (save-excursion
+            (when-let* ((offset (emacsvox--logged-message-offset text))
+                        (base (- (point) offset))
+                        (start (text-property-not-all offset limit property nil mask)))
               (with-silent-modifications
                 (while start
-                  (let ((end (next-single-property-change
-                              start property mask limit)))
+                  (let ((end (next-single-property-change start property mask limit)))
                     (put-text-property (+ base start) (+ base end)
                                        'emacsvox-aural--password-source
                                        (get-text-property start property mask))
-                    (setq start (text-property-not-all
-                                 end limit property nil mask))))))))))))
+                    (setq start (text-property-not-all end limit property nil mask))))))))))))
 
 (defun emacsvox--protect-message-format (control args)
   "Mark conversions in CONTROL that print private data from ARGS.

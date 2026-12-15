@@ -735,5 +735,41 @@
         (when (get-buffer "*Completions*") (kill-buffer "*Completions*"))
         (when old-name (with-current-buffer old (rename-buffer "*Completions*")))))))
 
+(ert-deftest emacsvox-speak-message-repeat-respects-folds-and-truncated-logs ()
+  "A surviving line of a message retains protection when Emacs drops its prefix."
+  (let* ((old (messages-buffer))
+         (name (with-current-buffer old (rename-buffer " *original messages*" t)))
+         (emacsvox-speak-messages nil) (inhibit-message nil)
+         (kill-ring nil) (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (buffer-invisibility-spec '(fold))
+         (cases (list (list (propertize "Folded" 'invisible 'fold) "hidden text")
+                      (list (propertize "Captured" 'emacsvox-aural-source-invisible t)
+                            "hidden text")
+                      (list (propertize "Shown" 'invisible 'other) "Shown")
+                      (list (propertize "Visible" 'invisible 'fold
+                                        'emacsvox-aural--source-visibility-captured t)
+                            "Visible")
+                      (list (propertize "Secret" 'secret ?*) "hidden password"))))
+    (unwind-protect
+        (progn
+          (let ((message-log-max 0))
+            (should (equal (message "No log %s" (propertize "Secret" 'secret ?*))
+                           "No log Secret")))
+          (dolist (message-log-max '(250 1))
+            (pcase-dolist (`(,value ,description) cases)
+              (let ((expected (concat "Tail " description " after")) spoken)
+                (setq kill-ring nil)
+                (let ((rendered (message "First\nTail %s after" value)))
+                  (should (equal rendered (concat "First\nTail " value " after"))))
+                (cl-letf (((symbol-function 'tts-speak)
+                           (lambda (text) (push (substring-no-properties text) spoken)))
+                          ((symbol-function 'called-interactively-p) (lambda (&rest _) t)))
+                  (call-interactively #'emacsvox-speak-message-again))
+                (should (equal spoken (list expected)))
+                (should (equal kill-ring spoken))))))
+      (when-let* ((temp (get-buffer "*Messages*")) ((not (eq temp old))))
+        (kill-buffer temp))
+      (with-current-buffer name (rename-buffer "*Messages*")))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
