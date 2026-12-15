@@ -238,11 +238,11 @@
     (make-frame-command :after emacsvox--advice-make-frame-command-after)
     (move-to-window-line :after
      emacsvox--advice-move-to-window-line-after)
-    (delete-other-windows :after
-     emacsvox--advice-delete-other-windows-after)
+    (delete-other-windows :around
+     emacsvox--advice-delete-other-windows-around)
     (split-window-vertically :after
      emacsvox--advice-split-window-vertically-after)
-    (delete-window :after emacsvox--advice-delete-window-after)
+    (delete-window :around emacsvox--advice-delete-window-around)
     (split-window-horizontally :after
      emacsvox--advice-split-window-horizontally-after)
     (call-last-kbd-macro :around
@@ -1108,19 +1108,47 @@
       '("Split window vertically, current window has 12 lines "
         speak-mode-line)))))
 
-(ert-deftest emacsvox-core-delete-window-uses-specific-close-feedback ()
-  "Deleting a window uses its effective original close feedback."
-  (let ((ems--interactive-fn-name 'delete-window)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-delete-window-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object) speak-mode-line)))))
+(ert-deftest emacsvox-core-window-deletion-follows-the-actual-layout ()
+  "Keep protected windows and announce only the windows actually deleted."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((home (selected-window)) kept events)
+      (unwind-protect
+          (cl-labels
+              ((check (this-command expected)
+                 (setq events nil)
+                 (cl-letf (((symbol-function 'emacsvox-icon)
+                            (lambda (icon) (push icon events)))
+                           ((symbol-function 'emacsvox-speak-mode-line)
+                            (lambda () (push emacsvox-aural-submission-occasion events)))
+                           ((symbol-function 'message)
+                            (lambda (fmt &rest args)
+                              (when fmt (push (apply #'format-message fmt args) events)))))
+                   (prog1 (call-interactively this-command)
+                     (should (equal (reverse events) expected))))))
+            (check 'delete-other-windows
+                   (if (or noninteractive executing-kbd-macro)
+                       '(inspection)
+                     '("No other windows to delete" inspection)))
+            (setq kept (split-window-right))
+            (set-window-parameter kept 'no-delete-other-windows t)
+            (check 'delete-other-windows '(inspection))
+            (should (window-live-p kept))
+            (let ((removed (split-window-below)))
+              (check 'delete-other-windows '("Deleted 1 window" window-resize state-change))
+              (should (window-live-p kept))
+              (should-not (window-live-p removed)))
+            (set-window-parameter home 'delete-window (lambda (_) 'kept))
+            (should (eq (check 'delete-window '(inspection)) 'kept))
+            (should (eq home (selected-window)))
+            (set-window-parameter home 'delete-window nil)
+            (check 'delete-window '(close-object state-change))
+            (should-not (window-live-p home))
+            (should (eq kept (selected-window)))
+            (should-error (check 'delete-window nil))
+            (should-not events))
+        (when (window-live-p home) (set-window-parameter home 'delete-window nil))
+        (when (window-live-p kept) (set-window-parameter kept 'no-delete-other-windows nil))))))
 
 (ert-deftest emacsvox-core-window-size-advice-reports-dimensions ()
   "Interactive window resizing reports the current dimensions."

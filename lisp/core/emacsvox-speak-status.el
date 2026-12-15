@@ -286,7 +286,7 @@ Automatic notices still follow the message preference and duplicate filter."
 (defun emacsvox-speak--destination (icon &optional all)
   "Stop previous speech, play ICON and read the selected buffer's status.
 With ALL also interrupt notifications.  A stop after ICON can discard
-the sound before the server starts it."
+the sound before the server starts it.  A nil ICON reviews unchanged status."
   (tts-stop all)
   (let ((emacsvox-speak--destination-started t)
         (tts-stop-immediately nil)
@@ -294,8 +294,10 @@ the sound before the server starts it."
          (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
         (emacsvox-aural-submission-occasion
          (or emacsvox-aural-submission-occasion
-             (if (memq icon '(select-object tick-tick)) 'navigation 'state-change))))
-    (emacsvox-icon icon)
+             (cond ((null icon) 'inspection)
+                   ((memq icon '(select-object tick-tick)) 'navigation)
+                   (t 'state-change)))))
+    (when icon (emacsvox-icon icon))
     (emacsvox-speak-mode-line)))
 
 (defun emacsvox-speak-mode-line (&optional buffer-info)

@@ -162,11 +162,21 @@ Consume the interactive marker before cleanup can kill related buffers."
   (when (ems-interactive-p 'rename-uniquely)
     (emacsvox-speak-mode-line)))
 
-(defun emacsvox--advice-delete-other-windows-after (&rest _)
-  "Announce interactively deleting all other windows."
-  (when (ems-interactive-p 'delete-other-windows)
-    (message "Deleted all other windows")
-    (emacsvox-speak--destination 'window-resize)))
+(defun emacsvox--advice-delete-other-windows-around (original &rest arguments)
+  "Announce the windows ORIGINAL actually deletes with ARGUMENTS.
+Protected windows can remain, and a window parameter can veto the command."
+  (if (not (ems-interactive-p 'delete-other-windows))
+      (apply original arguments)
+    (let* ((before (window-list nil 'nomini))
+           (result (apply original arguments))
+           (deleted (cl-count-if-not #'window-live-p before)))
+      ;; Emacs can already explain why no other window was deleted.
+      (when (> deleted 0)
+        (if (one-window-p 'nomini)
+            (message "Deleted all other windows")
+          (message "Deleted %d window%s" deleted (if (= deleted 1) "" "s"))))
+      (emacsvox-speak--destination (and (> deleted 0) 'window-resize))
+      result)))
 
 (defun emacsvox--advice-split-window-vertically-after (&rest _)
   "Announce an interactive vertical window split."
@@ -175,10 +185,14 @@ Consume the interactive marker before cleanup can kill related buffers."
              (window-height))
     (emacsvox-speak-mode-line)))
 
-(defun emacsvox--advice-delete-window-after (&rest _)
-  "Announce interactively deleting the selected window."
-  (when (ems-interactive-p 'delete-window)
-    (emacsvox-speak--destination 'close-object)))
+(defun emacsvox--advice-delete-window-around (original &rest arguments)
+  "Play the close cue only if ORIGINAL with ARGUMENTS removed the window."
+  (let* ((window (and (ems-interactive-p 'delete-window)
+                      (or (car arguments) (selected-window))))
+         (result (apply original arguments)))
+    (when window
+      (emacsvox-speak--destination (unless (window-live-p window) 'close-object)))
+    result))
 
 (defun emacsvox--advice-split-window-horizontally-after (&rest _)
   "Announce an interactive horizontal window split."

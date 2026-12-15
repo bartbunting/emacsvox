@@ -1493,7 +1493,7 @@ can prevent COMMAND from exposing the whole buffer."
             '((name . emacsvox)))
 
 (advice-add
- 'delete-other-windows :after #'emacsvox--advice-delete-other-windows-after
+ 'delete-other-windows :around #'emacsvox--advice-delete-other-windows-around
  '((name . emacsvox)))
 
 (advice-add
@@ -1502,7 +1502,7 @@ can prevent COMMAND from exposing the whole buffer."
  '((name . emacsvox)))
 
 (advice-add
- 'delete-window :after #'emacsvox--advice-delete-window-after
+ 'delete-window :around #'emacsvox--advice-delete-window-around
  '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice
