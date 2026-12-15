@@ -16,7 +16,7 @@ acceptance is recorded separately.
 - [-] Interactive programs, multiplexer, delayed local peer and embedded Eshell.
 - [-] Protected input, concealed text and clipboard boundaries.
 - [-] Keymaps, settings, Help, cues and speech consistency.
-- [ ] Performance, timers, cleanup and speech delivery.
+- [-] Performance, timers, cleanup and speech delivery.
 - [-] Manual accuracy and regression coverage.
 - [ ] Final gates, branch diff, history and worktree review.
 
@@ -195,10 +195,65 @@ the line break. The queued-update regression failed with the exposed
 suffix. A real terminal then confirmed only the send confirmation and
 next reply reached speech.
 
-* Confirmed findings in progress
+** EAT-19. Medium. A title change swallowed typing. Fixed in 1bc6a0ae2.
 
-- EAT-19, Medium. A local program that changed its title or hid the
-  cursor before echoing a key caused the character to go unspoken.
+A slow program that changed its title or hid the cursor before echoing
+a key left you unsure whether it arrived. The first screen update used
+up the request. An unchanged screen now keeps it until the original
+deadline. A delayed local program confirmed one announcement per key.
+Tests also rejected late replies, cursor movement and unrelated text.
+
+** EAT-20. Medium. Review described an earlier screen. Fixed in 2f01dea46.
+
+Leave a terminal while a full-screen program opens or closes. Returning
+and asking for candidates, progress or changes could describe the
+previous screen, making an old choice sound available. Background
+updates skipped the reset. Emacsvox now clears that information before
+deciding whether to speak. Graphical tests covered both transitions.
+
+** EAT-21. Medium. The last selection could be stale. Fixed in 2f01dea46.
+
+Move to another buffer while an application moves its cursor or changes
+the selection. Asking for the likely target on return could name the
+old row. Focus tracking had kept the previous target during silent
+updates. A cursor or content change now expires it. Graphical checks
+confirmed that a title change alone keeps the target. Separate tests
+checked that frozen review remains independent.
+
+** EAT-22. Medium. Dense screens delayed arrows. Fixed in c4ad76a4a.
+
+Move a highlight among many separate styled regions. Speech could lag
+behind the next key because each region prompted another scan of the
+screen. A single ordered comparison now finds the change. With 2,833
+regions, the comparison averaged 29 milliseconds instead of 560 in
+three local trials. A regression limits the comparison count. All
+13,122 small screen pairs gave the same decisions as before.
+
+** EAT-23. High. Leaving Vim could leave Vim speech active. Fixed in c5f48a15d.
+
+In Vim inside tmux, repeat a search with one match, then quit with
+=:q!=. The shell could return without the Terminal profile announcement.
+New input might still be interpreted as editor commands. The repeat key
+had no visible effect and was joined to the quit command. A colon now
+starts a fresh command after a complete motion. Vim in tmux confirmed
+the switch. Tests also covered a failed quit and literal inserted text.
+
+** EAT-24. Medium. The last cell escaped deletion speech. Fixed in 10532d0bf.
+
+Fill the last cell before the next row appears and press Backspace.
+Only the cue played. Control-W could be silent. EAT leaves the displayed
+cursor on the final character, so the comparison excluded it. Emacsvox
+now counts that cell in the input. Tests rendered both edits at the
+margin and checked that a hidden final character stayed private.
+
+** EAT-25. Medium. A wrapped deletion lost its words. Fixed in 162adbfa7.
+
+Type a word across the right edge in Bash and remove it with Control-W.
+You could hear nothing, or only a cue with Backspace, because the cursor
+returned to an earlier row. Emacsvox now verifies which rows wrapped
+before comparing the edit. Bash confirmed the letter and remaining
+word at three positions around the margin. Tests rejected real line
+breaks, concealed text and unrelated changes.
 
 * Upstream limitation
 
@@ -214,8 +269,8 @@ No package files were changed.
 
 * Decisions
 
-Recorded on 2026-12-15. Each accepted change includes regression
-coverage and an updated guide.
+Recorded on 2026-12-15. Completed changes include regression tests
+and an updated guide.
 
 - Accepted, high priority, =b7f2cbf43=. Standard character, word and line
   reading masks concealed cells, including spelling and scrollback.
@@ -233,9 +288,23 @@ coverage and an updated guide.
 - Declined. A new content-free keyboard paste setting would limit
   disclosure but add another control. Keep existing feedback and correct
   the guide.
+- Accepted, medium priority, in progress. Read the newly exposed row on
+  a confirmed one-row arrow scroll. In less, the cursor can stay on
+  the status line. Page jumps and ambiguous changes should stay quiet.
+- Accepted, medium priority, in progress. Offer per-terminal editing
+  feedback for shells inside tmux, off by default. Other applications
+  can use the same keys. Keep Vim separate and output speech unchanged.
+
+* Interaction checks
+
+Disposable terminals ran Bash, a delayed local peer, Vim, tmux, less,
+Python and ed. Repeated results, history, error output and Return to
+advance one line in ed all reached the expected speech calls. Explicit
+change review located a search result in less while current-row review
+read the pager status. Neither check establishes audible playback.
 
 * Evidence still needed
 
-Exercise demanding interactive programs, delayed input, screen changes
-and the cost of tracking many styled regions. Automated checks so far
-reach prepared speech. Synthesis and personal listening remain separate.
+Verify lifecycle cleanup, large scrollback, graphical resizing, grouped
+interaction checks and speech delivery. Synthesis and personal listening
+remain separate.
