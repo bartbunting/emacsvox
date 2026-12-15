@@ -118,30 +118,29 @@ DOCSTRING and BODY define the feedback function for each command."
 
 ;;; Helpers:
 
+(defun emacsvox--overlay-nonsticky (start end properties &optional object)
+  "Keep mirrored PROPERTIES on START through END out of following text.
+Protect every character since the overlay may shrink before insertion.
+Preserve other stickiness choices in OBJECT."
+  (while (< start end)
+    (let ((next (next-single-property-change start 'rear-nonsticky object end))
+          (nonsticky (get-text-property start 'rear-nonsticky object)))
+      (unless (eq nonsticky t)
+        (let ((missing (cl-set-difference properties nonsticky)))
+          (when missing
+            (put-text-property start next 'rear-nonsticky
+                               (append missing nonsticky) object))))
+      (setq start next))))
+
 (defun ems--add-personality (start end voice &optional object)
   "Apply personality VOICE."
-  (when
-      (and
-       (integerp start) (integerp end)
-       (not (= start end)))
-    (with-current-buffer
-        (if (bufferp object) object (current-buffer))
-      (with-silent-modifications
-        (put-text-property start end 'personality voice object)
-        ;; Overlay boundaries and inherited text properties move differently:
-        ;; Flyspell excludes typing at its end, but a sticky mirrored voice
-        ;; would spread into that typing and survive deletion of the overlay.
-        ;; Protect every character so shortening the overlay remains safe.
-        (let ((position start))
-          (while (< position end)
-            (let ((next (next-single-property-change
-                         position 'rear-nonsticky object end))
-                  (nonsticky (get-text-property
-                              position 'rear-nonsticky object)))
-              (unless (or (eq nonsticky t) (memq 'personality nonsticky))
-                (put-text-property position next 'rear-nonsticky
-                                   (cons 'personality nonsticky) object))
-              (setq position next))))))))
+  (when (and (integerp start) (integerp end) (< start end))
+    (with-current-buffer (if (bufferp object) object (current-buffer))
+      (save-restriction
+        (widen)
+        (with-silent-modifications
+          (put-text-property start end 'personality voice object)
+          (emacsvox--overlay-nonsticky start end '(personality) object))))))
 
 (defun ems--remove-personality  (start end voice &optional object)
   "Remove  personality. "
@@ -159,16 +158,44 @@ DOCSTRING and BODY define the feedback function for each command."
 (defvar ems--voiceify-overlays t
   "Voicify overlays")
 
-(defun ems--mirror-overlay-invisibility (buffer start end value)
-  "Mirror overlay VALUE between START and END in BUFFER for legacy readers.
-Org owns invisible text properties for link targets.  Its reader captures
-effective visibility from the original text and overlays at speech time."
+(defun emacsvox--mirror-visibility-run (start end)
+  "Mirror effective visibility from START through END, preserving source data.
+Remember both the value written and the one it covered.  If someone
+changed the property in the meantime, the new source value takes priority."
+  (let* ((source (get-text-property start 'invisible))
+         (record (get-text-property start 'emacsvox--overlay-invisible))
+         (original (if (and record (equal (car record) source))
+                       (cdr record)
+                     source))
+         (effective (get-char-property-and-overlay start 'invisible))
+         (value (and (cdr effective) (car effective))))
+    (cond
+     ((and value (not (equal value original)))
+      (add-text-properties
+       start end (list 'invisible value 'emacsvox--overlay-invisible
+                       (cons value original)))
+      (emacsvox--overlay-nonsticky
+       start end '(invisible emacsvox--overlay-invisible)))
+     (record
+      (put-text-property start end 'invisible original)
+      (remove-list-of-text-properties start end '(emacsvox--overlay-invisible))))))
+
+(defun ems--mirror-overlay-invisibility (buffer start end)
+  "Refresh the legacy visibility copy in BUFFER between START and END.
+Only replace values written by this adapter.  A remaining overlay may
+still cover part of the range.  Org manages its own link visibility."
   (with-current-buffer buffer
     (unless (derived-mode-p 'org-mode)
       (save-restriction
         (widen)
         (with-silent-modifications
-          (put-text-property start end 'invisible value))))))
+          (while (< start end)
+            (let ((next (min (next-overlay-change start)
+                             (next-single-property-change start 'invisible nil end)
+                             (next-single-property-change
+                              start 'emacsvox--overlay-invisible nil end))))
+              (emacsvox--mirror-visibility-run start next)
+              (setq start next))))))))
 
 (defun emacsvox--advice-remove-overlays-around (original &rest arguments)
   "Clear only properties mirrored from the overlays ORIGINAL removes.
@@ -199,7 +226,7 @@ property.  Emacs may split a matching overlay into two surviving pieces."
           (widen)
           (pcase-dolist (`(,start ,limit ,hidden ,voice) ranges)
             (when (and hidden (< start limit))
-              (ems--mirror-overlay-invisibility (current-buffer) start limit nil))
+              (ems--mirror-overlay-invisibility (current-buffer) start limit))
             (when voice (ems--remove-personality start limit voice))))))))
 
 (advice-add
@@ -235,7 +262,7 @@ Emacs can reverse, clamp or resolve marker arguments, even outside a narrowing."
             (save-restriction
               (widen)
               (when voice (ems--remove-personality start end voice))
-              (when hidden (ems--mirror-overlay-invisibility source start end nil)))))
+              (when hidden (ems--mirror-overlay-invisibility source start end)))))
         (when (and (overlay-buffer overlay) (or voice hidden))
           (with-current-buffer (overlay-buffer overlay)
             (save-restriction
@@ -244,7 +271,7 @@ Emacs can reverse, clamp or resolve marker arguments, even outside a narrowing."
                 (ems--add-personality (overlay-start overlay) (overlay-end overlay) voice))
               (when hidden
                 (ems--mirror-overlay-invisibility
-                 (current-buffer) (overlay-start overlay) (overlay-end overlay) hidden)))))))))
+                 (current-buffer) (overlay-start overlay) (overlay-end overlay))))))))))
 
 (advice-add
  'delete-overlay :around #'emacsvox--advice-relocate-overlay-around
@@ -273,7 +300,7 @@ Emacs can reverse, clamp or resolve marker arguments, even outside a narrowing."
                                 (overlay-buffer overlay))))
        ((eq property 'invisible)
         (ems--mirror-overlay-invisibility
-         (overlay-buffer overlay) start end value))))))
+         (overlay-buffer overlay) start end))))))
 
 (advice-add
  'overlay-put :after #'emacsvox--advice-overlay-put-after

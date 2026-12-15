@@ -81,10 +81,8 @@
       (cl-letf (((symbol-function 'tts-get-voice-for-face)
                  (lambda (face)
                    (and (eq face 'highlight) 'voice-bolden))))
-        (emacsvox--advice-overlay-put-after
-         overlay 'face 'highlight)
-        (emacsvox--advice-overlay-put-after
-         overlay 'invisible t))
+        (overlay-put overlay 'face 'highlight)
+        (overlay-put overlay 'invisible t))
       (should (eq (get-text-property 2 'personality)
                   'voice-bolden))
       (should (eq (get-text-property 2 'invisible) t)))))
@@ -206,6 +204,60 @@
         (should (eq (get-text-property 6 'personality) 'voice-bolden))
         (delete-overlay overlay)
         (should-not (get-text-property 6 'personality))))))
+
+(ert-deftest emacsvox-overlay-fold-preserves-independent-hidden-runs ()
+  "Changing an overlay must not uncover source text or a later concealment."
+  (dolist (operation '(clear delete move bulk))
+    (with-temp-buffer
+      (insert "A" (propertize "private" 'invisible 'source) "BescC")
+      (setq-local buffer-invisibility-spec '(source fold mask))
+      (let ((fold (make-overlay 1 (point-max))))
+        (overlay-put fold 'invisible 'fold)
+        (put-text-property 10 13 'invisible 'mask)
+        (pcase operation
+          ('delete (delete-overlay fold))
+          ('clear (overlay-put fold 'invisible nil))
+          ('move (move-overlay fold 1 1))
+          ('bulk (remove-overlays 1 (point-max) 'invisible 'fold)))
+        (should (eq (get-text-property 2 'invisible) 'source))
+        (should (eq (get-text-property 10 'invisible) 'mask))
+        (should (equal (emacsvox-aural--feedback-copy (ems--this-line)) "ABC"))))))
+
+(ert-deftest emacsvox-overlay-fold-keeps-the-remaining-legacy-mask ()
+  "Removing one of two folds should not unmask a raw compatibility string."
+  (with-temp-buffer
+    (insert "ABCDEF")
+    (let ((one (make-overlay 2 5)) (two (make-overlay 3 6)))
+      (overlay-put one 'invisible t)
+      (overlay-put two 'invisible t)
+      (delete-overlay one)
+      (should (equal "ABF" (emacsvox-aural--feedback-copy (buffer-string))))
+      (delete-overlay two)
+      (should (equal "ABCDEF" (emacsvox-aural--feedback-copy (buffer-string)))))))
+
+(ert-deftest emacsvox-overlay-fold-does-not-spread-after-its-end ()
+  "Text inserted outside the overlay must stay visible after unfolding."
+  (with-temp-buffer
+    (insert "folded")
+    (let ((fold (make-overlay 1 7)))
+      (overlay-put fold 'invisible t)
+      (insert-and-inherit " new")
+      (should (= (overlay-end fold) 7))
+      (should-not (invisible-p 8))
+      (delete-overlay fold)
+      (should (equal "folded new" (emacsvox-aural--feedback-copy (buffer-string)))))))
+
+(ert-deftest emacsvox-overlay-fold-preserves-an-inactive-source-category ()
+  "Legacy speech should follow the active fold until it is removed."
+  (with-temp-buffer
+    (insert "a" (propertize "folded" 'invisible 'other) "z")
+    (setq-local buffer-invisibility-spec '(fold))
+    (let ((overlay (make-overlay 2 8)))
+      (overlay-put overlay 'invisible 'fold)
+      (should (equal "az" (emacsvox-aural--feedback-copy (buffer-string))))
+      (delete-overlay overlay)
+      (should (eq (get-text-property 2 'invisible) 'other))
+      (should (equal "afoldedz" (emacsvox-aural--feedback-copy (buffer-string)))))))
 
 (provide 'emacsvox-overlay-tests)
 ;;; emacsvox-overlay-tests.el ends here
