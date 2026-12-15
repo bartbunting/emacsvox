@@ -156,6 +156,30 @@ cannot establish how speech sounds or which cues you can hear.
   Empty and whitespace lines retain their configured line cues.
 - A failed search could announce two prompts. Control G could silently
   restore an earlier match. =5b795ea9a= reports the final query and hit.
+- A replacement preview ending at a line break could read the following
+  line. Quitting could signal success. =a3dd7a2af= reads the match and
+  =888decac8= reports the final count after skips and undo.
+- Occur could expose hidden text in results, context lines and collected
+  capture groups. =55d4f964d= and =c9ce20215= carry protection into the
+  listing without changing the copied characters. =01940efe3= keeps a
+  protected Isearch query private through quoting and refresh.
+- Following a result could disclose another copy of the query or read
+  the starting buffer. =d8016fe7d= and =ab43c591f= check the destination
+  before a preview restores focus. Tests include a third buffer.
+
+* Compilation
+
+- Next Error read unrelated text and some previews were silent.
+  =cb63e1b6d= follows the actual source window. =19b1541ca= gives jumps
+  and row selection a single focus event and identifies explicit review.
+- Launch, failure and cancellation all played the success cue. The
+  process sentinel repeated the result and could replace Grep's match
+  count. =ee1d2a8c0= presents the formatted result once. Tests run
+  real processes and check that a speech failure leaves finish hooks
+  intact. A signal ends the activity without claiming success.
+- The Lisp compiler could report success for a syntax error or a file
+  that disables compilation. =398d1b277= uses its return value. Tests
+  check the output file and verify loading with a prefix.
 
 * Windows and position
 
@@ -180,7 +204,8 @@ cannot establish how speech sounds or which cues you can hear.
 - Lines were off by one away from column zero. =0342e8660= reports
   absolute line numbers and percentages within the accessible text.
   =cf7c0ef55= expands mode-line formats, separates adjacent fields
-  and reports narrowing even when only the end is hidden.
+  and reports narrowing even when only the end is hidden. =689303895=
+  keeps literal status text available without graphical redisplay.
 - Repeating a request for the column, percentage, function or buffer
   size could be silent. =c5a4fcfa9= handles explicit inspections
   independently of automatic message speech.
@@ -211,6 +236,7 @@ cannot establish how speech sounds or which cues you can hear.
 
 * Next checks
 
-Check repeated query feedback, replacement counts, matches ending in
-newlines and Occur. Continue with file and buffer management, structured
-text, messages and speech backends.
+Check repeated query feedback, Occur navigation and previews. Continue
+with file and buffer management, structured text, messages and speech
+backends. Listen to rapid movement, interrupted speech and the timing
+of completion cues separately.
