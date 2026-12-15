@@ -56,31 +56,25 @@
   "Run ORIGINAL with PComplete messages silenced."
   (ems-with-messages-silenced (apply original arguments)))
 
-(defun emacsvox--completion-around
-    (target backward-syntax speaker original arguments)
-  "Call ORIGINAL once and announce an interactive completion.
-TARGET names the advised command.  BACKWARD-SYNTAX locates the beginning of
-the completion before the call.  SPEAKER receives the resulting start and end
-positions.  ARGUMENTS are passed to ORIGINAL unchanged."
-  (let ((source (current-buffer))
-        (start
-         (save-excursion
-           (skip-syntax-backward backward-syntax)
-           (point))))
-    (let* ((protected (emacsvox-aural--protected-input-p))
-           (result (let ((emacsvox--private-completion-source (and protected source)))
-                     (apply original arguments))))
-      (when (and (ems-interactive-p target)
-                 (eq source (current-buffer))
-                 (not (emacsvox-advice-completion--private-p protected t)))
-        (funcall speaker start (point))
-        (emacsvox-icon 'complete))
-      result)))
-
 (defun emacsvox--advice-pcomplete-around (original &rest arguments)
-  "Speak text completed by an interactive `pcomplete' call."
-  (emacsvox--completion-around
-   'pcomplete "^ >" #'emacsvox-speak-region original arguments))
+  "Call ORIGINAL with ARGUMENTS and report an actual PComplete edit.
+PComplete can return nil after inserting a partial match or a directory."
+  (let* ((source (current-buffer))
+         (protected (emacsvox-aural--protected-input-p))
+         (tick (buffer-chars-modified-tick))
+         (start (save-excursion (skip-syntax-backward "^ >") (point)))
+         (before (unless protected (buffer-substring-no-properties start (point))))
+         (result (let ((emacsvox--private-completion-source (and protected source)))
+                   (apply original arguments))))
+    (when (and (ems-interactive-p 'pcomplete) (eq source (current-buffer))
+               (/= tick (buffer-chars-modified-tick))
+               (<= (point-min) start (1- (point)))
+               (not (emacsvox-advice-completion--private-p protected t))
+               (not (equal before (buffer-substring-no-properties start (point)))))
+      (emacsvox-advice-completion--report-expansion
+       (emacsvox-aural-source-substring start (point))
+       'completion 'completion-input-updated 'complete))
+    result))
 
 (defmacro emacsvox-advice--define-completion-around-advice
     (targets helper)

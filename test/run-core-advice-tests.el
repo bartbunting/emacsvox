@@ -23,7 +23,7 @@
                   ("emacsvox-advice-help" . ems-canonicalize-key-description)
                   ("emacsvox-advice-editing" . emacsvox--case-word-around)
                   ("emacsvox-advice-search" . emacsvox-isearch-setup)
-                  ("emacsvox-advice-completion" . emacsvox--completion-around)
+                  ("emacsvox-advice-completion" . emacsvox--advice-pcomplete-around)
                   ("emacsvox-advice-input" . emacsvox-minibuffer-setup-hook)
                   ("emacsvox-advice-messages" . emacsvox--message-around)))
        (targets '(pcomplete completion-at-point read-event read-passwd--hide-password

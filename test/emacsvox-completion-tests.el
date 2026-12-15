@@ -108,14 +108,12 @@
     (let ((ems--interactive-fn-name 'pcomplete)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end)
-                   (push
-                    (list 'speak-region start end
-                          (buffer-substring start end))
-                    events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (push (list text
+                               (mapcar #'emacsvox-aural-compatibility-action-value
+                                       (plist-get options :compatibility-actions)))
+                         events))))
         (should
          (eq
           (emacsvox--advice-pcomplete-around
@@ -129,9 +127,7 @@
       (should
        (equal
         (nreverse events)
-        '(original
-          (speak-region 8 14 "foobar")
-          (icon complete)))))))
+        '(original ("foobar" (complete))))))))
 
 (ert-deftest emacsvox-completion-advice-is-quiet-programmatically ()
   "Programmatic completion calls once without speech feedback."
@@ -914,6 +910,36 @@
                                                           emacsvox-aural-presentation-history))))
                       (should (string-search "Sample" (apply #'concat (nreverse packets)))))))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-pcomplete-reports-only-an-actual-insertion ()
+  "Nil from PComplete can mean either failure or a successful expansion."
+  (dolist (case '(("x" "x" nil) ("a" "amb" nil) ("a" "amber" t)
+                  ("o" "other/" nil) ("da" "daffodil " nil)))
+    (pcase-let ((`(,input ,expected ,cycle) case))
+      (ert-info (expected)
+        (with-temp-buffer
+          (let* ((this-command 'pcomplete) (last-command nil)
+                 (pcomplete-command-completion-function
+                  (lambda () (pcomplete-here '("amber" "amble" "other/" "daffodil"))))
+                 (pcomplete-autolist nil) (pcomplete-cycle-completions cycle)
+                 (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+                 reports icons)
+            (insert input)
+            (cl-letf (((symbol-function 'emacsvox-icon)
+                       (lambda (icon) (push icon icons)))
+                      ((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-module
+                                     emacsvox-aural-submission-occasion
+                                     (plist-get emacsvox-aural-submission-facts :events))
+                               reports))))
+              (should (eq (call-interactively this-command)
+                          (and (eq (aref expected (1- (length expected))) ?\s) t))))
+            (should (equal (buffer-string) expected))
+            (if (equal input expected)
+                (progn (should-not reports) (should-not (memq 'complete icons)))
+              (should (equal reports (list (list expected 'completion 'state-change
+                                                 '(completion-input-updated))))))))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here
