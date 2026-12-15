@@ -698,5 +698,46 @@ Return the reader's result and the speech and stop events in order."
       (should (equal reported '("Command failed in hidden input")))
       (should (equal cached (car reported))))))
 
+(ert-deftest emacsvox-input-character-echo-respects-the-inserted-character ()
+  "Protect real insertions, including widget replacements and quoted input."
+  (require 'wid-edit)
+  (dolist (method '(self-insert-command quoted-insert insert-char))
+    (dolist (kind '(secret hidden widget visible zero))
+      (ert-info ((format "%s %s" method kind))
+        (with-temp-buffer
+          (if (eq kind 'widget)
+              (progn
+                (widget-create 'editable-field :secret ?* :value "Ax")
+                (widget-setup))
+            (insert "Ax")
+            (pcase kind
+              ('secret (overlay-put (make-overlay 1 3) 'secret ?*))
+              ('hidden (overlay-put (make-overlay 1 3) 'invisible t))))
+          (goto-char 2)
+          (let ((emacsvox-character-echo t)
+                (last-command-event ?z)
+                (count (if (eq kind 'zero) 0 1))
+                (post-self-insert-hook '(emacsvox-post-self-insert-hook))
+                (emacsvox-speak-messages nil)
+                speech)
+            (cl-letf (((symbol-function 'tts-letter) (lambda (s) (push s speech)))
+                      ((symbol-function 'tts-speak) (lambda (s) (push s speech)))
+                      ((symbol-function 'tts-stop) #'ignore))
+              (let ((noninteractive nil))
+                (pcase method
+                  ('self-insert-command (funcall-interactively method count))
+                  ('quoted-insert
+                   (let ((unread-command-events (list ?z)))
+                     (funcall-interactively method count)))
+                  ('insert-char (funcall-interactively method ?z count)))))
+            (should (= (point) (+ 2 count)))
+            (should (equal speech
+                           (pcase kind
+                             ('zero nil)
+                             ('visible (if (eq method 'insert-char)
+                                           '("latin small letter z") '("z")))
+                             ('hidden '("Hidden text"))
+                             (_ '("dot")))))))))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here

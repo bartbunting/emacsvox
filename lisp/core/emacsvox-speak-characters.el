@@ -97,16 +97,21 @@ Speech flushes as you type."
              (not (emacsvox-aural--password-at-p (1- (point)) (point))))
     (tts-speak "Buffer is read-only. "))
   (when
-      (and (eq (preceding-char) last-command-event) ; Sanity check.
+      (and (> (point) (point-min))
+           ;; A widget may already have replaced the character with a mask.
+           (or (eq (preceding-char) last-command-event)
+               (eq (get-char-property (1- (point)) 'secret) last-command-event))
            (not executing-kbd-macro)
            (not noninteractive))
-    (let ((display (get-char-property (1- (point)) 'display)))
+    (let ((display (get-char-property (1- (point)) 'display))
+          (placeholder (emacsvox-speak--character-placeholder (1- (point)))))
       (tts-stop 'all)
       (cond
        ((emacsvox-aural--password-at-p (1- (point)) (point))
         (when (and emacsvox-character-echo
                    (not (emacsvox-aural--password-input-start)))
           (tts-speak "dot")))
+       (placeholder (when emacsvox-character-echo (tts-speak placeholder)))
        ((stringp display) (tts-speak display))
        ((and emacsvox-word-echo
              (= (char-syntax last-command-event)32))
@@ -240,6 +245,13 @@ not schedule descriptions.  This mode is enabled by default."
    ((>= position (point-max)) "End of buffer")
    ((get-char-property position 'secret) "dot")
    ((invisible-p position) "Hidden text")))
+
+(defun emacsvox-speak--protected-insertion ()
+  "Handle a protected character just inserted before point and return non-nil."
+  (or (emacsvox-speak--password-edit (1- (point)) (point))
+      (when-let* ((placeholder (emacsvox-speak--character-placeholder (1- (point)))))
+        (tts-speak placeholder)
+        t)))
 
 (defun emacsvox--delayed-phonetic-announce (request)
   "Describe the saved character if REQUEST is still current and unchanged."

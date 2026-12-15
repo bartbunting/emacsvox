@@ -104,10 +104,11 @@ For a negative count read the affected span.  Cue OPERATION only on change."
    'capitalize-word 'capitalize "Capitalized final word in buffer"
    original arguments))
 
-(defun emacsvox--advice-insert-char-after (character &rest _)
-  "Speak char."
+(defun emacsvox--advice-insert-char-after (character &optional count &rest _)
+  "Speak the name of CHARACTER when COUNT copies were inserted."
   (when (and (ems-interactive-p 'insert-char)
-             (not (emacsvox-speak--password-edit (1- (point)) (point))))
+             (> (or count 1) 0)
+             (not (emacsvox-speak--protected-insertion)))
     (emacsvox-speak-char-name character)))
 
 (defun emacsvox--present-deletion (target text)

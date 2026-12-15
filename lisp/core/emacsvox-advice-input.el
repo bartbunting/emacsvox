@@ -46,10 +46,11 @@
 (defvar emacsvox-last-message)
 (cl-declaim (special emacsvox-media-shortcuts))
 
-(defun emacsvox--advice-quoted-insert-after (&rest _)
+(defun emacsvox--advice-quoted-insert-after (count)
   "Speak the character inserted by interactive `quoted-insert'."
   (when (and (ems-interactive-p 'quoted-insert)
-             (not (emacsvox-speak--password-edit (1- (point)) (point))))
+             (> count 0)
+             (not (emacsvox-speak--protected-insertion)))
     (emacsvox-speak-this-char (preceding-char))))
 
 (defun emacsvox--advice-read-event-before (&optional prompt &rest _)
