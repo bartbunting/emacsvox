@@ -145,9 +145,17 @@
 
 (defun emacsvox--advice-message-setup-1-after (&rest _)
   "Announce a newly prepared Message composition buffer."
-  (emacsvox-icon 'open-object)
-  (tts-speak "Compose message")
-  (emacsvox-speak-line))
+  (emacsvox-message--present
+   "Compose message"
+   '(:role mail-view :mail-view-kind compose :mail-action-kind compose
+     :events (mail-view-opened))
+   'open-object)
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak-line
+   :module 'message :occasion 'navigation
+   :facts (list :role 'message-part :events '(focus-entered)
+                :message-part-kind (if (message-point-in-header-p) 'header 'body))
+   :delivery-policy 'ordered :interruption-policy 'none))
 
 (advice-add
  'message-setup-1 :after #'emacsvox--advice-message-setup-1-after

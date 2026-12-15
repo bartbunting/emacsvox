@@ -59,21 +59,6 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-posting-message-setup-announces-composition ()
-  "A prepared compose buffer announces itself and its current line."
-  (let (events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-message-setup-1-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) (speak "Compose message") line)))))
-
 (ert-deftest emacsvox-posting-message-compose-status-is-informative ()
   "The on-demand compose report includes fields, attachments, and location."
   (with-temp-buffer
@@ -636,6 +621,42 @@
             (should (= second (point)))
             (should (equal (emacsvox-test--posting-sequence (car output))
                            '(stop select-object "Beginning of screen line")))))))))
+
+(ert-deftest emacsvox-posting-message-setup-announces-composition ()
+  "Keep the opening cue, status and actual destination line in order."
+  (dolist (empty '(t nil))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (setq-local emacsvox-use-icons t)
+      (let* ((message-required-mail-headers nil)
+             (message-required-headers nil)
+             (message-signature nil)
+             (message-signature-file nil)
+             (message-setup-hook nil)
+             (message-default-headers nil)
+             (message-default-mail-headers nil)
+             (message-this-is-mail t)
+             (result
+              (emacsvox-test--posting-output
+               (lambda ()
+                 (message-setup-1
+                  (list (cons 'To "Two <two@example.invalid>")
+                        (cons 'Subject (if empty "" "Test")))))))
+             (items (emacsvox-test--posting-sequence (car result)))
+             (plans (cadr result))
+             (opening (emacsvox-aural-concrete-plan-facts (car plans)))
+             (destination (emacsvox-aural-concrete-plan-facts (car (last plans)))))
+        (should (eq empty (message-point-in-header-p)))
+        (should (equal (seq-take items 3) '(stop open-object "Compose message")))
+        (should-not (memq 'stop (nthcdr 1 items)))
+        (should (eq 'compose (plist-get opening :mail-view-kind)))
+        (should (memq 'mail-view-opened (plist-get opening :events)))
+        (should (eq (if empty 'header 'body)
+                    (plist-get destination :message-part-kind)))
+        (if empty
+            (should (member "Subject:" items))
+          (should (eq 'empty (plist-get destination :line-condition)))
+          (should (string-match-p "^t [0-9]" (car result))))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
