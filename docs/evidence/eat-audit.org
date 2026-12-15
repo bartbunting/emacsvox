@@ -61,6 +61,32 @@ called the character reader unconditionally. It now checks the typing
 preference. Tests confirm silence when disabled and single character
 feedback when enabled.
 
+** EAT-04. Medium. Wide characters added spaces. Fixed in a23f2a5c7.
+
+Print a word containing a double-width character or include it in the
+prompt. The speech request contained an extra space that could split
+the word. The output reader copied the invisible second cell. It now
+uses the same visible characters as screen review and checks wrapping
+before removing padding. Tests covered ordinary spaces, split output,
+wrapped rows, concealed text, prompt boundaries and prepared speech.
+
+** EAT-05. Medium. End of frozen review lost the last row. Fixed in 7aecbe9e0.
+
+Go to the end of a frozen screen with M-> and press Space. You could
+hear that no rows existed, then previous row jumped to the top. This
+made it hard to find the last output. The final newline put point just
+outside the row index. Reading and navigation now use the last captured
+row there. Tests verified its cursor label, both directions and a blank
+last row in frozen completion review.
+
+** EAT-06. High. Dense screens prevented frozen review. Fixed in 0e01dbc4c.
+
+Open frozen review on a screen with many short runs of colour. Instead
+of a readable copy, Emacs raised a nesting error, leaving only the live
+screen as it continued to change. Copying used another nested call for
+every style. It now walks long lists in order. A test opened an 80 by 24
+screen with 1,920 styles and verified that the copy remained independent.
+
 ** EAT-08. High. Paste could reveal removed text. Fixed in 7f6d34ecf.
 
 If a yank transformation replaced clipboard text before sending it,
@@ -79,16 +105,44 @@ The prompt and bell hooks now call the public setter directly. A fresh
 Emacs regression compiles without EAT, loads it afterwards and checks
 both callbacks. All 295 batch EAT cases then passed in that compiled build.
 
-* Findings awaiting regression checks
+** EAT-10. Medium. A pause at the right edge lost a character. Fixed in 13e995f62.
 
-- EAT-04, Medium. Wide glyphs acquired extra spaces in automatic output
-  and identified prompts.
-- EAT-05, Medium. At the end of a nonempty frozen review, Space reported
-  no rows and previous row jumped to the first row.
-- EAT-06, High. Opening a screen with 3,800 short colour runs exceeded
-  the normal Lisp nesting limit, preventing review.
+When a question filled the last column, you could miss its final
+character and hear that character before the next answer. EAT keeps
+the cursor on the last cell until wrapping. The unfinished line reader
+stopped just before it. It now includes that cell once. A real graphical
+terminal and regression tests verified the question and the following
+line separately.
+
+** EAT-11. High. A second fast failure passed silently. Fixed in 9053b56d9.
+
+With shell integration and annotations, run =false= twice and wait for
+each prompt. Only the first failure was announced. That could make a
+failed retry sound successful. Both commands finished too quickly to
+show a settled running state, so their final indicators looked identical.
+Emacsvox now recognises a new result at the end of its prompt. Tests
+covered all verbosity levels, split delivery and disabled feedback.
+A Bash session confirmed repeated failures, repeated verbose successes
+and no extra result on an empty Return.
+
+* Confirmed findings in progress
 - EAT-07, Medium. The clipboard guidance implied a content-free
   confirmation even for keyboard yank, which reads the pasted text.
+- EAT-12, High. A disposable no-echo program returned a decision and a
+  new prompt after protected input. Only the send confirmation reached
+  speech. A later update could replay that prompt.
+
+* Upstream limitation
+
+** U-01. High. EAT 0.9.4 can stall at a wide character.
+
+An isolated Emacs with EAT alone stopped responding when a double-width
+character reached the one remaining column of a 40-column terminal.
+The same output starting one cell earlier completed. Both installed and
+pinned versions exceeded a three-second limit in the failing case.
+EAT's writer appears to retry without consuming the character. Report
+this separately upstream. Avoid reproducing it in a working session.
+No package files were changed.
 
 * Decisions
 
@@ -104,8 +158,7 @@ both callbacks. All 295 batch EAT cases then passed in that compiled build.
 
 * Evidence still needed
 
-The first reply after protected input was silent in a synthetic trial.
-Check it in a live disposable process, along with repeated command
-status, background changes, redraws and heavily styled screens.
-Separate speech submission
-from synthesis and personal listening. No listening acceptance yet.
+Check protected replies, background changes, redraws, demanding
+interactive programs and the cost of tracking many styled regions.
+Automated checks so far reach prepared speech. Synthesis and personal
+listening remain separate.
