@@ -752,5 +752,70 @@
       (emacsvox--advice-corfu-insert-separator-after))
     (should-not events)))
 
+(ert-deftest emacsvox-corfu-hidden-prompt-keeps-the-completion-private ()
+  "Forwarding a password completion through Corfu must preserve masking."
+  (require 'emacsvox-input-tests)
+  (let ((emacsvox-aural-presentation-history nil)
+        (emacsvox-use-icons nil) spoken)
+    (cl-letf (((symbol-function 'corfu--popup-support-p) (lambda () t))
+              ((symbol-function 'corfu--popup-hide) #'ignore)
+              ((symbol-function 'tts--speak)
+               (lambda (text) (push text spoken))))
+      (pcase-let
+          ((`(,result ,events)
+            (emacsvox-test--read-password
+             "Mango <f7> RET" nil nil
+             (lambda ()
+               (define-key read-passwd-map [f7] #'completion-at-point)
+               (setq-local completion-at-point-functions
+                           (list (lambda ()
+                                   (list (minibuffer-prompt-end) (point)
+                                         '("MangoSample")))))
+               (corfu-mode 1)))))
+        (should (equal result "MangoSample"))
+        (should-not (string-search "Mango" (prin1-to-string events)))
+        (should-not (string-search "Mango" (prin1-to-string spoken)))
+        (should-not
+         (string-search "Mango" (prin1-to-string emacsvox-aural-presentation-history)))))))
+
+(ert-deftest emacsvox-corfu-suppresses-private-previews-and-acceptance ()
+  "An EWW password or hidden field can update without exposing candidates."
+  (require 'eww)
+  (dolist (kind '(password hidden plain))
+    (with-temp-buffer
+      (eww-form-text
+       `(input ((type . ,(if (eq kind 'password) "password" "text"))
+                (value . "Mango") (size . "20"))))
+      (goto-char (+ (point-min) 5))
+      (when (eq kind 'hidden)
+        (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (let ((completion-at-point-functions
+             (list (lambda () (list (point-min) (point)
+                                    '("MangoSample" "MangoSimple")))))
+            (corfu-preselect 'prompt) (corfu-preview-current nil)
+            (corfu-on-exact-match nil) presentations)
+        (corfu-mode 1)
+        (cl-letf (((symbol-function 'corfu--popup-support-p) (lambda () t))
+                  ((symbol-function 'corfu--popup-hide) #'ignore)
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text presentations))))
+          (unwind-protect
+              (progn
+                (call-interactively #'completion-at-point)
+                (should completion-in-region-mode)
+                (corfu--update)
+                (call-interactively #'corfu-next)
+                (unless (eq kind 'plain)
+                  (should-not (string-search
+                               "Mango" (or emacsvox-corfu--prev-candidate ""))))
+                (call-interactively #'corfu-insert)
+                (should (equal (buffer-substring-no-properties (point-min) (point))
+                               "MangoSample"))
+                (if (eq kind 'plain)
+                    (should (string-search "MangoSample" (car presentations)))
+                  (should-not presentations)))
+            (corfu-quit)))))))
+
 (provide 'emacsvox-corfu-tests)
 ;;; emacsvox-corfu-tests.el ends here
