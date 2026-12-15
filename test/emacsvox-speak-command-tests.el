@@ -2031,5 +2031,33 @@
       (delete-process main)
       (delete-process other))))
 
+(ert-deftest emacsvox-speak-windows-graphical-opposite-stereo-halves ()
+  "An equal side-by-side split starts each pluck on the selected side."
+  (skip-unless (display-graphic-p))
+  (let* ((resize-mini-windows nil)
+         (frame (make-frame '((width . 80) (height . 36) (left-fringe . 0)
+                              (right-fringe . 0) (vertical-scroll-bars . nil)
+                              (tool-bar-lines . 0) (menu-bar-lines . 0))))
+         (emacsvox-speak-messages nil) commands)
+    (unwind-protect
+        (with-selected-frame frame
+          (delete-other-windows)
+          (let ((right (split-window-right)))
+            (redisplay t)
+            (should (= (window-total-width) (window-total-width right)))
+            (cl-letf (((symbol-function 'sox-gen-cmd)
+                       (lambda (command) (push command commands)))
+                      ((symbol-function 'tts-speak) #'ignore))
+              (call-interactively #'emacsvox-describe-tapestry)
+              (select-window right)
+              (call-interactively #'emacsvox-describe-tapestry))
+            (should (= (length commands) 2))
+            (pcase-let ((`(,left-cue ,right-cue) (nreverse commands)))
+              (should (string-search "pluck" left-cue))
+              (should (string-search "pluck" right-cue))
+              (should-not (string-search " swap " left-cue))
+              (should (string-search " swap " right-cue)))))
+      (delete-frame frame t))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

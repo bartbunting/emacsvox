@@ -48,7 +48,7 @@
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 
 (defun emacsvox--sox-multiwindow ()
-  "Use `window-edges' and plays a sound cuew."
+  "Cue the selected window's position in a split frame."
   (let ((corners (window-edges))
         (tr 0)
         (mr (/ (frame-height) 2))
@@ -58,10 +58,10 @@
         (rc (frame-width)))
     (cond
      ((equal corners `(,lc ,tr ,mc ,br))
-      (sox-multiwindow 1 2 "pluck")
+      (sox-multiwindow nil 2 "pluck")
       'left-half)
      ((equal corners `(,mc ,tr ,rc ,br))
-      (sox-multiwindow 1 2  "pluck")
+      (sox-multiwindow t 2 "pluck")
       'right-half)
      ((equal corners `(,lc ,tr ,rc ,mr))
       (sox-multiwindow nil 2)
