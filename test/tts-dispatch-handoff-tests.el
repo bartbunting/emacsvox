@@ -435,12 +435,64 @@
                     (should-not (plist-get facts :events)))
                   (should (eq (window-buffer) summary))
                   (should (= (window-point article-window) (point)))
+                  (save-excursion
+                    (goto-char (point-max))
+                    (insert "New arrival."))
                   (with-current-buffer summary
                     (tts--speaker-process-filter
                      process "__EMACSVOX_TRACKED__ 2 completed\n")
                     (tts--dispatch-drain process))
-                  (should (eobp))
+                  (should (looking-at "New arrival"))
                   (should-not emacsvox--tracked-reading-session))
+              (emacsvox--tracked-reading-cancel))))))))
+
+(ert-deftest tts-handoff-unsubmitted-reading-does-not-stop-the-next-command ()
+  "Clean up a failed write and a muted reading, including between chunks."
+  (dolist (scenario '(failure quiet mute-during narrow-during))
+    (ert-info ((format "Reading with %s" scenario))
+      (tts-handoff-test--with-process
+        (with-temp-buffer
+          (insert "First sentence.  Second sentence.")
+          (goto-char (point-min))
+          (let* ((emacsvox--tracked-reading-session nil)
+                 (emacsvox-tracked-reading-max-chars 22)
+                 (emacsvox-aural-last-delivery-failure nil)
+                 (emacsvox-aural-presentation-history nil)
+                 (emacsvox-use-icons nil)
+                 (pre-command-hook nil)
+                 (tts-quiet (eq scenario 'quiet))
+                 (tts-get-voice-command (lambda (_voice) ""))
+                 (tts-handle-unicode nil)
+                 (stops 0)
+                 (tts-stopped-hook (list (lambda (_) (cl-incf stops)))))
+            (unwind-protect
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'process-send-string)
+                           (lambda (_target text)
+                             (when (and (eq scenario 'failure)
+                                        (string-match-p "emacsvox_timeline" text))
+                               (error "Synthetic write failure")))))
+                  (if (eq scenario 'failure)
+                      (should
+                       (string-match-p
+                        "Tracked speech was not submitted"
+                        (error-message-string
+                         (should-error (emacsvox-speak-rest-of-buffer)))))
+                    (emacsvox-speak-rest-of-buffer))
+                  (when (memq scenario '(mute-during narrow-during))
+                    (should emacsvox--tracked-reading-session)
+                    (if (eq scenario 'mute-during)
+                        (setq tts-quiet t)
+                      (narrow-to-region 1 12))
+                    (tts--speaker-process-filter
+                     process "__EMACSVOX_TRACKED__ 1 completed\n")
+                    (tts--dispatch-drain process))
+                  (let ((prior stops))
+                    (run-hooks 'pre-command-hook)
+                    (should (= prior stops)))
+                  (should-not emacsvox--tracked-reading-session)
+                  (should-not (memq #'emacsvox--tracked-reading-buffer-killed
+                                    kill-buffer-hook)))
               (emacsvox--tracked-reading-cancel))))))))
 
 (ert-deftest tts-handoff-tracked-reader-advances-after-early-completion ()
