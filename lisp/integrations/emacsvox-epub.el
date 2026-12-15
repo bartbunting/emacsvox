@@ -484,32 +484,6 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
   (setq eww-data (plist-put eww-data :emacsvox-epub epub))
   (emacsvox-epub--restore-page))
 
-(defun emacsvox-epub--defer-reader (url reader)
-  "Run READER only if the pending EWW page at URL finishes rendering."
-  (with-current-buffer (window-buffer)
-    (when (and (derived-mode-p 'eww-mode) (equal url (eww-current-url))
-               (not (emacsvox-eww-current-dom)))
-      (let ((page eww-data) prepare)
-        (setq prepare
-              (lambda ()
-                (remove-hook 'eww-after-render-hook prepare t)
-                (when (and (eq eww-data page) (equal url (eww-current-url)))
-                  (add-hook 'emacsvox-eww-post-hook reader 'at-end))))
-        (add-hook 'eww-after-render-hook prepare -10 t)))))
-
-(defun emacsvox-epub--browse (reader)
-  "Browse this EPUB buffer, keeping READER scoped to its EWW page."
-  (add-hook 'emacsvox-eww-post-hook reader 'at-end)
-  (unwind-protect
-      (prog1 (browse-url-of-buffer)
-        ;; EWW reads local files inline unless a separate program fetches
-        ;; them.  A handoff to a different browser has no EWW page to read.
-        (when (and (memq reader emacsvox-eww-post-hook)
-                   browse-url-temp-file-name (consp eww-retrieve-command))
-          (emacsvox-epub--defer-reader
-           (browse-url-file-url browse-url-temp-file-name) reader)))
-    (remove-hook 'emacsvox-eww-post-hook reader)))
-
 (defun emacsvox-epub-browse-content (epub element _ffragment &optional style)
   "Browse content in specified element of EPub."
   
@@ -524,7 +498,7 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
     (with-current-buffer content
       (when style
         (emacsvox-xslt-region style (point-min) (point-max)))
-      (emacsvox-epub--browse
+      (emacsvox-eww--browse-with-reader
        (lambda ()
          (emacsvox-speak-load-directory-settings)
          (emacsvox-epub--remember-page epub)
@@ -550,7 +524,7 @@ Useful if table of contents in toc.ncx is empty."
                (insert
                 (format "<li><a href=\"%s\">%s</a></li>\n" f f)))
       (insert "</ol>\n")
-      (emacsvox-epub--browse
+      (emacsvox-eww--browse-with-reader
        (lambda ()
          (emacsvox-epub--remember-page epub)
          (emacsvox-speak-buffer))))))

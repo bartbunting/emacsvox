@@ -1044,6 +1044,34 @@ Note that the Web browser should reset this hook after using it.")
        (setq emacsvox-eww-post-hook nil)))
     (setq emacsvox-eww-post-hook nil)))
 
+(defun emacsvox-eww--defer-reader (url reader)
+  "Run READER only if the pending EWW page at URL finishes rendering."
+  (with-current-buffer (window-buffer)
+    (when (and (derived-mode-p 'eww-mode) (equal url (eww-current-url))
+               (not (emacsvox-eww-current-dom)))
+      (let ((page eww-data) prepare)
+        (setq prepare
+              (lambda ()
+                (remove-hook 'eww-after-render-hook prepare t)
+                (when (and (eq eww-data page) (equal url (eww-current-url)))
+                  (add-hook 'emacsvox-eww-post-hook reader 'at-end))))
+        (add-hook 'eww-after-render-hook prepare -10 t)))))
+
+(defun emacsvox-eww--browse-with-reader (reader &optional file)
+  "Open local FILE or browse this buffer, running READER only for its EWW page."
+  (add-hook 'emacsvox-eww-post-hook reader 'at-end)
+  (unwind-protect
+      (prog1 (if file (eww-open-file file) (browse-url-of-buffer))
+        ;; EWW reads local files inline unless a separate program fetches
+        ;; them.  A handoff to a different browser has no EWW page to read.
+        (when (and (memq reader emacsvox-eww-post-hook)
+                   (consp eww-retrieve-command))
+          (when-let* ((url (if file (concat "file://" file)
+                             (and browse-url-temp-file-name
+                                  (browse-url-file-url browse-url-temp-file-name)))))
+            (emacsvox-eww--defer-reader url reader))))
+    (remove-hook 'emacsvox-eww-post-hook reader)))
+
 ;;;  xslt transform on request:
 
 (defun emacsvox--advice-eww-display-html-before (&rest _)
@@ -2328,6 +2356,12 @@ Keep the working set intact if writing the file fails."
 
 (declare-function emacsvox-bookshare-eww "emacsvox-bookshare" (directory))
 
+(defun emacsvox-eww--read-mark (position)
+  "Read a windowful starting at the restored POSITION."
+  (goto-char position)
+  (emacsvox-speak-windowful)
+  (emacsvox-icon 'large-movement))
+
 ;;;###autoload
 (defun emacsvox-eww-open-mark (name &optional delete)
   "Open EWW marked location.  With optional interactive prefix
@@ -2345,7 +2379,6 @@ arg `delete', delete that mark instead."
    (t
     (let* ((bm (or (gethash name emacsvox-eww-marks)
                    (user-error "No such EWW mark")))
-           (handler nil)
            (type (emacsvox-eww-mark-type bm))
            (point (emacsvox-eww-mark-point bm))
            (book (emacsvox-eww-mark-book bm)))
@@ -2357,30 +2390,18 @@ arg `delete', delete that mark instead."
         ;; Full books render synchronously and finish by selecting the
         ;; first page.  Restore the mark after that move, even on a retry.
         (prog1 (emacsvox-epub-eww book)
-          (when point
-            (goto-char point)
-            (emacsvox-speak-windowful)
-            (emacsvox-icon 'large-movement))))
-       (t
-        (setq handler
-              (cond
-               ((eq type 'daisy) #'emacsvox-bookshare-eww)
-               ((eq type 'local-file) #'eww-open-file)
-               (t (error "Unknown book type."))))
+          (when point (emacsvox-eww--read-mark point))))
+       ((eq type 'local-file)
+        (if point
+            (emacsvox-eww--browse-with-reader
+             (lambda () (emacsvox-eww--read-mark point)) book)
+          (eww-open-file book)))
+       ((eq type 'daisy)
         (when point
-          (add-hook
-           'emacsvox-eww-post-hook
-           #'(lambda ()
-               (goto-char point)
-               (delete-other-windows)
-               (emacsvox-speak-windowful)
-               (emacsvox-icon 'large-movement))
-           'at-end)
-          (when (eq type 'local-file)
-            (add-hook 'emacsvox-eww-post-hook
-                      #'emacsvox-speak-line
-                      'at-end)))
-        (funcall handler book)))))))
+          (add-hook 'emacsvox-eww-post-hook
+                    (lambda () (emacsvox-eww--read-mark point)) 'at-end))
+        (emacsvox-bookshare-eww book))
+       (t (error "Unknown book type.")))))))
 
 (defun emacsvox-eww-marks-save ()
   "Save Emacsvox EWW marks."

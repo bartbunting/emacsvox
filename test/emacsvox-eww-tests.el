@@ -1609,5 +1609,50 @@
          (lambda () (should (emacsvox-eww-jump-to-mark mark))))
         (should (looking-at "saved"))))))
 
+(ert-deftest emacsvox-eww-local-mark-open-failure-does-not-claim-a-later-page ()
+  "Leave unrelated page actions intact after an error or quit."
+  (let ((emacsvox-eww-marks (make-hash-table :test #'equal)))
+    (puthash "Place" (make-emacsvox-eww-mark :type 'local-file
+                      :book "/example/no-book.html" :point 17) emacsvox-eww-marks)
+    (dolist (exit '(error quit))
+      (let ((emacsvox-eww-post-hook (list #'ignore)))
+        (cl-letf (((symbol-function 'eww-open-file)
+                   (lambda (&rest _) (signal exit '("Cancelled")))))
+          (should (eq exit (condition-case failure
+                               (emacsvox-eww-open-mark "Place")
+                             ((error quit) (car failure)))))
+          (should (equal emacsvox-eww-post-hook (list #'ignore))))))))
+
+(ert-deftest emacsvox-eww-local-mark-open-reads-the-landing-once ()
+  "The first line of a restored HTML page is already in the windowful."
+  (skip-unless (and (display-graphic-p) (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eww-mode-hook nil)
+              (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+              (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
+              (emacsvox-eww-marks (make-hash-table :test #'equal))
+              (book (expand-file-name "test book.html" directory))
+              (other (expand-file-name "other.html" directory)))
+          (eww-mode)
+          (with-temp-file book
+            (insert "<html><body><h1>Beginning</h1><p>Saved place</p></body></html>"))
+          (with-temp-file other (insert "<html><body>Other page</body></html>"))
+          (emacsvox-test--eww-output (lambda () (eww-open-file book)))
+          (goto-char (point-min))
+          (search-forward "Saved")
+          (puthash "Place" (make-emacsvox-eww-mark :type 'local-file :book book
+                            :point (match-beginning 0)) emacsvox-eww-marks)
+          (emacsvox-test--eww-output (lambda () (eww-open-file other)))
+          (let ((wire (car (emacsvox-test--eww-output
+                            (lambda () (emacsvox-eww-open-mark "Place"))))))
+            (should (looking-at "Saved"))
+            (should (string-match "Saved" wire))
+            (should-not (string-match-p "Saved" wire (match-end 0)))
+            (should-not (string-match-p "Beginning" wire))
+            (should-not emacsvox-eww-post-hook)))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
