@@ -375,6 +375,54 @@
          (cancel-timer timer))
        (delete-process notification)))))
 
+(ert-deftest tts-handoff-tracked-reader-continues-in-its-source ()
+  "A completion in a shorter buffer must not restart the article."
+  (tts-handoff-test--with-process
+    (with-temp-buffer
+      (let ((summary (current-buffer))
+            (emacsvox--tracked-reading-session nil)
+            (emacsvox-tracked-reading-max-chars 22)
+            (emacsvox-aural-presentation-history nil)
+            (emacsvox-use-icons nil)
+            (tts-quiet nil)
+            (tts-get-voice-command (lambda (_voice) ""))
+            (tts-handle-unicode nil)
+            writes)
+        (insert "One.")
+        (with-temp-buffer
+          (insert "Header only.\n\nFirst sentence.  Second sentence.")
+          (goto-char (point-min))
+          (forward-line 2)
+          (unwind-protect
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'process-send-string)
+                         (lambda (target text)
+                           (when (and (eq target process)
+                                      (string-match
+                                       "emacsvox_timeline {\\([^}]+\\)}" text))
+                             (push (base64-decode-string (match-string 1 text))
+                                   writes)))))
+                (emacsvox-speak-rest-of-buffer)
+                (should
+                 (string-match-p "First sentence" (apply #'concat writes)))
+                (setq writes nil)
+                (with-current-buffer summary
+                  (tts--speaker-process-filter
+                   process "__EMACSVOX_TRACKED__ 1 completed\n")
+                  (tts--dispatch-drain process)
+                  (should (eobp)))
+                (let ((wire (apply #'concat writes)))
+                  (should-not (string-match-p "only\\|First sentence" wire))
+                  (should (string-match-p "Second sentence" wire)))
+                (should (looking-at "Second sentence"))
+                (with-current-buffer summary
+                  (tts--speaker-process-filter
+                   process "__EMACSVOX_TRACKED__ 2 completed\n")
+                  (tts--dispatch-drain process))
+                (should (eobp))
+                (should-not emacsvox--tracked-reading-session))
+            (emacsvox--tracked-reading-cancel)))))))
+
 (ert-deftest tts-handoff-tracked-reader-advances-after-early-completion ()
   (tts-handoff-test--with-process
    (with-temp-buffer

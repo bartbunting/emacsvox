@@ -194,8 +194,10 @@ position retained after interruption reasonably close to audible playback."
                    (marker-position
                     (emacsvox--tracked-reading-session-current-end session))))
               (when end
+                ;; Completion can arrive while a shorter buffer is current.
                 (set-marker
-                 (emacsvox--tracked-reading-session-next session) end)
+                 (emacsvox--tracked-reading-session-next session) end
+                 (emacsvox--tracked-reading-session-buffer session))
                 (emacsvox--tracked-reading-set-point session end)))
             (emacsvox--tracked-reading-next generation))
         (emacsvox--tracked-reading-cancel)
