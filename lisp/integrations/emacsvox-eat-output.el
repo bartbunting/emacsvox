@@ -519,7 +519,14 @@ shorter row. Its rendered buffer uses one position per terminal cell."
          (goto-char newline)
          ;; EAT marks existing text as a field between updates.  The
          ;; newly appended part alone can be shorter than the row.
-         (>= (- newline (pos-bol)) width))))
+         (let ((room (- width (- newline (pos-bol)))))
+           (or (<= room 0)
+               ;; EAT wraps early if the next glyph cannot fit. The
+               ;; invisible leading cells carry its full display width.
+               (and (< (1+ newline) (point-max))
+                    (get-text-property (1+ newline) 'invisible)
+                    (> (or (get-text-property (1+ newline) 'eat--t-char-width) 1)
+                       room)))))))
 
 (defun emacsvox-eat--forward-output-line (limit width)
   "Move past one hard line break by LIMIT, ignoring soft wraps at WIDTH.

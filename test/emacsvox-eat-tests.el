@@ -8744,6 +8744,33 @@ A nil element in CHUNKS finishes the current burst before later output."
             (emacsvox-eat-test--rendered-burst
              (list (concat "\r\n" row) "\r\nnext\r\n$ "))))))
 
+(ert-deftest emacsvox-eat-wrap-before-a-wide-character-preserves-input-privacy ()
+  "When only one cell remains, a wide glyph can force an early wrap."
+  ;; Build the rendered rows separately. Sending this glyph directly
+  ;; into the final column can hang the stable EAT 0.9.4 renderer.
+  (dolist (case '(("123456789" "界tail" t protected "reply")
+                  ("123456789" "界tail" t nil "123456789界tail\nreply")
+                  ("123456789" "界tail" nil protected "界tail\nreply")
+                  ("12345678" "界tail" t protected "界tail\nreply")
+                  ("123456789" "tail" t protected "tail\nreply")))
+    (pcase-let ((`(,first ,second ,wrap ,skip ,expected) case))
+      (with-temp-buffer
+        (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) #'always))
+                (eat-term-resize eat-terminal 10 5)
+                (eat-term-process-output eat-terminal (concat first "\r\n" second))
+                (when wrap
+                  (let ((newline (+ (point-min) (length first))))
+                    (put-text-property newline (1+ newline) 'eat--t-wrap-line t)))
+                (setq-local emacsvox-eat--generation 1
+                            emacsvox-eat--output-frontier (copy-marker (point-min))
+                            emacsvox-eat--output-skip-row-p skip)
+                (eat-term-process-output eat-terminal "\r\nreply\r\n")
+                (should (equal (emacsvox-eat--collected-output-text) expected)))
+            (emacsvox-eat--clear-output-frontier)
+            (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-rendered-output-removes-only-wide-padding ()
   "Keep real spaces and redaction across chunks, wraps and character limits."
   (let ((line (concat (make-string 38 ?a) "界")))
