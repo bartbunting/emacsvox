@@ -246,5 +246,57 @@
               (should (equal spoken (when wanted (list line))))
               (should (equal cues (when wanted '(progress)))))))))))
 
+(ert-deftest emacsvox-erc-notice-setting-controls-monitoring-and-preserves-manual-reading ()
+  "Use actual ERC insertions, including errors and unhighlighted notices."
+  (let* ((tts-speaker-process (make-pipe-process :name "erc-notice" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (erc-mode-hook nil) (erc-modules nil) (erc-minibuffer-notice t)
+         (erc-insert-pre-hook nil) (erc-insert-post-hook nil)
+         (erc-insert-done-hook nil) (erc-insert-modify-hook nil)
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (dolist (style '(all prefix nil))
+          (dolist (ignore '(t nil))
+            (dolist (kind '(notice direct decorated (t notice error) (notice error) error chat))
+              (ert-info ((format "Highlight %s, ignore %s, kind %s" style ignore kind))
+                (with-temp-buffer
+                  (erc-mode)
+                  (erc--initialize-markers (point) nil)
+                  (setq-local erc-notice-highlight-type style
+                              erc-notice-prefix "Status "
+                              emacsvox-erc-room-monitor t
+                              emacsvox-erc-speak-all-participants t
+                              emacsvox-erc-ignore-notices ignore)
+                  (let ((silent (and ignore (memq kind '(notice direct))))
+                        (emacsvox-aural-presentation-history nil)
+                        (msg (copy-sequence "SampleUpdate")) (emacsvox-last-message nil) packets cues)
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'emacsvox-icon)
+                               (lambda (cue) (when (eq cue 'progress) (push cue cues))))
+                              ((symbol-function 'tts--protocol-queue-text)
+                               (lambda (text) (push text packets))))
+                      (pcase kind
+                        ('direct (erc-insert-line (erc-make-notice msg) (current-buffer)))
+                        ('decorated (erc-insert-line (erc-highlight-error (erc-make-notice msg))
+                                                     (current-buffer)))
+                        ('chat (erc-display-message nil nil (current-buffer)
+                                                    (concat "<Alex> " msg)))
+                        (_ (erc-display-message nil kind (current-buffer) msg)))
+                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                      (if silent
+                          (progn (should-not packets) (should-not cues)
+                                 (should-not emacsvox-aural-presentation-history))
+                        (should (= 2 (length (split-string
+                                              (apply #'concat (reverse packets)) msg))))
+                        (should (equal cues '(progress))))
+                      (goto-char (point-min))
+                      (search-forward msg)
+                      (setq packets nil)
+                      (emacsvox-speak-line)
+                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                      (should (string-search msg (apply #'concat (reverse packets)))))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-erc-tests)
 ;;; emacsvox-erc-tests.el ends here

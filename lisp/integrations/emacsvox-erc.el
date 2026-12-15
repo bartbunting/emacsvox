@@ -49,8 +49,9 @@
   :prefix "emacsvox-erc-")
 
 (defcustom emacsvox-erc-ignore-notices t
-  "Set to T if you dont want to see notification  messages from the
-server."
+  "When non-nil, skip automatic feedback for ordinary ERC notices.
+Error notices still follow the room's monitoring settings.  You can
+read any notice explicitly in its buffer."
   :type 'boolean
   :group 'emacsvox-erc)
 
@@ -62,7 +63,6 @@ server."
    (erc-inverse-face voice-lighten-extra)
    (erc-underline-face voice-brighten-medium)
    (erc-prompt-face voice-animate)
-   (erc-notice-face  'inaudible)
    (erc-action-face voice-monotone-extra)
    (erc-error-face voice-bolden-and-animate)
    (erc-dangerous-host-face voice-brighten-extra)
@@ -200,6 +200,42 @@ Optional interactive prefix  arg defines a pronunciation that
                    (emacsvox-erc--mentions-nick-p string emacsvox-erc-my-nick)))
       string)))
 
+(defvar emacsvox-erc--notice-context nil
+  "Target and error status while ERC formats a notice.")
+
+(defun emacsvox--advice-erc-display-message-around (original parsed type buffer &rest args)
+  "Keep the notice TYPE and BUFFER while ORIGINAL formats PARSED and ARGS."
+  (let* ((types (ensure-list type))
+         (emacsvox-erc--notice-context
+          (and (memq 'notice types) (cons buffer (memq 'error types)))))
+    (apply original parsed type buffer args)))
+
+(advice-add 'erc-display-message :around #'emacsvox--advice-erc-display-message-around)
+
+(defun emacsvox--advice-erc-make-notice-around (original message)
+  "Identify a notice from ORIGINAL independently of how ERC highlights MESSAGE."
+  (let* ((target (car emacsvox-erc--notice-context))
+         (ordinary (not (cdr emacsvox-erc--notice-context)))
+         ;; ERC can echo the message before applying insertion filters.
+         ;; Let a monitored room present only the accepted line.
+         (quiet (with-current-buffer (if (buffer-live-p target) target (current-buffer))
+                  (or emacsvox-erc-room-monitor
+                      (and ordinary emacsvox-erc-ignore-notices))))
+         (emacsvox-speak-messages (and emacsvox-speak-messages (not quiet)))
+         (notice (funcall original message)))
+    (when (and ordinary (> (length notice) 0))
+      (put-text-property 0 1 'emacsvox-erc--notice t notice))
+    notice))
+
+(advice-add 'erc-make-notice :around #'emacsvox--advice-erc-make-notice-around)
+
+(defun emacsvox-erc--ignore-notice-p (string)
+  "Check STRING after ERC has applied any additional error highlighting."
+  (and emacsvox-erc-ignore-notices
+       (get-text-property 0 'emacsvox-erc--notice string)
+       (not (memq 'erc-error-face
+                  (ensure-list (get-text-property 0 'font-lock-face string))))))
+
 (ems-generate-switcher
  'emacsvox-erc-toggle-speak-all-participants
  'emacsvox-erc-speak-all-participants
@@ -246,6 +282,7 @@ set the current local value to the result.")
                (append erc-insert-post-hook '(emacsvox-erc--remember-insertion))))
           (prog1 (funcall original string buffer)
             (when (and emacsvox-erc--accepted-range
+                       (not (emacsvox-erc--ignore-notice-p string))
                        (emacsvox-erc-compute-message string room))
               (emacsvox-erc--present-insertion
                (car emacsvox-erc--accepted-range) (cdr emacsvox-erc--accepted-range)))))))))
