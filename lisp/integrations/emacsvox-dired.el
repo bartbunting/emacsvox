@@ -112,8 +112,27 @@
                              emacsvox-aural-source-invisible-property nil text))
         (setq pos next)))))
 
-(defun emacsvox-dired--protected-filename (&optional target)
-  "Return a safe name when Dired's filename or link TARGET has hidden spans."
+(defun emacsvox-dired--protect-decoded (decoded text start end)
+  "Transfer masks in TEXT from START to END to a copy of DECODED.
+Dired can add a directory prefix.  If unescaping changed the name,
+its original character offsets no longer identify the protected part."
+  (if (not (string-suffix-p (buffer-substring-no-properties start end) decoded))
+      (propertize decoded 'emacsvox-aural--password-source 'hidden)
+    (let ((name (copy-sequence decoded))
+          (offset (- (length decoded) (length text)))
+          (pos 0))
+      (while (< pos (length text))
+        (let ((next (next-property-change pos text (length text))))
+          (when (or (get-text-property pos emacsvox-aural-source-invisible-property text)
+                    (get-text-property pos 'emacsvox-aural--masked-password text))
+            (put-text-property (+ pos offset) (+ next offset)
+                               'emacsvox-aural--password-source 'hidden name))
+          (setq pos next)))
+      name)))
+
+(defun emacsvox-dired--protected-filename (&optional target decoded)
+  "Return a safe name when Dired's filename or link TARGET has hidden spans.
+With DECODED, mark the name for speech while retaining its characters."
   ;; `dired-get-filename' decodes escapes and strips all properties.
   ;; Offsets in the decoded filename need not match the displayed name.
   (save-excursion
@@ -136,11 +155,13 @@
         (when (or (text-property-not-all 0 (length text) hidden nil text)
                   (text-property-not-all
                    0 (length text) 'emacsvox-aural--masked-password nil text))
-          (string-trim
-           (substring-no-properties
-            (emacsvox-aural--replace-property-runs
-             (emacsvox-aural--replace-property-runs text hidden replace)
-             'emacsvox-aural--masked-password replace))))))))
+          (if decoded
+              (emacsvox-dired--protect-decoded decoded text start end)
+            (string-trim
+             (substring-no-properties
+              (emacsvox-aural--replace-property-runs
+               (emacsvox-aural--replace-property-runs text hidden replace)
+               'emacsvox-aural--masked-password replace)))))))))
 
 (defun emacsvox-dired--current-entry-content ()
   "Return voice-preserving speech content for the current Dired entry."
@@ -761,15 +782,19 @@ Each specification has the form (TARGET OPERATION ICON FALLBACK)."
  #'emacsvox--advice-dired-number-of-marked-files-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-dired-query-before (answer &rest _)
-  "Cue a Dired question unless ANSWER already decides the remaining files."
-  (unless (memq (symbol-value answer) '(?! ?q ?\e))
+(defun emacsvox--advice-dired-query-filter-args (args)
+  "Cue a pending question and preserve filename masks in its ARGS."
+  (unless (memq (symbol-value (car args)) '(?! ?q ?\e))
     (emacsvox-dired--present-feedback
      '(:role confirmation-request) 'notification
-     'ask-short-question #'ignore)))
+     'ask-short-question #'ignore)
+    (when (eq (car args) 'dired-unmark-all-files-query)
+      (when-let* ((name (emacsvox-dired--protected-filename nil (nth 2 args))))
+        (setq args (list (car args) (cadr args) name)))))
+  args)
 
-(advice-add 'dired-query :before
-            #'emacsvox--advice-dired-query-before)
+(advice-add 'dired-query :filter-args
+            #'emacsvox--advice-dired-query-filter-args)
 
 (defun emacsvox-dired-initialize ()
   "Set up emacsvox dired."

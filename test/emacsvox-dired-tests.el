@@ -26,7 +26,7 @@
 (defconst emacsvox-test--dired-handwritten-advice
   '((dired-sort-toggle-or-edit
      :around emacsvox--advice-dired-sort-toggle-or-edit-around)
-    (dired-query :before emacsvox--advice-dired-query-before)
+    (dired-query :filter-args emacsvox--advice-dired-query-filter-args)
     (dired-find-file :around emacsvox--advice-dired-find-file-around)
     (dired-mark :around emacsvox--advice-dired-mark-around)
     (dired-flag-file-deletion
@@ -2076,6 +2076,63 @@
                 (check 'dired-change-marks '(?* ?D) backup ?D 'flag-for-deletion 'delete-object)
                 (check 'dired-change-marks '(?* ?D) backup ?D 'change-marks nil)
                 (check 'dired-unmark-all-marks nil backup ?\s 'clear-marks 'deselect-object)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-dired-graphical-protected-unmark-question ()
+  "Preserve the native name and respect its mask in the confirmation."
+  (skip-unless (display-graphic-p))
+  (let* ((directory (make-temp-file "dired-unmark" t))
+         (file (expand-file-name "Beta PrivatePart.ext" directory))
+         (tts-speaker-process (make-pipe-process :name "unmark" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (emacsvox-aural-presentation-history-limit 20)
+         (emacsvox-aural-diagnostic-log-file (make-temp-file "unmark-log"))
+         (emacsvox-last-message nil) (emacsvox-read-char-prompt-cache nil)
+         buffer)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "data" nil file nil 'silent)
+          (switch-to-buffer (setq buffer (dired-noselect directory "-al")))
+          (dired-goto-file file)
+          (search-forward "PrivatePart")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (dolist (modal '(nil t))
+            (dired-goto-file file)
+            (dired-mark 1)
+            (let ((read-char-choice-use-read-key modal)
+                  (emacsvox-aural-presentation-history nil)
+                  (unread-command-events (list ?y))
+                  (read (symbol-function 'read-char-choice))
+                  question packets)
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text &rest _) (push text packets)))
+                        ((symbol-function 'read-char-choice)
+                         (lambda (prompt &rest args)
+                           (setq question prompt)
+                           (apply read prompt args))))
+                (funcall-interactively #'dired-unmark-all-files ?\r '(4))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (should (string-search "Beta PrivatePart.ext" question))
+              (should (dired-goto-file file))
+              (should (equal (dired-get-filename) file))
+              (should (eq (char-after (pos-bol)) ?\s))
+              (should (string-search "Beta" (apply #'concat (reverse packets))))
+              (should (string-search "ext" (format "%s" packets)))
+              (should emacsvox-aural-presentation-history)
+              (should-not
+               (string-search
+                "PrivatePart"
+                (format "%S" (list packets emacsvox-last-message
+                                   emacsvox-read-char-prompt-cache
+                                   emacsvox-aural-presentation-history
+                                   (with-temp-buffer
+                                     (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                                     (buffer-string)))))))))
+      (delete-process tts-speaker-process)
+      (delete-file emacsvox-aural-diagnostic-log-file)
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory directory t))))
 
