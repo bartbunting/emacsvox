@@ -1448,5 +1448,63 @@
         (should (string-match-p "section" wire))
         (should-not (string-match-p "Second" wire))))))
 
+(ert-deftest emacsvox-eww-list-item-navigation-reads-content ()
+  "Read the whole item, including wrapped text and a second paragraph."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((eww-mode-hook nil)) (eww-mode))
+      (let ((shr-width 23)
+            (shr-use-fonts nil)
+            (shr-fill-text t)
+            (inhibit-read-only t)
+            (emacsvox-eww-autospeak t)
+            (emacsvox-eww-el-nav-history nil))
+        (shr-insert-document
+         '(div nil (p nil "Start")
+               (ol ((start . "12"))
+                   (li nil "Words in an item with " (b nil "emphasis") " and a tail.")
+                   (li nil "Second entry"))
+               (ul nil (li nil (p nil "Another") (p nil "Continuation"))
+                   (li nil "Last entry"))
+               (p nil "Outside")))
+        (goto-char (point-min))
+        (dolist (step '(("o" "12" "tail" "Second")
+                        ("o" "Second" "entry" "Another")
+                        ("o" "Another" "Continuation" "Last")
+                        ("o" "Last" "entry" "Outside")
+                        ("O" "Another" "Continuation" "Last")
+                        ("O" "Second" "entry" "Another")
+                        ("O" "12" "tail" "Second")))
+          (let ((wire (car (emacsvox-test--eww-output
+                            (lambda () (call-interactively (key-binding (car step))))))))
+            (should (get-text-property (point) 'shr-continuation-indentation))
+            (should (string-match-p (nth 1 step) wire))
+            (should (string-match-p (nth 2 step) wire))
+            (should-not (string-match-p (nth 3 step) wire))
+            (should (eq emacsvox-eww-el-nav-history 'li))))
+        (search-forward "Second")
+        (emacsvox-test--eww-output (lambda () (call-interactively (key-binding "O"))))
+        (should (looking-at "12 "))))))
+
+(ert-deftest emacsvox-eww-list-item-navigation-keeps-siblings-separate ()
+  "A child has its own stop and never includes the next sibling's text."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (p nil "Start")
+           (ul nil (li nil "Parent" (ul nil (li nil "Child") (li nil "Sibling"))
+                       "Parent continues")
+               (li nil "Last"))))
+    (let ((emacsvox-eww-autospeak t)
+          (emacsvox-eww-el-nav-history nil))
+      (dolist (step '(("o" "Parent" "Last") ("o" "Child" "Sibling")
+                      ("o" "Sibling" "Parent continues") ("o" "Last" "Sibling")
+                      ("O" "Sibling" "Last") ("O" "Child" "Sibling")
+                      ("O" "Parent" "Last")))
+        (let ((wire (car (emacsvox-test--eww-output
+                          (lambda () (call-interactively (key-binding (car step))))))))
+          (should (string-match-p (cadr step) wire))
+          (should-not (string-match-p (caddr step) wire)))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

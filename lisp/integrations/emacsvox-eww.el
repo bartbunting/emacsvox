@@ -1101,10 +1101,13 @@ Note that the Web browser should reset this hook after using it.")
              (setq start (point)))
            ;; Inline neighbours have no separator.  Give each run its
            ;; own value so property searches can reach both of them.
-           (put-text-property start end ',tag
-                              (if (memq ',tag '(a b i em span))
-                                  (cons 'shr-tag start)
-                                'shr-tag))
+           (if (eq ',tag 'li)
+               ;; Nested items already have their own bounds.
+               (font-lock-fillin-text-property start end 'li (cons 'shr-tag start))
+             (put-text-property start end ',tag
+                                (if (memq ',tag '(a b i em span))
+                                    (cons 'shr-tag start)
+                                  'shr-tag)))
            (when (memq ',tag '(h1 h2 h3 h4 h5 h6))
              (put-text-property start end 'h 'shr-tag)))
          result))
@@ -1854,6 +1857,11 @@ INSPECT means to review the current element instead of moving."
 SPEAK is a raw prefix argument or a request for speech from Lisp."
   (let* ((property (if (eq element 'li) 'shr-continuation-indentation element))
          (match (save-excursion
+                  ;; Only the bullet's first character is an SHR stop.
+                  ;; Skip the current item when going back from its text.
+                  (when (and backward (eq element 'li) (get-text-property (point) 'li))
+                    (goto-char (previous-single-property-change
+                                (1+ (point)) 'li nil (point-min))))
                   (if backward
                       (text-property-search-backward property nil nil t)
                     (text-property-search-forward property nil nil t)))))
@@ -1862,7 +1870,12 @@ SPEAK is a raw prefix argument or a request for speech from Lisp."
           (goto-char (prop-match-beginning match))
           (setq emacsvox-eww-el-nav-history element)
           (emacsvox-eww--present-element
-           element (point) (prop-match-end match)
+           element (point)
+           (if (eq element 'li)
+               (if (get-text-property (point) 'li)
+                   (next-single-property-change (point) 'li nil (point-max))
+                 (pos-eol))
+             (prop-match-end match))
            (cond
             ((null speak) emacsvox-eww-autospeak)
             ((equal speak '(16))
@@ -1945,6 +1958,12 @@ A double universal prefix changes the setting on success."
         (save-match-data
           (let ((end (point)))
             (goto-char start)
+            ;; A new paragraph in one list item gets leading indentation.
+            (when (and (> start (point-min)) (get-text-property (1- start) 'li))
+              (skip-chars-forward " \t" end)
+              (let ((item (get-text-property (1- start) 'li)))
+                (when (eq item (get-text-property (point) 'li))
+                  (put-text-property start (point) 'li item))))
             (while (search-forward "\n" end t)
               (let ((gap (1- (point))))
                 (skip-chars-forward " \t" end)
