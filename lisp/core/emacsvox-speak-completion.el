@@ -55,16 +55,25 @@
          (point-min))
      (or (next-single-property-change inside 'completion--string) (point-max)))))
 
+(defun emacsvox-speak-completion--window ()
+  "Find an existing completion window without requesting a new list.
+Once point is in the list, its reference buffer can be a different
+window's buffer.  Asking for minibuffer help there can report no match."
+  (if (derived-mode-p 'completion-list-mode)
+      (get-buffer-window (current-buffer) 'visible)
+    (when-let* ((window (get-buffer-window "*Completions*" 'visible)))
+      (let ((reference (buffer-local-value 'completion-reference-buffer
+                                           (window-buffer window))))
+        (when (or (null reference) (eq reference (current-buffer)))
+          window)))))
+
 (defun emacsvox-speak-completions-if-available ()
   "Review the selected completion or preview the first without selecting it.
 Read the current line when no completion window is visible."
   (interactive)
-  (let ((completions (get-buffer "*Completions*")))
-    (cond
-     ((and completions
-           (window-live-p (get-buffer-window completions)))
-      (with-minibuffer-completions-window
-        (let* ((selected (emacsvox-speak-completion--candidate (point)))
+  (if-let* ((window (emacsvox-speak-completion--window)))
+      (with-current-buffer (window-buffer window)
+        (let* ((selected (emacsvox-speak-completion--candidate (window-point window)))
                (first (unless selected
                         (text-property-not-all
                          (point-min) (point-max) 'completion--string nil)))
@@ -82,13 +91,14 @@ Read the current line when no completion window is visible."
                :module 'completion :occasion 'state-change
                :facts '(:role candidate :completion-index 0)))
              (t (emacsvox-aural-submit
-                 "No matches" :module 'completion :occasion 'state-change)))))))
-     (t (emacsvox-speak-line)))))
+                 "No matches" :module 'completion :occasion 'state-change))))))
+    (emacsvox-speak-line)))
 
 (defun emacsvox-get-current-completion ()
   "Return the completion under point in the *Completions* buffer."
-  (with-minibuffer-completions-window
-    (emacsvox-speak-completion--candidate (point))))
+  (when-let* ((window (emacsvox-speak-completion--window)))
+    (with-current-buffer (window-buffer window)
+      (emacsvox-speak-completion--candidate (window-point window)))))
 
 ;;;   completion helpers
 
@@ -134,9 +144,7 @@ char, or dont move. "
 
 (defun emacsvox-completion-setup-hook ()
   "Set things up for emacsvox."
-  (with-minibuffer-completions-window
-    (goto-char (point-min))
-    (emacsvox-icon 'help)))
+  (emacsvox-icon 'help))
 
 (provide 'emacsvox-speak-completion)
 

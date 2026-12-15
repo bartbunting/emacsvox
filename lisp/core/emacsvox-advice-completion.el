@@ -63,12 +63,14 @@
 TARGET names the advised command.  BACKWARD-SYNTAX locates the beginning of
 the completion before the call.  SPEAKER receives the resulting start and end
 positions.  ARGUMENTS are passed to ORIGINAL unchanged."
-  (let ((start
+  (let ((source (current-buffer))
+        (start
          (save-excursion
            (skip-syntax-backward backward-syntax)
            (point))))
     (let ((result (apply original arguments)))
       (when (and (ems-interactive-p target)
+                 (eq source (current-buffer))
                  (not (emacsvox-speak--password-edit (1- (point)) (point))))
         (funcall speaker start (point))
         (emacsvox-icon 'complete))
