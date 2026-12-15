@@ -13,11 +13,11 @@ acceptance is recorded separately.
 - [-] Automatic speech, including partial output, progress and prompt status.
 - [-] Screen reading, scrollback, Unicode, wrapping and frozen review.
 - [-] Focus, background monitoring and session changes.
-- [ ] Interactive programs, multiplexer, delayed local peer and embedded Eshell.
+- [-] Interactive programs, multiplexer, delayed local peer and embedded Eshell.
 - [-] Protected input, concealed text and clipboard boundaries.
-- [ ] Keymaps, settings, Help, cues and speech consistency.
+- [-] Keymaps, settings, Help, cues and speech consistency.
 - [ ] Performance, timers, cleanup and speech delivery.
-- [ ] Manual accuracy and regression coverage.
+- [-] Manual accuracy and regression coverage.
 - [ ] Final gates, branch diff, history and worktree review.
 
 * Baseline
@@ -86,6 +86,15 @@ of a readable copy, Emacs raised a nesting error, leaving only the live
 screen as it continued to change. Copying used another nested call for
 every style. It now walks long lists in order. A test opened an 80 by 24
 screen with 1,920 styles and verified that the copy remained independent.
+
+** EAT-07. Medium. The guide understated paste speech. Fixed in 8978f798d.
+
+Use Control-Y at a prompt where the program hides input. You can hear
+the pasted text despite the guide suggesting a simple confirmation.
+The guide grouped keyboard yank with other paste commands. That could
+lead you to expose sensitive text. It now describes each method and
+the protected password command. A no-echo terminal confirmed the limits
+of eight lines and 1,000 characters and the separate Meta-Y label.
 
 ** EAT-08. High. Paste could reveal removed text. Fixed in 7f6d34ecf.
 
@@ -176,10 +185,20 @@ also consume unrelated output. The requests stayed active beyond their
 original selection. Leaving live input now cancels them. Graphical tests
 covered switching, minibuffer entry and editing with autospeak off.
 
+** EAT-18. High. A wrapped input echo could escape. Fixed in d644f838d.
+
+If a program echoed protected input past the right edge of a prompt,
+you could hear the part on the next row. EAT puts earlier text in an
+Emacs field, so measuring from that field boundary made a full row
+look short. Emacsvox now measures the whole row before interpreting
+the line break. The queued-update regression failed with the exposed
+suffix. A real terminal then confirmed only the send confirmation and
+next reply reached speech.
+
 * Confirmed findings in progress
 
-- EAT-07, Medium. The clipboard guidance implied a content-free
-  confirmation even for keyboard yank, which reads the pasted text.
+- EAT-19, Medium. A local program that changed its title or hid the
+  cursor before echoing a key caused the character to go unspoken.
 
 * Upstream limitation
 
@@ -195,17 +214,22 @@ No package files were changed.
 
 * Decisions
 
-Recorded on 2026-12-15. Each accepted change has its own tests and
-manual update planned.
+Recorded on 2026-12-15. Each accepted change includes regression
+coverage and an updated guide.
 
-- Accepted, high priority. Mask concealed content in standard character,
-  word and line reading in a live EAT buffer. A concealed character will
-  say dot. The underlying terminal data remains intact.
-- Accepted, medium priority. Honour word echo on Space after a clearly
-  visible word. Keep Return silent.
-- Accepted, medium priority. Confirm visible deletions made with Control-W,
-  Control-U, Meta-Backspace and Control-D. Keep the bindings and avoid
-  inferring a deletion on an empty line.
+- Accepted, high priority, =b7f2cbf43=. Standard character, word and line
+  reading masks concealed cells, including spelling and scrollback.
+  A hidden character says dot. The terminal buffer remains intact.
+- Accepted, medium priority, =529442521=. Confirm visible deletions with
+  Control-W, Control-U, Meta-Backspace and Control-D. Bash confirmed the
+  removed text. Control-D on an empty line adds no deletion feedback.
+- Accepted, medium priority, =e9c80a79e=. Honour word echo on Space after
+  a visible word. Bash verified independent word and character switches,
+  including Unicode. Return stays silent.
+- Accepted, medium priority, =d05ee130e=. Read groups of up to 32 rapid
+  keys when the screen confirms them. A delayed local peer verified
+  grouped characters and completed words. An incremental digest checks
+  a group without saving its typed string.
 - Declined. A new content-free keyboard paste setting would limit
   disclosure but add another control. Keep existing feedback and correct
   the guide.
