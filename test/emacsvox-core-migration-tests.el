@@ -827,8 +827,8 @@
     (let ((ems--interactive-fn-name 'expand-abbrev)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push (list 'speak text) events))))
         (should
          (eq
           (emacsvox--advice-expand-abbrev-around
@@ -1096,6 +1096,44 @@
      (equal
       (nreverse events)
       '("Current window has 18 lines and 72 columns")))))
+
+(ert-deftest emacsvox-expand-abbrev-reports-the-actual-replacement ()
+  "Read the whole expansion and keep hidden text out of speech."
+  (require 'abbrev)
+  (dolist (kind '(plain hidden none readonly programmatic))
+    (with-temp-buffer
+      (let ((local-abbrev-table (make-abbrev-table))
+            (global-abbrev-table (make-abbrev-table))
+            (abbrev-suggest nil)
+            last-abbrev last-abbrev-text last-abbrev-location speech)
+        (insert "Place new york")
+        (save-excursion (insert " tomorrow"))
+        (abbrev-table-put local-abbrev-table :regexp "\\(new york\\)")
+        (unless (memq kind '(none programmatic))
+          (define-abbrev local-abbrev-table "new york" "Manhattan"))
+        (when (eq kind 'hidden)
+          (overlay-put (make-overlay 5 (point-max)) 'invisible t))
+        (let ((buffer-read-only (memq kind '(readonly programmatic))))
+          (cl-letf (((symbol-function 'tts-speak)
+                     (lambda (text) (push text speech)))
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest options)
+                       (push (list text (plist-get options :module)
+                                   (plist-get options :occasion)
+                                   (plist-get options :facts))
+                             speech))))
+            (pcase kind
+              ('readonly (should-error (call-interactively #'expand-abbrev)
+                                       :type 'buffer-read-only))
+              ('programmatic (should-not (expand-abbrev)))
+              ('none (should-not (call-interactively #'expand-abbrev)))
+              (_ (should (call-interactively #'expand-abbrev))
+                 (should (equal (buffer-string) "Place Manhattan tomorrow"))))))
+        (pcase kind
+          ('plain (should (equal speech '(("Manhattan" abbrev edit nil)))))
+          ('none (should (equal speech '(("No abbreviation to expand" abbrev state-change
+                                          (:events (operation-failed)))))))
+          (_ (should-not speech)))))))
 
 (provide 'emacsvox-core-migration-tests)
 ;;; emacsvox-core-migration-tests.el ends here

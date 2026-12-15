@@ -426,16 +426,34 @@ The after-advice owns the spoken result."
 (defun emacsvox--advice-expand-abbrev-around
     (original &rest arguments)
   "Call ORIGINAL once and speak an interactive abbrev expansion."
-  (when buffer-read-only
-    (tts-speak "Buffer is read-only. "))
-  (if (ems-interactive-p 'expand-abbrev)
-      (let ((start (save-excursion (backward-word 1) (point)))
+  (if (not (ems-interactive-p 'expand-abbrev))
+      (apply original arguments)
+    (let ((start (save-excursion (backward-word 1) (point-marker)))
+          (protected (emacsvox-aural--protected-input-p))
+          (tick (buffer-chars-modified-tick)))
+      (unwind-protect
+          (let ((result (apply original arguments)))
+            (when (and (eq (marker-buffer start) (current-buffer))
+                       (not (and result (emacsvox-speak--password-edit
+                                         (1- (point)) (point))))
+                       (not protected) (not (emacsvox-aural--protected-input-p)))
+              (cond
+               ((not result)
+                (emacsvox-aural-submit
+                 "No abbreviation to expand" :module 'abbrev :occasion 'state-change
+                 :facts '(:events (operation-failed))))
+               ((/= tick (buffer-chars-modified-tick))
+                ;; An abbrev can contain spaces or use its own syntax rules.
+                (let ((beg (if (and (eq result last-abbrev)
+                                    (integer-or-marker-p last-abbrev-location))
+                               last-abbrev-location
+                             start)))
+                  (when (<= (point-min) beg (1- (point)))
+                    (emacsvox-aural-submit
+                     (emacsvox-aural-source-substring beg (point))
+                     :module 'abbrev :occasion 'edit))))))
             result)
-        (setq result (apply original arguments))
-        (unless (emacsvox-speak--password-edit (1- (point)) (point))
-          (tts-speak (buffer-substring start (point))))
-        result)
-    (apply original arguments)))
+        (set-marker start nil)))))
 
 (provide 'emacsvox-advice-editing)
 ;;; emacsvox-advice-editing.el ends here
