@@ -66,6 +66,7 @@
                   "tts-lifecycle"
                   (marker-callback completion-callback semantic-actions))
 (declare-function tts-initialize "tts-speak" ())
+(declare-function tts-notify-process "tts-speak" ())
 (declare-function tts-voice-reset-code "tts-speak" ())
 
 (declare-function tts--preparation-output-guard "tts-lifecycle" (process))
@@ -725,13 +726,24 @@ one was signalled."
         (emacsvox-aural--call-independent-callback
          #'run-hook-with-args 'emacsvox-aural-delivery-failed-hook failure)
       (error
-       (message
-        "Emacsvox delivery failure hook failed: %s"
-        (error-message-string hook-error))))
-    (message
-     "Emacsvox discarded speech delivery to %s: %s"
-     (plist-get failure :process-name)
-     (or (plist-get failure :error-message) reason))
+       (let ((emacsvox-speak-messages nil))
+         (message
+          "Emacsvox delivery failure hook failed: %s"
+          (error-message-string hook-error)))))
+    ;; Always display the diagnostic.  Retrying the failed process here
+    ;; can replace the original failure or start a new speech server.
+    (emacsvox-aural--call-independent-callback
+     (lambda ()
+       (let ((emacsvox-aural-submission-lane 'notification)
+             (emacsvox-speak-messages
+              (and (bound-and-true-p emacsvox-speak-messages)
+                   (processp tts-notify-process)
+                   (not (eq process tts-notify-process))
+                   (eq (tts-notify-process) tts-notify-process))))
+         (message
+          "Emacsvox discarded speech delivery to %s: %s"
+          (plist-get failure :process-name)
+          (or (plist-get failure :error-message) reason)))))
     nil))
 
 (defun emacsvox-aural--write-delivery-packet (process packet owners)

@@ -491,5 +491,53 @@
       (delete-process notify)
       (delete-process main))))
 
+(ert-deftest emacsvox-message-graphical-speech-failure-keeps-the-original-error ()
+  "Report a failed write once and only speak it through a separate notifier."
+  (skip-unless (display-graphic-p))
+  (dolist (lane '(notification fallback main))
+    (dolist (policy '(ordered replaceable))
+      (ert-info ((format "%s %s" lane policy))
+        (let* ((tts-speaker-process (make-pipe-process :name "test-main" :noquery t))
+               (tts-notify-process
+                (unless (eq lane 'fallback)
+                  (make-pipe-process :name "test-notify" :noquery t)))
+               (owner (if (eq lane 'notification) tts-notify-process tts-speaker-process))
+               (tts-program "log-null") (tts-quiet nil)
+               (tts-notification-device "default") (tts-punctuation-mode 'all)
+               (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+               (emacsvox-aural-last-delivery-failure nil)
+               (emacsvox-use-icons t) (emacsvox-play-program nil)
+               (emacsvox-speak-messages t) (inhibit-message nil)
+               (emacsvox-last-message nil)
+               (failures nil)
+               (emacsvox-aural-delivery-failed-hook
+                (list (lambda (failure) (push failure failures))))
+               failed writes)
+          (unwind-protect
+              (progn
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'process-send-string)
+                           (lambda (process packet)
+                             (when (string-search "MangoSample" packet) (setq failed t))
+                             (when failed
+                               (push (cons process packet) writes)
+                               (when (eq process owner) (error "Test write failed"))))))
+                  (emacsvox-aural-submit "MangoSample" :delivery-policy policy
+                                        :lane (if (eq lane 'notification) 'notification 'main))
+                  (emacsvox-aural-flush-pending-deliveries owner))
+                (should failed)
+                (should (= 1 (cl-count owner writes :key #'car)))
+                (should (equal failures (list emacsvox-aural-last-delivery-failure)))
+                (should (eq (plist-get (car failures) :reason) 'process-send-error))
+                (should (string-search "Test write failed" (current-message)))
+                (if (eq lane 'main)
+                    (should (cl-some (lambda (write)
+                                       (and (eq (car write) tts-notify-process)
+                                            (string-search "Test write failed" (cdr write))))
+                                     writes))
+                  (should (= (length writes) 1))))
+            (when tts-notify-process (delete-process tts-notify-process))
+            (delete-process tts-speaker-process)))))))
+
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here
