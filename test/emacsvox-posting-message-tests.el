@@ -61,76 +61,6 @@
     #'emacsvox--advice-message-beginning-of-line-before
     'message-beginning-of-line)))
 
-(ert-deftest emacsvox-posting-message-send-announces-success ()
-  "The low-level Message send path reports start and definite success."
-  (let (events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (should
-       (eq
-        (emacsvox--advice-message-send-around
-         (lambda (&rest arguments)
-           (push (list 'original arguments) events)
-           'sent)
-         'prefix)
-        'sent)))
-    (should
-     (equal
-      (nreverse events)
-      '((icon progress)
-        (speak "Sending message")
-        (original (prefix))
-        (icon task-done)
-        (speak "Message sent"))))))
-
-(ert-deftest emacsvox-posting-message-send-reports-incomplete-errors ()
-  "A send error is announced with detail and re-signalled unchanged."
-  (let (events caught)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (condition-case error-data
-          (emacsvox--advice-message-send-around
-           (lambda (&rest _)
-             (push 'original events)
-             (error "SMTP unavailable")))
-        (error (setq caught error-data))))
-    (should (equal caught '(error "SMTP unavailable")))
-    (should
-     (equal
-      (nreverse events)
-      '((icon progress)
-        (speak "Sending message")
-        original
-        (icon warn-user)
-        (speak "Send failed or incomplete: SMTP unavailable"))))))
-
-(ert-deftest emacsvox-posting-message-send-reports-interruption ()
-  "Quitting a send warns that its delivery state may be uncertain."
-  (let (events caught)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (condition-case error-data
-          (emacsvox--advice-message-send-around
-           (lambda (&rest _)
-             (push 'original events)
-             (signal 'quit nil)))
-        (quit (setq caught error-data))))
-    (should (equal caught '(quit)))
-    (should
-     (equal
-      (nreverse events)
-      '((icon progress)
-        (speak "Sending message")
-        original
-        (icon warn-user)
-        (speak "Send interrupted. Delivery status unknown"))))))
-
 (ert-deftest emacsvox-posting-message-setup-announces-composition ()
   "A prepared compose buffer announces itself and its current line."
   (let (events)
@@ -525,6 +455,107 @@
                        ("Send failed" '(error "Delivery error"))
                        (_ 'sent))))
       (should-not (string-match-p "No speech" (car result))))))
+
+(defun emacsvox-test--posting-sequence (wire)
+  "Extract stops, sound names and speech from the protocol in WIRE."
+  (let (items)
+    (dolist (line (split-string wire "\n" t))
+      (cond
+       ((equal line "s") (push 'stop items))
+       ((string-match "^[ap] .*?/\\([^/]+\\)\\.ogg" line)
+        (push (intern (match-string 1 line)) items))
+       ((string-match "^q {\\(.*\\)}$" line)
+        (push (string-trim (match-string 1 line)) items))))
+    (nreverse items)))
+
+(ert-deftest emacsvox-posting-message-send-announces-success ()
+  "Both statuses survive as separate operations, each with one leading sound."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (setq-local message-kill-buffer-query nil)
+    (setq-local emacsvox-use-icons t)
+    (insert "From: One <one@example.invalid>\nTo: Two <two@example.invalid>\n"
+            "Subject: Test\n" mail-header-separator "\nBody\n")
+    (let* (called
+           (message-send-method-alist
+            (list (list 'test #'always (lambda (arg) (push arg called) t))))
+           (message-syntax-checks '((bogus-recipient . disabled)))
+           (message-send-hook nil)
+           (message-sent-hook nil)
+           (message-send-actions nil)
+           (message-confirm-send nil)
+           (message-inhibit-ecomplete t)
+           (message-buffer-list nil)
+           (message-send-rename-function #'ignore)
+           (result (emacsvox-test--posting-output
+                    (lambda ()
+                      (let ((emacsvox-speak-messages t)
+                            (emacsvox-last-message nil)
+                            (tts-notify-process tts-speaker-process))
+                        (should (funcall-interactively #'message-send '(4)))))))
+           (plans (cadr result)))
+      (should (equal called '((4))))
+      (should (equal (emacsvox-test--posting-sequence (car result))
+                     '(stop progress "Sending message" stop task-done "Message sent")))
+      (should (= 2 (length (nth 2 result))))
+      (should (= 2 (length plans)))
+      (cl-mapc
+       (lambda (event plan)
+         (let ((facts (emacsvox-aural-concrete-plan-facts plan))
+               (context (emacsvox-aural-concrete-plan-context plan)))
+           (should (eq 'message (plist-get context :module)))
+           (should (eq 'state-change (plist-get context :occasion)))
+           (should (eq 'message (plist-get facts :role)))
+           (should (memq event (plist-get facts :events)))))
+       '(operation-started operation-completed) plans))))
+
+(ert-deftest emacsvox-posting-message-send-reports-incomplete-errors ()
+  "Preserve delivery errors and quits, with an audible warning before each."
+  (dolist (data '((error "SMTP unavailable") (quit)))
+    (let ((emacsvox-use-icons t) caught result)
+      (setq result
+            (emacsvox-test--posting-output
+             (lambda ()
+               (condition-case err
+                   (emacsvox--advice-message-send-around
+                    (lambda () (signal (car data) (cdr data))))
+                 ((error quit) (setq caught err))))))
+      (should (equal data caught))
+      (let ((items (emacsvox-test--posting-sequence (car result))))
+        (should (equal (seq-take items 5)
+                       '(stop progress "Sending message" stop warn-user)))
+        (should (cl-every #'stringp (nthcdr 5 items))))
+      (should (string-match-p (if (eq 'quit (car data))
+                                  "Delivery status unknown" "SMTP unavailable")
+                              (car result)))
+      (should (memq 'operation-failed
+                    (plist-get (emacsvox-aural-concrete-plan-facts
+                                (car (last (cadr result))))
+                               :events))))))
+
+(ert-deftest emacsvox-posting-message-send-keeps-distinct-echoes ()
+  "Own only the duplicate echo messages while the draft is being sent."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (message-mode)
+    (setq-local emacsvox-use-icons t)
+    (let ((result
+           (emacsvox-test--posting-output
+            (lambda ()
+              (let ((emacsvox-speak-messages t)
+                    (emacsvox-last-message nil)
+                    (tts-notify-process tts-speaker-process))
+                (emacsvox--advice-message-send-around
+                 (lambda ()
+                   (message "Sending...")
+                   (message "Delivery scheduled")
+                   (message "Sending...done")
+                   t)))))))
+      (should (equal (emacsvox-test--posting-sequence (car result))
+                     '(stop progress "Sending message"
+                            stop key "Delivery scheduled"
+                            stop task-done "Message sent"))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

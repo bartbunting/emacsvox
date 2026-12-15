@@ -78,18 +78,31 @@
        (advice-add
         ',target ,where #',function '((name . emacsvox))))))
 
+(defvar emacsvox--message-presenter)
+
 (defvar-local emacsvox-message--send-active nil
   "Non-nil while Emacsvox is reporting a Message send operation.")
 
-(defun emacsvox-message--send-feedback (icon text &optional data)
-  "Report TEXT with ICON and optional error DATA without affecting delivery."
+(defun emacsvox-message--present (text facts icon)
+  "Present a Message state change with FACTS and ICON before TEXT."
+  (let ((options
+         (list :module 'message :occasion 'state-change :facts facts
+               :interruption-policy (if (and tts-stop-immediately (not tts-quiet))
+                                        'lane 'none)
+               :compatibility-actions
+               (list (emacsvox-aural-compatibility-icon icon)))))
+    (if tts-quiet
+        (apply #'emacsvox-aural-submit-actions options)
+      (apply #'emacsvox-aural-submit text options))))
+
+(defun emacsvox-message--send-feedback (event icon text &optional data)
+  "Report EVENT with ICON, TEXT and optional error DATA without affecting delivery."
   (condition-case err
-      (progn
-        (emacsvox-icon icon)
-        (tts-speak
-         (if data
-             (format "%s: %s" text (emacsvox-aural--feedback-error-text data))
-           text)))
+      (emacsvox-message--present
+       (if data
+           (format "%s: %s" text (emacsvox-aural--feedback-error-text data))
+         text)
+       (list :role 'message :events (list event)) icon)
     (error
      (emacsvox-aural-diagnostic-log-event
       'message-feedback-error :operation 'message-send :condition (car err)))))
@@ -98,22 +111,30 @@
   "Call ORIGINAL with ARGUMENTS and report the complete send outcome."
   (if emacsvox-message--send-active
       (apply original arguments)
-    (let ((emacsvox-message--send-active t)
-          result)
-      (emacsvox-message--send-feedback 'progress "Sending message")
+    (let* ((emacsvox-message--send-active t)
+           (draft (current-buffer))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (or (and (eq draft (current-buffer))
+                       (member args '(("Sending...") ("Sending...done"))))
+                  (and outer (funcall outer args value)))))
+           result)
+      (emacsvox-message--send-feedback 'operation-started 'progress "Sending message")
       (condition-case error-data
           (setq result (apply original arguments))
         (quit
          (emacsvox-message--send-feedback
-          'warn-user "Send interrupted. Delivery status unknown")
+          'operation-failed 'warn-user "Send interrupted. Delivery status unknown")
          (signal (car error-data) (cdr error-data)))
         (error
          (emacsvox-message--send-feedback
-          'warn-user "Send failed or incomplete" error-data)
+          'operation-failed 'warn-user "Send failed or incomplete" error-data)
          (signal (car error-data) (cdr error-data))))
       (if result
-          (emacsvox-message--send-feedback 'task-done "Message sent")
-        (emacsvox-message--send-feedback 'warn-user "Send failed or incomplete"))
+          (emacsvox-message--send-feedback 'operation-completed 'task-done "Message sent")
+        (emacsvox-message--send-feedback
+         'operation-failed 'warn-user "Send failed or incomplete"))
       result)))
 
 (advice-add
