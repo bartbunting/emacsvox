@@ -265,12 +265,42 @@ Useful to do this before you listen to an entire buffer."
 
 ;;;   Speak units of text
 
+(defun emacsvox-speak--spacing-description (&optional position)
+  "Describe horizontal spacing in the current field or the POSITION in it.
+Return nil if the count could reveal protected text."
+  (unless (emacsvox-aural--protected-input-p)
+    (let* ((start (save-excursion
+                    (skip-chars-backward " \t" (field-beginning))
+                    (point)))
+           (end (save-excursion
+                  (skip-chars-forward " \t" (field-end))
+                  (point)))
+           (run (emacsvox-aural-source-substring start end))
+           (size (length run)))
+      (unless (or (text-property-not-all 0 size 'emacsvox-aural--masked-password nil run)
+                  (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil run))
+        (if position
+            (cond
+             ((eq (char-after) ?\n) "Newline")
+             ((>= (point) end) "Not on white space")
+             (t (format "%s %d of %d" (if (eq (char-after) ?\t) "Tab" "Space")
+                        (1+ (- (point) start)) size)))
+          (let* ((tabs (cl-count ?\t run))
+                 (spaces (- size tabs)))
+            (string-join
+             (delq nil
+                   (list (when (or (> spaces 0) (= tabs 0))
+                           (format "%d space%s" spaces (if (= spaces 1) "" "s")))
+                         (when (> tabs 0)
+                           (format "%d tab%s" tabs (if (= tabs 1) "" "s")))))
+             " and ")))))))
+
 (defun emacsvox-speak-spaces ()
-  "Speak number of spaces at point."
+  "Speak the number of spaces and tabs around point on this line."
   (interactive)
-  (let ((beg (save-excursion (skip-syntax-backward " ")))
-        (end (save-excursion (skip-syntax-forward " "))))
-    (tts-notify  (format "%s spaces " (+ (- end beg))))))
+  (let ((emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module emacsvox-aural-module 'core)))
+    (tts-notify (or (emacsvox-speak--spacing-description) "Hidden text"))))
 
 (defvar ems--large-text-size 40000
   "Upper limit on what we attempt to speak in one shot.")
@@ -1330,21 +1360,9 @@ Argument O specifies overlay."
 ;;;  Speaking spaces
 
 (defun emacsvox-speak-spaces-at-point ()
-  "Speak the white space at point."
+  "Name the white space at point and its position within the run."
   (interactive)
-  (cond
-   ((not (= 32 (char-syntax (following-char))))
-    (message "Not on white space"))
-   (t
-    (let ((orig (point))
-          (start (save-excursion
-                   (skip-syntax-backward " ")
-                   (point)))
-          (end (save-excursion
-                 (skip-syntax-forward " ")
-                 (point))))
-      (message "Space %s of %s"
-               (1+ (- orig start)) (- end start))))))
+  (message "%s" (or (emacsvox-speak--spacing-description t) "Hidden text")))
 
 ;; Make all occurrences of string inaudible
 (defun emacsvox-make-string-inaudible (string)

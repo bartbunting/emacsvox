@@ -2656,7 +2656,8 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
     (cycle-spacing just-one-space)
     "Speak the line and resulting whitespace after normalizing spaces."
   (emacsvox-speak-line)
-  (emacsvox-speak-spaces))
+  (unless (emacsvox-aural--protected-input-p)
+    (emacsvox-speak-spaces)))
 
 ;;; psession:
 

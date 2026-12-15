@@ -125,5 +125,71 @@
           (should (equal spoken '("No change")))
           (should-not icons))))))
 
+(ert-deftest emacsvox-spacing-feedback-stays-in-the-current-line-and-field ()
+  "Follow positive, zero and negative prefixes, tabs and the prompt boundary."
+  (dolist (case '((just-one-space 1 "a\n  b" 2 "a \n  b" "1 space")
+                  (just-one-space -2 "a\n b" 2 "a  b" "2 spaces")
+                  (cycle-spacing nil "a\n b" 2 "a \n b" "1 space")
+                  (just-one-space 0 "a  b" 2 "ab" "0 spaces")
+                  (emacsvox-speak-spaces nil "a\t b" 3 "a\t b" "1 space and 1 tab")
+                  (emacsvox-speak-spaces nil "a\t\t" 4 "a\t\t" "2 tabs")
+                  (emacsvox-speak-spaces nil "p:   x" 5 "p:   x" "1 space")))
+    (pcase-let ((`(,command ,prefix ,input ,pos ,output ,expected) case))
+      (ert-info ((format "%S" case))
+        (with-temp-buffer
+          (insert input)
+          (when (string-prefix-p "p:" input)
+            (add-text-properties 1 5 '(field t front-sticky t rear-nonsticky t)))
+          (goto-char pos)
+          (let ((current-prefix-arg prefix) (this-command command)
+                (last-command nil) (emacsvox-last-message nil) spoken)
+            (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                      ((symbol-function 'tts--speak)
+                       (lambda (text) (push text spoken))))
+              (call-interactively command)
+              (should (equal (buffer-string) output))
+              (should (equal (car spoken) expected))
+              (should (equal emacsvox-last-message expected)))))))))
+
+(ert-deftest emacsvox-spacing-position-distinguishes-tabs-and-newlines ()
+  "The review command names the character and its place on the current line."
+  (with-temp-buffer
+    (insert "a\n\t  b")
+    (dolist (case '((2 "Newline") (3 "Tab 1 of 3") (5 "Space 3 of 3")
+                    (6 "Not on white space")))
+      (goto-char (car case))
+      (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
+                     (cadr case))))))
+
+(ert-deftest emacsvox-spacing-review-conceals-protected-spacing ()
+  "Space counts must not expose a password or folded range in replay."
+  (dolist (property '(eww-form secret invisible))
+    (with-temp-buffer
+      (insert "   ")
+      (goto-char 2)
+      (if (eq property 'eww-form)
+          (put-text-property 1 4 property '(:type "password"))
+        (overlay-put (make-overlay 1 4) property t))
+      (let ((emacsvox-last-message nil) spoken)
+        (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                  ((symbol-function 'tts--speak) (lambda (text) (push text spoken))))
+          (call-interactively #'emacsvox-speak-spaces)
+          (should (equal spoken '("Hidden text")))
+          (should (equal emacsvox-last-message "Hidden text"))
+          (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
+                         "Hidden text")))))))
+
+(ert-deftest emacsvox-spacing-edit-has-no-second-password-announcement ()
+  "The masked line already reports the edited field."
+  (with-temp-buffer
+    (insert (propertize "a  b" 'eww-form '(:type "password")))
+    (goto-char 2)
+    (let (spoken)
+      (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                ((symbol-function 'tts--speak) (lambda (text) (push text spoken))))
+        (call-interactively #'just-one-space)
+        (should (equal (buffer-string) "a b"))
+        (should (equal spoken '("hidden password")))))))
+
 (provide 'emacsvox-formatting-tests)
 ;;; emacsvox-formatting-tests.el ends here
