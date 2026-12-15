@@ -630,26 +630,33 @@ Keep the header's protection on every matching field."
   (or (stringp field)
       (and (eq (car-safe field) :propertize) (stringp (car-safe (cdr field))))))
 
+(defun emacsvox-speak--copy-header-field (field)
+  "Remember a literal FIELD even if its text or properties change in place."
+  (if (stringp field)
+      (copy-sequence field)
+    (let ((copy (copy-sequence field)))
+      (setcar (cdr copy) (copy-sequence (cadr copy)))
+      copy)))
+
 (defun emacsvox-speak--prepare-source-name (name)
   "Protect NAME even if the first command reads text before the header.
 Only format literal headers here.  An explicit header review captures
 dynamic titles without evaluating them during unrelated speech."
   (unless (and (equal name (car emacsvox-speak--checked-header))
-               (if (stringp header-line-format)
-                   (equal-including-properties header-line-format
-                                               (cdr emacsvox-speak--checked-header))
-                 (eq header-line-format (cdr emacsvox-speak--checked-header))))
-    ;; A literal title can acquire a text property in place.
-    (setq emacsvox-speak--checked-header
-          (cons name (if (stringp header-line-format)
-                         (copy-sequence header-line-format)
-                       header-line-format)))
-    (when (or (emacsvox-speak--literal-header-field-p header-line-format)
-              (and (proper-list-p header-line-format)
-                   (seq-every-p #'emacsvox-speak--literal-header-field-p
-                                header-line-format)))
-      (save-match-data
-        (emacsvox-speak--destination-header (emacsvox-speak--formatted-header))))))
+               (equal-including-properties header-line-format
+                                           (cdr emacsvox-speak--checked-header)))
+    (let ((snapshot
+           (cond
+            ((emacsvox-speak--literal-header-field-p header-line-format)
+             (emacsvox-speak--copy-header-field header-line-format))
+            ((and (proper-list-p header-line-format)
+                  (seq-every-p #'emacsvox-speak--literal-header-field-p
+                               header-line-format))
+             (mapcar #'emacsvox-speak--copy-header-field header-line-format)))))
+      (setq emacsvox-speak--checked-header (when snapshot (cons name snapshot)))
+      (when snapshot
+        (save-match-data
+          (emacsvox-speak--destination-header (emacsvox-speak--formatted-header)))))))
 
 (setq emacsvox-aural--prepare-source-name-function #'emacsvox-speak--prepare-source-name)
 

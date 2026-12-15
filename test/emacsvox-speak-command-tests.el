@@ -8,6 +8,7 @@
 ;;; Code:
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'repeat)
 (require 'emacsvox-advice)
 
@@ -2058,6 +2059,49 @@
               (should-not (string-search " swap " left-cue))
               (should (string-search " swap " right-cue)))))
       (delete-frame frame t))))
+
+(ert-deftest emacsvox-speak-status-graphical-in-place-header-protection ()
+  "Notice new masks on existing fields before the next line is recorded."
+  (skip-unless (display-graphic-p))
+  (let* ((speaker (make-pipe-process :name "field-check" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal)))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (kind '(text attributes))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (rename-buffer "PrivateTitle: Writer")
+              (insert "Public body")
+              (goto-char (point-min))
+              (let* ((title (copy-sequence "PrivateTitle"))
+                     (field (list :propertize title 'secret nil))
+                     (emacsvox-aural-presentation-history-limit 10)
+                     (emacsvox-aural-presentation-history nil))
+                (setq-local header-line-format
+                            (list (if (eq kind 'text) title field)))
+                (should (equal (buffer-name) (emacsvox-aural--feedback-buffer-name)))
+                (if (eq kind 'text)
+                    (put-text-property 0 (length title) 'secret t title)
+                  (setcar (nthcdr 3 field) t))
+                (ert-with-temp-file log
+                  (let ((emacsvox-aural-diagnostic-log-file log))
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'process-send-string) #'ignore))
+                      (call-interactively #'emacsvox-speak-line)
+                      (emacsvox-aural-flush-pending-deliveries speaker)))
+                  (with-temp-buffer
+                    (insert-file-contents log)
+                    (should (string-search "Public body" (buffer-string)))
+                    (should-not (string-search "PrivateTitle" (buffer-string)))))
+                (should (equal "hidden password: Writer"
+                               (emacsvox-aural--feedback-buffer-name)))
+                (should emacsvox-aural-presentation-history)
+                (should-not (string-search
+                             "PrivateTitle"
+                             (prin1-to-string emacsvox-aural-presentation-history)))))))
+      (delete-process speaker))))
 
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
