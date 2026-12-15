@@ -60,18 +60,19 @@ and enabled diagnostic logs.
   With no worker available, speaking the report can itself reconnect.
   Review whether to signal that change without attempting a second
   connection.
-- Query Replace uses Animate at startup and Bolden after restarting
-  speech. Decide which voice should be the default. Verify it by ear
-  both before and after a restart.
+- Listen for Bolden on Query Replace matches at startup and after
+  restarting speech. Check that selected mail keeps distinct quote
+  levels and link voices.
 - Check the ordering of the Maps completion and selection sounds and
   the start of automatic EWW reading by ear. Tests used local pages
   and synthetic service responses.
-- Decide whether to extend EWW heading and repeat sounds, and how to
-  read a parent item around a nested list. Listen to the existing
-  movement sounds and the return to a reading mark.
-- Single-chapter EPUB marks lack a chapter identifier. Decide how to
-  store new chapter marks and whether to read a line or a screenful
-  when returning. Test reopening a chapter after closing the book.
+- Check the EWW movement sounds, nested list reading and the return
+  to a reading mark by ear. Synthetic EPUBs used a local stylesheet
+  processor. Without =xsltproc=, opening a contents page can still
+  leave an empty buffer.
+- Save both the book and chapter for a new single-chapter mark. Check
+  the saved line on return, including after closing the book, and
+  explain how to replace a mark that lacks its chapter.
 - Bookshare checks used synthetic responses and local transfers.
   Check speech with a real catalogue separately. Listen to opening
   a DAISY book and resuming at its mark.
@@ -348,9 +349,14 @@ Emacsvox now uses the selection face during reading and keeps it out of
 the copied text. Local silence stays local. Explicit silent text stays
 silent after pasting with Voice Lock on.  (=0afcb471e=)
 
-The selection voice still takes precedence over audible emphasis and
-quote depth. Decide whether to use it only on otherwise unstyled text
-or to read selections with their original voices throughout.
+Once Emacs highlighted a region, Brighten could replace a link, a bold
+word or an explicit voice. It now applies to ordinary selected text.
+A muted selection still silences the whole region.  (=f33e275ea=)
+
+The quotation reader also treated the highlight as emphasis, so both
+levels of a selected reply sounded alike. It now looks through that
+overlay when identifying emphasis. Links keep their voices and the
+surrounding prose keeps the quote level.  (=7d96cadd7=)
 
 ** Starting Voice Lock
 
@@ -492,9 +498,11 @@ respects its end, even midway through a line.  (=6adf784d7=)
 Requesting a long buffer that was not displayed closed another window
 and then failed to recenter. Emacsvox now reads from the other buffer’s
 own point using the selected window’s dimensions. It leaves the display
-alone. Foreground screenful reading still uses the full window.
-Decide whether automatic fallback should retain the existing split.
-(=fdc6fd7f4=)
+alone.  (=fdc6fd7f4=)
+
+Falling back to one screenful could also close the other windows.
+The automatic fallback now uses the displayed window and keeps the
+split. The explicit screenful command is unchanged.  (=f8fc89332=)
 
 ** Keeping a reading together
 
@@ -1149,6 +1157,12 @@ on the first character after a mark. Search and mark feedback now apply
 the highlight to audible spans only. Query Replace still uses its
 configured voice for the match.  (=b47dfa273=)
 
+** Restarting speech during Query Replace
+
+The match voice changed from Animate to Bolden after a speech restart.
+The defaults now agree on Bolden. A fresh graphical startup and two
+restarts produced the same voice.  (=4e641428d=)
+
 ** Protected incremental search
 
 A pasted query could become audible during a failed extension, undo or
@@ -1646,6 +1660,34 @@ A chapter link with a section name could start reading at the top
 of the chapter. The reader now decodes the name, finds its target
 in the rendered text and starts there.  (=ad4eef596=)
 
+** Using a prefix on a book link
+
+With a prefix, ~e e~ passed two arguments to the EPUB and Bookshare
+handlers. Both stopped before following the link. The command now
+passes the prefix only to handlers that accept it.  (=ce7bcc58e=)
+
+** Links within a book
+
+EWW resolved chapter links against a temporary file. That could lose
+a parent directory, point to another chapter or prevent navigation.
+The reader now resolves each link from the chapter in the page history.
+A web link using HTTPS goes to the browser as HTTP already did.
+(=fe078d2b0=)
+
+** The chapter file list
+
+A quotation mark could cut a filename short and a hash could turn
+part of it into a section name. The list now quotes its displayed
+labels and encodes each link separately. A space and a literal =%20=
+lead to distinct chapters.  (=36fc644c6=)
+
+** Reading a book in contents order
+
+Opening the whole book in contents order could stop at a chapter name
+containing a space or a parent directory. The reader now resolves those
+names relative to the contents file and reads each chapter once, in
+order.  (=cd58372a7=)
+
 ** When a browser cannot open a chapter
 
 An error, cancellation or handoff to another browser left a reader
@@ -1736,12 +1778,20 @@ The existing cue now travels with the destination. A heading retains
 its voice and reports its level. Review interrupts the previous reading
 and identifies the action as inspection.  (=8b1185579=)
 
+Jumping directly to heading level five or six could omit the section
+sound. Repeating a jump with =N= or =P= could also lose the sound.
+Each successful jump now uses the same sound as the corresponding
+heading, paragraph or item command.  (=fd3f50452=)
+
 ** Lists
 
 The =o= and =O= commands could read only a bullet or number. They now
 read the text across wrapped lines and paragraphs. Each child item has
-its own stop. Reading a parent currently stops at its first nested list.
-(=7d15d2beb=)
+its own stop.  (=7d15d2beb=)
+
+A parent with more text after a nested list lost its closing words.
+Reading the parent now skips its children and resumes with its own
+text. Links, emphasis and masking survive that join.  (=5834a8b39=)
 
 ** Following an ebook link from Org
 
