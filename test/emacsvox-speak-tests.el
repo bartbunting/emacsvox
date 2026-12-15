@@ -1638,5 +1638,96 @@
                                  (emacsvox-speak-test--queued-text #'emacsvox-speak-line)))
       (should-not (buffer-modified-p)))))
 
+(ert-deftest emacsvox-speak-navigation-graphical-selected-text-respects-local-silence ()
+  "Drawing a selection should not revive a muted face or personality."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (property '(face personality))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (text-mode)
+        (insert "First Sample words.")
+        (font-lock-ensure)
+        (put-text-property 7 13 property (if (eq property 'face) 'bold 'voice-animate))
+        (goto-char 7)
+        (let ((emacsvox-aural-presentation-history nil)
+              (emacsvox-aural-presentation-history-limit 10)
+              (transient-mark-mode t)
+              (voice-lock-mode t))
+          (emacsvox-speak-test--queued-text
+           #'call-interactively #'voice-setup-toggle-silence-personality)
+          (should-not (string-search "Sample"
+                                     (emacsvox-speak-test--queued-text #'emacsvox-speak-line)))
+          ;; An unvoiced overlay can be stronger than the region face.
+          (when (eq property 'face)
+            (let ((overlay (make-overlay 7 13)))
+              (should-not (tts-get-voice-for-face 'cursor))
+              (overlay-put overlay 'priority 15)
+              (overlay-put overlay 'face 'cursor)))
+          (goto-char (point-min))
+          (set-mark (point-max))
+          (activate-mark)
+          (redisplay t)
+          (should (eq (get-char-property (point-min) 'face) 'region))
+          (let* ((spoken (emacsvox-speak-test--queued-text
+                          #'call-interactively #'emacsvox-speak-region))
+                 (record (car emacsvox-aural-presentation-history))
+                 (plan (caar (emacsvox-aural-presentation-record-runs record))))
+            (should (string-match-p (rx "First" (+ space) "words.") spoken))
+            (should-not (string-search "Sample" spoken))
+            (should (eq (emacsvox-aural-concrete-content-voice-request
+                         (emacsvox-aural-concrete-plan-content plan))
+                        'brighten)))
+          (deactivate-mark t)
+          (redisplay t)
+          (goto-char 7)
+          (emacsvox-speak-test--queued-text
+           #'call-interactively #'voice-setup-toggle-silence-personality)
+          (should (string-search "Sample"
+                                 (emacsvox-speak-test--queued-text #'emacsvox-speak-line))))))))
+
+(ert-deftest emacsvox-speak-navigation-graphical-copy-does-not-carry-selection-voice ()
+  "Copy and cut retain source emphasis without transferring selection highlighting."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (command '(kill-ring-save kill-region))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (transient-mark-mode t) (copy-region-blink-delay 0)
+            (select-enable-clipboard nil) (select-enable-primary nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (emacsvox-aural-presentation-history nil) (last-command nil))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (text-mode)
+          (voice-lock-mode 1)
+          (insert "First " (propertize "Sample" 'personality 'inaudible)
+                  " " (propertize "words." 'personality 'voice-animate))
+          (goto-char (point-min))
+          (set-mark (point-max))
+          (activate-mark)
+          (redisplay t)
+          (should (eq (get-char-property (point-min) 'face) 'region))
+          (emacsvox-speak-test--queued-text #'call-interactively command)
+          (should (equal (car kill-ring) "First Sample words."))
+          (should (eq (get-text-property 6 'personality (car kill-ring)) 'inaudible))
+          (should-not (string-search "Sample"
+                                     (emacsvox-speak-test--queued-text
+                                      #'call-interactively #'emacsvox-speak-current-kill))))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (text-mode)
+          (voice-lock-mode 1)
+          (emacsvox-speak-test--queued-text #'call-interactively #'yank)
+          (deactivate-mark t)
+          (redisplay t)
+          (goto-char (point-min))
+          (should (equal (buffer-string) "First Sample words."))
+          (should-not (get-text-property (point) 'personality))
+          (should (eq (get-text-property 7 'personality) 'inaudible))
+          (should (eq (get-text-property 14 'personality) 'voice-animate))
+          (should (string-match-p
+                   (rx "First" (+ space) "words.")
+                   (emacsvox-speak-test--queued-text #'emacsvox-speak-line))))))))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here

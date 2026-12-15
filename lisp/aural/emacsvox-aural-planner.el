@@ -54,17 +54,28 @@
 
 (defun emacsvox-aural--string-style (text position &optional face-snapshot)
   "Return legacy personality or FACE-SNAPSHOT-derived style in TEXT."
-  (emacsvox-aural-filter-compatibility-voice
-   (or
-    (emacsvox-aural-source-text-property
-     position 'personality text)
-    (when (fboundp 'tts-get-voice-for-face)
-      (or
-       (cl-loop
-        for face in (emacsvox-aural--source-face-names face-snapshot)
-        thereis (tts-get-voice-for-face face))
-       (tts-get-voice-for-face
-        (car (emacsvox-aural--string-face-value text position))))))))
+  (let* ((faces (emacsvox-aural--source-face-names face-snapshot))
+         (selection
+          (when (and (memq 'region faces) (fboundp 'tts-get-voice-for-face))
+            (cl-loop for record in face-snapshot
+                     for face = (plist-get record :face)
+                     for voice = (tts-get-voice-for-face face)
+                     when voice return (and (eq face 'region)
+                                            (eq (plist-get record :source) 'overlay)
+                                            voice))))
+         (source
+          (emacsvox-aural-filter-compatibility-voice
+           (or (emacsvox-aural-source-text-property position 'personality text)
+               (when (fboundp 'tts-get-voice-for-face)
+                 (or (cl-loop for face in (if selection (remq 'region faces) faces)
+                              thereis (tts-get-voice-for-face face))
+                     (tts-get-voice-for-face
+                      (car (emacsvox-aural--string-face-value text position)))))))))
+    ;; Keep the selection voice temporary.  It cannot make an explicitly
+    ;; silent source or a locally silenced face audible.
+    (if (and selection (not (emacsvox-aural-voice-inaudible-p source)))
+        (emacsvox-aural-filter-compatibility-voice selection)
+      source)))
 
 (defun emacsvox-aural--next-non-nil-property
     (text position property limit)

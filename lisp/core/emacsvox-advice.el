@@ -225,9 +225,11 @@ property.  Emacs may split a matching overlay into two surviving pieces."
 
 (defun emacsvox--overlay-voice (overlay face)
   "Return the voice to mirror for FACE on OVERLAY.
-Search highlights already reach the speech copy.  Mirroring them in
-the buffer would overwrite existing voices as the match moves."
-  (unless (or (eq overlay (bound-and-true-p isearch-overlay))
+Selection and search highlights already reach the speech copy.
+Mirroring them in the buffer would overwrite existing voices and
+carry the temporary highlight into the kill ring."
+  (unless (or (and (eq face 'region) (windowp (overlay-get overlay 'window)))
+              (eq overlay (bound-and-true-p isearch-overlay))
               (memq face '(isearch isearch-fail lazy-highlight))
               (and (symbolp face)
                    (string-prefix-p "isearch-group-" (symbol-name face))))
