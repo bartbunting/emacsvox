@@ -316,6 +316,24 @@ Automatic notices still follow the message preference and duplicate filter."
     (concat "\\(?:\\`\\|" separator "\\)\\(" (regexp-quote name)
             "\\)\\(?:\\'\\|" separator "\\)")))
 
+(defun emacsvox-speak--protected-title-fields (name header masked)
+  "Separate protected fields of NAME from accompanying HEADER text.
+MASKED is the position-preserving password copy of HEADER.  Return
+the marked name and remaining detail, or nil without a whole field."
+  (let ((property 'emacsvox-aural--masked-password)
+        (trim (concat emacsvox-speak--header-separator "+"))
+        (length (length header)) (pos 0) (kept 0) start parts)
+    (while (setq start (text-property-not-all pos length property nil masked))
+      (setq pos (next-single-property-change start property masked length))
+      (when-let* ((marked (emacsvox-speak--name-with-header-field
+                           name (substring header start pos))))
+        (setq name marked)
+        (push (string-trim (substring header kept start) trim trim) parts)
+        (setq kept pos)))
+    (when parts
+      (push (string-trim-left (substring header kept) trim) parts)
+      (cons name (apply #'emacsvox-speak--join-status-fields (nreverse parts))))))
+
 (defun emacsvox-speak--protect-header-names (header)
   "Keep explicit masks on every complete copy of the buffer name in HEADER."
   (let ((masked (emacsvox-aural--mask-passwords header)))
@@ -323,21 +341,28 @@ Automatic notices still follow the message preference and duplicate filter."
                                  nil masked)
       (let* ((name (buffer-name))
              (pattern (emacsvox-speak--header-name-pattern name))
-             (case-fold-search nil) (pos 0) starts)
+             (case-fold-search nil) (pos 0) starts field-mask)
         (save-match-data
           (while (string-match pattern header pos)
             (push (match-beginning 1) starts)
             (setq pos (match-end 1))))
-        (when (cdr starts)
+        (when-let* ((fields (and starts (emacsvox-speak--protected-title-fields
+                                         name header masked))))
+          (setq field-mask (emacsvox-aural--mask-passwords (car fields))))
+        (when (or field-mask (cdr starts))
           ;; Masks preserve character positions.  Merge their coverage before
           ;; replacing them with words, even when different parts are marked.
           (setq header (copy-sequence header))
           (dotimes (offset (length name))
-            (when-let* ((kind (seq-some
-                               (lambda (start)
-                                 (get-text-property (+ start offset)
-                                                    'emacsvox-aural--masked-password masked))
-                               starts)))
+            (when-let* ((kind
+                         (or (and field-mask
+                                  (get-text-property
+                                   offset 'emacsvox-aural--masked-password field-mask))
+                             (seq-some
+                              (lambda (start)
+                                (get-text-property (+ start offset)
+                                                   'emacsvox-aural--masked-password masked))
+                              starts))))
               (dolist (start starts)
                 (let ((at (+ start offset)))
                   (put-text-property at (1+ at) 'emacsvox-aural--password-source
@@ -575,10 +600,12 @@ Keep the header's protection on every matching field."
       (when-let* ((name-with-header
                    (emacsvox-speak--name-with-header-field name header)))
         (setq label name-with-header parts nil)))
-    (let ((title (emacsvox-aural--feedback-copy (or label name)))
-          (detail (string-trim
-                   (emacsvox-aural--feedback-copy
-                    (apply #'emacsvox-speak--join-status-fields (nreverse parts))))))
+    (let* ((rest (apply #'emacsvox-speak--join-status-fields (nreverse parts)))
+           (fields (and (not (string-empty-p rest))
+                        (emacsvox-speak--protected-title-fields
+                         (or label name) rest (emacsvox-aural--mask-passwords rest))))
+           (title (emacsvox-aural--feedback-copy (or (car fields) label name)))
+           (detail (string-trim (emacsvox-aural--feedback-copy (or (cdr fields) rest)))))
       (setq emacsvox-aural--protected-source-name
             (unless (equal title name)
               (cons name (substring-no-properties title))))

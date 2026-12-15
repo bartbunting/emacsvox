@@ -1763,6 +1763,8 @@
                                       "hidden password: PublicAuthor")
                                 '(((:propertize "PrivateTitle" secret t))
                                   "hidden password: PublicAuthor")
+                                '(((:propertize "PrivateTitle" secret t) " Ready")
+                                  "hidden password: PublicAuthor")
                                 '(((:propertize "%b" secret t)) "hidden password")))
             (with-temp-buffer
               (rename-buffer "PrivateTitle: PublicAuthor")
@@ -1932,6 +1934,39 @@
             (should-not (string-search "PrivateTitle" (buffer-string)))))
       (delete-process tts-speaker-process)
       (kill-buffer emacsvox-notifications-buffer))))
+
+(ert-deftest emacsvox-speak-status-graphical-title-beside-status ()
+  "An extra header field cannot uncover a protected title or author."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "PrivateTitle: Reader")
+      (switch-to-buffer (current-buffer))
+      (setq-local emacsvox-use-icons nil emacsvox-mail-alert nil)
+      (dolist (sample '((((:propertize "PrivateTitle" secret t) " Ready")
+                         "hidden password: Reader Ready" "hidden password Ready")
+                        (("Ready | " (:propertize "PrivateTitle" secret t))
+                         "hidden password: Reader Ready" "Ready | hidden password")
+                        (((:propertize "PrivateTitle" secret t) " Ready | %b")
+                         "hidden password: Reader Ready"
+                         "hidden password Ready | hidden password: Reader")
+                        (((:propertize "PrivateTitle" secret t) " | "
+                          (:propertize "Reader" secret t) " Ready")
+                         "hidden password: hidden password Ready"
+                         "hidden password | hidden password Ready")
+                        (((:propertize "Private" secret t) " Ready")
+                         "PrivateTitle: Reader hidden password Ready" "hidden password Ready")))
+        (setq-local header-line-format (car sample))
+        (let (status review)
+          (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'tts-speak) (lambda (text) (setq status text)))
+                    ((symbol-function 'tts-notify)
+                     (lambda (text) (setq review (emacsvox-aural--feedback-copy text)))))
+            (emacsvox-speak--destination 'select-object)
+            (call-interactively #'emacsvox-speak-header-line))
+          (should (equal status (cadr sample)))
+          (should (equal review (caddr sample)))
+          (should (string-prefix-p (emacsvox-aural--feedback-buffer-name) status)))))))
 
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
