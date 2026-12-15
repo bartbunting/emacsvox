@@ -39,6 +39,8 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 
+(declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
+
 (defvar emacsvox-replace--prompt-state nil
   "Non-nil during query replacement.
 `private' protects one match.  `private-query' protects every match.")
@@ -63,7 +65,7 @@
     (ems-with-messages-silenced (apply original arguments))))
 
 (defun emacsvox--advice-replace-highlight-after (&optional start end &rest _)
-  "Speak the line after highlighting a replacement."
+  "Read the line containing the start of the match from START to END."
   (if (eq emacsvox-replace--prompt-state 'private-query)
       (emacsvox-isearch--present (emacsvox-search--hidden-hit start) nil 'focus-entered)
     (when (and emacsvox-replace--prompt-state start end)
@@ -71,7 +73,12 @@
             (if (emacsvox-search--private-p
                  (emacsvox-aural-source-substring start end))
                 'private 'query)))
-    (emacsvox-speak-line)))
+    (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+          (emacsvox-aural-submission-occasion 'navigation))
+      (save-excursion
+        (when start (goto-char start))
+        (emacsvox-speak-line)))))
 
 (defun emacsvox-replace--protect-key-prompt (args)
   "Keep captured text from a protected match out of the key prompt in ARGS.

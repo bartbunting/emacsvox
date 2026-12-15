@@ -973,5 +973,29 @@
                   (delete-file emacsvox-aural-diagnostic-log-file))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-query-replace-graphical-preview-follows-the-match ()
+  "A match ending at a line boundary still belongs to the previous line."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (backward '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "draft one\nsecond line\n")
+        (goto-char (if backward (point-max) (point-min)))
+        (let ((query-replace-highlight t) (query-replace-lazy-highlight nil)
+              (unread-command-events (list ?y)) (emacsvox-use-icons nil)
+              (emacsvox-last-message nil) (emacsvox-read-char-prompt-cache nil)
+              spoken)
+          (cl-letf (((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (when (eq emacsvox-aural-submission-occasion 'navigation)
+                         (push (list text emacsvox-aural-submission-module
+                                     (plist-get emacsvox-aural-submission-facts :events))
+                               spoken)))))
+            (funcall-interactively 'query-replace "one\n" "new\n" nil nil nil backward))
+          (should (equal (buffer-string) "draft new\nsecond line\n"))
+          (should-not unread-command-events)
+          (should (equal spoken '(("draft one" core (focus-entered))))))))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
