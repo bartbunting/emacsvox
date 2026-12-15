@@ -446,5 +446,30 @@
       (should (equal-including-properties draft (buffer-string)))
       (should-not (buffer-modified-p)))))
 
+(ert-deftest emacsvox-posting-message-protects-send-hook-errors ()
+  "Keep the original exception private even when Emacs prints its arguments."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (setq-local message-kill-buffer-query nil)
+    (insert "From: One <one@example.invalid>\nTo: Two <two@example.invalid>\n"
+            "Subject: Test\n" mail-header-separator "\nBody\n")
+    (let* ((secret (propertize "PrivateToken" 'secret t))
+           (message-send-method-alist nil)
+           (message-syntax-checks '((bogus-recipient . disabled)))
+           (message-confirm-send nil)
+           (message-send-hook
+            (list (lambda () (signal 'wrong-type-argument (list 'integerp secret)))))
+           caught
+           (result
+            (emacsvox-test--posting-output
+             (lambda ()
+               (setq caught (should-error (call-interactively #'message-send)
+                                          :type 'wrong-type-argument))))))
+      (should (eq (nth 2 caught) secret))
+      (should (string-match-p "Send failed or incomplete" (car result)))
+      (should (string-match-p "hidden password" (car result)))
+      (should-not (string-match-p "PrivateToken" (prin1-to-string result))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

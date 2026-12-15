@@ -105,7 +105,7 @@
          (emacsvox-icon 'warn-user)
          (tts-speak
           (format "Send failed or incomplete: %s"
-                  (error-message-string error-data)))
+                  (emacsvox-aural--feedback-error-text error-data)))
          (signal (car error-data) (cdr error-data)))))))
 
 (advice-add
