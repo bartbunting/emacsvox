@@ -333,12 +333,6 @@ beginning or end of a physical line produces an  auditory icon."
     "Indicate deleted horizontal space."
   (emacsvox-icon 'delete-object))
 
-(emacsvox-advice--define-interactive-before-advice
-    (kill-visual-line)
-    "Speak the visual line before killing it."
-  (emacsvox-icon 'delete-object)
-  (emacsvox-speak-visual-line))
-
 (emacsvox-advice--define-interactive-after-advice
     (beginning-of-visual-line end-of-visual-line)
     "Speak visual line with show-point enabled."
@@ -652,6 +646,10 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (advice-add
  'kill-line :around #'emacsvox--advice-kill-line-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'kill-visual-line :around #'emacsvox--advice-kill-visual-line-around
  '((name . emacsvox)))
 
 (advice-add

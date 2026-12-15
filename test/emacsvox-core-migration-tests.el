@@ -190,7 +190,7 @@
   "Core commands migrated with generated native after advice.")
 
 (defconst emacsvox-test--core-before-targets
-  '(kill-visual-line)
+  '(start-kbd-macro recenter-top-bottom recenter)
   "Core commands migrated with generated native before advice.")
 
 (defconst emacsvox-test--core-direct-advice
@@ -216,6 +216,7 @@
     (kill-sexp :around emacsvox--advice-kill-sexp-around)
     (kill-sentence :around emacsvox--advice-kill-sentence-around)
     (kill-line :around emacsvox--advice-kill-line-around)
+    (kill-visual-line :around emacsvox--advice-kill-visual-line-around)
     (kill-whole-line :around emacsvox--advice-kill-whole-line-around)
     (delete-blank-lines :before emacsvox--advice-delete-blank-lines-before)
     (kill-ring-save :after emacsvox--advice-kill-ring-save-after)

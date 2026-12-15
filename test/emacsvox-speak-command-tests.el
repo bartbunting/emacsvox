@@ -875,5 +875,47 @@
                                (list result 'completion '(focus-entered) index)
                              '("No match" completion (operation-failed) nil))))))))))
 
+(ert-deftest emacsvox-speak-navigation-graphical-kill-wrapped-row ()
+  "Control K reports just the removed text, even across visual rows."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (kind '(nil 0 2 -1 copy error masked))
+      (ert-info ((format "%s" kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (visual-line-mode 1)
+          (insert "Keep first " (mapconcat #'identity (make-list 120 "more words") " "))
+          (goto-char 6)
+          (when (eq kind 'masked) (overlay-put (make-overlay 6 11) 'secret ?*))
+          (redisplay t)
+          (should (= 2 (save-excursion (vertical-motion 2))))
+          (let ((command (key-binding (kbd "C-k")))
+                (current-prefix-arg (and (numberp kind) kind))
+                (buffer-read-only (memq kind '(copy error))) (kill-read-only-ok (eq kind 'copy))
+                (emacsvox-speak-messages nil) (last-command nil)
+                (interprogram-cut-function nil) (interprogram-paste-function nil)
+                (kill-ring nil) (size (buffer-size)) reports)
+            (should (eq command 'kill-visual-line))
+            (cl-letf (((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-occasion
+                                     (plist-get emacsvox-aural-submission-facts :edit-operation)
+                                     emacsvox-aural-submission-interruption-policy)
+                               reports))))
+              (if (eq kind 'error)
+                  (should-error (call-interactively command) :type 'buffer-read-only)
+                (call-interactively command)))
+            (should (car kill-ring))
+            (cond
+             (buffer-read-only
+              (should (= size (buffer-size)))
+              (should-not reports))
+             ((eq kind 'masked)
+              (should (equal (caar reports) "dot"))
+              (should-not (string-search "first" (prin1-to-string reports))))
+             (t
+              (should (= (- size (buffer-size)) (length (car kill-ring))))
+              (should (equal reports (list (list (car kill-ring) 'edit 'deletion 'lane))))))))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

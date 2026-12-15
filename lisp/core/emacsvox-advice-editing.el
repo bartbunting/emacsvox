@@ -138,7 +138,7 @@ For a negative count read the affected span.  Cue OPERATION only on change."
     (emacsvox-speak-edit-operation 'deletion)
     (emacsvox-speak-this-char (aref text 0)))
    (t
-    (let ((line-kill (memq target '(kill-line kill-whole-line widget-kill-line
+    (let ((line-kill (memq target '(kill-line kill-visual-line kill-whole-line widget-kill-line
                                     evil-delete-line))))
       (emacsvox-aural-submit
        text :occasion 'edit :facts '(:edit-operation deletion)
@@ -215,6 +215,10 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
 (defun emacsvox--advice-kill-line-around (original &rest arguments)
   "Announce the text removed by kill-line."
   (emacsvox--deletion-around 'kill-line original arguments))
+
+(defun emacsvox--advice-kill-visual-line-around (original &rest arguments)
+  "Announce the text removed by kill-visual-line."
+  (emacsvox--deletion-around 'kill-visual-line original arguments))
 
 (defun emacsvox--advice-kill-whole-line-around (original &rest arguments)
   "Announce the text removed by kill-whole-line."
