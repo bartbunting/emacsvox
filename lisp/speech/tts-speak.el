@@ -2371,14 +2371,15 @@ Signal a user error if no diagnostic buffer is available."
              (setq tts-notify-process nil)
              (when (and (processp stale) (not (eq stale new)))
                (tts--retire-process stale))))
-         (when (and (omnivox-remote-enabled-p)
-                    (tts--notification-process-configured-p)
-                    (not (process-live-p tts-notify-process)))
-           (setq omnivox-remote--last-error (error-message-string error-data))
-           (omnivox-remote--schedule-retry))
-         (message
-          "Notification speech server unavailable; using available speech: %s"
-          (error-message-string error-data)))))
+         (let ((detail (emacsvox-aural--feedback-error-text error-data)))
+           (when (and (omnivox-remote-enabled-p)
+                      (tts--notification-process-configured-p)
+                      (not (process-live-p tts-notify-process)))
+             (setq omnivox-remote--last-error detail)
+             (omnivox-remote--schedule-retry))
+           (message
+            "Notification speech server unavailable; using available speech: %s"
+            detail)))))
      (t
       ;; Do not leave a notifier from the previously selected engine alive.
       (let ((old-notifier tts-notify-process))

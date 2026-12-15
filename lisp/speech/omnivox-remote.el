@@ -88,6 +88,8 @@ The token is sent only through loopback; use SSH to encrypt the remote link."
 (declare-function omnivox-library--control "omnivox-library-runtime" (process command))
 (declare-function omnivox-library-apply--uuid "omnivox-library-apply" (value))
 (declare-function omnivox--install-control-filter "omnivox-voices" (process))
+(declare-function emacsvox-aural--feedback-error-text "emacsvox-aural-submission"
+                  (data &optional hidden))
 (declare-function tts--omnivox-program-p "tts-speak" (&optional program))
 (declare-function tts--retire-process "tts-lifecycle" (process))
 (declare-function tts--speech-process-sentinel "tts-lifecycle" (process event))
@@ -115,7 +117,8 @@ The token is sent only through loopback; use SSH to encrypt the remote link."
     (dolist (process (delete-dups (list tts-speaker-process tts-notify-process)))
       (when (and (processp process) (process-get process 'omnivox-remote-managed))
         (tts--retire-process process)))
-    (setq omnivox-remote--session nil)))
+    (setq omnivox-remote--session nil
+          omnivox-remote--last-error nil)))
 
 (defun omnivox-remote--acknowledge-engines (process)
   "Verify PROCESS agrees with its live peer's workstation configuration.
@@ -302,7 +305,7 @@ workstation can prepare a new activation when no old lane remains live."
             (tts-notify-initialize))
           (setq omnivox-remote--retry-delay 1 omnivox-remote--last-error nil))
       (error
-       (setq omnivox-remote--last-error (error-message-string err))
+       (setq omnivox-remote--last-error (emacsvox-aural--feedback-error-text err))
        (omnivox-remote--schedule-retry)))))
 
 ;;;###autoload
@@ -322,7 +325,10 @@ workstation can prepare a new activation when no old lane remains live."
         (when (and (tts--notification-process-configured-p)
                    (not (process-live-p tts-notify-process)))
           (omnivox-remote--schedule-retry)))
-    (error (omnivox-remote--schedule-retry) (signal (car err) (cdr err)))))
+    (error
+     (setq omnivox-remote--last-error (emacsvox-aural--feedback-error-text err))
+     (omnivox-remote--schedule-retry)
+     (signal (car err) (cdr err)))))
 
 ;;;###autoload
 (defun omnivox-remote-disconnect ()
@@ -432,8 +438,9 @@ workstation can prepare a new activation when no old lane remains live."
   (when (omnivox-remote--frame-current-p owner)
     (condition-case err
         (omnivox-remote--frame-open owner)
-      (error (setf (omnivox-remote--frame-error owner) (error-message-string err))
-             (omnivox-remote--frame-schedule owner)))))
+      (error
+       (setf (omnivox-remote--frame-error owner) (emacsvox-aural--feedback-error-text err))
+       (omnivox-remote--frame-schedule owner)))))
 
 ;;;###autoload
 (defun omnivox-remote-connect-frame (host port token-file &optional frame)
@@ -461,9 +468,10 @@ with fresh speech workers when `omnivox-remote-auto-reconnect' is enabled."
       (setf (omnivox-remote--frame-timer owner) nil)
       (condition-case err
           (omnivox-remote--frame-open owner)
-        (error (setf (omnivox-remote--frame-error owner) (error-message-string err))
-               (omnivox-remote--frame-schedule owner)
-               (signal (car err) (cdr err)))))
+        (error
+         (setf (omnivox-remote--frame-error owner) (emacsvox-aural--feedback-error-text err))
+         (omnivox-remote--frame-schedule owner)
+         (signal (car err) (cdr err)))))
     (when (called-interactively-p 'interactive)
       (emacsvox-frame-speech-call (omnivox-remote--frame-endpoint owner)
                                   #'message "Frame connected to workstation speech"))
