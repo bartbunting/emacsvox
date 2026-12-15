@@ -88,6 +88,23 @@ For insertions, INSERTION-END identifies the end of the new text."
     (tts-speak "dot")
     t)))
 
+(defun emacsvox-speak--echo-completed-word (count)
+  "Echo the word just ended by COUNT separators and return non-nil.
+Look only in the current field, before the newly inserted characters."
+  (let ((end (- (point) count)))
+    (when (> end (point-min))
+      (save-excursion
+        (goto-char end)
+        (let ((start (save-excursion
+                       (skip-chars-backward "^ \t\n\r" (field-beginning))
+                       (point))))
+          (when (and (< start end)
+                     (save-restriction
+                       (narrow-to-region start end)
+                       (ignore-errors (backward-word 1))))
+            (emacsvox-speak-word)
+            t))))))
+
 (defun emacsvox-post-self-insert-hook ()
   "Speaks the character if emacsvox-character-echo is true.
 See  command emacsvox-toggle-word-echo bound to
@@ -96,13 +113,16 @@ Speech flushes as you type."
   (when (and buffer-read-only
              (not (emacsvox-aural--password-at-p (1- (point)) (point))))
     (tts-speak "Buffer is read-only. "))
-  (when
-      (and (> (point) (point-min))
-           ;; A widget may already have replaced the character with a mask.
-           (or (eq (preceding-char) last-command-event)
-               (eq (get-char-property (1- (point)) 'secret) last-command-event))
-           (not executing-kbd-macro)
-           (not noninteractive))
+  (when-let* (((> (point) (point-min)))
+              ;; A widget may already have replaced the character with a mask.
+              ((or (eq (preceding-char) last-command-event)
+                   (eq (get-char-property (1- (point)) 'secret) last-command-event)))
+              ((not executing-kbd-macro))
+              ((not noninteractive))
+              (count (if (memq this-command '(self-insert-command newline))
+                         (prefix-numeric-value current-prefix-arg)
+                       1))
+              ((> count 0)))
     (let ((display (get-char-property (1- (point)) 'display))
           (placeholder (emacsvox-speak--character-placeholder (1- (point)))))
       (tts-stop 'all)
@@ -112,15 +132,10 @@ Speech flushes as you type."
                    (not (emacsvox-aural--password-input-start)))
           (tts-speak "dot")))
        (placeholder (when emacsvox-character-echo (tts-speak placeholder)))
-       ((stringp display) (tts-speak display))
+       ((stringp display) (when emacsvox-character-echo (tts-speak display)))
        ((and emacsvox-word-echo
-             (= (char-syntax last-command-event)32))
-        (save-excursion
-          (condition-case
-              nil
-              (forward-word -1)
-            (error nil))
-          (emacsvox-speak-word)))
+             (= (char-syntax last-command-event) ?\s)
+             (emacsvox-speak--echo-completed-word count)))
        (emacsvox-character-echo
         (emacsvox-speak-this-char (preceding-char)))))))
 
