@@ -1432,35 +1432,68 @@ TARGET identifies the evaluation command."
  'capitalize-region :around #'emacsvox--advice-capitalize-region-around
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (narrow-to-region narrow-to-page)
-    "Announce the size of the resulting accessible buffer restriction."
-  (emacsvox-icon 'mark-object)
-  (message "Narrowed editing region to %s lines"
-           (count-lines (point-min) (point-max))))
+(defun emacsvox--restriction-description (command)
+  "Describe the text accessible after COMMAND."
+  (let ((narrowed (buffer-narrowed-p)))
+    (cond
+     ((eq command 'narrow-to-defun)
+      (concat (if narrowed "Narrowed to " "Whole buffer, ")
+              (pcase (emacsvox-speak--function-name)
+                ('hidden "a function with a hidden name")
+                ('nil "a function")
+                (name (concat "function " name)))))
+     ((not narrowed)
+      (if buffer-read-only "Whole buffer accessible, read-only" "Whole buffer accessible"))
+     (t
+      (let ((lines (count-lines (point-min) (point-max))))
+        (concat (if (eq command 'widen) "Still narrowed to " "Narrowed to ")
+                (pcase lines
+                  (0 "an empty region")
+                  (1 "1 line")
+                  (_ (format "%d lines" lines)))))))))
 
-(defun emacsvox--advice-narrow-to-defun-after (&rest _)
-  "Announce the function selected by interactive narrowing."
-  (when (ems-interactive-p 'narrow-to-defun)
-    (emacsvox-icon 'mark-object)
-    (pcase (emacsvox-speak--function-name)
-      ('hidden (message "Narrowed to a function with a hidden name"))
-      ('nil (message "Narrowed to a function"))
-      (name (message "Narrowed to function %s" name)))))
+(defun emacsvox--restriction-around (command original arguments)
+  "Report the actual restriction after ORIGINAL runs with ARGUMENTS.
+Only a change in bounds warrants a change cue.  A labelled restriction
+can prevent COMMAND from exposing the whole buffer."
+  (if (not (ems-interactive-p command)) (apply original arguments)
+    (let ((start (point-min)) (end (point-max)))
+      (prog1 (apply original arguments)
+        (let* ((changed (or (/= start (point-min)) (/= end (point-max))))
+               (icon (when changed
+                       (cond ((not (buffer-narrowed-p)) 'open-object)
+                             ((not (eq command 'widen)) 'mark-object)))))
+          (emacsvox--speak-region-result
+           (emacsvox--restriction-description command)
+           (if changed 'state-change 'inspection) nil icon))))))
 
-(advice-add
- 'narrow-to-defun :after #'emacsvox--advice-narrow-to-defun-after
- '((name . emacsvox)))
+(defun emacsvox--advice-narrow-to-region-around (original &rest arguments)
+  "Report the result of `narrow-to-region' after ORIGINAL runs with ARGUMENTS."
+  (emacsvox--restriction-around 'narrow-to-region original arguments))
 
-(defun emacsvox--advice-widen-after ()
-  "Announce restoration of the complete buffer restriction."
-  (when (ems-interactive-p 'widen)
-    (emacsvox-icon 'open-object)
-    (message "You can now edit the entire buffer ")))
+(advice-add 'narrow-to-region :around #'emacsvox--advice-narrow-to-region-around
+            '((name . emacsvox)))
 
-(advice-add
- 'widen :after #'emacsvox--advice-widen-after
- '((name . emacsvox)))
+(defun emacsvox--advice-narrow-to-page-around (original &rest arguments)
+  "Report the result of `narrow-to-page' after ORIGINAL runs with ARGUMENTS."
+  (emacsvox--restriction-around 'narrow-to-page original arguments))
+
+(advice-add 'narrow-to-page :around #'emacsvox--advice-narrow-to-page-around
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-narrow-to-defun-around (original &rest arguments)
+  "Report the result of `narrow-to-defun' after ORIGINAL runs with ARGUMENTS."
+  (emacsvox--restriction-around 'narrow-to-defun original arguments))
+
+(advice-add 'narrow-to-defun :around #'emacsvox--advice-narrow-to-defun-around
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-widen-around (original &rest arguments)
+  "Report the result of `widen' after ORIGINAL runs with ARGUMENTS."
+  (emacsvox--restriction-around 'widen original arguments))
+
+(advice-add 'widen :around #'emacsvox--advice-widen-around
+            '((name . emacsvox)))
 
 (advice-add
  'delete-other-windows :after #'emacsvox--advice-delete-other-windows-after
