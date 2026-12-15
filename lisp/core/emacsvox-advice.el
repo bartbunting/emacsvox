@@ -1703,14 +1703,24 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 ;;;  yanking and popping
 
+(dolist (command '(yank yank-pop yank-from-kill-ring yank-in-context))
+  (advice-add command :around #'emacsvox--advice-yank-review-around
+              '((name . emacsvox-yank-review) (depth . -10))))
+
 (emacsvox-advice--define-interactive-after-advice
-    (yank yank-pop)
+    (yank yank-pop yank-from-kill-ring yank-in-context)
     "Speak the text inserted by an interactive yank command."
-  (emacsvox-icon 'yank-object)
-  (let ((other (mark 'force)))
-    (unless (emacsvox-speak--password-edit
-             (min other (point)) (max other (point)))
-      (emacsvox-speak-region other (point)))))
+  (let* ((other (mark t)) (start (min other (point))) (end (max other (point))))
+    (if (cdr emacsvox--yank-review)
+        (emacsvox-aural-submit
+         (emacsvox--folded-yank-text (cdr emacsvox--yank-review) start end)
+         :module (or emacsvox-aural-module 'core) :occasion 'edit
+         :facts '(:events (object-changed))
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
+         :delivery-policy 'replaceable :interruption-policy 'lane)
+      (emacsvox-icon 'yank-object)
+      (unless (emacsvox-speak--password-edit start end)
+        (emacsvox-speak-region other (point))))))
 
 ;;;  advice non-incremental searchers
 

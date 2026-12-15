@@ -440,6 +440,14 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
         (put-text-property start end 'emacsvox-aural--password-source kind)
         (emacsvox--overlay-nonsticky start end '(emacsvox-aural--password-source))))))
 
+(defvar emacsvox--yank-review nil
+  "Destination buffer and folded source for one paste announcement.")
+
+(defun emacsvox--advice-yank-review-around (original &rest args)
+  "Keep the actual paste source through the outer command's feedback."
+  (let ((emacsvox--yank-review (or emacsvox--yank-review (list (current-buffer)))))
+    (apply original args)))
+
 (defun emacsvox--advice-insert-for-yank-around (original string)
   "Keep protected parts of STRING private if ORIGINAL strips their properties."
   (let* ((buffer (current-buffer)) (start (point))
@@ -451,6 +459,10 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
                         (memq 'emacsvox-aural--password-source yank-excluded-properties)
                         (text-property-not-all 0 (length string) 'yank-handler nil string))
                     (emacsvox-aural--mask-passwords string))))
+    (when (and (eq (car-safe emacsvox--yank-review) buffer) (stringp string)
+               (text-property-not-all 0 (length string)
+                                      emacsvox-aural-source-invisible-property nil string))
+      (setcdr emacsvox--yank-review (copy-sequence string)))
     (prog1 (funcall original string)
       (when (and mask (not (eq string mask)) (eq buffer (current-buffer))
                  (<= (point-min) start) (< start (point)))
@@ -478,11 +490,30 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
       (while (< pos (length selected))
         (let* ((next (next-property-change pos selected (length selected)))
                (part (substring selected pos next)))
-          (unless (equal-including-properties part (emacsvox-aural--feedback-copy part))
+          (cond
+           ((and (get-text-property pos emacsvox-aural-source-invisible-property selected)
+                 (eq part (emacsvox-aural--mask-passwords part)))
+            (put-text-property pos next emacsvox-aural-source-invisible-property t result)
+            (emacsvox--overlay-nonsticky pos next (list emacsvox-aural-source-invisible-property)
+                                        result))
+           ((not (equal-including-properties part (emacsvox-aural--feedback-copy part)))
             (put-text-property pos next 'emacsvox-aural--password-source 'hidden result)
-            (emacsvox--overlay-nonsticky pos next '(emacsvox-aural--password-source) result))
+            (emacsvox--overlay-nonsticky pos next '(emacsvox-aural--password-source) result)))
           (setq pos next)))
       result)))
+
+(defun emacsvox--folded-yank-text (source start end)
+  "Respect both SOURCE folds and destination visibility between START and END."
+  (let ((text (and (equal source (buffer-substring-no-properties start end))
+                   (emacsvox-speak-region-content start end)))
+        (hidden emacsvox-aural-source-invisible-property)
+        (pos 0) (limit (length source)) from)
+    (if (not (and text (= limit (length text))))
+        "Pasted text includes hidden content"
+      (while (setq from (text-property-not-all pos limit hidden nil source))
+        (setq pos (next-single-property-change from hidden source limit))
+        (put-text-property from pos hidden t text))
+      (emacsvox-aural--replace-property-runs text hidden (lambda (_ _size) " hidden text ")))))
 
 (defun emacsvox--advice-kill-region-around
     (original beginning end &rest arguments)
