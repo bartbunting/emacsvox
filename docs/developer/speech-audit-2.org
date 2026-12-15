@@ -42,7 +42,8 @@ and enabled diagnostic logs.
 - On Emacs 30 and 31, counting marked files after a listed file
   disappears can fail in Dired itself. It also fails in =emacs -Q=.
 - Verify held arrows during streamed output, speech interruption,
-  voice contrasts, line and edit sounds, and the timing of completion
+  voice contrasts, the close sound before the destination after Help,
+  line and edit sounds, and the timing of completion
   and confirmation cues by ear. Automated tests do not establish
   listening comfort or prove physical playback.
 - Continue with file operations, voice overrides, structured documents,
@@ -826,6 +827,43 @@ unchanged listing could get a completion event. Bulk feedback now
 follows the rows that changed, distinguishing removal, flagging for
 deletion and no change.  (=2fae1d1a9=)
 
+** Unmarking a protected file
+
+An unmark question used the real filename after Dired stripped its
+speech mask. The question now retains that protection while Dired
+still displays the actual name and acts on the intended file.
+(=50808ca8d=)
+
+** Copying names and paths
+
+Copying a filename or directory heading could expose marked text in
+the announcement, message replay, kill review and paste feedback.
+The copy now carries the masks for each selected row. If escaping or
+a copy filter changes their positions, speech protects the affected
+name or result. The clipboard still receives the actual characters.
+(=e07456514=)
+
+** Reporting a filename copy
+
+Copying a file named =failed.txt= could sound a warning. Repeated
+copies could lose the name, and a filter that rejected the copy still
+got a success sound. Feedback now describes what the kill ring accepted
+and avoids a second copy of the message in the log.  (=e07456514=)
+
+** Folding several directories
+
+A zero or negative count could announce a fold that never happened.
+Larger counts could show one directory and hide another. Feedback
+compares the actual states, preserves masks on the directory name
+and identifies both directions separately in a mixed result.
+(=2756d83c7=)
+
+** Repeating a details setting
+
+A prefix could request the state Dired was already in. Speech still
+confirms the result. The sound and visibility change event now require
+an actual change.  (=2756d83c7=)
+
 * Search and replacement
 
 ** Protected incremental search
@@ -998,6 +1036,48 @@ check the output file and whether a requested load took place.
 (=398d1b277=)
 
 * Windows, position and status
+
+** Returning from Help
+
+After =C-h k=, reading Help and pressing =q= could silently return to
+the previous buffer. Ibuffer and Buffer Menu each claimed the command
+outside their own modes. They now leave it available to Help and
+other views.  (=f717b1760=)
+
+** Protecting the close sound
+
+The server could receive three stops between the close sound and the
+buffer name, cancelling the sound. Help now interrupts old speech
+before the cue. The graphical check follows the keys through the
+commands sent to the speech server.  (=38bdf6667=)
+
+** Closing a list, window or buffer
+
+Dired, both buffer lists, window deletion and successful buffer kills
+also stopped speech after the close sound. They use the same ordering
+as Help while retaining the original scope of interruption and Dired’s
+listing event.  (=9ffc347a0=)
+
+** Selecting a window or file
+
+Selecting a window or buffer, opening a file and splitting a window
+could cancel their own sounds. These paths now stop previous speech
+before the existing cue. The check compares the selected window with
+the name that reaches speech.  (=9b18b466c=)
+
+** File state in the mode line
+
+The mode line sent a second stop immediately after the modified or
+read-only sound. It now relies on the interruption that preceded the
+status cues. The server receives no intervening stop.
+(=9b18b466c=)
+
+** Identifying the destination with a custom header
+
+A header could replace the name or leave only a sound when empty.
+Returning to a buffer now speaks its name first, followed by any new
+header detail. Matching names are spoken once. Explicit header review
+keeps its own behaviour.  (=f7949781b=)
 
 ** Reviewing the other window
 
