@@ -46,17 +46,16 @@
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 
 (defun emacsvox-goto-percent (percent)
-  "Move to end  PERCENT of buffer like in View mode.
-Display is centered at point.
-Also set the mark at the position where point was."
+  "Move PERCENT of the way through the accessible buffer and read the line.
+Save the old position as the mark and center the display at point."
   (interactive "nPercent:")
   (push-mark)
-  (goto-char
-   (if percent
-       (+ (point-min)
-          (floor (* (- (point-max) (point-min)) 0.01
-                    (max 0 (min 100 (prefix-numeric-value percent))))))
-     (point-max)))
+  (let ((value (cond ((null percent) 100)
+                     ((numberp percent) percent)
+                     (t (prefix-numeric-value percent)))))
+    ;; Multiply before dividing so an exact line boundary stays exact.
+    (goto-char (+ (point-min)
+                  (floor (* (- (point-max) (point-min)) (max 0 (min 100 value))) 100))))
   (recenter)
   (emacsvox-icon 'large-movement)
   (emacsvox-speak-line))

@@ -1016,5 +1016,30 @@
                                (list (buffer-substring-no-properties
                                       (window-start target) (window-end target t)))))))))))))
 
+(ert-deftest emacsvox-speak-navigation-percentage-lands-on-the-requested-line ()
+  "Exact percentages must reach the next line even inside a narrowed range."
+  (save-window-excursion
+    (dolist (case '((58 50 29) (200 33.5 67) (29 100 29) (29 123 29) (29 -1 0)))
+      (pcase-let ((`(,size ,percent ,offset) case))
+        (ert-info ((format "%S" case))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "Excluded\n")
+            (let ((first (point)))
+              (when (> offset 0) (insert (make-string (1- offset) ?a) "\n"))
+              (let ((expected (make-string (- size offset) ?b))
+                    (emacsvox-use-icons nil) spoken)
+                (insert expected "Excluded")
+                (narrow-to-region first (+ first size))
+                (goto-char (1+ first))
+                (cl-letf (((symbol-function 'tts--speak)
+                           (lambda (text) (push text spoken))))
+                  (funcall-interactively #'emacsvox-goto-percent percent))
+                (should (= (point) (+ first offset)))
+                (should (= (mark) (1+ first)))
+                (if (string-empty-p expected)
+                    (should-not spoken)
+                  (should (equal spoken (list expected))))))))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
