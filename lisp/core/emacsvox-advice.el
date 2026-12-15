@@ -1653,16 +1653,28 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 (defun emacsvox--advice-byte-compile-file-around
     (original &rest arguments)
-  "Call ORIGINAL once and announce interactive byte compilation."
-  (if (ems-interactive-p 'byte-compile-file)
-      (let (result)
-        (ems-with-messages-silenced
-          (tts-speak "Byte compiling ")
-          (setq result (apply original arguments))
-          (emacsvox-icon 'task-done)
-          (tts-speak "Done byte compiling "))
-        result)
-    (apply original arguments)))
+  "Call ORIGINAL and report the outcome of interactive byte compilation."
+  (if (not (ems-interactive-p 'byte-compile-file))
+      (apply original arguments)
+    (emacsvox-aural-submit
+     "Byte compiling" :module 'core :occasion 'state-change
+     :facts '(:role code-operation :code-operation-kind byte-compile-file
+              :events (operation-started)))
+    (let ((result (ems-with-messages-silenced (apply original arguments))))
+      (pcase-let ((`(,text ,event ,cue)
+                   (pcase result
+                     ('no-byte-compile '("Byte compilation skipped" activity-ended nil))
+                     ('nil '("Byte compilation failed" operation-failed warn-user))
+                     (_ (list (if (cadr arguments)
+                                  "Byte compiled and loaded"
+                                "Byte compiled")
+                              'operation-completed 'task-done)))))
+        (emacsvox-aural-submit
+         text :module 'core :occasion 'state-change
+         :facts (list :role 'code-operation :code-operation-kind 'byte-compile-file
+                      :events (list event))
+         :compatibility-actions (when cue (list (emacsvox-aural-compatibility-icon cue)))))
+      result)))
 
 (advice-add
  'byte-compile-file :around #'emacsvox--advice-byte-compile-file-around

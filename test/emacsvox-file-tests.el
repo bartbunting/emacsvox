@@ -43,10 +43,8 @@
         (inhibit-message nil)
         (calls 0)
         events)
-    (cl-letf (((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
+               (lambda (text &rest _) (push (list 'speak text) events))))
       (should
        (eq
         (emacsvox--advice-byte-compile-file-around
@@ -63,10 +61,9 @@
     (should
      (equal
       (nreverse events)
-      '((speak "Byte compiling ")
+      '((speak "Byte compiling")
         (original ("example.el" load) nil t)
-        (icon task-done)
-        (speak "Done byte compiling "))))
+        (speak "Byte compiled and loaded"))))
     (should emacsvox-speak-messages)
     (should-not inhibit-message)))
 
@@ -75,7 +72,7 @@
   (let ((ems--interactive-fn-name nil)
         (calls 0)
         feedback)
-    (cl-letf (((symbol-function 'tts-speak)
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (&rest _) (setq feedback t)))
               ((symbol-function 'emacsvox-icon)
                (lambda (&rest _) (setq feedback t))))
@@ -166,6 +163,59 @@
         'lock-result)))
     (should (= calls 1))
     (should-not feedback)))
+
+(defvar emacsvox-test--byte-loaded nil)
+
+(ert-deftest emacsvox-byte-compile-feedback-reflects-real-output ()
+  "Distinguish a load, compilation, skipped file and a syntax error."
+  (require 'bytecomp)
+  (save-window-excursion
+    (dolist (case '((nil valid t "Byte compiled" operation-completed task-done)
+                    ((4) valid t "Byte compiled and loaded" operation-completed task-done)
+                    (nil skipped no-byte-compile "Byte compilation skipped" activity-ended nil)
+                    (nil invalid nil "Byte compilation failed" operation-failed warn-user)))
+      (pcase-let* ((`(,prefix ,kind ,value ,status ,event ,cue) case)
+                   (file (make-temp-file
+                          "test-byte" nil ".el"
+                          (pcase kind
+                            ('skipped ";;; -*- no-byte-compile: t; -*-\n")
+                            ('invalid ";;; -*- lexical-binding: t; -*-\n(unclosed\n")
+                            (_ (concat ";;; -*- lexical-binding: t; -*-\n"
+                                       "(defvar emacsvox-test--byte-loaded)\n"
+                                       "(setq emacsvox-test--byte-loaded t)\n")))))
+                   (target (byte-compile-dest-file file))
+                   (log (generate-new-buffer-name " *Test Byte Compiler*"))
+                   (emacsvox-test--byte-loaded nil)
+                   (this-command 'byte-compile-file) (current-prefix-arg prefix)
+                   (emacsvox-use-icons nil) (byte-compile-log-buffer log)
+                   (submit (symbol-function 'emacsvox-aural-submit))
+                   (reports nil))
+        (unwind-protect
+            (ert-info ((format "%S" case))
+              (cl-letf (((symbol-function 'read-file-name) (lambda (&rest _) file))
+                        ((symbol-function 'tts--speak) #'ignore)
+                        ((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest args)
+                           (let ((facts (plist-get args :facts)))
+                             (push (list text (plist-get args :module)
+                                         (plist-get args :occasion)
+                                         (plist-get facts :code-operation-kind)
+                                         (plist-get facts :events)
+                                         (mapcar #'emacsvox-aural-compatibility-action-value
+                                                 (plist-get args :compatibility-actions)))
+                                   reports))
+                           (apply submit text args))))
+                (should (eq (call-interactively this-command) value)))
+              (should (eq (file-exists-p target) (eq kind 'valid)))
+              (should (eq emacsvox-test--byte-loaded (and prefix t)))
+              (should (equal (nreverse reports)
+                             `(("Byte compiling" core state-change byte-compile-file
+                                (operation-started) nil)
+                               (,status core state-change byte-compile-file
+                                (,event) ,(and cue (list cue)))))))
+          (when (get-buffer log) (kill-buffer log))
+          (when (file-exists-p target) (delete-file target))
+          (delete-file file))))))
 
 (provide 'emacsvox-file-tests)
 ;;; emacsvox-file-tests.el ends here
