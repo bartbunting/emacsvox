@@ -339,7 +339,9 @@ shell-quoted filename at %s; do not add quotes around that placeholder.")
      for n in (dom-by-tag ncx 'content)
      do
      (setq value
-           (concat base (cl-first (split-string (dom-attr n 'src) "#"))))
+           (emacsvox-epub--resolve-member
+            this-epub (car (url-path-and-query (url-generic-parse-url (dom-attr n 'src))))
+            base))
      (unless (gethash value hash)
        (puthash value 1 hash)
        (push value navs)))
@@ -567,7 +569,8 @@ Useful if table of contents in toc.ncx is empty."
          (name (string-remove-prefix
                 root (expand-file-name (concat "./" path) (concat root base))))
          (decoded (decode-coding-string (url-unhex-string name) 'utf-8)))
-    (if (member decoded (emacsvox-epub-ls epub)) decoded name)))
+    (if (or (equal decoded name) (member decoded (emacsvox-epub-ls epub)))
+        decoded name)))
 
 (defun emacsvox-epub--link-member (epub link)
   "Resolve LINK against the chapter displayed from EPUB."

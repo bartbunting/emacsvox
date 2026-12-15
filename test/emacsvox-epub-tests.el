@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'emacsvox-reading-dom-tests)
 
 (defvar locate-command)
@@ -687,6 +688,34 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                       (should (equal name (plist-get eww-data :emacsvox-epub-member))))))
                 t)))
           (should (string-search "Selected chapter" wire)))))))
+
+(ert-deftest emacsvox-epub-navigation-reads-the-referenced-chapters-in-order ()
+  "Use the table of contents directory and decode each member name once."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (file (emacsvox-test--epub-create directory "navigation.epub"))
+           (emacsvox-eww-post-hook nil) (eww-mode-hook nil)
+           (emacsvox-speak-messages nil) (tts-quiet t)
+           (shr-use-fonts nil) output)
+      (with-temp-file "OPS/toc.ncx"
+        (insert "<ncx><navMap><navPoint><content src='../new%20part.xhtml#one'/>"
+                "<content src='chapter%20one%27s%20%5B1%5D.xhtml'/>"
+                "<content src='../new%20part.xhtml#two'/></navPoint></navMap></ncx>"))
+      (with-temp-file "new part.xhtml"
+        (insert "<html><body><p>First page.</p></body></html>"))
+      (should (zerop (call-process "zip" nil nil nil "-q" file
+                                   "OPS/toc.ncx" "new part.xhtml")))
+      (unwind-protect
+          (save-window-excursion
+            (let ((current-prefix-arg '(4)))
+              (funcall-interactively #'emacsvox-epub-eww file current-prefix-arg))
+            (setq output (current-buffer))
+            (should (search-forward "First page." nil t))
+            (should (search-forward "Fixture chapter." nil t))
+            (should-not (search-forward "First page." nil t)))
+        (when (buffer-live-p output) (kill-buffer output))))))
 
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here
