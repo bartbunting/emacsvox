@@ -1054,11 +1054,24 @@ unless `dired-listing-switches' contains -l"
       (setq next (next-single-property-change next 'field-name)))
     (unless next (user-error "No next field"))
     (goto-char next)
-    (emacsvox-dired--submit-text
-     (concat (get-text-property next 'field-name) " "
-             (emacsvox-aural-source-substring
-              next (next-single-property-change next 'field-name nil (point-max))))
-     (emacsvox-dired-entry-facts 'focus-entered) 'navigation)))
+    ;; Keep the next Tab on this row even when Emacs would move point
+    ;; past the details column after the command returns.
+    (when (and dired-hide-details-mode
+               (eq (get-char-property next 'invisible) 'dired-hide-details-detail))
+      (setq disable-point-adjustment t))
+    (let* ((field (get-text-property next 'field-name))
+           (end (next-single-property-change next 'field-name nil (point-max)))
+           (value
+            (let ((buffer-invisibility-spec
+                   (if (listp buffer-invisibility-spec)
+                       (remq 'dired-hide-details-detail buffer-invisibility-spec)
+                     buffer-invisibility-spec)))
+              (emacsvox-aural-source-substring next end))))
+      (when (and dired-filename-display-length (equal field "name"))
+        (emacsvox-dired--expand-ellipsis value next end))
+      (emacsvox-dired--submit-text
+       (concat field " " value)
+       (emacsvox-dired-entry-facts 'focus-entered) 'navigation))))
 
 ;;;  Additional status speaking commands
 
