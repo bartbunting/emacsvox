@@ -505,6 +505,9 @@ ordinary text properties and annotates the returned string with ordered,
 data-only face provenance, effective invisibility, and effective auditory icons
 without changing BUFFER."
   (with-current-buffer (or buffer (current-buffer))
+    ;; `buffer-substring' accepts either order.  Walk the same range when
+    ;; collecting overlays and attaching their properties to the copy.
+    (when (> start end) (cl-rotatef start end))
     (let ((text (buffer-substring start end))
           (position start)
           previous-snapshot)
@@ -542,8 +545,8 @@ without changing BUFFER."
              properties
              text))
           (setq position next)))
-      (emacsvox-aural--mark-list-bullets text (min start end))
-      (emacsvox-aural--mask-passwords text (min start end)))))
+      (emacsvox-aural--mark-list-bullets text start)
+      (emacsvox-aural--mask-passwords text start))))
 
 (defun emacsvox-aural--string-face-snapshot (text position)
   "Return authoritative source-face records for TEXT at POSITION."

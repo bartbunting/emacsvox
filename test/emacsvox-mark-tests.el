@@ -165,5 +165,51 @@
         '((icon mark-object)
           (message "marked S expression containing 3 characters")))))))
 
+(ert-deftest emacsvox-mark-word-preserves-effective-visibility-in-both-directions ()
+  "Marking a range should never copy folded text into the echo area."
+  (require 'org)
+  (dolist (prefix '(3 -3))
+    (dolist (kind '(overlay text visible))
+      (with-temp-buffer
+        (org-mode)
+        (insert "First folded Last")
+        (setq-local buffer-invisibility-spec '(example))
+        (if (eq kind 'overlay)
+            (overlay-put (make-overlay 7 13) 'invisible 'example)
+          (put-text-property 7 13 'invisible (if (eq kind 'visible) 'other 'example)))
+        (goto-char (if (> prefix 0) (point-min) (point-max)))
+        (let ((current-prefix-arg prefix) (last-command nil) reports)
+          (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'message)
+                     (lambda (format-string &rest args)
+                       (unless inhibit-message
+                         (push (apply #'format format-string args) reports)))))
+            (call-interactively 'mark-word))
+          (should (= (region-beginning) (point-min)))
+          (should (= (region-end) (point-max)))
+          (should (equal (car reports)
+                         (if (eq kind 'visible)
+                             "Word First folded Last marked"
+                           "Word First  Last marked"))))))))
+
+(ert-deftest emacsvox-mark-word-distinguishes-hidden-and-empty-selections ()
+  "An empty mark should not sound like a successfully marked hidden word."
+  (dolist (position '(1 6))
+    (with-temp-buffer
+      (insert (propertize "alpha" 'invisible t))
+      (goto-char position)
+      (let ((last-command nil) events)
+        (cl-letf (((symbol-function 'emacsvox-icon)
+                   (lambda (icon) (push icon events)))
+                  ((symbol-function 'message)
+                   (lambda (format-string &rest args)
+                     (unless inhibit-message
+                       (push (apply #'format format-string args) events)))))
+          (call-interactively 'mark-word))
+        (should (equal (nreverse events)
+                       (if (= position 1)
+                           '(mark-object "Marked hidden text")
+                         '("No word marked"))))))))
+
 (provide 'emacsvox-mark-tests)
 ;;; emacsvox-mark-tests.el ends here

@@ -1784,11 +1784,15 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 (defun emacsvox--advice-mark-word-after (&rest _)
   "Announce the word marked interactively."
   (when (ems-interactive-p 'mark-word)
-    (emacsvox-icon 'mark-object)
-    (message "Word %s marked"
-             (substring-no-properties
-              (emacsvox-aural--describe-passwords
-               (emacsvox-aural-source-substring (point) (mark 'force)))))))
+    (let* ((other (mark 'force))
+           (source (and other (emacsvox-aural-source-substring (point) other))))
+      (if (or (not source) (string-blank-p source))
+          (message "No word marked")
+        (emacsvox-icon 'mark-object)
+        (let ((text (emacsvox-aural--feedback-copy source)))
+          (if (string-blank-p text)
+              (message "Marked hidden text")
+            (message "Word %s marked" (substring-no-properties text))))))))
 
 (advice-add
  'mark-word :after #'emacsvox--advice-mark-word-after

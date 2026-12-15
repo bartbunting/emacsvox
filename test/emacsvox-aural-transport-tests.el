@@ -7387,5 +7387,27 @@ is the default inherited by a newly created TTS scratch buffer."
                                       (buffer-string))))
         (should (equal raw "Keep omit rawpassphrase"))))))
 
+(ert-deftest emacsvox-aural-source-backward-capture-keeps-overlay-facts ()
+  "A backwards range must keep the same visibility, icons and face evidence."
+  (require 'org)
+  (emacsvox-test--with-transport-scheme
+    (with-temp-buffer
+      ;; Org does not mirror overlay visibility into buffer text.
+      (org-mode)
+      (setq-local buffer-invisibility-spec '(example))
+      (insert "First folded Last")
+      (overlay-put (make-overlay 7 13) 'invisible 'example)
+      (overlay-put (make-overlay 1 6) 'face 'bold)
+      (overlay-put (make-overlay 14 18) 'auditory-icon 'mark-object)
+      (let* ((forward (emacsvox-aural-source-substring (point-min) (point-max)))
+             (backward (emacsvox-aural-source-substring (point-max) (point-min)))
+             (result (emacsvox-test--capture-native-timeline backward))
+             (spans (plist-get (plist-get result :timeline) :spans))
+             (spoken (mapconcat (lambda (span) (plist-get span :text)) spans "")))
+        (should (string-match-p (rx "First" (+ blank) "Last") spoken))
+        (should (equal-including-properties backward forward))
+        (should-not (string-search "folded" (prin1-to-string
+                                               emacsvox-aural-presentation-history)))))))
+
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here
