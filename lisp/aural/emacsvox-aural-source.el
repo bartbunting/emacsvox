@@ -238,10 +238,11 @@ speech strings can still carry EWW form properties without a position."
         (let ((offset (max 0 (- input start))))
           (concat (substring text 0 offset)
                   (emacsvox-aural--password-mask (- (length text) offset))))
-      (setq text
-            (emacsvox-aural--replace-property-runs
-             text 'emacsvox-aural--password-source
-             (lambda (_ length) (emacsvox-aural--password-mask length))))
+      (dolist (property '(emacsvox-aural--password-source secret))
+        (setq text
+              (emacsvox-aural--replace-property-runs
+               text property
+               (lambda (_ length) (emacsvox-aural--password-mask length)))))
       (emacsvox-aural--replace-property-runs
        text 'eww-form
        (lambda (form length)
@@ -552,6 +553,9 @@ without changing BUFFER."
                     frozen-snapshot))
                  (when invisible
                    (list 'invisible (copy-tree invisible)))
+                 ;; Wid-edit can store the original character in `secret'.
+                 (when (get-char-property position 'secret)
+                   '(emacsvox-aural--password-source t))
                  (list emacsvox-aural--source-visibility-captured-property t
                        emacsvox-aural-source-invisible-property
                        (and effectively-invisible t))

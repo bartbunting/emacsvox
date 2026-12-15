@@ -7409,5 +7409,45 @@ is the default inherited by a newly created TTS scratch buffer."
         (should-not (string-search "folded" (prin1-to-string
                                                emacsvox-aural-presentation-history)))))))
 
+(ert-deftest emacsvox-aural-submission-protects-secret-properties-and-overlays ()
+  "Only the protected description can reach diagnostics or the speech timeline."
+  (require 'wid-edit)
+  (emacsvox-test--with-transport-scheme
+    (dolist (kind '(text overlay widget legacy))
+      (ert-info ((symbol-name kind))
+        (ert-with-temp-directory directory
+          (let* ((emacsvox-aural-diagnostic-log-file
+                  (expand-file-name "secret.log" directory))
+                 (secret "MangoSample")
+                 (captured
+                  (with-temp-buffer
+                    (pcase kind
+                      ('widget
+                       (let ((field (widget-create 'editable-field :secret ?* :value secret)))
+                         (widget-setup)
+                         (should (equal (widget-value field) secret))
+                         (emacsvox-aural-source-substring
+                          (widget-field-start field) (widget-field-end field))))
+                      ('legacy (propertize secret 'secret ?*))
+                      (_
+                       (insert secret)
+                       (if (eq kind 'text)
+                           (put-text-property (point-min) (point-max) 'secret ?*)
+                         (overlay-put (make-overlay (point-min) (point-max)) 'secret ?*))
+                       (emacsvox-aural-source-substring (point-min) (point-max))))))
+                 (text (concat "Keep " captured " after"))
+                 (result (emacsvox-test--capture-native-timeline text))
+                 (spans (plist-get (plist-get result :timeline) :spans))
+                 (spoken (mapconcat (lambda (span) (plist-get span :text)) spans "")))
+            (should (equal spoken "Keep hidden password after"))
+            (unless (eq kind 'legacy)
+              ;; Wid-edit stores the original character as the property value.
+              (should-not (text-property-not-all 0 (length captured) 'secret nil captured))
+              (should-not (string-search secret captured)))
+            (with-temp-buffer
+              (insert-file-contents emacsvox-aural-diagnostic-log-file)
+              (should-not (string-search secret (buffer-string)))
+              (should (string-search "Keep hidden password after" (buffer-string))))))))))
+
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here
