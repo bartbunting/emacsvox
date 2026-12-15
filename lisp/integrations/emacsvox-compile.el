@@ -76,8 +76,10 @@ DOCSTRING and BODY define the feedback function for each command."
   "Speech feedback about the compilation error. "
   (interactive)
   (let ((tts-stop-immediately nil)
+        (emacsvox-aural-submission-module 'compile)
+        (emacsvox-aural-submission-occasion 'inspection)
         (emacsvox-show-point t))
-    (emacsvox-speak-line)))
+    (emacsvox-speak--present-physical-line)))
 
 ;;;   advice  interactive commands
 
@@ -117,18 +119,15 @@ DOCSTRING and BODY define the feedback function for each command."
             '((name . emacsvox)))
 
 (emacsvox-compile--define-interactive-after-advice
-    (compilation-next-file compilation-previous-file
+    (compilation-next-file compilation-previous-file compilation-next-error-function
      compile-goto-error compile-mouse-goto-error)
     "Speak the line containing the compilation error."
-  (tts-stop 'all)
-  (emacsvox-icon 'large-movement)
-  (emacsvox-compilation-speak-error))
+  (emacsvox-compile--present-line nil 'compile))
 
 (emacsvox-compile--define-interactive-after-advice
     (compilation-next-error compilation-previous-error)
     "Speak the selected compilation error."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'select-object))
+  (emacsvox-compile--present-line t 'compile))
 
 ;;;  advise process filter and sentinels
 

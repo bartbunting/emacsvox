@@ -17,7 +17,7 @@
   (load module nil nil))
 
 (defconst emacsvox-test--compile-navigation-targets
-  '(compilation-next-file compilation-previous-file
+  '(compilation-next-file compilation-previous-file compilation-next-error-function
     compile-goto-error compile-mouse-goto-error
     compilation-next-error compilation-previous-error)
   "Compilation navigation commands using generated native after advice.")
@@ -72,19 +72,19 @@ Expect a navigation failure with no submission when TEXT is nil."
           (should (eq (emacsvox-aural-compatibility-action-phase (car actions))
                       (if preview 'after 'before))))))))
 
-(ert-deftest emacsvox-compile-selection-feedback-preserves-order ()
-  "Interactive compilation selection speaks before its selection cue."
-  (let ((ems--interactive-fn-name 'compilation-next-error)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-compilation-next-error-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon select-object))))))
+(ert-deftest emacsvox-compile-review-identifies-inspection ()
+  "Reading the current error leaves point in place and reports an inspection."
+  (with-temp-buffer
+    (insert "sample.txt:2:3: error: main issue")
+    (goto-char 7)
+    (let (spoken)
+      (cl-letf (((symbol-function 'tts--speak)
+                 (lambda (text)
+                   (push (list text emacsvox-aural-submission-module
+                               emacsvox-aural-submission-occasion) spoken))))
+        (call-interactively #'emacsvox-compilation-speak-error))
+      (should (= (point) 7))
+      (should (equal spoken (list (list (buffer-string) 'compile 'inspection)))))))
 
 (ert-deftest emacsvox-compile-launch-feedback-is-target-aware ()
   "An interactive compilation reports launch before its completion cue."
@@ -145,6 +145,8 @@ Expect a navigation failure with no submission when TEXT is nil."
                               '((next-error-this-buffer-no-select 0 1 2 preview log)
                                 (previous-error-this-buffer-no-select 3 1 2 preview log)))
                           (compilation-display-error 3 nil 3 preview log)
+                          (compile-goto-error 3 nil 3 nil log)
+                          (compilation-next-error-function 0 1 2 nil log)
                           (next-error 3 1 nil)))
             (delete-other-windows)
             (pcase-let ((`(,command ,start ,count ,line ,preview ,log) case))
@@ -158,10 +160,11 @@ Expect a navigation failure with no submission when TEXT is nil."
                 (forward-line start)
                 (setq compilation-current-error (point))
                 (with-temp-buffer
-                  (unless log
+                  (if log
+                      (switch-to-buffer next-error-last-buffer)
                     (switch-to-buffer (current-buffer))
                     (insert "unrelated original text"))
-                  (let ((current-prefix-arg count))
+                  (let ((current-prefix-arg count) (last-input-event nil))
                     (ert-info ((format "%S" case))
                       (emacsvox-test--compile-check-navigation
                        command (pcase line (2 "correct destination") (3 "third example"))
@@ -172,9 +175,33 @@ Expect a navigation failure with no submission when TEXT is nil."
                           (should (= (with-current-buffer (window-buffer window)
                                        (line-number-at-pos (window-point window)))
                                      line))))
-                      (when log (should (eq (window-buffer) next-error-last-buffer))))))))))
+                      (when (and log preview)
+                        (should (eq (window-buffer) next-error-last-buffer))))))))))
       (when (get-file-buffer file) (kill-buffer (get-file-buffer file)))
       (delete-file file))))
+
+(ert-deftest emacsvox-compile-row-selection-and-file-jumps ()
+  "Retain the cue order and focus event for the actual compilation row."
+  (require 'compile)
+  (let ((first "sample.txt:2:3: error: main issue")
+        (second "other.txt:3:1: warning: other issue")
+        (next-error-last-buffer nil))
+    (with-temp-buffer
+      (insert "Build output\nseries\n" first "\n" second "\n")
+      (compilation-mode)
+      (goto-char (point-min))
+      (dolist (case `((compilation-next-error ,first preview)
+                      (compilation-next-file ,second)
+                      (compilation-previous-error ,first preview)
+                      (compilation-next-error ,second preview)
+                      (compilation-previous-file ,first)
+                      (compilation-previous-error nil preview)))
+        (ert-info ((format "%S" case))
+          (emacsvox-test--compile-check-navigation
+           (car case) (cadr case) (nth 2 case))
+          (should (equal (buffer-substring-no-properties
+                          (line-beginning-position) (line-end-position))
+                         (or (cadr case) first))))))))
 
 (provide 'emacsvox-compile-tests)
 ;;; emacsvox-compile-tests.el ends here
