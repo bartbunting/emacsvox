@@ -42,6 +42,7 @@
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
 (declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
 (defvar occur-mode-find-occurrence-hook)
 (defvar occur-revert-arguments)
 (defvar emacsvox--message-presenter)
@@ -158,7 +159,11 @@
             (if (emacsvox-search--private-p
                  (emacsvox-aural-source-substring start end))
                 'private 'query)))
-    (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+    (let ((emacsvox-speak--line-highlight
+           (when-let* (((and start end (bound-and-true-p query-replace-highlight)))
+                       (voice (tts-get-voice-for-face 'query-replace)))
+             (list start end voice)))
+          (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
           (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
           (emacsvox-aural-submission-occasion 'navigation))
       (save-excursion
@@ -302,7 +307,7 @@ it ends, even when point has advanced to the following line."
          (from (- (max start first) start))
          (to (- (min end limit) start)))
     (when (< from to)
-      (put-text-property from to 'personality 'voice-bolden line))
+      (emacsvox-speak--highlight-text line from to 'voice-bolden))
     line))
 
 (defun emacsvox-isearch--present (text cue &optional event condition)

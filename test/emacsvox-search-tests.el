@@ -1580,5 +1580,76 @@
                     (should (= 1 (cl-count "one entry here" packets :test #'equal)))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-search-graphical-highlights-respect-silenced-text ()
+  "Search and mark feedback must keep a silenced part of a match quiet."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "muted-search" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (query-replace-highlight t) (query-replace-lazy-highlight nil)
+         (query-replace-show-replacement nil) (isearch-lazy-highlight nil)
+         (isearch-lazy-count nil) (search-ring nil) (regexp-search-ring nil)
+         (pattern "A S.mple B"))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (kind '(face personality inaudible))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (text-mode)
+              (insert "One A Sample B last.\n")
+              (font-lock-ensure)
+              (goto-char 7)
+              (pcase kind
+                ('face (put-text-property 7 13 'face 'italic))
+                ('personality (put-text-property 7 13 'personality 'voice-lighten))
+                ('inaudible (put-text-property 7 13 'personality 'inaudible)))
+              (let ((voice-lock-mode t)
+                    (voice-setup-local-map (make-hash-table :test #'eq)))
+                (puthash 'query-replace 'voice-smoothen voice-setup-local-map)
+                (unless (eq kind 'inaudible)
+                  (call-interactively #'voice-setup-toggle-silence-personality))
+                (set-buffer-modified-p nil)
+                (dolist (action '(line direct columns isearch mark replace))
+                  (ert-info ((format "%s %s" kind action))
+                    (goto-char 1)
+                    (let ((emacsvox-aural-presentation-history nil)
+                          (emacsvox-aural-presentation-history-limit 8)
+                          packets)
+                      (cl-letf (((symbol-function 'tts--protocol-queue-text)
+                                 (lambda (text) (push (substring-no-properties text) packets))))
+                        (pcase action
+                          ('line (call-interactively #'emacsvox-speak-line))
+                          ('direct (funcall-interactively #'re-search-forward pattern))
+                          ('columns
+                           (let ((emacsvox-speak-line-column-filter '((0 2))))
+                             (funcall-interactively #'re-search-forward pattern)))
+                          ('isearch
+                           (unwind-protect
+                               (progn
+                                 (isearch-mode t t)
+                                 (isearch-process-search-string pattern pattern))
+                             (when isearch-mode (isearch-done))))
+                          ('mark (goto-char 7) (emacsvox-mark-speak-mark-line))
+                          ('replace
+                           (let ((unread-command-events (list ?n)))
+                             (funcall-interactively #'query-replace-regexp pattern "new")
+                             (should-not unread-command-events))))
+                        (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                      (let ((text (apply #'concat (nreverse packets))))
+                        (should (string-match-p (rx "A" (+ space) "B last.") text))
+                        (should-not (string-search "Sample" text)))
+                      (when (eq action 'replace)
+                        (let* ((runs (cl-mapcan (lambda (entry)
+                                                 (copy-sequence
+                                                  (emacsvox-aural-presentation-record-runs entry)))
+                                               emacsvox-aural-presentation-history))
+                               (plan (car (should (cl-find "A " runs :key #'cadr :test #'equal)))))
+                          (should (eq (emacsvox-aural-concrete-content-voice-request
+                                       (emacsvox-aural-concrete-plan-content plan))
+                                      'smoothen))))
+                      (should (equal (buffer-string) "One A Sample B last.\n"))
+                      (should-not (buffer-modified-p)))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

@@ -567,6 +567,24 @@ number prefixes are added.  Other text properties and auditory icons remain."
 (defvar emacsvox-speak--line-highlight nil
   "Optional (START END PERSONALITY) to highlight in a spoken line copy.")
 
+(defun emacsvox-speak--highlight-text (text start end voice)
+  "Apply VOICE to audible parts of START through END in the speech copy TEXT.
+Look beneath temporary search overlays for a silenced face or personality."
+  (while (< start end)
+    (let* ((next (next-property-change start text end))
+           (faces (cl-remove-if
+                   (lambda (record)
+                     (let ((face (plist-get record :face)))
+                       (and (eq (plist-get record :source) 'overlay)
+                            (or (memq face '(query-replace isearch isearch-fail lazy-highlight))
+                                (string-prefix-p "isearch-group-" (symbol-name face))))))
+                   (emacsvox-aural--string-face-snapshot text start)))
+           (source (emacsvox-aural--string-style text start faces)))
+      (put-text-property start next 'personality
+                         (if (emacsvox-aural-voice-inaudible-p source) 'inaudible voice)
+                         text)
+      (setq start next))))
+
 (defun emacsvox-speak-line-with-speaker (speaker &optional arg)
   "Present the current line, delivering speakable text to SPEAKER.
 
@@ -607,7 +625,7 @@ interruption so native submissions can apply their complete delivery policy."
       (pcase-let* ((`(,from ,to ,voice) emacsvox-speak--line-highlight)
                    (left (max start from)) (right (min end to)))
         (when (< left right)
-          (put-text-property (- left start) (- right start) 'personality voice line))))
+          (emacsvox-speak--highlight-text line (- left start) (- right start) voice))))
     (setq line
           (emacsvox-speak--annotate-point
            (emacsvox-speak--remove-captured-line-icon
