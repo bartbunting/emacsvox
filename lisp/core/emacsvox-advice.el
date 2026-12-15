@@ -329,11 +329,6 @@ beginning or end of a physical line produces an  auditory icon."
      (t (emacsvox-speak-line)))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (delete-horizontal-space)
-    "Indicate deleted horizontal space."
-  (emacsvox-icon 'delete-object))
-
-(emacsvox-advice--define-interactive-after-advice
     (beginning-of-visual-line end-of-visual-line)
     "Speak visual line with show-point enabled."
   (let ((emacsvox-show-point t))
@@ -659,6 +654,10 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (advice-add
  'delete-blank-lines :around #'emacsvox--advice-delete-blank-lines-around
  '((name . emacsvox)))
+
+(dolist (command '(delete-horizontal-space delete-all-space))
+  (advice-add command :around #'emacsvox--advice-delete-space-around
+              '((name . emacsvox))))
 
 ;;;  advice tabify:
 

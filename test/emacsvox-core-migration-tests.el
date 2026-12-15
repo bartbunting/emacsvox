@@ -168,7 +168,6 @@
     left-char right-char backward-char forward-char
     forward-word right-word backward-word left-word
     beginning-of-buffer end-of-buffer
-    delete-horizontal-space
     tab-to-tab-stop indent-for-tab-command reindent-then-newline-and-indent
     indent-sexp indent-pp-sexp indent-region indent-relative
     backward-sentence forward-sentence
@@ -218,6 +217,8 @@
     (kill-visual-line :around emacsvox--advice-kill-visual-line-around)
     (kill-whole-line :around emacsvox--advice-kill-whole-line-around)
     (delete-blank-lines :around emacsvox--advice-delete-blank-lines-around)
+    (delete-horizontal-space :around emacsvox--advice-delete-space-around)
+    (delete-all-space :around emacsvox--advice-delete-space-around)
     (kill-ring-save :after emacsvox--advice-kill-ring-save-after)
     (untabify :after emacsvox--advice-untabify-after)
     (pop-to-buffer :after emacsvox--advice-pop-to-buffer-after)
@@ -1152,6 +1153,39 @@
           ('none (should (equal speech '(("No abbreviation to expand" abbrev state-change
                                           (:events (operation-failed)))))))
           (_ (should-not speech)))))))
+
+(ert-deftest emacsvox-core-space-deletion-only-cues-an-actual-edit ()
+  "A prefix can restrict deletion to the empty space before point."
+  (dolist (case '((delete-horizontal-space "a   b" 2 (4) "a   b")
+                  (delete-horizontal-space "a   b" 3 (4) "a  b")
+                  (delete-horizontal-space "a\t b" 2 nil "ab")
+                  (delete-horizontal-space "a\nb" 2 nil "a\nb")
+                  (delete-all-space "a \n b" 3 nil "ab")
+                  (delete-all-space "a \n b" 3 (4) "a\n b")))
+    (pcase-let ((`(,command ,input ,pos ,prefix ,output) case))
+      (with-temp-buffer
+        (insert input)
+        (goto-char pos)
+        (let ((current-prefix-arg prefix) events)
+          (cl-letf (((symbol-function 'emacsvox-icon)
+                     (lambda (icon) (push icon events)))
+                    ((symbol-function 'emacsvox-aural-submit-actions)
+                     (lambda (&rest args)
+                       (push (list (plist-get args :occasion) (plist-get args :facts)
+                                   (plist-get args :compatibility-actions))
+                             events))))
+            (call-interactively command)
+            (should (equal (buffer-string) output))
+            (should (equal events
+                           (unless (equal input output)
+                             (list (list 'edit '(:edit-operation deletion)
+                                         (list (emacsvox-aural-compatibility-icon
+                                                'delete-object)))))))
+            (setq events nil)
+            (funcall command)
+            (let ((buffer-read-only t))
+              (should-error (call-interactively command) :type 'buffer-read-only))
+            (should-not events)))))))
 
 (provide 'emacsvox-core-migration-tests)
 ;;; emacsvox-core-migration-tests.el ends here

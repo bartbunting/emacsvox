@@ -236,6 +236,21 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
   "Report the blank lines removed by ORIGINAL with ARGUMENTS."
   (emacsvox--deletion-around 'delete-blank-lines original arguments))
 
+(defun emacsvox--advice-delete-space-around (original &rest arguments)
+  "Cue whitespace deletion only if ORIGINAL with ARGUMENTS removed text."
+  (if (or (not (or (ems-interactive-p 'delete-horizontal-space)
+                   (ems-interactive-p 'delete-all-space)))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let ((size (buffer-size)))
+      (prog1 (apply original arguments)
+        (when (< (buffer-size) size)
+          (emacsvox-aural-submit-actions
+           :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+           :occasion 'edit :facts '(:edit-operation deletion)
+           :compatibility-actions
+           (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
+
 (defun emacsvox--advice-untabify-after (start end &rest _)
   "Fix NBSP chars."
   (save-excursion
