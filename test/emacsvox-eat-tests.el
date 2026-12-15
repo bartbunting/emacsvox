@@ -368,7 +368,10 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                 ((symbol-function 'tts-notify)
                  (lambda (text &rest _) (push text notifications)))
                 ((symbol-function 'emacsvox-aural-submit)
-                 (lambda (content &rest _) (push content spoken))))
+                 (lambda (content &rest options)
+                   (if (eq (plist-get options :lane) 'notification)
+                       (push content notifications)
+                     (push content spoken)))))
         (dolist (command '(eat-line-previous-input eat-line-previous-input
                            eat-line-next-input eat-line-next-input))
           (let ((ems--interactive-fn-name command))

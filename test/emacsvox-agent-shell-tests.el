@@ -386,7 +386,8 @@
                     (push (list 'icon icon) ,event-log)))
                  ((symbol-function 'emacsvox-aural-submit)
                   (lambda (text &rest arguments)
-                    (let ((facts
+                    (let ((notify (eq (plist-get arguments :lane) 'notification))
+                          (facts
                            (or
                             (plist-get arguments :facts)
                             emacsvox-aural-submission-facts)))
@@ -399,7 +400,7 @@
                              'legacy-icon)
                           (push
                            (list
-                            'icon
+                            (if notify 'notify-icon 'icon)
                             (emacsvox-aural-compatibility-action-value action))
                            ,event-log)))
                       (when (and
@@ -407,17 +408,18 @@
                              (plist-get facts :agent-tool-status))
                         (push
                          (list
-                          'icon
+                          (if notify 'notify-icon 'icon)
                           (pcase (plist-get facts :agent-tool-status)
                             ('completed 'task-done)
                             ('failed 'warn-user)
                             ('in-progress 'progress)
                             (_ 'item)))
-                         ,event-log)))
-                    (push (list 'speak text) ,event-log)))
+                         ,event-log))
+                      (push (list (if notify 'notify 'speak) text) ,event-log))))
                  ((symbol-function 'emacsvox-aural-submit-actions)
                   (lambda (&rest arguments)
-                    (let ((facts
+                    (let ((notify (eq (plist-get arguments :lane) 'notification))
+                          (facts
                            (or
                             (plist-get arguments :facts)
                             emacsvox-aural-submission-facts)))
@@ -430,7 +432,7 @@
                              'legacy-icon)
                           (push
                            (list
-                            'icon
+                            (if notify 'notify-icon 'icon)
                             (emacsvox-aural-compatibility-action-value action))
                            ,event-log)))
                       (when (and
@@ -438,7 +440,7 @@
                              (plist-get facts :agent-tool-status))
                         (push
                          (list
-                          'icon
+                          (if notify 'notify-icon 'icon)
                           (pcase (plist-get facts :agent-tool-status)
                             ('completed 'task-done)
                             ('failed 'warn-user)
@@ -5136,18 +5138,18 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (emacsvox-agent-shell-test--capture-events
           (dolist (event events)
             (emacsvox-agent-shell--handle-tool-call-update event)))
-        '((icon progress)
-          (speak "Tool started: search.")
-          (icon task-done)
-          (speak "Tool completed: search.")
-          (icon progress)
-          (speak "Tool started: README.org.")
-          (icon task-done)
-          (speak "Tool completed: README.org.")
-          (icon progress)
-          (speak "Tool started: acp.el.")
-          (icon task-done)
-          (speak "Tool completed: acp.el.")))))))
+        '((notify-icon progress)
+          (notify "Tool started: search.")
+          (notify-icon task-done)
+          (notify "Tool completed: search.")
+          (notify-icon progress)
+          (notify "Tool started: README.org.")
+          (notify-icon task-done)
+          (notify "Tool completed: README.org.")
+          (notify-icon progress)
+          (notify "Tool started: acp.el.")
+          (notify-icon task-done)
+          (notify "Tool completed: acp.el.")))))))
 
 (ert-deftest emacsvox-agent-shell-tool-status-policy-uses-semantic-cues ()
   "Tool lifecycle states resolve their default cues through aural policy."
@@ -5198,10 +5200,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (emacsvox-agent-shell--handle-tool-call-update
            (emacsvox-agent-shell-test--tool-call-event
             "future" "waiting_for_agent" "Future status")))
-        '((icon item)
-          (icon progress)
-          (icon task-done)
-          (icon warn-user)))))))
+        '((notify-icon item)
+          (notify-icon progress)
+          (notify-icon task-done)
+          (notify-icon warn-user)))))))
 
 (ert-deftest emacsvox-agent-shell-progress-skips-growing-tool-output ()
   "Repeated progress updates should track status without reading their output."
@@ -5230,7 +5232,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (setq emacsvox-agent-shell-tool-output-verbosity 'full)
         (should-not (emacsvox-agent-shell-test--capture-events
                       (complete "First result")))
-        (should (member '(speak "Tool completed: Build. Output: Updated result")
+        (should (member '(notify "Tool completed: Build. Output: Updated result")
                         (emacsvox-agent-shell-test--capture-events
                           (complete "Updated result"))))))))
 
@@ -5260,15 +5262,15 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                  "shell" "completed" "Run command"
                  nil nil "stdout\nstderr\n")))
             (emacsvox-agent-shell--handle-tool-call-update event)))
-        '((icon progress)
-          (speak "Tool started: Calculate total.")
-          (icon task-done)
-          (speak "Tool completed: Calculate total. Output: Total: 42")
-          (icon warn-user)
-          (speak
+        '((notify-icon progress)
+          (notify "Tool started: Calculate total.")
+          (notify-icon task-done)
+          (notify "Tool completed: Calculate total. Output: Total: 42")
+          (notify-icon warn-user)
+          (notify
            "Tool failed: Compile project. Output: Undefined function")
-          (icon task-done)
-          (speak
+          (notify-icon task-done)
+          (notify
            "Tool completed: Run command. Output: stdout\nstderr")))))))
 
 (ert-deftest emacsvox-agent-shell-tool-updates-speak-once-per-status ()
@@ -5284,8 +5286,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (emacsvox-agent-shell-test--capture-events
           (emacsvox-agent-shell--handle-tool-call-update event)
           (emacsvox-agent-shell--handle-tool-call-update event))
-        '((icon progress)
-          (speak "Tool started: Read README."))))
+        '((notify-icon progress)
+          (notify "Tool started: Read README."))))
       (should (= 1 (hash-table-count
                     emacsvox-agent-shell--tool-call-status-cache))))))
 
@@ -5320,8 +5322,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                   (emacsvox-agent-shell-test--tool-call-event
                    "reader" "completed" "Read README")
                   :data))))
-            '((icon task-done)
-              (speak "Tool completed: Read README."))))
+            '((notify-icon task-done)
+              (notify "Tool completed: Read README."))))
           (should (= 1 (hash-table-count
                         emacsvox-agent-shell--tool-call-status-cache)))
           (let ((emacsvox-agent-shell-signal-processing nil))
@@ -12298,7 +12300,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (should buffer-read-only)
         (should (equal draft (agent-shell--prompt-input)))
         (should-not (member '(speak "Browsing") events))
-        (should (= (cl-count '(icon agent-input-off) events :test #'equal)
+        (should (= (cl-count '(notify-icon agent-input-off) events :test #'equal)
                    (if (memq style '(earcon both)) 1 0)))
         (dolist (submission submissions)
           (should (eq (plist-get submission :lane) 'notification))
@@ -13040,13 +13042,13 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                   (agent-shell--prompt-queue-process-next))
                 (agent-shell--prompt-queue-display))))
         (should (equal submitted (if merge "first\n\nsecond" "first")))
-        (should (member (list 'speak (if merge
+        (should (member (list 'notify (if merge
                                         "2 queued prompts started together. 0 remaining."
                                       "Queued prompt started. 1 remaining.")) events))
         (should (eq (not merge)
                     (not (null (seq-some
                                 (lambda (event)
-                                  (and (eq (car event) 'speak)
+                                  (and (eq (car event) 'notify)
                                        (string-prefix-p "Queue paused. 1 prompt waiting."
                                                         (cadr event))))
                                 events)))))))))
@@ -13065,8 +13067,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
              (emacsvox-agent-shell-test--capture-events
                (agent-shell--emit-event :event 'config-option-update
                                        :data (list (cons :config-options (list option)))))))
-        (should (equal (seq-filter (lambda (event) (eq (car event) 'speak)) events)
-                       (list (list 'speak expected))))))))
+        (should (equal (seq-filter (lambda (event) (eq (car event) 'notify)) events)
+                       (list (list 'notify expected))))))))
 
 (ert-deftest emacsvox-agent-shell-config-events-compare-confirmed-values ()
   "Initial config is silent; changed settings announce once across callback/event order."
@@ -13107,10 +13109,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (let ((events (emacsvox-agent-shell-test--capture-events
                       (dotimes (_ 2)
                         (agent-shell--emit-event :event 'tool-call-update :data (map-elt update :data))))))
-        (should (= 1 (cl-count-if (lambda (e) (and (eq (car e) 'speak)
+        (should (= 1 (cl-count-if (lambda (e) (and (eq (car e) 'notify)
                                                    (string-prefix-p "Permission details changed." (cadr e))))
                                   events)))
-        (should (seq-some (lambda (e) (and (eq (car e) 'speak)
+        (should (seq-some (lambda (e) (and (eq (car e) 'notify)
                                           (string-match-p "echo hello" (cadr e)))) events)))
       (emacsvox-agent-shell-test--capture-events
         (agent-shell--emit-event :event 'permission-response :data '((:request-id . 42))))
