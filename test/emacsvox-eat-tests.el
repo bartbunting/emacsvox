@@ -1327,7 +1327,8 @@ point in scrollback."
 INPUT is a rendered string or a sequence of (EVENT . RESPONSE) pairs.
 CHARS and WORDS select the independent echo preferences.  KEYS defaults
 to one Space.  REPLY overrides the rendered response to KEYS with
-one string or a list of separate updates."
+one string or a list of separate updates.  Numbers in the list advance
+the simulated clock by that many seconds."
   (save-window-excursion
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
@@ -1336,9 +1337,12 @@ one string or a list of separate updates."
                   eat-terminal (eat-term-make (current-buffer) (point-min))
                   emacsvox-character-echo chars
                   emacsvox-word-echo words)
-      (let (speech)
+      ;; A busy test runner must not turn an immediate echo into a late reply.
+      (let ((clock (symbol-function 'float-time)) (now (float-time)) speech)
         (unwind-protect
-            (cl-letf (((symbol-function 'emacsvox-speak-this-char)
+            (cl-letf (((symbol-function 'float-time)
+                       (lambda (&optional time) (if time (funcall clock time) now)))
+                      ((symbol-function 'emacsvox-speak-this-char)
                        (lambda (char) (push char speech)))
                       ((symbol-function 'emacsvox-aural-submit)
                        (lambda (text &rest _) (push text speech))))
@@ -1356,7 +1360,9 @@ one string or a list of separate updates."
               (setq speech nil)
               (mapc (lambda (key) (eat-self-input 1 key)) (or keys " "))
               (dolist (update (if (consp reply) reply (list (or reply keys " "))))
-                (emacsvox-eat-test--deliver-queued-output update))
+                (if (numberp update)
+                    (cl-incf now update)
+                  (emacsvox-eat-test--deliver-queued-output update)))
               (nreverse speech))
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
@@ -1390,6 +1396,16 @@ one string or a list of separate updates."
     ;; Insufficient retained text cannot confirm where input began.
     (let ((eat-term-scrollback-size 5))
       (should-not (emacsvox-eat-test--echo-space prompt "xxxxxxxx build" nil t)))))
+
+(ert-deftest emacsvox-eat-wrapped-word-echo-requires-a-timely-space ()
+  "Keep the last word through a scroll, but reject a late Space."
+  (let ((eat-term-scrollback-size 28)
+        (prompt "1\r\n2\r\n3\r\n4\r\n$ "))
+    (should (equal (emacsvox-eat-test--echo-space
+                    prompt "xxxxxxxx build next" nil t '(0.5 " "))
+                   '("next")))
+    (should-not (emacsvox-eat-test--echo-space
+                 prompt "xxxxxxxx build next" nil t '(0.51 " ")))))
 
 (ert-deftest emacsvox-eat-typing-recovers-after-interrupt ()
   "An interrupted command can end without Return and leave a new prompt."
