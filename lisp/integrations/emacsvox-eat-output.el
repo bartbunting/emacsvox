@@ -165,8 +165,11 @@ The value `protected' also excludes delayed echo from screen observation.")
   "Exclude the current unfinished terminal row from output collection."
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--clear-unfinished-output)
-  (setq emacsvox-eat--output-skip-row-p t
-        emacsvox-eat--output-partial ""
+  ;; Another key can arrive before the program finishes echoing protected
+  ;; input. Only a line boundary or identified prompt can release that row.
+  (unless (eq emacsvox-eat--output-skip-row-p 'protected)
+    (setq emacsvox-eat--output-skip-row-p t))
+  (setq emacsvox-eat--output-partial ""
         emacsvox-eat--output-partial-truncated-p nil))
 
 (defvar-local emacsvox-eat--prompt-ranges nil

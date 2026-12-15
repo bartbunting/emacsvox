@@ -490,6 +490,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
   "Return non-nil when raw input feedback is safe and useful."
   (and eat-terminal
        (not emacsvox-eat--secure-input-active-p)
+       (not (eq emacsvox-eat--output-skip-row-p 'protected))
        (emacsvox-eat--selected-buffer-p)
        (ignore-errors
          (and (eat-term-live-p eat-terminal)
@@ -994,6 +995,11 @@ padding, but require all unrelated rows to remain equal."
     (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
     (cond
+     ;; Tab and navigation can capture the screen even without a baseline.
+     ;; Keep passing keys through without observing the protected row.
+     ((eq emacsvox-eat--output-skip-row-p 'protected)
+      (when (and (eq action 'submit) (> (or count 1) 0))
+        (emacsvox-eat--interrupt-for-submit)))
      ((eq emacsvox-eat-application-profile 'vim)
       (when (and (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p))
         (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))

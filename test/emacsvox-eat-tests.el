@@ -619,6 +619,9 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                    (("sample-input\r\naccepted\r\n") ("accepted"))
                    (("sample-input" "\r\nnext\r\n") ("next"))
                    (("1" " 2%" "\r\nreply\r\n") ("reply"))
+                   (("1" left " 2%" " 3%" "\r\nreply\r\n") ("reply") 40)
+                   (("1" tab " 2%" " 3%" "\r\nreply\r\n") ("reply"))
+                   (("sample" backspace "-input" "\r\nretry\r\n") ("retry"))
                    (("1" away " 2%" back " 3%" "\r\nreply\r\n") ("reply"))
                    ((away "sample\r\nreply\r\n" back) nil)
                    (("\e]51;e;B\e\\home$ \e]51;e;C\e\\") ("home$ "))
@@ -638,14 +641,15 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                        (lambda (text &rest _) (push text speech)))
                       ((symbol-function 'read-passwd) (lambda (&rest _) "sample-input"))
                       ((symbol-function 'eat-term-send-string) #'ignore)
-                      ((symbol-function 'eat-self-input) #'ignore))
+                      ((symbol-function 'tts-stop) #'ignore))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
               (setq-local emacsvox-eat-prompt-feedback 'text
                           eat-enable-shell-prompt-annotation nil
                           eat-enable-auto-line-mode nil
                           eat-query-before-killing-running-terminal nil)
               (setf (eat-term-parameter eat-terminal 'ui-command-function) #'eat--handle-uic)
               (emacsvox-eat--install-prompt-observer)
-              (eat-term-resize eat-terminal 20 5)
+              (eat-term-resize eat-terminal (or (nth 2 case) 20) 5)
               ;; Use the queue so EAT applies the terminal field between
               ;; updates, including halfway through a wrapped echo.
               (emacsvox-eat-test--deliver-queued-output "Secure input> ")
@@ -658,6 +662,10 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                 (pcase chunk
                   ('away (setq foreground nil) (emacsvox-eat--check-foreground))
                   ('back (setq foreground t))
+                  ((or 'left 'tab 'backspace)
+                   (eat-self-input 1 chunk)
+                   (should-not emacsvox-eat--completion-snapshot)
+                   (should-not emacsvox-eat--deletion-intent))
                   (_ (emacsvox-eat-test--deliver-queued-output chunk))))
               (should (equal (nreverse speech) (cadr case)))
               (setq speech nil)
