@@ -1149,13 +1149,13 @@ to ORIGINAL unchanged."
  'find-file :after #'emacsvox--advice-find-file-after
  '((name . emacsvox)))
 
-(advice-add
- 'kill-buffer :around #'emacsvox--advice-kill-buffer-around
- '((name . emacsvox)))
+(dolist (command '(kill-buffer kill-current-buffer))
+  (advice-add command :around #'emacsvox--advice-kill-buffer-around
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (kill-current-buffer quit-window)
-    "Announce closing a buffer or window."
+    (quit-window)
+    "Announce the destination after quitting a window."
   (emacsvox-icon 'close-object)
   (tts-stop 'all)
   (emacsvox-speak-mode-line))

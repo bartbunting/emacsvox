@@ -45,31 +45,36 @@
 
 (ert-deftest emacsvox-core-kill-buffer-cancellation-and-internal-kills-are-silent ()
   "Cancelled and programmatic kills must not announce a buffer close."
-  (save-window-excursion
-    (let ((source (generate-new-buffer "*kill-cancelled*"))
-          (helper (generate-new-buffer " *kill-query-helper*"))
-          events)
-      (unwind-protect
-          (progn
-            (switch-to-buffer source)
-            (add-hook 'kill-buffer-query-functions
-                      (lambda () (kill-buffer helper) nil) nil t)
-            (cl-letf (((symbol-function 'emacsvox-icon)
-                       (lambda (icon) (push icon events)))
-                      ((symbol-function 'tts-stop) #'ignore)
-                      ((symbol-function 'emacsvox-speak-mode-line)
-                       (lambda (&rest _) (push 'speech events))))
-              (should-not (funcall-interactively #'kill-buffer source))
-              (should (buffer-live-p source))
-              (should-not (buffer-live-p helper))
-              (should-not events)
-              (setq-local kill-buffer-query-functions nil)
-              (should (kill-buffer source))
-              (should-not events)))
-        (dolist (buffer (list source helper))
-          (when (buffer-live-p buffer)
-            (with-current-buffer buffer (setq kill-buffer-query-functions nil))
-            (kill-buffer buffer)))))))
+  (dolist (command '(kill-buffer kill-current-buffer))
+    (save-window-excursion
+      (let ((source (generate-new-buffer "*kill-cancelled*"))
+            (helper (generate-new-buffer " *kill-query-helper*"))
+            events)
+        (unwind-protect
+            (progn
+              (switch-to-buffer source)
+              (add-hook 'kill-buffer-query-functions
+                        (lambda () (kill-buffer helper) nil) nil t)
+              (cl-letf (((symbol-function 'emacsvox-icon)
+                         (lambda (icon) (push icon events)))
+                        ((symbol-function 'tts-stop)
+                         (lambda (&rest _) (push 'stop events)))
+                        ((symbol-function 'emacsvox-speak-mode-line)
+                         (lambda (&rest _) (push 'speech events))))
+                (should-not (if (eq command 'kill-buffer)
+                                (funcall-interactively command source)
+                              (call-interactively command)))
+                (should (eq source (window-buffer)))
+                (should-not (buffer-live-p helper))
+                (should-not events)
+                (setq-local kill-buffer-query-functions nil)
+                (should (funcall command))
+                (should-not (buffer-live-p source))
+                (should-not events)))
+          (dolist (buffer (list source helper))
+            (when (buffer-live-p buffer)
+              (with-current-buffer buffer (setq kill-buffer-query-functions nil))
+              (kill-buffer buffer))))))))
 
 (ert-deftest emacsvox-core-word-and-character-movement-use-navigation ()
   "Real movement commands label their output without changing direct reading."
@@ -176,7 +181,7 @@
     forward-page backward-page
     scroll-up scroll-down scroll-up-command scroll-down-command
     scroll-up-line scroll-down-line
-    kill-current-buffer quit-window
+    quit-window
     other-frame other-window
     next-window-any-frame previous-window-any-frame
     switch-to-prev-buffer switch-to-next-buffer
@@ -193,6 +198,7 @@
 
 (defconst emacsvox-test--core-direct-advice
   '((kill-buffer :around emacsvox--advice-kill-buffer-around)
+    (kill-current-buffer :around emacsvox--advice-kill-buffer-around)
     (delete-forward-char :around emacsvox--advice-delete-forward-char-around)
     (delete-char :around emacsvox--advice-delete-char-around)
     (backward-delete-char :around emacsvox--advice-backward-delete-char-around)

@@ -80,7 +80,8 @@ on a second call.  Remember Emacs's choice during the command."
 (defun emacsvox--advice-kill-buffer-around (original &rest arguments)
   "Announce the destination after ORIGINAL finishes killing a buffer.
 Consume the interactive marker before cleanup can kill related buffers."
-  (let* ((interactive (ems-interactive-p 'kill-buffer))
+  (let* ((interactive (or (ems-interactive-p 'kill-buffer)
+                          (ems-interactive-p 'kill-current-buffer)))
          (result (apply original arguments)))
     (when (and interactive result)
       (emacsvox-icon 'close-object)
