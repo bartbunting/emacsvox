@@ -1229,6 +1229,7 @@ point in scrollback."
 
 (defun emacsvox-eat-test--echo-space (prompt input chars words &optional reply keys)
   "Capture feedback after INPUT following PROMPT in a ten-column terminal.
+INPUT is a rendered string or a sequence of (EVENT . RESPONSE) pairs.
 CHARS and WORDS select the independent echo preferences.  KEYS defaults
 to one Space.  REPLY overrides the rendered response to KEYS."
   (save-window-excursion
@@ -1251,9 +1252,11 @@ to one Space.  REPLY overrides the rendered response to KEYS."
               (goto-char (eat-term-display-cursor eat-terminal))
               (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
               (eat-term-set-parameter eat-terminal 'input-function #'ignore)
-              (when (> (length input) 0)
-                (eat-self-input 1 (aref input 0))
-                (emacsvox-eat-test--deliver-queued-output input))
+              (dolist (step (cond ((listp input) input)
+                                  ((> (length input) 0)
+                                   (list (cons (aref input 0) input)))))
+                (eat-self-input 1 (car step))
+                (emacsvox-eat-test--deliver-queued-output (cdr step)))
               (setq speech nil)
               (mapc (lambda (key) (eat-self-input 1 key)) (or keys " "))
               (emacsvox-eat-test--deliver-queued-output (or reply keys " "))
@@ -1290,6 +1293,22 @@ to one Space.  REPLY overrides the rendered response to KEYS."
     ;; Insufficient retained text cannot confirm where input began.
     (let ((eat-term-scrollback-size 5))
       (should-not (emacsvox-eat-test--echo-space prompt "xxxxxxxx build" nil t)))))
+
+(ert-deftest emacsvox-eat-typing-recovers-after-interrupt ()
+  "An interrupted command can end without Return and leave a new prompt."
+  (dolist (prompt '("$ " "1\r\n2\r\n3\r\n4\r\n$ "))
+    (let ((steps '((?o . "old") (?\C-c . "^C\r\nnew> "))))
+      (should (equal (emacsvox-eat-test--echo-space
+                      prompt (append steps '((?g . "go"))) nil t)
+                     '("go")))
+      (should (equal (emacsvox-eat-test--echo-space prompt steps nil t nil "go ")
+                     '("go")))
+      (should (equal (emacsvox-eat-test--echo-space prompt steps t nil nil "abc")
+                     '("abc")))))
+  ;; Another program might ignore the interrupt and keep the same input.
+  (should (equal (emacsvox-eat-test--echo-space
+                  "$ " '((?g . "go") (?\C-c . "\e]0;title\a")) nil t)
+                 '("go"))))
 
 (ert-deftest emacsvox-eat-input-echo-at-an-immediate-wrap ()
   "The last echoed cell can precede a wrap and a cursor at column zero."

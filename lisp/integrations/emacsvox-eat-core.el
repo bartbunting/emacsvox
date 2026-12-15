@@ -80,6 +80,7 @@
 (declare-function eat-term-set-parameter "eat" (terminal parameter value))
 (declare-function emacsvox-eat--cancel-completion "emacsvox-eat-input" ())
 (declare-function emacsvox-eat--cancel-deletion "emacsvox-eat-input" ())
+(declare-function emacsvox-eat--wrapped-row-limit "emacsvox-eat-input" (screen &optional forward))
 (declare-function emacsvox-eat--completion-current-p "emacsvox-eat-input" ())
 (declare-function emacsvox-eat--completion-repeated-p
                   "emacsvox-eat-input" (completion))
@@ -335,9 +336,19 @@ when the terminal is selected again."
 (defun emacsvox-eat--remember-input-row-offset (&optional snapshot)
   "Remember the input start at the cursor in the editable SNAPSHOT.
 Do nothing when an input start is already known for the current prompt."
+  (setq snapshot (or snapshot emacsvox-eat--screen-snapshot))
+  ;; Interrupts can start a new prompt without sending Return.  Reuse
+  ;; the previous boundary only while its row is part of this input.
+  (when-let* ((row emacsvox-eat--input-start-row)
+              (cursor-row (plist-get snapshot :cursor-row))
+              ((< row cursor-row))
+              (first (emacsvox-eat--wrapped-row-limit snapshot))
+              ((< row first)))
+    (setq emacsvox-eat--input-start-row nil
+          emacsvox-eat--input-row-offset nil
+          emacsvox-eat--input-row-anchor nil))
   (unless emacsvox-eat--input-row-offset
-    (let* ((snapshot (or snapshot emacsvox-eat--screen-snapshot))
-           (text (plist-get snapshot :text))
+    (let* ((text (plist-get snapshot :text))
            (offset (plist-get snapshot :cursor-offset))
            (row (plist-get snapshot :cursor-row)))
       (when (and text
