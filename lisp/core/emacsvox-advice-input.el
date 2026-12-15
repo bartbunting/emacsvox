@@ -180,11 +180,14 @@ SHOW-HELP and LONG-FORM retain their native meaning."
                 (concat
                  prompt "\n\n"
                  (when help-string (concat help-string "\n\n"))
+                 (when long-form "Type a name and press Return.\n")
                  (mapconcat
                   (lambda (choice)
-                    (format "%s: %s%s"
-                            (key-description (vector (car choice))) (cadr choice)
-                            (if (nth 2 choice) (concat ". " (nth 2 choice)) "")))
+                    (concat
+                     (unless long-form
+                       (format "%s: " (key-description (vector (car choice)))))
+                     (cadr choice)
+                     (when (nth 2 choice) (concat ". " (nth 2 choice)))))
                   choices "\n")
                  "\n"
                  (substitute-command-keys

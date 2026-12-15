@@ -113,9 +113,9 @@
       (emacsvox--advice-read-event-before nil))
     (should (equal speech '("Press a key")))))
 
-(defun emacsvox-test--choice-interaction (keys &optional show-help long-form)
+(defun emacsvox-test--choice-interaction (keys &optional show-help long-form choices)
   "Ask a real question and process KEYS, returning observations.
-Pass SHOW-HELP and LONG-FORM to the native reader."
+Pass SHOW-HELP and LONG-FORM to the native reader with CHOICES or yes and no."
   (require 'emacsvox-keymap)
   (save-window-excursion
     (let ((buffer (generate-new-buffer " *question source*"))
@@ -137,8 +137,9 @@ Pass SHOW-HELP and LONG-FORM to the native reader."
                           (condition-case err
                               (setq answer
                                     (read-multiple-choice
-                                     "Continue?" '((?y "yes" "Accept the change")
-                                                   (?n "no" "Leave it unchanged"))
+                                     "Continue?"
+                                     (or choices '((?y "yes" "Accept the change")
+                                                   (?n "no" "Leave it unchanged")))
                                      "The complete explanation.\nSecond review line."
                                      show-help long-form))
                             ((error quit) (setq failure err)))))
@@ -235,11 +236,24 @@ Pass SHOW-HELP and LONG-FORM to the native reader."
                                 'error-conditions)))))))
 
 (ert-deftest emacsvox-choice-graphical-long-answer ()
-  "Long answers retain completion and accept the chosen name after review."
+  "Entry, repeat and Help describe the names the long reader accepts."
   (skip-unless (display-graphic-p))
-  (let ((result (emacsvox-test--choice-interaction "C-e h q n o RET" nil t)))
+  (let* ((choices '((?a "replace" "Use the new value")
+                    (?k "retain" "Keep the current value")))
+         (result (emacsvox-test--choice-interaction
+                  "C-e a C-e h <f6> q r e t a i n RET" nil t choices))
+         (speech (plist-get result :speech))
+         (question (caar speech)))
     (should-not (plist-get result :failure))
-    (should (eq (car (plist-get result :answer)) ?n))))
+    (should (equal (plist-get result :answer) (cadr choices)))
+    (should (equal question (caadr speech)))
+    (should (equal (plist-get result :logged) (list question)))
+    (should (equal question (string-trim-right (nth 2 (plist-get result :review)))))
+    (should (string-search "Type a name and press Return" question))
+    (should (string-search "replace. Use the new value" question))
+    (should (string-search "retain. Keep the current value" question))
+    (should-not (string-search "a: replace" question))
+    (should-not (string-search "k: retain" question))))
 
 (ert-deftest emacsvox-choice-graphical-nested-prompts ()
   "Nested text and choice prompts restore the outer question on exit."
