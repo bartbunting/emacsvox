@@ -41,6 +41,9 @@ and enabled diagnostic logs.
 
 - On Emacs 30 and 31, counting marked files after a listed file
   disappears can fail in Dired itself. It also fails in =emacs -Q=.
+- Emacs 31 with uutils ls 0.10.0 and =-aisl= can locate the owner
+  as the filename on some rows, even in =emacs -Q=. GNU ls located
+  the same names correctly. Remote size checks used synthetic listings.
 - Verify held arrows during streamed output, speech interruption,
   voice contrasts, the close sound before the destination after Help,
   line and edit sounds, and the timing of completion
@@ -863,6 +866,57 @@ and identifies both directions separately in a mixed result.
 A prefix could request the state Dired was already in. Speech still
 confirms the result. The sound and visibility change event now require
 an actual change.  (=2756d83c7=)
+
+** File size in words or bytes
+
+Large byte counts made file sizes hard to compare. Pressing =z= now
+speaks units such as kilobytes and megabytes. Each kilobyte is
+1024 bytes. A second press on the same entry within half a second gives the
+byte count.  (=8f86ee24a=)
+
+** Directory size
+
+An unlabelled block count depended on the local settings for =du=.
+Speech now names the directory and gives its disk usage. A quick repeat
+converts the same measurement to bytes without rescanning. The result
+has a resolution of 1024 bytes and can differ from the total length of
+the files. The entries for the current and parent directories also
+support this check.  (=8f86ee24a=, =e7dbf9cdc=)
+
+** Inspecting marked files
+
+Inspecting a marked file or one flagged for deletion could fail before
+speech. The presentation rules rejected those states during inspection.
+The size and other details now retain the mark or flag with the result.
+(=17ecf2c99=)
+
+** Size in a remote listing
+
+When the remote host supplied no byte count, a mark or an omitted
+column could make the owner or month sound like a size. Speech now
+uses the size before the date. When only a rounded value is available,
+a quick repeat explains why it cannot give an exact count.  (=6c5c863e0=)
+
+** Matching fields to the listing
+
+Tab could call an inode number permissions or a block count links.
+Omitting the owner or group shifted later labels. Field navigation
+now follows the columns that are present, including optional inode
+and block counts, and keeps ISO dates together.  (=4a03d70ea=)
+
+** Moving back through fields
+
+Shift-Tab had no Dired binding for the previous field. Both directions
+now use the same field labels, even after a refresh or when the buffer
+opened without an interactive Dired command. At the first visible
+field, Shift-Tab explains that there is no previous field.  (=e7656022d=)
+
+** Looking up the package that owns a file
+
+When a package lookup failed, the error and the command output could
+both repeat a protected filename. Dired still passes the real name to
+the tool. The error now uses the masked name once and omits output
+that could reveal it in speech, replay or diagnostics.  (=18b43e639=)
 
 * Search and replacement
 
