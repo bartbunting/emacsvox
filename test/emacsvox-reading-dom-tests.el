@@ -668,5 +668,49 @@
          (emacsvox-bookshare-eww book))
        (should (equal contents "Input"))))))
 
+(ert-deftest emacsvox-bookshare-page-history ()
+  "Leaving a DAISY book clears its identity.  Back restores the document."
+  (skip-unless (libxml-available-p))
+  (emacsvox-test--bookshare-render
+   (lambda (directory)
+     (with-temp-buffer
+       (let ((target (current-buffer))
+             (eww-mode-hook nil)
+             (eww-auto-rename-buffer nil)
+             (emacsvox-eww-rename-buffer nil)
+             (previous default-directory)
+             (book (expand-file-name "Library")))
+         (make-directory book)
+         (write-region "Book" nil (expand-file-name "book.xml" book) nil 'quiet)
+         (eww-mode)
+         (switch-to-buffer target)
+         (cl-labels ((render (name)
+                       (let ((data (generate-new-buffer " *daisy-test*")))
+                         (with-current-buffer data
+                           (insert "Content-Type: text/html; charset=utf-8\n\n"
+                                   "<html><head><title>" name "</title></head>"
+                                   "<body>" name "</body></html>")
+                           (goto-char (point-min)))
+                         (with-current-buffer target
+                           (eww (concat "file:///tmp/" name ".html") nil data)))))
+           (cl-letf (((symbol-function 'browse-url-of-buffer)
+                      (lambda () (render "Book")))
+                     ((symbol-function 'emacsvox-icon) #'ignore)
+                     ((symbol-function 'emacsvox-speak-mode-line) #'ignore)
+                     ((symbol-function 'emacsvox-speak-header-line) #'ignore))
+             (emacsvox-bookshare-eww book)
+             (should (equal emacsvox-bookshare-this-book book))
+             (render "Other")
+             (should-not emacsvox-bookshare-this-book)
+             (should (equal previous default-directory))
+             (eww-back-url)
+             (should (equal emacsvox-bookshare-this-book book))
+             (should (equal default-directory (file-name-as-directory book)))
+             (should (string-match-p "Book" (buffer-string)))
+             (should (emacsvox-eww-current-dom))
+             (eww-forward-url)
+             (should-not emacsvox-bookshare-this-book)
+             (should (string-match-p "Other" (buffer-string))))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

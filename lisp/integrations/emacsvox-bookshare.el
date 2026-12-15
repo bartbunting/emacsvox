@@ -1358,7 +1358,30 @@ Useful for fulltext search in a book."
     (emacsvox-speak-mode-line)))
 
 (defvar-local emacsvox-bookshare-this-book nil
-  "Record current book in buffer where it is rendered.")
+  "Directory of the current DAISY book, if any.")
+
+(defvar-local emacsvox-bookshare--previous-directory nil
+  "Working directory before EWW visited a DAISY book.")
+
+(defun emacsvox-bookshare--restore-page (&rest _)
+  "Keep the DAISY directory with its page when navigating EWW history."
+  (let ((book (plist-get eww-data :emacsvox-bookshare)))
+    (cond
+     (book
+      (unless emacsvox-bookshare-this-book
+        (setq emacsvox-bookshare--previous-directory default-directory))
+      (setq default-directory (file-name-as-directory book)))
+     (emacsvox-bookshare-this-book
+      (when (and emacsvox-bookshare--previous-directory
+                 (equal default-directory
+                        (file-name-as-directory emacsvox-bookshare-this-book)))
+        (setq default-directory emacsvox-bookshare--previous-directory))
+      (setq emacsvox-bookshare--previous-directory nil)))
+    (setq emacsvox-bookshare-this-book book)))
+
+(add-hook 'eww-after-render-hook #'emacsvox-bookshare--restore-page -20)
+(advice-add 'eww-restore-history :after #'emacsvox-bookshare--restore-page)
+
 ;;;###autoload
 (defun emacsvox-bookshare-eww (directory)
   "Render  book using EWW"
@@ -1383,12 +1406,9 @@ Useful for fulltext search in a book."
     (add-hook
      'emacsvox-eww-post-hook
      #'(lambda nil
-         (setq
-          emacsvox-bookshare-this-book directory
-          default-directory directory)
+         (setq eww-data (plist-put eww-data :emacsvox-bookshare directory))
+         (emacsvox-bookshare--restore-page)
          (emacsvox-speak-load-directory-settings directory)
-         (plist-put eww-data :source nil)
-         (plist-put eww-data :dom nil)
          (emacsvox-icon 'open-object)
          (emacsvox-speak-mode-line)))
     (browse-url-of-buffer)))
