@@ -93,9 +93,13 @@
   (cond
    ((stringp value) (copy-sequence value))
    ((consp value)
-    (cons
-     (emacsvox-eat-review--copy-data (car value))
-     (emacsvox-eat-review--copy-data (cdr value))))
+    ;; Style lists can contain one entry per cell.  Recurse only into
+    ;; nested data and preserve dotted tails such as the screen size.
+    (let (items)
+      (while (consp value)
+        (push (emacsvox-eat-review--copy-data (car value)) items)
+        (setq value (cdr value)))
+      (nconc (nreverse items) (emacsvox-eat-review--copy-data value))))
    ((vectorp value)
     (apply
      #'vector

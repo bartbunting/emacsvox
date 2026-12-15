@@ -6533,6 +6533,34 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
       (when (buffer-live-p review) (kill-buffer review))
       (when (buffer-live-p source) (kill-buffer source)))))
 
+(ert-deftest emacsvox-eat-frozen-review-dense-colour-screen ()
+  "A screen full of individual styles can be copied at ordinary Lisp depth."
+  (save-window-excursion
+    (with-temp-buffer
+      (setq major-mode 'eat-mode)
+      (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+            review)
+        (unwind-protect
+            (progn
+              (eat-term-resize eat-terminal 80 24)
+              (eat-term-process-output
+               eat-terminal (apply #'concat (make-list 960 "\e[31ma\e[32mb")))
+              (eat-term-redisplay eat-terminal)
+              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+              (let ((max-lisp-eval-depth 1600)
+                    (styles (plist-get emacsvox-eat--screen-snapshot :styles)))
+                (should (= (length styles) 1920))
+                (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+                  (setq review (save-current-buffer (emacsvox-eat-review-screen))))
+                (setcar (car styles) 12)
+                (with-current-buffer review
+                  (should (equal (plist-get emacsvox-eat-review--snapshot :size) '(80 . 24)))
+                  (should (= (caar (plist-get emacsvox-eat-review--snapshot :styles)) 0))
+                  (should (get-text-property (- (point-max) 2) 'face))
+                  (should (= (emacsvox-eat-review--row-at-point) 23)))))
+          (when (buffer-live-p review) (kill-buffer review))
+          (eat-term-delete eat-terminal))))))
+
 (ert-deftest emacsvox-eat-frozen-review-navigation-is-row-bounded ()
   "Frozen navigation interrupts stale rows and reports explicit boundaries."
   (let ((source (generate-new-buffer " *emacsvox-eat-review-nav*"))
