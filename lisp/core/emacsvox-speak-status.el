@@ -290,6 +290,8 @@ the sound before the server starts it."
   (tts-stop all)
   (let ((emacsvox-speak--destination-started t)
         (tts-stop-immediately nil)
+        (emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
         (emacsvox-aural-submission-occasion
          (or emacsvox-aural-submission-occasion
              (if (memq icon '(select-object tick-tick)) 'navigation 'state-change))))
@@ -463,15 +465,52 @@ dont customize the header.")
   "Default header-line-format defined by Emacsvox.
 Displays name of current buffer.")
 
+(defun emacsvox-speak--destination-header (header)
+  "Put the buffer name before HEADER once, retaining its speech protection."
+  (let* ((name (buffer-name))
+         (case-fold-search nil)
+         (separator "[[:space:]|:–—]")
+         (pattern (concat "\\(?:\\`\\|" separator "\\)\\(" (regexp-quote name)
+                          "\\)\\(?:\\'\\|" separator "\\)"))
+         (trim (concat separator "+"))
+         (pos 0) label parts)
+    (save-match-data
+      (while (string-match pattern header pos)
+        (let ((start (match-beginning 1)) (end (match-end 1)))
+          ;; A formatted %b can carry a mask absent from `buffer-name'.
+          (unless label (setq label (substring header start end)))
+          (push (string-trim (substring header pos start) trim trim) parts)
+          (setq pos end))))
+    (push (if label (string-trim-left (substring header pos) trim) header) parts)
+    (let ((title (emacsvox-aural--feedback-copy (or label name)))
+          (detail (string-trim
+                   (emacsvox-aural--feedback-copy
+                    (apply #'emacsvox-speak--join-status-fields (nreverse parts))))))
+      (unless (string-empty-p detail)
+        ;; The header cue belongs with its content, after the name.
+        (put-text-property 0 (length detail) emacsvox-aural-object-property
+                           'destination-header detail)
+        (unless (get-text-property 0 'auditory-icon detail)
+          (put-text-property 0 1 'auditory-icon 'item detail)))
+      (unless label (setq title (propertize title 'personality 'voice-lighten-medium)))
+      (concat
+       (propertize (if (or (string-empty-p title) (string-empty-p detail))
+                       title (concat title " "))
+                   emacsvox-aural-object-property 'destination-buffer)
+       detail))))
+
 (defun emacsvox-speak-header-line ()
   "Speak header line if set."
   (interactive)
   (cond
    (header-line-format
-    (let ((window-count (length (window-list))))
-      (emacsvox-icon 'item)
+    (let ((window-count (length (window-list)))
+          (header (format-mode-line header-line-format)))
+      (unless emacsvox-speak--destination-started (emacsvox-icon 'item))
       (when (> window-count 1) (emacsvox--sox-multiwindow))
-      (tts-notify (format-mode-line header-line-format))))
+      (if emacsvox-speak--destination-started
+          (tts-speak (emacsvox-speak--destination-header header))
+        (tts-notify header))))
    (t
     (tts-notify
      (emacsvox-speak--join-status-fields
