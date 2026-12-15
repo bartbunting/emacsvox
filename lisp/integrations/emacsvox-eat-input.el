@@ -676,33 +676,20 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
       ((or 'delete 'kill)
        (when (and (= new-cursor old-cursor)
                   (<= 0 old-cursor (length old-row)))
-         (let ((effective-old-row (string-trim-right old-row))
-               (effective-new-row
-                (concat
-                 (substring new-row 0 (min new-cursor (length new-row)))
-                 (string-trim-right
-                  (substring new-row (min new-cursor (length new-row)))))))
-           (when-let* ((change
-                       (emacsvox-eat--sequence-change
-                        effective-old-row effective-new-row))
-                     (start (plist-get change :start))
-                     (old-end (plist-get change :old-end))
-                     (new-end (plist-get change :new-end))
-                     ((<= 0 old-cursor (length effective-old-row)))
-                     ((= start old-cursor))
-                     ((= new-end start))
-                     ((< start old-end))
-                     (candidate
-                      (substring effective-old-row start old-end))
-                     (expected
-                      (concat
-                       (substring effective-old-row 0 start)
-                       (substring effective-old-row old-end)))
-                     ((equal expected effective-new-row))
-                     ((not
-                       (emacsvox-eat--snapshot-range-concealed-p
-                        old (+ row-start start) (+ row-start old-end)))))
-             candidate)))))))
+         ;; A longest common prefix can pass the cursor when neighbouring
+         ;; characters match.  Verify the entire edit at the observed cursor.
+         (when-let* ((before (string-trim-right old-row))
+                     ((<= old-cursor (length new-row)))
+                     (after (concat (substring new-row 0 new-cursor)
+                                    (string-trim-right (substring new-row new-cursor))))
+                     (removed (- (length before) (length after)))
+                     ((> removed 0))
+                     (end (+ old-cursor removed))
+                     ((equal after (concat (substring before 0 old-cursor)
+                                           (substring before end))))
+                     ((not (emacsvox-eat--snapshot-range-concealed-p
+                            old (+ row-start old-cursor) (+ row-start end)))))
+           (substring before old-cursor end)))))))
 
 (defun emacsvox-eat--deleted-character-name (character)
   "Return a nonempty spoken name for deleted CHARACTER."

@@ -1214,6 +1214,27 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
         :cursor-offset 2 :cursor-row 0 :cursor-column 2
         :alternate-screen nil)))))
 
+(ert-deftest emacsvox-eat-delete-before-repeated-characters ()
+  "Anchor a forward removal at the cursor even when the next cell matches."
+  (dolist (case '(("$ book" "$ bok" 3 "o")
+                  ("$ aabb" "$ abb " 2 "a")
+                  ("$ two  spaces" "$ two spaces" 5 " ")
+                  ("$ 本本a" "$ 本a" 2 "本")
+                  ("$ book" "$ bot" 3 nil)
+                  ("$ book" "$ bok" 2 nil)
+                  ("$  x" "$ x" 2 nil concealed)))
+    (pcase-let* ((`(,before ,after ,cursor ,expected . ,concealed) case)
+                 (old (emacsvox-eat-test--screen before))
+                 (new (emacsvox-eat-test--screen after)))
+      (dolist (screen (list old new))
+        (setf (plist-get screen :cursor-offset) cursor
+              (plist-get screen :cursor-column) cursor))
+      (when concealed
+        (setf (plist-get old :styles) '((2 3 (:traits (concealed))))))
+      (should (equal (emacsvox-eat--observed-deleted-text
+                      (list :action 'delete :count 1 :screen old) new)
+                     expected)))))
+
 (ert-deftest emacsvox-eat-observed-forward-kills-speak-only-removed-text ()
   "Observed M-d and C-k edits return their exact same-row removals."
   (let ((old
