@@ -529,31 +529,67 @@ For compatibility, any other non-nil value also means failure."
         word-end)
     (downcase text))))
 
+(defun emacsvox-dired--bulk-marks (original arguments operation icon fallback)
+  "Report the actual marks changed by ORIGINAL with ARGUMENTS.
+Use OPERATION, ICON and FALLBACK for the usual direction of the change."
+  (pcase-let* ((prior (current-message))
+               (context (emacsvox-aural-capture-context 'dired 'state-change))
+               (emacsvox-speak-messages nil)
+               (`(,result . ,rows) (emacsvox-dired--track-marks original arguments))
+               (emacsvox-aural-submission-context context)
+               (count (length rows)))
+    (cond
+     ((null rows)
+      (emacsvox-dired--submit-message
+       "No marks changed"
+       (list :role 'filesystem-operation :filesystem-operation-kind operation)
+       'state-change))
+     ((cl-every (lambda (row) (eq (char-after (car row)) ?\s)) rows)
+      (emacsvox-dired--submit-message
+       (format "%d mark%s removed" count (if (= count 1) "" "s"))
+       (emacsvox-dired-operation-facts 'clear-marks) 'state-change 'deselect-object))
+     ((and (eq operation 'change-marks)
+           (eq (char-after (caar rows)) dired-del-marker))
+      (emacsvox-dired--submit-message
+       (format "%d %s flagged for deletion" count (if (= count 1) "entry" "entries"))
+       (emacsvox-dired-operation-facts 'flag-for-deletion) 'state-change 'delete-object))
+     (t
+      (emacsvox-dired--submit-message
+       (or (emacsvox-dired--new-current-message prior) fallback)
+       (emacsvox-dired-operation-facts operation) 'state-change icon)))
+    result))
+
 (defun emacsvox-dired--operation-around
     (orig-fun arguments target operation icon fallback)
   "Call ORIG-FUN with ARGUMENTS and present a Dired operation result.
 TARGET restricts feedback to the matching interactive command.  OPERATION
 identifies the semantic operation, ICON indicates success, and FALLBACK is
 spoken when Dired did not produce a new result message."
-  (if (ems-interactive-p target)
-      (let* ((prior-message (current-message))
-             (context
-              (emacsvox-aural-capture-context 'dired 'state-change))
-             result text failed)
-        (let ((emacsvox-speak-messages nil))
-          (setq result (apply orig-fun arguments)))
-        (setq
-         text (or (emacsvox-dired--new-current-message prior-message)
-                  fallback)
-         failed (emacsvox-dired--failed-result-message-p text))
-        (let ((emacsvox-aural-submission-context context))
-          (emacsvox-dired--submit-message
-           text
-           (emacsvox-dired-operation-facts operation failed)
-           'state-change
-           (if failed 'warn-user icon)))
-        result)
-    (apply orig-fun arguments)))
+  (cond
+   ((not (ems-interactive-p target)) (apply orig-fun arguments))
+   ((memq operation '(toggle-marks clear-marks change-marks mark-directories
+                      mark-executables mark-containing mark-regexp mark-subdirectory
+                      mark-symbolic-links flag-auto-save-files flag-backup-files
+                      flag-regexp flag-garbage-files clean-directory))
+    (emacsvox-dired--bulk-marks orig-fun arguments operation icon fallback))
+   (t
+    (let* ((prior-message (current-message))
+           (context
+            (emacsvox-aural-capture-context 'dired 'state-change))
+           result text failed)
+      (let ((emacsvox-speak-messages nil))
+        (setq result (apply orig-fun arguments)))
+      (setq
+       text (or (emacsvox-dired--new-current-message prior-message)
+                fallback)
+       failed (emacsvox-dired--failed-result-message-p text))
+      (let ((emacsvox-aural-submission-context context))
+        (emacsvox-dired--submit-message
+         text
+         (emacsvox-dired-operation-facts operation failed)
+         'state-change
+         (if failed 'warn-user icon)))
+      result))))
 
 (defmacro emacsvox-dired--define-operation-advice (&rest specifications)
   "Define Dired operation advice from SPECIFICATIONS.
