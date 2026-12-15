@@ -2567,5 +2567,30 @@
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory root t))))
 
+(ert-deftest emacsvox-dired-size-accepts-current-and-parent-directories ()
+  "Inspect the dot entries without treating them as file operations."
+  (let ((root (make-temp-file "dired-dot" t))
+        (last-command nil)
+        buffer spoken)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer (setq buffer (dired-noselect root "-al")))
+          (goto-char (point-min))
+          (dired-goto-next-file)
+          (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'emacsvox-aural-submit-actions) #'ignore)
+                    ((symbol-function 'process-file)
+                     (lambda (&rest _) (insert "4\tignored\n") 0))
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push text spoken))))
+            (dolist (name '("." ".."))
+              (should (equal name (dired-get-filename 'no-dir t)))
+              (execute-kbd-macro "z")
+              (forward-line 1))
+            (should (equal (nreverse spoken)
+                           '("4 kilobytes on disk for current directory" "4 kilobytes on disk for parent directory")))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory root t))))
+
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here

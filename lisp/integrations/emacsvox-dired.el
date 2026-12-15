@@ -1413,7 +1413,10 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
     (setq emacsvox-dired--last-size nil)
     (if (and filename (file-directory-p filename))
         (let ((name (or (emacsvox-dired--protected-filename)
-                        (dired-get-filename 'no-dir)))
+                        (pcase (dired-get-filename 'no-dir t)
+                          ("." "current directory")
+                          (".." "parent directory")
+                          (name name))))
               (bytes (or (and repeat (caddr previous))
                          (emacsvox-dired--disk-usage filename))))
           (if bytes
