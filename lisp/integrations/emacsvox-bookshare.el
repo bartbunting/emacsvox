@@ -1326,7 +1326,7 @@ Useful for fulltext search in a book."
                                emacsvox-bookshare-directory)))))
   
   (let ((xsl (emacsvox-bookshare-xslt directory))
-        (buffer (get-buffer-create "Full Text"))
+        (buffer (generate-new-buffer "Full Text"))
         (command nil)
         (inhibit-read-only t))
     (with-current-buffer buffer
@@ -1337,7 +1337,6 @@ Useful for fulltext search in a book."
              (shell-quote-argument
               (cl-first (directory-files directory 'full "\\.xml\\'")))
              emacsvox-bookshare-html-to-text-command))
-      (erase-buffer)
       (setq buffer-undo-list  t)
       (shell-command command (current-buffer) nil)
       (setq buffer-read-only t)
@@ -1367,18 +1366,15 @@ Useful for fulltext search in a book."
              (directory-files d))
             ))))))
   (let ((xsl (emacsvox-bookshare-xslt directory))
-        (buffer (get-buffer-create "Full Text"))
         (command nil)
         (inhibit-read-only t))
-    (with-current-buffer buffer
+    (with-temp-buffer
       (setq command
             (format
              "%s  --nonet --novalid %s %s "
              emacsvox-xslt xsl
              (shell-quote-argument
               (cl-first (directory-files directory 'full "\\.xml\\'")))))
-      (erase-buffer)
-      (setq buffer-undo-list  t)
       (shell-command command (current-buffer) nil)
       (add-hook
        'emacsvox-eww-post-hook
@@ -1391,8 +1387,7 @@ Useful for fulltext search in a book."
            (plist-put eww-data :dom nil)
            (emacsvox-icon 'open-object)
            (emacsvox-speak-mode-line)))
-      (browse-url-of-buffer)
-      (kill-buffer buffer))))
+      (browse-url-of-buffer))))
 
 ;;;  Navigation in  Bookshare Interaction
 

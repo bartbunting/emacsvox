@@ -976,10 +976,10 @@ in the epub file."
   (let* ((emacsvox-speak-messages nil)
          (epub-file (emacsvox-epub--filename epub-file))
          (directory (file-name-directory epub-file))
-         (eww-epub (get-buffer-create "Full Text EPub"))
          (this-epub (emacsvox-epub-make-epub epub-file))
          (navs (emacsvox-epub-navs this-epub))
          (html (emacsvox-epub-html this-epub))
+         (eww-epub (generate-new-buffer "Full Text EPub"))
          (dom nil)
          (inhibit-read-only t))
     (cl-loop

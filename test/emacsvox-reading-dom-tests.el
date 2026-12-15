@@ -583,5 +583,50 @@
                 (should (equal-including-properties before (buffer-string)))))))))
     (should-not (string-search "task-done" (car result)))))
 
+(defun emacsvox-test--bookshare-render (reader)
+  "Call READER with a sample directory and a local stand-in for xsltproc."
+  (unless (and (executable-find "cat") (file-executable-p "/bin/sh"))
+    (ert-skip "Needs a local shell and cat"))
+  (let* ((directory (make-temp-file "bookshare-render" t))
+         (default-directory (file-name-as-directory directory))
+         (emacsvox-xslt (expand-file-name "transform"))
+         (emacsvox-bookshare-html-to-text-command "cat")
+         (emacsvox-eww-post-hook nil)
+         (emacsvox-speak-messages nil)
+         (tts-quiet t))
+    (unwind-protect
+        (progn
+          (write-region "Input" nil "book.xml" nil 'quiet)
+          (write-region "#!/bin/sh\nprintf '%s\\n' '<html><body>Sample book</body></html>'\n"
+                        nil emacsvox-xslt nil 'quiet)
+          (set-file-modes emacsvox-xslt #o700)
+          (save-window-excursion
+            (funcall reader directory)))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-bookshare-owned-render-buffers ()
+  "Neither Bookshare reader can overwrite another buffer named Full Text."
+  (skip-when (get-buffer "Full Text"))
+  (dolist (reader '(emacsvox-bookshare-eww emacsvox-bookshare-fulltext))
+    (emacsvox-test--bookshare-render
+     (lambda (directory)
+       (let ((original (generate-new-buffer "Full Text"))
+             shown contents)
+         (unwind-protect
+             (progn
+               (with-current-buffer original (insert "Other work"))
+               (cl-letf (((symbol-function 'browse-url-of-buffer)
+                          (lambda (&rest _) (setq contents (buffer-string))))
+                         ((symbol-function 'emacsvox-icon) #'ignore)
+                         ((symbol-function 'emacsvox-speak-mode-line) #'ignore))
+                 (funcall reader directory)
+                 (when (eq reader 'emacsvox-bookshare-fulltext)
+                   (setq shown (current-buffer) contents (buffer-string))))
+               (should (string-match-p "Sample book" contents))
+               (should (eq original (get-buffer "Full Text")))
+               (with-current-buffer original (should (equal "Other work" (buffer-string)))))
+           (when (buffer-live-p shown) (kill-buffer shown))
+           (when (buffer-live-p original) (kill-buffer original))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

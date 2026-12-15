@@ -511,5 +511,31 @@ If DISPLAY is non-nil, show the chapter in the selected window."
       (should-error (emacsvox-eww-open-mark "Place") :type 'user-error)
       (should (equal emacsvox-eww-post-hook (list #'ignore))))))
 
+(ert-deftest emacsvox-epub-owned-render-buffer ()
+  "An open buffer called Full Text EPub is never part of a new book."
+  (skip-when (get-buffer "Full Text EPub"))
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (let* ((directory (make-temp-file "epub-render-" t))
+         (original (generate-new-buffer "Full Text EPub"))
+         (shr-width 63) (shr-use-fonts nil)
+         (emacsvox-eww-post-hook nil) (eww-mode-hook nil)
+         (emacsvox-speak-messages nil) (tts-quiet t)
+         shown)
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer original (insert "Other work"))
+          (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'emacsvox-speak-mode-line) #'ignore))
+            (emacsvox-epub-eww (emacsvox-test--epub-create directory "book.epub")))
+          (setq shown (current-buffer))
+          (should (string-match-p "Fixture chapter" (buffer-string)))
+          (should-not (string-match-p "Other work" (buffer-string)))
+          (should (eq original (get-buffer "Full Text EPub")))
+          (with-current-buffer original (should (equal "Other work" (buffer-string)))))
+      (when (buffer-live-p shown) (kill-buffer shown))
+      (when (buffer-live-p original) (kill-buffer original))
+      (delete-directory directory t))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here
