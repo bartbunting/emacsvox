@@ -41,11 +41,12 @@
      emacsvox--advice-completion-at-point-around)
     (minibuffer-choose-completion :around
      emacsvox--advice-minibuffer-choose-completion-around)
-    (minibuffer-choose-completion-or-exit :after
-     emacsvox--advice-minibuffer-choose-completion-or-exit-after)
+    (minibuffer-choose-completion-or-exit :around
+     emacsvox--advice-minibuffer-choose-completion-or-exit-around)
+    (choose-completion-string :around emacsvox--advice-choose-completion-string-around)
     (switch-to-completions :after
      emacsvox--advice-switch-to-completions-after)
-    (choose-completion :before emacsvox--advice-choose-completion-before)
+    (choose-completion :around emacsvox--advice-choose-completion-around)
     (tmm-goto-completions :after
      emacsvox--advice-tmm-goto-completions-after)
     (tmm-menubar :before emacsvox--advice-tmm-menubar-before)
@@ -137,6 +138,10 @@
         (calls 0)
         feedback)
     (cl-letf (((symbol-function 'tts-speak)
+               (lambda (&rest _) (setq feedback t)))
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (&rest _) (setq feedback t)))
+              ((symbol-function 'emacsvox-aural-submit-actions)
                (lambda (&rest _) (setq feedback t)))
               ((symbol-function 'emacsvox-icon)
                (lambda (&rest _) (setq feedback t))))
@@ -712,6 +717,123 @@
                        (completing-read "Pick: " '("amber" "blue" "coral")))
                      "amber")))
           (should (equal (nreverse spoken) '("amber" "blue" "amber"))))))))
+
+(ert-deftest emacsvox-completion-graphical-choice-distinguishes-insertion-and-exit ()
+  "Report the chosen item once, with the close cue only on actual exit."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+          (completion-list-mode-map (copy-keymap completion-list-mode-map))
+          (completion-auto-help t) (minibuffer-completion-auto-choose nil)
+          (completion-styles '(basic)) (completions-format 'one-column)
+          (completion-cycle-threshold nil) (completion-no-auto-exit nil)
+          (emacsvox-speak-messages nil) (emacsvox-use-icons nil))
+      (define-key minibuffer-local-completion-map [f5] #'minibuffer-complete)
+      (define-key minibuffer-local-completion-map [f6] #'minibuffer-next-completion)
+      (define-key minibuffer-local-completion-map [f7] #'minibuffer-choose-completion)
+      (define-key minibuffer-local-completion-map [f8] #'minibuffer-choose-completion-or-exit)
+      (define-key completion-list-mode-map [f6] #'next-completion)
+      (define-key completion-list-mode-map [f7] #'choose-completion)
+      (dolist (map (list completion-list-mode-map minibuffer-local-completion-map))
+        (define-key map [f9] (lambda () (interactive)
+                               (select-window (active-minibuffer-window))
+                               (exit-minibuffer))))
+      (dolist (command '(choose-completion minibuffer-choose-completion
+                         minibuffer-choose-completion-or-exit))
+        (dolist (stay '(nil t))
+          (ert-info ((format "%s stay=%s" command stay))
+            (let* ((direct (eq command 'choose-completion))
+                   (completion-auto-select direct)
+                   (key (if (eq command 'minibuffer-choose-completion-or-exit) 'f8 'f7))
+                   (keys (append (if direct '(f5 f6) '(f5 f6 f6))
+                                 (if stay (list 21 key 'f9) (list key))))
+                   (unread-command-events nil) accepted cues result
+                   (submit (symbol-function 'emacsvox-aural-submit))
+                   (actions (symbol-function 'emacsvox-aural-submit-actions))
+                   (observe
+                    (lambda (submission)
+                      (dolist (cue (emacsvox-aural-submission-compatibility-actions submission))
+                        (push (emacsvox-aural-compatibility-action-value cue) cues))
+                      (let ((facts (emacsvox-aural-submission-facts submission))
+                            (context (emacsvox-aural-submission-context submission)))
+                        (when (memq 'accepted (plist-get facts :events))
+                          (push (list (emacsvox-aural-submission-content submission)
+                                      (plist-get context :module) (plist-get context :occasion)
+                                      (plist-get facts :role) (plist-get facts :states)
+                                      (plist-get facts :completion-index))
+                                accepted)))
+                      submission)))
+              (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                        ((symbol-function 'tts-speak) #'ignore)
+                        ((symbol-function 'tts--speak) #'ignore)
+                        ((symbol-function 'emacsvox-icon) (lambda (icon) (push icon cues)))
+                        ((symbol-function 'emacsvox-aural-submit)
+                         (lambda (&rest args) (funcall observe (apply submit args))))
+                        ((symbol-function 'emacsvox-aural-submit-actions)
+                         (lambda (&rest args) (funcall observe (apply actions args)))))
+                (setq result (minibuffer-with-setup-hook
+                                 (lambda () (setq unread-command-events keys))
+                               (completing-read "Pick: " '("amber" "blue" "coral")))))
+              (should (equal result "blue"))
+              (should (= 1 (cl-count 'close-object cues)))
+              (should (equal accepted
+                             (list (list (and stay "blue") 'completion 'state-change
+                                         'candidate '(selected) 1)))))))))))
+
+(ert-deftest emacsvox-completion-failed-choice-does-not-confirm-a-button ()
+  "Choosing outside a candidate must not give a success cue."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (completion-list-mode)
+      (let ((last-nonmenu-event nil) events)
+        (cl-letf (((symbol-function 'emacsvox-icon) (lambda (icon) (push icon events)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (_text &rest args) (push (plist-get args :facts) events)))
+                  ((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest args) (push (plist-get args :facts) events))))
+          (should-error (call-interactively #'choose-completion))
+          (should-not events))))))
+
+(ert-deftest emacsvox-completion-graphical-choice-respects-the-field-after-a-callback ()
+  "A callback moving point must not extend speech beyond the selected match."
+  (skip-unless (display-graphic-p))
+  (dolist (private '(nil hidden stale))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Test Man")
+        (save-excursion (insert " unrelated tail"))
+        (when private (overlay-put (make-overlay 6 (point-max)) 'invisible t))
+        (let ((source (current-buffer)) (completion-auto-select t)
+              (completion-auto-help t) (completion-cycle-threshold nil)
+              (completion-styles '(basic)) (completions-sort 'alphabetical)
+              (last-command nil) (minibuffer-scroll-window nil)
+              (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+              (last-nonmenu-event nil) (calls 0) output)
+          (setq-local completion-at-point-functions
+                      (list (lambda ()
+                              (list 6 (point) '("Mango" "Manila")
+                                    :exit-function (lambda (_value _status)
+                                                     (cl-incf calls)
+                                                     (goto-char (point-max)))))))
+          (cl-letf (((symbol-function 'tts--speak)
+                     (lambda (text) (push (substring-no-properties text) output))))
+            (let ((this-command 'completion-at-point)) (call-interactively this-command))
+            (should (derived-mode-p 'completion-list-mode))
+            (when (eq private 'stale)
+              ;; The list still contains private matches after the field changes.
+              (with-current-buffer source
+                (goto-char (point-max))
+                (remove-overlays)))
+            (setq output nil)
+            (let ((this-command 'choose-completion)) (call-interactively this-command)))
+          (should (= calls 1))
+          (with-current-buffer source
+            (should (eobp))
+            (should (equal (buffer-substring-no-properties (point-min) (point-max))
+                           "Test Mango unrelated tail")))
+          (should (equal output (unless private '("Mango")))))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

@@ -53,10 +53,6 @@
   "Run ORIGINAL with PComplete messages silenced."
   (ems-with-messages-silenced (apply original arguments)))
 
-(defun emacsvox--speak-completion-text (start end)
-  "Speak completion text between START and END."
-  (tts-speak (buffer-substring start end)))
-
 (defun emacsvox--completion-around
     (target backward-syntax speaker original arguments)
   "Call ORIGINAL once and announce an interactive completion.
@@ -227,17 +223,67 @@ the range passed to Emacs without requesting completions a second time."
       (emacsvox-advice-completion--in-region ems--interactive-fn-name original arguments)
     (apply original arguments)))
 
-(defun emacsvox--advice-minibuffer-choose-completion-around
-    (original &rest arguments)
-  "Speak text inserted by interactive minibuffer completion."
-  (emacsvox--completion-around
-   'minibuffer-choose-completion "^ >_" #'emacsvox--speak-completion-text
-   original arguments))
+(defvar emacsvox--minibuffer-choice)
+(defvar emacsvox--completion-choice nil
+  "An explicit choice waiting for insertion, or the range Emacs inserted.")
 
-(defun emacsvox--advice-minibuffer-choose-completion-or-exit-after (&rest _)
-  "Announce accepting or exiting minibuffer completion."
-  (when (ems-interactive-p 'minibuffer-choose-completion-or-exit)
-    (emacsvox-speak-line) (emacsvox-icon 'close-object)))
+(defun emacsvox-advice-completion--insert-choice (insert beg end item)
+  "Observe INSERT replacing BEG to END with ITEM in the target buffer."
+  (let* ((choices (when-let* ((list-buffer (get-buffer "*Completions*"))
+                              ((eq (current-buffer)
+                                   (buffer-local-value 'completion-reference-buffer list-buffer))))
+                    list-buffer))
+         (private (or (emacsvox-aural--protected-input-p)
+                      (and choices (buffer-local-value 'emacsvox-aural--private-completions choices))))
+         (order (and choices (buffer-local-value 'emacsvox-speak-completion--order choices)))
+         (index (and order (gethash item order)))
+         (facts (append '(:role candidate :states (selected) :events (accepted))
+                        (when (integerp index) (list :completion-index index))))
+         (start (copy-marker beg))
+         (finish (copy-marker end t)))
+    (unwind-protect
+        (prog1 (funcall (or insert completion-list-insert-choice-function) beg end item)
+          ;; A completion callback can move point away from the insertion.
+          (when (eq (marker-buffer start) (current-buffer))
+            (when (minibufferp)
+              (setq emacsvox--minibuffer-choice (cons num-input-keys facts)))
+            (setq emacsvox--completion-choice
+                  (list (current-buffer) (marker-position start) (marker-position finish)
+                        private facts))))
+      (set-marker start nil)
+      (set-marker finish nil))))
+
+(defun emacsvox--advice-choose-completion-string-around (original &rest arguments)
+  "Observe the insertion in ORIGINAL without treating a preview as acceptance.
+ARGUMENTS supply the chosen value, target buffer, bounds and inserter."
+  (if (not (and (eq emacsvox--completion-choice 'pending) (= 4 (length arguments))))
+      (apply original arguments)
+    (pcase-let ((`(,choice ,buffer ,bounds ,insert) arguments))
+      (funcall original choice buffer bounds
+               (apply-partially #'emacsvox-advice-completion--insert-choice insert)))))
+
+(defun emacsvox--completion-choice-around (target original arguments)
+  "Report a choice by TARGET if ORIGINAL returns after inserting it.
+Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((emacsvox--completion-choice 'pending))
+      (prog1 (apply original arguments)
+        (pcase emacsvox--completion-choice
+          (`(,buffer ,start ,end ,private ,facts)
+           (when (buffer-live-p buffer)
+             (with-current-buffer buffer
+               ;; A nonlocal exit uses the minibuffer close cue instead.
+               (when (minibufferp) (setq emacsvox--minibuffer-choice nil))
+               (let* ((icon (if (eq target 'choose-completion) 'button 'complete))
+                      (options (list :module 'completion :occasion 'state-change :facts facts
+                                     :compatibility-actions
+                                     (list (emacsvox-aural-compatibility-icon icon)))))
+                 (if (and (not private) (not (emacsvox-aural--protected-input-p))
+                          (<= (point-min) start) (< start end) (<= end (point-max)))
+                     (apply #'emacsvox-aural-submit
+                            (emacsvox-aural-source-substring start end) options)
+                   (apply #'emacsvox-aural-submit-actions options)))))))))))
 
 (defvar emacsvox--minibuffer-completion-status)
 
@@ -308,11 +354,6 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 (defun emacsvox--advice-switch-to-completions-after (&rest _)
   "Speak the first completion after switching to the completions buffer."
   (emacsvox-advice-completion--present-candidate 'select-object))
-
-(defun emacsvox--advice-choose-completion-before (&rest _)
-  "Cue an interactive completion choice."
-  (when (ems-interactive-p 'choose-completion)
-    (emacsvox-icon 'button)))
 
 (defun emacsvox--advice-tmm-goto-completions-after (&rest _)
   "Announce an interactive TMM completion."

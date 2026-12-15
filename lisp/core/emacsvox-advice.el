@@ -803,14 +803,12 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  #'emacsvox--advice-completion-at-point-around
  '((name . emacsvox)))
 
-(advice-add
- 'minibuffer-choose-completion :around
- #'emacsvox--advice-minibuffer-choose-completion-around
- '((name . emacsvox)))
+(emacsvox-advice--define-completion-around-advice
+ (choose-completion minibuffer-choose-completion minibuffer-choose-completion-or-exit)
+ emacsvox--completion-choice-around)
 
 (advice-add
- 'minibuffer-choose-completion-or-exit :after
- #'emacsvox--advice-minibuffer-choose-completion-or-exit-after
+ 'choose-completion-string :around #'emacsvox--advice-choose-completion-string-around
  '((name . emacsvox)))
 
 ;;;  advice various input functions to speak:
@@ -882,10 +880,6 @@ When on a close delimiter, speak matching delimiter after a small delay. "
         (next-column-completion previous-column-completion)
         "Speak the selected column in the completion list."
       (emacsvox-advice-completion--candidate)))
-
-(advice-add
- 'choose-completion :before #'emacsvox--advice-choose-completion-before
- '((name . emacsvox)))
 
 ;;;  tmm support
 

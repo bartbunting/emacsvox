@@ -311,11 +311,20 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
                     (not (emacsvox-aural--protected-input-p)))
            minibuffer-default))))))))
 
+(defvar-local emacsvox--minibuffer-choice nil
+  "Input count and acceptance facts from a choice that can exit the prompt.")
+
 (defun emacsvox-minibuffer-exit-hook ()
   "Actions performed when exiting the minibuffer with Emacsvox loaded."
   (tts-stop 'all)
   (remhash  default-directory  emacsvox-pronounce-table)
-  (emacsvox-icon 'close-object))
+  (let ((choice emacsvox--minibuffer-choice))
+    (setq emacsvox--minibuffer-choice nil)
+    (if (and choice (= (car choice) num-input-keys))
+        (emacsvox-aural-submit-actions
+         :module 'completion :occasion 'state-change :facts (cdr choice)
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object)))
+      (emacsvox-icon 'close-object))))
 
 (defun emacsvox--question-around
     (question-icon yes-icon no-icon original arguments)
