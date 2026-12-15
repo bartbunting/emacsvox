@@ -50,8 +50,8 @@ and enabled diagnostic logs.
   and confirmation cues by ear. Automated tests do not establish
   listening comfort or prove physical playback.
 - Continue with file operations, voice overrides, structured documents,
-  mail, terminal and chat buffers, diagnostic failures and backend
-  differences. The inventory includes integrations that have not yet
+  mail, chat buffers, diagnostic failures and backend differences.
+  EAT has a separate investigation. The inventory includes integrations that have not yet
   been exercised interactively.
 
 * Ivy and Proced
@@ -106,6 +106,46 @@ jump completion. Rebuilding the choices from the current listing keeps
 jumps on entries you can still inspect.  (=fafeccb3c=)
 
 * Passwords, fields and copying
+
+** Commands in diagnostic logs
+
+A key binding submitted “Field hidden password” but the diagnostic log
+printed the value twice as part of the function behind the key. Logs
+now identify named commands and label anonymous commands and keyboard
+macros without recording the values or keystrokes they hold.
+(=12326c93f=)
+
+** Printing an action
+
+Printing a function in a message could expose a protected value it
+held. Replay then spoke the value again and copied it to the kill ring.
+The check for protected arguments now covers both interpreted and
+compiled functions. It leaves ordinary names alone.  (=c88f79446=)
+
+** Errors during speech
+
+An error in a presentation hook could copy a protected value into
+Messages and the diagnostic log. Errors during delivery could also
+keep it in the failure record or announce it. These paths now use the
+same checks as command errors, preserving the condition and ordinary
+error details. Tests used deliberately failing hooks and a simulated
+write error.  (=4e48b4e41=)
+
+** Inspecting field properties
+
+In EWW, ~C-e M-p~ on either copy of the password field data read the
+password and put it in the kill ring, Recent Feedback and diagnostics.
+A masked widget revealed the original character as a number. The
+command now says that nothing was copied and leaves the previous kill
+intact. You can still inspect ordinary properties such as the name of a
+face or the setting that hides a fold.  (=0d63e2297=)
+
+** Display properties containing private data
+
+~C-e M-l~ could turn a marked secret in an image description into plain
+text before checking it. A percent sign in a filename could also cause
+a formatting error. The command now checks the original data and treats
+the filename literally.  (=099c4f574=)
 
 ** Masked widgets
 
@@ -250,6 +290,27 @@ audible.  (=3c4fac8bc=)
 
 * Visibility and voices
 
+** Paragraph openings
+
+Reading a buffer could replace a muted part of a word with Animate
+and change subsequent line readings. Reading a short fragment could
+also move point and prevent later paragraphs from receiving emphasis.
+Automatic reading now marks only the speech copy, keeping mapped faces
+and existing voices. Explicit annotation still marks the buffer.
+(=bbccd4fa3=)
+
+** The active selection
+
+Drawing the selection could make muted voices audible. Copying or
+cutting then carried Brighten into the kill ring and the destination.
+Emacsvox now uses the selection face during reading and keeps it out of
+the copied text. Local silence stays local. Explicit silent text stays
+silent after pasting with Voice Lock on.  (=0afcb471e=)
+
+The selection voice still takes precedence over audible emphasis and
+quote depth. Decide whether to use it only on otherwise unstyled text
+or to read selections with their original voices throughout.
+
 ** Starting Voice Lock
 
 On Emacs 30 the global setting said Voice Lock was on, but new buffers
@@ -376,6 +437,39 @@ old mapping named a face that WoMan never applied. The inserted marker
 now uses Bolden Medium during line reading.  (=a76102071=)
 
 * Reading, editing and selection
+
+** Long selections and signed buffer readings
+
+With point at the end of a 52,818-character selection, ~C-e r~ read only
+the following line. In the other direction it could include words before
+the selection. A negative prefix on ~C-e b~ could also read past point.
+The screenful now starts at the beginning of the requested range and
+respects its end, even midway through a line.  (=6adf784d7=)
+
+** Reading a long background buffer
+
+Requesting a long buffer that was not displayed closed another window
+and then failed to recenter. Emacsvox now reads from the other buffer’s
+own point using the selected window’s dimensions. It leaves the display
+alone. Foreground screenful reading still uses the full window.
+Decide whether automatic fallback should retain the existing split.
+(=fdc6fd7f4=)
+
+** Keeping a reading together
+
+A change of voice split a single passage into several Recent Feedback
+entries. In a short history the opening could disappear before you could
+check it. Sentence, expression, paragraph, page, region, buffer and
+screenful readings now keep one entry within the history limits.
+Separate objects such as Org headings and quoted passages retain their
+identities.  (=4f1b02f2b=)
+
+** Selection and scroll sounds
+
+Expression and screenful reading sent the stop after the opening sound.
+That could cancel the very sound that marked the start. The stop now
+precedes the sound and the words. A folded opening no longer takes
+the sound away with it. Check the timing by ear.  (=4f1b02f2b=)
 
 ** Deleting a widget line
 
@@ -1323,6 +1417,30 @@ readings, so the device and audible warning still need checking.
 
 * Speech delivery and interruption
 
+** Reading a row of Recent Feedback
+
+Space read the preview in one voice, including words that the original
+voice settings had silenced. It also said “Heard at” when only the
+queue time was known. Space now uses the recorded voices, like period
+on the content cell. It says “Queued at” and avoids a second full stop
+when the preview already ends in punctuation.  (=12ec854c8=)
+
+** Recording a review
+
+With interface recording enabled, period added a separate entry for
+each part of the review. In a three-entry history the first review
+could displace its source, preventing further inspection. Each review
+now adds one entry with the original voice changes intact. Interface
+recording remains off by default.  (=03477ad84=)
+
+** Inspecting an overlay
+
+~C-e M-l~ sent a stop between the sound and the words and left two
+history entries. The reader now stops first when interruption is on.
+The left, right or display sound travels with the text in a single
+inspection. Each part of the text keeps its voice.
+(=099c4f574=)
+
 ** Echo area cues
 
 A message cue could interrupt the main speaker and create a second
@@ -1489,6 +1607,22 @@ insertion filters and avoids a duplicate minibuffer echo. Errors and
 manual line reading remain available.  (=b5bdea080=)
 
 * Regression coverage
+
+** Checking mail settings at startup
+
+The startup check for stale byte-code missed the new quotation settings.
+An old compiled copy could have changed what the settings menu offered.
+The check now includes the module. The generated reference also states
+when a quotation voice applies to text with an inline face.
+(=7a98dcb7e=, =3e0b5a2a4=)
+
+** Reading a selection before copying it
+
+The manual workflow test disabled the speech submission it expected
+to observe. It now uses a private speech process and checks both the
+submitted selection and the queued words. It also checks the exact
+text, including the final newline, after copying and pasting.
+(=6e21bc913=)
 
 ** Cancellation after a spelling test
 
