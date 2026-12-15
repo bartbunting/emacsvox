@@ -1024,6 +1024,12 @@ b Browse
                 (emacsvox-bookshare-get-author)
                 (emacsvox-bookshare-get-title) format)))))
 
+(defun emacsvox-bookshare--download-confirmation (target)
+  "Confirm the completed download to TARGET with its existing sound."
+  (emacsvox-speak--echo-result
+   'bookshare (format "Downloaded content to %s" target)
+   '(:events (operation-completed)) 'state-change 'task-done))
+
 (defun emacsvox-bookshare-download-daisy-at-point ()
   "Download Daisy version of book under point.
 Target location is generated from author and title."
@@ -1041,8 +1047,7 @@ Target location is generated from author and title."
          (line-beginning-position) (line-end-position)
          (list'face 'bold
                     'auditory-icon 'select-object))
-        (emacsvox-icon 'task-done)
-        (message "Downloaded content to %s" target))
+        (emacsvox-bookshare--download-confirmation target))
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-daisy id new))
@@ -1066,8 +1071,7 @@ Target location is generated from author and title."
          (line-beginning-position) (line-end-position)
          (list'face 'bold
                     'auditory-icon 'select-object))
-        (emacsvox-icon 'task-done)
-        (message "Downloaded content to %s" target))
+        (emacsvox-bookshare--download-confirmation target))
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-audio id new))
@@ -1091,8 +1095,7 @@ Target location is generated from author and title."
          (line-beginning-position) (line-end-position)
          (list'face 'bold
                     'auditory-icon 'select-object))
-        (emacsvox-icon 'task-done)
-        (message "Downloaded content to %s" target))
+        (emacsvox-bookshare--download-confirmation target))
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-epub-3 id new))
@@ -1116,8 +1119,7 @@ Target location is generated from author and title."
          (line-beginning-position) (line-end-position)
          (list'face 'bold
                     'auditory-icon 'select-object))
-        (emacsvox-icon 'task-done)
-        (message "Downloaded content to %s" target))
+        (emacsvox-bookshare--download-confirmation target))
        (t (error "Error downloading content.")))))))
 
 (defun emacsvox-bookshare--unpack (target directory)

@@ -823,5 +823,37 @@
           (should (memq 'operation-completed (plist-get facts :events)))
         (should-not (string-search "No Bookshare results" (nth 2 output)))))))
 
+(ert-deftest emacsvox-bookshare-download-queues-confirmation-after-stop ()
+  "Keep one completion cue and identify the transfer on a shared speaker."
+  (skip-unless (display-graphic-p))
+  (dolist (key '("D" "B" "A" "3"))
+    (ert-info (key)
+      (let* ((result
+              (emacsvox-test--bookshare-output
+               (lambda ()
+                 (emacsvox-test--bookshare-results)
+                 (search-forward "Blue")
+                 (end-of-line)
+                 (let ((tts-notify-process tts-speaker-process)
+                       (emacsvox-speak-messages t) (emacsvox-last-message nil)
+                       (inhibit-message nil))
+                   (cl-letf (((symbol-function 'emacsvox-bookshare-download-internal)
+                              (lambda (_url path)
+                                (write-region "Archive" nil path nil 'quiet)
+                                0)))
+                     (call-interactively (key-binding key)))))))
+             (wire (car result)))
+        (should (string-match "task-done" wire))
+        (should-not (string-match-p "^s$" wire (match-end 0)))
+        (should-not (string-match-p "task-done" wire (match-end 0)))
+        (should (string-match "Downloaded content" wire (match-end 0)))
+        (should-not (string-match-p "Downloaded content" wire (match-end 0)))
+        (let* ((plan (car (last (cadr result))))
+               (context (emacsvox-aural-concrete-plan-context plan)))
+          (should (eq (plist-get context :module) 'bookshare))
+          (should (eq (plist-get context :occasion) 'state-change))
+          (should (memq 'operation-completed
+                        (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
