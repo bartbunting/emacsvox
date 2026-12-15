@@ -528,7 +528,7 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
        (lambda ()
          (emacsvox-speak-load-directory-settings)
          (emacsvox-epub--remember-page epub)
-         (emacsvox-speak-rest-of-buffer))))))
+         (emacsvox-speak--read-from-point 'epub))))))
 
 (defun emacsvox-epub-browse-files (epub)
   "Browse list of HTML files in  EPub.

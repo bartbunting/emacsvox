@@ -227,8 +227,9 @@
         nil
         ("plocate" "-i" "Accessible Emacs"))))))
 
-(defun emacsvox-test--epub-read (html tracked reader)
-  "Render HTML in EWW and record speech from READER with TRACKED support."
+(defun emacsvox-test--epub-read (html tracked reader &optional display)
+  "Render HTML and record speech from READER with TRACKED support.
+If DISPLAY is non-nil, show the chapter in the selected window."
   (unless (libxml-available-p) (ert-skip "EWW needs libxml"))
   (require 'emacsvox-tracked-reading)
   (let* ((speaker (make-pipe-process :name "epub-test" :noquery t))
@@ -257,6 +258,7 @@
         (with-temp-buffer
           (let ((target (current-buffer)))
             (eww-mode)
+            (when display (switch-to-buffer target))
             (setq-local eww-data (list :url url :title "Chapter"))
             (setq-local emacsvox-use-icons t)
             (process-put speaker tts--tracked-playback-completion-property tracked)
@@ -423,6 +425,43 @@
             (check-page "Other" nil)
             (eww-forward-url)
             (check-page "Second" second)))))))
+
+(ert-deftest emacsvox-epub-chapter-reading-does-not-require-tracking ()
+  "Read a short chapter on either server and identify the source in each plan."
+  (dolist (tracked '(nil t))
+    (let* (contexts
+           (emacsvox-aural-plan-presented-hook
+            (list (lambda (plan)
+                    (push (emacsvox-aural-concrete-plan-context plan) contexts))))
+           (wire
+            (emacsvox-test--epub-read
+             (concat "<html><head><title>Chapter</title></head>"
+                     "<body><p>Opening.</p><p>Closing.</p></body></html>")
+             tracked (lambda () (emacsvox-epub-url-executor "cid:part.xhtml")))))
+      (should (string-match-p "select-object" wire))
+      (should (string-match-p "Opening" wire))
+      (should (eq (and (string-match-p "tracked_dispatch" wire) t) tracked))
+      (unless tracked (should (string-match-p "Closing" wire)))
+      (should contexts)
+      (dolist (context contexts)
+        (should (eq (plist-get context :module) 'epub))
+        (should (eq (plist-get context :occasion) 'continuous))))))
+
+(ert-deftest emacsvox-epub-long-chapter-without-tracking-reads-one-page ()
+  "Bound the first reading without changing window layout or inventing a position."
+  (save-window-excursion
+    (delete-other-windows)
+    (let* ((other (split-window-below))
+           (wire
+            (emacsvox-test--epub-read
+             (concat "<html><head><title>Long</title></head><body><p>Opening.</p>"
+                     (apply #'concat (make-list 1500 "<p>One sentence for each paragraph.</p>"))
+                     "<p>Closing.</p></body></html>")
+             nil (lambda () (emacsvox-epub-url-executor "cid:part.xhtml")) t)))
+      (should (window-live-p other))
+      (should (string-match-p "Opening" wire))
+      (should-not (string-match-p "Closing\\|tracked_dispatch" wire))
+      (should (< (length wire) 10000)))))
 
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

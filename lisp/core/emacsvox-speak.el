@@ -1117,6 +1117,26 @@ Useful to listen to a buffer without switching  contexts."
 
 (require 'emacsvox-tracked-reading)
 
+(defun emacsvox-speak--read-from-point (module)
+  "Read a result from point for MODULE with the available speech server.
+Use tracked reading when possible.  Otherwise read a short passage
+or one screenful without moving point or rearranging windows."
+  (emacsvox-aural-call-with-submission
+   (lambda ()
+     (if (and (not tts-quiet) (tts-tracked-playback-completion-p))
+         (emacsvox-speak-rest-of-buffer)
+       (tts-stop 'all)
+       (let ((tts-stop-immediately nil)
+             (start (point)))
+         (emacsvox-aural--submit-passage
+          (or (emacsvox-speak-region-content start (point-max))
+              (save-excursion
+                (let ((window (get-buffer-window (current-buffer))))
+                  (vertical-motion (max 1 (window-body-height window)) window)
+                  (emacsvox-aural-source-substring start (point)))))
+          'select-object))))
+   :module module :occasion 'continuous))
+
 (declare-function emacsvox--choice-active-p "emacsvox-advice-input")
 (declare-function emacsvox--choice-help "emacsvox-advice-input")
 
