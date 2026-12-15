@@ -98,8 +98,6 @@ DOCSTRING and BODY define the feedback function for each command."
 
 ;;;   Advice Replace
 
-(voice-setup-add-map '((query-replace voice-animate)))
-
 (require 'emacsvox-advice-search)
 
 (advice-add

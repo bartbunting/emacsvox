@@ -1651,5 +1651,37 @@
                       (should-not (buffer-modified-p)))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-query-replace-graphical-default-match-voice ()
+  "Check the actual match voice and reject conflicting default mappings."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "query-voice" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null")
+         (tts-quiet nil) (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+         (query-replace-highlight t) (query-replace-lazy-highlight nil)
+         (query-replace-show-replacement nil)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural-presentation-history-limit 8))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "First match last.\n")
+            (goto-char (point-min))
+            (let ((voice-lock-mode t)
+                  (unread-command-events (list ?n)))
+              (funcall-interactively #'query-replace "match" "new")
+              (should-not unread-command-events))
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+            (let* ((runs (cl-loop for entry in emacsvox-aural-presentation-history
+                                  append (emacsvox-aural-presentation-record-runs entry)))
+                   (plan (car (should (cl-find "match" runs :key #'cadr :test #'equal)))))
+              (should (eq (emacsvox-aural-concrete-content-voice-request
+                           (emacsvox-aural-concrete-plan-content plan))
+                          'bolden)))
+            ;; Another declaration can win at startup and lose when voices reload.
+            (should-not (plist-get (voice-setup-face-mapping-diagnostic 'query-replace)
+                                   :conflict))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
