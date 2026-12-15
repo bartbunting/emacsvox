@@ -236,9 +236,19 @@
     (insert "alpha beta")
     (goto-char 1)
     (let ((isearch-success nil)
+          (isearch-error nil)
+          (isearch-string "alpha")
+          (emacsvox-speak-messages nil)
+          (emacsvox-use-icons t)
           (isearch-other-end 6)
           events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit-actions)
+                 (lambda (&rest args)
+                   (push (list (plist-get args :facts)
+                               (mapcar #'emacsvox-aural-compatibility-action-value
+                                       (plist-get args :compatibility-actions)))
+                         events)))
+                ((symbol-function 'emacsvox-icon)
                  (lambda (icon) (push (list 'icon icon) events)))
                 ((symbol-function 'sit-for) (lambda (&rest _) t))
                 ((symbol-function 'tts-speak)
@@ -254,7 +264,7 @@
       (should
        (equal
         (nreverse events)
-        '((icon search-miss)
+        '(((:events (operation-failed)) (search-miss))
           (icon search-hit)
           (speak "alpha beta" voice-bolden))))
       (should-not (get-text-property 1 'personality)))))
@@ -653,6 +663,50 @@
                   (should (string-match-p "hidden" text))
                   (should-not (string-match-p "samplephrase" text))))
             (when isearch-mode (isearch-done))))))))
+
+(ert-deftest emacsvox-isearch-graphical-no-hit-on-undo-or-incomplete-pattern ()
+  "Compare actual Isearch state with the speech queue and the chosen cue."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (spec '((nil "alxx" "alx" "No match, alx")
+                    (nil "a" "" "Empty search")
+                    (nil "" "" "Empty search")
+                    (t "[x" "[" "Incomplete regexp, [")))
+      (pcase-let ((`(,regexp ,input ,query ,expected) spec))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "alpha first\nsecond alpha\n")
+          (goto-char 1)
+          (let ((isearch-lazy-count nil) (isearch-lazy-highlight nil)
+                (isearch-wrap-pause 'yes) (search-ring nil) (regexp-search-ring nil)
+                (emacsvox-use-icons nil) (emacsvox-last-message nil)
+                (emacsvox-isearch--message-states nil) spoken cues)
+            (unwind-protect
+                (cl-letf (((symbol-function 'emacsvox-icon)
+                           (lambda (cue) (push cue cues)))
+                          ((symbol-function 'tts--speak)
+                           (lambda (text)
+                             (push (list text emacsvox-aural-submission-module
+                                         emacsvox-aural-submission-occasion
+                                         (plist-get emacsvox-aural-submission-facts :events))
+                                   spoken))))
+                  (isearch-mode t regexp)
+                  (dolist (char (string-to-list input))
+                    (let ((last-command-event char))
+                      (call-interactively #'isearch-printing-char)))
+                  (when regexp
+                    (should isearch-error)
+                    (should-not (memq 'search-hit cues))
+                    (should (equal (caar spoken) "Incomplete regexp")))
+                  (setq spoken nil cues nil)
+                  (call-interactively #'isearch-delete-char)
+                  (should (equal query isearch-string))
+                  (should-not (memq 'search-hit cues))
+                  (should (equal spoken
+                                 (list (list expected 'core 'navigation
+                                             (unless (string-empty-p query)
+                                               '(operation-failed)))))))
+              (when isearch-mode (isearch-done)))))))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

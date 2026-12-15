@@ -175,19 +175,52 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
     (let ((emacsvox-aural-submission-occasion 'navigation))
       (tts-speak line))))
 
+(defun emacsvox-isearch--present (text cue &optional event)
+  "Present TEXT and CUE together for a search EVENT."
+  (let ((options
+         (list :module (or emacsvox-aural-module 'core) :occasion 'navigation
+               :facts (when event (list :events (list event)))
+               :compatibility-actions (when cue (list (emacsvox-aural-compatibility-icon cue)))
+               :delivery-policy 'replaceable :replacement-key 'speaker
+               :interruption-policy 'lane)))
+    (if text (apply #'emacsvox-aural-submit text options)
+      (apply #'emacsvox-aural-submit-actions options))))
+
+(defun emacsvox-isearch--report-nonmatch (&optional review)
+  "Report an error, miss or empty search and return non-nil when handled.
+REVIEW includes the restored query after undo.  The live Isearch message
+already includes the query and failure when match counting is enabled."
+  (cond
+   ((or isearch-error (not isearch-success))
+    (let* ((status (cond ((equal isearch-error "incomplete input") "Incomplete regexp")
+                         ((equal isearch-error "No previous search string") isearch-error)
+                         (isearch-error "Search error")
+                         ((not emacsvox-use-icons) "No match")))
+           (query (when (and review (not (string-empty-p isearch-string)))
+                    (propertize isearch-string 'personality 'voice-bolden))))
+      (emacsvox-isearch--present
+       (unless emacsvox-speak-messages
+         (if (and status query) (concat status ", " query) (or status query)))
+       'search-miss 'operation-failed))
+    t)
+   ((string-empty-p isearch-string)
+    (unless emacsvox-speak-messages
+      (emacsvox-isearch--present "Empty search" nil))
+    t)))
+
 (defun emacsvox--advice-isearch-search-after (&rest _)
-  "Speak the hit."
-  (if (not isearch-success)
-      (emacsvox-icon 'search-miss)
+  "Speak a hit only when a complete query matched."
+  (unless (emacsvox-isearch--report-nonmatch)
     (emacsvox-icon 'search-hit)
     (when (sit-for 0.1) (emacsvox--isearch-speak-hit))))
 
 (defun emacsvox--advice-isearch-delete-char-after (&rest _)
   "Speak the shortened isearch string and current hit."
-  (tts-speak (propertize isearch-string 'personality 'voice-bolden))
-  (when (sit-for 0.1)
-    (emacsvox-icon 'search-hit)
-    (emacsvox--isearch-speak-hit)))
+  (unless (emacsvox-isearch--report-nonmatch t)
+    (tts-speak (propertize isearch-string 'personality 'voice-bolden))
+    (when (sit-for 0.1)
+      (emacsvox-icon 'search-hit)
+      (emacsvox--isearch-speak-hit))))
 
 (defun emacsvox--advice-isearch-toggle-case-fold-after (&rest _)
   "Announce the new isearch case-fold state."
