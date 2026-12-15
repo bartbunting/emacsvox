@@ -10365,6 +10365,12 @@ default Terminal profile follows arrow movement and clear changes in selection
 highlighting. Each application interprets printable keys. For editing
 commands and their spoken feedback@comma{} see @ref{Vim in EAT, , Vim in EAT}.
 
+In a pager such as @code{less}@comma{} the cursor often stays on the status line.
+Press Down to hear the new bottom line above it@comma{} or Up to hear the new
+top line. Emacsvox checks that the text scrolled by one row. A blank
+line gives your usual empty-line cue. Page jumps and redraws without
+a clear overlap get no scroll announcement.
+
 After a silent update@comma{} use @kbd{C-e q l} to read the cursor row@comma{} @kbd{C-e q d} to
 hear what changed or @kbd{C-e q h} to hear where Emacsvox thinks the focus is.
 For line-by-line inspection@comma{} open frozen review with @kbd{C-e q r}. You can

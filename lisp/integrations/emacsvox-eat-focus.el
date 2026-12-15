@@ -415,6 +415,56 @@ Read only an unanswered question ending in a colon, never input after it."
                 ((string-match "\\`? \\([^:]+:\\)\\'" prompt)))
       (emacsvox-eat--bounded-focus-text (match-string 1 prompt)))))
 
+(defun emacsvox-eat--arrow-scroll-row (diff snapshot)
+  "Return the row exposed by a single vertical arrow in DIFF and SNAPSHOT.
+A pager can leave its cursor on the final status row, even as the
+status text changes.  All overlapping rows above it must agree."
+  (when-let* ((navigation (plist-get diff :navigation))
+              ((eq (plist-get navigation :unit) 'arrow))
+              ((equal (plist-get navigation :count) 1))
+              ((not (plist-get navigation :ambiguous)))
+              ((plist-get diff :text-changed))
+              ((not (plist-get diff :size-changed)))
+              ((not (plist-get diff :alternate-screen-changed)))
+              (height (cdr (plist-get snapshot :size)))
+              ((>= height 4))
+              ((not (or (plist-get diff :prompt-output)
+                        (plist-get diff :command-completed))))
+              ((equal (1- height) (plist-get navigation :cursor-row)))
+              ((equal (1- height) (plist-get diff :old-cursor-row)))
+              ((equal (1- height) (plist-get snapshot :cursor-row)))
+              (old (plist-get diff :old-rows))
+              (new (plist-get snapshot :rows))
+              ((= height (length old) (length new)))
+              (direction (plist-get navigation :direction))
+              ((memq direction '(up down)))
+              (earlier (butlast (if (eq direction 'down) old new)))
+              (later (butlast (if (eq direction 'down) new old)))
+              (shared (cdr earlier))
+              ((equal shared (butlast later)))
+              ((not (equal (cdr later) (butlast earlier))))
+              ;; Repeated padding or a single repeated label is weak evidence.
+              (first (seq-find (lambda (row) (not (string-blank-p row))) shared))
+              ((seq-some (lambda (row) (and (not (string-blank-p row))
+                                            (not (equal first row))))
+                         shared)))
+    (if (eq direction 'down) (car (last later)) (car earlier))))
+
+(defun emacsvox-eat--present-arrow-scroll (diff snapshot)
+  "Present a confirmed single-row scroll in DIFF and SNAPSHOT."
+  (when-let* ((row (emacsvox-eat--arrow-scroll-row diff snapshot)))
+    (let ((key (emacsvox-eat--terminal-delivery-key 'focus)))
+      (if-let* ((text (emacsvox-eat--bounded-output (list (string-trim-right row)))))
+          (emacsvox-eat--submit
+           text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+           'navigation nil 'replaceable key)
+        (emacsvox-aural-submit-actions
+         :facts (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation
+                                     '(:line-condition empty))
+         :module 'eat :occasion 'navigation :lane 'main
+         :delivery-policy 'replaceable :replacement-key key)))
+    t))
+
 (defun emacsvox-eat--main-screen-navigation-text (diff snapshot)
   "Return conservative main-screen navigation feedback for DIFF and SNAPSHOT.
 Left and right movement name the rendered character reached.  Word movement

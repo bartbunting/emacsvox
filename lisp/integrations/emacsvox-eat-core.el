@@ -455,6 +455,8 @@ Do nothing when an input start is already known for the current prompt."
           (emacsvox-eat--retain-screen-change diff snapshot)
           (emacsvox-eat--present-likely-focus focus)
           t))
+       ((emacsvox-eat--present-arrow-scroll diff snapshot)
+        (emacsvox-eat--retain-screen-change diff snapshot))
        ((emacsvox-eat--main-screen-navigation-text diff snapshot)
         (emacsvox-eat--retain-screen-change diff snapshot)
         (emacsvox-eat--present-main-screen-navigation diff snapshot)

@@ -5002,6 +5002,53 @@ With QUOTE, use the semi-character quoted input command."
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
+(ert-deftest emacsvox-eat-pager-arrows-read-only-a-confirmed-scroll ()
+  "Follow one exposed row above a pager prompt on either display."
+  (dolist (alternate '(t nil))
+    (with-temp-buffer
+      (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+            speech actions)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
+                      ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args) (push (cons text args) speech)))
+                      ((symbol-function 'emacsvox-aural-submit-actions)
+                       (lambda (&rest args) (push args actions))))
+              (eat-term-resize eat-terminal 32 5)
+              (cl-labels ((show (rows &optional key status)
+                            (setq speech nil actions nil)
+                            (emacsvox-eat-test--deliver-screen
+                             eat-terminal
+                             (concat "\e[H\e[2J" (string-join rows "\r\n")
+                                     "\r\n" (or status ":")) key)
+                            (mapcar #'car speech)))
+                (when alternate
+                  (emacsvox-eat-test--deliver-screen eat-terminal "\e[?1049h"))
+                (show '("One" "Two" "Three" "Four"))
+                (should (equal (show '("Two" "Three" "Four" "Five") 'down "(END)")
+                               '("Five")))
+                (should (eq (plist-get (cdar speech) :occasion) 'navigation))
+                (should (eq (plist-get (cdar speech) :delivery-policy) 'replaceable))
+                (should (equal (show '("One" "Two" "Three" "Four") 'up) '("One")))
+                (should (equal (show '("Two" "Three" "Four" "界\e[8mhidden\e[m") 'down)
+                               '("界")))
+                (should-not (show '("Three" "Four" "界\e[8mhidden\e[m" "") 'down))
+                (should (eq (plist-get (plist-get (car actions) :facts) :line-condition)
+                            'empty))
+                (dolist (key '(nil next up))
+                  (show '("One" "Two" "Three" "Four"))
+                  (should-not (show '("Two" "Three" "Four" "Five") key)))
+                (should-not (show '("Four" "Five" "Six" "Seven") 'down))
+                (should-not (show '("Five" "Other" "Seven" "Eight") 'down))
+                ;; The same shift could be either direction.
+                (show '("A" "B" "A" "B"))
+                (should-not (show '("B" "A" "B" "A") 'down))
+                (show '("A" "B" "B" "B"))
+                (should-not (show '("B" "B" "B" "C") 'down))))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-pager-fixture-bounds-repaint-and-retains-review ()
   "A less-shaped repaint stays quiet but remains explicitly reviewable."
   (with-temp-buffer
