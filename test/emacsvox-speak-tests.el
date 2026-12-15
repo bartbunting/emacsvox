@@ -1747,7 +1747,7 @@
             (emacsvox-speak-messages nil)
             (message-log-max 1000)
             (inhibit-message nil)
-            (start (with-current-buffer "*Messages*" (point-max))))
+            (start (with-current-buffer "*Messages*" (point-max-marker))))
         (overlay-put overlay 'display
                      (list 'image :type 'svg :data (propertize "Ginger" 'secret t)))
         (should (equal (call-interactively #'emacsvox-speak-overlay-properties)

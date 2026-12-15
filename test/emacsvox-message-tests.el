@@ -735,7 +735,7 @@
          (field (propertize "Amaryllis" 'secret t))
          (emacsvox-aural-delivery-failed-hook
           (list (lambda (_) (signal 'wrong-type-argument (list 'integerp field)))))
-         (mark (with-current-buffer "*Messages*" (point-max))))
+         (mark (with-current-buffer "*Messages*" (point-max-marker))))
     (unwind-protect
         (with-temp-buffer
           (insert field)

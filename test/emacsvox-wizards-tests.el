@@ -146,7 +146,7 @@
               (goto-char (point-min))
               (let ((completing-read-function (lambda (&rest _) (symbol-name property)))
                     (emacsvox-last-message nil)
-                    (start (with-current-buffer "*Messages*" (point-max)))
+                    (start (with-current-buffer "*Messages*" (point-max-marker)))
                     (expected (pcase property
                                 ('face "eww-form-text")
                                 ('invisible "outline")

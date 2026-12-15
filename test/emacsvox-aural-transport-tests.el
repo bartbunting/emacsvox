@@ -7617,7 +7617,7 @@ is the default inherited by a newly created TTS scratch buffer."
                    ((eq this-command 'outside)
                     (signal 'wrong-type-argument (list 'symbolp (list field))))
                    (t (error "Missing label"))))))
-         (mark (with-current-buffer "*Messages*" (point-max))))
+         (mark (with-current-buffer "*Messages*" (point-max-marker))))
     (unwind-protect
         (with-temp-buffer
           (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
