@@ -2332,7 +2332,7 @@ via command `org-insert-link' bound to \\[org-insert-link]."
   (tts-set-rate (+ tts-speech-rate-base (* tts-speech-rate-step  3)))
   (tts-set-punctuations 'some)
   (when tts-split-caps(tts-toggle-split-caps))
-  (emacsvox-speak-rest-of-buffer))
+  (emacsvox-speak--read-from-point 'eww))
 
 ;;;  Shell Command On URL Under Point:
 (defvar emacsvox-eww-url-shell-commands

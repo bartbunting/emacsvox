@@ -900,17 +900,65 @@
       (should (eq tts-punctuation-mode 'some))
       (should-not tts-punctuation-mode-override))))
 
-(ert-deftest emacsvox-eww-reading-settings-use-prose-punctuation ()
-  "The explicit EWW reading preset selects `some' punctuation."
-  (with-temp-buffer
-    (setq major-mode 'eww-mode)
-    (let ((tts-speaker-process nil)
-          (tts-split-caps nil))
-      (cl-letf (((symbol-function 'tts-set-rate) #'ignore)
-                ((symbol-function 'emacsvox-speak-rest-of-buffer) #'ignore))
-        (emacsvox-eww-reading-settings))
-      (should (eq tts-punctuation-mode 'some))
-      (should (eq tts-punctuation-mode-override 'some)))))
+(defun emacsvox-test--eww-output (reader &optional tracked)
+  "Run READER with optional TRACKED support and return EWW speech and plans."
+  (let* ((speaker (make-pipe-process :name "eww-reading" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil)
+         (emacsvox-use-icons t)
+         (emacsvox--tracked-reading-session nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (target text)
+                     (when (eq speaker target) (push text writes)))))
+          (process-put speaker tts--tracked-playback-completion-property tracked)
+          (funcall reader)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)))
+      (when emacsvox--tracked-reading-session
+        (emacsvox--tracked-reading-cancel t))
+      (delete-process speaker))))
+
+(ert-deftest emacsvox-eww-reading-settings-read-prose-from-point ()
+  "The prose preset starts reading at point on either kind of speech server."
+  (dolist (tracked '(nil t))
+    (with-temp-buffer
+      (let ((eww-mode-hook nil)) (eww-mode))
+      (let ((inhibit-read-only t))
+        (insert "Earlier.\n")
+        (save-excursion (insert "Reading here.\nFinal words.\n")))
+      (setq-local tts-split-caps tracked)
+      (let* ((start (point))
+             (result
+              (emacsvox-test--eww-output
+               (lambda () (call-interactively #'emacsvox-eww-reading-settings))
+               tracked))
+             (wire (car result)))
+        (should (= start (point)))
+        (should-not tts-split-caps)
+        (should (= tts-speech-rate (+ tts-speech-rate-base (* 3 tts-speech-rate-step))))
+        (should (eq tts-punctuation-mode 'some))
+        (should (eq tts-punctuation-mode-override 'some))
+        (should (string-match-p "Reading here" wire))
+        (should-not (string-match-p "Earlier" wire))
+        (should (eq (and (string-match-p "tracked_dispatch" wire) t) tracked))
+        (unless tracked (should (string-match-p "Final words" wire)))
+        (should (eq 'eww (plist-get (emacsvox-aural-concrete-plan-context
+                                     (car (cadr result))) :module)))))))
 
 (ert-deftest emacsvox-eww-readable-calls-original-once ()
   "Readable conversion preserves result and emits feedback afterwards."
