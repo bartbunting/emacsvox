@@ -329,6 +329,15 @@ Extending a reverse match can skip `isearch-search' altogether."
   (emacsvox-icon (if isearch-regexp 'on 'off))
   (tts-speak (if isearch-regexp "Regexp search" "text search")))
 
+(defun emacsvox-isearch--protect-occur-regexp (args)
+  "Restore protection lost when Isearch quoted its query for Occur in ARGS.
+The regexp is also saved in the results buffer for later refreshes."
+  (if (and (eq ems--interactive-fn-name 'isearch-occur)
+           (emacsvox-search--private-p isearch-string))
+      (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
+            (cdr args))
+    args))
+
 (defun emacsvox--advice-isearch-occur-after (&rest _)
   "Cue interactively opening isearch matches in Occur."
   (when (ems-interactive-p 'isearch-occur)
@@ -337,10 +346,14 @@ Extending a reverse match can skip `isearch-search' altogether."
 (defvar emacsvox-occur--collection nil
   "The active Occur collection pattern, or nil for a regular listing.")
 
+(defvar emacsvox-occur--private-query nil
+  "Non-nil when an Occur result could disclose a protected query.")
+
 (defun emacsvox-occur--collect-around (original regexp lines &rest args)
-  "Remember the collection pattern while ORIGINAL gathers matches for REGEXP.
+  "Track query protection while ORIGINAL gathers matches for REGEXP.
 When LINES is a string, Occur substitutes captures instead of copying lines."
-  (let ((emacsvox-occur--collection (and (stringp lines) lines)))
+  (let ((emacsvox-occur--collection (and (stringp lines) lines))
+        (emacsvox-occur--private-query (emacsvox-search--private-p regexp)))
     (apply original regexp lines args)))
 
 (defun emacsvox-occur--protect-collection (original replacement &rest args)
@@ -348,9 +361,10 @@ When LINES is a string, Occur substitutes captures instead of copying lines."
   (let ((text (apply original replacement args)))
     (if (and emacsvox-occur--collection (eq replacement emacsvox-occur--collection)
              (not args) (stringp text)
-             (save-match-data
-               (emacsvox-search--private-p
-                (emacsvox-aural-source-substring (match-beginning 0) (match-end 0)))))
+             (or emacsvox-occur--private-query
+                 (save-match-data
+                   (emacsvox-search--private-p
+                    (emacsvox-aural-source-substring (match-beginning 0) (match-end 0))))))
         ;; A pattern may reorder or repeat groups, changing their offsets.
         (propertize text 'emacsvox-aural--password-source 'hidden)
       text)))
@@ -363,7 +377,8 @@ Preserve its characters and offsets, even when copying without properties."
         (pos start))
     (while (< pos end)
       (let ((next (next-char-property-change pos end)))
-        (when (or (emacsvox-aural--password-at-p pos)
+        (when (or emacsvox-occur--private-query
+                  (emacsvox-aural--password-at-p pos)
                   (get-char-property pos 'secret) (invisible-p pos))
           (put-text-property (- pos start) (- next start)
                              'emacsvox-aural--password-source 'hidden line)
