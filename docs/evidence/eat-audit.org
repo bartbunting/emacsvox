@@ -17,7 +17,7 @@ acceptance is recorded separately.
 - [X] Protected input, concealed text and clipboard boundaries.
 - [X] Keymaps, settings, Help, cues and speech consistency.
 - [X] Performance, timers, cleanup and speech delivery.
-- [-] Manual accuracy and regression coverage.
+- [X] Manual accuracy and regression coverage.
 - [ ] Final gates, branch diff, history and worktree review.
 
 * Baseline
@@ -34,8 +34,8 @@ Loading the same advice as the integration gate resolved that setup error.
 
 * Confirmed and corrected
 
-36 Emacsvox issues were corrected, including problems uncovered while
-testing new features. There were 14 high, 21 medium and one low severity
+37 Emacsvox issues were corrected, including problems uncovered while
+testing new features. There were 15 high, 21 medium and one low severity
 issue. None was critical. EAT package limitations are counted separately.
 
 ** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
@@ -367,6 +367,17 @@ both versions of the line. A graphical terminal confirmed “src/”
 reached speech. Tests also covered one letter, a wide character and
 a completion crossing the edge. Punctuation settings still apply.
 
+** EAT-37. High. Colour names could expose hidden text. Fixed in f04dffdeb.
+
+A program printed white text on white using a numeric colour and a
+name. Automatic speech and ordinary line reading both included the
+hidden word. That could reveal information that was invisible on screen.
+Emacsvox compared names and missed changes to the background alone.
+It now compares the displayed colours, including the default on either
+side. A regression failed before the fix. A graphical terminal with
+each package confirmed that three hidden words were blanked and a
+fourth word in a slightly different colour still reached speech.
+
 * Upstream limitations
 
 These results concern the stable EAT 0.9.4 package. A different test
@@ -418,6 +429,16 @@ deleted lower lines. Both official copies failed in EAT alone and in
 a graphical terminal. The combined fork kept the cursor on “first”
 and wrote the next character there.
 
+** U-06. High. Reverse video can defeat concealment.
+
+When a program requests reverse video and concealment with the default
+background, EAT can display ordinary highlighted text. Speech can then
+include it. With no explicit background, EAT swaps the default colours
+without hiding the characters. In graphical Emacs 30.2, 31.0.90 and
+31.1, both packages alone rendered the same colours and properties as
+an ordinary highlight. Suppressing all such text would hide selections.
+The guide warns about this in =bfaaf8cec=.
+
 ** Upstream and fork comparison
 
 On 2026-12-16 [[https://elpa.nongnu.org/nongnu/eat.html][NonGNU ELPA]] listed 0.9.4 at =c91451f2d= as stable.
@@ -426,7 +447,7 @@ Its six extra commits cover line-mode xterm paste, shell selection,
 the mode line and documentation. It still showed U-01 through U-05.
 
 - [[https://codeberg.org/benthamite/emacs-eat/commit/c10a9b8d6c2e0b6cf98b98d1232ce8d00bd13cc8][benthamite's combined branch]] fixed U-01, U-04 and U-05 in the probes.
-  It also fixes mouse input after a buffer closes. U-02 and U-03 remain.
+  It also fixes mouse input after a buffer closes. U-02, U-03 and U-06 remain.
   [[https://codeberg.org/akib/emacs-eat/pulls/274][The separate wide-character patch]] includes the border fix but leaves
   the resize problem.
 - [[https://codeberg.org/teapotonmars/emacs-eat/commit/a470492842599636f620ecb59342876037bd71ed][teapotonmars]] also kept the combining mark. Its wider changes include
@@ -481,18 +502,22 @@ Recorded on 2026-12-15 and 2026-12-16.
   blank. A one-cell move across it can confirm word echo on the main
   screen. An application could also move across it without accepting
   input. Tests rejected unwrapped blanks, extra keys and larger jumps.
-- Accepted, high priority. Change only the test pin to benthamite's
-  combined commit =c10a9b8d6= after full package checks. Keep the
-  installed package and the original dependency directory intact.
+- Accepted, high priority, =11bac9c50=. Only the test pin changed to
+  benthamite's combined commit =c10a9b8d6=. The installed package and
+  original dependency directory are intact. Both packages call
+  themselves 0.9.4. The guide covers stable limits in =30534632f=.
   Two archive endpoints and the project downloader returned identical
   bytes. All 29 files matched the Git objects and executable bits.
   The shell scripts and terminal descriptions matched the release.
   All 64 EAT tests passed from source and byte-code on Emacs 30.2,
-  31.0.90 and 31.1. Emacsvox integration checks are in progress.
+  31.0.90 and 31.1. On all three, source and compiled Emacsvox passed
+  892 batch and 31 graphical integration cases at the change of pin.
 - Pending, medium priority. In the fork, confirm a bracketed paste
   into the line-mode draft without speaking the clipboard contents.
-  The current command inserts silently. An extra message could be
-  distracting. The stable package ignores the event in this mode.
+  The current command inserts silently. “Pasted into terminal draft”
+  would distinguish insertion from sending, at the cost of an extra
+  message. Both kill-ring settings gave the same behaviour. The stable
+  package ignores the event in this mode. The guide explains both.
 
 * Interaction checks
 
@@ -569,5 +594,5 @@ interruption. The original trigger is unknown. After EAT-35 a separate
 600-case check varied chunk boundaries and refresh grouping without
 another discrepancy.
 
-Complete the fork comparison, manual guidance, final checks and branch
-review. Listening acceptance remains open.
+Complete the final checks and branch review. Listening acceptance
+and the line-mode paste decision remain open.
