@@ -679,5 +679,39 @@
           (should (= 1 (cl-count "Pick: " reports :key #'car :test #'string-prefix-p)))
           (should (= 1 (cl-count 'completion reports :key #'cadr))))))))
 
+(ert-deftest emacsvox-completion-graphical-column-motion-speaks-the-selected-match ()
+  "Read column changes from the minibuffer and from the completion window."
+  (skip-unless (and (display-graphic-p) (fboundp 'minibuffer-next-column-completion)))
+  (save-window-excursion
+    (let ((minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+          (completion-list-mode-map (copy-keymap completion-list-mode-map))
+          (completions-format 'horizontal) (completion-styles '(basic))
+          (completion-auto-help t) (completion-cycle-threshold nil)
+          (minibuffer-completion-auto-choose nil) (emacsvox-use-icons nil)
+          (emacsvox-speak-messages nil))
+      (define-key minibuffer-local-completion-map [f5] #'minibuffer-complete)
+      (define-key minibuffer-local-completion-map [f6] #'minibuffer-next-column-completion)
+      (define-key minibuffer-local-completion-map [f7] #'minibuffer-previous-column-completion)
+      (define-key minibuffer-local-completion-map [f8] #'minibuffer-choose-completion)
+      (define-key completion-list-mode-map [f6] #'next-column-completion)
+      (define-key completion-list-mode-map [f7] #'previous-column-completion)
+      (define-key completion-list-mode-map [f8] #'choose-completion)
+      (dolist (completion-auto-select '(nil t))
+        (let ((unread-command-events nil) spoken)
+          (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (when (and (eq emacsvox-aural-submission-module 'completion)
+                                  (memq 'selected (plist-get emacsvox-aural-submission-facts :states)))
+                         (push (substring-no-properties text) spoken)))))
+            (should (equal
+                     (minibuffer-with-setup-hook
+                         (lambda () (setq unread-command-events
+                                         (if completion-auto-select
+                                             '(f5 f6 f7 f8) '(f5 f6 f6 f7 f8))))
+                       (completing-read "Pick: " '("amber" "blue" "coral")))
+                     "amber")))
+          (should (equal (nreverse spoken) '("amber" "blue" "amber"))))))))
+
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

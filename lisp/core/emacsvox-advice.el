@@ -727,6 +727,12 @@ When on a close delimiter, speak matching delimiter after a small delay. "
     "Speak the newly selected minibuffer completion."
   (emacsvox-advice-completion--minibuffer-candidate))
 
+(static-if (fboundp 'minibuffer-next-column-completion)
+    (emacsvox-advice--define-interactive-after-advice
+        (minibuffer-next-column-completion minibuffer-previous-column-completion)
+        "Speak the selected column from the minibuffer."
+      (emacsvox-advice-completion--minibuffer-candidate)))
+
 (require 'emacsvox-advice-messages)
 
 (advice-add
@@ -866,6 +872,12 @@ When on a close delimiter, speak matching delimiter after a small delay. "
                           next-completion previous-completion)
     "Speak the newly selected completion."
   (emacsvox-advice-completion--candidate))
+
+(static-if (fboundp 'next-column-completion)
+    (emacsvox-advice--define-interactive-after-advice
+        (next-column-completion previous-column-completion)
+        "Speak the selected column in the completion list."
+      (emacsvox-advice-completion--candidate)))
 
 (advice-add
  'choose-completion :before #'emacsvox--advice-choose-completion-before
