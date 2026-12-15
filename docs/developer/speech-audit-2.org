@@ -83,9 +83,13 @@ and enabled diagnostic logs.
 - A header that runs Lisp can supply a protected label when it is
   read. Ordinary speech does not evaluate arbitrary header code.
   Until then a name marked only by that code can appear in feedback.
-- Review window-name completion, empty headers, EWW history, delayed
-  page titles and filter choices. In Bookshare, check the cue after
-  a retry and the indication for downloads in other formats.
+- Check the split-window tones with graphical margins and odd frame
+  sizes. Listen for the opening sound and title after EWW navigation.
+- Review window-name completion and empty headers. Check the response
+  to a suppressed display. Continue with EWW filters and their sounds.
+- Check the EPUB chapter list when the optional contents processor is
+  missing. In Bookshare, verify the cue after a successful retry and
+  the indication for downloads in each format.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   EAT has a separate investigation. Some integrations in the inventory
@@ -242,6 +246,15 @@ Emacs can strip properties when it records a message. A previously
 masked value could then be spoken on repeat. Emacsvox marks the
 protected part of the new entry and copies the safe replay once, leaving
 Emacs’s own text intact.  (=604315ad8=)
+
+** Extra copies of questions and status
+
+Emacsvox could mask a question for speech but write the original
+values, including detailed help, to Messages. The prefix for minor
+modes had the same problem. Both now use a protected copy with the
+source buffer’s visibility rules. Emacs can still log the original
+prompt. Its own entry retains the marks used for speech.
+(=1aef4d47c=)
 
 ** Errors in private fields
 
@@ -1442,6 +1455,32 @@ versa. Matching copies now share explicit masks in speech, replay and
 the feedback label. Reviewing the header keeps its field order.
 Switching to the buffer still reads its name once. (=6fee7297b=)
 
+** Protected titles beside status text
+
+Adding a status such as “Ready” could expose the title when the
+buffer name also included an author. Emacsvox now matches each
+protected field separately and reads the status once. (=8ae1236c2=)
+
+** Changing the header in place
+
+A header could gain a mask without changing the text or replacing the
+list that holds it. The next line of speech still recorded the old
+unprotected label. Emacsvox now checks the text and formatting of
+each literal field before using the label again. (=96c343961=)
+
+** Temporary headers
+
+A loading notice or a blank header could clear a title’s protection.
+Emacsvox now remembers protection for each field until that field
+appears without its mask or the buffer changes name. (=3443ed9f4=)
+
+** The name in a custom mode line
+
+A mode line could insert the original buffer name and expose a
+protected title in speech and Recent Feedback. The mode line and the
+list of minor modes now keep the title’s mask on each copy, including
+adjacent names. Other fields retain their formatting. (=30c2a5b72=)
+
 ** Describing the windows
 
 Both forms of =C-e M-t= could read another window’s protected name
@@ -1471,6 +1510,31 @@ the change to the calling buffer. Feedback now comes from the affected
 buffer and protects its label. This control and the visual face control
 report an actual change once. Repeating an explicit setting reports
 the current value as an inspection. (=1cce58c48=)
+
+** Reviewing the header
+
+With one speaker, =C-e C-x= could interrupt the item sound as the
+header started. The sound now follows the interruption and travels
+with the header. A direct review is recorded as an inspection.
+(=a0abd6504=)
+
+** Telling left and right apart
+
+In an even split, both windows played the pluck on the right first.
+The left window now starts on the left. The generated stereo samples
+confirm the order on both channels. (=42d889541=)
+
+** Waiting for a window cue
+
+Starting several workers to generate a short pluck could take longer
+than the sound itself. SoX now uses one worker for these cues. The
+check compared the delay and the generated samples. (=794d30927=)
+
+** A missing player
+
+When SoX was available without its player, each attempt to play a
+window cue could leave another terminal open. Emacsvox now skips the
+launch when it cannot find the player. (=e1b456c55=)
 
 ** Reviewing the other window
 
@@ -1701,6 +1765,68 @@ its own shell and viewport buffers. Other modes retain control of their
 prompts.  (=d8cc83871=)
 
 * EWW and electronic books
+
+** Filter choices from an earlier page
+
+A filtered view or a trip through history could still offer element
+names and identifiers from an earlier page. Each new document now
+discards the old choices. The next prompt uses the current page.
+(=99c46d787=)
+
+** Restoring a filtered page
+
+A filter changed the same page record that EWW kept in history.
+Restore could therefore open another page or try to reload a missing
+address. The filtered view now gets a separate record. Back and
+Forward preserve both views and the original reading position.
+(=d1bd63f54=)
+
+** Extracting an article
+
+After an unsuccessful extraction, the opening sound and a reading
+of the old page could interrupt EWW’s explanation. The command now
+reads only a new document. Its filter choices come from the article.
+(=e21978140=)
+
+** Reading an article without adding history
+
+With article history turned off, =DEL= could leave the page entirely.
+It now restores the full page from the original source and returns to
+the saved position without adding a history entry. (=aff765780=)
+
+** Returning to plain text
+
+A page of plain text has no HTML tree. Going back to it could raise
+an error while rebuilding filter choices. History now restores the
+text without attempting to filter it as HTML. (=470a068dc=)
+
+** Automatic page names
+
+After Back or Forward the header could show the correct title while
+the buffer retained the name of the page just left. EWW now updates
+automatic names on history navigation and preserves manual names.
+(=fdbe4d1a9=)
+
+** A delayed reload
+
+A local redraw or a failed reload left work for the next page to
+finish. That could apply another page’s title and speech. Reloads
+now follow the page being loaded, including a delayed response.
+Local redraws leave no pending action. (=a4e97814f=)
+
+** Related pages
+
+Moving to the next, previous, parent or top page could repeat a title
+or announce an empty title before the page arrived. EWW now announces
+the destination once when ready. History navigation carries the same
+navigation event. (=5adcb7f49=)
+
+** Opening sounds on a shared speaker
+
+The title could interrupt its own opening sound. On one speaker the
+opening and item sounds now follow the interruption and accompany the
+title. With separate speakers the sounds stay on the main speaker.
+(=493d8cd0d=)
 
 ** Following a chapter link
 
