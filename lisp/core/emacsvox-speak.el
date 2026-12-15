@@ -1401,11 +1401,12 @@ Argument O specifies overlay."
 
 (defun emacsvox-mark-speak-mark-line ()
   "Helper to speak line containing mark."
-  
-  (emacsvox-icon 'mark-object)
-  (ems-set-personality-temporarily (point) (1+ (point))
-                                   'voice-animate
-                                   (emacsvox-speak-line)))
+  (let ((emacsvox-speak--line-highlight (list (point) (1+ (point)) 'voice-animate))
+        (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon 'mark-object)))))
 
 ;;;  Directory specific settings
 

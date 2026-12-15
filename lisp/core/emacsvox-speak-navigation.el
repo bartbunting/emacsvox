@@ -228,17 +228,18 @@ Signal a user error without moving at the accessible buffer beginning."
 To cycle forward, use pop-to-mark-command bound to \\[pop-to-mark-command] "
   (interactive)
 
-  (unless mark-ring (error "Mark ring is empty."))
-  (let ((target (elt mark-ring (1- (length mark-ring)))))
-    (when target
-      (setq mark-ring
-            (cons (copy-marker (mark-marker))
-                  (nbutlast mark-ring 1)))
-      (set-marker (mark-marker) (point) (current-buffer))
-      (goto-char (marker-position target))
-      (move-marker target nil)
-      (when (called-interactively-p 'interactive)
-        (emacsvox-mark-speak-mark-line)))))
+  (unless mark-ring (user-error "Mark ring is empty"))
+  (let* ((target (car (last mark-ring)))
+         ;; A jump outside the restriction would silently stop at its edge.
+         (position (emacsvox-speak--mark-position target))
+         (previous (when (mark t) (copy-marker (mark-marker)))))
+    (setq mark-ring (butlast mark-ring))
+    (when previous (push previous mark-ring))
+    (set-marker (mark-marker) (point) (current-buffer))
+    (goto-char position)
+    (move-marker target nil)
+    (when (called-interactively-p 'interactive)
+      (emacsvox-mark-speak-mark-line))))
 
 ;;; Repeat Mode:
 ;; See https://karthinks.com/software/it-bears-repeating/
