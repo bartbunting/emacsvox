@@ -208,11 +208,28 @@ already includes the query and failure when match counting is enabled."
       (emacsvox-isearch--present "Empty search" nil))
     t)))
 
+(defvar emacsvox-isearch--defer-result nil
+  "Non-nil while Isearch computes the final result of one command.")
+
 (defun emacsvox--advice-isearch-search-after (&rest _)
   "Speak a hit only when a complete query matched."
-  (unless (emacsvox-isearch--report-nonmatch)
+  (unless (or emacsvox-isearch--defer-result
+              (emacsvox-isearch--report-nonmatch))
     (emacsvox-icon 'search-hit)
     (when (sit-for 0.1) (emacsvox--isearch-speak-hit))))
+
+(defun emacsvox--advice-isearch-result-around (original &rest args)
+  "Report the result when ORIGINAL finishes a search command.
+Repeating can cross several matches, wrap or restore the direction.
+Extending a reverse match can skip `isearch-search' altogether."
+  (if (or emacsvox-isearch--defer-result (not isearch-mode))
+      (apply original args)
+    (let ((start (point)) (query isearch-string))
+      (prog1 (let ((emacsvox-isearch--defer-result t)) (apply original args))
+        (when (and isearch-mode
+                   (not (and (eq 0 (car args)) (= start (point))
+                             (equal query isearch-string))))
+          (emacsvox--advice-isearch-search-after))))))
 
 (defun emacsvox--advice-isearch-delete-char-after (&rest _)
   "Speak the shortened isearch string and current hit."

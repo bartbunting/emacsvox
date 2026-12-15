@@ -1757,7 +1757,11 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 (advice-add 'isearch-message :around #'emacsvox--advice-isearch-message-around
             '((name . emacsvox)))
 
-;; Advice isearch-search to speak
+(dolist (command '(isearch-repeat-forward isearch-repeat-backward
+                   isearch-beginning-of-buffer isearch-end-of-buffer
+                   isearch-search-and-update))
+  (advice-add command :around #'emacsvox--advice-isearch-result-around
+              '((name . emacsvox))))
 
 (advice-add
  'isearch-search :after #'emacsvox--advice-isearch-search-after
