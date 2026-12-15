@@ -13,7 +13,7 @@ acceptance is recorded separately.
 - [-] Automatic speech, including partial output, progress and prompt status.
 - [-] Screen reading, scrollback, Unicode, wrapping and frozen review.
 - [-] Focus, background monitoring and session changes.
-- [-] Interactive programs, multiplexer, delayed local peer and embedded Eshell.
+- [X] Interactive programs, multiplexer, delayed local peer and embedded Eshell.
 - [-] Protected input, concealed text and clipboard boundaries.
 - [-] Keymaps, settings, Help, cues and speech consistency.
 - [-] Performance, timers, cleanup and speech delivery.
@@ -255,6 +255,26 @@ before comparing the edit. Bash confirmed the letter and remaining
 word at three positions around the margin. Tests rejected real line
 breaks, concealed text and unrelated changes.
 
+** EAT-26. High. A quick exit hid the last result. Fixed in 9dfd36151.
+
+A program can print an error and exit before its next normal screen
+refresh. You heard the exit status without the explanation, even when
+the text was visible. At exit EAT updates the terminal cursor without
+moving window point. Emacsvox mistook this for reviewing older output.
+It now remembers which window followed the cursor before the final
+update. A real shell and graphical tests confirmed a line and a final
+word without a newline before the exit notice. Scrollback heard only
+the notice. Background and muted sessions stayed silent.
+
+** EAT-27. Low. Settings search missed the Vim profile. Fixed in 5e9161fda.
+
+From EAT, search settings for Vim. You could hear “Choose a specific
+available item” with no way to reach the chooser from that result.
+The menu had the control but its search entry was missing. Search now
+recognises the label and both profile names. Graphical tests found
+the control by Vim and by label, browsed its choices and cancelled
+without changing the active profile.
+
 * Upstream limitation
 
 ** U-01. High. EAT 0.9.4 can stall at a wide character.
@@ -288,12 +308,15 @@ and an updated guide.
 - Declined. A new content-free keyboard paste setting would limit
   disclosure but add another control. Keep existing feedback and correct
   the guide.
-- Accepted, medium priority, in progress. Read the newly exposed row on
-  a confirmed one-row arrow scroll. In less, the cursor can stay on
-  the status line. Page jumps and ambiguous changes should stay quiet.
-- Accepted, medium priority, in progress. Offer per-terminal editing
-  feedback for shells inside tmux, off by default. Other applications
-  can use the same keys. Keep Vim separate and output speech unchanged.
+- Accepted, medium priority, =edea6ed23=. Read the row exposed by one
+  arrow in a pager. The overlap above the status line must show the
+  direction. Four less configurations confirmed the expected lines.
+  Page jumps and ambiguous changes add no scroll announcement.
+- Accepted, medium priority, =1a9bace9a=. For shells inside tmux, use
+  ~C-e S t~ or ~M-x emacsvox-eat-toggle-alternate-screen-editing~.
+  This enables verified typing, horizontal movement and deletion in
+  the Terminal profile. It starts off for each new process. Other
+  programs can use the same keys. Vim and output speech are unchanged.
 
 * Interaction checks
 
@@ -303,8 +326,38 @@ advance one line in ed all reached the expected speech calls. Explicit
 change review located a search result in less while current-row review
 read the pager status. Neither check establishes audible playback.
 
+The same terminal ran four processes with normal, nonzero and signal
+exits. The next start announced the restart once. Pending completion,
+navigation, edit and output state cleared. An initial graphical less
+run resized during a keypress when diagnostic text expanded the echo
+area. That key added no scroll speech. Stable windows passed.
+
+** Speech delivery
+
+Fresh compiled Emacs negotiated two Omnivox 1.19.2 workers with eSpeak
+and null audio. After voice registration, all eight tracked requests
+completed. These covered grouped typing, word echo, output, concealed
+text, entering an application, pager movement, a short process result
+and its exit notification. The separate frame tests passed with local
+workers and loopback services. Null audio cannot establish real-time
+ordering, intelligibility or physical playback.
+
+* Listening acceptance still open
+
+Use a fresh profile built from the branch and disposable shells.
+
+1. With word echo on, type =build= and Space. Listen for “build”.
+   Clear the line. Type =two words= and press Control-W. Expect the
+   deletion cue and “words”.
+2. Run =seq 1 200 | less=. Press Down twice and Up once. Listen for
+   successive new bottom rows, then the new top row. Press q to exit.
+3. At a shell in tmux, press ~C-e S t q~. Type =echo hello= and press
+   Left, Right and Control-W. Expect “o”, “End of terminal row” and
+   the deletion cue with “hello”. Check for overlap or stale words.
+4. In a disposable Bash terminal run =echo done && exit 7=. Check
+   whether the final output and the exit notice are both intelligible.
+   Bash may also print “exit”.
+
 * Evidence still needed
 
-Verify lifecycle cleanup, large scrollback, graphical resizing, grouped
-interaction checks and speech delivery. Synthesis and personal listening
-remain separate.
+Check large scrollback, resizing, combined interactions and final gates.
