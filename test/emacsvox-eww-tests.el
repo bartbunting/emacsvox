@@ -964,7 +964,8 @@
 
 (ert-deftest emacsvox-eww-readable-calls-original-once ()
   "Readable conversion preserves result and emits feedback afterwards."
-  (let ((calls 0)
+  (let ((eww-data (list :dom '(html nil "Old")))
+        (calls 0)
         events)
     (cl-letf (((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
@@ -975,6 +976,7 @@
         (emacsvox--advice-eww-readable-around
          (lambda (&rest arguments)
            (cl-incf calls)
+           (plist-put eww-data :dom '(html nil "Article"))
            (push
             (list 'original arguments inhibit-read-only)
             events)
@@ -1892,6 +1894,53 @@
         (should-error (call-interactively #'emacsvox-eww-restore) :type 'user-error))
       (should-not reloaded)
       (should (eq page eww-data)))))
+
+(defun emacsvox-test--eww-open-article (directory &optional short)
+  "Visit two local pages from DIRECTORY, ending on a long or SHORT article."
+  (let ((first (expand-file-name "old.html" directory))
+        (page (expand-file-name "news.html" directory))
+        (eww-mode-hook nil)
+        (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+        (eww-retrieve-command nil) (emacsvox-eww-post-hook nil))
+    (eww-mode)
+    (with-temp-file first
+      (insert "<html><head><title>Other</title></head><body>Old page</body></html>"))
+    (with-temp-file page
+      (insert "<html><head><title>News</title></head><body>"
+              "<nav><p id='menu'>Site menu</p></nav><article>"
+              "<p id='article'>Local story. ")
+      (unless short
+        (dotimes (_ 20) (insert "This article has enough words for extraction. ")))
+      (insert "</p></article><footer>Related links</footer></body></html>"))
+    (emacsvox-test--eww-output
+     (lambda () (eww-open-file first) (eww-open-file page)))))
+
+(ert-deftest emacsvox-eww-readable-reports-only-a-new-view ()
+  "Do not interrupt a failed extraction or keep fields from the full page."
+  (skip-unless (libxml-available-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (dolist (short (if (fboundp 'eww-readable-dom) '(t nil) '(nil)))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--eww-open-article directory short)
+          (should (member "menu" (emacsvox-test--eww-filter-choices
+                                  'eww-view-dom-having-id)))
+          (let ((wire (car (emacsvox-test--eww-output
+                            (lambda () (call-interactively #'eww-readable))))))
+            (if short
+                (progn
+                  (should-not (plist-get eww-data :readable))
+                  (should (string-search
+                           "Site menu" (string-clean-whitespace (buffer-string))))
+                  (should-not (string-search "open-object" wire))
+                  (should-not (string-search "Local" wire)))
+              (should (plist-get eww-data :readable))
+              (should (string-search "Local" wire))
+              (should-not (string-search "menu" wire))
+              (should (equal (emacsvox-test--eww-filter-choices
+                              'eww-view-dom-having-id)
+                             '("article"))))))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

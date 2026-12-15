@@ -1168,11 +1168,15 @@ For a TRANSIENT buffer release its generated HTML file after use."
 
 (defun emacsvox--advice-eww-readable-around (original &rest arguments)
   "Call ORIGINAL once and speak the resulting readable contents."
-  (let ((inhibit-read-only t))
-    (let ((result (apply original arguments)))
+  (let* ((inhibit-read-only t)
+         (previous (emacsvox-eww-current-dom))
+         (result (apply original arguments)))
+    ;; Failed extraction leaves the document and EWW's explanation in place.
+    (unless (eq previous (emacsvox-eww-current-dom))
+      (emacsvox-eww--clear-filter-choices)
       (emacsvox-icon 'open-object)
-      (emacsvox-speak-buffer)
-      result)))
+      (emacsvox-speak-buffer))
+    result))
 
 (advice-add
  'eww-readable :around #'emacsvox--advice-eww-readable-around
