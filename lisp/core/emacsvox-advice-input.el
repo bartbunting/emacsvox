@@ -63,6 +63,7 @@
   "Non-nil while a modal question is reading an event.")
 (defvar emacsvox-prefix)
 (defvar read-char-choice-use-read-key)
+(defvar y-or-n-p-use-read-key)
 (defvar ems--message-filter)
 (defvar emacsvox--message-presenter)
 
@@ -82,12 +83,32 @@
   (when (emacsvox--choice-active-p)
     (plist-get emacsvox--choice-context :text)))
 
+(defvar emacsvox--confirmation nil
+  "Prompt, input depth and cue state of the current yes or no question.")
+
+(defun emacsvox--begin-prompt (prompt &optional all)
+  "Stop old speech before the cues for PROMPT, including notifications if ALL.
+A confirmation has already stopped speech before its question cue.
+Only its first matching read can reuse that stop."
+  (let ((question (and emacsvox--confirmation (stringp prompt)
+                       (= (plist-get emacsvox--confirmation :depth) (minibuffer-depth))
+                       (string-prefix-p (plist-get emacsvox--confirmation :prompt) prompt)
+                       emacsvox--confirmation)))
+    (cond ((plist-get question :first)
+           (setf (plist-get question :first) nil))
+          ((or all (and tts-stop-immediately (not tts-quiet)
+                        (not emacsvox-aural-submission-controls-interruption)))
+           (tts-stop all)))))
+
 (defun emacsvox--choice-announce ()
   "Announce the pending question once, after its input is ready."
   (unless (plist-get emacsvox--choice-context :announced)
     (setf (plist-get emacsvox--choice-context :announced) t)
-    (emacsvox-icon 'ask-question)
-    (tts-speak (plist-get emacsvox--choice-context :text))))
+    (when (plist-get emacsvox--choice-context :modal)
+      (emacsvox--begin-prompt nil))
+    (let ((tts-stop-immediately nil))
+      (emacsvox-icon 'ask-question)
+      (tts-speak (plist-get emacsvox--choice-context :text)))))
 
 (defun emacsvox--choice-return ()
   "Return from Help to the pending question."
@@ -269,9 +290,11 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
   (let ((choices (emacsvox--char-choice-text prompt)))
     (setq emacsvox-last-message (or choices (emacsvox--key-prompt-copy prompt))
           emacsvox-read-char-prompt-cache emacsvox-last-message)
-    (when emacsvox-speak-messages (emacsvox-icon 'char))
     (when (or choices emacsvox-speak-messages)
-      (tts-with-punctuations 'all (tts-speak (or choices prompt "key"))))))
+      (emacsvox--begin-prompt prompt)
+      (let ((tts-stop-immediately nil))
+        (when emacsvox-speak-messages (emacsvox-icon 'char))
+        (tts-with-punctuations 'all (tts-speak (or choices prompt "key")))))))
 
 (defmacro emacsvox-advice--define-read-prompt-advice (targets)
   "Define native prompt advice for each key reader in TARGETS."
@@ -321,8 +344,9 @@ Pass ARGS and the original prompt through without changing the display."
 
 (defun emacsvox-minibuffer-setup-hook ()
   "Actions to take when entering the minibuffer with emacsvox running."
-  (tts-stop 'all)
+  (emacsvox--begin-prompt (minibuffer-prompt) 'all)
   (let ((inhibit-field-text-motion t)
+        (tts-stop-immediately nil)
         (vertico-owns-content-p
          (and
           (fboundp 'emacsvox-vertico--owns-minibuffer-content-p)
@@ -371,10 +395,15 @@ Pass ARGS and the original prompt through without changing the display."
   "Call ORIGINAL with ARGUMENTS and cue the question and answer.
 QUESTION-ICON is played before the call.  YES-ICON or NO-ICON is
 played afterward according to the result."
-  (emacsvox-icon question-icon)
-  (let ((result (apply original arguments)))
-    (emacsvox-icon (if result yes-icon no-icon))
-    result))
+  (let* ((key (and (eq question-icon 'ask-short-question) y-or-n-p-use-read-key))
+         (emacsvox--confirmation
+          (list :prompt (car arguments) :first t
+                :depth (+ (minibuffer-depth) (if key 0 1)))))
+    (emacsvox--begin-prompt nil (unless key 'all))
+    (emacsvox-icon question-icon)
+    (let ((result (apply original arguments)))
+      (emacsvox-icon (if result yes-icon no-icon))
+      result)))
 
 (defun emacsvox--advice-yes-or-no-p-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and cue a long question and answer."
