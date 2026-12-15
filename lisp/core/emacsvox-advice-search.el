@@ -398,18 +398,27 @@ Preserve its characters and offsets, even when copying without properties."
 
 (defun emacsvox-occur--present-target (private preview)
   "Announce a jump or PREVIEW, giving only the position if PRIVATE."
-  (with-current-buffer (window-buffer (selected-window))
-    (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
-          (emacsvox-aural-submission-occasion 'navigation)
-          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
-          (actions (list (emacsvox-aural-compatibility-icon
-                          (if preview 'select-object 'large-movement) 'after))))
-      (if private
-          (emacsvox-aural-submit
-           (emacsvox-search--hidden-hit (window-point))
-           :module emacsvox-aural-submission-module :occasion 'navigation
-           :facts emacsvox-aural-submission-facts :compatibility-actions actions)
-        (emacsvox-speak--present-physical-line nil actions)))))
+  (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+        (actions (list (emacsvox-aural-compatibility-icon
+                        (if preview 'select-object 'large-movement) 'after))))
+    (if private
+        (emacsvox-aural-submit
+         (emacsvox-search--hidden-hit (point))
+         :module emacsvox-aural-submission-module :occasion 'navigation
+         :facts emacsvox-aural-submission-facts :compatibility-actions actions)
+      (emacsvox-speak--present-physical-line nil actions))))
+
+(defun emacsvox-occur--move-around (original &rest args)
+  "Mark point on the result line when ORIGINAL moved to another match."
+  (let ((start (point)) (command ems--interactive-fn-name))
+    (prog1 (apply original args)
+      (when (and (memq command '(occur-next occur-prev))
+                 (ems-interactive-p command)
+                 (/= (point) start))
+        (let ((emacsvox-show-point t))
+          (emacsvox-occur--present-target nil nil))))))
 
 (defun emacsvox-occur--visit-around (original &rest args)
   "Remember the query before ORIGINAL leaves its results buffer."
@@ -433,7 +442,8 @@ Preserve its characters and offsets, even when copying without properties."
              (private (emacsvox-occur--protected-results-p
                        (if (window-live-p window) (window-buffer window) (current-buffer)))))
         (prog1 (apply original args)
-          (emacsvox-occur--present-target private preview))))))
+          (with-current-buffer (window-buffer)
+            (emacsvox-occur--present-target private preview)))))))
 
 (provide 'emacsvox-advice-search)
 ;;; emacsvox-advice-search.el ends here

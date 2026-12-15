@@ -2048,11 +2048,8 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
                    occur-next-error))
   (advice-add command :around #'emacsvox-occur--visit-around '((name . emacsvox))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (occur-prev occur-next)
-    "Announce the destination of interactive Occur navigation."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'large-movement))
+(dolist (command '(occur-prev occur-next))
+  (advice-add command :around #'emacsvox-occur--move-around '((name . emacsvox))))
 
 (defun emacsvox--advice-occur-mode-display-occurrence-after ()
   "Announce interactively displaying an occurrence."

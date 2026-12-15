@@ -16,8 +16,7 @@
     word-search-forward word-search-backward
     nonincremental-search-forward nonincremental-search-backward
     nonincremental-re-search-forward nonincremental-re-search-backward
-    nonincremental-repeat-search-forward nonincremental-repeat-search-backward
-    occur-prev occur-next)
+    nonincremental-repeat-search-forward nonincremental-repeat-search-backward)
   "Non-incremental search commands using generated native after advice.")
 
 (defconst emacsvox-test--isearch-after-targets
@@ -32,6 +31,8 @@
     (occur-mode-goto-occurrence :around emacsvox-occur--visit-around)
     (occur-mode-goto-occurrence-other-window :around emacsvox-occur--visit-around)
     (occur-next-error :around emacsvox-occur--visit-around)
+    (occur-next :around emacsvox-occur--move-around)
+    (occur-prev :around emacsvox-occur--move-around)
     (isearch-search :after emacsvox--advice-isearch-search-after)
     (isearch-delete-char :after emacsvox--advice-isearch-delete-char-after)
     (isearch-toggle-case-fold :after
@@ -444,21 +445,6 @@
         (speak " Case is  not significant in search")
         (icon on)
         (speak "Regexp search"))))))
-
-(ert-deftest emacsvox-occur-navigation-feedback-is-target-aware ()
-  "Only the matching Occur navigation command speaks and cues its line."
-  (let ((ems--interactive-fn-name 'occur-next)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-occur-prev-after)
-      (emacsvox--advice-occur-next-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon large-movement))))))
 
 (ert-deftest emacsvox-occur-display-feedback-preserves-order ()
   "Displaying an occurrence cues its window before the status message."
@@ -1304,6 +1290,60 @@
                                                    "second entry pear")
                                                  'core 'navigation '(focus-entered))))))))
               (when (get-buffer output) (kill-buffer output)))))))))
+
+(ert-deftest emacsvox-occur-navigation-follows-actual-matches ()
+  "Check repeated matches, counts, no movement and the final boundary."
+  (require 'replace)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "entry and entry\nother entry\n")
+      (let ((output (generate-new-buffer-name "*Test Occur*"))
+            (next-error-last-buffer nil) (emacsvox-use-icons nil)
+            (list-matching-lines-jump-to-current-line nil)
+            (emacsvox-speak-messages nil) (emacsvox-show-point nil)
+            (submit (symbol-function 'emacsvox-aural-submit)))
+        (unwind-protect
+            (progn
+              (occur-1 "entry" 0 (list (current-buffer)) output)
+              (switch-to-buffer output)
+              (goto-char (point-min))
+              (dolist (case '((occur-next 0 nil) (occur-next -1 nil)
+                              (occur-next 1 " and entry")
+                              (occur-next 1 "")
+                              (occur-prev 1 " and entry")
+                              (occur-prev -1 nil) (occur-prev 0 nil)
+                              (occur-next 2 "") (occur-next 1 boundary)))
+                (pcase-let ((`(,this-command ,current-prefix-arg ,expected) case)
+                            (start (point)) (reports nil))
+                  (ert-info ((format "%S" case))
+                    (cl-letf (((symbol-function 'tts--speak) #'ignore)
+                              ((symbol-function 'emacsvox-aural-submit)
+                               (lambda (&rest args) (car (push (apply submit args) reports)))))
+                      (if (eq expected 'boundary)
+                          (should-error (call-interactively this-command) :type 'user-error)
+                        (call-interactively this-command)))
+                    (if (not (stringp expected))
+                        (progn (should (= (point) start)) (should-not reports))
+                      (should (equal (buffer-substring-no-properties (point) (pos-eol)) expected))
+                      (should (length= reports 1))
+                      (let* ((report (car reports))
+                             (context (emacsvox-aural-submission-context report))
+                             (plans (emacsvox-aural-submission-plans report)))
+                        (should (eq (plist-get context :module) 'core))
+                        (should (eq (plist-get context :occasion) 'navigation))
+                        (should (memq 'focus-entered
+                                      (plist-get (emacsvox-aural-submission-facts report) :events)))
+                        (should (seq-some
+                                 (lambda (plan)
+                                   (memq 'point-located
+                                         (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                    :events)))
+                                 plans))
+                        (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                               (emacsvox-aural-submission-compatibility-actions report))
+                                       '(large-movement)))))))))
+          (when (get-buffer output) (kill-buffer output)))))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
