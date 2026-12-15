@@ -1654,5 +1654,44 @@
             (should-not (string-match-p "Beginning" wire))
             (should-not emacsvox-eww-post-hook)))))))
 
+(ert-deftest emacsvox-eww-parent-item-includes-text-after-nested-lists ()
+  "Each jump reads all and only the words of the item at its stop."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (p nil "Start")
+           (ol nil (li nil "Parent"
+                       (ul nil (li nil "Child" (ol nil (li nil "Grandson")) "Childtail"))
+                       (p nil "Middle")
+                       (ol nil (li nil "Another"))
+                       (p nil (b nil "Tail") " Protected"))
+               (li nil "Last"))
+           (p nil "Outside")))
+    (save-excursion
+      (search-forward "Protected")
+      (overlay-put (make-overlay (match-beginning 0) (match-end 0)) 'secret t))
+    (let ((emacsvox-eww-autospeak t)
+          (emacsvox-eww-el-nav-history nil)
+          (voice-lock-mode t))
+      (pcase-dolist
+          (`(,key . ,words)
+           '(("o" "Parent" "Middle" "Tail" "hidden password")
+             ("o" "Child" "Childtail") ("o" "Grandson") ("o" "Another") ("o" "Last")
+             ("O" "Another") ("O" "Grandson") ("O" "Child" "Childtail")
+             ("O" "Parent" "Middle" "Tail" "hidden password")))
+        (let* ((result (emacsvox-test--eww-output
+                        (lambda () (call-interactively (key-binding key)))))
+               (wire (car result))
+               (case-fold-search nil)
+               (start 0) found)
+          (should (get-text-property (point) 'shr-continuation-indentation))
+          (while (string-match
+                  (regexp-opt '("Parent" "Middle" "Tail" "Childtail" "Child" "Grandson"
+                                "Another" "Last" "hidden password"))
+                  wire start)
+            (push (match-string 0 wire) found)
+            (setq start (match-end 0)))
+          (should (equal words (nreverse found)))
+          (should-not (string-match-p "Protected\\|Outside" (prin1-to-string result))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

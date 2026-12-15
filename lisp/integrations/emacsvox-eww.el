@@ -458,6 +458,7 @@
 (defvar emacsvox-eww-rename-buffer)
 (defvar emacsvox-we-xsl-p)
 (defvar emacsvox-we-xsl-transform)
+(defvar ems--large-text-size)
 (defvar eww-class-cache)
 (defvar eww-id-cache)
 (defvar eww-itemprop-cache)
@@ -1875,6 +1876,29 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
 (defvar emacsvox-eww--navigation-icon nil
   "Existing cue of the structural command that requested this jump.")
 
+(defun emacsvox-eww--item-content (start end)
+  "Read the item starting at START, resuming after children beyond END.
+SHR marks the bullet with its continuation indentation.  Stop at the
+next peer or outer bullet.  Only matching item identities supply text."
+  (let ((item (get-text-property start 'li))
+        (indent (get-text-property start 'shr-continuation-indentation))
+        (size (- end start))
+        (parts (list (emacsvox-speak-region-content start end))))
+    (save-excursion
+      (goto-char end)
+      (while (and (consp item) indent (< size ems--large-text-size)
+                  (progn (skip-chars-forward " \t\n")
+                         (get-text-property (point) 'li))
+                  (let ((bullet (get-text-property (point) 'shr-continuation-indentation)))
+                    (or (not bullet) (> bullet indent))))
+        (let ((next (next-single-property-change (point) 'li nil (point-max))))
+          (when (eq item (get-text-property (point) 'li))
+            (cl-incf size (1+ (- next (point))))
+            (push (emacsvox-speak-region-content (point) next) parts))
+          (goto-char next))))
+    (when (< size ems--large-text-size)
+      (string-join (nreverse parts) "\n"))))
+
 (defun emacsvox-eww--present-element (tag start end readp &optional inspect)
   "Present TAG from START to END, including its text when READP.
 INSPECT means to review the current element instead of moving."
@@ -1888,7 +1912,9 @@ INSPECT means to review the current element instead of moving."
      (lambda ()
        (cond
         (readp
-         (if-let* ((text (emacsvox-speak-region-content start end)))
+         (if-let* ((text (if (eq tag 'li)
+                             (emacsvox-eww--item-content start end)
+                           (emacsvox-speak-region-content start end))))
              (emacsvox-aural--submit-passage text icon)
            (emacsvox-speak--windowful-in-range start end)))
         (icon
