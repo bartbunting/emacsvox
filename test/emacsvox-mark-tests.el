@@ -115,26 +115,63 @@
             (pop-to-mark-command)
             (should-not reports)))))))
 
-(ert-deftest emacsvox-global-mark-feedback-preserves-order ()
-  "Popping the global mark speaks point before notifying the buffer name."
-  (with-temp-buffer
-    (rename-buffer "mark destination" t)
-    (let ((ems--interactive-fn-name 'pop-global-mark)
-          (emacsvox-show-point nil)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-line)
-                 (lambda ()
-                   (push
-                    (list 'speak-line emacsvox-show-point)
-                    events)))
-                ((symbol-function 'tts-notify)
-                 (lambda (text) (push (list 'notify text) events))))
-        (emacsvox--advice-pop-global-mark-after))
-      (should-not emacsvox-show-point)
-      (should
-       (equal
-        (nreverse events)
-        '((speak-line t) (notify "mark destination")))))))
+(ert-deftest emacsvox-global-mark-feedback-identifies-repeated-destinations ()
+  "Direct and delegated global jumps name the target even on identical lines."
+  (save-window-excursion
+    (let* ((one (generate-new-buffer "mark first"))
+           (two (generate-new-buffer "mark second"))
+           (set-mark-command-repeat-pop t) (last-command nil)
+           (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+           (tts-speaker-process (make-pipe-process :name "mark-main" :noquery t))
+           (tts-notify-process (make-pipe-process :name "mark-name" :noquery t))
+           (tts-program "log-null") (tts-quiet nil)
+           (submit (symbol-function 'emacsvox-aural-submit))
+           reports packets)
+      (unwind-protect
+          (let ((global-mark-ring
+                 (mapcar (lambda (buffer)
+                           (with-current-buffer buffer
+                             (insert "before\nshared row\n")
+                             (copy-marker 10)))
+                         (list one two))))
+            (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (&rest args) (car (push (apply submit args) reports))))
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text &rest _) (push (cons tts-speaker-process text) packets))))
+              (dolist (target (list one two one))
+                (let ((this-command (if last-command 'set-mark-command 'pop-global-mark))
+                      (current-prefix-arg nil))
+                  (setq reports nil packets nil)
+                  (call-interactively this-command)
+                  (setq last-command this-command)
+                  (should (eq this-command 'pop-global-mark))
+                  (should (eq (current-buffer) target))
+                  (should (= (point) 10))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                  (emacsvox-aural-flush-pending-deliveries tts-notify-process)
+                  (should (equal (mapcar #'emacsvox-aural-submission-content reports)
+                                 (list (buffer-name target) "shared row")))
+                  (should (equal (mapcar #'emacsvox-aural-submission-lane reports)
+                                 '(notification main)))
+                  (dolist (report reports)
+                    (let ((context (emacsvox-aural-submission-context report)))
+                      (should (eq (plist-get context :module) 'core))
+                      (should (eq (plist-get context :occasion) 'navigation))))
+                  (should (eq (plist-get (emacsvox-aural-submission-facts (car reports)) :role)
+                              'buffer-entry))
+                  (should (memq 'focus-entered
+                                (plist-get (emacsvox-aural-submission-facts (cadr reports)) :events)))
+                  (should (equal (cdr (assq tts-notify-process packets)) (buffer-name target)))
+                  (should (equal (mapconcat #'cdr
+                                            (seq-filter (lambda (entry)
+                                                          (eq (car entry) tts-speaker-process))
+                                                        (reverse packets)))
+                                 "shared row"))))))
+        (delete-process tts-speaker-process)
+        (delete-process tts-notify-process)
+        (kill-buffer one)
+        (kill-buffer two)))))
 
 (ert-deftest emacsvox-marked-lines-feedback-is-target-aware ()
   "Only the matching object-mark command reports its marked line count."

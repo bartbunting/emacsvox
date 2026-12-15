@@ -1820,11 +1820,24 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
      nil (list (emacsvox-aural-compatibility-icon
                 (if cleared 'deselect-object 'mark-object))))))
 
+(defun emacsvox--present-global-mark ()
+  "Read the destination and identify its buffer on the notification channel."
+  (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core)))
+    (let ((emacsvox-show-point t)
+          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts)))
+      (emacsvox-speak-line))
+    (emacsvox-aural-submit-notification
+     (buffer-name) :occasion 'navigation :module emacsvox-aural-submission-module
+     :facts (emacsvox-aural--buffer-entry-facts (current-buffer))
+     :replacement-key 'global-mark)))
+
 (emacsvox-advice--define-interactive-after-advice
     (set-mark-command push-mark-command)
     "Distinguish activation from a repeated mark jump."
   ;; Emacs sets this-command to the operation it delegated to.
-  (emacsvox--present-local-mark (memq this-command '(pop-to-mark-command pop-global-mark))))
+  (if (eq this-command 'pop-global-mark)
+      (emacsvox--present-global-mark)
+    (emacsvox--present-local-mark (eq this-command 'pop-to-mark-command))))
 
 (emacsvox-advice--define-interactive-after-advice
     (pop-to-mark-command)
@@ -1834,9 +1847,7 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 (defun emacsvox--advice-pop-global-mark-after ()
   "Speak the destination and buffer after popping the global mark."
   (when (ems-interactive-p 'pop-global-mark)
-    (let ((emacsvox-show-point t))
-      (emacsvox-speak-line))
-    (tts-notify (buffer-name))))
+    (emacsvox--present-global-mark)))
 
 (advice-add
  'pop-global-mark :after #'emacsvox--advice-pop-global-mark-after
