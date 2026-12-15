@@ -176,10 +176,14 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
     (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
           (cdr args))))
 
+(defvar emacsvox-isearch--query-cue nil
+  "Cue for an interactive yank or search history selection.")
+
 (defun emacsvox--advice-isearch-message-around (original &rest args)
   "Protect the rendered query and speak only the final search status.
 With ELLIPSIS in ARGS, ORIGINAL displays a prompt before trying the query."
-  (let ((emacsvox-speak-messages (and emacsvox-speak-messages (not (cadr args))))
+  (let ((emacsvox-speak-messages (and emacsvox-speak-messages (not (cadr args))
+                                      (not emacsvox-isearch--query-cue)))
         (isearch-message
          (if (emacsvox-search--private-p isearch-string)
              (propertize isearch-message 'emacsvox-aural--password-source 'hidden)
@@ -251,7 +255,10 @@ it ends, even when point has advanced to the following line."
                :facts (append (when event (list :events (list event)))
                               (when condition (list :line-condition condition)))
                :compatibility-actions
-               (when cue (list (emacsvox-aural-compatibility-icon cue)))
+               (append (when cue (list (emacsvox-aural-compatibility-icon cue)))
+                       (when emacsvox-isearch--query-cue
+                         (list (emacsvox-aural-compatibility-icon
+                                emacsvox-isearch--query-cue 'after))))
                :delivery-policy 'replaceable :replacement-key 'speaker
                :interruption-policy 'lane)))
     (if text (apply #'emacsvox-aural-submit text options)
@@ -261,13 +268,20 @@ it ends, even when point has advanced to the following line."
   "Present a single hit with its cue, or just the cue during rapid input."
   (if (not (sit-for 0.1))
       (emacsvox-isearch--present nil 'search-hit 'focus-entered)
-    (let* ((text (if (emacsvox-search--private-p isearch-string)
+    (let* ((private (emacsvox-search--private-p isearch-string))
+           (text (if private
                      (emacsvox-search--hidden-hit
                       (min (point) (or isearch-other-end (point))))
                    (emacsvox-isearch--hit-text)))
            (blank (cond ((string-empty-p text) 'empty)
                         ((string-match-p emacsvox-speak-blank-line-regexp text)
                          'whitespace-only))))
+      (when (and emacsvox-isearch--query-cue (not blank))
+        (unless (or private (equal text isearch-string))
+          (setq text (concat text ", " (propertize isearch-string 'personality 'voice-bolden))))
+        (when isearch-lazy-count
+          (setq text (concat (isearch-lazy-count-format) text
+                             (isearch-lazy-count-format t)))))
       (emacsvox-isearch--present
        (unless blank text) 'search-hit 'focus-entered blank))))
 
@@ -295,6 +309,34 @@ already includes the query and failure when match counting is enabled."
 
 (defvar emacsvox-isearch--defer-result nil
   "Non-nil while Isearch computes the final result of one command.")
+
+(defun emacsvox-isearch--query-around (original &rest args)
+  "Present the final query and result of ORIGINAL together."
+  (let* ((command ems--interactive-fn-name)
+         (yank (memq command '(isearch-yank-word isearch-yank-kill isearch-yank-line))))
+    (if (not (and (or yank (memq command '(isearch-ring-advance isearch-ring-retreat
+                                            isearch-ring-advance-edit isearch-ring-retreat-edit)))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((before (if isearch-mode isearch-string ""))
+            (history (if isearch-regexp regexp-search-ring search-ring))
+            (emacsvox-isearch--query-cue (if yank 'yank-object 'item)))
+        (prog1 (let ((emacsvox-isearch--defer-result t)) (apply original args))
+          (when isearch-mode
+            ;; An empty ring can still repeat an active search.
+            (when (or (string-empty-p isearch-string)
+                      (if yank (equal before isearch-string) (not history)))
+              (setq emacsvox-isearch--query-cue nil))
+            (cond
+             ((string-empty-p isearch-string)
+              (emacsvox-isearch--present
+               (cond (yank "Nothing to yank")
+                     (history "Empty search")
+                     (t "Search history is empty"))
+               'search-miss 'operation-failed))
+             ((let ((emacsvox-speak-messages nil))
+                (emacsvox-isearch--report-nonmatch t)))
+             (t (emacsvox--isearch-speak-hit)))))))))
 
 (defun emacsvox--advice-isearch-search-after (&rest _)
   "Speak a hit only when a complete query matched."

@@ -1783,18 +1783,10 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
   (advice-add command :after #'emacsvox--advice-isearch-delete-char-after
               '((name . emacsvox))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (isearch-yank-word isearch-yank-kill isearch-yank-line)
-    "Speak text yanked into an incremental search."
-  (tts-speak (propertize isearch-string 'personality 'voice-bolden))
-  (emacsvox-icon 'yank-object))
-
-(emacsvox-advice--define-interactive-after-advice
-    (isearch-ring-advance isearch-ring-retreat
-                          isearch-ring-advance-edit isearch-ring-retreat-edit)
-    "Speak the incremental search ring item."
-  (tts-speak (propertize isearch-string 'personality 'voice-bolden))
-  (emacsvox-icon 'item))
+(dolist (command '(isearch-yank-word isearch-yank-kill isearch-yank-line
+                   isearch-ring-advance isearch-ring-retreat
+                   isearch-ring-advance-edit isearch-ring-retreat-edit))
+  (advice-add command :around #'emacsvox-isearch--query-around '((name . emacsvox))))
 
 ;; Note the advice on the next two toggle commands
 ;; checks the variable being toggled.

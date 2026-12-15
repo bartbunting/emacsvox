@@ -19,11 +19,10 @@
     nonincremental-repeat-search-forward nonincremental-repeat-search-backward)
   "Non-incremental search commands using generated native after advice.")
 
-(defconst emacsvox-test--isearch-after-targets
+(defconst emacsvox-test--isearch-query-targets
   '(isearch-yank-word isearch-yank-kill isearch-yank-line
-    isearch-ring-advance isearch-ring-retreat
-    isearch-ring-advance-edit isearch-ring-retreat-edit)
-  "Incremental search commands using generated native after advice.")
+    isearch-ring-advance isearch-ring-retreat)
+  "Interactive commands for changing or recalling a search query.")
 
 (defconst emacsvox-test--replace-direct-advice
   '((perform-replace :around emacsvox--advice-perform-replace-around)
@@ -50,10 +49,9 @@
     (let ((function (intern (format "emacsvox--advice-%s-after" target))))
       (should (fboundp function))
       (should (advice-member-p function target))))
-  (dolist (target emacsvox-test--isearch-after-targets)
-    (let ((function (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp function))
-      (should (advice-member-p function target))))
+  (dolist (target emacsvox-test--isearch-query-targets)
+    (should (commandp target))
+    (should (advice-member-p #'emacsvox-isearch--query-around target)))
   (dolist (entry emacsvox-test--replace-direct-advice)
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp function))
@@ -262,10 +260,7 @@
      '(:schema-version 3 :id isearch-test :summary "Isearch test voices"
        :parent acss-default :routing owned
        :entries ((bolden :personality voice-animate :choices nil))))
-    (dolist (command '(isearch-search isearch-delete-char
-                       isearch-yank-word isearch-yank-kill isearch-yank-line
-                       isearch-ring-advance isearch-ring-retreat
-                       isearch-ring-advance-edit isearch-ring-retreat-edit))
+    (dolist (command '(isearch-search isearch-delete-char isearch-yank-kill))
       (dolist (forward '(nil t))
         (with-temp-buffer
           (insert "found cov here")
@@ -283,10 +278,15 @@
                        (lambda (text) (push text texts)))
                       ((symbol-function 'emacsvox-aural-submit)
                        (lambda (text &rest _) (push text texts))))
-              (funcall (intern (format "emacsvox--advice-%s-after" command))))
+              (if (eq command 'isearch-yank-kill)
+                  (let ((isearch-mode t) (isearch-string "") (isearch-lazy-count nil))
+                    (emacsvox-isearch--query-around (lambda () (setq isearch-string "cov"))))
+                (funcall (intern (format "emacsvox--advice-%s-after" command)))))
             (should texts)
             (dolist (text texts)
-              (let* ((position (string-match "cov" text))
+              (let* ((position (if (eq command 'isearch-yank-kill)
+                                   (string-match "cov\\'" text)
+                                 (string-match "cov" text)))
                      (prepared (emacsvox-aural-prepare-text text))
                      (hit (emacsvox-aural-concrete-plan-content
                            (emacsvox-aural-concrete-plan-at position prepared))))
@@ -404,28 +404,6 @@
         (should-error (emacsvox-isearch-teardown)))
       (should-not emacsvox-speak-messages)
       (should-not emacsvox-isearch--message-states))))
-
-(ert-deftest emacsvox-isearch-yank-feedback-is-target-aware ()
-  "Only the matching interactive isearch yank command emits feedback."
-  (let ((ems--interactive-fn-name 'isearch-yank-word)
-        (isearch-string "search text")
-        events)
-    (cl-letf (((symbol-function 'tts-speak)
-               (lambda (text)
-                 (push
-                  (list 'speak
-                        (substring-no-properties text)
-                        (get-text-property 0 'personality text))
-                  events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-isearch-yank-line-after)
-      (emacsvox--advice-isearch-yank-word-after))
-    (should
-     (equal
-      (nreverse events)
-      '((speak "search text" voice-bolden)
-        (icon yank-object))))))
 
 (ert-deftest emacsvox-isearch-toggle-feedback-reflects-state ()
   "Isearch toggle advice preserves icon and spoken state announcements."
@@ -1429,6 +1407,59 @@
           (with-current-buffer source (when isearch-mode (isearch-done)))
           (when (get-buffer "*Occur*") (kill-buffer "*Occur*"))
           (when old (with-current-buffer old (rename-buffer "*Occur*"))))))))
+
+(ert-deftest emacsvox-isearch-graphical-query-and-hit-share-one-submission ()
+  "Read a recalled or yanked query once, preserving distinct context."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (count '(nil t))
+      (dolist (case '((isearch-yank-line nil "one alpha" (search-hit yank-object))
+                      (isearch-yank-word nil "one alpha, one" (search-hit yank-object))
+                      (isearch-yank-kill "absent" "No match, absent" (search-miss yank-object))
+                      (isearch-ring-retreat "one alpha" "one alpha" (search-hit item))
+                      (isearch-ring-advance "one alpha" "one alpha" (search-hit item) edit)
+                      (isearch-ring-retreat nil "Search history is empty" (search-miss))
+                      (isearch-ring-retreat nil "one final" (search-hit) active)
+                      (isearch-yank-line nil "Nothing to yank" (search-miss) end)))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "one alpha\none final\n")
+          (pcase-let* ((`(,this-command ,entry ,expected ,cues ,start) case)
+                       (search-ring (when entry (list entry))) (regexp-search-ring nil)
+                       (kill-ring search-ring) (kill-ring-yank-pointer nil)
+                       (search-ring-update (not (eq start 'edit)))
+                       (search-ring-yank-pointer nil) (interprogram-paste-function nil)
+                       (isearch-lazy-count count) (isearch-lazy-highlight nil)
+                       (emacsvox-last-message nil) (unread-command-events nil)
+                       (submit (symbol-function 'emacsvox-aural-submit))
+                       (emacsvox-use-icons nil) (reports nil) (spoken nil))
+            (goto-char (if (eq start 'end) (point-max) (point-min)))
+            (unwind-protect
+                (cl-letf (((symbol-function 'tts--speak)
+                           (lambda (text) (push text spoken))))
+                  (isearch-mode t)
+                  (when (eq start 'active) (isearch-yank-string "one"))
+                  (setq spoken nil)
+                  (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                             (lambda (&rest args) (car (push (apply submit args) reports)))))
+                    (minibuffer-with-setup-hook
+                        (lambda () (setq unread-command-events (list ?\r)))
+                      (call-interactively this-command)))
+                  (ert-info ((format "%S, counts %S" case count))
+                    (should (length= reports 1))
+                    (let* ((report (car reports))
+                           (text (emacsvox-aural-submission-content report))
+                           (actions (emacsvox-aural-submission-compatibility-actions report)))
+                      (should (equal text expected))
+                      (should (eq (emacsvox-aural-submission-lane report) 'main))
+                      (should (equal (mapcar #'emacsvox-aural-compatibility-action-value actions)
+                                     cues))
+                      (when (cdr cues)
+                        (should (eq (emacsvox-aural-compatibility-action-phase (cadr actions))
+                                    'after))))
+                    ;; Editing legitimately reads the initial minibuffer contents too.
+                    (unless (eq start 'edit) (should (equal spoken (list expected))))))
+              (when isearch-mode (isearch-done)))))))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
