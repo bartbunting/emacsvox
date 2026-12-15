@@ -302,6 +302,35 @@ after the row on its last character. Editing now uses the logical
 position. A graphical terminal and tests verified both word directions,
 the last letter, the end message and silence for no movement.
 
+** EAT-31. High. An edit in tmux could reveal a password. Fixed in c8a96b904.
+
+With the new alternate screen switch on, press Control-W while a
+program in tmux is visibly echoing protected input. Deletion speech
+could read the secret aloud. Emacsvox treated a redraw as leaving the
+protected row. Protection now survives redraws in the same application.
+Tests and graphical tmux sessions with synthetic input at the top and
+bottom verified silence during the edit and a spoken key after the
+reply. Leaving the application also released protection.
+
+** EAT-32. Medium. Scrolling shortened word echo. Fixed in 7df87d9ea.
+
+Fill the screen in Bash, then type a long command that wraps before
+“build next”. With the new word echo, “build” could be silent and
+“next” could sound like “t”. This made a correct command sound wrong.
+The prompt had scrolled up but Emacsvox still skipped its width on
+the last row. It now follows the prompt and verifies the remaining
+text. Graphical Bash and regression tests confirmed both words, rapid
+typing and silence if trimming removes the prompt.
+
+** EAT-33. Medium. An immediate wrap lost typing feedback. Fixed in 3b4a96b68.
+
+Type a letter or Space in the last column when Bash immediately moves
+the cursor to the next row. The character or completed word could
+go unannounced because Emacsvox checked the line break for the echo.
+It now checks the last cell across a confirmed wrap. Graphical Bash
+and tests confirmed word, character, wide character and grouped echo.
+A hard break or concealed cell still gives no typing feedback.
+
 * Upstream limitations
 
 ** U-01. High. EAT 0.9.4 can stall at a wide character.
@@ -352,6 +381,15 @@ and an updated guide.
   This enables verified typing, horizontal movement and deletion in
   the Terminal profile. It starts off for each new process. Other
   programs can use the same keys. Vim and output speech are unchanged.
+- Accepted, high priority, =dc3388ae8=. Warn that a program can visibly
+  echo a password. A synthetic reply confirmed that automatic speech
+  skipped the echo and explicit reading and frozen review included it.
+  Preserve inspection to avoid hiding a prompt or result on that row.
+- Accepted, medium priority, =e11fd4c91=. Allow one Space to complete
+  a visible word when Bash has already drawn the next row's first
+  blank. A one-cell move across it can confirm word echo on the main
+  screen. An application could also move across it without accepting
+  input. Tests rejected unwrapped blanks, extra keys and larger jumps.
 
 * Interaction checks
 
@@ -366,6 +404,10 @@ exits. The next start announced the restart once. Pending completion,
 navigation, edit and output state cleared. An initial graphical less
 run resized during a keypress when diagnostic text expanded the echo
 area. That key added no scroll speech. Stable windows passed.
+
+With word echo on, Bash produced the same two words at six positions
+around a wrap, both before and after filling the terminal. These twelve
+cases passed in fresh graphical sessions with source and byte-code.
 
 ** Resizing, focus and scrollback
 
