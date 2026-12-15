@@ -908,7 +908,9 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
 
 (defun emacsvox-eat-test--type (initial event reply &optional quiet reviewing)
   "Return character feedback for EVENT and REPLY on a real INITIAL display.
-QUIET disables typing echo.  REVIEWING leaves point in scrollback."
+REPLY can be a list of separate updates.  The symbol expire advances
+past the echo deadline.  QUIET disables typing echo.  REVIEWING leaves
+point in scrollback."
   (save-window-excursion
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
@@ -928,12 +930,16 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
               (goto-char (eat-term-display-cursor eat-terminal))
               (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
               (emacsvox--advice-eat-self-input-before 1 event)
-              (eat-term-process-output eat-terminal reply)
-              (eat-term-redisplay eat-terminal)
-              (goto-char (if reviewing (point-min) (eat-term-display-cursor eat-terminal)))
+              (dolist (update (if (stringp reply) (list reply) reply))
+                (if (eq update 'expire)
+                    (when emacsvox-eat--recent-input
+                      (setf (nth 2 emacsvox-eat--recent-input) 0))
+                  (eat-term-process-output eat-terminal update)
+                  (eat-term-redisplay eat-terminal)
+                  (goto-char (if reviewing (point-min) (eat-term-display-cursor eat-terminal)))
+                  (emacsvox-eat-update-hook)
+                  (emacsvox-eat-test--finish-screen-burst)))
               (emacsvox-eat-update-hook)
-              (emacsvox-eat-update-hook)
-              (emacsvox-eat-test--finish-screen-burst)
               (should-not emacsvox-eat--recent-input)
               (nreverse speech))
           (emacsvox-eat--clear-transient-state)
@@ -947,9 +953,21 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
     (ert-info ((format "Echo %S" case))
       (should (equal (apply #'emacsvox-eat-test--type case) (list (cadr case)))))))
 
+(ert-deftest emacsvox-eat-input-waits-through-nonprinting-updates ()
+  "A title, partial escape or cursor shape can arrive before the real echo."
+  (dolist (reply '(("\e]0;working\a" "x")
+                   ("\e]" "0;working\a" "x")
+                   ("\e[?25l" "\e[?25hx")))
+    (should (equal (emacsvox-eat-test--type "$ " ?x reply) '(?x))))
+  (dolist (reply '(("\e]0;working\a" expire "x")
+                   ("\e[D" "x")
+                   ("z" "x")
+                   ("\e[?1049h" "\e[?1049lx")))
+    (should-not (emacsvox-eat-test--type "$ " ?x reply))))
+
 (ert-deftest emacsvox-eat-input-skips-unrelated-changes ()
   "A redraw, movement or different response is insufficient evidence of echo."
-  (dolist (case '(("$ x" ?x "\e]0;title\a") ("$ xy" ?x "\e[D")
+  (dolist (case '(("$ x" ?x ("\e]0;title\a" expire)) ("$ xy" ?x "\e[D")
                   ("$ x" ?x "\e7\e[2;1Hasync\e8")
                   ("$ " ?x "Z") ("$ " f2 "menu")
                   ("$ " ?x "x" nil t) ("\e[?1049hApp" ?x "x")))

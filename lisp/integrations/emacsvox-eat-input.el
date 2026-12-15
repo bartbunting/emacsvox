@@ -1376,18 +1376,28 @@ Leave an isolated character to the standard character reader."
 
 (defun emacsvox-eat--speak-input-correlated-update (cursor previous)
   "Echo verified input at CURSOR after a change from PREVIOUS."
-  (let ((input emacsvox-eat--recent-input)
-        (snapshot emacsvox-eat--screen-snapshot))
-    (setq emacsvox-eat--recent-input nil)
-    (when-let* ((input) (cursor) (previous)
-                ((= (car input) emacsvox-eat--generation))
-                ((<= (float-time) (caddr input)))
-                ((characterp (cadr input)))
-                ((or emacsvox-character-echo
-                     (and emacsvox-word-echo
-                          (or (nth 3 input) (eq (cadr input) ?\s)))))
+  (let* ((input emacsvox-eat--recent-input)
+         (snapshot emacsvox-eat--screen-snapshot)
+         (current (and input cursor previous snapshot
+                       (= (car input) emacsvox-eat--generation)
+                       (<= (float-time) (caddr input))
+                       (characterp (cadr input))
+                       (or emacsvox-character-echo
+                           (and emacsvox-word-echo
+                                (or (nth 3 input) (eq (cadr input) ?\s))))
+                       (emacsvox-eat--raw-input-feedback-eligible-p))))
+    ;; One escape can span several updates.  Wait through metadata or
+    ;; cursor visibility changes without extending the original deadline.
+    (setq emacsvox-eat--recent-input
+          (and current
+               (emacsvox-eat--foreground-p)
+               (cl-every (lambda (key)
+                           (equal (plist-get previous key) (plist-get snapshot key)))
+                         '(:text :cursor-offset :cursor-past-margin :display-beginning
+                           :size :styles :prompt-status :prompt-result-serial))
+               input))
+    (when-let* ((current)
                 (emacsvox-eat--pending-screen-diff)
-                ((emacsvox-eat--raw-input-feedback-eligible-p))
                 (text (plist-get snapshot :text))
                 ((not (equal text (plist-get previous :text))))
                 (old-offset (plist-get previous :cursor-offset))
