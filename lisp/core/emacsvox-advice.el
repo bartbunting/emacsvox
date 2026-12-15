@@ -1856,16 +1856,46 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
  'pop-global-mark :after #'emacsvox--advice-pop-global-mark-after
  '((name . emacsvox)))
 
+(defun emacsvox--selection-result (text selected)
+  "Present TEXT once, with selection feedback only for a nonempty SELECTED range."
+  (let ((emacsvox-aural-submission-facts (when selected '(:states (selected)))))
+    (setq emacsvox-last-message (emacsvox-aural--feedback-copy text))
+    (emacsvox--speak-region-result text 'state-change nil (and selected 'mark-object))))
+
+(defun emacsvox--selection-private-p (start end)
+  "Check START through END before reporting a character count."
+  (let ((pos start))
+    (while (and (< pos end)
+                (not (or (emacsvox-aural--password-at-p pos)
+                         (get-char-property pos 'secret)
+                         (invisible-p pos))))
+      (setq pos (next-char-property-change pos end)))
+    (< pos end)))
+
 (defun emacsvox--marked-lines-after (target object)
-  "Announce lines marked by TARGET as OBJECT."
+  "Announce the extent of OBJECT marked by TARGET."
   (when (ems-interactive-p target)
-    (emacsvox-icon 'mark-object)
-    (message "Marked %s containing %s lines"
-             object (count-lines (point) (mark 'force)))))
+    (let* ((other (or (mark t) (point)))
+           (start (min (point) other)) (end (max (point) other))
+           (lines (count-lines start end))
+           (short (memq target '(mark-sexp mark-end-of-sentence))))
+      (emacsvox--selection-result
+       (cond
+        ((= start end) "No text marked")
+        ((and short (= lines 1))
+         (if (emacsvox--selection-private-p start end)
+             "Marked text includes hidden content"
+           (format "Marked %s containing %d character%s"
+                   object (- end start) (if (= 1 (- end start)) "" "s"))))
+        ((and (eq target 'mark-whole-buffer) (buffer-narrowed-p))
+         (format "Marked %d line%s in the narrowed buffer" lines (if (= 1 lines) "" "s")))
+        (t (format "Marked %s %s %d line%s"
+                   object (if short "spanning" "containing") lines (if (= 1 lines) "" "s"))))
+       (< start end)))))
 
 (defun emacsvox--advice-mark-defun-after (&rest _)
-  "Announce the function marked interactively."
-  (emacsvox--marked-lines-after 'mark-defun "function"))
+  "Announce the definition marked interactively."
+  (emacsvox--marked-lines-after 'mark-defun "definition"))
 
 (advice-add
  'mark-defun :after #'emacsvox--advice-mark-defun-after
@@ -1915,24 +1945,15 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 (defun emacsvox--advice-mark-sexp-after (&rest _)
   "Announce the S-expression marked interactively."
-  (when (ems-interactive-p 'mark-sexp)
-    (let
-        ((lines (count-lines (point) (marker-position (mark-marker))))
-         (chars (abs (- (point) (marker-position (mark-marker))))))
-      (emacsvox-icon 'mark-object)
-      (message
-       (if (> lines 1)
-         (format "Marked S expression spanning %s lines" lines)
-         (format "marked S expression containing %s characters" chars))))))
+  (emacsvox--marked-lines-after 'mark-sexp "S expression"))
 
 (advice-add
  'mark-sexp :after #'emacsvox--advice-mark-sexp-after
  '((name . emacsvox)))
 
 (defun emacsvox--advice-mark-end-of-sentence-after (&rest _)
-  "Cue an interactively marked sentence."
-  (when (ems-interactive-p 'mark-end-of-sentence)
-    (emacsvox-icon 'mark-object)))
+  "Announce the sentence marked interactively."
+  (emacsvox--marked-lines-after 'mark-end-of-sentence "sentence"))
 
 (advice-add
  'mark-end-of-sentence :after

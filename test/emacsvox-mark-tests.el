@@ -173,29 +173,58 @@
         (kill-buffer one)
         (kill-buffer two)))))
 
-(ert-deftest emacsvox-marked-lines-feedback-is-target-aware ()
-  "Only the matching object-mark command reports its marked line count."
-  (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
-    (goto-char 1)
-    (set-mark 9)
-    (let ((ems--interactive-fn-name 'mark-paragraph)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push
-                    (list 'message
-                          (apply #'format format-string arguments))
-                    events))))
-        (emacsvox--advice-mark-defun-after)
-        (emacsvox--advice-mark-paragraph-after))
-      (should
-       (equal
-        (nreverse events)
-        '((icon mark-object)
-          (message "Marked paragraph containing 2 lines")))))))
+(ert-deftest emacsvox-mark-structure-reports-the-actual-selection ()
+  "Report empty, repeated, reversed and narrowed selections even with messages off."
+  (dolist (case '((mark-paragraph "hello" nil "Marked paragraph containing 1 line")
+                  (mark-page "hello\nthere" nil "Marked page containing 2 lines")
+                  (mark-whole-buffer "one\ntwo" nil "Marked buffer containing 2 lines")
+                  (mark-whole-buffer "one\ntwo" nil "Marked 1 line in the narrowed buffer" narrow)
+                  (mark-defun "(defvar sample t)\n" nil "Marked definition containing 1 line")
+                  (mark-sexp "examplepass" nil "Marked text includes hidden content" private)
+                  (mark-sexp "a" nil "Marked S expression containing 1 character")
+                  (mark-sexp "(a\n b)" -1 "Marked S expression spanning 2 lines")
+                  (mark-end-of-sentence "Sentence." nil "Marked sentence containing 9 characters")
+                  (mark-end-of-sentence "Sentence." 0 nil)
+                  (mark-sexp "sample" 0 nil)
+                  (mark-sexp "" nil nil)
+                  (mark-paragraph "" nil nil)
+                  (mark-whole-buffer "" nil nil)
+                  (mark-page "" nil nil)
+                  (mark-defun "" nil nil)))
+    (pcase-let ((`(,command ,source ,prefix ,expected ,kind) case))
+      (with-temp-buffer
+        (let ((emacs-lisp-mode-hook nil)) (emacs-lisp-mode))
+        (insert source)
+        (when (eq kind 'private) (overlay-put (make-overlay 3 8) 'secret t))
+        (when (eq kind 'narrow) (narrow-to-region 5 8))
+        (let ((this-command command) (current-prefix-arg prefix)
+              (global-mark-ring nil) (last-command nil) (mark-ring nil)
+              (emacsvox-use-icons nil) (emacsvox-last-message nil)
+              (submit (symbol-function 'emacsvox-aural-submit))
+              reports)
+          (cl-letf (((symbol-function 'tts--speak) #'ignore)
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (&rest args) (car (push (apply submit args) reports)))))
+            (ert-info ((format "%S" case))
+              (dolist (emacsvox-speak-messages '(t t nil))
+                (deactivate-mark t)
+                (goto-char (if (eq prefix -1) (point-max) (point-min)))
+                (setq reports nil)
+                (call-interactively command)
+                (should (eq (and expected t) (and (mark t) (/= (point) (mark t)))))
+                (should (length= reports 1))
+                (let* ((report (car reports))
+                       (context (emacsvox-aural-submission-context report))
+                       (facts (emacsvox-aural-submission-facts report)))
+                  (should (equal (emacsvox-aural-submission-content report)
+                                 (or expected "No text marked")))
+                  (should (eq (plist-get context :module) (or emacsvox-aural-module 'core)))
+                  (should (eq (plist-get context :occasion) 'state-change))
+                  (should (equal (plist-get facts :states) (and expected '(selected))))
+                  (should (eq (emacsvox-aural-submission-interruption-policy report) 'lane))
+                  (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                         (emacsvox-aural-submission-compatibility-actions report))
+                                 (and expected '(mark-object)))))))))))))
 
 (ert-deftest emacsvox-mark-word-announces-post-command-range ()
   "Interactive word marking reports the text between point and mark."
@@ -218,26 +247,6 @@
        (equal
         (nreverse events)
         '((icon mark-object) (message "Word hello marked")))))))
-
-(ert-deftest emacsvox-mark-sexp-announces-character-count ()
-  "A single-line marked S-expression reports its character count."
-  (with-temp-buffer
-    (insert "abc")
-    (goto-char 1)
-    (set-mark 4)
-    (let ((ems--interactive-fn-name 'mark-sexp)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'message)
-                 (lambda (text &rest _)
-                   (push (list 'message text) events))))
-        (emacsvox--advice-mark-sexp-after))
-      (should
-       (equal
-        (nreverse events)
-        '((icon mark-object)
-          (message "marked S expression containing 3 characters")))))))
 
 (ert-deftest emacsvox-mark-word-preserves-effective-visibility-in-both-directions ()
   "Marking a range should never copy folded text into the echo area."
