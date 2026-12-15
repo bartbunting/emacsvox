@@ -293,9 +293,45 @@ Automatic notices still follow the message preference and duplicate filter."
   (and (bound-and-true-p emacsvox-comint-autospeak)
        (or (derived-mode-p 'comint-mode) (eq 'vterm-mode major-mode))))
 
-(defun emacsvox-speak--status-field (text)
-  "Protect TEXT before lowercasing can discard multibyte text properties."
-  (downcase (emacsvox-aural--feedback-copy text)))
+(defun emacsvox-speak--format-status (form &optional literal)
+  "Keep the title's masks on each buffer name in status FORM.
+With LITERAL, FORM is already text.  A status can contain the whole
+name, or just the title or author as a separate field."
+  (let* ((protected (not (equal (buffer-name) (emacsvox-aural--feedback-buffer-name))))
+         (name (and protected (car emacsvox-aural--protected-source-name)))
+         ;; Giving Emacs 30 a face keeps even adjacent %b expansions in
+         ;; distinct intervals.  Preserve all explicit voices and faces.
+         (text (if literal form (format-mode-line form (and name 'default)))))
+    (when (and name (equal name (buffer-name)))
+      (let ((property 'emacsvox-aural--password-source)
+            (copies (cl-loop for (from to) in (object-intervals text)
+                             when (and (= (- to from) (length name))
+                                       (equal name (substring text from to)))
+                             collect from))
+            (case-fold-search nil) (end 0) start)
+        (when literal (setq text (copy-sequence text)))
+        (save-match-data
+          (while (setq start (text-property-not-all end (length name) property nil name))
+            (setq end (next-single-property-change start property name (length name)))
+            (let ((pattern
+                   (rx (or bos (not (any alnum "_")))
+                       (or (group (literal name))
+                           (group (literal (substring name start end))))
+                       (or eos (not (any alnum "_")))))
+                  (kind (get-text-property start property name))
+                  (pos 0))
+              (dolist (from copies)
+                (put-text-property (+ from start) (+ from end) property kind text))
+              (while (string-match pattern text pos)
+                (let ((at (if (match-beginning 1) (+ (match-beginning 1) start)
+                            (match-beginning 2))))
+                  (put-text-property at (+ at (- end start)) property kind text))
+                (setq pos (or (match-end 1) (match-end 2)))))))))
+    text))
+
+(defun emacsvox-speak--status-field (form &optional literal)
+  "Protect FORM before changing case.  With LITERAL, FORM is text."
+  (downcase (emacsvox-aural--feedback-copy (emacsvox-speak--format-status form literal))))
 
 (defun emacsvox-speak--join-status-fields (&rest fields)
   "Separate populated FIELDS even when they share a voice."
@@ -426,7 +462,7 @@ Interactive prefix arg speaks buffer info."
             (emacsvox-aural-submission-occasion
              (or emacsvox-aural-submission-occasion
                  (and (called-interactively-p 'interactive) 'inspection)))
-            (global-info (emacsvox-speak--status-field (format-mode-line global-mode-string)))
+            (global-info (emacsvox-speak--status-field global-mode-string))
             (window-count (length (window-list)))
             (autospeak
              (when (ems--comint-autospeak)
@@ -449,10 +485,8 @@ Interactive prefix arg speaks buffer info."
           ;; Literal text needs no redisplay.  In batch Emacs,
           ;; `format-mode-line' returns an empty string even for a literal.
           (tts-speak
-           (emacsvox-speak--status-field
-            (if (string-search "%" mode-line-format)
-                (format-mode-line mode-line-format)
-              mode-line-format))))
+           (emacsvox-speak--status-field mode-line-format
+                                         (not (string-search "%" mode-line-format)))))
          (t                             ;process modeline
           (unless (zerop (length global-info))
             (put-text-property
@@ -476,26 +510,28 @@ Interactive prefix arg speaks buffer info."
              (when window-count
                (propertize window-count 'personality 'voice-smoothen))
              (when vc-mode
-               (propertize (emacsvox-speak--status-field vc-mode) 'personality 'voice-smoothen))
+               (propertize (emacsvox-speak--status-field vc-mode t) 'personality 'voice-smoothen))
              (when vc-state (format "%s" vc-state))
              (when line-number-mode
                (format "line %d" (emacsvox-get-current-line-number)))
              (when column-number-mode
                (format "column %d" (current-column)))
              (propertize
-              (emacsvox-speak--status-field (format-mode-line mode-name))
+              (emacsvox-speak--status-field mode-name)
               'personality 'voice-animate)
              global-info frame-info recursion-info))))))))))
 
 (defun emacsvox-return-mode-line ()
   "Debug tool: return visually displayed mode-line as a string."
   (substring-no-properties
-   (emacsvox-aural--feedback-copy (format-mode-line mode-line-format))))
+   (emacsvox-aural--feedback-copy
+    (emacsvox-speak--format-status mode-line-format))))
 
 (defun emacsvox-return-minor-mode-line ()
   "Debug tool: return visually displayed minor-mode-line as a string."
   (substring-no-properties
-   (emacsvox-aural--feedback-copy (format-mode-line minor-mode-alist))))
+   (emacsvox-aural--feedback-copy
+    (emacsvox-speak--format-status minor-mode-alist))))
 
 (defun emacsvox-speak-current-buffer-name ()
   "Speak name of current buffer."
@@ -523,7 +559,7 @@ Optional interactive prefix arg `log-msg' logs spoken info to
   (interactive "P")
 
   (let* ((emacsvox-speak-show-volume ems--vol-cmd)
-         (info (format-mode-line minor-mode-alist)))
+         (info (emacsvox-speak--format-status minor-mode-alist)))
     (when log-msg (ems--log-message info))
     (tts-with-punctuations 'some
                            (tts-speak  info))))

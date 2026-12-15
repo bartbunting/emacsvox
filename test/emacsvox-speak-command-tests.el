@@ -2169,5 +2169,55 @@
             (should-not (string-search "SecretField" saved))
             (should-not (string-search "FoldedField" saved))))))))
 
+(ert-deftest emacsvox-speak-status-graphical-protected-mode-line-names ()
+  "Expanding the current name keeps the title's mask and the rest of the line."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "status-title" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (dolist (minor '(nil t))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (rename-buffer "PrivateTitle: Writer")
+              (setq-local header-line-format '((:propertize "PrivateTitle" secret t))
+                          mode-line-format "Reading (%b) %30b %%b"
+                          minor-mode-alist '((line-number-mode "Tools %b"))
+                          line-number-mode t emacsvox-use-icons nil emacsvox-mail-alert nil)
+              (let ((emacsvox-aural-presentation-history nil)
+                    (start (with-current-buffer (messages-buffer) (point-max)))
+                    (current-prefix-arg (and minor '(4))) packets)
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text &rest _) (push text packets))))
+                  (call-interactively (if minor #'emacsvox-speak-minor-mode-line
+                                        #'emacsvox-speak-mode-line))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (let ((expected (if minor "Tools hidden password: Writer"
+                                  "Reading (hidden password: Writer) hidden password: Writer %b"))
+                      (spoken (string-clean-whitespace (apply #'concat (nreverse packets)))))
+                  (should (equal (downcase spoken) (downcase expected)))
+                  (should-not (string-search
+                               "privatetitle"
+                               (downcase (format "%S" emacsvox-aural-presentation-history))))
+                  (should (equal expected
+                                 (string-clean-whitespace
+                                  (if minor (emacsvox-return-minor-mode-line)
+                                    (emacsvox-return-mode-line)))))
+                  (when minor
+                    (with-current-buffer (messages-buffer)
+                      (should (string-search expected
+                                             (buffer-substring-no-properties start (point-max)))))))
+                (setq-local mode-line-format "a%b%b")
+                (should (equal (emacsvox-return-mode-line)
+                               "a hidden password: Writer hidden password: Writer"))
+                (setq-local mode-line-format "PrivateTitle | PrivateTitleVisible")
+                (should (equal (emacsvox-return-mode-line) "hidden password | PrivateTitleVisible"))
+                (should (equal (buffer-name) "PrivateTitle: Writer"))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
