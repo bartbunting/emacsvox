@@ -49,14 +49,19 @@ This tests the namespace, not whether a handle has actually been issued."
 (defvar-local emacsvox-aural--protected-source-name nil
   "Buffer name and protected label from the last destination header.")
 
+(defvar emacsvox-aural--prepare-source-name-function nil
+  "Function to check a source name against its header before recording it.")
+
 (defun emacsvox-aural--feedback-buffer-name (&optional buffer)
   "Return the display name for feedback from BUFFER, defaulting to this buffer.
 Ignore an earlier label after a rename."
-  (let ((name (buffer-name buffer))
-        (protected (if buffer
-                       (buffer-local-value 'emacsvox-aural--protected-source-name buffer)
-                     emacsvox-aural--protected-source-name)))
-    (if (and protected (equal name (car protected))) (cdr protected) name)))
+  (when-let* ((name (buffer-name buffer)))
+    (with-current-buffer (or buffer (current-buffer))
+      (when (and header-line-format emacsvox-aural--prepare-source-name-function)
+        (funcall emacsvox-aural--prepare-source-name-function name))
+      (if (equal name (car emacsvox-aural--protected-source-name))
+          (cdr emacsvox-aural--protected-source-name)
+        name))))
 
 (defcustom emacsvox-aural-face-presentation-enabled t
   "Whether rules selected by explicit visual faces participate.

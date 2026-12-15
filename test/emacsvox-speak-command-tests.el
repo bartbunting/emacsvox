@@ -1738,11 +1738,88 @@
               (with-current-buffer (car pair)
                 (should (eq (cdr pair) (emacsvox-aural-presentation-at-point)))))
             (with-current-buffer first
+              (rename-buffer "StillProtected")
+              (should (equal "hidden password" (emacsvox-aural--feedback-buffer-name)))
+              (setq-local header-line-format nil)
               (rename-buffer "VisibleAgain")
               (should (equal "VisibleAgain" (emacsvox-aural--feedback-buffer-name))))))
       (delete-process speaker)
       (kill-buffer first)
       (kill-buffer second))))
+
+(ert-deftest emacsvox-speak-status-graphical-first-line-protects-title ()
+  "An ordinary first line can reach the log before any header announcement."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-aural-recent-feedback)
+  (let* ((speaker (make-pipe-process :name "first-line" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-quiet nil) (tts-program "log-null") (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil) (emacsvox-mail-alert nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (sample (list (list (propertize "PrivateTitle" 'secret t)
+                                      "hidden password: PublicAuthor")
+                                '(((:propertize "PrivateTitle" secret t))
+                                  "hidden password: PublicAuthor")
+                                '(((:propertize "%b" secret t)) "hidden password")))
+            (with-temp-buffer
+              (rename-buffer "PrivateTitle: PublicAuthor")
+              (insert "Public body")
+              (goto-char (point-min))
+              (switch-to-buffer (current-buffer))
+              (setq-local header-line-format (car sample) emacsvox-use-icons nil)
+              (let ((emacsvox-aural-diagnostic-log-file (make-temp-file "first-line-"))
+                    (emacsvox-aural-presentation-history nil) packets)
+                (unwind-protect
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'tts--protocol-queue-text)
+                               (lambda (text &rest _) (push text packets))))
+                      (emacsvox-speak-line)
+                      (emacsvox-aural-flush-pending-deliveries speaker)
+                      (should (equal "Public body" (string-trim (apply #'concat packets))))
+                      (should (equal (cadr sample)
+                                     (emacsvox-aural-presentation-record-source-buffer-name
+                                      (emacsvox-aural-presentation-at-point))))
+                      (should (string-prefix-p (cadr sample)
+                                               (emacsvox-aural-inspection-source-description)))
+                      (with-temp-buffer
+                        (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                        (should (string-search "Public body" (buffer-string)))
+                        (should-not (string-search "PrivateTitle" (buffer-string))))
+                      (setq packets nil)
+                      (emacsvox-speak-current-buffer-name)
+                      (emacsvox-aural-flush-pending-deliveries speaker)
+                      (should (equal (cadr sample)
+                                     (string-trim (apply #'concat (nreverse packets)))))
+                      (should-not (string-search
+                                   "PrivateTitle"
+                                   (prin1-to-string emacsvox-aural-presentation-history)))
+                      (should (equal "PrivateTitle: PublicAuthor" (buffer-name))))
+                  (delete-file emacsvox-aural-diagnostic-log-file))))))
+      (delete-process speaker))))
+
+(ert-deftest emacsvox-speak-status-protects-changed-literal-in-other-buffer ()
+  "Check a changed title in its source buffer even without redisplay."
+  (let ((origin (current-buffer)))
+    (with-temp-buffer
+      (let ((source (current-buffer)))
+        (rename-buffer "Book: Writer")
+        (setq-local header-line-format (copy-sequence "Book"))
+        (should (equal "Book: Writer" (emacsvox-aural--feedback-buffer-name)))
+        (put-text-property 0 4 'secret t header-line-format)
+        (with-current-buffer origin
+          (should (equal "hidden password: Writer"
+                         (emacsvox-aural--feedback-buffer-name source))))))))
+
+(ert-deftest emacsvox-speak-status-graphical-no-header-side-effects ()
+  "Reading the source label must not evaluate arbitrary header code."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (let ((header-line-format '((:eval (insert "Unexpected header evaluation")))))
+      (should (equal (buffer-name) (emacsvox-aural--feedback-buffer-name)))
+      (should (zerop (buffer-size))))))
 
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

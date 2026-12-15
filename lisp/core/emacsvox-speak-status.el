@@ -307,6 +307,12 @@ Automatic notices still follow the message preference and duplicate filter."
 (defvar emacsvox-speak--prepared-destination nil
   "Destination text prepared before the first sound is recorded.")
 
+(defun emacsvox-speak--formatted-header ()
+  "Keep a literal header's text properties even without redisplay."
+  (if (and (stringp header-line-format) (not (string-search "%" header-line-format)))
+      header-line-format
+    (format-mode-line header-line-format nil nil (current-buffer))))
+
 (defun emacsvox-speak--destination (icon &optional all)
   "Stop previous speech, play ICON and read the selected buffer's status.
 With ALL also interrupt notifications.  A stop after ICON can discard
@@ -324,8 +330,7 @@ the sound before the server starts it.  A nil ICON reviews unchanged status."
     (with-current-buffer (window-buffer)
       (let ((emacsvox-speak--prepared-destination
              (when header-line-format
-               (emacsvox-speak--destination-header
-                (format-mode-line header-line-format)))))
+               (emacsvox-speak--destination-header (emacsvox-speak--formatted-header)))))
         (when icon (emacsvox-icon icon))
         (emacsvox-speak-mode-line)))))
 
@@ -554,6 +559,37 @@ Keep the header's protection on every matching field."
                    emacsvox-aural-object-property 'destination-buffer)
        detail))))
 
+(defvar-local emacsvox-speak--checked-header nil
+  "Name and header already checked for source label protection.")
+
+(defun emacsvox-speak--literal-header-field-p (field)
+  "Can FIELD be formatted without evaluating Lisp or expanding variables?"
+  (or (stringp field)
+      (and (eq (car-safe field) :propertize) (stringp (car-safe (cdr field))))))
+
+(defun emacsvox-speak--prepare-source-name (name)
+  "Protect NAME even if the first command reads text before the header.
+Only format literal headers here.  An explicit header review captures
+dynamic titles without evaluating them during unrelated speech."
+  (unless (and (equal name (car emacsvox-speak--checked-header))
+               (if (stringp header-line-format)
+                   (equal-including-properties header-line-format
+                                               (cdr emacsvox-speak--checked-header))
+                 (eq header-line-format (cdr emacsvox-speak--checked-header))))
+    ;; A literal title can acquire a text property in place.
+    (setq emacsvox-speak--checked-header
+          (cons name (if (stringp header-line-format)
+                         (copy-sequence header-line-format)
+                       header-line-format)))
+    (when (or (emacsvox-speak--literal-header-field-p header-line-format)
+              (and (proper-list-p header-line-format)
+                   (seq-every-p #'emacsvox-speak--literal-header-field-p
+                                header-line-format)))
+      (save-match-data
+        (emacsvox-speak--destination-header (emacsvox-speak--formatted-header))))))
+
+(setq emacsvox-aural--prepare-source-name-function #'emacsvox-speak--prepare-source-name)
+
 (defun emacsvox-speak-header-line ()
   "Speak header line if set."
   (interactive)
@@ -561,7 +597,7 @@ Keep the header's protection on every matching field."
    (header-line-format
     (let* ((window-count (length (window-list)))
            (header (unless emacsvox-speak--prepared-destination
-                     (format-mode-line header-line-format)))
+                     (emacsvox-speak--formatted-header)))
            ;; Capture header protection before recording the item sound.
            (destination (or emacsvox-speak--prepared-destination
                             (emacsvox-speak--destination-header header))))
