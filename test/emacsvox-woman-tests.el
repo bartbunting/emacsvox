@@ -9,22 +9,41 @@
                    (file-name-directory (or load-file-name buffer-file-name)))
  nil nil)
 
-(ert-deftest emacsvox-woman-man-face-mapping-conflict-is-visible ()
-  "The conflicting Man and WoMan mapping is reported with provenance."
-  (let* ((diagnostic
-          (voice-setup-face-mapping-diagnostic 'Man-overstrike))
-         (declarations (plist-get diagnostic :declarations)))
-    (should (plist-get diagnostic :conflict))
-    (should
-     (equal
-      (mapcar
-       (lambda (record)
-         (cons
-          (plist-get record :origin)
-          (plist-get record :voice)))
-       declarations)
-      '((emacsvox-man . voice-bolden-medium)
-        (emacsvox-woman . voice-animate))))))
+(ert-deftest emacsvox-woman-keeps-man-overstrike-voice ()
+  "Opening WoMan leaves the voice on a Man page unchanged."
+  (let* ((diagnostic (voice-setup-face-mapping-diagnostic 'Man-overstrike))
+         (voice-lock-mode t) (emacsvox-use-icons nil))
+    (with-temp-buffer
+      (insert "    Compare S\bSt\btr\bro\bon\bng\bg with plain\n")
+      (Man-fontify-manpage)
+      (Man-mode)
+      (let* ((prepared (emacsvox-aural-prepare-text
+                        (emacsvox-aural-source-substring (point-min) (point-max))))
+             (start (string-search "Strong" prepared))
+             (plan (get-text-property start emacsvox-aural-concrete-plan-property prepared)))
+        (should (eq (emacsvox-aural-concrete-content-voice-request
+                     (emacsvox-aural-concrete-plan-content plan))
+                    'bolden-medium))))
+    (should-not (plist-get diagnostic :conflict))
+    (should (eq (plist-get (car (plist-get diagnostic :declarations)) :origin)
+                'emacsvox-man))))
+
+(ert-deftest emacsvox-woman-voices-vertical-motion-markers ()
+  "Hear the caret and underscore inserted by the WoMan formatter."
+  (with-temp-buffer
+    (let ((voice-lock-mode t) (emacsvox-use-icons nil)
+          (emacsvox-speak-messages nil) (woman-show-log nil))
+      (insert ".TH DEMO 1\n.SH NAME\nArea x\\u2\\d and subscript x\\d2\\u.\n")
+      (woman-decode-buffer)
+      (woman-mode)
+      (let ((prepared (emacsvox-aural-prepare-text
+                       (emacsvox-aural-source-substring (point-min) (point-max)))))
+        (dolist (marker '("^2" "_2"))
+          (let* ((start (string-search marker prepared))
+                 (plan (get-text-property start emacsvox-aural-concrete-plan-property prepared)))
+            (should (eq (emacsvox-aural-concrete-content-voice-request
+                         (emacsvox-aural-concrete-plan-content plan))
+                        'bolden-medium))))))))
 
 (ert-deftest emacsvox-woman-advice-is-directly-registered ()
   (dolist (target '(WoMan-next-manpage WoMan-previous-manpage))
