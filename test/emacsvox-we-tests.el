@@ -26,5 +26,30 @@
           "history-file")))
     (should (= calls 1))))
 
+(ert-deftest emacsvox-we-link-prefix-respects-the-executor ()
+  "A prefix reaches a custom handler only when it accepts a second argument."
+  (require 'emacsvox-eww)
+  (require 'emacsvox-bookshare)
+  (with-temp-buffer
+    (let ((eww-mode-hook nil)
+          (emacsvox-speak-messages nil)
+          (tts-quiet t)
+          (url "file:///example/book.xml#chapter")
+          calls)
+      (eww-mode)
+      (let ((inhibit-read-only t)) (insert (propertize "Chapter" 'shr-url url)))
+      (goto-char (point-min))
+      (setq-local emacsvox-we-url-executor #'emacsvox-bookshare-url-executor)
+      (cl-letf (((symbol-function 'emacsvox-bookshare-extract-and-view)
+                 (lambda (target) (push (list target) calls))))
+        (let ((current-prefix-arg '(4)))
+          (call-interactively #'emacsvox-we-url-expand-and-execute)))
+      (setq emacsvox-we-url-executor
+            (lambda (target &rest args) (push (cons target args) calls)))
+      (dolist (current-prefix-arg '(nil (4) -2))
+        (call-interactively #'emacsvox-we-url-expand-and-execute))
+      (should (equal (nreverse calls)
+                     (list (list url) (list url) (list url '(4)) (list url -2)))))))
+
 (provide 'emacsvox-we-tests)
 ;;; emacsvox-we-tests.el ends here
