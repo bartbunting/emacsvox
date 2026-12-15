@@ -84,12 +84,12 @@
     (plist-get emacsvox--choice-context :text)))
 
 (defvar emacsvox--confirmation nil
-  "Prompt, input depth and cue state of the current yes or no question.")
+  "Prompt, origin, input depth and cue state of the current yes or no question.")
 
 (defun emacsvox--begin-prompt (prompt &optional all)
   "Stop old speech before the cues for PROMPT, including notifications if ALL.
 A confirmation has already stopped speech before its question cue.
-Only its first matching read can reuse that stop."
+Only its first matching read can reuse that stop.  Return the matching question."
   (let ((question (and emacsvox--confirmation (stringp prompt)
                        (= (plist-get emacsvox--confirmation :depth) (minibuffer-depth))
                        (string-prefix-p (plist-get emacsvox--confirmation :prompt) prompt)
@@ -98,7 +98,16 @@ Only its first matching read can reuse that stop."
            (setf (plist-get question :first) nil))
           ((or all (and tts-stop-immediately (not tts-quiet)
                         (not emacsvox-aural-submission-controls-interruption)))
-           (tts-stop all)))))
+           (tts-stop all)))
+    question))
+
+(defun emacsvox--speak-input-prompt (text question)
+  "Present TEXT with the origin of a matching confirmation QUESTION."
+  (if question
+      (emacsvox-aural-submit
+       text :facts '(:role confirmation-request)
+       :module (plist-get question :module) :occasion 'notification :lane 'main)
+    (tts-speak text)))
 
 (defun emacsvox--choice-announce ()
   "Announce the pending question once, after its input is ready."
@@ -291,10 +300,11 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
     (setq emacsvox-last-message (or choices (emacsvox--key-prompt-copy prompt))
           emacsvox-read-char-prompt-cache emacsvox-last-message)
     (when (or choices emacsvox-speak-messages)
-      (emacsvox--begin-prompt prompt)
-      (let ((tts-stop-immediately nil))
+      (let ((question (emacsvox--begin-prompt prompt))
+            (tts-stop-immediately nil))
         (when emacsvox-speak-messages (emacsvox-icon 'char))
-        (tts-with-punctuations 'all (tts-speak (or choices prompt "key")))))))
+        (tts-with-punctuations 'all
+          (emacsvox--speak-input-prompt (or choices prompt "key") question))))))
 
 (defmacro emacsvox-advice--define-read-prompt-advice (targets)
   "Define native prompt advice for each key reader in TARGETS."
@@ -344,8 +354,8 @@ Pass ARGS and the original prompt through without changing the display."
 
 (defun emacsvox-minibuffer-setup-hook ()
   "Actions to take when entering the minibuffer with emacsvox running."
-  (emacsvox--begin-prompt (minibuffer-prompt) 'all)
-  (let ((inhibit-field-text-motion t)
+  (let ((question (emacsvox--begin-prompt (minibuffer-prompt) 'all))
+        (inhibit-field-text-motion t)
         (tts-stop-immediately nil)
         (vertico-owns-content-p
          (and
@@ -368,12 +378,13 @@ Pass ARGS and the original prompt through without changing the display."
      ((not vertico-owns-content-p)
       (tts-with-punctuations
        'all
-       (tts-speak
+       (emacsvox--speak-input-prompt
         (concat
          (emacsvox-aural-source-substring (point-min) (point-max))
          (when (and (stringp minibuffer-default)
                     (not (emacsvox-aural--protected-input-p)))
-           minibuffer-default))))))))
+           minibuffer-default))
+        question))))))
 
 (defvar-local emacsvox--minibuffer-choice nil
   "Input count and acceptance facts from a choice that can exit the prompt.")
@@ -398,6 +409,7 @@ played afterward according to the result."
   (let* ((key (and (eq question-icon 'ask-short-question) y-or-n-p-use-read-key))
          (emacsvox--confirmation
           (list :prompt (car arguments) :first t
+                :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
                 :depth (+ (minibuffer-depth) (if key 0 1)))))
     (emacsvox--begin-prompt nil (unless key 'all))
     (emacsvox-icon question-icon)
