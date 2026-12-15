@@ -79,6 +79,11 @@ and enabled diagnostic logs.
 - In Notmuch, returning to the search with a prefix at the last
   message is silent. Decide whether to read the result or announce
   the transition.
+- Bookshare checks used synthetic responses and local transfers.
+  Check speech with a real catalogue separately. Decide whether a
+  response with no results or explanation should replace the blank
+  line sound with a spoken message. Listen to opening a DAISY book
+  and resuming at its mark.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   EAT has a separate investigation. Some integrations in the inventory
@@ -1397,6 +1402,16 @@ Returning to a buffer now speaks its name first, followed by any new
 header detail. Matching names are spoken once. Explicit header review
 keeps its own behaviour.  (=f7949781b=)
 
+** Protected titles in a buffer name
+
+A book header could repeat the title or read a protected title from
+the longer buffer name. A matching field now keeps the header’s
+protection and is read once. After the header is read, Recent Feedback,
+Home, status speech and diagnostic records use the same label.
+Separate buffers with identical protected labels still retrieve their
+own feedback. Emacs keeps the original buffer names.
+(=6ee1a95bb=, =a33b1428d=, =d02756913=)
+
 ** Reviewing the other window
 
 Line commands could use the selected window’s point, even with two views
@@ -1783,6 +1798,59 @@ details now keep the title, book ID and file information through the
 indentation. Repeating Space leaves the entry alone. The availability
 list also uses the text reader supported by Emacs 30.2.  (=185f6c2a0=)
 
+** Unpacking a download
+
+An unreadable ZIP or a wrong password could still produce “Unpacked”
+and mark a book ready. The reader now checks extraction in a separate
+directory before making the result available. A failed attempt can be
+retried.  (=bb51589c0=)
+
+** Keeping different formats
+
+Braille and DAISY used the same archive name. One download could hide
+the other and a Braille download played two completion cues. New
+Braille downloads use a distinct name ending in =-brf.zip= and confirm
+once. Existing archives keep their names.  (=6177d888b=)
+
+** Starting and finishing a transfer
+
+The download commands could use an empty book ID on a blank line or
+miss the entry at the end of its title. They now check the whole line
+before requesting a file. A refused, interrupted or empty transfer
+can no longer leave an apparently available book. Only a completed
+transfer with the expected archive signature is installed.
+(=b93fe2dbf=, =806ca89ce=)
+
+** Reading a search response
+
+A leading blank line could hide the first title. An error could be
+spoken twice and play the success sound. The reader starts at the
+first nonempty line, reports failure once and keeps the previous search
+and position when the request fails.  (=0898a734b=)
+
+** Opening full text
+
+Opening a book could erase an unrelated buffer with the same name or
+insert that buffer’s text into the book. The readers now allocate
+separate buffers. A failed DAISY conversion leaves the current buffer
+alone and reports the failure. Filenames containing spaces work with
+the converters.  (=fc7986d8d=, =97b25ef48=)
+
+** DAISY history and marks
+
+Going Back could lose a book’s directory or fail to restore its page.
+A failed load could move the next page to an unrelated mark. Each
+page now keeps its own book. The mark is applied once after that page
+opens, including when rendering finishes later.
+(=becaf58d8=, =b661b39f4=)
+
+** Hearing a book open
+
+An interruption could cancel the opening sound for Bookshare, DAISY
+and EPUB. A full EPUB also played the selection sound. The interruption
+now precedes the existing opening sound and destination. A DAISY mark
+follows the book title without cutting it off.  (=fb8438d34=)
+
 * Maps
 
 ** Speaking a new search
@@ -2096,6 +2164,13 @@ settings, so the result follows the actual fold.  (=c52d25337=)
 Loading other suites first could make optional EAT and Flyspell
 variables behave differently. The fixtures now exercise the intended
 bindings in isolation as well as during combined runs.  (=20312dadb=)
+
+** Previewing the button sound
+
+A scheme test registered an empty Chimes pack. A later preview could
+fail to find the bundled button sound. The test now keeps its temporary
+pack and caches separate from those used to preview sounds.
+(=c6393a9d7=)
 
 ** Checking notification delivery
 
