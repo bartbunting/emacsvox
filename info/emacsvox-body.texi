@@ -10234,17 +10234,25 @@ tmux shell. It starts off for each new process. Save defaults leaves
 this switch and the application profile unchanged.
 @end itemize
 
-Arrows announce values and @kbd{@key{RET}} activates a control. Choice lists start on
-the current value; browsing does not apply a choice@comma{} @kbd{@key{RET}} applies and returns@comma{}
-and @kbd{q} cancels. Confirmations interrupt older main speech. Changes belong to
-the captured terminal@comma{} including embedded Eshell EAT; from frozen review they
-belong to its source terminal.
+Arrows announce values and @kbd{@key{RET}} activates a control. Choice lists start
+on the current value. Browse without applying a change@comma{} then press @kbd{@key{RET}}
+to apply or @kbd{q} to cancel. Confirmations interrupt older main speech.
+The six controls above affect the terminal where you opened the menu@comma{}
+including a terminal inside Eshell. From frozen review they affect its
+source terminal.
 
-@kbd{q} returns to the originating menu entry. From direct @kbd{C-e S}@comma{} it closes
-the menu and announces the restored buffer and mode with a close cue. @kbd{w}
-saves the speech@comma{} monitoring@comma{} prompt and verbosity defaults through Customize.
-Terminals with local overrides keep them. Others inherit the new defaults.
-@kbd{A} opens advanced EAT settings and @kbd{q} there returns to the focused menu.
+Press @kbd{c} for @ref{Sounds And Space,Line and boundary cues,,emacsvox,}@comma{} including the cues for parts of a
+Vim word that are off screen. These settings apply across Emacsvox.
+Press @kbd{q} to return to the EAT menu.
+
+Use @kbd{w} to save the speech@comma{} monitoring@comma{} prompt and verbosity defaults
+through Customize. Terminals with local overrides keep them. Others
+inherit the new defaults. @kbd{A} opens advanced EAT settings and @kbd{q}
+there returns to the focused menu.
+
+In the EAT menu@comma{} @kbd{q} returns to the originating menu entry. If you
+opened it with @kbd{C-e S}@comma{} @kbd{q} closes the menu and announces the restored
+buffer and mode with a close cue. @kbd{C-q} closes all open settings menus.
 
 @node EAT Shell Integration
 @section Shell Integration And Command Status

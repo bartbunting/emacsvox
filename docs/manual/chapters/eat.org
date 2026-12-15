@@ -429,17 +429,25 @@ the integration chooser, and ~C-e H /~ finds individual controls.
   tmux shell. It starts off for each new process. Save defaults leaves
   this switch and the application profile unchanged.
 
-Arrows announce values and ~RET~ activates a control. Choice lists start on
-the current value; browsing does not apply a choice, ~RET~ applies and returns,
-and ~q~ cancels. Confirmations interrupt older main speech. Changes belong to
-the captured terminal, including embedded Eshell EAT; from frozen review they
-belong to its source terminal.
+Arrows announce values and ~RET~ activates a control. Choice lists start
+on the current value. Browse without applying a change, then press ~RET~
+to apply or ~q~ to cancel. Confirmations interrupt older main speech.
+The six controls above affect the terminal where you opened the menu,
+including a terminal inside Eshell. From frozen review they affect its
+source terminal.
 
-~q~ returns to the originating menu entry. From direct ~C-e S~, it closes
-the menu and announces the restored buffer and mode with a close cue. ~w~
-saves the speech, monitoring, prompt and verbosity defaults through Customize.
-Terminals with local overrides keep them. Others inherit the new defaults.
-~A~ opens advanced EAT settings and ~q~ there returns to the focused menu.
+Press ~c~ for [[info:emacsvox#Sounds And Space][Line and boundary cues]], including the cues for parts of a
+Vim word that are off screen. These settings apply across Emacsvox.
+Press ~q~ to return to the EAT menu.
+
+Use ~w~ to save the speech, monitoring, prompt and verbosity defaults
+through Customize. Terminals with local overrides keep them. Others
+inherit the new defaults. ~A~ opens advanced EAT settings and ~q~
+there returns to the focused menu.
+
+In the EAT menu, ~q~ returns to the originating menu entry. If you
+opened it with ~C-e S~, ~q~ closes the menu and announces the restored
+buffer and mode with a close cue. ~C-q~ closes all open settings menus.
 
 ** Shell Integration And Command Status
 :PROPERTIES:
