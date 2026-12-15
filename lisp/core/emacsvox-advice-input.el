@@ -67,6 +67,7 @@
 (defvar emacsvox--message-presenter)
 
 (declare-function emacsvox--announce-message "emacsvox-advice-messages")
+(declare-function ems-canonicalize-key-description "emacsvox-advice-help")
 
 (declare-function rmc--show-help "rmc")
 (declare-function rmc--add-key-description "rmc")
@@ -244,15 +245,33 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
 (defvar emacsvox-read-char-prompt-cache nil
   "Cache prompt from read-char etc.")
 
-(defun emacsvox--remember-key-prompt (prompt)
-  "Keep a replayable copy of PROMPT using the current buffer's visibility."
+(defun emacsvox--key-prompt-copy (prompt)
+  "Make a replayable copy of PROMPT using the current buffer's visibility."
   (let ((copy (emacsvox-aural--feedback-copy prompt)))
     ;; Hidden spans have been removed.  Another buffer's invisibility
     ;; settings must not hide any of the remaining prompt.
     (when (and copy (text-property-not-all 0 (length copy) 'invisible nil copy))
       (remove-list-of-text-properties 0 (length copy) '(invisible) copy))
-    (setq emacsvox-last-message copy
-          emacsvox-read-char-prompt-cache copy)))
+    copy))
+
+(defvar emacsvox--char-choice nil
+  "The expected input depth, original prompt and spoken character choices.")
+
+(defun emacsvox--char-choice-text (prompt)
+  "Return the choices for PROMPT at the expected input depth."
+  (and emacsvox--char-choice
+       (= (minibuffer-depth) (car emacsvox--char-choice))
+       (equal prompt (cadr emacsvox--char-choice))
+       (nth 2 emacsvox--char-choice)))
+
+(defun emacsvox--read-key-prompt (prompt)
+  "Announce PROMPT with any choices supplied by the enclosing reader."
+  (let ((choices (emacsvox--char-choice-text prompt)))
+    (setq emacsvox-last-message (or choices (emacsvox--key-prompt-copy prompt))
+          emacsvox-read-char-prompt-cache emacsvox-last-message)
+    (when emacsvox-speak-messages (emacsvox-icon 'char))
+    (when (or choices emacsvox-speak-messages)
+      (tts-with-punctuations 'all (tts-speak (or choices prompt "key"))))))
 
 (defmacro emacsvox-advice--define-read-prompt-advice (targets)
   "Define native prompt advice for each key reader in TARGETS."
@@ -264,25 +283,32 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
             `(progn
                (defun ,function (&optional prompt &rest _)
                  ,(format "Speak PROMPT before calling `%s'." target)
-                 (emacsvox--remember-key-prompt prompt)
-                 (when emacsvox-speak-messages
-                   (emacsvox-icon 'char)
-                   (tts-with-punctuations
-                    'all (tts-speak (or prompt "key")))))
+                 (emacsvox--read-key-prompt prompt))
                (advice-add
                 ',target :before #',function '((name . emacsvox))))))
         targets)))
 
-(defun emacsvox--advice-read-char-choice-before (prompt characters &rest _)
-  "Speak PROMPT and permitted CHARACTERS before reading a choice."
-  (let
-      ((message
-        (format "%s: %s" prompt
-                (mapconcat
-                 #'(lambda (character) (format "%c" character))
-                 characters ", "))))
-    (ems--log-message message)
-    (tts-with-punctuations 'all (tts-speak message))))
+(defun emacsvox--choice-key-name (character)
+  "Name CHARACTER as a key, including whitespace and control keys."
+  (pcase character
+    (?\s "space")
+    (?\e "escape")
+    (?\r "return")
+    (?\177 "delete")
+    (?\t "tab")
+    (_ (string-trim (ems-canonicalize-key-description
+                     (single-key-description character))))))
+
+(defun emacsvox--advice-read-char-choice-around (original prompt characters &rest args)
+  "Present PROMPT and CHARACTERS once, when ORIGINAL is ready for input.
+Pass ARGS and the original prompt through without changing the display."
+  (let* ((text (concat (string-trim-right (emacsvox--key-prompt-copy prompt))
+                       " " (mapconcat #'emacsvox--choice-key-name characters ", ")))
+         (emacsvox--char-choice
+          (list (+ (minibuffer-depth) (if read-char-choice-use-read-key 0 1)) prompt text))
+         (emacsvox--message-presenter (emacsvox--answer-presenter prompt characters)))
+    (ems--log-message text)
+    (apply original prompt characters args)))
 
 (defvar emacsvox-minibuffer-dictionary
   (let ((table (make-hash-table)))
@@ -309,6 +335,8 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
     (cond
      ((emacsvox--choice-active-p)
       (emacsvox--choice-announce))
+     ((emacsvox--char-choice-text (minibuffer-prompt))
+      (tts-with-punctuations 'all (tts-speak (nth 2 emacsvox--char-choice))))
      ((bound-and-true-p read-passwd-mode)
       ;; Announce after the setup stop, and never include a default secret.
       (emacsvox-icon 'pwd)
@@ -356,19 +384,30 @@ played afterward according to the result."
     (emacsvox--question-around
      'ask-question 'yes-answer 'no-answer original arguments)))
 
-(defun emacsvox--answer-presenter (prompt)
-  "Speak just the answer when Emacs echoes PROMPT with the result."
+(defun emacsvox--answer-presenter (prompt &optional characters)
+  "Speak just the answer when Emacs echoes PROMPT with the result.
+CHARACTERS lists the allowed keys for a character choice."
   (let ((outer emacsvox--message-presenter)
         (depth (minibuffer-depth)))
     (lambda (args result)
       (if (and (= depth (minibuffer-depth))
-               (equal (car args) "%s%c") (memq (nth 2 args) '(?y ?n))
-               (stringp (cadr args)) (string-prefix-p prompt (cadr args))
+               (if characters
+                   (and (equal (car args) "%s%s") (equal prompt (cadr args))
+                        (stringp (nth 2 args)) (= 1 (length (nth 2 args)))
+                        (memq (aref (nth 2 args) 0) characters))
+                 (and (equal (car args) "%s%c") (memq (nth 2 args) '(?y ?n))
+                      (stringp (cadr args)) (string-prefix-p prompt (cadr args))))
                (stringp result) (> (length result) 0))
           (progn
             (when (and emacsvox-speak-messages (not inhibit-message))
-              (let ((copy (emacsvox-aural--feedback-copy result))
-                    (answer (emacsvox-aural--feedback-copy (substring result -1))))
+              (let* ((key (emacsvox-aural--feedback-copy (substring result -1)))
+                     (answer (if (and characters (= 1 (length key)))
+                                 (emacsvox--choice-key-name (aref key 0)) key))
+                     (copy (if characters
+                               (concat (string-trim-right
+                                        (emacsvox--key-prompt-copy (substring result 0 -1)))
+                                       " " answer)
+                             (emacsvox-aural--feedback-copy result))))
                 (unless (or (string-blank-p answer) (string-match-p ems--message-filter copy))
                   (emacsvox--announce-message answer t)
                   ;; Repeat should still give the question and its answer.

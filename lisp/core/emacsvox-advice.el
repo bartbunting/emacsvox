@@ -819,7 +819,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  (read-key-sequence read-key-sequence-vector read-char read-char-exclusive))
 
 (advice-add
- 'read-char-choice :before #'emacsvox--advice-read-char-choice-before
+ 'read-char-choice :around #'emacsvox--advice-read-char-choice-around
  '((name . emacsvox)))
 
 ;;;  advice completion functions to speak:

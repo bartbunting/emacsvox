@@ -29,7 +29,7 @@
      emacsvox--advice-read-passwd--hide-password-after)
     (read-passwd-toggle-visibility :after
      emacsvox--advice-read-passwd-toggle-visibility-after)
-    (read-char-choice :before emacsvox--advice-read-char-choice-before)
+    (read-char-choice :around emacsvox--advice-read-char-choice-around)
     (yes-or-no-p :around emacsvox--advice-yes-or-no-p-around)
     (y-or-n-p :around emacsvox--advice-y-or-n-p-around)
     (ask-user-about-lock-help :after
@@ -1332,6 +1332,47 @@ Return the reader's result and the speech and stop events in order."
     (should (member "Background n" other))
     (should (member "Unrelated y" other))
     (should (equal answers '("n" "Background n")))))
+
+(ert-deftest emacsvox-input-graphical-character-choices-describe-keys-once ()
+  "Let both native readers accept the real keys and announce every option."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "choice-main" :noquery t))
+         (tts-notify-process (make-pipe-process :name "choice-answer" :noquery t))
+         (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (emacsvox-read-char-prompt-cache nil) (emacsvox-last-message nil)
+         (use-dialog-box nil) (last-nonmenu-event ?s)
+         (keys '(?y ?\s ?n ?\177 ?! ?q ?\e ?\r))
+         (prompt (concat "Apply " (propertize "PrivateValue" 'secret t) " now? ")))
+    (unwind-protect
+        (dolist (modal '(nil t))
+          (dolist (sample '((?y "y") (?\s "space") (?\177 "delete") (?\r "return")))
+            (let ((read-char-choice-use-read-key modal)
+                  (unread-command-events (list (car sample)))
+                  (emacsvox-aural-presentation-history nil)
+                  (emacsvox-aural-presentation-history-limit 25)
+                  main notify)
+              (ert-info ((format "Modal %s, answer %s" modal (cadr sample)))
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text)
+                             (if (eq tts-speaker-process tts-notify-process)
+                                 (push text notify) (push text main)))))
+                  (should (eq (read-char-choice prompt keys) (car sample)))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                  (emacsvox-aural-flush-pending-deliveries tts-notify-process))
+                (let ((spoken (apply #'concat (reverse main))))
+                  (should (= (length (split-string spoken "Apply")) 2))
+                  (should (string-match-p "y, space, n, delete, !, q, escape, return" spoken)))
+                (should (equal notify (list (cadr sample))))
+                (should (string-match-p "Apply" emacsvox-last-message))
+                (should (string-suffix-p (cadr sample) emacsvox-last-message))
+                (should-not (string-match-p
+                             "PrivateValue"
+                             (format "%S" (list main notify emacsvox-last-message
+                                                emacsvox-aural-presentation-history))))))))
+      (delete-process tts-notify-process)
+      (delete-process tts-speaker-process))))
 
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here
