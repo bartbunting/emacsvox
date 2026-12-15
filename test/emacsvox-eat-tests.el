@@ -8864,6 +8864,9 @@ A nil element in CHUNKS finishes the current burst before later output."
       (cancel-timer emacsvox-eat--quiescence-timer)
       (switch-to-buffer other)
       (redisplay t)
+      ;; A quick return can make the old response eligible again.
+      (with-current-buffer terminal
+        (should-not emacsvox-eat--pending-automatic-p))
       (switch-to-buffer terminal)
       (redisplay t)
       (emacsvox-eat-test--finish-screen-burst)
@@ -8889,11 +8892,12 @@ A nil element in CHUNKS finishes the current burst before later output."
                     emacsvox-eat--completion-timer emacsvox-eat--deletion-timer))
         (switch-to-buffer other)
         (redisplay t)
+        (with-current-buffer terminal
+          (should-not emacsvox-eat--recent-navigation-intent)
+          (should-not emacsvox-eat--completion-timer)
+          (should-not emacsvox-eat--deletion-timer))
         (switch-to-buffer terminal)
-        (redisplay t)
-        (should-not emacsvox-eat--recent-navigation-intent)
-        (should-not emacsvox-eat--completion-timer)
-        (should-not emacsvox-eat--deletion-timer))
+        (redisplay t))
       (setq-local emacsvox-eat-autospeak t)
       (eat-self-input 1 'tab)
       (should emacsvox-eat--completion-timer)

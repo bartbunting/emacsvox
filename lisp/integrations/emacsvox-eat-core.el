@@ -1292,6 +1292,11 @@ Ordered output has already been sent.  Never stop a shared speech process."
 
 (add-hook 'window-selection-change-functions
           #'emacsvox-eat--foreground-context-changed)
+;; On Emacs 30 the buffer-local hook only runs in the incoming buffer.
+;; Recheck focus when a window leaves a terminal without losing selection.
+(when (< emacs-major-version 31)
+  (add-hook 'window-buffer-change-functions
+            #'emacsvox-eat--foreground-context-changed))
 (add-hook 'minibuffer-setup-hook #'emacsvox-eat--foreground-context-changed)
 (add-function :after after-focus-change-function
               #'emacsvox-eat--foreground-context-changed)
