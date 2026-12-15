@@ -1422,5 +1422,18 @@
               (should (equal (substring-no-properties emacsvox-last-message) (caddr spec)))
               (should (equal events (make-list 2 (list (caddr spec) 'core 'inspection 'main)))))))))))
 
+(ert-deftest emacsvox-speak-status-literal-remains-readable-without-redisplay ()
+  "A literal mode line is available even when Emacs has no display."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local mode-line-format
+                  (concat "Destination " (propertize "hiddenvalue" 'secret t) " Ready")
+                  header-line-format nil emacsvox-use-icons nil emacsvox-mail-alert nil)
+      (let (spoken)
+        (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
+          (emacsvox-speak-mode-line))
+        (should (equal spoken '("destination hidden password ready")))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

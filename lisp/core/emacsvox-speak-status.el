@@ -327,7 +327,13 @@ Interactive prefix arg speaks buffer info."
               (when (> window-count 1) (number-to-string window-count)))
         (cond
          ((stringp mode-line-format)
-          (tts-speak (emacsvox-speak--status-field (format-mode-line mode-line-format))))
+          ;; Literal text needs no redisplay.  In batch Emacs,
+          ;; `format-mode-line' returns an empty string even for a literal.
+          (tts-speak
+           (emacsvox-speak--status-field
+            (if (string-search "%" mode-line-format)
+                (format-mode-line mode-line-format)
+              mode-line-format))))
          (t                             ;process modeline
           (unless (zerop (length global-info))
             (put-text-property
