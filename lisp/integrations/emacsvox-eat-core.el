@@ -747,6 +747,9 @@ the terminal still existed instead of consulting its deleted cursor."
                 emacsvox-eat--quiescence-started-at (float-time)))
         (setq emacsvox-eat--pending-user-input-p
               (or emacsvox-eat--pending-user-input-p
+                  ;; Paste and delayed echoes can resemble status updates
+                  ;; even after the individual key request is gone.
+                  emacsvox-eat--output-skip-row-p
                   emacsvox-eat--recent-input
                   (and (eq emacsvox-eat-application-profile 'vim) emacsvox-eat--vim-keys)
                   navigation

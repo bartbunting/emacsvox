@@ -350,6 +350,53 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          (intern (format "emacsvox--advice-%s-after" target))))
       (should (equal content expected)))))
 
+(defun emacsvox-eat-test--paste-output (paste updates &optional keyboard)
+  "Send PASTE and return the speech from it and the rendered UPDATES.
+Each string is one settled update.  A symbol is a key sent to EAT.
+With KEYBOARD, use an ordinary keyboard yank instead of xterm paste."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let* ((kill-ring (list paste))
+             (kill-ring-yank-pointer kill-ring)
+             (interprogram-paste-function nil)
+             (interprogram-cut-function nil)
+             (yank-transform-functions nil)
+             (xterm-store-paste-on-kill-ring nil)
+             speech)
+        (unwind-protect
+            (progn
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (eat-term-resize eat-terminal 32 8)
+              (emacsvox-eat-test--deliver-queued-output "\e[?2004h$ ")
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text speech)))
+                        ((symbol-function 'tts-stop) #'ignore))
+                (if keyboard
+                    (call-interactively #'eat-yank)
+                  (funcall-interactively #'eat-xterm-paste (list 'xterm-paste paste)))
+                (dolist (event updates)
+                  (if (stringp event)
+                      (emacsvox-eat-test--deliver-queued-output event)
+                    (eat-self-input 1 event)))
+                (nreverse speech)))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
+
+(ert-deftest emacsvox-eat-paste-echo-is-not-a-progress-update ()
+  "Status words in echoed input stay quiet while real progress still speaks."
+  (dolist (updates '(("sample 20%") ("sample" " failed")))
+    (let* ((text (apply #'concat updates))
+           (events (append updates '(return "\r\nProgress 40%" "\rProgress 100%"))))
+      (dolist (keyboard '(nil t))
+        (should (equal (emacsvox-eat-test--paste-output text events keyboard)
+                       (list (if keyboard text "Pasted clipboard input")
+                             "Progress 40%" "Progress 100%")))))))
+
 (ert-deftest emacsvox-eat-mouse-paste-protects-the-clicked-terminal ()
   "Select the destination before excluding a mouse paste from output speech."
   (save-window-excursion
