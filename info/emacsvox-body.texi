@@ -10017,10 +10017,17 @@ drawn a blank at the start of the next row. On the main screen@comma{} you
 hear the word when you press Space and Bash moves the cursor over
 that blank.
 
-A slow terminal may echo several keys at once. Emacsvox checks the
-visible text against the keys and reads a matching group of up to 32
-characters together. With only word echo on@comma{} type @code{one two} quickly.
-You hear “one” when the space appears and “two” after the next Space.
+A slow terminal may show several keystrokes together or in stages.
+Emacsvox checks up to 32 rapid keystrokes against the visible text.
+With only word echo on@comma{} type @code{one two} quickly and press Space. You
+may hear “one two” together once the whole group appears. If the
+terminal takes too long to confirm the keys@comma{} use @kbd{C-e q l} to check
+the cursor row.
+
+At a Bash prompt@comma{} cancel an unfinished command with @kbd{C-c C-c} in
+semi-character mode or @kbd{C-c} in character mode. When the new prompt
+appears@comma{} type @code{build} and press Space. With word echo on@comma{} you hear
+“build” again.
 
 Emacsvox compares the screen before and after a deletion. It reads
 the removed character or text when the change is clear. A backward
