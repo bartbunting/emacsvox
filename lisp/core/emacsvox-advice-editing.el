@@ -261,12 +261,17 @@ ARGUMENT is the optional prefix argument accepted by `comment-region'."
        "Commented")
      (count-lines beginning end))))
 
-(defun emacsvox--speak-region-result (text)
-  "Display region-editing result TEXT and interrupt main speech with it."
+(defun emacsvox--speak-region-result (text &optional operation)
+  "Display TEXT and replace main speech with the result of OPERATION."
   (let ((emacsvox-speak-messages nil))
     (message "%s" text))
   (emacsvox-aural-submit
-   text :occasion 'state-change :lane 'main
+   text :module (or emacsvox-aural-module 'core)
+   :occasion (if operation 'edit 'state-change) :lane 'main
+   :facts (when operation (list :edit-operation operation))
+   :compatibility-actions
+   (when (eq operation 'deletion)
+     (list (emacsvox-aural-compatibility-icon 'delete-object)))
    :delivery-policy 'replaceable :replacement-key 'speaker
    :interruption-policy 'lane))
 
@@ -276,11 +281,16 @@ ARGUMENT is the optional prefix argument accepted by `comment-region'."
 TARGET identifies the advised command.  BEGINNING and END are the affected
 range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
   (if (ems-interactive-p target)
-      (let ((count (count-lines beginning end))
-            (result (apply original beginning end arguments)))
-        (emacsvox-icon 'delete-object)
-        (emacsvox--speak-region-result
-         (format "Killed region containing %s lines" count))
+      (let* ((count (count-lines beginning end))
+             (size (buffer-size))
+             (result (apply original beginning end arguments)))
+        ;; Emacs can copy a read-only region and report that instead.
+        (when (< (buffer-size) size)
+          (emacsvox--speak-region-result
+           (format "%s region containing %d line%s"
+                   (if (eq target 'delete-region) "Deleted" "Killed")
+                   count (if (= count 1) "" "s"))
+           'deletion))
         result)
     (apply original beginning end arguments)))
 

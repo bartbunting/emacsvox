@@ -39,9 +39,12 @@
     (let ((ems--interactive-fn-name 'delete-region)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'tts-speak) #'ignore)
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (push (list 'submit text
+                               (mapcar #'emacsvox-aural-compatibility-action-value
+                                       (plist-get options :compatibility-actions)))
+                         events)))
                 ((symbol-function 'message)
                  (lambda (format-string &rest arguments)
                    (push
@@ -64,8 +67,8 @@
        (equal
         (nreverse events)
         '((original 1 15)
-          (icon delete-object)
-          (message "Killed region containing 3 lines")))))))
+          (message "Deleted region containing 3 lines")
+          (submit "Deleted region containing 3 lines" (delete-object))))))))
 
 (ert-deftest emacsvox-kill-region-preserves-optional-argument ()
   "Interactive kill advice passes its optional argument through unchanged."
@@ -298,6 +301,41 @@
                          (if (eq kind 'emacs-word) "alpha\nbeta\nlime-" "alpha\nbeta\n")))
           (should (equal (car kill-ring) expected))
           (should (equal events (list (list expected 'deletion 'edit)))))))))
+
+(ert-deftest emacsvox-region-deletion-distinguishes-deleting-killing-and-copying ()
+  "Confirm the actual change once, and never announce a deletion after a copy."
+  (dolist (action '(read-only empty delete kill))
+    (with-temp-buffer
+      (insert "one\ntwo\n")
+      (goto-char (point-min))
+      (set-mark (if (eq action 'empty) (point-min) (point-max)))
+      (let ((kill-read-only-ok t)
+            (buffer-read-only (eq action 'read-only))
+            (emacsvox-speak-messages nil)
+            (transient-mark-mode t)
+            (kill-ring nil) (last-command nil)
+            (interprogram-cut-function nil)
+            (interprogram-paste-function nil) events)
+        (cl-letf (((symbol-function 'emacsvox-icon)
+                   (lambda (icon) (push icon events)))
+                  ((symbol-function 'tts--speak)
+                   (lambda (text)
+                     (push (list text
+                                 (plist-get emacsvox-aural-submission-facts
+                                            :edit-operation)
+                                 emacsvox-aural-submission-occasion)
+                           events))))
+          (call-interactively (if (eq action 'delete) 'delete-region 'kill-region)))
+        (should (equal (buffer-string)
+                       (if (memq action '(kill delete)) "" "one\ntwo\n")))
+        (when (memq action '(read-only kill))
+          (should (equal (car kill-ring) "one\ntwo\n")))
+        (when (eq action 'delete) (should-not kill-ring))
+        (should (equal events
+                       (pcase action
+                         ('kill '(("Killed region containing 2 lines" deletion edit)))
+                         ('delete '(("Deleted region containing 2 lines" deletion edit)))
+                         (_ nil))))))))
 
 (provide 'emacsvox-region-tests)
 ;;; emacsvox-region-tests.el ends here
