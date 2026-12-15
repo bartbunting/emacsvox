@@ -510,8 +510,8 @@ Optional interactive prefix arg prompts for a category to use as a filter."
    (emacsvox-bookshare-download-url id 3)
    target))
 
-(defun emacsvox-bookshare-download-brf(id target)
-  "Download Daisy format of specified book to target location."
+(defun emacsvox-bookshare-download-brf (id target)
+  "Download the Braille version of book ID to TARGET."
   (interactive)
   (emacsvox-bookshare-download-internal
    (emacsvox-bookshare-download-url id 0)
@@ -1066,7 +1066,7 @@ Target location is generated from author and title."
          (id (emacsvox-bookshare-get-id))
          (author (emacsvox-bookshare-get-author))
          (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title)))
+         (target (emacsvox-bookshare-generate-target author title "brf")))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)
@@ -1080,9 +1080,7 @@ Target location is generated from author and title."
                     'auditory-icon 'select-object))
         (emacsvox-icon 'task-done)
         (message "Downloaded content to %s" target))
-       (t (error "Error downloading content.")))
-      (emacsvox-icon 'task-done)
-      (message "Downloading content to %s" target)))))
+       (t (error "Error downloading content.")))))))
 
 (defun emacsvox-bookshare--unpack (target directory)
   "Publish DIRECTORY only after TARGET unpacks successfully."

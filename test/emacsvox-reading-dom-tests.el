@@ -416,5 +416,44 @@
          (should-error (call-interactively command))
          (should (file-exists-p (expand-file-name "story.xml" directory))))))))
 
+(ert-deftest emacsvox-bookshare-braille-and-daisy ()
+  "Download both formats without overwriting one or repeating completion."
+  (dolist (order '(("B" "D") ("D" "B")))
+    (let* (requests messages
+           (output
+            (emacsvox-test--bookshare-output
+             (lambda ()
+               (emacsvox-test--bookshare-results)
+               (search-forward "Blue")
+               (cl-letf (((symbol-function 'emacsvox-bookshare-download-internal)
+                          (lambda (url path)
+                            (should (string-match "/1/version/\\([01]\\)/" url))
+                            (let ((version (match-string 1 url)))
+                              (push (cons version path) requests)
+                              (write-region version nil path nil 'quiet))
+                            0))
+                         ((symbol-function 'message)
+                          (lambda (fmt &rest args)
+                            (when fmt (push (apply #'format fmt args) messages)))))
+                 (dolist (key order)
+                   (call-interactively (key-binding key)))
+                 (should (= 2 (length requests)))
+                 (should-not (equal (cdar requests) (cdadr requests)))
+                 (dolist (request requests)
+                   (should (equal (car request)
+                                  (with-temp-buffer
+                                    (insert-file-contents (cdr request))
+                                    (buffer-string)))))
+                 (should (equal (emacsvox-bookshare-get-target)
+                                (cdr (assoc "1" requests)))))))))
+      (should (= 2 (cl-count-if (lambda (text)
+                                  (string-prefix-p "Downloaded content" text))
+                                messages)))
+      (should-not (seq-some (lambda (text) (string-prefix-p "Downloading" text))
+                            messages))
+      (should (= 2 (cl-count-if
+                    (lambda (line) (string-match-p "task-done" line))
+                    (split-string (car output) "\n")))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
