@@ -653,12 +653,15 @@ dynamic titles without evaluating them during unrelated speech."
 
 (setq emacsvox-aural--prepare-source-name-function #'emacsvox-speak--prepare-source-name)
 
-(defun emacsvox-speak--notify-header (header)
-  "Keep the item sound with HEADER on a shared speaker.
-With separate speakers the sound stays on the main speaker."
-  (if (or tts-quiet (not tts-speaker-process)
+(defvar emacsvox-speak--header-leading-icon nil
+  "Optional command sound to play before the header's item sound.")
+
+(defun emacsvox-speak--notify-header (header icons)
+  "Keep ICONS with HEADER on a shared speaker.
+With separate speakers the sounds stay on the main speaker."
+  (if (or (not icons) tts-quiet (not tts-speaker-process)
           (not (eq tts-speaker-process (tts-notify-process))))
-      (progn (emacsvox-icon 'item) (tts-notify header))
+      (progn (mapc #'emacsvox-icon icons) (tts-notify header))
     (let ((emacsvox-aural-submission-interruption-policy
            (or emacsvox-aural-submission-interruption-policy
                (if tts-stop-immediately 'lane 'none))))
@@ -666,7 +669,7 @@ With separate speakers the sound stays on the main speaker."
        header :module emacsvox-aural-submission-module
        :occasion emacsvox-aural-submission-occasion
        :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
-       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'item))))
+       :compatibility-actions (mapcar #'emacsvox-aural-compatibility-icon icons)))
     header))
 
 (defun emacsvox-speak-header-line ()
@@ -686,11 +689,14 @@ With separate speakers the sound stays on the main speaker."
           (when (cdr (window-list)) (emacsvox--sox-multiwindow))
           (if emacsvox-speak--destination-started
               (tts-speak destination)
-            (emacsvox-speak--notify-header header)))
-      (tts-notify
+            (emacsvox-speak--notify-header
+             header (delq nil (list emacsvox-speak--header-leading-icon 'item)))))
+      (emacsvox-speak--notify-header
        (emacsvox-speak--join-status-fields
         (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-smoothen)
-        (string-trim (format-time-string emacsvox-speak-time-brief-format)))))))
+        (string-trim (format-time-string emacsvox-speak-time-brief-format)))
+       (when emacsvox-speak--header-leading-icon
+         (list emacsvox-speak--header-leading-icon))))))
 
 (defun emacsvox-toggle-header-line ()
   "Toggle Emacsvox's default header line."

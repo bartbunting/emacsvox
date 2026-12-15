@@ -254,16 +254,12 @@
   "Only matching EWW URL navigation cues and speaks the header."
   (let ((ems--interactive-fn-name 'eww-forward-url)
         events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-header-line)
-               (lambda () (push 'speak-header events))))
+    (cl-letf (((symbol-function 'emacsvox-speak-header-line)
+               (lambda () (push emacsvox-speak--header-leading-icon events))))
       (emacsvox--advice-eww-back-url-after)
+      (should-not events)
       (emacsvox--advice-eww-forward-url-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) speak-header)))))
+    (should (equal events '(open-object)))))
 
 (defun emacsvox-test--eww-run-shell-command (command)
   "Run COMMAND locally and return its output, failing on a nonzero exit."
@@ -2096,6 +2092,11 @@
     (should (= (cl-count-if (lambda (s) (string-search "open-object" s))
                             (split-string wire "\n")) 1))
     (should-not (string-search "untitled" wire))
+    (let ((stop (string-search "s\n" wire))
+          (open (string-search "open-object" wire))
+          (item (string-search "item.ogg" wire))
+          (speech (string-search title wire)))
+      (should (and stop open item speech (< stop open item speech))))
     (should (= (cl-count-if (lambda (s) (string-search title s))
                             (split-string wire "\n")) 1))
     (should (cl-some

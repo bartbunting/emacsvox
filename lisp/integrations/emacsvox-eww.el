@@ -456,6 +456,7 @@
 (defvar emacsvox-eww-filter-renderers)
 (defvar emacsvox-eww-pre-process-hook)
 (defvar emacsvox-eww-rename-buffer)
+(defvar emacsvox-speak--header-leading-icon)
 (defvar emacsvox-we-xsl-p)
 (defvar emacsvox-we-xsl-transform)
 (defvar ems--large-text-size)
@@ -824,12 +825,12 @@ are available are cued by an auditory icon on the header line."
 
 (defun emacsvox-eww--announce-page ()
   "Announce the destination of an EWW navigation command."
-  (emacsvox-icon 'open-object)
-  (emacsvox-aural-call-with-submission
-   #'emacsvox-speak-header-line
-   :facts '(:events (focus-entered)) :module 'eww :occasion 'navigation
-   :lane 'notification :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
-   :interruption-policy (if tts-stop-immediately 'lane 'none)))
+  (let ((emacsvox-speak--header-leading-icon 'open-object))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak-header-line
+     :facts '(:events (focus-entered)) :module 'eww :occasion 'navigation
+     :lane 'notification :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+     :interruption-policy (if tts-stop-immediately 'lane 'none))))
 
 (cl-loop
  for target in
