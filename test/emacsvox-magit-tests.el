@@ -2517,6 +2517,32 @@
                    '("Started remote remove" "Completed remote remove")))
     (should (eq (plist-get (cdar emacsvox-magit-test--calls) :lane) 'main))))
 
+(ert-deftest emacsvox-magit-fetch-preserves-other-progress-messages ()
+  "Handle only Magit's repeated fetch banners and preserve the original result."
+  (let ((ems--interactive-fn-name 'magit-repolist-fetch)
+        seen)
+    (let ((emacsvox--message-presenter
+           (lambda (_args result) (push result seen) t)))
+      (cl-letf (((symbol-function 'emacsvox-magit--submit-text) #'ignore))
+        (emacsvox--advice-magit-repolist-fetch-around
+         (lambda (_repositories)
+           (let* ((default-directory "/example/repo [a]/")
+                  (banner (concat "(1/1) Fetching in " default-directory "...")))
+             (dolist (text (list banner "Checking remote" (concat banner "done")
+                                 "(1/1) Fetching in /other/...done"))
+               (should (equal (emacsvox--message-around #'identity (list text)) text)))))
+         'all)))
+    (should (equal (nreverse seen) '("Checking remote" "(1/1) Fetching in /other/...done")))))
+
+(defun emacsvox-magit-test--failed-fetch-messages ()
+  "Return summary messages after checking the error in a real echo area."
+  (let ((texts (mapcar #'car (reverse emacsvox-magit-test--calls))))
+    (when (display-graphic-p)
+      (should (= 3 (length texts)))
+      (should (string-prefix-p "Git error:" (nth 1 texts)))
+      (setq texts (list (car texts) (nth 2 texts))))
+    texts))
+
 (ert-deftest emacsvox-magit-real-fetch-reports-partial-failure ()
   (emacsvox-magit-test--with-repository
     (emacsvox-magit-test--git "remote" "add" "origin"
@@ -2525,7 +2551,7 @@
       (make-directory other)
       (let ((default-directory other)) (emacsvox-magit-test--git "init" "-q"))
       (funcall-interactively #'magit-repolist-fetch (list directory other)))
-    (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
+    (should (equal (emacsvox-magit-test--failed-fetch-messages)
                    '("Fetching 2 repositories" "Fetched 1 of 2 repositories; 1 failed")))
     (should (equal (plist-get (plist-get (cdar emacsvox-magit-test--calls) :facts)
                               :events) '(operation-failed)))))
@@ -2535,7 +2561,7 @@
     (emacsvox-magit-test--git "remote" "add" "origin"
                              (expand-file-name "missing-remote.git"))
     (funcall-interactively #'magit-repolist-fetch (list directory))
-    (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
+    (should (equal (emacsvox-magit-test--failed-fetch-messages)
                    '("Fetching 1 repository" "Failed to fetch 1 repository")))))
 
 (ert-deftest emacsvox-magit-real-fetch-success-is-confirmed ()
