@@ -467,6 +467,24 @@ dont customize the header.")
   "Default header-line-format defined by Emacsvox.
 Displays name of current buffer.")
 
+(defun emacsvox-speak--name-with-header-field (name header)
+  "Return NAME with the formatting of HEADER when it is a whole field.
+An ebook name, for example, can contain both the title and the author.
+Keep the header's protection on every matching field."
+  (let* ((field (string-trim header))
+         (pattern (concat "\\(?:\\`\\|[|:–—][ \t]*\\)\\(" (regexp-quote field)
+                          "\\)\\(?:[ \t]*[|:–—]\\|\\'\\)"))
+         (pos 0) parts)
+    (unless (string-empty-p field)
+      (save-match-data
+        (while (string-match pattern name pos)
+          (push (substring name pos (match-beginning 1)) parts)
+          (push field parts)
+          (setq pos (match-end 1))))
+      (when parts
+        (push (substring name pos) parts)
+        (apply #'concat (nreverse parts))))))
+
 (defun emacsvox-speak--destination-header (header)
   "Put the buffer name before HEADER once, retaining its speech protection."
   (let* ((name (buffer-name))
@@ -484,6 +502,10 @@ Displays name of current buffer.")
           (push (string-trim (substring header pos start) trim trim) parts)
           (setq pos end))))
     (push (if label (string-trim-left (substring header pos) trim) header) parts)
+    (unless label
+      (when-let* ((name-with-header
+                   (emacsvox-speak--name-with-header-field name header)))
+        (setq label name-with-header parts nil)))
     (let ((title (emacsvox-aural--feedback-copy (or label name)))
           (detail (string-trim
                    (emacsvox-aural--feedback-copy

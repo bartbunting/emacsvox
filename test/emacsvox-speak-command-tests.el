@@ -1608,5 +1608,55 @@
       (delete-process tts-notify-process)
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
+(ert-deftest emacsvox-speak-status-graphical-title-in-buffer-name ()
+  "Keep title protection when the buffer name adds the author."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-aural-recent-feedback)
+  (let* ((buffer (generate-new-buffer "SampleTitle: SampleAuthor"))
+         (origin (current-buffer))
+         (speaker (make-pipe-process :name "book-title" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-quiet nil) (tts-program "log-null") (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil) (emacsvox-mail-alert nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (dolist (sample '(("SampleTitle" "SampleTitle: SampleAuthor")
+                            ("SampleTitles" "SampleTitle: SampleAuthor SampleTitles")
+                            ("Sample" "SampleTitle: SampleAuthor Sample")
+                            (((:propertize "SampleTitle" secret t))
+                             "hidden password: SampleAuthor" "SampleTitle")
+                            (((:propertize "SampleAuthor" secret t))
+                             "SampleTitle: hidden password" "SampleAuthor")))
+            (switch-to-buffer origin)
+            (with-current-buffer buffer
+              (setq-local header-line-format (car sample)
+                          emacsvox-use-icons nil))
+            (let ((emacsvox-aural-presentation-history nil) packets)
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text &rest _) (push text packets))))
+                (funcall-interactively #'switch-to-buffer buffer)
+                (emacsvox-aural-flush-pending-deliveries speaker))
+              (should (equal (string-clean-whitespace (apply #'concat (nreverse packets)))
+                             (cadr sample)))
+              (should emacsvox-aural-presentation-history)
+              (when-let* ((protected (caddr sample)))
+                (dolist (record emacsvox-aural-presentation-history)
+                  (should-not (string-search
+                               protected (emacsvox-aural-recent-feedback--content record))))))))
+      (delete-process speaker)
+      (kill-buffer buffer))))
+
+(ert-deftest emacsvox-speak-destination-repeated-title ()
+  "Apply a protected title to matching fields only, including repeated ones."
+  (with-temp-buffer
+    (rename-buffer "Sample: Samples | Sample")
+    (let ((result (emacsvox-speak--destination-header
+                   (propertize "Sample" 'secret t))))
+      (should (equal result "hidden password: Samples | hidden password")))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
