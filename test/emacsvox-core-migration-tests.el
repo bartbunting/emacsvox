@@ -217,7 +217,7 @@
     (kill-line :around emacsvox--advice-kill-line-around)
     (kill-visual-line :around emacsvox--advice-kill-visual-line-around)
     (kill-whole-line :around emacsvox--advice-kill-whole-line-around)
-    (delete-blank-lines :before emacsvox--advice-delete-blank-lines-before)
+    (delete-blank-lines :around emacsvox--advice-delete-blank-lines-around)
     (kill-ring-save :after emacsvox--advice-kill-ring-save-after)
     (untabify :after emacsvox--advice-untabify-after)
     (pop-to-buffer :after emacsvox--advice-pop-to-buffer-after)
@@ -479,22 +479,37 @@
               (comment-region 1 (point-max))
               (should-not events))))))))
 
-(ert-deftest emacsvox-open-line-uses-explicit-count ()
-  "Interactive open-line feedback uses its native count and event order."
-  (let ((ems--interactive-fn-name 'open-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (apply #'format format-string arguments)
-                  events))))
-      (emacsvox--advice-open-line-after 3))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) "Opened 3 blank lines")))))
+(ert-deftest emacsvox-line-break-feedback-follows-the-completed-edit ()
+  "Test actual splits and blank lines, including an empty buffer and tabs."
+  (dolist (case '((open-line 1 "ab" 2 "a\nb" "Inserted a line break" line-created)
+                  (open-line 3 "ab" 2 "a\n\n\nb" "Inserted 3 line breaks" line-created)
+                  (open-line 0 "ab" 2 "ab" nil nil)
+                  (delete-blank-lines nil "a\n\t\nb" 3 "a\nb" "Deleted 1 blank line" deletion)
+                  (delete-blank-lines nil "a\n\n\n \nb" 4 "a\n\nb" "Deleted 2 blank lines" deletion)
+                  (delete-blank-lines nil "a\n \n  " 1 "a\n" "Deleted 2 blank lines" deletion)
+                  (delete-blank-lines nil "ab" 1 "ab" "No blank lines deleted" nil)
+                  (delete-blank-lines nil "" 1 "" "No blank lines deleted" nil)))
+    (pcase-let ((`(,command ,prefix ,input ,pos ,output ,text ,operation) case))
+      (ert-info ((format "%S" case))
+        (with-temp-buffer
+          (insert input)
+          (goto-char pos)
+          (let ((current-prefix-arg prefix) (emacsvox-use-icons nil) events)
+            (cl-letf (((symbol-function 'tts--speak)
+                       (lambda (spoken)
+                         (push (list spoken emacsvox-aural-submission-occasion
+                                     (plist-get emacsvox-aural-submission-facts :edit-operation))
+                               events))))
+              (call-interactively command)
+              (should (equal (buffer-string) output))
+              (should (equal events
+                             (and text (list (list text (if operation 'edit 'state-change)
+                                                   operation)))))
+              (setq events nil)
+              (when (eq command 'delete-blank-lines) (delete-blank-lines))
+              (let ((buffer-read-only t))
+                (should-error (call-interactively command) :type 'buffer-read-only))
+              (should-not events))))))))
 
 (ert-deftest emacsvox-selective-display-uses-explicit-argument ()
   "Interactive selective-display feedback reports its native argument."

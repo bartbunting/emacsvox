@@ -127,6 +127,12 @@ For a negative count read the affected span.  Cue OPERATION only on change."
      "Deleted hidden text"
      :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
      :occasion 'edit :facts '(:edit-operation deletion)))
+   ((eq target 'delete-blank-lines)
+    ;; Count the final line even when the buffer ended without a newline.
+    (let ((lines (+ (cl-count ?\n text) (if (string-suffix-p "\n" text) 0 1))))
+      (emacsvox--speak-region-result
+       (format "Deleted %d blank line%s" lines (if (= lines 1) "" "s"))
+       'edit 'deletion)))
    ((and (= (length text) 1)
          (memq target '(evil-delete-char evil-delete-backward-char)))
     ;; Evil has always played the edit cue after the character.
@@ -180,6 +186,8 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
       (when (eq source (current-buffer))
         (cond
          (removed (emacsvox--present-deletion target removed))
+         ((eq target 'delete-blank-lines)
+          (emacsvox--speak-region-result "No blank lines deleted"))
          ((and (eq target 'evil-delete-char) (eobp))
           (emacsvox-speak-char t))))
       result)))
@@ -224,22 +232,9 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
   "Announce the text removed by kill-whole-line."
   (emacsvox--deletion-around 'kill-whole-line original arguments))
 
-(defun emacsvox--advice-delete-blank-lines-before (&rest _)
-  "speak."
-  (when (ems-interactive-p 'delete-blank-lines)
-    (let (thisblank singleblank)
-      (save-excursion
-        (forward-line 0) (setq thisblank (looking-at "[         ]*$"))
-        (setq singleblank
-              (and thisblank (not (looking-at "[        ]*\n[   ]*$"))
-                   (or (bobp)
-                       (progn
-                         (forward-line -1) (not (looking-at "[  ]*$")))))))
-      (cond
-       ((and thisblank singleblank)
-        (message "Deleting current blank line"))
-       (thisblank (message "Deleting surrounding blank lines"))
-       (t (message "Deleting possible subsequent blank lines"))))))
+(defun emacsvox--advice-delete-blank-lines-around (original &rest arguments)
+  "Report the blank lines removed by ORIGINAL with ARGUMENTS."
+  (emacsvox--deletion-around 'delete-blank-lines original arguments))
 
 (defun emacsvox--advice-untabify-after (start end &rest _)
   "Fix NBSP chars."
@@ -443,12 +438,11 @@ Use the count in ARGUMENTS even when Emacs inserts one newline at a time."
               (emacsvox-speak-edit-operation 'line-created))))))))
 
 (defun emacsvox--advice-open-line-after (count)
-  "Announce COUNT lines opened by an interactive `open-line'."
-  (when (ems-interactive-p 'open-line)
-    (emacsvox-icon 'open-object)
-    (message "Opened %s blank line%s"
-             (if (= count 1) "a" count)
-             (if (= count 1) "" "s"))))
+  "Report the COUNT line breaks inserted by an interactive `open-line'."
+  (when (and (ems-interactive-p 'open-line) (> count 0))
+    (emacsvox--speak-region-result
+     (if (= count 1) "Inserted a line break" (format "Inserted %d line breaks" count))
+     'edit 'line-created 'open-object)))
 
 (defun emacsvox--advice-expand-abbrev-around
     (original &rest arguments)

@@ -657,7 +657,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  '((name . emacsvox)))
 
 (advice-add
- 'delete-blank-lines :before #'emacsvox--advice-delete-blank-lines-before
+ 'delete-blank-lines :around #'emacsvox--advice-delete-blank-lines-around
  '((name . emacsvox)))
 
 ;;;  advice tabify:
