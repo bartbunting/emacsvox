@@ -1044,21 +1044,33 @@ Note that the Web browser should reset this hook after using it.")
        (setq emacsvox-eww-post-hook nil)))
     (setq emacsvox-eww-post-hook nil)))
 
-(defun emacsvox-eww--defer-reader (url reader)
-  "Run READER only if the pending EWW page at URL finishes rendering."
+(defun emacsvox-eww--defer-reader (url reader &optional temporary-file)
+  "Run READER only for the pending page at URL.
+If EWW takes ownership of TEMPORARY-FILE, remove it after rendering
+or when the waiting buffer is killed."
   (with-current-buffer (window-buffer)
     (when (and (derived-mode-p 'eww-mode) (equal url (eww-current-url))
                (not (emacsvox-eww-current-dom)))
-      (let ((page eww-data) prepare)
+      (let ((page eww-data) prepare cleanup)
+        (when temporary-file
+          (setq cleanup
+                (lambda ()
+                  (remove-hook 'kill-buffer-hook cleanup t)
+                  (when (file-exists-p temporary-file)
+                    (delete-file temporary-file))))
+          (add-hook 'kill-buffer-hook cleanup nil t))
         (setq prepare
               (lambda ()
                 (remove-hook 'eww-after-render-hook prepare t)
+                (when cleanup (funcall cleanup))
                 (when (and (eq eww-data page) (equal url (eww-current-url)))
                   (add-hook 'emacsvox-eww-post-hook reader 'at-end))))
-        (add-hook 'eww-after-render-hook prepare -10 t)))))
+        (add-hook 'eww-after-render-hook prepare -10 t)
+        t))))
 
-(defun emacsvox-eww--browse-with-reader (reader &optional file)
-  "Open local FILE or browse this buffer, running READER only for its EWW page."
+(defun emacsvox-eww--browse-with-reader (reader &optional file transient)
+  "Open local FILE or browse this buffer, running READER only for its EWW page.
+For a TRANSIENT buffer release its generated HTML file after use."
   (add-hook 'emacsvox-eww-post-hook reader 'at-end)
   (unwind-protect
       (prog1 (if file (eww-open-file file) (browse-url-of-buffer))
@@ -1069,8 +1081,13 @@ Note that the Web browser should reset this hook after using it.")
           (when-let* ((url (if file (concat "file://" file)
                              (and browse-url-temp-file-name
                                   (browse-url-file-url browse-url-temp-file-name)))))
-            (emacsvox-eww--defer-reader url reader))))
-    (remove-hook 'emacsvox-eww-post-hook reader)))
+            (when (and (emacsvox-eww--defer-reader
+                        url reader (and transient browse-url-temp-file-name))
+                       transient)
+              (setq browse-url-temp-file-name nil)))))
+    (remove-hook 'emacsvox-eww-post-hook reader)
+    (when (and transient browse-url-temp-file-name)
+      (browse-url-delete-temp-file))))
 
 ;;;  xslt transform on request:
 
@@ -2354,7 +2371,7 @@ Keep the working set intact if writing the file fails."
   (emacsvox-icon 'delete-object)
   (message "Removed Emacsvox EWW mark %s" name))
 
-(declare-function emacsvox-bookshare-eww "emacsvox-bookshare" (directory))
+(declare-function emacsvox-bookshare--open-eww "emacsvox-bookshare" (directory position))
 
 (defun emacsvox-eww--read-mark (position)
   "Read a windowful starting at the restored POSITION."
@@ -2397,10 +2414,7 @@ arg `delete', delete that mark instead."
              (lambda () (emacsvox-eww--read-mark point)) book)
           (eww-open-file book)))
        ((eq type 'daisy)
-        (when point
-          (add-hook 'emacsvox-eww-post-hook
-                    (lambda () (emacsvox-eww--read-mark point)) 'at-end))
-        (emacsvox-bookshare-eww book))
+        (emacsvox-bookshare--open-eww book point))
        (t (error "Unknown book type.")))))))
 
 (defun emacsvox-eww-marks-save ()

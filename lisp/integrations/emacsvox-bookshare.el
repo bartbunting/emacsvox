@@ -1401,17 +1401,25 @@ Useful for fulltext search in a book."
              #'(lambda (f) (string-match "\\.ncx$" f))
              (directory-files d))
             ))))))
+  (emacsvox-bookshare--open-eww directory nil))
+
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww--read-mark "emacsvox-eww")
+
+(defun emacsvox-bookshare--open-eww (directory position)
+  "Open the DAISY book in DIRECTORY and restore its optional POSITION."
+  (require 'emacsvox-eww)
   (with-temp-buffer
     (emacsvox-bookshare--insert-html directory)
-    (add-hook
-     'emacsvox-eww-post-hook
-     #'(lambda nil
-         (setq eww-data (plist-put eww-data :emacsvox-bookshare directory))
-         (emacsvox-bookshare--restore-page)
-         (emacsvox-speak-load-directory-settings directory)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-mode-line)))
-    (browse-url-of-buffer)))
+    (emacsvox-eww--browse-with-reader
+     (lambda ()
+       (setq eww-data (plist-put eww-data :emacsvox-bookshare directory))
+       (emacsvox-bookshare--restore-page)
+       (emacsvox-speak-load-directory-settings directory)
+       (emacsvox-icon 'open-object)
+       (emacsvox-speak-mode-line)
+       (when position (emacsvox-eww--read-mark position)))
+     nil t)))
 
 ;;;  Navigation in  Bookshare Interaction
 

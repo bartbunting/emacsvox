@@ -712,5 +712,76 @@
              (should-not emacsvox-bookshare-this-book)
              (should (string-match-p "Other" (buffer-string))))))))))
 
+(ert-deftest emacsvox-bookshare-failed-mark-does-not-follow-other-pages ()
+  "Cancel a DAISY mark request even if conversion or the browser fails."
+  (emacsvox-test--bookshare-render
+   (lambda (directory)
+     (let ((emacsvox-eww-marks (make-hash-table :test #'equal))
+           (emacsvox-eww-post-hook (list #'ignore)))
+       (puthash "Place" (make-emacsvox-eww-mark :type 'daisy :book directory :point 4)
+                emacsvox-eww-marks)
+       (let ((emacsvox-xslt (executable-find "false")))
+         (should-error (emacsvox-eww-open-mark "Place") :type 'user-error)
+         (should (equal emacsvox-eww-post-hook (list #'ignore))))
+       (dolist (outcome '(error quit external))
+         (cl-letf (((symbol-function 'browse-url-of-buffer)
+                    (lambda ()
+                      (pcase outcome
+                        ('error (error "Browser failed"))
+                        ('quit (signal 'quit nil))
+                        ('external t)))))
+           (condition-case nil
+               (emacsvox-eww-open-mark "Place")
+             ((error quit) nil))
+           (should (equal emacsvox-eww-post-hook (list #'ignore)))))))))
+
+(ert-deftest emacsvox-bookshare-delayed-mark ()
+  "Only the requested page can consume a delayed DAISY mark."
+  (dolist (outcome '(open navigate close))
+    (emacsvox-test--bookshare-render
+     (lambda (directory)
+       (let* ((target (generate-new-buffer " *delayed-book*"))
+              (eww-mode-hook nil)
+              (emacsvox-eww-rename-buffer nil)
+              (eww-retrieve-command '("delayed-reader"))
+              (emacsvox-eww-marks (make-hash-table :test #'equal))
+              (browse-url-temp-dir directory)
+              file spoken)
+         (unwind-protect
+             (progn
+               (switch-to-buffer target)
+               (eww-mode)
+               (puthash "Place" (make-emacsvox-eww-mark
+                                 :type 'daisy :book directory :point 7)
+                        emacsvox-eww-marks)
+               (cl-letf (((symbol-function 'browse-url-of-file)
+                          (lambda (name)
+                            (setq file name)
+                            (with-current-buffer target
+                              (setq-local eww-data
+                                          (list :url (browse-url-file-url file)
+                                                :title "Book")))))
+                         ((symbol-function 'emacsvox-speak-mode-line) #'ignore)
+                         ((symbol-function 'emacsvox-speak-header-line) #'ignore)
+                         ((symbol-function 'emacsvox-speak-windowful)
+                          (lambda () (push (point) spoken)))
+                         ((symbol-function 'emacsvox-icon) #'ignore))
+                 (emacsvox-eww-open-mark "Place")
+                 (should (file-exists-p file))
+                 (should-not emacsvox-eww-post-hook)
+                 (if (eq outcome 'close)
+                     (kill-buffer target)
+                   (when (eq outcome 'navigate)
+                     (setq eww-data (list :url "file:///other.html" :title "Other")))
+                   (let ((inhibit-read-only t))
+                     (insert "First\nSecond")
+                     (goto-char 1))
+                   (run-hooks 'eww-after-render-hook)
+                   (should (eq (and emacsvox-bookshare-this-book t)
+                               (eq outcome 'open))))
+                 (should (equal spoken (when (eq outcome 'open) '(7))))
+                 (should-not (file-exists-p file))))
+           (when (buffer-live-p target) (kill-buffer target))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
