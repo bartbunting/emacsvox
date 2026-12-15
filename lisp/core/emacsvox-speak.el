@@ -320,6 +320,16 @@ Return nil for a region large enough to require windowful speech."
           (emacsvox-speak-voice-annotate-paragraphs)))
       (emacsvox-aural-source-substring start end))))
 
+(defun emacsvox-speak--windowful-in-range (start end)
+  "Read at most one windowful from the beginning of START through END.
+Point may be at the far end of the selection or partway along a line.
+Keep both the preceding and following text outside window extraction."
+  (save-excursion
+    (save-restriction
+      (narrow-to-region start end)
+      (goto-char (point-min))
+      (emacsvox-speak-windowful))))
+
 (defun emacsvox-speak-region (start end)
   "Speak region bounded by start and end. "
   (interactive "r")
@@ -328,7 +338,7 @@ Return nil for a region large enough to require windowful speech."
     (let ((content (emacsvox-speak-region-content start end)))
       (if content
           (tts-speak content)
-        (call-interactively #'emacsvox-speak-windowful)))))
+        (emacsvox-speak--windowful-in-range start end)))))
 
 (defun emacsvox-speak-extent (beg end &optional no-case)
   "Speak extent delimited by beg and end.
@@ -1071,7 +1081,9 @@ Negative prefix arg speaks from start of buffer to point. "
               end (point))))
     (if (< (abs (- start end )) ems--large-text-size)
         (tts-speak (emacsvox-aural-source-substring start end))
-      (emacsvox-speak-windowful))))
+      (if arg
+          (emacsvox-speak--windowful-in-range start end)
+        (emacsvox-speak-windowful)))))
 
 (defun emacsvox-speak-other-buffer (buffer)
   "Speak specified buffer.
