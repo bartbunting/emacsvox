@@ -53,13 +53,9 @@ and enabled diagnostic logs.
   Gnus. Compare the quote levels and the return to ordinary prose with
   both tracked and untracked reading. Check that a boundary notice is
   audible when no further article is available.
-- Decide whether single-line scrolling in a Gnus summary should read
-  the newly visible text, and whether to announce the beginning of an
-  article when Gnus is silent.
-- In Message, decide how draft summaries should handle Bcc and
-  Newsgroups, how much of a wrapped header to read after a jump and
-  what to say when a signature is absent. Custom send methods that
-  do not record deliveries can leave a copy-only result ambiguous.
+- Listen to single-line scrolling at both article boundaries, to
+  Notmuch thread changes and to the Shell prompt after a silent
+  command. Check the existing ready sound after command output.
 - Workstation status describes the connection as the check begins.
   With no worker available, speaking the report can itself reconnect.
   Review whether to signal that change without attempting a second
@@ -76,14 +72,9 @@ and enabled diagnostic logs.
 - Single-chapter EPUB marks lack a chapter identifier. Decide how to
   store new chapter marks and whether to read a line or a screenful
   when returning. Test reopening a chapter after closing the book.
-- In Notmuch, returning to the search with a prefix at the last
-  message is silent. Decide whether to read the result or announce
-  the transition.
 - Bookshare checks used synthetic responses and local transfers.
-  Check speech with a real catalogue separately. Decide whether a
-  response with no results or explanation should replace the blank
-  line sound with a spoken message. Listen to opening a DAISY book
-  and resuming at its mark.
+  Check speech with a real catalogue separately. Listen to opening
+  a DAISY book and resuming at its mark.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   EAT has a separate investigation. Some integrations in the inventory
@@ -1649,6 +1640,12 @@ not the file existed. With no file, EWW displayed the chapter silently.
 The chapter now uses the same optional lookup as a direct open, and a
 missing chapter leaves no settings request behind.  (=3873413e8=)
 
+** Starting at a section in an EPUB
+
+A chapter link with a section name could start reading at the top
+of the chapter. The reader now decodes the name, finds its target
+in the rendered text and starts there.  (=ad4eef596=)
+
 ** When a browser cannot open a chapter
 
 An error, cancellation or handoff to another browser left a reader
@@ -1774,6 +1771,12 @@ including when loading finishes later.  (=43d91d65c=, =571ecc473=)
 
 * Bookshare
 
+** An empty Bookshare list
+
+A successful response without any books or explanation gave only
+the blank-line sound. Emacsvox now says “No Bookshare results”.
+When the service gives a reason, you hear its words.  (=46079abaa=)
+
 ** Paging after cancelling a category
 
 Cancelling the category prompt could replace the last search with the
@@ -1897,8 +1900,24 @@ to fold text explicitly still reports zero.  (=49733cc36=)
 After going back a page, the window showed lines 16 through 32 but
 speech read only lines 31 and 32. The cursor was near the bottom.
 Emacsvox now reads the visible page and places the scroll sound before
-the text. An unchanged page leaves Gnus’s boundary message audible.
-A missing article window no longer causes an error.  (=da44e2d28=)
+the text. A missing article window no longer causes an error.
+(=da44e2d28=)
+
+** Scrolling a line at a time
+
+Return and Meta Return could scroll the article silently from a Gnus
+summary. Emacsvox now compares the two views and reads just the new
+text after the scroll sound. A negative count reverses direction and
+a zero count stays quiet.  (=d42f0dc75=)
+
+** Reaching an article boundary
+
+Delete at the top was silent. At the bottom, the end notice depended
+on message speech. When scrolling reveals no more text you now hear
+“Beginning of message” or “End of message” once. An explanation from
+Gnus about a failed search for another article still takes priority.
+The regression check requires the words and rejects a later stop
+that would cut them off.  (=b09ab87c8=)
 
 ** Finding the next article
 
@@ -1929,6 +1948,13 @@ error could expose that value even when it was marked secret. Emacsvox
 now protects the feedback copy and gives Emacs the original error.
 (=6e9e1e7ee=)
 
+** Blind copies and newsgroup posts
+
+In Message, =C-c C-f C-p= made a draft addressed only to Bcc sound
+unaddressed. It also missed the destinations of news posts. The
+summary now reports Bcc without names or addresses and reads the
+Newsgroups field.  (=19eef7b7b=)
+
 ** Partial delivery
 
 A first delivery method can succeed before another fails. Saying
@@ -1956,6 +1982,13 @@ Unrelated notices such as a scheduling message still come through.
 That could also suggest a cryptographic signature. Message now reports
 whether it inserted a text signature.  (=7b32816c1=)
 
+** Finding a signature
+
+With no signature, =C-c C-i= moved to the end of the draft and read
+the last line or played the blank-line sound. You now hear “No
+signature. End of message”. When a signature exists you hear the
+line after the separator.  (=f5157a29c=)
+
 ** Beginning of a line or field
 
 =C-a= can move to a header value, a continuation or the start of a
@@ -1976,6 +2009,13 @@ A header jump could cut off the movement sound and lose the name
 of the field. The sound and line now travel together. The speech
 data identifies the field and marks an empty value, even when
 Message just created the header.  (=4dd7da56f=)
+
+** Jumping to a header with several lines
+
+Message can land on a continuation with no field name. Emacsvox now
+speaks the field name and the line at point, keeping the label and
+recipient voices distinct. The jump skips earlier recipients and
+keeps protected addresses masked.  (=644837dd4=)
 
 ** Private attachment details
 
@@ -2014,6 +2054,13 @@ built-in methods’ delivery record and identifies a copy-only result
 as a save. A new delivery with a copy still says “Message sent”.
 (=8df9c10c2=)
 
+** A custom sender with a copy instruction
+
+A custom sender can return success without recording delivery. With
+an Fcc or Gcc, the same result can mean that only the copy handler ran.
+Emacsvox now says “Processing complete” in that case. The final event
+marks completion without claiming delivery or a save.  (=fcee6cc7b=)
+
 ** Quotation depth
 
 The same third-level reply could use any of three voices in Gnus,
@@ -2050,14 +2097,29 @@ keeps the general widget hint from duplicating the field announcement
 when Notmuch loads on its own. Ordinary queries remain audible.
 (=c842bd87c=)
 
+** Returning from a thread to Notmuch search
+
+At the last message, =C-u n= and =C-u N= could close the thread and
+move to a search result in silence. You now hear the selected result
+or “End of search results” when there is no next row.  (=e4fd81fa3=)
+
+** Opening the next or previous thread
+
+In Notmuch Show, =M-n= and =M-p= could open a thread without announcing
+it. They now present the opening sound, message summary and landing
+line. At the first or last search result, the boundary is reported
+once. Calling =notmuch-show-next-thread= to select a result reads
+that row.  (=d789aa5c5=)
+
 * Shell and other Comint buffers
 
 ** Prompt after a command
 
 With Shell autospeak on, an empty Return and a silent command in Bash
-both produced a submission earcon and a ready earcon. With icons off
-there was no feedback. The ready event intentionally omits the prompt
-text. Decide whether to read the prompt after commands without output.
+gave no feedback with icons off. In Shell you now hear the actual
+prompt in its usual voice in both cases. If a command printed output,
+the ready sound still marks the next prompt, even if it arrived
+separately. Other Comint modes keep their own feedback.  (=28dc763d0=)
 
 ** Reading filtered output
 
