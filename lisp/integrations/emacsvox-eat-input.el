@@ -555,19 +555,26 @@ Shell editing shortcuts can signal end of input or an application command."
       (emacsvox-eat--cancel-deletion)
       (when present-p (emacsvox-eat--present-deletion-cue)))))
 
-(defun emacsvox-eat--first-wrapped-row (screen)
-  "Locate the first visible row joined to the cursor row of SCREEN.
-Check the rendered wraps before a deletion can erase their evidence."
+(defun emacsvox-eat--wrapped-row-limit (screen &optional forward)
+  "Locate the first row joined to the cursor row of SCREEN, or last if FORWARD.
+Check rendered wraps before a key can change the display."
   (when-let* ((row (plist-get screen :cursor-row))
-              ((> row 0))
               (width (car (plist-get screen :size)))
+              (eat-terminal)
+              ((eat-term-live-p eat-terminal))
               (cursor (eat-term-display-cursor eat-terminal)))
     (save-excursion
       (goto-char cursor)
-      (while (and (> row 0) (> (pos-bol) (point-min))
-                  (emacsvox-eat--output-wrap-p (1- (pos-bol)) width))
-        (goto-char (1- (pos-bol)))
-        (cl-decf row))
+      (if forward
+          (let ((end (eat-term-end eat-terminal)))
+            (while (and (< (pos-eol) end)
+                        (emacsvox-eat--output-wrap-p (pos-eol) width))
+              (forward-line 1)
+              (cl-incf row)))
+        (while (and (> row 0) (> (pos-bol) (point-min))
+                    (emacsvox-eat--output-wrap-p (1- (pos-bol)) width))
+          (goto-char (1- (pos-bol)))
+          (cl-decf row)))
       row)))
 
 (defun emacsvox-eat--begin-deletion (action count)
@@ -601,7 +608,7 @@ Return its serial, or nil when rendered feedback would be unsafe."
                :screen (if merge-p (plist-get old :screen) screen)
                :wrap-start (if merge-p (plist-get old :wrap-start)
                              (when (memq action '(backspace backward-kill))
-                               (emacsvox-eat--first-wrapped-row screen)))
+                               (emacsvox-eat--wrapped-row-limit screen)))
                :transported nil))
         emacsvox-eat--deletion-serial))))
 
@@ -859,6 +866,8 @@ padding, but require all unrelated rows to remain equal."
            :generation emacsvox-eat--generation
            :direction direction
            :unit unit
+           :wrap-limit (when (eq unit 'word)
+                         (emacsvox-eat--wrapped-row-limit screen (eq direction 'forward)))
            :started-at now
            :deadline (+ now emacsvox-eat--navigation-timeout)
            :count 1

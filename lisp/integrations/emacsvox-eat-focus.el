@@ -504,6 +504,7 @@ resulting rendered input or history row without its observed prompt prefix."
                 (offset (plist-get snapshot :cursor-offset))
                 (old-offset (plist-get navigation :cursor-offset))
                 (word-movement-p (eq (plist-get navigation :unit) 'word))
+                (wrap-limit (plist-get navigation :wrap-limit))
                 (word
                  (and word-movement-p
                       (integerp old-offset)
@@ -521,7 +522,11 @@ resulting rendered input or history row without its observed prompt prefix."
            (cond
             ((and word (not (string-empty-p word)))
              (emacsvox-eat--bounded-output
-              (emacsvox-eat--split-screen-rows word)))
+              (if (and wrap-limit (/= old-row new-row)
+                       (not (plist-get diff :text-changed))
+                       (<= (min old-row wrap-limit) new-row (max old-row wrap-limit)))
+                  (list (string-replace "\n" "" word))
+                (emacsvox-eat--split-screen-rows word))))
             (word-movement-p nil)
             ;; A tmux status line below the input adds a row separator
             ;; even when the command ends at the cursor.

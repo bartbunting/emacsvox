@@ -1746,6 +1746,20 @@ With QUOTE, use the semi-character quoted input command."
       (emacsvox-eat--main-screen-navigation-text backward snapshot)
       "status"))))
 
+(ert-deftest emacsvox-eat-word-navigation-joins-only-soft-wraps ()
+  "Word movement should cross a visual wrap without splitting the word."
+  (let ((prefix (concat (make-string 75 ?x) "界 ")))
+    (dolist (case '(("last" "last") ("la\r\nst" "la\nst")
+                    ("l\e[8ma\e[mst" "l st")))
+      (let ((input (concat prefix (car case)))
+            (expected (list (cadr case))))
+        (should (equal (cadr (emacsvox-eat-test--shell-edit
+                              input ?\M-b "\e[1;79H"))
+                       expected))
+        (should (equal (cadr (emacsvox-eat-test--shell-edit
+                              (concat input "\e[1;79H") ?\M-f "\e[2;3H"))
+                       expected))))))
+
 (ert-deftest emacsvox-eat-meta-word-input-bypasses-legacy-line-speech ()
   "Meta-word keys record navigation instead of legacy character input."
   (with-temp-buffer
