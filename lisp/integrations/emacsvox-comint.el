@@ -544,7 +544,7 @@ events.  Carriage-return chunks replace pending progress output."
       (let ((beginning (marker-position start))
             (end (marker-position process-mark)))
         (when (<= beginning end)
-          (buffer-substring beginning end))))))
+          (emacsvox-aural-source-substring beginning end))))))
 
 ;;;###autoload
 (defun emacsvox-comint-speech-setup ()
