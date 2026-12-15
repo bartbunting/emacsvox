@@ -854,6 +854,7 @@ are available are cued by an auditory icon on the header line."
 (defun emacsvox-eww--queue-reading-settings-restore
     (rate punctuation-override)
   "Restore RATE and PUNCTUATION-OVERRIDE after the next EWW render."
+  (add-hook 'emacsvox-eww-post-hook #'emacsvox-eww-post-render-actions)
   (add-hook
    'emacsvox-eww-post-hook
    (apply-partially
@@ -861,12 +862,13 @@ are available are cued by an auditory icon on the header line."
     rate punctuation-override)
    'at-end))
 
+(defvar-local emacsvox-eww--reload-page nil
+  "Page awaiting a reload in this buffer.")
+
 (defun emacsvox--advice-eww-reload-around (original &rest arguments)
   "Reload EWW while preserving feed, template, and speech settings.
 If the buffer displays a feed or URL template, reconstruct it and retain its
 speech rate and any explicit punctuation override."
-  (add-hook 'emacsvox-eww-post-hook
-            'emacsvox-eww-post-render-actions)
   (cond
    ((and (eww-current-url) emacsvox-eww-feed emacsvox-eww-style)
     (let
@@ -884,9 +886,16 @@ speech rate and any explicit punctuation override."
       (kill-buffer)
       (emacsvox-url-template-open (emacsvox-url-template-get n))))
    (t
-    (let ((result (apply original arguments)))
-      (sox-sin 0.5 "%-2:%-1" "fade h .1 .5 .4 gain -8 ")
-      result))))
+    ;; A local redraw never runs the render hook.  An ordinary reload
+    ;; can finish later, after another buffer has opened a different page.
+    (let ((page (unless (car arguments) eww-data)) completed)
+      (when page (setq emacsvox-eww--reload-page page))
+      (unwind-protect
+          (prog1 (apply original arguments)
+            (setq completed t)
+            (sox-sin 0.5 "%-2:%-1" "fade h .1 .5 .4 gain -8 "))
+        (when (and page (not completed) (eq page emacsvox-eww--reload-page))
+          (setq emacsvox-eww--reload-page nil)))))))
 
 (advice-add
  'eww-reload :around #'emacsvox--advice-eww-reload-around
@@ -917,7 +926,9 @@ speech rate and any explicit punctuation override."
   
   (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
+        (reload (and eww-data (eq eww-data emacsvox-eww--reload-page)))
         (alt (dom-alternate-links (emacsvox-eww-current-dom))))
+    (setq emacsvox-eww--reload-page nil)
     (when (= 0 (length title))
       (setq title "U")
       (sox-sin .5 "%-2:%-1""fade h .1 .5 .4 gain -8 "))
@@ -927,9 +938,11 @@ speech rate and any explicit punctuation override."
     (when alt
       (put-text-property 0 1 'auditory-icon 'mark-object  header-line-format))
     (emacsvox-speak-voice-annotate-paragraphs)
+    (when (and reload (emacsvox-eww-current-dom))
+      (emacsvox-eww-post-render-actions))
     (cond
      (emacsvox-eww-post-hook (emacsvox-eww-run-post-process-hook))
-     (t (emacsvox-speak-header-line)))))
+     ((not reload) (emacsvox-speak-header-line)))))
 
 (add-hook 'eww-after-render-hook 'emacsvox-eww-after-render-hook)
 

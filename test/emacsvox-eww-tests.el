@@ -2042,5 +2042,53 @@
                (should (equal (emacsvox-eww-current-title) next))
                (should (equal (buffer-name) (if (eq rename 'auto) next initial)))))))))))
 
+(ert-deftest emacsvox-eww-reload-does-not-silence-the-next-page ()
+  "A local, failed or pending reload leaves another buffer's title audible."
+  (skip-unless (and (display-graphic-p) (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (dolist (kind '(local failed pending))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--eww-open-article directory)
+          (let ((eww-header-line-format "%t ")
+                (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+                (emacsvox-eww-post-hook nil)
+                (eww-retrieve-command nil)
+                callback arguments)
+            (when (eq kind 'pending)
+              (plist-put eww-data :url "https://example.invalid/news"))
+            (when (eq kind 'failed)
+              (plist-put eww-data :dom nil))
+            (let ((current-prefix-arg (unless (eq kind 'pending) '(4))))
+              (cl-letf (((symbol-function 'sox-sin) #'ignore)
+                        ((symbol-function 'eww-retrieve)
+                         (lambda (_url function args)
+                           (setq callback function arguments args))))
+                (if (eq kind 'failed)
+                    (should-error (call-interactively #'eww-reload))
+                  (call-interactively #'eww-reload))))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (eww-mode)
+              (let ((wire (car (emacsvox-test--eww-output
+                                (lambda ()
+                                  (eww-open-file
+                                   (expand-file-name "old.html" directory)))))))
+                (should (string-search "Other" wire))))
+            (when (eq kind 'pending)
+              (should callback)
+              (switch-to-buffer (current-buffer))
+              (let ((wire (car (emacsvox-test--eww-output
+                                (lambda ()
+                                  (with-temp-buffer
+                                    (insert "Content-type: text/html\n\n"
+                                            "<html><head><title>Updated</title></head>"
+                                            "<body>New copy</body></html>")
+                                    (goto-char (point-min))
+                                    (apply callback nil arguments)))))))
+                (should (equal "Updated" (emacsvox-eww-current-title)))
+                (should-not (string-search "Updated" wire))))))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
