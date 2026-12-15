@@ -17,15 +17,14 @@
   (load module nil nil))
 
 (defconst emacsvox-test--compile-navigation-targets
-  '(next-error previous-error
-    compilation-next-file compilation-previous-file
+  '(compilation-next-file compilation-previous-file
     compile-goto-error compile-mouse-goto-error
-    compilation-next-error compilation-previous-error
-    next-error-no-select previous-error-no-select)
+    compilation-next-error compilation-previous-error)
   "Compilation navigation commands using generated native after advice.")
 
 (defconst emacsvox-test--compile-direct-advice
-  '((compile :after emacsvox--advice-compile-after)
+  '((next-error :after emacsvox--advice-next-error-after)
+    (compile :after emacsvox--advice-compile-after)
     (compilation-sentinel :after
      emacsvox--advice-compilation-sentinel-after))
   "Compilation functions using individually named native advice.")
@@ -42,22 +41,36 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-compile-navigation-feedback-is-target-aware ()
-  "Interactive error navigation stops speech before cueing and speaking."
-  (let ((ems--interactive-fn-name 'next-error)
-        events)
-    (cl-letf (((symbol-function 'tts-stop)
-               (lambda (scope) (push (list 'stop scope) events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-compilation-speak-error)
-               (lambda () (push 'speak-error events))))
-      (emacsvox--advice-previous-error-after)
-      (emacsvox--advice-next-error-after))
-    (should
-     (equal
-      (nreverse events)
-      '((stop all) (icon large-movement) speak-error)))))
+(defun emacsvox-test--compile-check-navigation (command text preview)
+  "Run COMMAND and check TEXT and its jump or PREVIEW cue.
+Expect a navigation failure with no submission when TEXT is nil."
+  (let ((this-command command) (emacsvox-use-icons nil)
+        (emacsvox-speak-messages nil)
+        (submit (symbol-function 'emacsvox-aural-submit)) results stops)
+    (cl-letf (((symbol-function 'tts--speak) #'ignore)
+              ((symbol-function 'tts-stop)
+               (lambda (&optional scope) (push scope stops)))
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (&rest args) (car (push (apply submit args) results)))))
+      (if (not text)
+          (progn
+            (should-error (call-interactively command) :type 'user-error)
+            (should-not results))
+        (call-interactively command)
+        (unless preview (should (memq 'all stops)))
+        (should (length= results 1))
+        (let* ((result (car results))
+               (context (emacsvox-aural-submission-context result))
+               (actions (emacsvox-aural-submission-compatibility-actions result)))
+          (should (equal (emacsvox-aural-submission-content result) text))
+          (should (eq (plist-get context :module) 'compile))
+          (should (eq (plist-get context :occasion) 'navigation))
+          (should (memq 'focus-entered
+                        (plist-get (emacsvox-aural-submission-facts result) :events)))
+          (should (equal (mapcar #'emacsvox-aural-compatibility-action-value actions)
+                         (list (if preview 'select-object 'large-movement))))
+          (should (eq (emacsvox-aural-compatibility-action-phase (car actions))
+                      (if preview 'after 'before))))))))
 
 (ert-deftest emacsvox-compile-selection-feedback-preserves-order ()
   "Interactive compilation selection speaks before its selection cue."
@@ -113,6 +126,55 @@
       (nreverse events)
       '((icon task-done)
         (message "process compiler finished\n"))))))
+
+(ert-deftest emacsvox-compile-graphical-next-error-follows-source ()
+  "Check visits and previews from the log and a third, unrelated buffer."
+  (skip-unless (display-graphic-p))
+  (require 'compile)
+  (let ((file (make-temp-file "compile-source" nil ".txt"
+                              "line one\ncorrect destination\nthird example\n"))
+        (next-error-last-buffer nil) (next-error-verbose nil)
+        (next-error-highlight nil) (next-error-highlight-no-select nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (case `((next-error 0 2 3) (previous-error 3 1 2)
+                          (first-error 3 1 2) (next-error 3 -1 2)
+                          (next-error-no-select 0 1 2 preview)
+                          (previous-error-no-select 3 1 2 preview)
+                          ,@(when (>= emacs-major-version 31)
+                              '((next-error-this-buffer-no-select 0 1 2 preview log)
+                                (previous-error-this-buffer-no-select 3 1 2 preview log)))
+                          (compilation-display-error 3 nil 3 preview log)
+                          (next-error 3 1 nil)))
+            (delete-other-windows)
+            (pcase-let ((`(,command ,start ,count ,line ,preview ,log) case))
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (setq next-error-last-buffer (current-buffer))
+                (insert "Build output\nseries\n"
+                        file ":2:3: error: first\n" file ":3:1: warning: second\n")
+                (compilation-mode)
+                (goto-char (point-min))
+                (forward-line start)
+                (setq compilation-current-error (point))
+                (with-temp-buffer
+                  (unless log
+                    (switch-to-buffer (current-buffer))
+                    (insert "unrelated original text"))
+                  (let ((current-prefix-arg count))
+                    (ert-info ((format "%S" case))
+                      (emacsvox-test--compile-check-navigation
+                       command (pcase line (2 "correct destination") (3 "third example"))
+                       preview)
+                      (when line
+                        (let ((window (get-buffer-window (get-file-buffer file))))
+                          (should window)
+                          (should (= (with-current-buffer (window-buffer window)
+                                       (line-number-at-pos (window-point window)))
+                                     line))))
+                      (when log (should (eq (window-buffer) next-error-last-buffer))))))))))
+      (when (get-file-buffer file) (kill-buffer (get-file-buffer file)))
+      (delete-file file))))
 
 (provide 'emacsvox-compile-tests)
 ;;; emacsvox-compile-tests.el ends here

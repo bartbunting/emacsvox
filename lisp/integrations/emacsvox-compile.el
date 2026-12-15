@@ -34,6 +34,10 @@
 ;;  Required modules: 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+
+(declare-function compilation-buffer-p "compile")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 (defmacro emacsvox-compile--define-interactive-after-advice
     (targets docstring &rest body)
@@ -77,9 +81,43 @@ DOCSTRING and BODY define the feedback function for each command."
 
 ;;;   advice  interactive commands
 
+(defun emacsvox-compile--present-line (preview module)
+  "Present the current line and cue for a jump or PREVIEW in MODULE."
+  (unless preview (tts-stop 'all))
+  (let ((emacsvox-aural-submission-module module)
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered)))
+        (emacsvox-show-point (or (not preview) emacsvox-show-point)))
+    (emacsvox-speak--present-physical-line
+     nil (list (if preview
+                   (emacsvox-aural-compatibility-icon 'select-object 'after)
+                 (emacsvox-aural-compatibility-icon 'large-movement))))))
+
+(defun emacsvox--advice-next-error-after (&rest _)
+  "Read the destination before a preview restores the original window."
+  (let* ((command ems--interactive-fn-name)
+         (preview (memq command '(next-error-no-select previous-error-no-select
+                                  next-error-this-buffer-no-select
+                                  previous-error-this-buffer-no-select
+                                  compilation-display-error))))
+    (when (and (or preview (memq command '(next-error previous-error first-error
+                                           goto-next-locus next-match)))
+               (ems-interactive-p command))
+      ;; `next-error' restores the calling buffer even when it selects a
+      ;; window displaying a different buffer.
+      (with-current-buffer (window-buffer)
+        (emacsvox-compile--present-line
+         preview (if (and (fboundp 'compilation-buffer-p)
+                          (buffer-live-p next-error-last-buffer)
+                          (compilation-buffer-p next-error-last-buffer))
+                     'compile
+                   (or emacsvox-aural-module 'core)))))))
+
+(advice-add 'next-error :after #'emacsvox--advice-next-error-after
+            '((name . emacsvox)))
+
 (emacsvox-compile--define-interactive-after-advice
-    (next-error previous-error
-     compilation-next-file compilation-previous-file
+    (compilation-next-file compilation-previous-file
      compile-goto-error compile-mouse-goto-error)
     "Speak the line containing the compilation error."
   (tts-stop 'all)
@@ -87,8 +125,7 @@ DOCSTRING and BODY define the feedback function for each command."
   (emacsvox-compilation-speak-error))
 
 (emacsvox-compile--define-interactive-after-advice
-    (compilation-next-error compilation-previous-error
-     next-error-no-select previous-error-no-select)
+    (compilation-next-error compilation-previous-error)
     "Speak the selected compilation error."
   (emacsvox-speak-line)
   (emacsvox-icon 'select-object))
