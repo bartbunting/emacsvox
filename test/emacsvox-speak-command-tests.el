@@ -1651,6 +1651,23 @@
                    (string-search protected
                                   (emacsvox-aural-presentation-record-source-buffer-name
                                    record))))
+                (require 'emacsvox-aural-inspection)
+                (should (string-prefix-p
+                         (concat (cadr sample) ", line ")
+                         (emacsvox-aural-inspection-source-description)))
+                (dolist (cmd '(emacsvox-speak-current-buffer-name
+                               emacsvox-speak-mode-line))
+                  (setq packets nil)
+                  (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                            ((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text &rest _) (push text packets))))
+                    (if (commandp cmd)
+                        (funcall-interactively cmd)
+                      (funcall cmd))
+                    (emacsvox-aural-flush-pending-deliveries speaker))
+                  (let ((text (string-clean-whitespace (apply #'concat (nreverse packets)))))
+                    (should (string-search (cadr sample) text))
+                    (should-not (string-search protected text))))
                 (let ((emacsvox-aural-diagnostic-log-file (make-temp-file "title-log-")))
                   (unwind-protect
                       (progn

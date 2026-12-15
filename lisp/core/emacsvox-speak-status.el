@@ -381,7 +381,7 @@ Interactive prefix arg speaks buffer info."
             (emacsvox-speak--join-status-fields
              autospeak
              dir-info
-             (propertize (buffer-name) 'personality
+             (propertize (emacsvox-aural--feedback-buffer-name) 'personality
                          'voice-lighten-medium)
              (string-trim (emacsvox-get-current-percentage-verbosely))
              (when window-count
@@ -411,8 +411,7 @@ Interactive prefix arg speaks buffer info."
 (defun emacsvox-speak-current-buffer-name ()
   "Speak name of current buffer."
   (tts-with-punctuations 'all
-                         (tts-speak
-                          (buffer-name))))
+    (tts-speak (emacsvox-aural--feedback-buffer-name))))
 
 (defconst ems--vol-cmd
   (when emacsvox-wpctl "wpctl get-volume @DEFAULT_AUDIO_SINK@")
@@ -553,7 +552,7 @@ Keep the header's protection on every matching field."
    (t
     (tts-notify
      (emacsvox-speak--join-status-fields
-      (propertize (buffer-name) 'personality 'voice-smoothen)
+      (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-smoothen)
       (string-trim (format-time-string emacsvox-speak-time-brief-format)))))))
 
 (defun emacsvox-toggle-header-line ()
