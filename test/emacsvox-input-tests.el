@@ -1197,5 +1197,50 @@ Return the reader's result and the speech and stop events in order."
       (should-not (string-match-p "Folded\\|NextValue\\|hidden text" (prin1-to-string events)))
       (should (= (cl-count '(notify "dot") events :test #'equal) 1)))))
 
+(ert-deftest emacsvox-input-key-prompt-replay-keeps-source-visibility ()
+  "A key prompt replayed elsewhere must respect its original folds and masks."
+  (let* ((tts-speaker-process (make-pipe-process :name "key-repeat" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-aural-presentation-history-limit 25)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (select-active-regions nil) (select-enable-primary nil) (select-enable-clipboard nil))
+    (unwind-protect
+        (dolist (reader '(read-key read-key-sequence read-key-sequence-vector
+                          read-char read-char-exclusive))
+          (dolist (hidden '(t nil))
+            (let ((prompt (concat "Start " (propertize "Optional" 'invisible 'fold)
+                                  " and " (propertize "PrivateValue" 'secret t) " end"))
+                  (unread-command-events (list ?x))
+                  (emacsvox-last-message nil) (emacsvox-read-char-prompt-cache nil)
+                  (emacsvox-aural-presentation-history nil)
+                  (kill-ring nil) (kill-ring-yank-pointer nil) (current-prefix-arg '(4))
+                  packets)
+              (ert-info ((format "%s hidden %s" reader hidden))
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text &rest _) (push text packets))))
+                  (with-temp-buffer
+                    (setq-local buffer-invisibility-spec (and hidden '(fold)))
+                    (let ((emacsvox-speak-messages nil)) (funcall reader prompt)))
+                  (with-temp-buffer
+                    (setq-local buffer-invisibility-spec (unless hidden t))
+                    (call-interactively #'emacsvox-speak-message-again)
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+                (should (equal prompt "Start Optional and PrivateValue end"))
+                (should (eq (get-text-property 6 'invisible prompt) 'fold))
+                (should packets)
+                (should emacsvox-aural-presentation-history)
+                ;; Interactive replay also copies the text in a graphical session.
+                (when (display-graphic-p)
+                  (should (equal (car kill-ring) emacsvox-read-char-prompt-cache)))
+                (dolist (data (list packets emacsvox-aural-presentation-history
+                                    emacsvox-read-char-prompt-cache emacsvox-last-message))
+                  (let ((printed (format "%S" data)))
+                    (should (string-search "Start" printed))
+                    (should (string-search "hidden password" printed))
+                    (should-not (string-search "PrivateValue" printed))
+                    (should (eq hidden (not (string-search "Optional" printed))))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here

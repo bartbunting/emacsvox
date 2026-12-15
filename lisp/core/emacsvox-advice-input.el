@@ -241,6 +241,16 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
 (defvar emacsvox-read-char-prompt-cache nil
   "Cache prompt from read-char etc.")
 
+(defun emacsvox--remember-key-prompt (prompt)
+  "Keep a replayable copy of PROMPT using the current buffer's visibility."
+  (let ((copy (emacsvox-aural--feedback-copy prompt)))
+    ;; Hidden spans have been removed.  Another buffer's invisibility
+    ;; settings must not hide any of the remaining prompt.
+    (when (and copy (text-property-not-all 0 (length copy) 'invisible nil copy))
+      (remove-list-of-text-properties 0 (length copy) '(invisible) copy))
+    (setq emacsvox-last-message copy
+          emacsvox-read-char-prompt-cache copy)))
+
 (defmacro emacsvox-advice--define-read-prompt-advice (targets)
   "Define native prompt advice for each key reader in TARGETS."
   `(progn
@@ -251,8 +261,7 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
             `(progn
                (defun ,function (&optional prompt &rest _)
                  ,(format "Speak PROMPT before calling `%s'." target)
-                 (setq emacsvox-last-message prompt)
-                 (setq emacsvox-read-char-prompt-cache prompt)
+                 (emacsvox--remember-key-prompt prompt)
                  (when emacsvox-speak-messages
                    (emacsvox-icon 'char)
                    (tts-with-punctuations
