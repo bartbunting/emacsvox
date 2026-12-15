@@ -249,14 +249,17 @@ Keep the characters and omit all form data from the markings."
                                        (get-text-property start property mask))
                     (setq start (text-property-not-all end limit property nil mask))))))))))))
 
+(defvar emacsvox--private-completion-source)
+
 (defun emacsvox--protect-message-format (control args)
   "Mark conversions in CONTROL that print private data from ARGS.
 Emacs copies properties on the directive to the rendered text.  Plain
 %s preserves a string's own properties, but %S prints them as text and
 both conversions discard protection on strings inside containers."
   (let ((start 0) (index 0) copy
-        (private (and (minibufferp (current-buffer) t)
-                      (emacsvox-aural--protected-input-p))))
+        (private (or (eq (current-buffer) (bound-and-true-p emacsvox--private-completion-source))
+                     (and (minibufferp (current-buffer) t)
+                          (emacsvox-aural--protected-input-p)))))
     (save-match-data
       (while (string-match "%\\(?:\\([0-9]+\\)\\$\\)?[-+ #0-9.]*\\(.\\)" control start)
         (setq start (match-end 0))

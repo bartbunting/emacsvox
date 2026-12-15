@@ -43,6 +43,9 @@
 (declare-function emacsvox-speak--password-edit "emacsvox-speak-characters"
                   (position &optional insertion-end))
 
+(defvar emacsvox--private-completion-source nil
+  "Buffer whose completion provider may quote masked input in a message.")
+
 (defun emacsvox--advice-pcomplete-list-after (&rest _)
   "Announce an interactive PComplete listing."
   (when (ems-interactive-p 'pcomplete-list)
@@ -64,10 +67,12 @@ positions.  ARGUMENTS are passed to ORIGINAL unchanged."
          (save-excursion
            (skip-syntax-backward backward-syntax)
            (point))))
-    (let ((result (apply original arguments)))
+    (let* ((protected (emacsvox-aural--protected-input-p))
+           (result (let ((emacsvox--private-completion-source (and protected source)))
+                     (apply original arguments))))
       (when (and (ems-interactive-p target)
                  (eq source (current-buffer))
-                 (not (emacsvox-speak--password-edit (1- (point)) (point))))
+                 (not (emacsvox-advice-completion--private-p protected t)))
         (funcall speaker start (point))
         (emacsvox-icon 'complete))
       result)))
@@ -185,7 +190,8 @@ the range passed to Emacs without requesting completions a second time."
          before end)
     (unwind-protect
         (let ((result
-               (let ((completion-in-region-function
+               (let ((emacsvox--private-completion-source (and protected source))
+                     (completion-in-region-function
                       (lambda (beg finish table &optional predicate)
                         (when (and (eq source (current-buffer)) (not end))
                           (setq start (copy-marker beg)

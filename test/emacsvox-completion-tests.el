@@ -10,6 +10,7 @@
 (require 'ert)
 (require 'dabbrev)
 (require 'hippie-exp)
+(require 'pcomplete)
 (require 'emacsvox-advice)
 
 (defconst emacsvox-test--completion-after-targets
@@ -862,6 +863,57 @@
                                    'emacsvox-test--private-prompt-history))
                 "canary")))
       (should (equal (nreverse output) '("Pick: " "canary"))))))
+
+(ert-deftest emacsvox-completion-graphical-providers-keep-masked-arguments-private ()
+  "Check the actual expansion, failure, queue, history and message replay."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "test-provider" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (message-log-max 300) (inhibit-message nil)
+         (pcomplete-command-completion-function
+          (lambda () (pcomplete-here '("MangoSample")))))
+    (unwind-protect
+        (dolist (command '(pcomplete completion-at-point))
+          (dolist (private '(nil secret invisible))
+            (dolist (input '("OtherSample" "Mango"))
+              (ert-info ((format "%s %s %s" command private input))
+                (with-temp-buffer
+                  (insert input)
+                  (when private (overlay-put (make-overlay 1 (point)) private t))
+                  (let* ((this-command command) (last-command nil)
+                         (emacsvox-last-message nil)
+                         (emacsvox-aural-presentation-history nil)
+                         (emacsvox-aural-presentation-history-limit 20)
+                         (completion-at-point-functions
+                          (list (lambda ()
+                                  (if (equal input "Mango")
+                                      (list 1 (point) '("MangoSample"))
+                                    (message "Missing %s" (buffer-substring-no-properties 1 (point)))
+                                    nil))))
+                         packets replay)
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'process-send-string)
+                               (lambda (_process packet) (push packet packets))))
+                      ;; Batch invocation skips the command loop's cleanup.
+                      (unwind-protect (call-interactively command)
+                        (when completion-in-region-mode (completion-in-region-mode -1))))
+                    (if (equal input "Mango")
+                        (should (equal (string-trim (buffer-string)) "MangoSample"))
+                      (should (equal (buffer-string) input))
+                      (with-current-buffer (messages-buffer)
+                        (save-excursion
+                          (goto-char (point-max))
+                          (search-backward "OtherSample")
+                          (setq replay (emacsvox-aural--feedback-copy (ems--this-line)))))
+                      (should (eq (not (string-search input replay)) (and private t))))
+                    (if private
+                        (should-not (string-search "Sample"
+                                                   (prin1-to-string
+                                                    (list packets emacsvox-last-message
+                                                          emacsvox-aural-presentation-history))))
+                      (should (string-search "Sample" (apply #'concat (nreverse packets)))))))))))
+      (delete-process tts-speaker-process))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here
