@@ -34,8 +34,8 @@ Loading the same advice as the integration gate resolved that setup error.
 
 * Confirmed and corrected
 
-42 Emacsvox issues were corrected, including problems uncovered while
-testing new features. There were 20 high, 21 medium and one low severity
+45 Emacsvox issues were corrected, including problems uncovered while
+testing new features. There were 21 high, 23 medium and one low severity
 issue. None was critical. EAT package limitations are counted separately.
 
 ** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
@@ -428,6 +428,36 @@ text again if a screen clear moved it. Tests covered 157 redraw
 cases and eight Bash sessions per package, including pastes taller
 than the window. Screen replacements stayed quiet.
 
+** EAT-43. Medium. Cancelling a command silenced typing. Fixed in a766c4b74.
+
+In Bash, interrupt a half-typed command with Control-C and type
+=build= and Space at the new prompt. Word echo stayed silent until
+Return because Emacsvox still looked for input on the old line. It
+now checks whether a real line break separates the two. Regression
+tests kept wrapped words intact. Graphical Bash and tmux confirmed
+“build”, including when the terminal scrolled.
+
+** EAT-44. Medium. A partial update lost a typing group. Fixed in 01d2c4ced.
+
+Type quickly while a slow program draws “build” and the following
+space separately. You could miss the word or a group of letters.
+The first update cleared the key request. Emacsvox now counts the
+characters shown so far and verifies the complete group within the
+original time limit. A delayed terminal and regression tests confirmed
+“build”, “bee dee” and “abc” once each. Late echoes stayed silent.
+The guide covers this and interrupted commands in =26b945b99=.
+
+** EAT-45. High. An early wrap exposed protected input. Fixed in f985bdd4f.
+
+When a program visibly echoes protected input, a double-width character
+can wrap with one column left. Speech could read the rest of the entry.
+Emacsvox required a full row before recognising a wrap. It now checks
+whether the next character could fit. A real graphical terminal on
+the combined fork exposed synthetic input before the fix and delivered
+only the reply afterwards, even during scrolling. Tests on both packages
+used separately rendered rows to avoid the stable hang in U-01. All
+138 split typing cases also passed, including wide characters.
+
 * Upstream limitations
 
 These results concern the stable EAT 0.9.4 package. A different test
@@ -618,10 +648,11 @@ measurements exclude rendering and audio.
 
 Fresh compiled Emacs negotiated two Omnivox 1.19.2 workers with eSpeak
 and null audio. With each of the installed and combined EAT packages,
-all 15 individually tracked requests completed. These covered typing,
+all 21 individually tracked requests completed. They included typing,
 word echo, concealed output, pager movement, completion, a split line
-ending, a wrap, muting and resuming, delayed output and a final result
-and exit notice. A fast follow-up word could interrupt its predecessor
+ending, a wrap, muting and resuming, delayed output, cancelling a
+command, a paste and its two results, a final result and an exit
+notice. A fast follow-up word could interrupt its predecessor
 when sent without waiting. The separate frame tests passed with local
 workers and loopback services. Null audio cannot establish real-time
 ordering, intelligibility or physical playback.
@@ -631,7 +662,8 @@ ordering, intelligibility or physical playback.
 Use a fresh profile built from the branch and disposable shells.
 
 1. With word echo on, type =build= and Space. Listen for “build”.
-   Clear the line. Type =two words= and press Control-W. Expect the
+   In semi-character mode, press ~C-c C-c~ to cancel the line.
+   Type =two words= and press Control-W. Expect the
    deletion cue and “words”.
 2. Run =seq 1 200 | less=. Press Down twice and Up once. Listen for
    successive new bottom rows, then the new top row. Press q to exit.
