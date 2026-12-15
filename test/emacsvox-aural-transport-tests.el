@@ -7489,7 +7489,7 @@ is the default inherited by a newly created TTS scratch buffer."
 (ert-deftest emacsvox-aural-skipped-formatting-run-keeps-its-opening-actions ()
   "A separate initial voice can own a pause and a tone before the first word."
   (emacsvox-test--with-transport-scheme
-    (dolist (prefix '(" \t " ";;; "))
+    (dolist (prefix '(" \t " ";;; " "[] "))
       (let* ((text (concat (propertize prefix 'personality 'voice-bolden 'pause 150)
                            "Alpha"))
              (result (emacsvox-test--capture-native-timeline
@@ -7508,7 +7508,7 @@ is the default inherited by a newly created TTS scratch buffer."
 (ert-deftest emacsvox-aural-whitespace-edit-keeps-only-its-actions ()
   "A cleaned-up deletion must play its configured tone without speaking spaces."
   (emacsvox-test--with-transport-scheme
-    (dolist (text '("\n" " \t \n" "[]"))
+    (dolist (text '("\n" " \t \n" "[]" ";;;"))
       (let* ((emacsvox-aural-presentation-history nil)
              (result (emacsvox-test--capture-native-timeline
                       text :occasion 'edit :facts '(:edit-operation deletion)))

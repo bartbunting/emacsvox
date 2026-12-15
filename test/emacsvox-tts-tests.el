@@ -5581,5 +5581,27 @@ variables; nil removes the variable."
         (should (equal (string-trim (buffer-string))
                        (if (eq mode 'all) "Ready  aw 3 -" "Ready")))))))
 
+(ert-deftest emacsvox-tts-repeat-cleanup-preserves-spoken-word-boundaries ()
+  "Inspect the final queued text after repeat cleanup and chunking."
+  (dolist (mode '(none some all))
+    (dolist (case '(("18...25" "18 25" "18 aw 3 . 25")
+                    ("one---two" "one two" "one aw 3 - two")
+                    ("a. . . b" "a b" "a aw 3 . b")
+                    ("one--two" "one--two" "one--two")))
+      (ert-info ((format "%s %s" mode (car case)))
+        (with-temp-buffer
+          (let ((tts-punctuation-mode mode) (tts-cleanup-repeats '(". " "." "-"))
+                (tts-stop-immediately nil) (tts-caps nil) (tts-handle-unicode nil)
+                (emacsvox-pronounce-table nil) (emacsvox-use-icons nil)
+                (tts-chunk-separator-syntax ".>)$\"") output)
+            (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+                      ((symbol-function 'tts--protocol-dispatch) #'ignore)
+                      ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text output))))
+              (tts--speak-transaction (car case)))
+            (should (equal (apply #'concat (nreverse output))
+                           (if (eq mode 'all) (nth 2 case) (cadr case))))))))))
+
 (provide 'emacsvox-tts-tests)
 ;;; emacsvox-tts-tests.el ends here

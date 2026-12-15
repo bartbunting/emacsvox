@@ -368,12 +368,9 @@ Changes take effect when you restart speech with `tts-restart'."
    ". " "." "_" "-" "=" "/" "+" "*" ":" ";" "%"
    "\\/" "/\\" "{" "}" "~" "$" ")" "#" "<>" "^" "<" ">")
   "List of repeating patterns to clean up.
-Use `tts-add-cleanup-pattern'
- bound to \\[tts-add-cleanup-pattern]  to add  patterns.
-
-More than 3 consecutive occurrences
-of a  pattern   is
-replaced with a repeat count. ")
+Use \\[tts-add-cleanup-pattern] to add a pattern.
+With punctuation set to All, speak a count for three or more
+consecutive copies.  Otherwise omit them and keep words separate.")
 
 ;;;   internal variables
 
@@ -560,19 +557,16 @@ FIXEDCASE, LITERAL, and SUBEXP have the meanings accepted by
 `replace-match'.  Semantic and contextual decisions are frozen before this
 scratch-buffer cleanup, so replacement text must inherit the plan at the
 start of the source match."
-  (let ((start (match-beginning (or subexp 0)))
-        (plan
-         (get-text-property
-          (match-beginning (or subexp 0))
-          emacsvox-aural-concrete-plan-property))
-        (positioned
-         (get-text-property
-          (match-beginning (or subexp 0))
-          emacsvox-aural-concrete-positioned-actions-property)))
+  (let* ((start (match-beginning (or subexp 0)))
+         (plan (get-text-property start emacsvox-aural-concrete-plan-property))
+         (pause (get-text-property start 'pause))
+         (positioned (get-text-property start emacsvox-aural-concrete-positioned-actions-property)))
     (replace-match replacement fixedcase literal nil subexp)
     (when plan
       (put-text-property
        start (point) emacsvox-aural-concrete-plan-property plan))
+    (when pause
+      (put-text-property start (point) 'pause pause))
     (when positioned
       (put-text-property
        start (point) emacsvox-aural-concrete-positioned-actions-property
@@ -951,16 +945,8 @@ FACTS as an internal semantic position."
  'emacsvox-aural-source-annotation-functions
  #'tts--annotate-capitalization)
 
-;; Takes a string, and replaces occurrences  of this pattern
-;; that are longer than 3 by a string of the form \"count
-;; string\". Second argument, mode, is the pronunciation
-;; mode being used to speak.  Removing repeated chars, and
-;; replacing them by a count:
-
 (defun tts-replace-duplicates (string mode)
-  "Replace repeating patterns.
- `STRING' is  the repeating string to replace.
-` MODE' is  the current pronunciation mode."
+  "Count or omit repeated copies of STRING according to punctuation MODE."
   (let* ((inhibit-read-only t)
          (len (length string))
          (pattern (regexp-quote string))
@@ -975,13 +961,17 @@ FACTS as an internal semantic position."
     ;; search and has no length to divide by in the counted form.
     (while (and (> len 0) (re-search-forward reg nil t))
       (setq personality (tts-get-style (match-beginning 0)))
+      ;; Dropping the separator in 18...25 makes it 1825.  In counted
+      ;; speech, the final dot could also join 25 to form a decimal.
       (setq replacement
             (if (eq 'all mode)
-                (format
-                 " aw %s %s"
-                 (/ (- (match-end 0) (match-beginning 0)) len)
-                 (if (string-equal " " string) " space " string))
-              ""))
+                (format " aw %s %s%s"
+                        (/ (- (match-end 0) (match-beginning 0)) len)
+                        (if (string-equal " " string) " space " string)
+                        (if (or (memq (char-after) '(nil ?\s ?\t ?\n ?\r))
+                                (memq (char-before) '(?\s ?\t ?\n ?\r)))
+                            "" " "))
+              " "))
       (tts--replace-match-preserving-aural-plan replacement nil t)
       (setq start (- (point) (length replacement)))
       (when personality
@@ -989,7 +979,7 @@ FACTS as an internal semantic position."
     (goto-char (point-min))))
 
 (defun tts-handle-repeating-patterns (mode)
-  "Handle repeating patterns by replacing them with  `aw <length> char-names'"
+  "Apply the configured repeat patterns for punctuation MODE."
   
   (when tts-cleanup-repeats
     (goto-char (point-min))
