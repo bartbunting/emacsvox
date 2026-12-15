@@ -2367,7 +2367,7 @@
                 (dired-goto-file (nth 1 files))
                 (dired-mark 2)
                 (check nil "BetaWord.txt BetaWord.txtBAK")
-                (should (equal speech "Betahidden text.txt BetaWord.txtBAK"))
+                (should (equal speech "Beta hidden text.txt BetaWord.txtBAK"))
                 (check 0 (mapconcat #'identity (cdr files) " "))
                 (should (string-search "BetaWord.txtBAK" speech))
                 (dired-goto-file (car files))

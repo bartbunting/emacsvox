@@ -213,10 +213,28 @@ sides of point because a completion can start or end at a field boundary."
                           (invisible-p pos))))
                (list (point) (1- (point))))))
 
-(defun emacsvox-aural--replace-property-runs (text property replace)
+(defun emacsvox-aural--word-neighbour-p (text position step)
+  "Does the next audible character in TEXT need a word separator?
+Start at POSITION and move by STEP over folded text."
+  (let ((limit (length text)))
+    (while (and (<= 0 position) (< position limit)
+                (or (get-text-property position emacsvox-aural-source-invisible-property text)
+                    (and (not (get-text-property
+                               position emacsvox-aural--source-visibility-captured-property text))
+                         (when-let* ((value (get-text-property position 'invisible text)))
+                           ;; An integer given to `invisible-p' denotes a buffer position.
+                           (invisible-p (if (integer-or-marker-p value) (list value) value))))))
+      (setq position (+ position step)))
+    (and (<= 0 position) (< position limit)
+         (or (string-match-p (rx alnum) (char-to-string (aref text position)))
+             ;; Adjacent descriptions need just one separator.
+             (and (< step 0)
+                  (get-text-property position 'emacsvox-aural--masked-password text))))))
+
+(defun emacsvox-aural--replace-property-runs (text property replace &optional words)
   "Replace runs of PROPERTY in TEXT, preserving surrounding text.
 REPLACE receives the property value and run length.  A nil result keeps
-the original run."
+the original run.  With WORDS, separate spoken descriptions from words."
   (let ((limit (length text)) (offset 0) (end 0) start parts)
     (while (setq start (text-property-not-all end limit property nil text))
       (setq end (next-single-property-change start property text limit))
@@ -224,7 +242,11 @@ the original run."
                    (funcall replace (get-text-property start property text)
                             (- end start))))
         (push (substring text offset start) parts)
+        (when (and words (emacsvox-aural--word-neighbour-p text (1- start) -1))
+          (push " " parts))
         (push replacement parts)
+        (when (and words (emacsvox-aural--word-neighbour-p text end 1))
+          (push " " parts))
         (setq offset end)))
     (if parts (apply #'concat (nreverse (cons (substring text offset) parts)))
       text)))
@@ -265,7 +287,8 @@ speech strings can still carry EWW form properties without a position."
      (pcase value
        ('completion "hidden completion")
        ('hidden "hidden text")
-       (_ "hidden password")))))
+       (_ "hidden password")))
+   t))
 
 (defun emacsvox-aural-transform-source-text (text)
   "Apply the current mode-specific source transformation to TEXT."

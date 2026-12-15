@@ -7529,5 +7529,36 @@ is the default inherited by a newly created TTS scratch buffer."
         (should-not (string-match-p "t 500 75" (plist-get result :wire)))
         (should-not emacsvox-aural-presentation-history)))))
 
+(ert-deftest emacsvox-aural-protected-descriptions-have-word-boundaries ()
+  "Keep visible words distinct in speech and replay without exposing the value."
+  (emacsvox-test--with-transport-scheme
+    (let ((password (propertize "RedApple" 'secret t))
+          (hidden (propertize "GreenPear" 'emacsvox-aural--password-source 'hidden))
+          (completion (let ((emacsvox-aural--private-completions t))
+                        (emacsvox-aural--password-mask 7))))
+      (dolist (case
+               `((,(concat "Top" password "42") "Top hidden password 42")
+                 (,(concat "Été" hidden "Après") "Été hidden text Après")
+                 (,(concat "Name" completion) "Name hidden completion")
+                 (,(concat hidden password) "hidden text hidden password")
+                 (,(concat "Left" (propertize " " 'invisible t) hidden
+                           (propertize " " 'invisible t) "Right")
+                  "Left hidden text Right")
+                 (,(concat "Start " hidden " end") "Start hidden text end")))
+        (let* ((text (car case))
+               (expected (cadr case))
+               (result (emacsvox-test--capture-native-timeline text))
+               (spans (plist-get (plist-get result :timeline) :spans)))
+          (should (equal (mapconcat (lambda (span) (plist-get span :text)) spans "")
+                         expected))
+          (should (equal (emacsvox-aural--feedback-copy text) expected))
+          (should-not (string-match-p (rx (or "RedApple" "GreenPear"))
+                                      (prin1-to-string emacsvox-aural-presentation-history)))))
+      (let ((name (concat (propertize "File" 'face 'bold) hidden ".txt")))
+        (should (equal-including-properties
+                 (emacsvox-aural--feedback-copy name)
+                 (concat (propertize "File" 'face 'bold) " hidden text.txt")))
+        (should (equal name "FileGreenPear.txt"))))))
+
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here
