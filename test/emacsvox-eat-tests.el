@@ -353,7 +353,9 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
 (defun emacsvox-eat-test--paste-output (paste updates &optional keyboard earlier)
   "Send PASTE and return the speech from it and the rendered UPDATES.
 Each string is one settled update.  A list groups chunks in one update.
-A symbol is a key sent to EAT.
+A list starting with `away' delivers any following chunks in the
+background.  The symbol `mute' turns speech off and on.  Other symbols
+are keys sent to EAT.
 With KEYBOARD, use an ordinary keyboard yank instead of xterm paste.
 Leave any EARLIER output pending when the paste arrives."
   (save-window-excursion
@@ -387,6 +389,16 @@ Leave any EARLIER output pending when the paste arrives."
                 (dolist (event updates)
                   (cond
                    ((stringp event) (emacsvox-eat-test--deliver-queued-output event))
+                   ((eq event 'mute)
+                    (emacsvox-eat-toggle-autospeak 0)
+                    (emacsvox-eat-toggle-autospeak 1))
+                   ((eq (car-safe event) 'away)
+                    (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                               (lambda () nil)))
+                      (emacsvox-eat--check-foreground)
+                      (dolist (chunk (cdr event))
+                        (emacsvox-eat-test--deliver-queued-output chunk)))
+                    (emacsvox-eat--check-foreground))
                    ((consp event)
                     (setq eat--pending-output-chunks (reverse event))
                     (eat--process-output-queue (current-buffer))
@@ -442,6 +454,41 @@ Leave any EARLIER output pending when the paste arrives."
   (should (equal (emacsvox-eat-test--paste-output
                   "one\ntwo" '("\r\ntwo\r\n"))
                  '("Pasted clipboard input" "two"))))
+
+(ert-deftest emacsvox-eat-paste-echo-after-an-interruption ()
+  "Keep only the verified paste out of speech when automatic feedback resumes."
+  (dolist (pause '((away) mute (away "one\r\ntw") (away "one\r\n" "tw")))
+    (let* ((echo (if (cdr-safe pause) "o\r\nthree" "one\r\ntwo\r\nthree"))
+           (events (list pause (concat echo "\r\nreply\r\n"))))
+      (ert-info ((format "Pause %S" pause))
+        (should (equal (emacsvox-eat-test--paste-output
+                        "one\ntwo\nthree" events)
+                       (append '("Pasted clipboard input")
+                               (when (eq pause 'mute)
+                                 '("Terminal automatic feedback disabled"
+                                   "Terminal automatic feedback enabled"))
+                               '("reply")))))))
+  ;; A different reply and background results must keep their usual treatment.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '((away) "one\r\ntwo\r\nother\r\n"))
+                 '("Pasted clipboard input" "two\nother")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo" '((away "one\r\ntwo\r\nolder\r\n") "reply\r\n"))
+                 '("Pasted clipboard input" "reply"))))
+
+(ert-deftest emacsvox-eat-paste-result-after-an-interruption ()
+  "Return can still start a reply on the empty row after switching terminals."
+  (dolist (echo '(("one\r\ntwo\r\n" (away)) ((away "one\r\ntwo\r\n"))
+                  ("one\r\ntwo\r\n" mute) ((away) "one\r\ntwo\r\n")))
+    (ert-info ((format "Sequence %S" echo))
+      (should (equal (car (last (emacsvox-eat-test--paste-output
+                                 "one\ntwo\n"
+                                 (append echo '(return "first\r\nlast\r\n")))))
+                     "first\nlast"))))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\n" '("one\r\ntwo\r\n" (away "new> ")
+                                 return "input\r\nreply\r\n"))
+                 '("Pasted clipboard input" "reply"))))
 
 (ert-deftest emacsvox-eat-paste-ending-in-newline-keeps-first-reply ()
   "Return after the empty final row of a paste can start a result there."

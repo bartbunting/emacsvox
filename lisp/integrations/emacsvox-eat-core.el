@@ -873,6 +873,8 @@ the terminal still existed instead of consulting its deleted cursor."
   (setq emacsvox-eat--screen-snapshot nil
         emacsvox-eat--exit-follow-window nil
         emacsvox-eat--output-skip-row-p nil
+        emacsvox-eat--paste-echo nil
+        emacsvox-eat--paste-ended-at nil
         emacsvox-eat--recent-input nil
         emacsvox-eat--recent-navigation-intent nil
         emacsvox-eat--pending-navigation-intent nil
@@ -1273,7 +1275,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
   (setq emacsvox-eat--pending-automatic-p nil
         emacsvox-eat--pending-prompt nil
         emacsvox-eat--prompt-eligible-p nil)
-  (emacsvox-eat--clear-output-frontier)
+  (emacsvox-eat--clear-output-frontier 'keep-paste)
   (when emacsvox-eat--terminal-id
     (dolist (owner (list tts-speaker-process tts-notify-process))
       (when owner

@@ -162,19 +162,26 @@ After a screen replacement only the size and digest remain for Return.")
         emacsvox-eat--output-continuity-lost-p nil
         emacsvox-eat--output-observed-p nil))
 
-(defun emacsvox-eat--clear-output-frontier ()
-  "Discard rendered-output continuity and its pending collection."
+(defun emacsvox-eat--clear-output-frontier (&optional keep-paste)
+  "Discard rendered-output continuity and its pending collection.
+With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
   (emacsvox-eat--forget-submitted-menu)
   (when (markerp emacsvox-eat--output-frontier)
     (set-marker emacsvox-eat--output-frontier nil))
   ;; A pending input echo still belongs to the command after a focus
   ;; change or a pause in automatic speech. Keep the row excluded.
-  (setq emacsvox-eat--output-frontier nil
-        emacsvox-eat--paste-echo nil
-        emacsvox-eat--paste-ended-at nil
-        emacsvox-eat--output-partial ""
-        emacsvox-eat--output-partial-truncated-p nil)
-  (emacsvox-eat--clear-collected-output))
+  (let ((paste (and keep-paste emacsvox-eat--paste-echo)))
+    (emacsvox-eat--clear-collected-output)
+    ;; A later match must not restore counts for discarded output.
+    (when (plist-get paste :start)
+      (setf (plist-get paste :lines) 0
+            (plist-get paste :characters) 0
+            (plist-get paste :truncated) nil))
+    (setq emacsvox-eat--output-frontier nil
+          emacsvox-eat--paste-echo paste
+          emacsvox-eat--paste-ended-at (and keep-paste emacsvox-eat--paste-ended-at)
+          emacsvox-eat--output-partial ""
+          emacsvox-eat--output-partial-truncated-p nil)))
 
 (defun emacsvox-eat--paste-cursor-position (cursor)
   "Return the buffer position after the text preceding EAT's CURSOR.
@@ -214,8 +221,7 @@ A SUBMIT can arrive before the terminal echoes a preceding paste."
       (save-restriction
         (widen)
         (emacsvox-eat--check-redrawn-paste eat-terminal)))
-    (if (and submit emacsvox-eat--paste-ended-at
-             emacsvox-eat--output-frontier eat-terminal
+    (if (and submit emacsvox-eat--paste-ended-at eat-terminal
              (= emacsvox-eat--paste-ended-at (eat-term-end eat-terminal)
                 (emacsvox-eat--paste-cursor-position
                  (eat-term-display-cursor eat-terminal))))
@@ -223,6 +229,8 @@ A SUBMIT can arrive before the terminal echoes a preceding paste."
         ;; with a newline, the empty last row can already receive the reply.
         (progn
           (setq emacsvox-eat--submitted-paste-end emacsvox-eat--paste-ended-at)
+          (unless emacsvox-eat--output-frontier
+            (setq emacsvox-eat--output-frontier (make-marker)))
           (set-marker emacsvox-eat--output-frontier emacsvox-eat--paste-ended-at))
       (setq emacsvox-eat--output-skip-row-p t)))
   (unless (and submit (plist-get emacsvox-eat--paste-echo :start))
@@ -645,8 +653,11 @@ be mistaken for appended output, even when the replacement text is identical."
              (display (eat-term-display-beginning terminal))
              (size (eat-term-size terminal))
              (alternate (eat-term-in-alternative-display-p terminal))
-             (eligible (and emacsvox-eat-autospeak
-                            (emacsvox-eat--foreground-p)
+             (collect (and emacsvox-eat-autospeak (emacsvox-eat--foreground-p)))
+             ;; A paste can echo while the terminal is muted or in the
+             ;; background. Verify its boundary without collecting output.
+             (eligible (and (or collect emacsvox-eat--paste-echo
+                                emacsvox-eat--paste-ended-at)
                             (not alternate)
                             (save-excursion
                               (goto-char cursor)
@@ -715,7 +726,8 @@ be mistaken for appended output, even when the replacement text is identical."
                         (goto-char emacsvox-eat--output-frontier)
                         (let ((limit (eat-term-display-cursor terminal)))
                           (emacsvox-eat--match-paste-echo limit (car size))
-                          (while (and (<= (point) limit)
+                          (while (and (or collect emacsvox-eat--output-skip-row-p)
+                                      (<= (point) limit)
                                       (search-forward "\n" limit t))
                             (let ((wrapped (emacsvox-eat--output-wrap-p
                                             (1- (point)) (car size))))
@@ -729,7 +741,10 @@ be mistaken for appended output, even when the replacement text is identical."
                                   (emacsvox-eat--collect-output-row
                                    emacsvox-eat--output-frontier (1- (point)) wrapped))))
                             (set-marker emacsvox-eat--output-frontier (point))))))
-                    (emacsvox-eat--capture-unfinished-output))
+                    (if collect
+                        (emacsvox-eat--capture-unfinished-output)
+                      (set-marker emacsvox-eat--output-frontier
+                                  (eat-term-display-cursor terminal))))
                 (error
                  ;; Observation must never interrupt terminal rendering.
                  (emacsvox-eat--clear-output-frontier)
