@@ -136,6 +136,7 @@ ui/emacsvox-spelling.elc \
 ui/emacsvox-tone-editor.elc \
 ui/emacsvox-caps-lock-settings.elc \
 ui/emacsvox-line-cues.elc \
+ui/emacsvox-mail-quote-settings.elc \
 ui/emacsvox-reading-settings.elc \
 ui/emacsvox-output-settings.elc \
 ui/emacsvox-settings.elc \
@@ -538,6 +539,7 @@ ui/emacsvox-output-settings.elc: ui/emacsvox-aural-menu.elc aural/emacsvox-aural
 ui/omnivox-output-devices.elc: speech/omnivox-audio-devices.elc ui/emacsvox-aural-menu.elc
 ui/emacsvox-reading-settings.elc: core/emacsvox-reading-lines.elc ui/emacsvox-tone-editor.elc ui/emacsvox-aural-menu.elc
 ui/emacsvox-line-cues.elc: ui/emacsvox-tone-editor.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-editor.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-tools.elc
+ui/emacsvox-mail-quote-settings.elc: ui/emacsvox-tone-editor.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-editor.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-tools.elc integrations/emacsvox-mail-quotes.elc
 ui/emacsvox-interaction.elc: ui/emacsvox-aural-menu.elc
 ui/emacsvox-tone-editor.elc: ui/emacsvox-aural-menu.elc
 ui/emacsvox-caps-lock-settings.elc: core/emacsvox-caps-lock.elc ui/emacsvox-tone-editor.elc aural/emacsvox-aural-preview.elc

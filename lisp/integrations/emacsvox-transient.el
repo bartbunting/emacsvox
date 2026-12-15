@@ -1447,6 +1447,7 @@ SECTION-ONLY speaks its section while retaining the button's facts and cues."
                          emacsvox-tone-editor-envelope emacsvox-tone-editor-presets emacsvox-tone-editor-curve
                      emacsvox-interaction emacsvox-indentation-tone
                      emacsvox-aural-menu-line-cues emacsvox-line-cues-edit
+                     emacsvox-mail-quote-settings emacsvox-mail-quote-settings--level
                      emacsvox-output-settings emacsvox-settings-buffer emacsvox-settings-feedback emacsvox-settings-presentation emacsvox-settings-setups emacsvox-settings-integrations
                      emacsvox-settings-dictionaries emacsvox-settings-diagnostics emacsvox-settings-history emacsvox-settings-switches
                      emacsvox-settings-voice-presentation emacsvox-settings-preview-labels

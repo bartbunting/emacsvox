@@ -231,6 +231,7 @@
   (require 'emacsvox-spelling-tests)
   (require 'emacsvox-interaction-tests)
   (require 'emacsvox-line-cues-tests)
+  (require 'emacsvox-mail-quote-settings-tests)
   (require 'emacsvox-reading-settings-tests)
   (require 'emacsvox-output-settings-tests)
   (require 'emacsvox-punctuation-menu-tests)
