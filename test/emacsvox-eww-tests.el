@@ -1308,5 +1308,30 @@
         (should (string-match-p (cadr step) wire))
         (should-not (string-match-p "XY\\|YZ\\|Last\\|example" wire))))))
 
+(ert-deftest emacsvox-eww-adjacent-inline-elements-have-separate-destinations ()
+  "Structural jumps distinguish adjacent anchors and emphasis in either direction."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(p nil "See " (a ((name . "chapter")) "Here")
+         (a ((href . "https://example.invalid/same")) "First")
+         (a ((href . "https://example.invalid/same")) "Second")
+         " and " (b nil "apple") (b nil "pear") "."))
+    (let ((emacsvox-eww-autospeak t)
+          (emacsvox-eww-el-nav-history nil))
+      (dolist (step '((a "Here" "First") (a "First" "Second")
+                      (a "Second" "First") (a "First" "Second" back)
+                      (a "Here" "First" back)
+                      (b "apple" "pear") (b "pear" "apple")
+                      (b "apple" "pear" back)))
+        (let* ((tag (car step))
+               (move (if (cadddr step) #'emacsvox-eww-previous-element
+                       #'emacsvox-eww-next-element))
+               (wire (car (emacsvox-test--eww-output
+                           (lambda () (funcall-interactively move tag))))))
+          (should (looking-at (cadr step)))
+          (should (memq tag (emacsvox-eww-here-tags)))
+          (should (string-match-p (cadr step) wire))
+          (should-not (string-match-p (caddr step) wire)))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

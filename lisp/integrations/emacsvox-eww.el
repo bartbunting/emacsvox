@@ -1099,7 +1099,12 @@ Note that the Web browser should reset this hook after using it.")
              (goto-char start)
              (skip-chars-forward "\n" end)
              (setq start (point)))
-           (put-text-property start end ',tag 'shr-tag)
+           ;; Inline neighbours have no separator.  Give each run its
+           ;; own value so property searches can reach both of them.
+           (put-text-property start end ',tag
+                              (if (memq ',tag '(a b i em span))
+                                  (cons 'shr-tag start)
+                                'shr-tag))
            (when (memq ',tag '(h1 h2 h3 h4 h5 h6))
              (put-text-property start end 'h 'shr-tag)))
          result))
@@ -1884,11 +1889,9 @@ Read its contents when SPEAK or automatic reading is enabled."
 
 (defun emacsvox-eww-here-tags ()
   "Return list of enclosing tags at point."
-  (let* ((eww-tags (text-properties-at (point))))
-    (cl-loop
-     for i from 0 to (1- (length eww-tags)) by 2
-     if (eq (plist-get eww-tags (nth i eww-tags)) 'shr-tag)
-     collect (nth i eww-tags))))
+  (cl-loop for (tag value) on (text-properties-at (point)) by #'cddr
+           when (or (eq value 'shr-tag) (eq (car-safe value) 'shr-tag))
+           collect tag))
 
 (defun emacsvox--advice-shr-fill-line-around (original)
   "Keep an element together when ORIGINAL wraps a rendered line."
@@ -1905,8 +1908,9 @@ Read its contents when SPEAK or automatic reading is enabled."
                 (skip-chars-forward " \t" end)
                 (when (> gap start)
                   (dolist (tag (emacsvox-eww-here-tags))
-                    (when (eq (get-text-property (1- gap) tag) 'shr-tag)
-                      (put-text-property gap (point) tag 'shr-tag))))))))))))
+                    (let ((value (get-text-property (point) tag)))
+                      (when (eq (get-text-property (1- gap) tag) value)
+                        (put-text-property gap (point) tag value)))))))))))))
 
 (advice-add 'shr-fill-line :around #'emacsvox--advice-shr-fill-line-around
             '((name . emacsvox)))
