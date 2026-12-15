@@ -374,6 +374,56 @@
     (should-not (memq 'emacsvox-aural-ui-refresh
                       (mapcar #'cdr (emacsvox-aural-ui-action-candidates))))))
 
+(ert-deftest emacsvox-aural-ui-preview-follows-the-highlighted-voice ()
+  "C-c C-p auditions the exact highlighted or typed choice without accepting it."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((choices '(("Test [local/id]" . one) ("Test [local/ID]" . two)
+                     ("Other voice" . three)))
+          (completion-auto-select nil)
+          (minibuffer-completion-auto-choose nil)
+          (completing-read-function #'completing-read-default))
+      (dolist (input '(nil "Test [local/ID]" "Other" "TEST [Local/Id]"))
+        (ert-info ((format "Typed %S" input))
+          (let ((unread-command-events nil)
+                (minibuffer-local-must-match-map (copy-keymap minibuffer-local-must-match-map))
+                heard)
+            (define-key minibuffer-local-must-match-map [f5]
+                        (lambda ()
+                          (interactive)
+                          (if input (insert input)
+                            (minibuffer-completion-help)
+                            (let ((window (get-buffer-window "*Completions*")))
+                              (with-current-buffer (window-buffer window)
+                                (goto-char (point-min))
+                                (let ((case-fold-search nil))
+                                  (search-forward "Test [local/ID]")
+                                  (set-window-point window (match-beginning 0))))))))
+            (define-key minibuffer-local-must-match-map [f6]
+                        (lambda ()
+                          (interactive)
+                          (delete-minibuffer-contents)
+                          (insert "Test [local/id]")
+                          (exit-minibuffer)))
+            (should
+             (equal "Test [local/id]"
+                    (minibuffer-with-setup-hook
+                        (lambda ()
+                          (setq unread-command-events (append (kbd "<f5> C-c C-p <f6>") nil)))
+                      (emacsvox-aural-ui--with-voice-audition
+                       (lambda ()
+                         (push (condition-case err
+                                   (emacsvox-aural-ui--voice-at-completion choices)
+                                 (user-error 'ambiguous)
+                                 (error err))
+                               heard))
+                       (lambda () (emacsvox-aural-ui--read-choice "Voice? " choices))))))
+            (should (equal heard
+                           (list (pcase input
+                                   ("Other" "Other voice")
+                                   ("TEST [Local/Id]" 'ambiguous)
+                                   (_ "Test [local/ID]")))))))))))
+
 (provide 'emacsvox-aural-ui-tests)
 
 ;;; emacsvox-aural-ui-tests.el ends here
