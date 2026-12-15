@@ -9,14 +9,14 @@ acceptance is recorded separately.
 
 - [X] Read the EAT chapter, integration, tests, design history and package code.
 - [X] Establish the baseline in a separate worktree.
-- [-] Terminal input and editing in all four modes.
-- [-] Automatic speech, including partial output, progress and prompt status.
-- [-] Screen reading, scrollback, Unicode, wrapping and frozen review.
-- [-] Focus, background monitoring and session changes.
+- [X] Terminal input and editing in all four modes.
+- [X] Automatic speech, including partial output, progress and prompt status.
+- [X] Screen reading, scrollback, Unicode, wrapping and frozen review.
+- [X] Focus, background monitoring and session changes.
 - [X] Interactive programs, multiplexer, delayed local peer and embedded Eshell.
-- [-] Protected input, concealed text and clipboard boundaries.
-- [-] Keymaps, settings, Help, cues and speech consistency.
-- [-] Performance, timers, cleanup and speech delivery.
+- [X] Protected input, concealed text and clipboard boundaries.
+- [X] Keymaps, settings, Help, cues and speech consistency.
+- [X] Performance, timers, cleanup and speech delivery.
 - [-] Manual accuracy and regression coverage.
 - [ ] Final gates, branch diff, history and worktree review.
 
@@ -275,7 +275,34 @@ recognises the label and both profile names. Graphical tests found
 the control by Vim and by label, browsed its choices and cancelled
 without changing the active profile.
 
-* Upstream limitation
+** EAT-28. High. A later key cancelled password protection. Fixed in c210c831d.
+
+Press Left while a program is still echoing protected input in pieces.
+A percentage could cause the entire row to be read as progress. The
+second key marked the row as ordinary input. It now stays protected
+until a line break or recognised prompt. A delayed local program and
+the regression test exposed the row before the fix and gave only the
+reply afterward. Tab and Backspace also left no snapshot of the row.
+
+** EAT-29. Medium. Word motion split a wrapped word. Fixed in fe21d371f.
+
+Move back or forward by word when “last” wraps in the middle. Speech
+received separate lines for “la” and “st”, making a command harder to
+recognise. Emacsvox kept the screen separator in the text it read.
+It now joins only confirmed wraps on unchanged text. Graphical Bash
+tests at seven positions around the edge gave “last” both ways. Tests
+preserved hard line breaks and masked concealed letters.
+
+** EAT-30. Medium. Movement lost the final letter. Fixed in e7a9758d0.
+
+Fill the last cell in a program that waits before wrapping. Left could
+be silent and moving back a word missed its final letter. This made
+it hard to tell whether the command was complete. EAT displays a cursor
+after the row on its last character. Editing now uses the logical
+position. A graphical terminal and tests verified both word directions,
+the last letter, the end message and silence for no movement.
+
+* Upstream limitations
 
 ** U-01. High. EAT 0.9.4 can stall at a wide character.
 
@@ -283,9 +310,17 @@ An isolated Emacs with EAT alone stopped responding when a double-width
 character reached the one remaining column of a 40-column terminal.
 The same output starting one cell earlier completed. Both installed and
 pinned versions exceeded a three-second limit in the failing case.
-EAT's writer appears to retry without consuming the character. Report
-this separately upstream. Avoid reproducing it in a working session.
-No package files were changed.
+The writer cannot fit the character, so it advances neither input nor
+cursor. It waits for the cursor to pass the edge before wrapping.
+Report this separately upstream. Avoid reproducing it in a working
+session. No package files were changed.
+
+** U-02. Zero-width accents are discarded by EAT.
+
+Both packages without Emacsvox rendered a letter e followed by a
+combining acute accent as plain e. A precomposed é survived. The
+writer deliberately drops zero-width input. Screen reading cannot
+recover the missing accent from the terminal.
 
 * Decisions
 
@@ -332,6 +367,22 @@ navigation, edit and output state cleared. An initial graphical less
 run resized during a keypress when diagnostic text expanded the echo
 area. That key added no scroll speech. Stable windows passed.
 
+** Resizing, focus and scrollback
+
+In graphical Bash, narrowing and widening a wrapped command left word
+motion usable. Frozen review kept its text and cursor as the terminal
+resized and updated. Returning read the live prompt. Two background
+bursts in each of two terminals gave only a count on return. Taking X
+focus away during delayed input suppressed that echo. The next key
+spoke normally. Both source and compiled sessions passed.
+
+At 80 columns by 24 rows, capturing and comparing an unchanged screen
+200 times took 35 ms with 1,000 lines of scrollback and 33 ms with
+50,000 lines. Both retained 1,288 visible characters per snapshot and
+had the same allocation counts. Two hundred focus checks with eight
+idle terminals and 200 ordinary buffers took about 10 ms. These local
+measurements exclude rendering and audio.
+
 ** Speech delivery
 
 Fresh compiled Emacs negotiated two Omnivox 1.19.2 workers with eSpeak
@@ -360,4 +411,5 @@ Use a fresh profile built from the branch and disposable shells.
 
 * Evidence still needed
 
-Check large scrollback, resizing, combined interactions and final gates.
+Complete the final documentation, branch and test checks. Listening
+acceptance remains open.
