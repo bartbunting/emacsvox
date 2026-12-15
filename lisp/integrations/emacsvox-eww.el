@@ -2228,9 +2228,7 @@ From Lisp, pass t for SPEAK to request speech." f)
   "Stores   EWW-marks.")
 
 (defun emacsvox-eww-add-mark (name)
-  "Interactively add a mark with name title+`name' at current
-  position.  Also store it as an org link for later insertion
-into `notes'.`m"
+  "Save NAME at point and store its link for insertion in Org."
   (interactive
    (list
     (concat
@@ -2256,9 +2254,10 @@ into `notes'.`m"
            (bound-and-true-p emacsvox-epub-this-epub)
            (substring (eww-current-url) 7))
           :point (point))))
-    (puthash  name bm emacsvox-eww-marks)
+    (require 'ol)
+    (puthash name bm emacsvox-eww-marks)
     (emacsvox-eww-marks-save)
-    (cl-pushnew `(,(concat "ebook:" name) ,name) org-stored-links)
+    (cl-pushnew (list (concat "ebook:" name) name) org-stored-links :test #'equal)
     (emacsvox-icon 'mark-object)
     (message "Created  EWW mark %s." name)))
 

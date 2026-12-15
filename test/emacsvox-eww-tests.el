@@ -1506,5 +1506,40 @@
           (should (string-match-p (cadr step) wire))
           (should-not (string-match-p (caddr step) wire)))))))
 
+(ert-deftest emacsvox-eww-first-mark-also-stores-an-org-link ()
+  "A fresh EWW session can create a mark before visiting an Org file."
+  ;; Other tests already use Org, so check startup order in a child.
+  (ert-with-temp-directory directory
+    (with-temp-buffer
+      (let ((status
+             (call-process
+              (expand-file-name invocation-name invocation-directory) nil t nil
+              "-Q" "--batch" "-L" (file-name-directory (locate-library "emacsvox-preamble"))
+              "--eval" (prin1-to-string
+                         `(setq load-prefer-newer t emacsvox-eww-marks-file
+                                ,(expand-file-name "marks" directory)))
+              "-l" "emacsvox-preamble" "-l" (symbol-file 'emacsvox-eww-add-mark)
+              "--eval"
+              (prin1-to-string
+               '(progn
+                  (setq-default emacsvox-use-icons nil emacsvox-speak-messages nil)
+                  (setq emacsvox-play-program nil)
+                  (with-temp-buffer
+                    (setq-local eww-data '(:url "file:///example/book.html"))
+                    (insert "Book")
+                    (let ((noninteractive nil))
+                      (emacsvox-eww-add-mark "Test")
+                      (backward-char)
+                      (emacsvox-eww-add-mark "Test"))
+                    (unless (= 1 (cl-count '("ebook:Test" "Test") org-stored-links
+                                           :test #'equal))
+                      (error "Expected one stored link, got %S" org-stored-links))
+                    (setq emacsvox-eww-marks nil)
+                    (unless (= (emacsvox-eww-mark-point
+                                (gethash "Test" (emacsvox-eww-marks-load)))
+                               (point))
+                      (error "Incorrect saved position"))))))))
+        (ert-info ((buffer-string)) (should (zerop status)))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
