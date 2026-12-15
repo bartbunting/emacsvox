@@ -48,6 +48,7 @@
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
 (require 'dired)
+(require 'text-property-search)
 
 ;;;  Define personalities
 
@@ -1286,6 +1287,9 @@ SOURCE-FACTS preserve the selected Dired entry."
                                (unless (dired-check-switches switches "[oG]" "no-group")
                                  "group")))))))))))
 
+(defvar-local emacsvox-dired--field-tick nil
+  "Buffer modification tick when the listing fields were labelled.")
+
 (defun emacsvox-dired-label-fields ()
   "Label the visible and folded fields of a long Dired listing."
   (interactive)
@@ -1296,42 +1300,63 @@ SOURCE-FACTS preserve the selected Dired entry."
       (dired-goto-next-nontrivial-file)
       (while (not (eobp))
         (emacsvox-dired-label-fields-on-current-line)
-        (forward-line 1)))))
+        (forward-line 1))))
+  (setq emacsvox-dired--field-tick (buffer-chars-modified-tick)))
+
+;; Fixed boundary messages cannot quote the contents of a folded field.
+(define-error 'emacsvox-dired--no-previous-field "No previous field" 'user-error)
+(define-error 'emacsvox-dired--no-next-field "No next field" 'user-error)
 
 (defun emacsvox-dired--next-field ()
   "Move to the next labelled listing field and read its name and value."
   (interactive)
-  (let ((next (if (and (bolp)
-                       (not (eq last-command 'emacsvox-dired--next-field))
-                       (member (get-text-property (point) 'field-name) '("inode" "blocks")))
-                  (point)
-                (next-single-property-change (point) 'field-name)))
-        (row-end (line-end-position)))
-    (when (and next (not (get-text-property next 'field-name)))
-      (setq next (next-single-property-change next 'field-name)))
-    (unless next (user-error "No next field"))
-    (goto-char next)
-    ;; Keep the next Tab on this row even when Emacs would move point
-    ;; past the details column after the command returns.
+  (emacsvox-dired--move-field nil))
+
+(defun emacsvox-dired--previous-field ()
+  "Move to the previous listing field and read its name and value."
+  (interactive)
+  (emacsvox-dired--move-field t))
+
+(defun emacsvox-dired--move-field (backward)
+  "Visit and announce the adjacent field, going left when BACKWARD."
+  ;; Existing listings and noninteractive refreshes can bypass entry advice.
+  (unless (eq emacsvox-dired--field-tick (buffer-chars-modified-tick))
+    (emacsvox-dired-label-fields))
+  (let* ((row-start (pos-bol))
+         (row-end (pos-eol))
+         ;; ls can place optional columns directly at the start of a row.
+         (at-first (and (bolp)
+                        (not (memq last-command '(emacsvox-dired--next-field
+                                                 emacsvox-dired--previous-field)))
+                        (member (get-text-property (point) 'field-name) '("inode" "blocks"))))
+         (match (save-excursion
+                  (if backward
+                      (text-property-search-backward 'field-name nil nil t)
+                    (text-property-search-forward 'field-name nil nil (not at-first))))))
+    (unless match
+      (signal (if backward 'emacsvox-dired--no-previous-field
+                'emacsvox-dired--no-next-field) nil))
+    (goto-char (prop-match-beginning match))
+    ;; Emacs would otherwise move point past a folded details column.
     (when (and dired-hide-details-mode
-               (eq (get-char-property next 'invisible) 'dired-hide-details-detail))
+               (eq (get-char-property (point) 'invisible) 'dired-hide-details-detail))
       (setq disable-point-adjustment t))
-    (let* ((field (get-text-property next 'field-name))
+    (let* ((field (prop-match-value match))
            (label (concat field " "))
            (kind (intern (string-replace " " "-" field)))
            (facts (list :role 'field :field-kind kind :events '(focus-entered)))
-           (end (next-single-property-change next 'field-name nil (point-max)))
+           (end (prop-match-end match))
            (value
             (let ((buffer-invisibility-spec
                    (if (listp buffer-invisibility-spec)
                        (remq 'dired-hide-details-detail buffer-invisibility-spec)
                      buffer-invisibility-spec)))
-              (emacsvox-aural-source-substring next end))))
+              (emacsvox-aural-source-substring (point) end))))
       (when (and dired-filename-display-length (equal field "name"))
-        (emacsvox-dired--expand-ellipsis value next end))
+        (emacsvox-dired--expand-ellipsis value (point) end))
       ;; The label can announce entry into a different row.  The field
       ;; value keeps its own voice without replaying the row's mark cue.
-      (when (> next row-end)
+      (unless (<= row-start (point) row-end)
         (add-text-properties
          0 (length label)
          (list emacsvox-aural-object-property 'dired-row
@@ -1590,6 +1615,9 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
   (define-key dired-mode-map "z" 'emacsvox-dired-speak-file-size)
   (define-key dired-mode-map "\M-t" 'emacsvox-dired-speak-symlink-target)
   (define-key dired-mode-map "\C-i" 'emacsvox-dired--next-field)
+  (dolist (key '("<backtab>" "S-<tab>" "S-TAB"))
+    (unless (lookup-key dired-mode-map (kbd key))
+      (define-key dired-mode-map (kbd key) #'emacsvox-dired--previous-field)))
   (define-key dired-mode-map  "," 'emacsvox-dired-speak-header-line))
 
 ;; Cover existing listings and entry through callers such as `dired-noselect'.
