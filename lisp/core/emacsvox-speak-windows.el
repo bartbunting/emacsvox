@@ -36,8 +36,11 @@
 (require 'cl-lib)
 (require 'tts-speak)
 (require 'emacsvox-aural-source)
+(require 'emacsvox-aural-submission)
 (require 'sox-gen)
 
+(defvar emacsvox-speak-messages)
+(defvar emacsvox-last-message)
 (declare-function emacsvox-speak-line "emacsvox-speak" (&optional arg))
 (declare-function emacsvox-speak-region "emacsvox-speak" (start end))
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
@@ -150,45 +153,46 @@ Speak the window contents after scrolling."
     (other-window 1)
     (call-interactively 'scroll-down)))
 
+(defun emacsvox-speak--select-other-window ()
+  "Select the next window or report that there is no other window.
+Call inside `save-selected-window' to preserve focus."
+  (let ((origin (selected-window)))
+    (other-window 1)
+    (when (eq origin (selected-window)) (user-error "No other window"))))
+
+(defun emacsvox-speak--other-line (count)
+  "Read the line COUNT lines from the other window's own point."
+  (save-selected-window
+    (emacsvox-speak--select-other-window)
+    (let ((start (point))
+          (emacsvox-aural-submission-occasion 'navigation))
+      ;; Moving past an unterminated final line can return zero at EOB.
+      (if (or (zerop count) (and (zerop (forward-line count)) (bolp)))
+          (emacsvox-speak-line)
+        (goto-char start)
+        (let ((text (if (> count 0) "At bottom of other window" "At top of other window")))
+          (setq emacsvox-last-message text)
+          (let ((emacsvox-speak-messages nil)) (message "%s" text))
+          (emacsvox-aural-submit
+           text :module (or emacsvox-aural-module 'core)
+           :occasion 'navigation :facts '(:events (operation-failed))
+           :delivery-policy 'replaceable :replacement-key 'speaker
+           :interruption-policy 'lane))))))
+
 (defun emacsvox-owindow-next-line (count)
-  "Move to the next line in the other window and speak it.
-Numeric prefix arg COUNT can specify number of lines to move."
+  "Move forward COUNT lines in the other window and speak the result."
   (interactive "p")
-  (setq count (or count 1))
-  (let ((residue nil))
-    (save-current-buffer
-      (set-buffer (window-buffer (next-window)))
-      (end-of-line)
-      (setq residue (forward-line count))
-      (cond
-       ((> residue 0) (message "At bottom of other window "))
-       (t (set-window-point (get-buffer-window (current-buffer))
-                            (point))
-          (emacsvox-speak-line))))))
+  (emacsvox-speak--other-line (or count 1)))
 
 (defun emacsvox-owindow-previous-line (count)
-  "Move to the next line in the other window and speak it.
-Numeric prefix arg COUNT specifies number of lines to move."
+  "Move backward COUNT lines in the other window and speak the result."
   (interactive "p")
-  (setq count (or count 1))
-  (let ((residue nil))
-    (save-current-buffer
-      (set-buffer (window-buffer (next-window)))
-      (end-of-line)
-      (setq residue (forward-line (- count)))
-      (cond
-       ((> 0 residue) (message "At top of other window "))
-       (t (set-window-point (get-buffer-window (current-buffer))
-                            (point))
-          (emacsvox-speak-line))))))
+  (emacsvox-speak--other-line (- (or count 1))))
 
 (defun emacsvox-owindow-speak-line ()
   "Speak the current line in the other window."
   (interactive)
-  (save-current-buffer
-    (set-buffer (window-buffer (next-window)))
-    (goto-char (window-point))
-    (emacsvox-speak-line)))
+  (emacsvox-speak--other-line 0))
 
 (defun emacsvox-speak-this-window ()
   "Speak current window."
