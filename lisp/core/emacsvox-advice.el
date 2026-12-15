@@ -1707,24 +1707,51 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
   (advice-add command :around #'emacsvox--advice-yank-review-around
               '((name . emacsvox-yank-review) (depth . -10))))
 
+(defun emacsvox--yank-text (start end)
+  "Describe the paste from START to END without reading outside it."
+  (let ((size (- end start)))
+    (cond
+     ((emacsvox--password-yank-p start end) "dot")
+     ((cdr emacsvox--yank-review)
+      (emacsvox--folded-yank-text (cdr emacsvox--yank-review) start end))
+     ;; Explicit region reading can switch to a windowful for a large
+     ;; region.  A paste must leave the window layout and point alone.
+     ((>= size ems--large-text-size)
+      (if (emacsvox--selection-private-p start end)
+          "Pasted text includes hidden content"
+        (format "Pasted %d characters" size)))
+     (t
+      (let ((text (emacsvox-speak-region-content start end)))
+        (cond
+         ((not (text-property-not-all 0 size emacsvox-aural-source-invisible-property t text))
+          "Pasted hidden text")
+         ((not (string-blank-p text)) text)
+         ((emacsvox--selection-private-p start end) "Pasted text includes hidden content")
+         ((string-match-p "\\` +\\'" text)
+          (format "Pasted %d space%s" size (if (= size 1) "" "s")))
+         ((string-match-p "\\`\t+\\'" text)
+          (format "Pasted %d tab%s" size (if (= size 1) "" "s")))
+         ((equal text "\n") "Pasted a line break")
+         (t (format "Pasted %d whitespace characters" size))))))))
+
 (emacsvox-advice--define-interactive-after-advice
     (yank yank-pop yank-from-kill-ring yank-in-context)
     "Speak the text inserted by an interactive yank command."
-  (let* ((other (mark t)) (start (min other (point))) (end (max other (point))))
+  (let* ((other (or (mark t) (point)))
+         (start (min other (point))) (end (max other (point))))
     (cond
-     ((emacsvox--password-yank-p start end)
-      (emacsvox-icon 'yank-object)
-      (emacsvox-speak--password-edit start end))
-     ((cdr emacsvox--yank-review)
+     ((= start end) (emacsvox--speak-region-result "Nothing pasted"))
+     ;; The password reader supplies its own edit echo.
+     ((emacsvox-aural--password-input-start) (emacsvox-icon 'yank-object))
+     (t
       (emacsvox-aural-submit
-       (emacsvox--folded-yank-text (cdr emacsvox--yank-review) start end)
-       :module (or emacsvox-aural-module 'core) :occasion 'edit
+       (emacsvox--yank-text start end)
+       :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+       :occasion 'edit
        :facts '(:events (object-changed))
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
-       :delivery-policy 'replaceable :interruption-policy 'lane))
-     (t
-      (emacsvox-icon 'yank-object)
-      (emacsvox-speak-region other (point))))))
+       :delivery-policy 'replaceable :replacement-key 'speaker
+       :interruption-policy 'lane)))))
 
 ;;;  advice non-incremental searchers
 

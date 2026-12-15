@@ -6908,26 +6908,22 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (with-temp-buffer
     (let ((kill-ring '("first paste" "second paste"))
           (kill-ring-yank-pointer nil)
-          (interprogram-paste-function nil)
-          events)
-      (cl-letf (((symbol-function 'window-system) (lambda (&optional _) nil))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end &rest _)
-                   (push (list 'speak (buffer-substring start end)) events))))
-        (call-interactively #'agent-shell-yank-dwim)
-        (should (equal (buffer-string) "first paste"))
-        (should (equal (nreverse events)
+          (interprogram-paste-function nil))
+      (cl-letf (((symbol-function 'window-system) (lambda (&optional _) nil)))
+        (should (equal (assq-delete-all
+                        'message (emacsvox-agent-shell-test--capture-events
+                                   (call-interactively #'agent-shell-yank-dwim)))
                        '((icon yank-object) (speak "first paste"))))
-        (setq events nil)
+        (should (equal (buffer-string) "first paste"))
         (let ((current-prefix-arg 2))
-          (call-interactively #'agent-shell-yank-dwim))
-        (should (equal (nreverse events)
-                       '((icon yank-object) (speak "second paste"))))
-        (setq events nil)
-        (agent-shell-yank-dwim)
-        (should-not events)))))
+          (should (equal (assq-delete-all
+                          'message (emacsvox-agent-shell-test--capture-events
+                                     (call-interactively #'agent-shell-yank-dwim)))
+                         '((icon yank-object) (speak "second paste")))))
+        (should (equal (buffer-string) "first pastesecond paste"))
+        (should-not (assq-delete-all
+                     'message (emacsvox-agent-shell-test--capture-events
+                                (agent-shell-yank-dwim))))))))
 
 (ert-deftest emacsvox-agent-shell-yank-dwim-image-does-not-speak-old-region ()
   "An image paste should not be mistaken for a text yank."
@@ -6945,10 +6941,11 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                (lambda (&rest _) "image context"))
               ((symbol-function 'agent-shell--shell-buffer) #'current-buffer)
               ((symbol-function 'agent-shell-insert)
-               (lambda (&rest args) (insert (plist-get args :text))))
-              ((symbol-function 'emacsvox-speak-region)
-               (lambda (&rest _) (ert-fail "Image paste spoke an old region"))))
-      (call-interactively #'agent-shell-yank-dwim)
+               (lambda (&rest args) (insert (plist-get args :text)))))
+      (let ((events (emacsvox-agent-shell-test--capture-events
+                      (call-interactively #'agent-shell-yank-dwim))))
+        (should-not (member '(icon yank-object) events))
+        (should-not (string-search "old text" (format "%S" events))))
       (should (equal (buffer-string) "old textimage context")))))
 
 (ert-deftest emacsvox-agent-shell-source-navigation-expands-parent ()
@@ -12667,11 +12664,11 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                         ((symbol-function 'yank-media--find-matching-media)
                          (lambda (&rest _) '(image/png)))
                         ((symbol-function 'yank-media--get-selection)
-                         (lambda (&rest _) "image bytes"))
-                        ((symbol-function 'emacsvox-speak-region)
-                         (lambda (&rest _) (ert-fail "Image paste read the old region"))))
-                (emacsvox-agent-shell-test--capture-events
-                  (call-interactively #'yank-media)))
+                         (lambda (&rest _) "image bytes")))
+                (let ((events (emacsvox-agent-shell-test--capture-events
+                                (call-interactively #'yank-media))))
+                  (should-not (member '(icon yank-object) events))
+                  (should-not (member '(speak "Describe this ") events))))
               (let ((input (agent-shell--prompt-input)))
                 (should (string-prefix-p "Describe this" input))
                 (should (string-match-p "@.*clipboard-.*\\.png" input))
