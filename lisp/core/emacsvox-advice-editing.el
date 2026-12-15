@@ -380,12 +380,31 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
 (declare-function emacsvox--overlay-nonsticky "emacsvox-advice"
                   (start end properties &optional object))
 
+(declare-function org-fold-folded-p "org-fold" (&optional pos spec-or-alias))
+
+(defun emacsvox--org-copy-fold-p (pos)
+  "Return non-nil if only an Org structure fold hides POS.
+An Org overlay can take precedence over an unrelated hidden span.  Check
+the original properties and lower overlays before allowing explicit review."
+  (and (derived-mode-p 'org-mode)
+       (fboundp 'org-fold-folded-p)
+       (let ((fold (org-fold-folded-p pos '(outline block drawer))))
+         (and fold
+              (eq fold (get-char-property pos 'invisible))
+              (let ((char-property-alias-alist nil))
+                (not (get-text-property pos 'invisible)))
+              (cl-every
+               (lambda (overlay)
+                 (let ((value (overlay-get overlay 'invisible)))
+                   (or (null value) (eq value fold) (not (invisible-p value)))))
+               (overlays-at pos))))))
+
 (defun emacsvox--kill-protection-at (pos)
   "Return the protection or effective source visibility to keep at POS."
   (cond
    ((eq (get-text-property pos 'emacsvox-aural--password-source) 'hidden) 'hidden)
    ((or (get-char-property pos 'secret) (emacsvox-aural--password-at-p pos)) t)
-   ((invisible-p pos) 'folded)
+   ((invisible-p pos) (if (emacsvox--org-copy-fold-p pos) 'org-fold 'folded))
    ((or (get-char-property pos 'invisible)
         (get-text-property pos emacsvox-aural-source-invisible-property))
     'visible)))
@@ -400,7 +419,8 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
         (when kind
           (unless (eq kind 'visible)
             (when (or (not fallback) (eq fallback 'folded))
-              (setq fallback kind)))
+              ;; A transformed copy cannot safely identify an Org fold.
+              (setq fallback (if (eq kind 'org-fold) 'folded kind))))
           (push (list (- pos start) (- next start) kind) ranges))
         (setq pos next)))
     (let* ((original (and ranges (buffer-substring-no-properties start limit)))
@@ -411,12 +431,14 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
         (unless (equal text original)
           (setq ranges (when fallback (list (list 0 (length text) fallback)))))
         (pcase-dolist (`(,from ,to ,kind) ranges)
-          (if (memq kind '(visible folded))
+          (if (memq kind '(visible folded org-fold))
               ;; A fold affects review of the copy.  Rereading pasted text
               ;; takes a fresh visibility snapshot at its destination.
               (let ((captured emacsvox-aural--source-visibility-captured-property)
                     (hidden emacsvox-aural-source-invisible-property))
-                (add-text-properties from to (list captured t hidden (eq kind 'folded)) text)
+                (add-text-properties
+                 from to (list captured t hidden
+                               (pcase kind ('folded t) ('org-fold 'org-fold))) text)
                 (emacsvox--overlay-nonsticky from to (list captured hidden) text))
             (put-text-property from to 'emacsvox-aural--password-source kind text)
             (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text))))
