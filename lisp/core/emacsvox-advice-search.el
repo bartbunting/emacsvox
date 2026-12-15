@@ -40,6 +40,7 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
 (defvar emacsvox--replacement-status)
 
 (defvar emacsvox-replace--prompt-state nil
@@ -332,6 +333,23 @@ Extending a reverse match can skip `isearch-search' altogether."
   "Cue interactively opening isearch matches in Occur."
   (when (ems-interactive-p 'isearch-occur)
     (emacsvox-icon 'open-object)))
+
+(defun emacsvox-occur--protect-line (original start end &rest args)
+  "Keep speech protection when ORIGINAL copies START to END for Occur.
+Occur uses the text to find matches and map edits back to their source.
+Preserve its characters and offsets, even when copying without properties."
+  (let ((line (apply original start end args))
+        (pos start))
+    (while (< pos end)
+      (let ((next (next-char-property-change pos end)))
+        (when (or (emacsvox-aural--password-at-p pos)
+                  (get-char-property pos 'secret) (invisible-p pos))
+          (put-text-property (- pos start) (- next start)
+                             'emacsvox-aural--password-source 'hidden line)
+          (emacsvox--overlay-nonsticky
+           (- pos start) (- next start) '(emacsvox-aural--password-source) line))
+        (setq pos next)))
+    line))
 
 (provide 'emacsvox-advice-search)
 ;;; emacsvox-advice-search.el ends here

@@ -2024,6 +2024,9 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 (define-key minibuffer-local-ns-map (kbd "C-c b") 'emacsvox-filter-before)
 ;;;  Advice occur
 
+(advice-add 'occur-engine-line :around #'emacsvox-occur--protect-line
+            '((name . emacsvox)))
+
 (emacsvox-advice--define-interactive-after-advice
     (occur-prev occur-next occur-mode-goto-occurrence)
     "Announce the destination of interactive Occur navigation."
