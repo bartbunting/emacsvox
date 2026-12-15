@@ -4805,6 +4805,10 @@ what you can hear and review.
    • On Emacs 31, a program drawing a box with terminal graphics can
      lose the rest of that update, including a result after the box.  If
      the program offers plain text output, try that option.
+   • When a program changes the shape of the cursor, the instruction can
+     arrive in two parts.  EAT can then lose the rest of the update.  If
+     a confirmation is missing from both speech and the screen, check
+     whether the command succeeded before you repeat it.
    • If a double-width character arrives when only one column remains on
      the row, Emacs can stop responding.
    • EAT can drop accents sent as separate marks.  For example, you may
