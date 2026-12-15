@@ -1214,9 +1214,10 @@ For a TRANSIENT buffer release its generated HTML file after use."
 ;; Mark cache to be dirty if we restore history:
 
 (defun emacsvox--advice-eww-restore-history-after (&rest _)
-  "Invalidate and rebuild EWW DOM caches after restoring history."
+  "Rebuild filter choices when history restores an HTML page."
   (emacsvox-eww--clear-filter-choices)
-  (emacsvox-eww-prepare-eww))
+  (when (emacsvox-eww-current-dom)
+    (emacsvox-eww-prepare-eww)))
 
 (advice-add
  'eww-restore-history :after

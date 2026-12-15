@@ -492,16 +492,6 @@
       (nreverse events)
       '((icon select-object) speak-mode-line (icon open-object))))))
 
-(ert-deftest emacsvox-eww-restore-history-refreshes-caches ()
-  "Restoring EWW history always invalidates and rebuilds DOM caches."
-  (let ((emacsvox-eww-cache-updated t)
-        prepared)
-    (cl-letf (((symbol-function 'emacsvox-eww-prepare-eww)
-               (lambda () (setq prepared t))))
-      (emacsvox--advice-eww-restore-history-after nil))
-    (should-not emacsvox-eww-cache-updated)
-    (should prepared)))
-
 (defconst emacsvox-test--eww-url-around-advice
   '((eww-follow-link
      emacsvox--advice-eww-follow-link-around)
@@ -1971,6 +1961,44 @@
           (should (= saved (length eww-history)))
           (emacsvox-test--eww-output (lambda () (call-interactively #'eww-back-url)))
           (should (equal "Other" (emacsvox-eww-current-title))))))))
+
+(ert-deftest emacsvox-eww-history-restores-text-without-an-html-document ()
+  "Back to plain text restores the line and clears the old HTML fields."
+  (skip-unless (libxml-available-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eww-mode-hook nil)
+              (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+              (eww-header-line-format "%u")
+              (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
+              (plain (expand-file-name "notes.txt" directory))
+              (page (expand-file-name "article.html" directory)))
+          (eww-mode)
+          (with-temp-file plain (insert "First line\nReading here\n"))
+          (with-temp-file page
+            (insert "<html><head><title>News</title></head><body>"
+                    "<p id='story'>Story</p></body></html>"))
+          (cl-letf (((symbol-function 'sox-sin) #'ignore))
+            (emacsvox-test--eww-output
+             (lambda ()
+               (eww-open-file plain)
+               (goto-char (point-min))
+               (forward-line)
+               (eww-open-file page))))
+          (should (equal (emacsvox-test--eww-filter-choices 'eww-view-dom-having-id)
+                         '("story")))
+          (let ((wire (car (emacsvox-test--eww-output
+                            (lambda () (call-interactively #'eww-back-url))))))
+            (should (looking-at "Reading here"))
+            (should-not (emacsvox-eww-current-dom))
+            (should-not eww-id-cache)
+            (when (display-graphic-p)
+              (should (string-search "notes.txt" wire))))
+          (emacsvox-test--eww-output (lambda () (call-interactively #'eww-forward-url)))
+          (should (equal (emacsvox-test--eww-filter-choices 'eww-view-dom-having-id)
+                         '("story"))))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
