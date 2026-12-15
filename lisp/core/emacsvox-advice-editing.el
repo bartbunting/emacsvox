@@ -41,42 +41,54 @@
 
 (defun emacsvox--case-word-around
     (target operation final-message original arguments)
-  "Call ORIGINAL once, then speak TARGET's case change.
-OPERATION is presented before an interactive change.  FINAL-MESSAGE is
-announced when the change leaves point at the end of the buffer.  ARGUMENTS
-are passed through unchanged."
-  (if (ems-interactive-p target)
-      (progn
-        (emacsvox-speak-edit-operation operation)
-        (let ((result (apply original arguments)))
-          (cond
-           ((and (numberp current-prefix-arg) (< current-prefix-arg 0))
-            (let ((start (point)))
-              (save-excursion
-                (forward-word current-prefix-arg)
-                (emacsvox-speak-region start (point)))))
-           (t
-            (save-excursion
-              (skip-syntax-forward " ")
-              (if (eobp) (message "%s" final-message)
-                (emacsvox-speak-word)))))
-          result))
-    (apply original arguments)))
+  "Call ORIGINAL with ARGUMENTS and confirm TARGET's completed case change.
+Keep forward word review, using FINAL-MESSAGE after editing the last word.
+For a negative count read the affected span.  Cue OPERATION only on change."
+  (if (or (not (ems-interactive-p target))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (count (car arguments))
+           (before (point))
+           changed
+           ;; Case conversion advances the modification tick even for
+           ;; identical text.  It reports a changed range only for edits.
+           (record (lambda (_start _end _old-length)
+                     (when (eq source (current-buffer)) (setq changed t))))
+           (result (let ((after-change-functions
+                          (cons record after-change-functions)))
+                     (apply original arguments))))
+      (when changed (emacsvox-speak-edit-operation operation))
+      (cond
+       ((zerop count) nil)
+       ((and (not changed) (= before (point))) (message "No change"))
+       ((< count 0)
+        (let ((end (point)))
+          (save-excursion
+            (forward-word count)
+            (emacsvox-speak-region (point) end))))
+       (t
+        (save-excursion
+          (skip-syntax-forward " ")
+          (if (eobp)
+              (message "%s" (if changed final-message "No change"))
+            (emacsvox-speak-word)))))
+      result)))
 
 (defun emacsvox--advice-upcase-word-around (original &rest arguments)
-  "Present the edit, then speak after `upcase-word'."
+  "Report the result of `upcase-word'."
   (emacsvox--case-word-around
    'upcase-word 'uppercase "Upper cased final word in buffer"
    original arguments))
 
 (defun emacsvox--advice-downcase-word-around (original &rest arguments)
-  "Present the edit, then speak after `downcase-word'."
+  "Report the result of `downcase-word'."
   (emacsvox--case-word-around
    'downcase-word 'lowercase "Lower cased final word in buffer"
    original arguments))
 
 (defun emacsvox--advice-capitalize-word-around (original &rest arguments)
-  "Present the edit, then speak after `capitalize-word'."
+  "Report the result of `capitalize-word'."
   (emacsvox--case-word-around
    'capitalize-word 'capitalize "Capitalized final word in buffer"
    original arguments))

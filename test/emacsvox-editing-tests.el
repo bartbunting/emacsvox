@@ -152,5 +152,44 @@
         (should-error (call-interactively #'kill-word) :type 'buffer-read-only))
       (should (equal (buffer-string) "abc")))))
 
+(ert-deftest emacsvox-editing-case-word-preserves-lookahead-and-negative-range ()
+  "Keep forward review and read the affected range with either negative prefix."
+  (dolist (prefix '(1 2 - -1))
+    (with-temp-buffer
+      (insert "abc deF gHi")
+      (goto-char (if (< (prefix-numeric-value prefix) 0) 7 1))
+      (let ((current-prefix-arg prefix) events)
+        (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                   (lambda (operation) (push (list operation (buffer-string)) events)))
+                  ((symbol-function 'tts--speak)
+                   (lambda (text) (push (string-trim text) events))))
+          (call-interactively 'upcase-word))
+        (should (equal (nreverse events)
+                       (pcase prefix
+                         (1 '((uppercase "ABC deF gHi") "deF"))
+                         (2 '((uppercase "ABC DEF gHi") "gHi"))
+                         (_ '((uppercase "abc DEF gHi") "DE")))))))))
+
+(ert-deftest emacsvox-editing-case-word-never-confirms-a-missing-edit ()
+  "No edit cue or final word claim on failure, zero, unchanged text or a boundary."
+  (dolist (command '(capitalize-word upcase-word downcase-word))
+    (dolist (kind '(read-only zero boundary unchanged))
+      (with-temp-buffer
+        (insert (if (eq kind 'unchanged) "123" "Mixed"))
+        (unless (eq kind 'boundary) (goto-char (point-min)))
+        (let ((current-prefix-arg (if (eq kind 'zero) 0 1))
+              (buffer-read-only (eq kind 'read-only))
+              operations messages)
+          (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                     (lambda (operation) (push operation operations)))
+                    ((symbol-function 'message)
+                     (lambda (&rest args) (push (apply #'format args) messages)))
+                    ((symbol-function 'tts-speak) #'ignore))
+            (if buffer-read-only
+                (should-error (call-interactively command) :type 'buffer-read-only)
+              (call-interactively command)))
+          (should-not operations)
+          (should-not (string-match-p "final word" (string-join messages))))))))
+
 (provide 'emacsvox-editing-tests)
 ;;; emacsvox-editing-tests.el ends here

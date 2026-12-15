@@ -617,7 +617,7 @@
     (should (equal (buffer-string) (concat "a b" (string 160) "c")))))
 
 (ert-deftest emacsvox-core-case-word-advice-calls-original-once-interactively ()
-  "Interactive case changes submit an operation, call once, then speak ahead."
+  "An interactive case change runs once before the cue and forward review."
   (with-temp-buffer
     (insert "alpha beta gamma")
     (goto-char 1)
@@ -637,6 +637,7 @@
            (lambda (&rest arguments)
              (cl-incf calls)
              (push (list 'original arguments) events)
+             (upcase-region 1 6)
              (goto-char 6)
              'case-result)
            1)
@@ -645,7 +646,7 @@
       (should
        (equal
         (nreverse events)
-        '((edit uppercase) (original (1)) (speak-word 7)))))))
+        '((original (1)) (edit uppercase) (speak-word 7)))))))
 
 (ert-deftest emacsvox-core-case-word-advice-calls-original-once-programmatically ()
   "Programmatic case changes call once without speech feedback."
