@@ -13,8 +13,7 @@
 (require 'emacsvox-advice)
 
 (defconst emacsvox-test--completion-after-targets
-  '(minibuffer-complete-history
-    next-history-element previous-history-element
+  '(next-history-element previous-history-element
     next-line-or-history-element previous-line-or-history-element
     previous-matching-history-element next-matching-history-element
     minibuffer-next-completion minibuffer-previous-completion
@@ -27,6 +26,7 @@
 (defconst emacsvox-test--completion-around-targets
   '(hippie-expand complete
     minibuffer-complete-word minibuffer-complete
+    minibuffer-complete-history minibuffer-complete-defaults
     crm-complete-word crm-complete crm-complete-and-exit
     crm-minibuffer-complete crm-minibuffer-complete-and-exit
     lisp-complete-symbol complete-symbol widget-complete)
@@ -657,17 +657,24 @@
          (emacsvox-speak-messages t))
     (define-key map [f5] #'minibuffer-complete)
     (define-key map [f6] #'minibuffer-complete-word)
+    (define-key map [f7] #'minibuffer-complete-history)
+    (define-key map [f8] #'minibuffer-complete-defaults)
     (pcase-dolist
         (`(,key ,input ,expected ,outcome ,events)
          '((f5 "zz" "zz" "No match" (operation-failed))
            (f6 "zz" "zz" "No match" (operation-failed))
+           (f7 "zz" "zz" "No match" (operation-failed))
+           (f8 "zz" "zz" "No match" (operation-failed))
+           (f7 "ca" "canary" "nary" (completion-input-updated))
+           (f8 "ca" "camel" "mel" (completion-input-updated))
            (f5 "blue" "blue" "Sole completion" nil)
            (f5 "a" "a" "Next char not unique" nil)
            (f5 "b" "blue" "lue" (completion-input-updated))
            (f5 "BLUE" "blue" "blue" (completion-input-updated))
            (f5 ("amb" . 2) "amber" "amber" (completion-input-updated))))
       (ert-info ((format "%s %s" key input))
-        (let ((unread-command-events nil) reports)
+        (let ((unread-command-events nil)
+              (emacsvox-test--private-prompt-history '("canary" "pin" "run")) reports)
           (cl-letf (((symbol-function 'tts-stop) #'ignore)
                     ((symbol-function 'tts--speak)
                      (lambda (text)
@@ -678,7 +685,8 @@
             (should
              (equal (minibuffer-with-setup-hook
                         (lambda () (setq unread-command-events (list key 13)))
-                      (completing-read "Pick: " '("amber" "able" "blue") nil nil input))
+                      (completing-read "Pick: " '("amber" "able" "blue") nil nil input
+                                       'emacsvox-test--private-prompt-history '("camel" "run")))
                     expected)))
           (should (equal (car reports) (list outcome 'completion events)))
           (should (= 1 (cl-count "Pick: " reports :key #'car :test #'string-prefix-p)))
@@ -834,6 +842,26 @@
             (should (equal (buffer-substring-no-properties (point-min) (point-max))
                            "Test Mango unrelated tail")))
           (should (equal output (unless private '("Mango")))))))))
+
+(ert-deftest emacsvox-completion-graphical-history-enters-the-list-once ()
+  "Selecting history must not read the instructions and remaining rows."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((emacsvox-test--private-prompt-history '("canary" "pin" "run"))
+          (completion-auto-help t) (completion-auto-select t)
+          (completion-styles '(basic)) (completion-cycle-threshold nil)
+          (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+          (unread-command-events nil) output)
+      (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'tts--speak)
+                 (lambda (text) (push (substring-no-properties text) output))))
+        (should
+         (equal (minibuffer-with-setup-hook
+                    (lambda () (setq unread-command-events '(24 up return)))
+                  (completing-read "Pick: " '("other") nil nil nil
+                                   'emacsvox-test--private-prompt-history))
+                "canary")))
+      (should (equal (nreverse output) '("Pick: " "canary"))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

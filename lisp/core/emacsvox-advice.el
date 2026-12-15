@@ -713,8 +713,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
               '((name . emacsvox-choice-review) (depth . -90))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (minibuffer-complete-history
-     next-history-element previous-history-element
+    (next-history-element previous-history-element
      next-line-or-history-element previous-line-or-history-element
      previous-matching-history-element next-matching-history-element)
     "Speak the history or completion element just inserted."
@@ -848,6 +847,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (emacsvox-advice--define-completion-around-advice
  (minibuffer-complete-word minibuffer-complete
+                           minibuffer-complete-history minibuffer-complete-defaults
                            crm-complete-word crm-complete
                            crm-complete-and-exit
                            crm-minibuffer-complete
