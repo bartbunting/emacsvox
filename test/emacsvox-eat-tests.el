@@ -5410,6 +5410,25 @@ With QUOTE, use the semi-character quoted input command."
                    '("Terminal profile")))
     (should (eq emacsvox-eat-application-profile 'terminal))))
 
+(ert-deftest emacsvox-eat-vim-quit-after-a-motion-without-redraw ()
+  "A silent repeat or boundary key must not swallow a subsequent Vim quit."
+  (dolist (motion '(?n ?N ?0 ?h ?b left))
+    (emacsvox-eat-test--with-vim
+      (key motion)
+      (mapc #'key (string-to-list ":q!"))
+      (should (equal (send "\e[2J\e[Hhost$ vim file\e[2;1Hhost$ \e[4;1H[0] 0:vim*\e[2;7H"
+                           'return)
+                     '("Terminal profile")))
+      (should (eq emacsvox-eat-application-profile 'terminal))))
+  (emacsvox-eat-test--with-vim
+    (mapc #'key (string-to-list "n:q"))
+    (send "\e[4;1HE37: No write since last change\e[K\e[H" 'return)
+    (should (eq emacsvox-eat-application-profile 'vim)))
+  (emacsvox-eat-test--with-vim
+    (send "\e[4;1H-- INSERT --\e[K\e[H" ?i)
+    (mapc #'key (string-to-list "n:"))
+    (should (equal (send "n:alpha one\e[1;3H") '("n:")))))
+
 (ert-deftest emacsvox-eat-vim-keep-profile-on-unconfirmed-quit ()
   "An ordinary file line ending like a shell prompt cannot confirm a quit."
   (emacsvox-eat-test--with-vim
