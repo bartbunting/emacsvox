@@ -269,5 +269,35 @@
           (should (equal (nreverse events)
                          '(stop visual-feedback count))))))))
 
+(defvar kill-region-dwim)
+
+(ert-deftest emacsvox-region-kill-without-a-region-follows-the-word-option ()
+  "An absent or stale mark must not prevent or misreport a word kill."
+  (skip-unless (boundp 'kill-region-dwim))
+  (dolist (kind '(emacs-word unix-word))
+    (dolist (old-mark '(nil 1))
+      (with-temp-buffer
+        (insert "alpha\nbeta\nlime-juice")
+        (when old-mark (set-mark old-mark))
+        (let ((transient-mark-mode t) (mark-active nil)
+              (last-command nil) (this-command 'kill-region)
+              (kill-region-dwim kind)
+              (kill-ring nil) (interprogram-cut-function nil)
+              (expected (if (eq kind 'emacs-word) "juice" "lime-juice"))
+              events)
+          (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (push (list text
+                                   (plist-get emacsvox-aural-submission-facts
+                                              :edit-operation)
+                                   emacsvox-aural-submission-occasion)
+                             events))))
+            (call-interactively 'kill-region))
+          (should (equal (buffer-string)
+                         (if (eq kind 'emacs-word) "alpha\nbeta\nlime-" "alpha\nbeta\n")))
+          (should (equal (car kill-ring) expected))
+          (should (equal events (list (list expected 'deletion 'edit)))))))))
+
 (provide 'emacsvox-region-tests)
 ;;; emacsvox-region-tests.el ends here

@@ -293,8 +293,12 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
 (defun emacsvox--advice-kill-region-around
     (original beginning end &rest arguments)
   "Call ORIGINAL and announce an interactive kill from BEGINNING to END."
-  (emacsvox--region-deletion-around
-   'kill-region original beginning end arguments))
+  ;; With `kill-region-dwim', BEGINNING can be nil or an unrelated old mark.
+  (if (memq (car arguments) '(emacs-word unix-word))
+      (emacsvox--deletion-around
+       'kill-region original (cons beginning (cons end arguments)))
+    (emacsvox--region-deletion-around
+     'kill-region original beginning end arguments)))
 
 (defun emacsvox--advice-completion-kill-region-around
     (original beginning end &rest arguments)
