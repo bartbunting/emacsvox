@@ -206,18 +206,22 @@ Run bounds are offsets from BEGINNING."
   "Return a same-length copy of TEXT with concealed STYLE cells blanked.
 Newlines remain intact so row and cursor offsets continue to describe the
 rendered terminal screen."
-  (let ((length (length text)) redacted)
+  (let ((offset 0) pieces)
     (dolist (run styles)
       (when (memq 'concealed (plist-get (caddr run) :traits))
-        ;; A character vector permits replacing a multibyte glyph with a space.
-        (unless redacted (setq redacted (vconcat text)))
-        (let ((position (max 0 (car run)))
-              (end (min length (cadr run))))
-          (while (< position end)
-            (unless (= (aref redacted position) ?\n)
-              (aset redacted position ?\s))
-            (setq position (1+ position))))))
-    (if redacted (concat redacted) (copy-sequence text))))
+        ;; Keep presentation properties on visible cells.  Rebuild hidden
+        ;; spans without properties that might themselves carry content.
+        (let* ((start (max offset (car run)))
+               (end (min (length text) (cadr run)))
+               (blank (make-string (- end start) ?\s)))
+          (cl-loop for i from start below end
+                   when (eq (aref text i) ?\n) do (aset blank (- i start) ?\n))
+          (push (substring text offset start) pieces)
+          (push blank pieces)
+          (setq offset end))))
+    (if pieces
+        (apply #'concat (nreverse (cons (substring text offset) pieces)))
+      text)))
 
 (defun emacsvox-eat--split-screen-rows (text)
   "Split terminal TEXT into rows while preserving empty rows."

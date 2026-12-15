@@ -4536,6 +4536,85 @@ QUIET disables typing echo.  REVIEWING leaves point in scrollback."
     (should-not (string-match-p "secret" redacted))
     (should (equal text "shown\nsecret\nend"))))
 
+(ert-deftest emacsvox-eat-mask-concealed-text-in-ordinary-reading ()
+  "Reading and spelling protect hidden cells even after they scroll away."
+  (with-temp-buffer
+    (eat-mode)
+    (setq-local eat-terminal (eat-term-make (current-buffer) (point-min))
+                buffer-read-only nil)
+    (let ((emacsvox-speak-last-spoken-word-position nil)
+          (emacsvox-show-point nil)
+          speech)
+      (unwind-protect
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push text speech)))
+                    ((symbol-function 'tts-speak)
+                     (lambda (text &rest _) (push text speech)))
+                    ((symbol-function 'tts-letter)
+                     (lambda (text) (push text speech))))
+            (eat-term-resize eat-terminal 40 3)
+            (eat-term-process-output
+             eat-terminal "\e[1mshown\e[0m \e[8mMASK\e[0m and \e[41;8mHIDDEN\e[0m tail")
+            (eat-term-redisplay eat-terminal)
+            (goto-char (point-min))
+            (search-forward "MASK")
+            (let ((at (match-beginning 0)))
+              (goto-char at)
+              (emacsvox-speak-char)
+              (emacsvox-speak-char t)
+              (forward-char 1)
+              (emacsvox-speak-preceding-char)
+              (should (equal speech '("dot" "dot" "dot")))
+              (eat-term-process-output eat-terminal "\r\n2\r\n3\r\n4\r\n")
+              (eat-term-redisplay eat-terminal)
+              (should (< at (eat-term-display-beginning eat-terminal)))
+              (goto-char at)
+              (let ((original (buffer-string)))
+                (setq speech nil)
+                (emacsvox-speak-line)
+                (should (equal (car speech) "shown      and        tail"))
+                (should (get-text-property 0 'face (car speech)))
+                (emacsvox-speak-line 1)
+                (emacsvox-speak-word)
+                (should (equal (car speech) "    "))
+                (emacsvox-speak-spell-current-word)
+                (should (string-blank-p (car speech)))
+                (should-not (string-match-p "MASK\\|HIDDEN\\|M A S K"
+                                            (format "%S" speech)))
+                (should (equal-including-properties original (buffer-string)))
+                (let ((source (current-buffer)))
+                  (with-temp-buffer
+                    (should (equal (emacsvox-aural-source-substring at (+ at 4) source)
+                                   "    "))))))
+            (goto-char (point-min))
+            (emacsvox-speak-char t)
+            (should (equal (car speech) "s")))
+        (emacsvox-eat--clear-transient-state)
+        (eat-term-delete eat-terminal)))))
+
+(ert-deftest emacsvox-eat-mask-embedded-scrollback-after-exit ()
+  "An embedded terminal's concealed text stays protected after deletion."
+  (with-temp-buffer
+    (setq major-mode 'eshell-mode)
+    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+      (unwind-protect
+          (progn
+            (emacsvox-eat--setup-buffer-state)
+            (eat-term-process-output eat-terminal "\e[8mhidden\e[0m visible")
+            (eat-term-redisplay eat-terminal))
+        (eat-term-delete eat-terminal)
+        (setq eat-terminal nil))
+      (should (emacsvox-aural--password-at-p (point-min)))
+      (should (equal "       visible"
+                     (emacsvox-aural-source-substring (point-min) (point-max)))))))
+
+(ert-deftest emacsvox-eat-mask-leaves-ordinary-buffers-alone ()
+  "A matching colour pair in another mode retains ordinary reading behaviour."
+  (with-temp-buffer
+    (insert (propertize "visible" 'face '(:foreground "red" :background "red")))
+    (should-not (emacsvox-aural--password-at-p (point-min)))
+    (should (equal "visible" (emacsvox-aural-source-substring (point-min) (point-max))))))
+
 (ert-deftest emacsvox-eat-real-concealed-output-is-never-retained-or-spoken ()
   "A real EAT conceal sequence cannot disclose its underlying characters."
   (with-temp-buffer

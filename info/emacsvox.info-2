@@ -4601,11 +4601,17 @@ keystrokes in Emacs lossage.  Backspace or Delete may give a
 content-free deletion tone, but speech names content only when one
 unambiguous visible removal is exposed.
 
-   Selected foreground output can contain sensitive information and be
-spoken.  Frozen review is a real in-memory copy until killed, although
-visually concealed cells are redacted when captured.  Verbose title and
-directory announcements can disclose host/path metadata.  Background
-monitoring, by contrast, never reads content or terminal identity.
+   When a terminal program conceals text, ‘C-e c’ says “dot” on a
+concealed character.  ‘C-e w’ and ‘C-e l’ leave those characters blank,
+including when you spell a word or read scrollback.  The underlying
+buffer still contains the text.  Copying it can reveal it.  Frozen
+review blanks concealed cells when it takes its own copy, which stays in
+memory until you kill it.
+
+   Ordinary foreground output can contain sensitive information and be
+spoken.  Verbose title and directory announcements can reveal host names
+and paths.  Background monitoring never reads content or terminal
+identity.
 
 
 File: emacsvox.info,  Node: EAT Clipboard Trust,  Next: EAT Full-screen Applications,  Prev: EAT Passwords And Privacy,  Up: EAT Terminal Access

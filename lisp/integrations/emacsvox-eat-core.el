@@ -1006,6 +1006,25 @@ Ignore a stale or duplicate exit after another process has become active."
            eat-terminal
            (eat-term-live-p eat-terminal))))
 
+(defun emacsvox-eat--concealed-character-p (position &optional _insertion-end)
+  "Use the ordinary masked character response for a concealed terminal POSITION."
+  (and (local-variable-p 'emacsvox-eat--generation)
+       (<= (point-min) position)
+       (< position (point-max))
+       (memq 'concealed (plist-get (emacsvox-eat--style-at position) :traits))))
+
+(defun emacsvox-eat--protect-source (original start end &optional buffer)
+  "Blank concealed cells in ORIGINAL's speech copy of START to END in BUFFER.
+Mask at extraction so word spelling, point indication and partial lines all
+use the same protected text, including when inspecting scrollback."
+  (let ((text (funcall original start end buffer)))
+    (with-current-buffer (or buffer (current-buffer))
+      ;; Embedded EAT output can stay in Eshell after the terminal exits.
+      (if (local-variable-p 'emacsvox-eat--generation)
+          (emacsvox-eat--redact-concealed-text
+           text (emacsvox-eat--style-runs (min start end) (max start end)))
+        text))))
+
 (defun emacsvox-eat--setup-buffer-state ()
   "Initialize shared Emacsvox state for the current EAT terminal buffer."
   (unless (local-variable-p 'emacsvox-eat--generation)
