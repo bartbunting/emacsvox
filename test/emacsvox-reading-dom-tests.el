@@ -855,5 +855,32 @@
           (should (memq 'operation-completed
                         (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
 
+(ert-deftest emacsvox-bookshare-downloading-keeps-an-unpacked-book-ready ()
+  "An additional archive must not make an unpacked book sound unavailable."
+  (dolist (key '("B" "D" "A" "3"))
+    (ert-info (key)
+      (let* ((result
+              (emacsvox-test--bookshare-output
+               (lambda ()
+                 (emacsvox-test--bookshare-results)
+                 (search-forward "Snow Day")
+                 (should (eq (get-text-property (point) 'face) 'highlight))
+                 (end-of-line)
+                 (cl-letf (((symbol-function 'emacsvox-bookshare-download-internal)
+                            (lambda (_url path)
+                              (write-region "Archive" nil path nil 'quiet)
+                              0)))
+                   (call-interactively (key-binding key)))
+                 (goto-char (point-min))
+                 (search-forward "Blue")
+                 (call-interactively #'emacsvox-bookshare-next-result)
+                 (should (looking-at "Snow Day"))
+                 (should (eq (get-text-property (point) 'face) 'highlight)))))
+             (wire (car result)))
+        (should (string-match "task-done" wire))
+        (should (string-match "item" wire (match-end 0)))
+        (should-not (string-match-p "select-object" wire (match-end 0)))
+        (should (string-match-p "Snow Day" wire (match-end 0)))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
