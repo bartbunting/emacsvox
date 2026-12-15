@@ -34,8 +34,8 @@ Loading the same advice as the integration gate resolved that setup error.
 
 * Confirmed and corrected
 
-37 Emacsvox issues were corrected, including problems uncovered while
-testing new features. There were 15 high, 21 medium and one low severity
+42 Emacsvox issues were corrected, including problems uncovered while
+testing new features. There were 20 high, 21 medium and one low severity
 issue. None was critical. EAT package limitations are counted separately.
 
 ** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
@@ -378,6 +378,56 @@ side. A regression failed before the fix. A graphical terminal with
 each package confirmed that three hidden words were blanked and a
 fourth word in a slightly different colour still reached speech.
 
+** EAT-38. High. Mouse paste could speak the selection. Fixed in f82df8437.
+
+With two terminals side by side, click to paste in the other window.
+After announcing the selection, speech could read its contents and
+miss a reply in the original window. Emacsvox excluded the input
+before EAT selected the destination. It now marks the receiving
+terminal just before sending. Tests with primary and secondary
+selections and graphical Bash with both packages confirmed the
+source announcement and the next result without the pasted text.
+
+** EAT-39. High. Paste could sound like progress. Fixed in 3f7f8e003.
+
+Paste a comment ending in “failed” or “20%” at a shell prompt. The
+whole command could follow the clipboard announcement or repeat the
+keyboard preview. You could hear private text or mistake a comment
+for a failure. Progress detection overlooked the input row already
+excluded from output. It now respects that boundary. Bash and tests
+with both packages kept echoes quiet and still reported real progress
+at 40 and 100 percent.
+
+** EAT-40. High. A multiline echo could reveal clipboard text. Fixed in 3cfa07ad3.
+
+Paste three lines into Bash. After “Pasted clipboard input” you could
+hear the second and third lines. A keyboard yank could also repeat
+them. Only the first line was treated as input. Emacsvox now matches
+the full visible echo against the size and a fingerprint of the paste.
+This keeps earlier results and later replies, including replies that
+resemble the input. Graphical Bash and 342 ways of splitting updates
+verified blank lines, wrapping, wide text and adjacent replies.
+
+** EAT-41. High. A final newline hid the first reply. Fixed in 2597ec4f9.
+
+Paste =echo ok= with a final newline, then press Return. You could hear
+only the next prompt and have no confirmation that the command ran.
+Bash printed “ok” on the empty row already drawn for the paste. Return
+marked that row as further input. Emacsvox now recognises the empty
+row until you edit it or the cursor moves. Regression tests and
+graphical Bash on both packages confirmed single and multiple results.
+
+** EAT-42. High. A shell repaint could hide all replies. Fixed in 195bc9d27.
+
+Paste several commands and press Return. You could miss every result
+and the new prompt, making the shell seem busy. Bash moved up to
+remove highlighting. When the repaint arrived in chunks, Emacsvox
+mistook the remaining input for an unrelated screen. It now follows
+the verified end of the paste through the repaint and checks the
+text again if a screen clear moved it. Tests covered 157 redraw
+cases and eight Bash sessions per package, including pastes taller
+than the window. Screen replacements stayed quiet.
+
 * Upstream limitations
 
 These results concern the stable EAT 0.9.4 package. A different test
@@ -512,6 +562,13 @@ Recorded on 2026-12-15 and 2026-12-16.
   All 64 EAT tests passed from source and byte-code on Emacs 30.2,
   31.0.90 and 31.1. On all three, source and compiled Emacsvox passed
   892 batch and 31 graphical integration cases at the change of pin.
+- Pending, high priority. A simulated slow terminal echoed “one” and
+  part of “two”, paused, then finished the paste. Speech included “tw”.
+  A partial echo can be indistinguishable from a real reply. Prefer
+  immediate replies to avoid delaying a question or an error.
+  An alternative is to hold possible echoes briefly for more evidence.
+  Neither choice makes paste safe for passwords. The guide explains
+  the risk and the handling of complete echoes in =2dbcdff02=.
 - Pending, medium priority. In the fork, confirm a bracketed paste
   into the line-mode draft without speaking the clipboard contents.
   The current command inserts silently. “Pasted into terminal draft”
@@ -584,6 +641,10 @@ Use a fresh profile built from the branch and disposable shells.
 4. In a disposable Bash terminal run =echo done && exit 7=. Check
    whether the final output and the exit notice are both intelligible.
    Bash may also print “exit”.
+5. In Bash with bracketed paste enabled, paste two lines with ~C-y~,
+   =echo first= and =echo last=, including a final newline. Wait for the
+   keyboard preview. Press Return. Expect “first” and “last” in order,
+   with no second reading of the commands.
 
 * Evidence still needed
 
@@ -595,4 +656,4 @@ interruption. The original trigger is unknown. After EAT-35 a separate
 another discrepancy.
 
 Complete the final checks and branch review. Listening acceptance
-and the line-mode paste decision remain open.
+and both paste decisions remain open.
