@@ -9926,11 +9926,16 @@ suppresses foreground feedback. In terminal-only Emacs@comma{} or when keyboard
 focus cannot be reported@comma{} selection within Emacs is the available boundary.
 
 Turning autospeak off@comma{} leaving the live cursor or changing focus discards
-automatic feedback still waiting in Emacs. Speech already sent to Omnivox may
-finish. Returning or re-enabling speech starts with fresh output; it does not
-replay missed content. Use explicit
-review instead. This policy also applies to an embedded Eshell terminal@comma{}
-without changing ordinary Eshell output.
+automatic feedback still waiting in Emacs. Speech already sent to Omnivox
+may finish. When you return or turn speech back on@comma{} Emacsvox starts
+with fresh output. This also applies to an embedded EAT terminal in
+Eshell. Ordinary Eshell output keeps its own speech behaviour.
+
+If a program adds “20%” to a line it started while you were away@comma{} you
+hear “20%”. If it replaces the line with “Progress 20%”@comma{} you can hear
+the whole update. Press @kbd{C-e q l} to read the cursor row for context.
+A menu that finishes appearing after you return can still announce
+an earlier question along with the selected choice.
 
 @subsection Read output and follow progress
 
@@ -10364,9 +10369,10 @@ text. If your terminal sends Emacs an xterm paste event in semi-character
 or character mode@comma{} you hear “Pasted clipboard input”.
 
 On the main screen@comma{} Emacsvox leaves a complete@comma{} matching echo of a
-multiline paste out of automatic output speech. A program that changes
-the text@comma{} pauses partway through the echo or prints the text again can
-still cause some or all of it to be read aloud.
+multiline paste out of automatic output speech. This also applies
+if you switch buffers and return before the echo arrives. A program
+that changes the text@comma{} pauses partway through the echo or prints the
+text again can still cause some or all of it to be read aloud.
 
 In Bash with bracketed paste enabled@comma{} pasting a command leaves it
 ready to edit. If you paste @code{echo ok} with a final newline@comma{} the cursor

@@ -4271,10 +4271,15 @@ is the available boundary.
 
    Turning autospeak off, leaving the live cursor or changing focus
 discards automatic feedback still waiting in Emacs.  Speech already sent
-to Omnivox may finish.  Returning or re-enabling speech starts with
-fresh output; it does not replay missed content.  Use explicit review
-instead.  This policy also applies to an embedded Eshell terminal,
-without changing ordinary Eshell output.
+to Omnivox may finish.  When you return or turn speech back on, Emacsvox
+starts with fresh output.  This also applies to an embedded EAT terminal
+in Eshell.  Ordinary Eshell output keeps its own speech behaviour.
+
+   If a program adds “20%” to a line it started while you were away, you
+hear “20%”.  If it replaces the line with “Progress 20%”, you can hear
+the whole update.  Press ‘C-e q l’ to read the cursor row for context.
+A menu that finishes appearing after you return can still announce an
+earlier question along with the selected choice.
 
 12.2.1 Read output and follow progress
 --------------------------------------
@@ -4692,9 +4697,10 @@ text.  If your terminal sends Emacs an xterm paste event in
 semi-character or character mode, you hear “Pasted clipboard input”.
 
    On the main screen, Emacsvox leaves a complete, matching echo of a
-multiline paste out of automatic output speech.  A program that changes
-the text, pauses partway through the echo or prints the text again can
-still cause some or all of it to be read aloud.
+multiline paste out of automatic output speech.  This also applies if
+you switch buffers and return before the echo arrives.  A program that
+changes the text, pauses partway through the echo or prints the text
+again can still cause some or all of it to be read aloud.
 
    In Bash with bracketed paste enabled, pasting a command leaves it
 ready to edit.  If you paste ‘echo ok’ with a final newline, the cursor
