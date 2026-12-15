@@ -723,5 +723,44 @@
         (should (string-search "hidden text" report))
         (should-not (string-search "Sample" report))))))
 
+(ert-deftest emacsvox-message-speech-errors-preserve-masked-input ()
+  "Errors reporting an announcement or its delivery can quote private data."
+  (let* ((file (make-temp-file "speech-failure-"))
+         (emacsvox-aural-diagnostic-log-file file)
+         (tts-speaker-process (make-pipe-process :name "report" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+         (emacsvox-aural-last-delivery-failure nil)
+         (field (propertize "Amaryllis" 'secret t))
+         (emacsvox-aural-delivery-failed-hook
+          (list (lambda (_) (signal 'wrong-type-argument (list 'integerp field)))))
+         (mark (with-current-buffer "*Messages*" (point-max))))
+    (unwind-protect
+        (with-temp-buffer
+          (insert field)
+          (cl-letf (((symbol-function 'tts-notify)
+                     (lambda (_) (error "Invalid entry %s" (substring-no-properties field)))))
+            (emacsvox--announce-message "Test"))
+          (erase-buffer)
+          (cl-letf (((symbol-function 'process-send-string)
+                     (lambda (&rest _) (signal 'wrong-type-argument (list 'integerp field)))))
+            (emacsvox-aural--send-delivery-entries
+             (list (emacsvox-aural--make-delivery-entry
+                    :process tts-speaker-process :command "q {Report }\nd\n"))
+             tts-speaker-process 23))
+          (let ((messages (with-current-buffer "*Messages*"
+                            (buffer-substring-no-properties mark (point-max))))
+                (log (with-temp-buffer (insert-file-contents file) (buffer-string))))
+            (should (string-search "message-feedback-error" log))
+            (should (string-search "failure hook failed" messages))
+            (should (eq 'wrong-type-argument
+                        (plist-get emacsvox-aural-last-delivery-failure :condition)))
+            (dolist (text (list messages log
+                                (plist-get emacsvox-aural-last-delivery-failure :error-message)))
+              (should-not (string-search "Amaryllis" text)))))
+      (delete-file file)
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here

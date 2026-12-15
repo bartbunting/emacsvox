@@ -88,7 +88,8 @@ the existing Emacs message log."
     (error
      (let ((emacsvox-speak-messages nil))
        (emacsvox-aural-diagnostic-log-event
-        'message-feedback-error :condition (car err) :error-message (error-message-string err))))))
+        'message-feedback-error :condition (car err)
+        :error-message (emacsvox-aural--feedback-error-text err))))))
 
 (defun emacsvox--advice-momentary-string-display-around
     (original &rest arguments)
@@ -140,35 +141,6 @@ the operation owns the announcement.")
         (emacsvox--announce-new-message (current-message))))
     result))
 
-(defun emacsvox--private-printed-value-p (value)
-  "Return non-nil if printing VALUE would expose protected strings.
-Check shared or circular containers once without copying their contents."
-  (let ((pending (list value)) seen hidden)
-    (while (and pending (not hidden))
-      (let ((item (pop pending)))
-        (cond
-         ((stringp item)
-          (setq hidden (not (equal-including-properties
-                             item (emacsvox-aural--feedback-copy item)))))
-         ((or (consp item) (vectorp item) (recordp item) (hash-table-p item)
-              (closurep item))
-          (unless seen (setq seen (make-hash-table :test #'eq)))
-          (unless (gethash item seen)
-            (puthash item t seen)
-            (cond
-             ((consp item) (push (cdr item) pending) (push (car item) pending))
-             ((hash-table-p item)
-              (maphash (lambda (key val) (push key pending) (push val pending)) item))
-             (t (dotimes (i (length item)) (push (aref item i) pending)))))))))
-    hidden))
-
-(defun emacsvox--feedback-argument (value)
-  "Apply visibility rules before a formatter can print VALUE's properties."
-  (cond
-   ((stringp value) (substring-no-properties (emacsvox-aural--feedback-copy value)))
-   ((emacsvox--private-printed-value-p value) "hidden text")
-   (t value)))
-
 (defvar emacsvox--minibuffer-completion-status nil
   "Input buffer and last inline status while a completion owns the feedback.")
 
@@ -184,7 +156,7 @@ Check shared or circular containers once without copying their contents."
                  (not (emacsvox-aural--protected-input-p)))
         (let ((text (if (cdr arguments)
                         (apply #'format-message (car arguments)
-                               (mapcar #'emacsvox--feedback-argument (cdr arguments)))
+                               (mapcar #'emacsvox-aural--feedback-argument (cdr arguments)))
                       (car arguments))))
           (if capture
               (setcdr emacsvox--minibuffer-completion-status text)
@@ -281,7 +253,7 @@ both conversions discard protection on strings inside containers."
               (when (or (and private (memq conversion '(?s ?S ?c)))
                         (and (or (eq conversion ?S)
                                  (and (eq conversion ?s) (not (stringp value))))
-                             (save-match-data (emacsvox--private-printed-value-p value))))
+                             (save-match-data (emacsvox-aural--private-printed-value-p value))))
                 (unless copy (setq copy (copy-sequence control)))
                 (put-text-property (match-beginning 0) start
                                    'emacsvox-aural--password-source 'hidden copy)))))))
@@ -366,16 +338,8 @@ both conversions discard protection on strings inside containers."
   "Time error was spoken")
 
 (defun emacsvox--command-error-text (data)
-  "Return safe text for command error DATA before displaying or caching it.
-Errors with arguments can quote unmarked fragments of the current input.
-Keep fixed messages such as quit and buffer boundaries."
-  (if (and (cdr-safe data) (emacsvox-aural--protected-input-p))
-      "Command failed in hidden input"
-    ;; Formatting can discard properties or print them as part of a value.
-    ;; Apply the source masks before passing strings to Emacs.
-    (let* ((arguments (mapcar #'emacsvox--feedback-argument (cdr data)))
-           (text (error-message-string (cons (car data) arguments))))
-      (if (string-empty-p text) "Command failed" text))))
+  "Return safe text for command error DATA before displaying or caching it."
+  (emacsvox-aural--feedback-error-text data "Command failed in hidden input"))
 
 (defvar-local emacsvox--last-navigation-boundary nil
   "Last buffer edge, motion, prefix, window, input count and time.")

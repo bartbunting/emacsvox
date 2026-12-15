@@ -7599,5 +7599,44 @@ is the default inherited by a newly created TTS scratch buffer."
             (should (equal (plist-get (car records) :content) "Field hidden password")))
         (delete-file file)))))
 
+(ert-deftest emacsvox-aural-diagnostics-protect-observer-errors ()
+  "A failing observer cannot copy masked input into the log or Messages."
+  (let* ((file (make-temp-file "speech-observer-"))
+         (tts-speaker-process (make-pipe-process :name "observer" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages nil) (message-log-max 1000)
+         (emacsvox-use-icons nil) (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural-diagnostic-log-file file)
+         (field (propertize "Chrysanthemum" 'secret t))
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (_)
+                  (cond
+                   ((eq this-command 'in-field)
+                    (error "Invalid %s" (substring-no-properties field)))
+                   ((eq this-command 'outside)
+                    (signal 'wrong-type-argument (list 'symbolp (list field))))
+                   (t (error "Missing label"))))))
+         (mark (with-current-buffer "*Messages*" (point-max))))
+    (unwind-protect
+        (with-temp-buffer
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+            (dolist (this-command '(in-field outside simple))
+              (when (eq this-command 'in-field) (insert field))
+              (emacsvox-aural-submit (concat "Value " field) :module 'core)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (erase-buffer)))
+          (let ((messages (with-current-buffer "*Messages*"
+                            (buffer-substring-no-properties mark (point-max))))
+                (log (with-temp-buffer (insert-file-contents file) (buffer-string))))
+            (should (= 3 (length emacsvox-aural-presentation-history)))
+            (should (string-search "presentation-observer-error" log))
+            (should (string-search "wrong-type-argument" log))
+            (dolist (text (list messages log))
+              (should (string-search "Missing label" text))
+              (should-not (string-search "Chrysanthemum" text)))))
+      (delete-process tts-speaker-process)
+      (delete-file file))))
+
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here

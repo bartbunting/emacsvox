@@ -581,6 +581,47 @@ Leave the original input intact for voice and object resolution."
           (setq text (buffer-string))))))
   text)
 
+(defun emacsvox-aural--private-printed-value-p (value)
+  "Return non-nil if printing VALUE would expose protected strings.
+Check shared or circular containers once without copying their contents."
+  (let ((pending (list value)) seen hidden)
+    (while (and pending (not hidden))
+      (let ((item (pop pending)))
+        (cond
+         ((stringp item)
+          (setq hidden (not (equal-including-properties
+                             item (emacsvox-aural--feedback-copy item)))))
+         ((or (consp item) (vectorp item) (recordp item) (hash-table-p item)
+              (closurep item))
+          (unless seen (setq seen (make-hash-table :test #'eq)))
+          (unless (gethash item seen)
+            (puthash item t seen)
+            (cond
+             ((consp item) (push (cdr item) pending) (push (car item) pending))
+             ((hash-table-p item)
+              (maphash (lambda (key val) (push key pending) (push val pending)) item))
+             (t (dotimes (i (length item)) (push (aref item i) pending)))))))))
+    hidden))
+
+(defun emacsvox-aural--feedback-argument (value)
+  "Apply visibility rules before a formatter can print VALUE's properties."
+  (cond
+   ((stringp value) (substring-no-properties (emacsvox-aural--feedback-copy value)))
+   ((emacsvox-aural--private-printed-value-p value) "hidden text")
+   (t value)))
+
+(defun emacsvox-aural--feedback-error-text (data &optional hidden)
+  "Return safe error text for DATA before displaying, logging or caching it.
+Use HIDDEN for errors that might quote unmarked fragments of private
+input.  Keep fixed messages such as quit and buffer boundaries."
+  (if (and (cdr-safe data) (emacsvox-aural--protected-input-p))
+      (or hidden "Error details hidden")
+    ;; Formatting can discard properties or print them as part of a value.
+    ;; Apply the source masks before passing strings to Emacs.
+    (let* ((arguments (mapcar #'emacsvox-aural--feedback-argument (cdr data)))
+           (text (error-message-string (cons (car data) arguments))))
+      (if (string-empty-p text) "Command failed" text))))
+
 (cl-defun emacsvox-aural-submit
     (content
      &key facts context module occasion lane delivery-policy replacement-key
