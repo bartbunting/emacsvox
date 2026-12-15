@@ -406,6 +406,8 @@ When on a close delimiter, speak matching delimiter after a small delay. "
     (emacsvox-speak-char t)
     (when
         (and
+         (not (emacsvox-speak--character-placeholder (point)))
+         (not (emacsvox-aural--password-at-p (point)))
          (= ?\) (char-syntax (following-char)))
          (sit-for 0.25))
       (emacsvox-icon 'tick-tick)

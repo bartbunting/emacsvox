@@ -116,6 +116,12 @@ For a negative count read the affected span.  Cue OPERATION only on change."
    ((or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
         (text-property-not-all 0 (length text) 'secret nil text))
     (tts-speak "dot"))
+   ((and (> (length text) 0)
+         (not (text-property-not-all
+               0 (length text) emacsvox-aural-source-invisible-property t text)))
+    (emacsvox-aural-submit
+     "Deleted hidden text" :module (or emacsvox-aural-module 'core)
+     :occasion 'edit :facts '(:edit-operation deletion)))
    ((and (= (length text) 1)
          (memq target '(delete-char delete-forward-char delete-backward-char
                         backward-delete-char backward-delete-char-untabify)))

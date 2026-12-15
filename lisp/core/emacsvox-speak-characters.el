@@ -233,6 +233,14 @@ not schedule descriptions.  This mode is enabled by default."
         (advice-add function :before #'emacsvox--delayed-phonetic-cancel)
       (advice-remove function #'emacsvox--delayed-phonetic-cancel))))
 
+(defun emacsvox-speak--character-placeholder (position)
+  "Return a safe description when POSITION has no readable character."
+  (cond
+   ((< position (point-min)) "Beginning of buffer")
+   ((>= position (point-max)) "End of buffer")
+   ((get-char-property position 'secret) "dot")
+   ((invisible-p position) "Hidden text")))
+
 (defun emacsvox--delayed-phonetic-announce (request)
   "Describe the saved character if REQUEST is still current and unchanged."
   (when (eq request emacsvox--delayed-phonetic-request)
@@ -258,6 +266,8 @@ not schedule descriptions.  This mode is enabled by default."
                      (if review-valid-p
                          (funcall review-valid-p)
                        (and (= position (point))
+                            (not (emacsvox-speak--character-placeholder position))
+                            (not (emacsvox-aural--password-at-p position))
                             (not (stringp (get-char-property position 'display))))))
             (let ((emacsvox-aural-submission-context context)
                   (emacsvox-aural-submission-occasion 'navigation))
@@ -303,15 +313,18 @@ point and the selected window.  It runs in the captured source buffer."
   "Speak character under point.
 Pronounces character phonetically unless  called with a PREFIX arg."
   (interactive "P")
-  (let ((char (char-after))
+  (let ((placeholder (emacsvox-speak--character-placeholder (point)))
+        (char (char-after))
         (display (get-char-property (point) 'display))
         (icon (get-char-property (point) 'auditory-icon)))
-    (when icon (emacsvox-icon icon))
-    (when display
-      (emacsvox-icon 'ellipses)
-      (and (listp display) (message "%s" (car display))))
-    (if (not char)
-        (tts-speak "End of buffer")
+    (if placeholder
+        (tts-speak placeholder)
+      (when (and (or icon display)
+                 (not (emacsvox-aural--password-at-p (point))))
+        (when icon (emacsvox-icon icon))
+        (when display
+          (emacsvox-icon 'ellipses)
+          (and (listp display) (message "%s" (car display)))))
       (cond
        ((emacsvox-aural--password-at-p (point)) (tts-speak "dot"))
        ((stringp display) (tts-speak display))
@@ -323,15 +336,16 @@ Pronounces character phonetically unless  called with a PREFIX arg."
 (defun emacsvox-speak-preceding-char ()
   "Speak character before point."
   (interactive)
-  (let ((char (char-before))
-        (display (get-char-property (max (point-min) (1- (point))) 'display)))
-    (if (not char)
-        (tts-speak "Beginning of buffer")
-      (cond
-       ((emacsvox-aural--password-at-p (1- (point))) (tts-speak "dot"))
-       ((stringp display) (tts-speak display))
-       ((> char 128) (emacsvox-speak-char-name char))
-       (t (emacsvox-speak-this-char char))))))
+  (let* ((position (1- (point)))
+         (placeholder (emacsvox-speak--character-placeholder position))
+         (display (unless placeholder (get-char-property position 'display)))
+         (char (char-before)))
+    (cond
+     (placeholder (tts-speak placeholder))
+     ((emacsvox-aural--password-at-p position) (tts-speak "dot"))
+     ((stringp display) (tts-speak display))
+     ((> char 128) (emacsvox-speak-char-name char))
+     (t (emacsvox-speak-this-char char)))))
 
 (defun emacsvox-speak-char-name (char)
   "Speak the Unicode name of CHAR or, interactively, the character at point."
@@ -340,10 +354,8 @@ Pronounces character phonetically unless  called with a PREFIX arg."
     (tts-speak
      (cond
       ((null char) "End of buffer")
-      ((and review (or (emacsvox-aural--password-at-p (point))
-                       (get-char-property (point) 'secret)))
-       "dot")
-      ((and review (invisible-p (point))) "Hidden text")
+      ((and review (emacsvox-aural--password-at-p (point))) "dot")
+      ((and review (emacsvox-speak--character-placeholder (point))))
       (t (tts-unicode-name-for-char char))))))
 
 (provide 'emacsvox-speak-characters)

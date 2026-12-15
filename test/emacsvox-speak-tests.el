@@ -1253,5 +1253,68 @@
                      (list (tts-unicode-name-for-char ?A) "dot"
                            "End of buffer" (tts-unicode-name-for-char ?C)))))))
 
+(ert-deftest emacsvox-character-hidden-review-skips-source-and-display ()
+  "Hidden text must not reach character, phonetic or display speech."
+  (require 'emacsvox-advice)
+  (dolist (kind '(hidden folded secret inactive))
+    (emacsvox-speak-tests--with-delayed-phonetics
+      (let ((overlay (make-overlay 2 3)) icons)
+        (setq-local buffer-invisibility-spec '((fold . t)))
+        (pcase kind
+          ('hidden (overlay-put overlay 'invisible 'fold)
+                   (overlay-put overlay 'display "private display")
+                   (overlay-put overlay 'auditory-icon 'task-done))
+          ('folded (put-text-property 2 3 'invisible 'fold))
+          ('secret (put-text-property 2 3 'secret ?z))
+          ('inactive (overlay-put overlay 'invisible 'unused)))
+        (goto-char 1)
+        (cl-letf (((symbol-function 'emacsvox-icon)
+                   (lambda (icon) (push icon icons))))
+          (call-interactively #'forward-char)
+          (unless (eq kind 'inactive)
+            (call-interactively #'emacsvox-speak-char)
+            (call-interactively #'emacsvox-speak-char-name)
+            (goto-char 3)
+            (call-interactively #'emacsvox-speak-preceding-char)))
+        (should-not icons)
+        (if (eq kind 'inactive)
+            (should (equal spoken '((letter "a"))))
+          (should-not scheduled)
+          (should (equal spoken
+                         (make-list 4 (list 'phonetic
+                                            (if (eq kind 'secret)
+                                                "dot" "Hidden text"))))))))))
+
+(ert-deftest emacsvox-delayed-phonetics-rechecks-visibility-and-passwords ()
+  "A mask or fold added after motion invalidates the pending letter."
+  (dolist (property '(invisible secret eww-form))
+    (emacsvox-speak-tests--with-delayed-phonetics
+      (let ((emacsvox-aural-submission-occasion 'navigation))
+        (emacsvox-speak-char t))
+      (put-text-property 2 3 property (if (eq property 'eww-form)
+                                          '(:type "password") t))
+      (emacsvox-speak-tests--expire-phonetics (nth 2 (car scheduled)))
+      (should (equal spoken '((letter "a")))))))
+
+(ert-deftest emacsvox-character-deleting-hidden-text-omits-its-value ()
+  "Deleting a hidden character must not feed its value to the letter path."
+  (require 'emacsvox-advice)
+  (dolist (command '(delete-char delete-backward-char))
+    (with-temp-buffer
+      (insert "aZb")
+      (overlay-put (make-overlay 2 3) 'invisible t)
+      (goto-char (if (eq command 'delete-char) 2 3))
+      (let (announcements)
+        (cl-letf (((symbol-function 'tts-letter)
+                   (lambda (text) (push text announcements)))
+                  ((symbol-function 'tts--speak)
+                   (lambda (text)
+                     (push (list text (plist-get emacsvox-aural-submission-facts
+                                                 :edit-operation))
+                           announcements))))
+          (call-interactively command))
+        (should (equal (buffer-string) "ab"))
+        (should (equal announcements '(("Deleted hidden text" deletion))))))))
+
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here
