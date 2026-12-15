@@ -365,21 +365,51 @@
           (speak "foobar"))))
       (should-not tts-stop-immediately))))
 
-(ert-deftest emacsvox-dabbrev-advice-preserves-feedback-order ()
-  "Interactive dabbrev feedback waits for output before speaking expansion."
-  (let ((ems--interactive-fn-name 'dabbrev-expand)
-        (dabbrev--last-expansion "expanded")
-        (tts-punctuation-mode 'all)
-        events)
-    (cl-letf (((symbol-function 'accept-process-output)
-               (lambda (&rest _) (push 'accept-output events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-dabbrev-expand-after))
-    (should
-     (equal
-      (nreverse events)
-      '(accept-output (speak "expanded"))))))
+(ert-deftest emacsvox-dabbrev-expansion-survives-other-buffer-output ()
+  "Pending output can expand an unrelated value before the command speaks."
+  (dolist (kind '(other-buffer edit moved hidden newer))
+    (with-temp-buffer
+      (insert "MangoSample Mango")
+      (when (eq kind 'hidden)
+        (overlay-put (make-overlay (point-min) (point-max) nil nil t) 'invisible t))
+      (let ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+            (dabbrev--last-expansion nil)
+            (this-command 'dabbrev-expand) last-command
+            (emacsvox-aural--submission-sequence 0)
+            (emacsvox-speak-messages nil)
+            (tts-punctuation-mode 'all)
+            ran speech)
+        (cl-letf (((symbol-function 'accept-process-output)
+                   (lambda (&rest _)
+                     (when (and (not ran) (equal dabbrev--last-expansion "MangoSample"))
+                       (setq ran t)
+                       (pcase kind
+                         ('edit (save-excursion
+                                  (delete-char -1) (insert "s")))
+                         ('moved (goto-char (point-min)))
+                         ('newer (cl-incf emacsvox-aural--submission-sequence))
+                         ('other-buffer
+                          (with-temp-buffer
+                            (insert "OtherPrivate Other")
+                            (overlay-put (make-overlay (point-min) (point-max) nil nil t)
+                                         'invisible t)
+                            (dabbrev-expand nil)))))))
+                  ((symbol-function 'tts-speak)
+                   (lambda (text) (push text speech)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest options)
+                     (push (list text ran (plist-get options :module)
+                                 (plist-get options :facts))
+                           speech))))
+          (call-interactively #'dabbrev-expand))
+        (unless (eq kind 'hidden) (should ran))
+        (if (eq kind 'other-buffer)
+            (progn
+              (should (equal (buffer-string) "MangoSample MangoSample"))
+              (should (equal dabbrev--last-expansion "OtherPrivate"))
+              (should (equal speech '(("MangoSample" t dabbrev
+                                       (:role candidate :events (completion-input-updated)))))))
+          (should-not speech))))))
 
 (ert-deftest emacsvox-semantic-completion-reads-the-replacement-only ()
   "A real Semantic completion never starts tracked reading after the edit."

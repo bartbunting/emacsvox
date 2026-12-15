@@ -300,10 +300,28 @@ ARGUMENTS are passed to ORIGINAL unchanged."
     (emacsvox-advice-completion--present-candidate 'item)))
 
 (defun emacsvox-advice-completion--expansion ()
-  "Speak the expanded dabbrev text."
-  (unless (emacsvox-speak--password-edit (1- (point)) (point))
-    (accept-process-output)
-    (tts-with-punctuations 'all (tts-speak dabbrev--last-expansion))))
+  "Read the Dabbrev expansion if it still belongs to this edit."
+  (unless (emacsvox-advice-completion--private-p nil t)
+    ;; A process filter can expand text in another buffer, replacing the
+    ;; global Dabbrev result while this command yields to pending output.
+    (when-let* ((beg (emacsvox-advice-completion--dabbrev-start))
+                (end (point))
+                (source (current-buffer))
+                (window (selected-window))
+                (displayed (window-buffer window))
+                (tick (buffer-chars-modified-tick))
+                (sequence emacsvox-aural--submission-sequence))
+      (accept-process-output)
+      (when (and (eq source (current-buffer)) (eq window (selected-window))
+                 (eq displayed (window-buffer window))
+                 (= tick (buffer-chars-modified-tick)) (= end (point))
+                 (<= (point-min) beg)
+                 (= sequence emacsvox-aural--submission-sequence)
+                 (not (emacsvox-aural--protected-input-p)))
+        (tts-with-punctuations 'all
+          (emacsvox-advice-completion--report-expansion
+           (emacsvox-aural-source-substring beg end)
+           'dabbrev 'completion-input-updated))))))
 
 (defun emacsvox-advice-completion--candidate ()
   "Speak the newly selected completion."
