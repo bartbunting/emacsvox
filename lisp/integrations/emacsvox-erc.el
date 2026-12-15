@@ -210,28 +210,51 @@ Interactive
 PREFIX arg means toggle the global default value, and then
 set the current local value to the result.")
 
-(defun emacsvox--advice-erc-insert-line-after (string buffer)
-  "Speak monitored ERC message STRING inserted in BUFFER."
-  (setq buffer
-        (or buffer
-            (and (boundp 'erc-server-process)
-                 (processp erc-server-process)
-                 (process-buffer erc-server-process))))
-  (when (and (stringp string) (buffer-live-p buffer))
-    (with-current-buffer buffer
-      (when (and emacsvox-erc-room-monitor
-                 emacsvox-erc-monitor-my-messages)
-        (let ((emacsvox-speak-messages nil)
-              (case-fold-search t)
-              (msg (emacsvox-erc-compute-message string buffer)))
-          (when msg
-            (emacsvox-icon 'progress)
-            (message "%s" msg)
-            (tts-with-punctuations tts-punctuation-mode
-              (tts-speak msg))))))))
+(defvar emacsvox-erc--accepted-range nil
+  "Bounds of the message accepted by the current ERC insertion.")
 
-(advice-add 'erc-insert-line :after
-            #'emacsvox--advice-erc-insert-line-after)
+(defun emacsvox-erc--remember-insertion ()
+  "Record the range ERC narrowed to after filtering and formatting."
+  (setq emacsvox-erc--accepted-range
+        (cons (copy-marker (point-min)) (copy-marker (point-max)))))
+
+(defun emacsvox-erc--present-insertion (start end)
+  "Present the accepted ERC message between START and END."
+  (save-restriction
+    (widen)
+    (let ((emacsvox-speak-messages nil)
+          (msg (emacsvox-aural--feedback-copy
+                (string-remove-suffix
+                 "\n" (emacsvox-aural-source-substring start end)))))
+      (unless (string-blank-p msg)
+        (emacsvox-icon 'progress)
+        (message "%s" (substring-no-properties msg))
+        (tts-with-punctuations tts-punctuation-mode
+          (tts-speak msg))))))
+
+(defun emacsvox--advice-erc-insert-line-around (original string buffer)
+  "Let ORIGINAL insert STRING into BUFFER and announce only an accepted message."
+  (let ((room (or buffer
+                  (and (boundp 'erc-server-process) (processp erc-server-process)
+                       (process-buffer erc-server-process)))))
+    (if (not (and (stringp string) (buffer-live-p room)
+                  (buffer-local-value 'emacsvox-erc-room-monitor room)))
+        (funcall original string buffer)
+      (with-current-buffer room
+        ;; A rejected line never reaches this hook.  Wait for insertion
+        ;; to finish so the copy includes every change made by ERC.
+        (let ((emacsvox-erc--accepted-range nil)
+              (erc-insert-post-hook
+               (append erc-insert-post-hook '(emacsvox-erc--remember-insertion))))
+          (prog1 (funcall original string buffer)
+            (when (and emacsvox-erc--accepted-range
+                       emacsvox-erc-monitor-my-messages
+                       (emacsvox-erc-compute-message string room))
+              (emacsvox-erc--present-insertion
+               (car emacsvox-erc--accepted-range) (cdr emacsvox-erc--accepted-range)))))))))
+
+(advice-add 'erc-insert-line :around
+            #'emacsvox--advice-erc-insert-line-around)
 
 (ems-generate-switcher 'emacsvox-erc-toggle-room-monitor
                        'emacsvox-erc-room-monitor
