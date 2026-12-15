@@ -44,6 +44,10 @@
 (declare-function emacsvox-log-notification "emacsvox-speak" (text))
 (autoload 'emacsvox-aural-present "emacsvox-aural-transport")
 
+(declare-function emacsvox-aural-present-legacy-icon
+                  "emacsvox-aural-transport" (icon &optional context))
+(defvar tts-quiet)
+(defvar tts-stop-immediately)
 (defvar tts-speaker-process)
 (defvar emacsvox-last-message)
 
@@ -70,6 +74,10 @@
 
 (defvar emacsvox-aural--current-submission-id nil
   "Native submission ID dynamically owning the current speech dispatch.")
+
+(defvar emacsvox-aural--source-passage nil
+  "Source string whose object boundaries the planner should infer.
+Match the string itself so nested submissions keep their own identity.")
 
 (defcustom emacsvox-aural-diagnostic-log-file nil
   "File receiving opt-in aural submission diagnostics.
@@ -417,11 +425,12 @@ PHASE is `before' by default and may alternatively be `after'."
     (emacsvox-aural--submission-error
      "Native aural submission content must be a nonempty string: %S"
      content))
-  (setq content (emacsvox-aural-transform-source-text content))
-  (when (string-empty-p content)
-    (emacsvox-aural--submission-error
-     "Aural source transformation returned empty content"))
-  (let* ((id (cl-incf emacsvox-aural--submission-sequence))
+  (let* ((passage (eq content emacsvox-aural--source-passage))
+         (content (emacsvox-aural-transform-source-text content))
+         (id (if (string-empty-p content)
+                 (emacsvox-aural--submission-error
+                  "Aural source transformation returned empty content")
+               (cl-incf emacsvox-aural--submission-sequence)))
          (actions
           (emacsvox-aural--normalized-compatibility-actions
            compatibility-actions))
@@ -431,11 +440,11 @@ PHASE is `before' by default and may alternatively be `after'."
          (context (copy-tree emacsvox-aural-submission-context))
          (source (copy-sequence content))
          (object-id (list 'submission id)))
-    ;; Preserve an explicit object model supplied by a native caller.  In its
-    ;; absence, keep the established whole-submission object boundary.
-    (unless
-        (text-property-not-all
-         0 (length source) emacsvox-aural-object-property nil source)
+    ;; A passage may contain several objects, such as Org headings and
+    ;; their bodies.  Keep the usual single object for other native callers.
+    (unless (or passage
+                (text-property-not-all
+                 0 (length source) emacsvox-aural-object-property nil source))
       (add-text-properties
        0 (length source)
        (list emacsvox-aural-object-property object-id)
@@ -639,6 +648,21 @@ cue-specific adapter policy."
            :submission-elapsed-ms
            (emacsvox-aural--diagnostic-elapsed-ms work-start finished-at))))
       submission)))
+
+(defun emacsvox-aural--submit-passage (text &optional icon)
+  "Read source TEXT with optional ICON as one continuous presentation.
+Preserve the source objects and voices within that reading."
+  ;; A cue attaches to the first run.  Omit a folded prefix before
+  ;; binding it so subsequent visibility filtering cannot drop the cue.
+  (when icon (setq text (emacsvox-aural--feedback-copy text)))
+  (if (or tts-quiet (string-empty-p text))
+      (when icon (emacsvox-aural-present-legacy-icon icon))
+    (let ((emacsvox-aural--source-passage text))
+      (emacsvox-aural-submit
+       text :module (or emacsvox-aural-module 'core) :occasion 'continuous
+       :interruption-policy (if tts-stop-immediately 'lane 'none)
+       :compatibility-actions
+       (when icon (list (emacsvox-aural-compatibility-icon icon)))))))
 
 (cl-defun emacsvox-aural-submit-notification
     (content

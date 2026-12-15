@@ -120,6 +120,7 @@
               (emacsvox-speak-region start (point-max))
               (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
             (should (equal (cl-remove-if #'stringp packets) '((660 50) (660 50))))
+            (should (length= emacsvox-aural-presentation-history 1))
             (let ((text (mapconcat (lambda (p) (if (stringp p) p "*"))
                                    (nreverse packets) "")))
               (should (string-match-p

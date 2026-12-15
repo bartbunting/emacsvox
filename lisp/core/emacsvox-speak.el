@@ -337,7 +337,7 @@ Keep both the preceding and following text outside window extraction."
         (deactivate-mark nil))
     (let ((content (emacsvox-speak-region-content start end)))
       (if content
-          (tts-speak content)
+          (emacsvox-aural--submit-passage content)
         (emacsvox-speak--windowful-in-range start end)))))
 
 (defun emacsvox-speak-extent (beg end &optional no-case)
@@ -987,7 +987,7 @@ Negative prefix arg speaks from start of sentence to point."
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (tts-speak (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage (emacsvox-aural-source-substring start end)))))
 
 (defun emacsvox-speak-sexp (&optional arg)
   "Speak current sexp.
@@ -1012,8 +1012,8 @@ Negative prefix arg speaks from start of sexp to point. "
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (emacsvox-icon 'select-object)
-      (tts-speak (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage
+       (emacsvox-aural-source-substring start end) 'select-object))))
 
 (defun emacsvox-speak-page (&optional arg)
   "Speak a page.
@@ -1032,7 +1032,7 @@ Negative prefix arg will read from start of current page to point. "
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (tts-speak (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage (emacsvox-aural-source-substring start end)))))
 
 (defun emacsvox-speak-paragraph (&optional arg)
   "Speak paragraph.
@@ -1052,7 +1052,7 @@ Negative prefix arg will read from start of current paragraph to point. "
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (tts-speak (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage (emacsvox-aural-source-substring start end)))))
 
 ;;;   Speak buffer objects such as help, completions minibuffer etc
 
@@ -1068,7 +1068,8 @@ Negative prefix arg speaks from start of buffer to point. "
     (emacsvox-speak-voice-annotate-paragraphs))
   (when arg (setq arg (prefix-numeric-value arg)))
   (tts-stop 'all)
-  (let ((start nil)
+  (let ((tts-stop-immediately nil) ; Both lanes have already stopped.
+        (start nil)
         (end nil))
     (cond
      ((null arg)
@@ -1080,7 +1081,7 @@ Negative prefix arg speaks from start of buffer to point. "
      (t (setq start (point-min)
               end (point))))
     (if (< (abs (- start end )) ems--large-text-size)
-        (tts-speak (emacsvox-aural-source-substring start end))
+        (emacsvox-aural--submit-passage (emacsvox-aural-source-substring start end))
       (if arg
           (emacsvox-speak--windowful-in-range start end)
         (emacsvox-speak-windowful)))))

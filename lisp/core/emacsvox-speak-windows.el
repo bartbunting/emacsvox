@@ -127,8 +127,7 @@ the selected window's dimensions, leaving the display alone."
              (let ((start (point)))
                (vertical-motion (max 1 (window-body-height)))
                (emacsvox-aural-source-substring start (point)))))))
-    (emacsvox-icon 'scroll)
-    (tts-speak text)))
+    (emacsvox-aural--submit-passage text 'scroll)))
 
 (defun emacsvox-speak-window-information ()
   "Speaks information about current window."
