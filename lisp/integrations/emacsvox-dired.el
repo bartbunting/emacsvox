@@ -1021,29 +1021,29 @@ SOURCE-FACTS preserve the selected Dired entry."
   dired-view-file)
 
 (defun emacsvox-dired--present-listing-visibility
-    (aspect visibility text)
-  "Present TEXT after listing ASPECT changes to VISIBILITY."
+    (aspect visibility text &optional unchanged)
+  "Present TEXT for ASPECT at VISIBILITY, omitting change cues if UNCHANGED."
   (emacsvox-dired--submit-text
    text
-   (list
-    :role 'filesystem-listing
-    :events '(visibility-changed)
-    :visibility visibility
-    :filesystem-listing-aspect aspect)
+   (append '(:role filesystem-listing)
+           (unless unchanged '(:events (visibility-changed)))
+           (list :visibility visibility :filesystem-listing-aspect aspect))
    'state-change
-   (if (eq visibility 'folded) 'close-object 'open-object)))
+   (unless unchanged (if (eq visibility 'folded) 'close-object 'open-object))))
 
 (defun emacsvox--advice-dired-hide-details-mode-around
     (orig-fun &rest arguments)
   "Present interactive changes to Dired detail visibility."
   (if (ems-interactive-p 'dired-hide-details-mode)
-      (let ((result (apply orig-fun arguments)))
+      (let* ((before dired-hide-details-mode)
+             (result (apply orig-fun arguments)))
         (emacsvox-dired--present-listing-visibility
          'details
          (if dired-hide-details-mode 'folded 'expanded)
          (if dired-hide-details-mode
              "File details hidden"
-           "File details shown"))
+           "File details shown")
+         (eq before dired-hide-details-mode))
         result)
     (apply orig-fun arguments)))
 
@@ -1052,25 +1052,58 @@ SOURCE-FACTS preserve the selected Dired entry."
  #'emacsvox--advice-dired-hide-details-mode-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-dired-hide-subdir-around
-    (orig-fun &rest arguments)
-  "Present interactive changes to one Dired subdirectory's visibility."
-  (if (ems-interactive-p 'dired-hide-subdir)
-      (let* ((directory (dired-current-directory))
-             (hidden-before (dired-subdir-hidden-p directory))
-             (context
-              (emacsvox-aural-capture-context 'dired 'state-change))
-             (result (apply orig-fun arguments))
-             (visibility (if hidden-before 'expanded 'folded)))
-        (let ((emacsvox-aural-submission-context context))
-          (emacsvox-dired--present-listing-visibility
-           'subdirectory visibility
-           (format
-            "Subdirectory %s %s"
-            (file-name-nondirectory (directory-file-name directory))
-            (if (eq visibility 'folded) "hidden" "shown"))))
-        result)
-    (apply orig-fun arguments)))
+(defun emacsvox-dired--report-subdirectories (hidden shown)
+  "Present the directories actually HIDDEN and SHOWN by one command."
+  (cond
+   ((not (or hidden shown))
+    (emacsvox-dired--submit-text
+     "No subdirectories changed"
+     '(:role filesystem-listing :filesystem-listing-aspect subdirectory) 'state-change))
+   ((and hidden shown)
+    (let ((facts '(:role filesystem-listing :events (visibility-changed)
+                   :filesystem-listing-aspect subdirectory)))
+      (emacsvox-dired--submit-text
+       (concat
+        (propertize
+         (format "%d %s hidden, " (length hidden)
+                 (if (cdr hidden) "subdirectories" "subdirectory"))
+         emacsvox-aural-object-property 'dired-folded
+         emacsvox-aural-facts-property (append facts '(:visibility folded)))
+        (propertize
+         (format "%d shown" (length shown))
+         emacsvox-aural-object-property 'dired-expanded
+         emacsvox-aural-facts-property (append facts '(:visibility expanded))))
+       facts 'state-change)))
+   (t
+    (let* ((changed (or hidden shown))
+           (directory (car changed))
+           (subject
+            (if (cdr changed)
+                (format "%d subdirectories" (length changed))
+              (let* ((safe (emacsvox-aural--feedback-copy
+                            (or (emacsvox-dired--copy-directory directory) directory)))
+                     (name (file-name-nondirectory (directory-file-name safe))))
+                (concat "Subdirectory " (if (string-empty-p name) safe name))))))
+      (emacsvox-dired--present-listing-visibility
+       'subdirectory (if hidden 'folded 'expanded)
+       (concat subject (if hidden " hidden" " shown")))))))
+
+(defun emacsvox--advice-dired-hide-subdir-around (orig-fun &rest arguments)
+  "Compare subdirectory visibility before and after the interactive command."
+  (if (not (ems-interactive-p 'dired-hide-subdir))
+      (apply orig-fun arguments)
+    (let* ((before (mapcar (lambda (entry)
+                             (cons (car entry) (dired-subdir-hidden-p (car entry))))
+                           dired-subdir-alist))
+           (context (emacsvox-aural-capture-context 'dired 'state-change))
+           (result (apply orig-fun arguments))
+           (emacsvox-aural-submission-context context)
+           hidden shown)
+      (pcase-dolist (`(,directory . ,was-hidden) before)
+        (unless (eq was-hidden (dired-subdir-hidden-p directory))
+          (if was-hidden (push directory shown) (push directory hidden))))
+      (emacsvox-dired--report-subdirectories hidden shown)
+      result)))
 
 (advice-add
  'dired-hide-subdir :around
