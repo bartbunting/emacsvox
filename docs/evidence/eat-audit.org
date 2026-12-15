@@ -34,6 +34,10 @@ Loading the same advice as the integration gate resolved that setup error.
 
 * Confirmed and corrected
 
+36 Emacsvox issues were corrected, including problems uncovered while
+testing new features. There were 14 high, 21 medium and one low severity
+issue. None was critical. EAT package limitations are counted separately.
+
 ** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
 
 When a program concealed its echo or you moved to a prompt containing
@@ -166,8 +170,9 @@ apart from the cue.
 Switch away and back in the same window before a response settles. You
 could hear old output as if it had just arrived. The focus check only
 watched selection of a different window. It now watches changes to the
-displayed buffer too. A graphical test kept output pending across both
-switches and verified silence followed by the next fresh response.
+displayed buffer too. Emacs 30 only tells the incoming buffer. A frame
+check in =5f6e017f2= covers that case. Graphical tests verified that
+pending speech cleared on leaving and a fresh response spoke on return.
 
 ** EAT-16. Medium. The unread count arrived late. Fixed in 2359c9548.
 
@@ -182,8 +187,9 @@ and no replay of the terminal text or its identity.
 Press Delete or an arrow, change buffers and return before a slow reply.
 You could hear the old character as a new movement. A pending Tab could
 also consume unrelated output. The requests stayed active beyond their
-original selection. Leaving live input now cancels them. Graphical tests
-covered switching, minibuffer entry and editing with autospeak off.
+original selection. Leaving live input now cancels them, including on
+Emacs 30 after =5f6e017f2=. Graphical tests checked the requests while
+away, minibuffer entry and editing with autospeak off.
 
 ** EAT-18. High. A wrapped input echo could escape. Fixed in d644f838d.
 
@@ -331,30 +337,115 @@ It now checks the last cell across a confirmed wrap. Graphical Bash
 and tests confirmed word, character, wide character and grouped echo.
 A hard break or concealed cell still gives no typing feedback.
 
+** EAT-34. Medium. Returning could repeat a command. Fixed in c269a3127.
+
+Switch buffers and back or turn automatic speech off and on before a
+slow program echoes your command. You could hear “echo result” and
+then “result”. The extra line displaced a real result from the spoken
+preview. Discarding pending speech also forgot which row was input.
+That row now stays excluded until it ends. A graphical peer verified
+the reply alone. Tests covered a delayed, partial or complete echo
+during the interruption.
+
+** EAT-35. High. A split line ending hid the reply. Fixed in 71959de05.
+
+A terminal can send carriage return and line feed in separate chunks
+before one refresh. Even a short command like =echo ok= could then
+give silence, including the new prompt. Emacsvox treated the end of
+the old prompt field as the end of the row and rejected the reply as
+a screen replacement. It now checks the whole rendered row. A real
+graphical terminal delivered “ok” and the prompt in semi-character
+and line modes. Tests covered padded screens and split replies.
+
+** EAT-36. Medium. Tab dropped the last cell. Fixed in 76c72b558.
+
+When Tab completed a directory exactly at the right edge, speech got
+“src” without the slash. Completing “pul” to “pull” could be silent,
+leaving you unsure whether Tab worked. EAT still displays the cursor
+on the final cell. The completion check now includes that cell in
+both versions of the line. A graphical terminal confirmed “src/”
+reached speech. Tests also covered one letter, a wide character and
+a completion crossing the edge. Punctuation settings still apply.
+
 * Upstream limitations
+
+These results concern the stable EAT 0.9.4 package. A different test
+dependency does not change an existing installation.
 
 ** U-01. High. EAT 0.9.4 can stall at a wide character.
 
 An isolated Emacs with EAT alone stopped responding when a double-width
 character reached the one remaining column of a 40-column terminal.
 The same output starting one cell earlier completed. Both installed and
-pinned versions exceeded a three-second limit in the failing case.
+original test packages exceeded a three-second limit in the failing case.
 The writer cannot fit the character, so it advances neither input nor
 cursor. It waits for the cursor to pass the edge before wrapping.
-Report this separately upstream. Avoid reproducing it in a working
-session. No package files were changed.
+This also happened on Emacs 30.2 and 31.1. Avoid reproducing it in a
+working session. An upstream fix has been proposed.
 
-** U-02. Zero-width accents are discarded by EAT.
+** U-02. Medium. Zero-width accents are discarded by EAT.
 
-Both packages without Emacsvox rendered a letter e followed by a
+In EAT alone, both stable copies rendered a letter e followed by a
 combining acute accent as plain e. A precomposed é survived. The
 writer deliberately drops zero-width input. Screen reading cannot
 recover the missing accent from the terminal.
 
+** U-03. Medium. A small scrollback limit can erase the live screen.
+
+After a scroll, setting =eat-term-scrollback-size= to five characters
+left only the last three of five one-digit rows. Zero left an empty
+screen. EAT counts from the cursor when trimming the buffer, which
+can remove rows still in view. Review cannot recover them. Both
+official copies and the combined fork showed this in EAT alone. The
+default of 131072 and unlimited scrollback kept all five rows.
+
+** U-04. High. Drawing a border can swallow a result on Emacs 31.
+
+An application drew a top border using the DEC graphics character
+set and printed “saved” in the same update. On Emacs 31.0.90 both
+official copies stopped processing the update before the word reached
+speech. EAT tried to replace an ASCII character in a string with a
+larger character. Emacs 31.1 also rejected the operation in EAT alone.
+Emacs 30.2 and the combined fork rendered the text. In graphical Emacs
+the fork passed the entire line to speech.
+
+** U-05. High. Shrinking a window can move the application cursor.
+
+Shrink a window showing a partly filled alternate screen. With the
+cursor in “first”, current-row review suddenly read “second” and the
+next character appeared there. EAT only restored the cursor if it
+deleted lower lines. Both official copies failed in EAT alone and in
+a graphical terminal. The combined fork kept the cursor on “first”
+and wrote the next character there.
+
+** Upstream and fork comparison
+
+On 2026-12-16 [[https://elpa.nongnu.org/nongnu/eat.html][NonGNU ELPA]] listed 0.9.4 at =c91451f2d= as stable.
+[[https://elpa.nongnu.org/nongnu-devel/eat.html][The development snapshot]] matched [[https://codeberg.org/akib/emacs-eat/commit/c8d54d649872bfe7b2b9f49ae5c2addbf12d3b99][upstream master]] at =c8d54d649=.
+Its six extra commits cover line-mode xterm paste, shell selection,
+the mode line and documentation. It still showed U-01 through U-05.
+
+- [[https://codeberg.org/benthamite/emacs-eat/commit/c10a9b8d6c2e0b6cf98b98d1232ce8d00bd13cc8][benthamite's combined branch]] fixed U-01, U-04 and U-05 in the probes.
+  It also fixes mouse input after a buffer closes. U-02 and U-03 remain.
+  [[https://codeberg.org/akib/emacs-eat/pulls/274][The separate wide-character patch]] includes the border fix but leaves
+  the resize problem.
+- [[https://codeberg.org/teapotonmars/emacs-eat/commit/a470492842599636f620ecb59342876037bd71ed][teapotonmars]] also kept the combining mark. Its wider changes include
+  input, display timing and resizing. The resize and scrollback cases
+  still failed.
+- [[https://codeberg.org/Stebalien/emacs-eat/commit/ed3da9be954aaa7b87abc5bd218a3157c8fe3ad1][Stebalien]] and [[https://codeberg.org/fuzy/emacs-eat/commit/ca791925a9b6ada7bf55b121e1869ea2adcec91c][fuzy]] handled the wide character and border. Both
+  lost the accent and failed the resize and scrollback cases.
+- [[https://github.com/blahgeek/emacs-eat/commits/lite/][blahgeek's lite branch]] removes password sending and paste support.
+  It was excluded from the execution checks.
+
+The development version, both benthamite snapshots, teapotonmars,
+Stebalien and fuzy each passed 330 Emacsvox batch tests with the
+stable shell scripts and terminal descriptions. These comparisons
+tested the Lisp only. The combined fork also had separate checks
+using its complete package.
+
 * Decisions
 
-Recorded on 2026-12-15. Completed changes include regression tests
-and an updated guide.
+Recorded on 2026-12-15 and 2026-12-16.
 
 - Accepted, high priority, =b7f2cbf43=. Standard character, word and line
   reading masks concealed cells, including spelling and scrollback.
@@ -390,8 +481,24 @@ and an updated guide.
   blank. A one-cell move across it can confirm word echo on the main
   screen. An application could also move across it without accepting
   input. Tests rejected unwrapped blanks, extra keys and larger jumps.
+- Accepted, high priority. Change only the test pin to benthamite's
+  combined commit =c10a9b8d6= after full package checks. Keep the
+  installed package and the original dependency directory intact.
+  Two archive endpoints and the project downloader returned identical
+  bytes. All 29 files matched the Git objects and executable bits.
+  The shell scripts and terminal descriptions matched the release.
+  All 64 EAT tests passed from source and byte-code on Emacs 30.2,
+  31.0.90 and 31.1. Emacsvox integration checks are in progress.
+- Pending, medium priority. In the fork, confirm a bracketed paste
+  into the line-mode draft without speaking the clipboard contents.
+  The current command inserts silently. An extra message could be
+  distracting. The stable package ignores the event in this mode.
 
 * Interaction checks
+
+Graphical settings checks covered closing all menus and returning
+from the global line cue controls. The guide explains both paths and
+the scope of each control in =8e2d0e87b=.
 
 Disposable terminals ran Bash, a delayed local peer, Vim, tmux, less,
 Python and ed. Repeated results, history, error output and Return to
@@ -428,10 +535,12 @@ measurements exclude rendering and audio.
 ** Speech delivery
 
 Fresh compiled Emacs negotiated two Omnivox 1.19.2 workers with eSpeak
-and null audio. After voice registration, all eight tracked requests
-completed. These covered grouped typing, word echo, output, concealed
-text, entering an application, pager movement, a short process result
-and its exit notification. The separate frame tests passed with local
+and null audio. With each of the installed and combined EAT packages,
+all 15 individually tracked requests completed. These covered typing,
+word echo, concealed output, pager movement, completion, a split line
+ending, a wrap, muting and resuming, delayed output and a final result
+and exit notice. A fast follow-up word could interrupt its predecessor
+when sent without waiting. The separate frame tests passed with local
 workers and loopback services. Null audio cannot establish real-time
 ordering, intelligibility or physical playback.
 
@@ -453,5 +562,12 @@ Use a fresh profile built from the branch and disposable shells.
 
 * Evidence still needed
 
-Complete the final documentation, branch and test checks. Listening
-acceptance remains open.
+One early graphical run included the echoed command in the count for
+a 40-row burst. Ten repeats of both input modes and three instrumented
+graphical runs passed. EAT-34 reproduced the symptom with a deliberate
+interruption. The original trigger is unknown. After EAT-35 a separate
+600-case check varied chunk boundaries and refresh grouping without
+another discrepancy.
+
+Complete the fork comparison, manual guidance, final checks and branch
+review. Listening acceptance remains open.
