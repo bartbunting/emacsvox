@@ -243,8 +243,11 @@ A custom sender may succeed without updating this list."
 (defun emacsvox-message-speak-compose-status ()
   "Speak sender, recipients, subject, attachments, and point location."
   (interactive)
-  (pcase-let* ((`(,from ,to ,cc ,subject)
-                (emacsvox-message--compose-fields '("From" "To" "Cc" "Subject")))
+  (pcase-let* ((`(,from ,to ,cc ,bcc ,groups ,subject)
+                (emacsvox-message--compose-fields
+                 '("From" "To" "Cc" "Bcc" "Newsgroups" "Subject")))
+              (blind-copy (not (string-empty-p (or bcc ""))))
+              (news (not (string-empty-p (or groups ""))))
               (attachments (emacsvox-message--attachment-count))
               (parts
                (list
@@ -252,14 +255,21 @@ A custom sender may succeed without updating this list."
                 (if (string-empty-p (or from ""))
                     (emacsvox-message--field 'from "From address unspecified" t)
                   (emacsvox-message--field 'from (format "From %s" from)))
-                (if (string-empty-p (or to ""))
-                    (emacsvox-message--field 'to "No primary recipients" t)
+                (cond
+                 ((not (string-empty-p (or to "")))
                   (emacsvox-message--field 'to (format "To %s" to)))
+                 ((not (or blind-copy news))
+                  (emacsvox-message--field 'to "No primary recipients" t)))
+                (when news
+                  (emacsvox-message--field 'newsgroups (format "Newsgroups %s" groups)))
                 (if (string-empty-p (or subject ""))
                     (emacsvox-message--field 'subject "No subject" t)
                   (emacsvox-message--field 'subject (format "Subject %s" subject)))
                 (unless (string-empty-p (or cc ""))
                   (emacsvox-message--field 'cc (format "C C %s" cc)))
+                ;; The summary can be replayed.  Keep blind copies anonymous.
+                (when blind-copy
+                  (emacsvox-message--field 'bcc "B C C present"))
                 (if (zerop attachments)
                     (emacsvox-message--field 'attachments "No attachments" t)
                   (emacsvox-message--field

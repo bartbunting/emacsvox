@@ -857,5 +857,50 @@
                            (if delivery '(task-done "Message sent")
                              '(task-done "Copy only." "No message sent"))))))))))
 
+(ert-deftest emacsvox-posting-message-reviews-destinations-without-blind-addresses ()
+  "Report Bcc presence and news destinations in the actual compose summary."
+  (dolist (kind '(blind news both empty))
+    (with-temp-buffer
+      (message-mode)
+      (setq-local buffer-file-name nil)
+      (insert "From: Writer <writer@example.invalid>\n"
+              (if (eq kind 'both) "To: Public <visible@example.invalid>\n" "")
+              (if (memq kind '(blind both))
+                  "Bcc: BlindOne <one@example.invalid>,\n BlindTwo <two@example.invalid>\n"
+                "Bcc: \n")
+              (if (memq kind '(news both))
+                  (concat "Newsgroups: example.public,\n "
+                          (propertize "example.private" 'secret t) "\n")
+                "")
+              "Subject: Draft\n" mail-header-separator "\nBody")
+      (set-buffer-modified-p nil)
+      (let* ((before (buffer-string))
+             (position (point))
+             (result (emacsvox-test--posting-output (key-binding (kbd "C-c C-f C-p"))))
+             (wire (car result))
+             (plans (emacsvox-aural-presentation-record-effective-plans
+                     (car (nth 2 result))))
+             (kinds (mapcar (lambda (plan)
+                              (plist-get (emacsvox-aural-concrete-plan-facts plan) :field-kind))
+                            plans)))
+        (should (= position (point)))
+        (should (equal-including-properties before (buffer-string)))
+        (should-not (buffer-modified-p))
+        (should-not (string-match-p "BlindOne\\|BlindTwo\\|one@\\|two@\\|example.private"
+                                    (prin1-to-string result)))
+        (if (memq kind '(blind both))
+            (progn (should (string-search "B C C present" wire))
+                   (should (memq 'bcc kinds)))
+          (should-not (memq 'bcc kinds)))
+        (if (memq kind '(news both))
+            (progn (should (string-search "Newsgroups example.public" wire))
+                   (should (string-search "hidden password" wire))
+                   (should (memq 'newsgroups kinds)))
+          (should-not (memq 'newsgroups kinds)))
+        (when (eq kind 'both) (should (string-search "visible@" wire)))
+        (if (eq kind 'empty)
+            (should (string-search "No primary recipients" wire))
+          (should-not (string-search "No primary recipients" wire)))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
