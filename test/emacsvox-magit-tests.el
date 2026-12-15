@@ -2356,6 +2356,16 @@
         (should (string-match-p "changed 2\n"
                                 (emacsvox-magit-test--git "diff")))))))
 
+(defun emacsvox-magit-test--staging-messages (failed)
+  "Check the lock error for a FAILED command and return its outcome."
+  (let ((texts (mapcar #'car emacsvox-magit-test--calls)))
+    (when (and failed (display-graphic-p))
+      (should (= 2 (length texts)))
+      (should (string-prefix-p "Git error:" (nth 1 texts)))
+      (should (string-search "index.lock" (nth 1 texts)))
+      (setq texts (list (car texts))))
+    texts))
+
 (ert-deftest emacsvox-magit-real-staging-view-keeps-failure-and-no-change-feedback ()
   "Unsuccessful staging in a Magit view still reports the outcome explicitly."
   (dolist (failure '(nil t))
@@ -2374,7 +2384,7 @@
             (let ((ems--interactive-fn-name 'magit-stage))
               (emacsvox-magit--call-checked-operation
                #'ignore 'magit-stage nil)))
-          (should (equal (mapcar #'car emacsvox-magit-test--calls)
+          (should (equal (emacsvox-magit-test--staging-messages failure)
                          (list (if failure "Failed to stage changes"
                                  "No changes staged"))))
           (should (eq (plist-get (cdar emacsvox-magit-test--calls) :occasion)
@@ -2400,7 +2410,7 @@
     (write-region "" nil ".git/index.lock" nil 'silent)
     (funcall-interactively #'magit-stage-modified)
     (should (string-empty-p (emacsvox-magit-test--git "diff" "--cached" "--name-only")))
-    (should (equal (mapcar #'car emacsvox-magit-test--calls) '("Failed to stage changes")))
+    (should (equal (emacsvox-magit-test--staging-messages t) '("Failed to stage changes")))
     (let ((facts (plist-get (cdar emacsvox-magit-test--calls) :facts)))
       (should (equal (plist-get facts :events) '(operation-failed)))
       (should-not (plist-get facts :states)))))
@@ -2485,6 +2495,21 @@
     (should (string-empty-p (emacsvox-magit-test--git "remote")))
     (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
                    '("Started remote remove" "Completed remote remove")))))
+
+(ert-deftest emacsvox-magit-unowned-process-retains-its-progress ()
+  "A process without command feedback still reports its own start and finish."
+  (skip-unless (display-graphic-p))
+  (emacsvox-magit-test--with-repository
+    (let ((emacsvox-speak-messages t)
+          (emacsvox-last-message nil)
+          (ems--interactive-fn-name nil))
+      (let ((process (magit-run-git-async "status" "--short")))
+        (with-timeout (5 (ert-fail "Status process did not finish"))
+          (while (eq magit-this-process process) (accept-process-output nil 0.05)))
+        (let ((lines (delq nil (mapcar #'car (reverse emacsvox-magit-test--calls)))))
+          (should (= 2 (length lines)))
+          (should (string-suffix-p " status --short" (car lines)))
+          (should (equal (cadr lines) (concat (capitalize (process-name process)) " finished"))))))))
 
 (ert-deftest emacsvox-magit-new-branch-keeps-asynchronous-lifecycle ()
   (emacsvox-magit-test--with-repository

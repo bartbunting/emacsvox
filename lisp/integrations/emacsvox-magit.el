@@ -45,6 +45,8 @@
 (declare-function magit-region-values "magit-section" (&optional condition multiple))
 (declare-function magit-diff-scope "magit-diff" (&optional section strict))
 
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-speak-messages)
 (defvar git-commit-mode)
 (defvar magit-blame-mode)
 (defvar magit-buffer-file-name)
@@ -1838,6 +1840,33 @@ When ASYNCHRONOUS is non-nil, use process facts for terminal states."
       (apply original arguments)
     (emacsvox-magit--call-synchronous-operation original arguments)))
 
+(defun emacsvox--advice-magit-msg-around (original format-string &rest args)
+  "Keep the command line on screen when Emacsvox announces the start.
+Pass FORMAT-STRING and ARGS to ORIGINAL without consuming the command
+marker needed by the process adapter."
+  (let ((operation ems--interactive-fn-name))
+    (if (and (equal format-string "Running %s %s")
+             (or emacsvox-magit--git-results
+                 (and operation
+                      (not (memq operation emacsvox-magit--dedicated-view-targets))
+                      (not (memq operation emacsvox-magit--dedicated-operation-targets)))))
+        (let ((emacsvox-speak-messages nil)) (apply original format-string args))
+      (apply original format-string args))))
+
+(defun emacsvox--advice-magit-process-sentinel-around (original process event)
+  "Leave completion speech to the Git command that owns PROCESS.
+Preserve other messages, including errors from ORIGINAL handling EVENT."
+  (if (not (or (process-get process 'emacsvox-magit-collected)
+               (process-get process 'emacsvox-magit-operation)))
+      (funcall original process event)
+    (let* ((done (concat (capitalize (process-name process)) " finished"))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal args (list done))
+                  (and outer (funcall outer args result))))))
+      (funcall original process event))))
+
 (defun emacsvox--advice-magit-start-process-around
     (original program &optional input &rest arguments)
   "Present an asynchronous process started by an interactive Magit command."
@@ -1995,6 +2024,10 @@ When ASYNCHRONOUS is non-nil, use process facts for terminal states."
           emacsvox--advice-magit-git-around)
          (magit-run-git-with-input
           emacsvox--advice-magit-run-git-with-input-around)
+         (magit-msg
+          emacsvox--advice-magit-msg-around)
+         (magit-process-sentinel
+          emacsvox--advice-magit-process-sentinel-around)
          (magit-start-process
           emacsvox--advice-magit-start-process-around)
          (magit-process-kill
