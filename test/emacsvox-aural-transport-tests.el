@@ -7564,5 +7564,40 @@ is the default inherited by a newly created TTS scratch buffer."
                  (concat (propertize "File" 'face 'bold) " hidden text.txt")))
         (should (equal name "FileGreenPear.txt"))))))
 
+(ert-deftest emacsvox-aural-diagnostics-omit-command-contents ()
+  "Log the command without disclosing its captured values or recorded keys."
+  (emacsvox-test--with-transport-scheme
+    (let* ((file (make-temp-file "speech-commands-"))
+           (private (propertize "Anemone" 'secret t))
+           (emacsvox-aural-diagnostic-log-file file)
+           records)
+      (unwind-protect
+          (progn
+            (save-window-excursion
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (local-set-key (kbd "<f8>")
+                               (lambda ()
+                                 (interactive)
+                                 (emacsvox-aural-submit (concat "Field " private))))
+                (cl-letf (((symbol-function 'tts-speak) #'ignore))
+                  (execute-kbd-macro (kbd "<f8>")))))
+            (dolist (command (list 'forward-char "Anemone" (vconcat "Anemone")))
+              (emacsvox-aural-diagnostic-log-event 'test :command command))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (goto-char (point-min))
+              (should-not (search-forward "Anemone" nil t))
+              (condition-case nil
+                  (while t (push (read (current-buffer)) records))
+                (end-of-file nil)))
+            (setq records (nreverse records))
+            (should (equal (mapcar (lambda (record) (plist-get record :command))
+                                   records)
+                           '("anonymous command" "anonymous command"
+                             forward-char "keyboard macro" "keyboard macro")))
+            (should (equal (plist-get (car records) :content) "Field hidden password")))
+        (delete-file file)))))
+
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here

@@ -182,13 +182,12 @@ for the log file.  Diagnostic records include complete spoken text."
   (set-file-modes file #o600))
 
 (defun emacsvox-aural--diagnostic-readable-command (command)
-  "Return COMMAND, or a readable printed string when COMMAND is unreadable."
-  (let ((print-circle t))
-    (let ((printed (prin1-to-string command)))
-      (condition-case nil
-          (let ((parsed (read-from-string printed)))
-            (if (= (cdr parsed) (length printed)) command printed))
-        (error printed)))))
+  "Identify COMMAND without logging recorded keys or a closure's environment."
+  (cond
+   ((symbolp command) command)
+   ((subrp command) (subr-name command))
+   ((or (stringp command) (vectorp command)) "keyboard macro")
+   (t "anonymous command")))
 
 (defun emacsvox-aural--diagnostic-fields (fields)
   "Return a readable copy of diagnostic FIELDS."
