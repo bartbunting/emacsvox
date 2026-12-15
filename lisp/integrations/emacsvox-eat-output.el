@@ -66,10 +66,14 @@
 The value `protected' also excludes delayed echo from screen observation.")
 
 (defvar-local emacsvox-eat--paste-echo nil
-  "Pending multiline paste fingerprint and pre-paste collection counts.")
+  "Multiline paste fingerprint and collection counts before the echo.
+After a screen replacement only the size and digest remain for Return.")
 
 (defvar-local emacsvox-eat--paste-ended-at nil
-  "Position of the empty row after a verified paste ending in a newline.")
+  "Cursor position immediately after a verified multiline paste.")
+
+(defvar-local emacsvox-eat--submitted-paste-end nil
+  "Original end of a submitted paste while the shell repaints its input.")
 
 (defvar-local emacsvox-eat--output-partial ""
   "Bounded redacted soft-wrapped prefix of the unfinished logical line.")
@@ -150,7 +154,8 @@ The value `protected' also excludes delayed echo from screen observation.")
   ;; A settled burst can no longer contain rows from this pending echo.
   (when (> emacsvox-eat--collected-output-lines 0)
     (setq emacsvox-eat--paste-echo nil))
-  (setq emacsvox-eat--collected-output nil
+  (setq emacsvox-eat--submitted-paste-end nil
+        emacsvox-eat--collected-output nil
         emacsvox-eat--collected-output-lines 0
         emacsvox-eat--collected-output-characters 0
         emacsvox-eat--collected-output-truncated-p nil
@@ -171,6 +176,31 @@ The value `protected' also excludes delayed echo from screen observation.")
         emacsvox-eat--output-partial-truncated-p nil)
   (emacsvox-eat--clear-collected-output))
 
+(defun emacsvox-eat--paste-cursor-position (cursor)
+  "Return the buffer position after the text preceding EAT's CURSOR.
+At a pending wrap the integer cursor still points at the last cell."
+  (if (integerp cursor) (1+ cursor) (marker-position cursor)))
+
+(defun emacsvox-eat--check-redrawn-paste (terminal)
+  "Check a relocated paste at the end of TERMINAL just before Return.
+A screen clear can move the prompt. Only a full match can establish a
+fresh boundary, and the replacement screen itself stays silent."
+  (when-let* ((paste emacsvox-eat--paste-echo)
+              ((null (plist-get paste :start)))
+              (size (plist-get paste :size))
+              (end (emacsvox-eat--paste-cursor-position
+                    (eat-term-display-cursor terminal)))
+              ((= end (eat-term-end terminal)))
+              ;; Allow a padding cell and a wrap per pasted character.
+              (start (max (eat-term-beginning terminal) (- end (* 3 size))))
+              ((>= (- end start) size))
+              (text (car (emacsvox-eat--visible-output start end (- end start))))
+              ((>= (length text) size))
+              ((equal (plist-get paste :digest)
+                      (secure-hash 'sha256 (substring text (- size))))))
+    (setq emacsvox-eat--paste-ended-at end
+          emacsvox-eat--output-skip-row-p (not (string-suffix-p "\n" text)))))
+
 (defun emacsvox-eat--output-input-boundary (&optional submit)
   "Exclude the current input row from output collection.
 A SUBMIT can arrive before the terminal echoes a preceding paste."
@@ -178,16 +208,25 @@ A SUBMIT can arrive before the terminal echoes a preceding paste."
   (emacsvox-eat--clear-unfinished-output)
   ;; Another key can arrive before the program finishes echoing protected
   ;; input. Only a line boundary or identified prompt can release that row.
+  (setq emacsvox-eat--submitted-paste-end nil)
   (unless (eq emacsvox-eat--output-skip-row-p 'protected)
-    ;; Bash can start the reply on the empty row already drawn by the paste.
-    (setq emacsvox-eat--output-skip-row-p
-          (not (and submit emacsvox-eat--paste-ended-at
-                    emacsvox-eat--output-frontier eat-terminal
-                    (= emacsvox-eat--paste-ended-at
-                       emacsvox-eat--output-frontier
-                       (eat-term-display-cursor eat-terminal)
-                       (eat-term-end eat-terminal))))))
-  (unless submit (setq emacsvox-eat--paste-echo nil))
+    (when (and submit eat-terminal emacsvox-eat--paste-echo)
+      (save-restriction
+        (widen)
+        (emacsvox-eat--check-redrawn-paste eat-terminal)))
+    (if (and submit emacsvox-eat--paste-ended-at
+             emacsvox-eat--output-frontier eat-terminal
+             (= emacsvox-eat--paste-ended-at (eat-term-end eat-terminal)
+                (emacsvox-eat--paste-cursor-position
+                 (eat-term-display-cursor eat-terminal))))
+        ;; Keep the verified boundary across a repaint. If the paste ended
+        ;; with a newline, the empty last row can already receive the reply.
+        (progn
+          (setq emacsvox-eat--submitted-paste-end emacsvox-eat--paste-ended-at)
+          (set-marker emacsvox-eat--output-frontier emacsvox-eat--paste-ended-at))
+      (setq emacsvox-eat--output-skip-row-p t)))
+  (unless (and submit (plist-get emacsvox-eat--paste-echo :start))
+    (setq emacsvox-eat--paste-echo nil))
   (setq emacsvox-eat--paste-ended-at nil
         emacsvox-eat--output-partial ""
         emacsvox-eat--output-partial-truncated-p nil))
@@ -498,7 +537,7 @@ Return non-nil if a complete line was found."
     (let ((cursor (eat-term-display-cursor terminal))
           (input (string-replace "\r" "\n" text)))
       (setq emacsvox-eat--paste-echo
-            (list :start (if (integerp cursor) (1+ cursor) (marker-position cursor))
+            (list :start (emacsvox-eat--paste-cursor-position cursor)
                   :size (length input) :digest (secure-hash 'sha256 input)
                   :lines emacsvox-eat--collected-output-lines
                   :characters emacsvox-eat--collected-output-characters
@@ -508,10 +547,14 @@ Return non-nil if a complete line was found."
   "Exclude a complete multiline echo before LIMIT at terminal WIDTH.
 Match the rendered input at the original cursor.  A silent program can
 print a result identical to one of the pasted lines."
+  ;; A fresh output burst supersedes any unconfirmed screen replacement.
+  (when (and emacsvox-eat--paste-echo
+             (not (plist-get emacsvox-eat--paste-echo :start)))
+    (setq emacsvox-eat--paste-echo nil))
   (when-let* ((paste emacsvox-eat--paste-echo)
               (start (plist-get paste :start))
               (size (plist-get paste :size))
-              (end (if (integerp limit) (1+ limit) limit))
+              (end (emacsvox-eat--paste-cursor-position limit))
               ((<= (point-min) start (- end size)))
               (text (car (emacsvox-eat--visible-output start end (1+ size))))
               ((>= (length text) size)))
@@ -535,7 +578,7 @@ print a result identical to one of the pasted lines."
               emacsvox-eat--output-partial ""
               emacsvox-eat--output-partial-truncated-p nil
               emacsvox-eat--output-skip-row-p (not ended)
-              emacsvox-eat--paste-ended-at (and ended (= (point) limit) (point)))
+              emacsvox-eat--paste-ended-at (and (= size (length text)) end))
         (set-marker emacsvox-eat--output-frontier (point))))))
 
 (defun emacsvox-eat--resume-after-menu (terminal)
@@ -580,11 +623,17 @@ be mistaken for appended output, even when the replacement text is identical."
       (widen)
       (emacsvox-eat--remember-exit-position)
       (let* ((end (+ 0 (eat-term-end terminal)))
-             ;; A carriage return can move back into the old prompt
-             ;; field before EAT marks the newly appended characters.
-             (cursor (save-excursion
-                       (goto-char (eat-term-display-cursor terminal))
-                       (min end (pos-eol))))
+             ;; A shell can move up to remove paste highlighting in pieces.
+             ;; Keep testing the original tail marker while it survives.
+             (cursor (if (and emacsvox-eat--submitted-paste-end
+                              (= end emacsvox-eat--submitted-paste-end
+                                 emacsvox-eat--output-frontier))
+                         end
+                       ;; A carriage return can move back into the old prompt
+                       ;; field before EAT marks the newly appended characters.
+                       (save-excursion
+                         (goto-char (eat-term-display-cursor terminal))
+                         (min end (pos-eol)))))
              (anchor (copy-marker cursor))
              (display (eat-term-display-beginning terminal))
              (size (eat-term-size terminal))
@@ -609,7 +658,8 @@ be mistaken for appended output, even when the replacement text is identical."
                     (setq emacsvox-eat--output-observed-p t)
                     (when (and emacsvox-eat--paste-ended-at
                                (/= emacsvox-eat--paste-ended-at
-                                   (eat-term-display-cursor terminal)))
+                                   (emacsvox-eat--paste-cursor-position
+                                    (eat-term-display-cursor terminal))))
                       (setq emacsvox-eat--paste-ended-at nil))
                     (if (not (and eligible
                                   (not emacsvox-eat--prompt-overflow-p)
@@ -626,9 +676,16 @@ be mistaken for appended output, even when the replacement text is identical."
                           (emacsvox-eat--diagnose-output
                            'discarded (if eligible 'continuity-unproven
                                         'collection-ineligible))
-                          (emacsvox-eat--clear-collected-output)
+                          ;; A full-window paste can relocate its own prompt.
+                          ;; Keep only the fingerprint for the next Return.
+                          (let ((paste emacsvox-eat--paste-echo))
+                            (emacsvox-eat--clear-collected-output)
+                            (setq emacsvox-eat--paste-echo
+                                  (and paste eligible
+                                       (not (eat-term-in-alternative-display-p terminal))
+                                       (list :size (plist-get paste :size)
+                                             :digest (plist-get paste :digest)))))
                           (setq emacsvox-eat--output-observed-p t
-                                emacsvox-eat--paste-echo nil
                                 emacsvox-eat--paste-ended-at nil
                                 ;; A redraw may arrive in several chunks.  Its
                                 ;; tail stays untrusted until this burst settles.

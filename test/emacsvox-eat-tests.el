@@ -466,6 +466,39 @@ Leave any EARLIER output pending when the paste arrives."
                   "one\n" '("one\r\n" "new prompt " return "input\r\nanswer\r\n"))
                  '("Pasted clipboard input" "new prompt " "answer"))))
 
+(ert-deftest emacsvox-eat-paste-redraw-keeps-the-following-results ()
+  "Bash can repaint a submitted paste in pieces before printing results."
+  (dolist (text '("one\ntwo\nthree" "one\ntwo\n"))
+    (let* ((echo (string-replace "\n" "\r\n" text))
+           (redraw (concat "\e[2A\r$ " echo
+                           (unless (string-suffix-p "\n" text) "\r\n")
+                           "first\r\nlast\r\n$ ")))
+      (dolist (split '(4 8 12 14 17))
+        (ert-info ((format "Redraw of %S split at %d" text split))
+          (should (equal (emacsvox-eat-test--paste-output
+                          text (list echo 'return
+                                     (list (substring redraw 0 split)
+                                           (substring redraw split))))
+                         '("Pasted clipboard input" "first\nlast\n$ ")))))
+      ;; For a long paste Bash can clear the screen and move the prompt
+      ;; before drawing the command again. The first result is still new.
+      (should (equal (emacsvox-eat-test--paste-output
+                      text (list (list "\e[2J$ one\r\n" (substring echo 5))
+                                 'return (list (substring redraw 0 8)
+                                               (substring redraw 8)))
+                      nil "\r\nprevious\r\n$ ")
+                     '("Pasted clipboard input" "first\nlast\n$ ")))
+      ;; An unrelated replacement never proves that the input row is empty.
+      (should (equal (emacsvox-eat-test--paste-output
+                      text '("\e[2Jother\r\n" return "input\r\nanswer\r\n"))
+                     '("Pasted clipboard input" "answer")))
+      ;; Clearing or resetting the screen still loses the old boundary.
+      (dolist (clear '("\e[2J\e[H" "\ec"))
+        (should (equal (emacsvox-eat-test--paste-output
+                        text (list echo 'return
+                                   (list "\e[2A" clear "new\r\nmenu\r\n$ ")))
+                       '("Pasted clipboard input")))))))
+
 (ert-deftest emacsvox-eat-mouse-paste-protects-the-clicked-terminal ()
   "Select the destination before excluding a mouse paste from output speech."
   (save-window-excursion
