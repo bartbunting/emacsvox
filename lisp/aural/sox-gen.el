@@ -121,8 +121,9 @@ standalone library load independently during native compilation.")
 (defun sox-gen-cmd (cmd)
   "Play specified command."
   
-  (when sox-gen-p
-    (apply #'start-process "SoX" nil sox-play  (split-string cmd))))
+  ;; A nil program would open a new terminal on each cue.
+  (when (and sox-gen-p sox-play)
+    (apply #'start-process "SoX" nil sox-play (split-string cmd))))
 
 ;;;  Binaural Audio:
 (defcustom sox-binaural-gain-offset 0

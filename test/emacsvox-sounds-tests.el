@@ -579,5 +579,21 @@
     (should (member "pluck" (cadr commands)))
     (should (equal (last (cadr commands) 3) '("swap" "speed" "2")))))
 
+(ert-deftest emacsvox-sounds-generated-tones-require-a-player ()
+  "A missing player cannot play a cue and must not allocate a terminal."
+  (require 'sox-gen)
+  (let ((sox-gen-p t)
+        (sox-play nil)
+        calls)
+    (cl-letf (((symbol-function 'start-process)
+               (lambda (_name _buffer program &rest _)
+                 (push program calls))))
+      (sox-multiwindow nil 2 "pluck")
+      (sox-chime 2 2)
+      (should-not calls)
+      (let ((sox-play "/synthetic/windows-play"))
+        (sox-chime 2 2)
+        (should (equal calls (list sox-play)))))))
+
 (provide 'emacsvox-sounds-tests)
 ;;; emacsvox-sounds-tests.el ends here
