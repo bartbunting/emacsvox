@@ -40,28 +40,44 @@
 (require 'emacsvox-aural-submission)
 
 (defvar emacsvox-replace--prompt-state nil
-  "Non-nil during query replacement, and `private' for a protected match.")
+  "Non-nil during query replacement.
+`private' protects one match.  `private-query' protects every match.")
+
+(defun emacsvox-search--private-p (string)
+  "Return non-nil if STRING contains protected or hidden text."
+  (not (equal-including-properties string (emacsvox-aural--feedback-copy string))))
+
+(defun emacsvox-search--hidden-hit (start)
+  "Identify a protected match at START without quoting any copy of it."
+  (save-excursion
+    (goto-char start)
+    (format "Hidden match, line %d, column %d"
+            (line-number-at-pos nil t) (current-column))))
 
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)
   "Call ORIGINAL with replacement messages silenced."
-  (let ((emacsvox-replace--prompt-state (and (nth 2 arguments) 'query)))
+  (let ((emacsvox-replace--prompt-state
+         (when (nth 2 arguments)
+           (if (emacsvox-search--private-p (car arguments)) 'private-query 'query))))
     (ems-with-messages-silenced (apply original arguments))))
 
 (defun emacsvox--advice-replace-highlight-after (&optional start end &rest _)
   "Speak the line after highlighting a replacement."
-  (when (and emacsvox-replace--prompt-state start end)
-    (setq emacsvox-replace--prompt-state
-          (if (emacsvox-isearch--private-p
-               (emacsvox-aural-source-substring start end))
-              'private 'query)))
-  (emacsvox-speak-line))
+  (if (eq emacsvox-replace--prompt-state 'private-query)
+      (emacsvox-isearch--present (emacsvox-search--hidden-hit start) nil 'focus-entered)
+    (when (and emacsvox-replace--prompt-state start end)
+      (setq emacsvox-replace--prompt-state
+            (if (emacsvox-search--private-p
+                 (emacsvox-aural-source-substring start end))
+                'private 'query)))
+    (emacsvox-speak-line)))
 
 (defun emacsvox-replace--protect-key-prompt (args)
   "Keep captured text from a protected match out of the key prompt in ARGS.
 Emacs 31 reads the answer with `read-key'.  Backreferences in its preview
 can lose the overlay that hid the original.  Leave the replacement intact."
-  (if (and (eq emacsvox-replace--prompt-state 'private)
+  (if (and (memq emacsvox-replace--prompt-state '(private private-query))
            (stringp (car args)) (string-prefix-p "Query replacing " (car args)))
       (cons "Replace hidden text? Press question mark for help." (cdr args))
     args))
@@ -71,10 +87,6 @@ can lose the overlay that hid the original.  Leave the replacement intact."
 
 (defvar emacsvox-isearch--ring-start nil
   "Start of the addition while Isearch reads a kill in the minibuffer.")
-
-(defun emacsvox-isearch--private-p (string)
-  "Return non-nil if STRING contains protected or hidden text."
-  (not (equal-including-properties string (emacsvox-aural--feedback-copy string))))
 
 (defun emacsvox--advice-isearch-yank-from-kill-ring-around (original)
   "Track a kill selected while ORIGINAL suspends Isearch.
@@ -86,7 +98,7 @@ This path builds the resumed query without calling `isearch-yank-string'."
 (defun emacsvox-isearch--selected-kill (text)
   "Remember whether TEXT needs protection before Isearch transforms it."
   (when emacsvox-isearch--ring-start
-    (setq emacsvox-isearch--private-yank (emacsvox-isearch--private-p text)))
+    (setq emacsvox-isearch--private-yank (emacsvox-search--private-p text)))
   text)
 
 (defun emacsvox-isearch--protect-resumed-query (query)
@@ -105,7 +117,7 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
              (lambda ()
                (let* ((start (point)) (end (funcall jump)))
                  (setq emacsvox-isearch--private-yank
-                       (emacsvox-isearch--private-p
+                       (emacsvox-search--private-p
                         (emacsvox-aural-source-substring start end)))
                  end)))))
 
@@ -113,13 +125,13 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
   "Carry protection through case conversion and regexp quoting in ORIGINAL."
   (let ((emacsvox-isearch--private-yank
          (or emacsvox-isearch--private-yank
-             (emacsvox-isearch--private-p string)
+             (emacsvox-search--private-p string)
              ;; These commands copy the text at point without properties.
              (and (memq this-command '(isearch-forward-symbol-at-point
                                        isearch-forward-thing-at-point))
                   (let ((end (+ (point) (length string))))
                     (and (<= end (point-max))
-                         (emacsvox-isearch--private-p
+                         (emacsvox-search--private-p
                           (emacsvox-aural-source-substring (point) end))))))))
     (funcall original string)))
 
@@ -135,7 +147,7 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
 With ELLIPSIS in ARGS, ORIGINAL displays a prompt before trying the query."
   (let ((emacsvox-speak-messages (and emacsvox-speak-messages (not (cadr args))))
         (isearch-message
-         (if (emacsvox-isearch--private-p isearch-string)
+         (if (emacsvox-search--private-p isearch-string)
              (propertize isearch-message 'emacsvox-aural--password-source 'hidden)
            isearch-message)))
     (apply original args)))
@@ -195,9 +207,6 @@ it ends, even when point has advanced to the following line."
          (from (- (max start first) start))
          (to (- (min end limit) start)))
     (when (< from to)
-      ;; A protected query can also match a visible copy elsewhere.
-      (when (emacsvox-isearch--private-p isearch-string)
-        (put-text-property from to 'emacsvox-aural--password-source 'hidden line))
       (put-text-property from to 'personality 'voice-bolden line))
     line))
 
@@ -218,7 +227,10 @@ it ends, even when point has advanced to the following line."
   "Present a single hit with its cue, or just the cue during rapid input."
   (if (not (sit-for 0.1))
       (emacsvox-isearch--present nil 'search-hit 'focus-entered)
-    (let* ((text (emacsvox-isearch--hit-text))
+    (let* ((text (if (emacsvox-search--private-p isearch-string)
+                     (emacsvox-search--hidden-hit
+                      (min (point) (or isearch-other-end (point))))
+                   (emacsvox-isearch--hit-text)))
            (blank (cond ((string-empty-p text) 'empty)
                         ((string-match-p emacsvox-speak-blank-line-regexp text)
                          'whitespace-only))))
