@@ -244,12 +244,15 @@ the range passed to Emacs without requesting completions a second time."
   "Call ORIGINAL once and announce minibuffer completion by TARGET.
 ARGUMENTS are passed to ORIGINAL unchanged."
   (if (ems-interactive-p target)
-      (let ((prior (point))
+      (let ((source (current-buffer))
+            (prior (point))
             result)
         (ems-with-messages-silenced
-          (emacsvox-kill-buffer-carefully "*Completions*")
+          ;; A repeated Tab scrolls or enters the existing list.  Switching
+          ;; to it announces the selection in the destination buffer.
           (setq result (apply original arguments))
-          (unless (emacsvox-aural--password-input-start)
+          (when (and (eq source (current-buffer))
+                     (not (emacsvox-aural--password-input-start)))
             (if (> (point) prior)
                 (tts-with-punctuations
                  'all (tts-speak (buffer-substring (point) prior)))

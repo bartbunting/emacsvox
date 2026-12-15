@@ -269,10 +269,7 @@
           (tts-punctuation-mode 'all)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'emacsvox-kill-buffer-carefully)
-                 (lambda (buffer)
-                   (push (list 'kill-buffer buffer) events)))
-                ((symbol-function 'tts-speak)
+      (cl-letf (((symbol-function 'tts-speak)
                  (lambda (text) (push (list 'speak text) events))))
         (should
          (eq
@@ -287,8 +284,7 @@
       (should
        (equal
         (nreverse events)
-        '((kill-buffer "*Completions*")
-          original
+        '(original
           (speak "bar")))))))
 
 (ert-deftest emacsvox-minibuffer-completion-preserves-fallback-feedback ()
@@ -297,9 +293,7 @@
     (insert "foo")
     (let ((ems--interactive-fn-name 'minibuffer-complete)
           events)
-      (cl-letf (((symbol-function 'emacsvox-kill-buffer-carefully)
-                 #'ignore)
-                ((symbol-function 'emacsvox-speak-completions-if-available)
+      (cl-letf (((symbol-function 'emacsvox-speak-completions-if-available)
                  (lambda () (push 'speak-completions events))))
         (emacsvox--advice-minibuffer-complete-around
          (lambda (&rest _) 'minibuffer-result)))
@@ -540,6 +534,57 @@
              ((get-text-property (1- (point)) 'emacsvox-aural--password-source)
               (should (equal events '("dot"))))
              (t (should-not events)))))))))
+
+(ert-deftest emacsvox-completion-graphical-tab-preserves-the-list-and-focus ()
+  "Repeated Tab scrolls or selects the list.  Only speak its actual candidate."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+          (completion-auto-help t) (completion-cycle-threshold nil)
+          (completions-format 'one-column) (completions-max-height 9)
+          (completion-styles '(basic)) (emacsvox-use-icons nil)
+          (emacsvox-speak-messages nil) (completions-sort 'alphabetical)
+          (items (cl-loop for i below 55 collect (format "%c-%02d" (+ ?A (% i 3)) i)))
+          (selects 0) output starts selected)
+      (define-key minibuffer-local-completion-map [f5] #'minibuffer-complete)
+      (define-key minibuffer-local-completion-map [f6] #'exit-minibuffer)
+      (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'tts--speak)
+                 (lambda (text)
+                   (when (eq emacsvox-aural-submission-module 'completion)
+                     (when (memq 'selected (plist-get emacsvox-aural-submission-facts :states))
+                       (cl-incf selects)))
+                   (push (substring-no-properties text) output))))
+        (dolist (completion-auto-select '(t second-tab nil))
+          (ert-info ((format "%s" completion-auto-select))
+            (setq output nil starts nil selects 0 selected nil)
+            (let* ((unread-command-events nil)
+                   (post-command-hook
+                    (cons (lambda ()
+                            (when-let* ((w (get-buffer-window "*Completions*")))
+                              (when (eq this-command 'completion-at-point)
+                                (redisplay t)
+                                (push (window-start w) starts)
+                                (when (eq w (selected-window))
+                                  (setq selected (get-text-property (point) 'completion--string))))))
+                          post-command-hook))
+                   (keys (pcase completion-auto-select
+                           ('t [f5 return])
+                           ('second-tab [f5 f5 return])
+                           (_ [f5 f5 f5 f6])))
+                   (value (minibuffer-with-setup-hook
+                              (lambda () (setq unread-command-events (append keys nil)))
+                            (completing-read "Pick: " items))))
+              (if completion-auto-select
+                  (progn
+                    (should (equal value "A-00"))
+                    (should (equal selected value))
+                    (should (= selects 1))
+                    (should (equal (car output) value)))
+                (should (equal value ""))
+                (should (= (length starts) 3))
+                (should (apply #'> starts))
+                (should-not selected)))))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here
