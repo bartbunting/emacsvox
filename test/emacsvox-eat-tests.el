@@ -99,6 +99,43 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
     (propertize
      " " 'display (list '(margin left-margin) indicator))))
 
+(ert-deftest emacsvox-eat-observers-compiled-before-eat-installation ()
+  "A build without optional EAT must still attach to a later terminal."
+  (let* ((directory (make-temp-file "eat-compile-" t))
+         (source (expand-file-name "emacsvox-eat-core.el" directory))
+         (lisp (file-name-directory (locate-library "emacsvox-preamble")))
+         (process-environment (copy-sequence process-environment)))
+    (unwind-protect
+        (with-temp-buffer
+          (copy-file (expand-file-name "integrations/emacsvox-eat-core.el" lisp) source)
+          (setenv "EMACSLOADPATH" nil)
+          (let ((status
+                 (call-process
+                  (expand-file-name invocation-name invocation-directory) nil t nil
+                  "-Q" "--batch" "-L" lisp "-l" "emacsvox-preamble"
+                  "--eval" (prin1-to-string
+                            `(progn
+                               (when (locate-library "eat") (error "EAT already present"))
+                               (byte-compile-file ,source)))
+                  "-L" (file-name-directory (locate-library "compat"))
+                  "-l" (symbol-file 'eat-term-make)
+                  "-l" (concat source "c")
+                  "--eval"
+                  (prin1-to-string
+                   '(with-temp-buffer
+                      (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+                        (unwind-protect
+                            (progn
+                              (emacsvox-eat--install-bell-observer)
+                              (unless (and (eq (eat-term-parameter eat-terminal 'ui-command-function)
+                                               #'emacsvox-eat--prompt-ui-command)
+                                           (eq (eat-term-parameter eat-terminal 'ring-bell-function)
+                                               #'emacsvox-eat--ring-bell))
+                                (error "Missing EAT observer")))
+                          (eat-term-delete eat-terminal))))))))
+            (unless (eq status 0) (ert-fail (buffer-string)))))
+      (delete-directory directory t))))
+
 (ert-deftest emacsvox-eat-advice-is-current-and-direct ()
   "Current Eat targets use native advice directly."
   (dolist (target emacsvox-eat--advice-targets)

@@ -358,9 +358,11 @@ Do nothing when an input start is already known for the current prompt."
     (let ((original (eat-term-parameter eat-terminal 'ui-command-function)))
       (when (and (functionp original)
                  (not (eq original #'emacsvox-eat--prompt-ui-command)))
-        (setf (eat-term-parameter eat-terminal 'emacsvox-eat-original-ui-command) original
-              (eat-term-parameter eat-terminal 'ui-command-function)
-              #'emacsvox-eat--prompt-ui-command)))))
+        ;; The optional package can be absent when Emacsvox is compiled.
+        ;; Call its public setter directly in both observer installers.
+        (eat-term-set-parameter eat-terminal 'emacsvox-eat-original-ui-command original)
+        (eat-term-set-parameter eat-terminal 'ui-command-function
+                                #'emacsvox-eat--prompt-ui-command)))))
 
 (defun emacsvox-eat--retain-screen-change (diff snapshot)
   "Retain terminal DIFF ending at SNAPSHOT for explicit review."
@@ -842,15 +844,11 @@ the terminal still existed instead of consulting its deleted cursor."
     (let ((current
            (eat-term-parameter eat-terminal 'ring-bell-function)))
       (unless (eq current #'emacsvox-eat--ring-bell)
-        (setf
-         (eat-term-parameter
-          eat-terminal 'emacsvox-eat-original-ring-bell-function)
-         current)
-        (setf
-         (eat-term-parameter eat-terminal 'emacsvox-eat-buffer)
-         (current-buffer))
-        (setf (eat-term-parameter eat-terminal 'ring-bell-function)
-              #'emacsvox-eat--ring-bell)))))
+        (eat-term-set-parameter
+         eat-terminal 'emacsvox-eat-original-ring-bell-function current)
+        (eat-term-set-parameter eat-terminal 'emacsvox-eat-buffer (current-buffer))
+        (eat-term-set-parameter eat-terminal 'ring-bell-function
+                                #'emacsvox-eat--ring-bell)))))
 
 (defun emacsvox-eat--eshell-visual-command-p ()
   "Return non-nil in a normal EAT buffer launched for an Eshell visual command."
