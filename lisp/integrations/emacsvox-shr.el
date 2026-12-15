@@ -42,6 +42,18 @@
 (defvar-local emacsvox-eww-a-speaker nil
   "Specialized link speaker.")
 
+(defun emacsvox--advice-shr-urlify-after (start &rest _)
+  "Keep the link at START distinct from an adjacent one-letter link."
+  ;; SHR finds the next change of `shr-tab-stop'.  Two adjacent t
+  ;; values would make the second destination unreachable.
+  (when (and (> start (point-min)) (< start (point))
+             (get-text-property (1- start) 'shr-tab-stop)
+             (get-text-property start 'shr-tab-stop))
+    (put-text-property start (1+ start) 'shr-tab-stop start)))
+
+(advice-add 'shr-urlify :after #'emacsvox--advice-shr-urlify-after
+            '((name . emacsvox)))
+
 (defvar emacsvox-shr--link-origin nil
   "Position before the current SHR link command.")
 

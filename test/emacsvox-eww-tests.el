@@ -1290,5 +1290,23 @@
       (let ((emacsvox-eww-a-speaker (lambda () (ert-fail "No link to read"))))
         (call-interactively (key-binding "f"))))))
 
+(ert-deftest emacsvox-eww-adjacent-single-letter-links-are-separate-stops ()
+  "Visit adjacent links, even when their addresses are the same."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(p nil "First " (a ((href . "https://example.invalid/same")) "X")
+         (a ((href . "https://example.invalid/same")) "Y")
+         (a ((href . "https://example.invalid/third")) "Z") " Last"))
+    (dolist (step '(("f" "X" "same") ("f" "Y" "same") ("f" "Z" "third")
+                    ("b" "Y" "same") ("b" "X" "same")))
+      (let* ((key (car step))
+             (wire (car (emacsvox-test--eww-output
+                         (lambda () (call-interactively (key-binding key)))))))
+        (should (looking-at (cadr step)))
+        (should (equal (shr-url-at-point nil)
+                       (concat "https://example.invalid/" (caddr step))))
+        (should (string-match-p (cadr step) wire))
+        (should-not (string-match-p "XY\\|YZ\\|Last\\|example" wire))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
