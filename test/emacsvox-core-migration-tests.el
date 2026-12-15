@@ -232,7 +232,7 @@
     (scroll-other-window-down :around emacsvox--advice-scroll-other-window-around)
     (pop-to-buffer :after emacsvox--advice-pop-to-buffer-after)
     (scratch-buffer :after emacsvox--advice-scratch-buffer-after)
-    (display-buffer :after emacsvox--advice-display-buffer-after)
+    (display-buffer :around emacsvox--advice-display-buffer-around)
     (rename-buffer :after emacsvox--advice-rename-buffer-after)
     (rename-uniquely :after emacsvox--advice-rename-uniquely-after)
     (make-frame-command :after emacsvox--advice-make-frame-command-after)
@@ -1044,33 +1044,27 @@
       '((icon select-object) speak-mode-line)))))
 
 (ert-deftest emacsvox-core-display-buffer-advice-uses-explicit-argument ()
-  "Display feedback names its explicit argument."
-  (let ((ems--interactive-fn-name 'display-buffer)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (apply #'format format-string arguments)
-                  events))))
-      (emacsvox--advice-display-buffer-after
-       "notes" 'display-action 'frame))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) "Displayed notes")))))
+  "Identify the displayed buffer even when the original window keeps focus."
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Display notes")
+      (let ((target (current-buffer)) result events)
+        (cl-letf (((symbol-function 'emacsvox-speak--echo-result)
+                   (lambda (_module text _facts _occasion icon)
+                     (push (list text icon) events))))
+          (setq result (funcall-interactively #'display-buffer target)))
+        (should (eq (window-buffer result) target))
+        (should (equal events '(("Displayed Display notes" open-object))))))))
 
 (ert-deftest emacsvox-core-display-buffer-advice-is-quiet-programmatically ()
-  "Programmatic display calls do not produce speech feedback."
-  (let ((ems--interactive-fn-name nil)
-        feedback)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (&rest _) (setq feedback t)))
-              ((symbol-function 'message)
-               (lambda (&rest _) (setq feedback t))))
-      (emacsvox--advice-display-buffer-after "notes"))
-    (should-not feedback)))
+  "Displaying a buffer from Lisp leaves the announcement to its caller."
+  (save-window-excursion
+    (with-temp-buffer
+      (let (feedback)
+        (cl-letf (((symbol-function 'emacsvox-speak--echo-result)
+                   (lambda (&rest _) (setq feedback t))))
+          (should (eq (window-buffer (display-buffer (current-buffer))) (current-buffer))))
+        (should-not feedback)))))
 
 (ert-deftest emacsvox-core-window-configuration-advice-preserves-feedback ()
   "Generic window changes emit resize feedback once when interactive."
@@ -1312,6 +1306,67 @@
       (delete-process tts-speaker-process)
       (when (buffer-live-p target) (kill-buffer target))
       (when (buffer-live-p other) (kill-buffer other)))))
+
+(ert-deftest emacsvox-core-graphical-display-buffer-verifies-window ()
+  "Report a displayed buffer once, with a safe label and a surviving cue."
+  (skip-unless (display-graphic-p))
+  (let* ((origin (generate-new-buffer "Window origin"))
+         (target (generate-new-buffer "PrivateWindow: Reader"))
+         (tts-speaker-process (make-pipe-process :name "display" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-quiet nil) (tts-program "log-null") (emacsvox-play-program nil)
+         (emacsvox-speak-messages t) (inhibit-message nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer origin)
+          (with-current-buffer target
+            (setq-local header-line-format (propertize "PrivateWindow" 'secret t)
+                        buffer-read-only t))
+          (dolist (form '(suppressed buffer name))
+            (delete-other-windows)
+            (setq-local emacsvox-use-icons t)
+            (let* ((emacsvox-last-message nil) (emacsvox-aural-presentation-history nil)
+                   result writes plans
+                   (emacsvox-aural-plan-presented-hook
+                    (list (lambda (plan) (push plan plans)))))
+              (cl-letf (((symbol-function 'process-send-string)
+                         (lambda (process command)
+                           (when (eq process tts-speaker-process) (push command writes))))
+                        ((symbol-function 'tts-voice-reset-code) (lambda () "")))
+                (setq result
+                      (funcall-interactively
+                       #'display-buffer (if (eq form 'name) (buffer-name target) target)
+                       (if (eq form 'suppressed)
+                           '((display-buffer-no-window) (allow-no-window . t))
+                         '(display-buffer-pop-up-window))))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (let ((wire (apply #'concat (nreverse writes))))
+                (if (eq form 'suppressed)
+                    (progn
+                      (should-not result)
+                      (should-not (get-buffer-window target))
+                      (should-not (string-match-p "open-object\\|Displayed" wire)))
+                  (should (eq (window-buffer result) target))
+                  (should-not (eq result (selected-window)))
+                  (should (string-match "open-object" wire))
+                  (should-not (string-match-p "open-object\\|^s$" wire (match-end 0)))
+                  (should (string-match "Displayed hidden password" wire (match-end 0)))
+                  (should (string-match "Reader" wire (match-end 0)))
+                  (let* ((entry (car plans))
+                         (facts (emacsvox-aural-concrete-plan-facts entry))
+                         (context (emacsvox-aural-concrete-plan-context entry)))
+                    (should (eq (plist-get context :module) 'core))
+                    (should (eq (plist-get context :occasion) 'state-change))
+                    (should (eq (plist-get facts :role) 'buffer-entry))
+                    (should (memq 'read-only (plist-get facts :states)))))
+                (should-not (string-search "PrivateWindow" wire))
+                (should-not (string-search "PrivateWindow"
+                                           (prin1-to-string emacsvox-aural-presentation-history)))))))
+      (delete-process tts-speaker-process)
+      (kill-buffer origin)
+      (kill-buffer target))))
 
 (provide 'emacsvox-core-migration-tests)
 ;;; emacsvox-core-migration-tests.el ends here

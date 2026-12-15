@@ -1185,7 +1185,7 @@ to ORIGINAL unchanged."
  '((name . emacsvox)))
 
 (advice-add
- 'display-buffer :after #'emacsvox--advice-display-buffer-after
+ 'display-buffer :around #'emacsvox--advice-display-buffer-around
  '((name . emacsvox)))
 
 (advice-add

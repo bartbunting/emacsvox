@@ -38,6 +38,10 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+(declare-function emacsvox-aural--buffer-entry-facts "emacsvox-aural-provider-workflows"
+                  (buffer))
 
 (defun emacsvox--speak-scrolled-window ()
   "Read the selected window at its actual size and scroll position."
@@ -133,14 +137,18 @@ Consume the interactive marker before cleanup can kill related buffers."
   (when (ems-interactive-p 'scratch-buffer)
     (emacsvox-speak--destination 'tick-tick)))
 
-(defun emacsvox--advice-display-buffer-after (buffer-or-name &rest _)
-  "Announce interactively displaying BUFFER-OR-NAME."
-  (when (ems-interactive-p 'display-buffer)
-    (emacsvox-icon 'open-object)
-    (message "Displayed %s"
-             (if (bufferp buffer-or-name)
-                 (buffer-name buffer-or-name)
-               buffer-or-name))))
+(defun emacsvox--advice-display-buffer-around (original &rest arguments)
+  "Report the window returned by interactive calls to ORIGINAL with ARGUMENTS."
+  (let* ((interactivep (ems-interactive-p 'display-buffer))
+         (window (apply original arguments)))
+    (when (and interactivep (window-live-p window))
+      (let ((buffer (window-buffer window)))
+        (emacsvox-speak--echo-result
+         'core (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
+         (append (emacsvox-aural--buffer-entry-facts buffer)
+                 '(:events (operation-completed)))
+         'state-change 'open-object)))
+    window))
 
 (defun emacsvox--advice-make-frame-command-after (&rest _)
   "Announce interactively creating a frame."
