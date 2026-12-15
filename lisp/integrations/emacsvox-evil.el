@@ -309,10 +309,11 @@
 
 ;;;  State Hooks:
 
-(defun  emacsvox-evil-state-change-hook  ()
+(defun emacsvox-evil-state-change-hook ()
   "State change feedback."
-  
-  (when (and evil-previous-state evil-next-state
+  ;; Evil temporarily changes state while running commands such as Help.
+  (when (and (not (bound-and-true-p evil-no-display))
+             evil-previous-state evil-next-state
              (not (eq evil-previous-state evil-next-state)))
     (emacsvox-icon 'select-object)
     (tts-notify

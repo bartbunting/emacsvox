@@ -131,5 +131,23 @@
       (should (= calls 1))
       (should (equal spoken "help"))))))
 
+(ert-deftest emacsvox-evil-silences-temporary-state-changes ()
+  "Commands such as character Help can visit Emacs state and return."
+  (with-temp-buffer
+    (evil-local-mode 1)
+    (evil-normal-state)
+    (let (events)
+      (cl-letf (((symbol-function 'tts-notify)
+                 (lambda (text &rest _) (push text events)))
+                ((symbol-function 'emacsvox-icon)
+                 (lambda (icon) (push icon events))))
+        (evil-with-state emacs (should (eq evil-state 'emacs)))
+        (should (eq evil-state 'normal))
+        (should-not events)
+        (call-interactively #'evil-emacs-state)
+        (should (eq evil-state 'emacs))
+        (should (equal events '("Changing state from normal to emacs"
+                                select-object)))))))
+
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here
