@@ -134,6 +134,7 @@ Use a private process advertising structured delivery, without sending audio."
                       (base64-decode-string (match-string 1 wire)) 'utf-8)
                      :object-type 'plist :array-type 'list))))
             (list :wire wire :timeline timeline :submission submission)))
+      (tts--cancel-process-tracked-dispatches process 'cancelled)
       (delete-process process))))
 
 (ert-deftest emacsvox-aural-native-rule-rich-style-reaches-final-wire ()
@@ -2357,6 +2358,7 @@ write.  State synchronization lines in a combined write are ignored."
              (equal (plist-get envelope :delivery_policy) "replaceable"))
             (should
              (equal (plist-get envelope :replacement_key) "navigation"))))
+      (tts--cancel-process-tracked-dispatches process 'cancelled)
       (delete-process process))))
 
 (ert-deftest emacsvox-aural-navigation-hard-stops-only-its-main-lane ()
@@ -2402,6 +2404,7 @@ write.  State synchronization lines in a combined write are ignored."
           (should (= (length writes) 1))
           (should
            (string-match-p "\\`emacsvox_timeline " (car writes))))
+      (tts--cancel-process-tracked-dispatches process 'cancelled)
       (delete-process process))))
 
 (ert-deftest emacsvox-aural-notification-submission-is-atomic-and-lane-owned ()
@@ -2570,6 +2573,7 @@ write.  State synchronization lines in a combined write are ignored."
                         (plist-get position :utf8_offset))))
                    tones)
                   (list (list 440.0 0) (list 1300.0 wedge-offset)))))))
+        (tts--cancel-process-tracked-dispatches process 'cancelled)
         (delete-process process))))))
 
 (ert-deftest emacsvox-aural-keeps-whole-legacy-packet-on-raw-write ()

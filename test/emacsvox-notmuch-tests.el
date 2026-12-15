@@ -5383,6 +5383,7 @@ Return the beginning of the inserted row."
             (should (equal interruptions (list (list main nil))))
             (should (= (length writes) 2))
             (should (eq (caar writes) main))))
+      (tts--cancel-process-tracked-dispatches main 'cancelled)
       (delete-process main)
       (delete-process notification))))
 

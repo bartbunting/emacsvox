@@ -2259,6 +2259,9 @@
            :name "emacsvox-lifecycle-diagnostic-test"
            :buffer nil :noquery t))
          (tts-program "omnivox")
+         (tts--prepared-owners (make-hash-table :test #'eql))
+         (tts--marker-dispatches (make-hash-table :test #'eql))
+         (tts--tracked-dispatches (make-hash-table :test #'eql))
          (tts--dispatch-lifecycles (make-hash-table :test #'eql))
          events)
     (unwind-protect
@@ -2308,6 +2311,9 @@
           (make-pipe-process
            :name "emacsvox-lifecycle-cancellation-test"
            :buffer nil :noquery t))
+         (tts--prepared-owners (make-hash-table :test #'eql))
+         (tts--marker-dispatches (make-hash-table :test #'eql))
+         (tts--tracked-dispatches (make-hash-table :test #'eql))
          (tts--dispatch-lifecycles (make-hash-table :test #'eql))
          events)
     (unwind-protect
