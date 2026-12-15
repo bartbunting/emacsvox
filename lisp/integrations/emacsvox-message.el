@@ -80,6 +80,7 @@
         ',target ,where #',function '((name . emacsvox))))))
 
 (defvar emacsvox--message-presenter)
+(defvar emacsvox-speak-messages)
 
 (defvar-local emacsvox-message--send-active nil
   "Non-nil while Emacsvox is reporting a Message send operation.")
@@ -252,29 +253,98 @@
  message-mode-map (kbd "C-c C-f C-p")
  #'emacsvox-message-speak-compose-status)
 
-(defun emacsvox--advice-mml-attach-file-after (file &rest _)
-  "Confirm attaching FILE to a Message buffer."
-  (when (derived-mode-p 'message-mode)
-    (emacsvox-icon 'save-object)
-    (tts-speak
-     (format "Attached %s"
-             (file-name-nondirectory (expand-file-name file))))))
+(defun emacsvox-message--protect-attributes (fields start end)
+  "Mark private FIELDS in the inserted MML tag between START and END.
+Skip each quoted value as a unit so it cannot masquerade as another key."
+  (save-excursion
+    (save-match-data
+      (with-syntax-table mml-syntax-table
+        (with-silent-modifications
+          (goto-char start)
+          (while (and fields (re-search-forward " \\([a-z]+\\)=" end t))
+            (let ((key (match-string-no-properties 1))
+                  (value (point)))
+              (goto-char (min end (or (ignore-errors (scan-sexps value 1)) end)))
+              (when (member key fields)
+                (put-text-property value (point) 'emacsvox-aural--password-source 'hidden)
+                (setq fields (remove key fields)))))
+          ;; If a tag did not parse, protect only the new insertion.
+          (when fields
+            (put-text-property start end 'emacsvox-aural--password-source 'hidden)))))))
 
-(advice-add
- 'mml-attach-file :after #'emacsvox--advice-mml-attach-file-after
- '((name . emacsvox)))
+(defun emacsvox-message--attachment-label (name from-buffer)
+  "Return a protected buffer NAME or basename for an attachment."
+  (if (bufferp name)
+      (buffer-name name)
+    ;; File name operations drop properties.  Inspect the corresponding
+    ;; suffix of the original string, including any protection on it.
+    (let ((short (if from-buffer name (file-name-nondirectory name))))
+      (if (and (string-suffix-p short name)
+               (not (emacsvox-aural--private-printed-value-p
+                     (substring name (- (length name) (length short))))))
+          short
+        "hidden text"))))
 
-(defun emacsvox--advice-mml-attach-buffer-after (buffer &rest _)
-  "Confirm attaching BUFFER to a Message buffer."
-  (when (derived-mode-p 'message-mode)
-    (emacsvox-icon 'save-object)
-    (tts-speak
-     (format "Attached buffer %s"
-             (if (bufferp buffer) (buffer-name buffer) buffer)))))
+(defun emacsvox-message--attach (original arguments from-buffer)
+  "Call ORIGINAL with ARGUMENTS and confirm a file or, for FROM-BUFFER, a buffer."
+  (if (not (derived-mode-p 'message-mode))
+      (apply original arguments)
+    (let* ((fields (if from-buffer
+                       '("buffer" "type" "description" "disposition" "filename")
+                     '("filename" "type" "description" "disposition")))
+           (private (cl-loop for key in fields for value in arguments
+                             when (emacsvox-aural--private-printed-value-p value)
+                             collect key))
+           (name (car arguments))
+           (hidden (member (car fields) private))
+           (label (emacsvox-message--attachment-label name from-buffer))
+           (origin (point))
+           (size (buffer-size))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           notice result)
+      ;; The offscreen notice uses a basename without text properties.
+      ;; Keep the location, and display a safe copy if the name was private.
+      (let ((inhibit-message (or hidden inhibit-message))
+            (message-log-max (unless hidden message-log-max))
+            (emacsvox--message-presenter
+             (lambda (args value)
+               (if (member (car args)
+                           '("The file \"%s\" has been attached at the end of the message"
+                             "The buffer \"%s\" has been attached at the end of the message"))
+                   (setq notice (car args))
+                 (and outer (funcall outer args value))))))
+        ;; Otherwise MML may print properties as part of a quoted name.
+        (setq result
+              (apply original
+                     (if private
+                         (mapcar (lambda (arg)
+                                   (if (stringp arg) (substring-no-properties arg) arg))
+                                 arguments)
+                       arguments))))
+      (when (and private (> (buffer-size) size))
+        ;; MML leaves point after the tag or restores it when appending.
+        (let ((end (if (= origin (point)) (point-max) (point))))
+          (emacsvox-message--protect-attributes
+           private (- end (- (buffer-size) size)) end)))
+      (when (and notice hidden)
+        (let ((emacsvox-speak-messages nil)) (message notice label)))
+      (emacsvox-icon 'save-object)
+      (tts-speak (concat (if from-buffer "Attached buffer " "Attached ") label
+                         (when notice " at the end of the message")))
+      result)))
 
-(advice-add
- 'mml-attach-buffer :after #'emacsvox--advice-mml-attach-buffer-after
- '((name . emacsvox)))
+(defun emacsvox--advice-mml-attach-file-around (original &rest arguments)
+  "Confirm a file attachment made by ORIGINAL with ARGUMENTS."
+  (emacsvox-message--attach original arguments nil))
+
+(defun emacsvox--advice-mml-attach-buffer-around (original &rest arguments)
+  "Confirm a buffer attachment made by ORIGINAL with ARGUMENTS."
+  (emacsvox-message--attach original arguments t))
+
+(advice-add 'mml-attach-file :around #'emacsvox--advice-mml-attach-file-around
+            '((name . emacsvox)))
+(advice-add 'mml-attach-buffer :around #'emacsvox--advice-mml-attach-buffer-around
+            '((name . emacsvox)))
 
 (defun emacsvox-message--speak-destination (field)
   "Read the destination of a jump to FIELD or another part of the draft."

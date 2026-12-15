@@ -39,9 +39,7 @@
     message-goto-from
     message-goto-mail-followup-to
     message-newline-and-reformat
-    message-setup-1
-    mml-attach-file
-    mml-attach-buffer)
+    message-setup-1)
   "Current Emacs 31 Message targets using direct after advice.")
 
 (ert-deftest emacsvox-posting-message-advice-is-directly-registered ()
@@ -52,6 +50,10 @@
     'message-send))
   (should (advice-member-p #'emacsvox--advice-message-insert-signature-around
                            'message-insert-signature))
+  (should (advice-member-p #'emacsvox--advice-mml-attach-file-around
+                           'mml-attach-file))
+  (should (advice-member-p #'emacsvox--advice-mml-attach-buffer-around
+                           'mml-attach-buffer))
   (dolist (target emacsvox-test--posting-message-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -102,22 +104,6 @@
    (eq
     (lookup-key message-mode-map (kbd "C-c C-f C-p"))
     #'emacsvox-message-speak-compose-status)))
-
-(ert-deftest emacsvox-posting-message-attachment-is-confirmed ()
-  "Adding a file announces its basename and an auditory icon."
-  (with-temp-buffer
-    (setq major-mode 'message-mode)
-    (let (events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events))))
-        (emacsvox--advice-mml-attach-file-after
-         "/tmp/reports/status.txt"))
-      (should
-       (equal
-        (nreverse events)
-        '((icon save-object) (speak "Attached status.txt")))))))
 
 (ert-deftest emacsvox-posting-message-body-and-format-feedback-differ ()
   "Body movement and newline formatting retain distinct announcements."
@@ -679,6 +665,99 @@
             (should (eq 'field (plist-get facts :role)))
             (should (eq kind (plist-get facts :field-kind)))
             (should (eq empty (and (memq 'empty (plist-get facts :states)) t)))))))))
+
+(ert-deftest emacsvox-posting-message-attachment-is-confirmed ()
+  "A protected directory must not hide the public name of the attachment."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (insert "Subject: Test\n" mail-header-separator "\n")
+    (setq-local emacsvox-use-icons t)
+    (let* ((file (concat (propertize "PrivateFolder/" 'secret t) "status.txt"))
+           (output (emacsvox-test--posting-output
+                    (lambda () (mml-attach-file file "text/plain" nil "attachment")))))
+      (should (string-match-p "Attached status.txt" (car output)))
+      (should (string-match-p "save-object" (car output)))
+      (should-not (string-match-p "PrivateFolder" (prin1-to-string output)))
+      (should (= 1 (emacsvox-message--attachment-count))))))
+
+(ert-deftest emacsvox-posting-message-protects-attachment-names ()
+  "Keep the real file or buffer in MML but protect its name on both readings."
+  (dolist (source '(file buffer))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (insert "Subject: Attachment\n" mail-header-separator "\nBody.\n")
+      (let* ((mml-attach-file-at-the-end nil)
+             (name (concat "Green Book-" (propertize "PrivateName" 'secret t) ".txt"))
+             (target (if (eq source 'file) (concat "folder/" name) name))
+             (action (if (eq source 'file) #'mml-attach-file #'mml-attach-buffer))
+             (output (emacsvox-test--posting-output
+                      (lambda ()
+                        (let ((inhibit-modification-hooks (eq source 'file)))
+                          (funcall-interactively action target "text/plain"
+                                                 nil "attachment"))))))
+        (should (= 1 (emacsvox-message--attachment-count)))
+        (goto-char (point-min))
+        (re-search-forward "^<#part ")
+        (beginning-of-line)
+        (let* ((tag (save-excursion (with-syntax-table mml-syntax-table (mml-read-tag))))
+               (key (if (eq source 'file) 'filename 'buffer))
+               (line (emacsvox-test--posting-output #'emacsvox-speak-line)))
+          (should (equal target (alist-get key (cdr tag))))
+          (should (string-match-p "Attached" (car output)))
+          (should (string-match-p "text/plain" (car line)))
+          (dolist (report (list output line))
+            (should (string-match-p "hidden text" (car report)))
+            (should-not (string-match-p "PrivateName" (prin1-to-string report)))))))))
+
+(ert-deftest emacsvox-posting-message-protects-offscreen-attachment-notices ()
+  "Check the extra Message echo when the inserted tag is below the window."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (insert "Subject: Attachment\n" mail-header-separator "\n"
+              (make-string (+ 10 (window-body-height)) ?\n))
+      (goto-char (point-min))
+      (set-window-start nil (point))
+      (redisplay t)
+      (let* ((name (propertize "PrivateName.txt" 'eww-form
+                               '(:type "password" :value "PrivateName")))
+             (start (with-current-buffer (messages-buffer) (copy-marker (point-max))))
+             (result
+              (emacsvox-test--posting-output
+               (lambda ()
+                 (let ((emacsvox-speak-messages t)
+                       (tts-notify-process tts-speaker-process))
+                   (mml-attach-file name "text/plain" nil "attachment"))))))
+        (should (bobp))
+        (should (string-match-p "end of the message" (car result)))
+        (should-not (string-match-p "PrivateName" (prin1-to-string result)))
+        (with-current-buffer (messages-buffer)
+          (should-not (string-match-p "PrivateName"
+                                      (buffer-substring start (point-max)))))))))
+
+(ert-deftest emacsvox-posting-message-protects-optional-attachment-fields ()
+  "A quoted tag value carries the original characters without printed properties."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (insert "Subject: Attachment\n" mail-header-separator "\nBody.\n")
+    (let* ((description (propertize "Private description filename=other" 'secret t))
+           (filename (propertize "Private download.txt" 'secret t))
+           (output (emacsvox-test--posting-output
+                    (lambda ()
+                      (mml-attach-buffer "Notes" "text/plain" description
+                                         "attachment" filename)))))
+      (should (string-match-p "Attached buffer Notes" (car output)))
+      (goto-char (point-min))
+      (re-search-forward "^<#part ")
+      (beginning-of-line)
+      (let ((tag (save-excursion (with-syntax-table mml-syntax-table (mml-read-tag))))
+            (line (emacsvox-test--posting-output #'emacsvox-speak-line)))
+        (should (equal description (alist-get 'description (cdr tag))))
+        (should (equal filename (alist-get 'filename (cdr tag))))
+        (should (string-match-p "Notes" (car line)))
+        (should-not (string-match-p "Private" (prin1-to-string (list output line))))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
