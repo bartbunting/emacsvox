@@ -171,6 +171,14 @@ when the terminal is selected again."
 (defvar-local emacsvox-eat-application-profile 'terminal
   "Speech profile selected for this EAT session, either `terminal' or `vim'.")
 
+(defvar-local emacsvox-eat--alternate-screen-editing nil
+  "Whether to follow visible shell edits on this terminal's alternate screen.")
+
+(defun emacsvox-eat--alternate-editing-p ()
+  "Whether this session's Terminal profile follows alternate-screen edits."
+  (and emacsvox-eat--alternate-screen-editing
+       (eq emacsvox-eat-application-profile 'terminal)))
+
 (defvar-local emacsvox-eat--generation 0
   "Monotonic identity for the current EAT terminal presentation.")
 
@@ -319,7 +327,7 @@ when the terminal is selected again."
   "Maximum retained terminal characters spoken by one review command.")
 
 (defun emacsvox-eat--remember-input-row-offset (&optional snapshot)
-  "Remember the input start at the cursor in main-screen SNAPSHOT.
+  "Remember the input start at the cursor in the editable SNAPSHOT.
 Do nothing when an input start is already known for the current prompt."
   (unless emacsvox-eat--input-row-offset
     (let* ((snapshot (or snapshot emacsvox-eat--screen-snapshot))
@@ -329,7 +337,8 @@ Do nothing when an input start is already known for the current prompt."
       (when (and text
                  (integerp offset)
                  (integerp row)
-                 (not (plist-get snapshot :alternate-screen)))
+                 (or (not (plist-get snapshot :alternate-screen))
+                     (emacsvox-eat--alternate-editing-p)))
         (let ((starts (emacsvox-eat--row-start-offsets text)))
           (when (< -1 row (length starts))
             (setq emacsvox-eat--input-row-offset
@@ -853,6 +862,7 @@ the terminal still existed instead of consulting its deleted cursor."
   "Clear asynchronous EAT interaction state in the current buffer."
   (emacsvox-eat--clear-sensitive-screen-state)
   (setq emacsvox-eat-application-profile 'terminal
+        emacsvox-eat--alternate-screen-editing nil
         emacsvox-eat--secure-input-active-p nil
         emacsvox-eat--visual-command-origin-p nil
         emacsvox-eat--last-bell-at nil
@@ -1120,6 +1130,34 @@ remain available.  This also works from the terminal's frozen review buffer."
       (setq enabled emacsvox-eat-autospeak))
     (emacsvox-eat--submit
      (format "Terminal automatic feedback %s" (if enabled "enabled" "disabled"))
+     (emacsvox-eat--facts 'command-interaction 'state-changed)
+     'state-change 'button)
+    enabled))
+
+(defun emacsvox-eat-toggle-alternate-screen-editing (&optional argument)
+  "Toggle editing feedback on alternate screens for this EAT session.
+Use this for a shell in tmux.  In the Terminal profile, hear verified
+typing, horizontal movement and deletions.  Other applications using
+the same screen can also trigger feedback.  Output speech and the Vim
+profile are unaffected.  The switch starts off for each new process.
+From frozen review it controls the source terminal.  With a positive
+prefix ARGUMENT enable it, with zero or a negative prefix disable it."
+  (interactive "P")
+  (let (enabled)
+    (with-current-buffer (emacsvox-eat--control-buffer)
+      (setq enabled (if argument (> (prefix-numeric-value argument) 0)
+                      (not emacsvox-eat--alternate-screen-editing)))
+      (unless (eq enabled emacsvox-eat--alternate-screen-editing)
+        (when (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+          (emacsvox-eat--cancel-deletion)
+          (setq emacsvox-eat--recent-input nil
+                emacsvox-eat--recent-navigation-intent nil
+                emacsvox-eat--pending-navigation-intent nil
+                emacsvox-eat--input-row-offset nil
+                emacsvox-eat--input-start-row nil))
+        (setq emacsvox-eat--alternate-screen-editing enabled)))
+    (emacsvox-eat--submit
+     (format "Editing on alternate screens %s" (if enabled "on" "off"))
      (emacsvox-eat--facts 'command-interaction 'state-changed)
      'state-change 'button)
     enabled))

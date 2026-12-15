@@ -464,10 +464,10 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 
 (defconst emacsvox-eat--deletion-actions
   '(backspace delete kill backward-kill delete-or-eof)
-  "Main-screen actions that may cause a visible deletion.")
+  "Actions that may cause a visible deletion.")
 
 (defun emacsvox-eat--raw-input-action (event)
-  "Return the main-screen submit or deletion action represented by EVENT."
+  "Return the submit or deletion action represented by EVENT."
   (when event
     (let* ((modifiers (event-modifiers event))
            (basic (event-basic-type event)))
@@ -487,13 +487,15 @@ NO-NEWLINE and edits before the terminal end leave speech running."
         'kill)))))
 
 (defun emacsvox-eat--raw-input-feedback-eligible-p ()
-  "Return non-nil when raw main-screen input feedback is safe and useful."
+  "Return non-nil when raw input feedback is safe and useful."
   (and eat-terminal
        (not emacsvox-eat--secure-input-active-p)
        (emacsvox-eat--selected-buffer-p)
        (ignore-errors
          (and (eat-term-live-p eat-terminal)
-              (not (eat-term-in-alternative-display-p eat-terminal))
+              (or (not (eat-term-in-alternative-display-p eat-terminal))
+                  (and (emacsvox-eat--alternate-editing-p)
+                       (emacsvox-eat--foreground-p)))
               (emacsvox-eat--following-live-p)))))
 
 (defun emacsvox-eat--cancel-deletion ()
@@ -539,7 +541,8 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 (defun emacsvox-eat--deletion-cue-allowed-p (intent)
   "Return non-nil when INTENT warrants a cue without a visible removal.
 Shell editing shortcuts can signal end of input or an application command."
-  (not (memq (plist-get intent :action) '(backward-kill delete-or-eof))))
+  (and (not (plist-get (plist-get intent :screen) :alternate-screen))
+       (not (memq (plist-get intent :action) '(backward-kill delete-or-eof)))))
 
 (defun emacsvox-eat--resolve-deletion-as-cue ()
   "Resolve a transported deletion as a cue, or clear it when ineligible."
@@ -675,8 +678,11 @@ padding, but require all unrelated rows to remain equal."
   (when-let* ((old (plist-get intent :screen))
               ((equal (plist-get old :generation)
                       (plist-get snapshot :generation)))
-              ((not (plist-get old :alternate-screen)))
-              ((not (plist-get snapshot :alternate-screen)))
+              ((eq (plist-get old :alternate-screen)
+                   (plist-get snapshot :alternate-screen)))
+              ((or (not (plist-get snapshot :alternate-screen))
+                   (and (emacsvox-eat--alternate-editing-p)
+                        (equal (plist-get old :size) (plist-get snapshot :size)))))
               (last (plist-get old :cursor-row))
               (row (plist-get snapshot :cursor-row))
               ((integerp last)) ((integerp row))
@@ -1445,20 +1451,23 @@ Leave an isolated character to the standard character reader."
                 ((eq (aref text index) (cadr input)))
                 ((not (emacsvox-eat--snapshot-range-concealed-p
                        snapshot index (1+ index)))))
-      (if-let* (((or (nth 3 input)
-                     (and emacsvox-word-echo (eq (aref text index) ?\s))))
-                (visible (emacsvox-eat--visible-input
-                          previous snapshot cursor index (nth 3 input)))
-                (feedback (emacsvox-eat--typing-feedback (car visible) (cdr visible))))
-          (progn
-            (emacsvox-eat--submit
-             feedback (emacsvox-eat--facts 'command-input 'object-changed nil
-                                           '(:command-input-origin current))
-             'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
-            t)
-        (when emacsvox-character-echo
+      (let* ((alternate (plist-get snapshot :alternate-screen))
+             (visible (and (or alternate (nth 3 input)
+                               (and emacsvox-word-echo (eq (aref text index) ?\s)))
+                           (emacsvox-eat--visible-input
+                            previous snapshot cursor index (nth 3 input))))
+             (feedback (and visible
+                            (emacsvox-eat--typing-feedback (car visible) (cdr visible)))))
+        (cond
+         (feedback
+          (emacsvox-eat--submit
+           feedback (emacsvox-eat--facts 'command-input 'object-changed nil
+                                         '(:command-input-origin current))
+           'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
+          t)
+         ((and emacsvox-character-echo (or (not alternate) visible))
           (emacsvox-speak-this-char (aref text index))
-          t)))))
+          t))))))
 
 (provide 'emacsvox-eat-input)
 

@@ -8256,7 +8256,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
                                                              (line  216)
 * C-e q l:                               emacsvox-eat-review.
                                                              (line  183)
-* C-e q m:                               emacsvox-eat-core.  (line   39)
+* C-e q m:                               emacsvox-eat-core.  (line   55)
 * C-e q p:                               emacsvox-eat-review.
                                                              (line  207)
 * C-e q r:                               emacsvox-eat-review.
@@ -10756,12 +10756,16 @@ Function Index
                                                              (line  238)
 * emacsvox-eat-speak-visible-screen <1>: emacsvox-eat-review.
                                                              (line  241)
-* emacsvox-eat-toggle-autospeak:         emacsvox-eat-core.  (line   24)
-* emacsvox-eat-toggle-autospeak <1>:     emacsvox-eat-core.  (line   25)
+* emacsvox-eat-toggle-alternate-screen-editing: emacsvox-eat-core.
+                                                             (line   24)
+* emacsvox-eat-toggle-alternate-screen-editing <1>: emacsvox-eat-core.
+                                                             (line   26)
+* emacsvox-eat-toggle-autospeak:         emacsvox-eat-core.  (line   40)
+* emacsvox-eat-toggle-autospeak <1>:     emacsvox-eat-core.  (line   41)
 * emacsvox-eat-toggle-background-monitoring: emacsvox-eat-core.
-                                                             (line   36)
+                                                             (line   52)
 * emacsvox-eat-toggle-background-monitoring <1>: emacsvox-eat-core.
-                                                             (line   40)
+                                                             (line   56)
 * emacsvox-ediff-speak-current-difference: emacsvox-ediff.   (line   25)
 * emacsvox-ediff-speak-current-difference <1>: emacsvox-ediff.
                                                              (line   26)

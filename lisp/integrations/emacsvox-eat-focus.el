@@ -38,6 +38,7 @@
 ;; Observation and presentation state is initialized and cleared by core.
 (defvar emacsvox-eat--update-serial)
 (defvar emacsvox-eat--last-focus-presentation-identity)
+(declare-function emacsvox-eat--alternate-editing-p "emacsvox-eat-core" ())
 (declare-function emacsvox-eat--facts "emacsvox-eat-presentation"
                   (role event &optional operation properties))
 (declare-function emacsvox-eat--submit "emacsvox-eat-presentation"
@@ -275,6 +276,16 @@ DIFF and content-free NAVIGATION provide causal evidence."
               (plist-get new-region :column-start)
               signature text))))))))
 
+(defun emacsvox-eat--alternate-horizontal-p (navigation diff snapshot)
+  "Whether NAVIGATION is a verified horizontal edit movement on SNAPSHOT.
+Ignore Tab, a selection change or a text redraw in DIFF."
+  (and (emacsvox-eat--alternate-editing-p)
+       (or (memq (plist-get navigation :direction) '(left right))
+           (eq (plist-get navigation :unit) 'word))
+       (equal (plist-get navigation :cursor-row) (plist-get snapshot :cursor-row))
+       (not (plist-get diff :text-changed))
+       (not (plist-get diff :style-changed))))
+
 (defun emacsvox-eat--cursor-row-focus-change (old new diff navigation)
   "Return a conservative alternate-screen cursor-row change from OLD to NEW."
   (let ((direction (plist-get navigation :direction)))
@@ -286,6 +297,7 @@ DIFF and content-free NAVIGATION provide causal evidence."
                (not (plist-get diff :size-changed))
                (not (plist-get diff :alternate-screen-changed))
                (memq direction '(up down forward backward))
+               (not (emacsvox-eat--alternate-horizontal-p navigation diff new))
                (emacsvox-eat--coordinate-direction-p
                 direction
                 (plist-get old :cursor-row)
@@ -466,13 +478,14 @@ status text changes.  All overlapping rows above it must agree."
     t))
 
 (defun emacsvox-eat--main-screen-navigation-text (diff snapshot)
-  "Return conservative main-screen navigation feedback for DIFF and SNAPSHOT.
+  "Return conservative terminal editing feedback for DIFF and SNAPSHOT.
 Left and right movement name the rendered character reached.  Word movement
 returns the exact rendered span crossed.  Up and down movement return the
 resulting rendered input or history row without its observed prompt prefix."
   (when-let* ((navigation (plist-get diff :navigation))
               ((not (plist-get navigation :ambiguous)))
-              ((not (plist-get snapshot :alternate-screen)))
+              ((or (not (plist-get snapshot :alternate-screen))
+                   (emacsvox-eat--alternate-horizontal-p navigation diff snapshot)))
               ((not (plist-get diff :size-changed)))
               ((not (plist-get diff :alternate-screen-changed)))
               (direction (plist-get navigation :direction))
@@ -510,11 +523,14 @@ resulting rendered input or history row without its observed prompt prefix."
              (emacsvox-eat--bounded-output
               (emacsvox-eat--split-screen-rows word)))
             (word-movement-p nil)
+            ;; A tmux status line below the input adds a row separator
+            ;; even when the command ends at the cursor.
+            ((or (and (integerp offset) (= offset (length text)))
+                 (and (plist-get snapshot :alternate-screen) (eq character ?\n)))
+             "End of terminal row")
             (character
              (or (tts-char-to-speech character)
-                 (char-to-string character)))
-            ((and (integerp offset) (= offset (length text)))
-             "End of terminal row")))))
+                 (char-to-string character)))))))
       ((or 'up 'down)
        (when-let* ((rows (plist-get snapshot :rows))
                    ((< -1 new-row (length rows)))
@@ -545,7 +561,7 @@ resulting rendered input or history row without its observed prompt prefix."
                "Empty terminal input")))))))
 
 (defun emacsvox-eat--present-main-screen-navigation (diff snapshot)
-  "Present observed main-screen navigation represented by DIFF and SNAPSHOT."
+  "Present observed terminal editing movement in DIFF and SNAPSHOT."
   (when-let* ((content
                (emacsvox-eat--main-screen-navigation-text diff snapshot)))
     (emacsvox-eat--submit

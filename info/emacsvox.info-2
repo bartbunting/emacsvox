@@ -4376,8 +4376,10 @@ character mode, press ‘C-u’ directly.  Take care with ‘C-d’ on an empty
 line.  It can end the session.
 
    Editing feedback requires the selected window to follow the live
-cursor on the main screen.  Entering a protected password, switching
-terminals or reviewing scrollback suppresses it.
+cursor.  Entering a protected password, switching terminals or reviewing
+scrollback suppresses it.  On an alternate screen, use the optional
+editing feedback described in *note Full-screen applications:
+(emacsvox)EAT Full-screen Applications.
 
 12.2.4 Bells and application-screen changes
 -------------------------------------------
@@ -4550,6 +4552,9 @@ opens the integration chooser, and ‘C-e H /’ finds individual controls.
      autospeak.
    • ‘d’ chooses terse, normal, or verbose feedback.
    • ‘a’ chooses the application profile for this terminal session.
+   • ‘t’ toggles editing feedback on alternate screens, for example in a
+     tmux shell.  It starts off for each new process.  Save defaults
+     leaves this switch and the application profile unchanged.
 
    Arrows announce values and ‘<RET>’ activates a control.  Choice lists
 start on the current value; browsing does not apply a choice, ‘<RET>’
@@ -4696,6 +4701,20 @@ The default Terminal profile follows arrow movement and clear changes in
 selection highlighting.  Each application interprets printable keys.
 For editing commands and their spoken feedback, see *note Vim in EAT:
 Vim in EAT.
+
+   If you can type at a shell prompt inside ‘tmux’ but hear no editing
+feedback, press ‘C-e S t’ and close the menu with ‘q’.  You can also use
+‘M-x emacsvox-eat-toggle-alternate-screen-editing’.  In the Terminal
+profile, you now hear typing according to your echo settings, horizontal
+movement and deletions that the screen confirms.  Type ‘echo hello’ and
+press Left to hear “o”.  Press Right to hear “End of terminal row”, then
+‘C-w’ to hear “hello”.
+
+   An ordinary shell on the main screen needs no switch.  Other programs
+on the same alternate screen can trigger editing feedback too.  Use the
+same command to turn it off.  The switch affects only this terminal.  It
+leaves the Vim profile and automatic output speech alone.  Use ‘C-e q d’
+to check a command's result inside ‘tmux’.
 
    In a pager such as ‘less’, the cursor often stays on the status line.
 Press Down to hear the new bottom line above it, or Up to hear the new

@@ -10026,9 +10026,10 @@ In semi-character mode@comma{} use @kbd{C-q C-u} to send @kbd{C-u} to the termin
 In character mode@comma{} press @kbd{C-u} directly. Take care with @kbd{C-d} on an
 empty line. It can end the session.
 
-Editing feedback requires the selected window to follow the live cursor
-on the main screen. Entering a protected password@comma{} switching terminals
-or reviewing scrollback suppresses it.
+Editing feedback requires the selected window to follow the live cursor.
+Entering a protected password@comma{} switching terminals or reviewing scrollback
+suppresses it. On an alternate screen@comma{} use the optional editing feedback
+described in @ref{EAT Full-screen Applications,Full-screen applications,,emacsvox,}.
 
 @subsection Bells and application-screen changes
 
@@ -10220,6 +10221,10 @@ shell integration and automatic delivery obeys foreground autospeak.
 @kbd{d} chooses terse@comma{} normal@comma{} or verbose feedback.
 @item
 @kbd{a} chooses the application profile for this terminal session.
+@item
+@kbd{t} toggles editing feedback on alternate screens@comma{} for example in a
+tmux shell. It starts off for each new process. Save defaults leaves
+this switch and the application profile unchanged.
 @end itemize
 
 Arrows announce values and @kbd{@key{RET}} activates a control. Choice lists start on
@@ -10359,11 +10364,27 @@ it as described under @ref{EAT Passwords And Privacy,Passwords and sensitive con
 
 @cindex curses applications, EAT
 @cindex alternate screen, EAT
+@cindex tmux, EAT
+@findex emacsvox-eat-toggle-alternate-screen-editing
 
 Pagers@comma{} editors@comma{} menus and dashboards often rewrite cells on screen. The
 default Terminal profile follows arrow movement and clear changes in selection
 highlighting. Each application interprets printable keys. For editing
 commands and their spoken feedback@comma{} see @ref{Vim in EAT, , Vim in EAT}.
+
+If you can type at a shell prompt inside @code{tmux} but hear no editing
+feedback@comma{} press @kbd{C-e S t} and close the menu with @kbd{q}. You can also use
+@kbd{M-x emacsvox-eat-toggle-alternate-screen-editing}. In the Terminal
+profile@comma{} you now hear typing according to your echo settings@comma{} horizontal
+movement and deletions that the screen confirms. Type @code{echo hello} and
+press Left to hear “o”. Press Right to hear “End of terminal row”@comma{} then
+@kbd{C-w} to hear “hello”.
+
+An ordinary shell on the main screen needs no switch. Other programs on
+the same alternate screen can trigger editing feedback too. Use the
+same command to turn it off. The switch affects only this terminal.
+It leaves the Vim profile and automatic output speech alone. Use
+@kbd{C-e q d} to check a command's result inside @code{tmux}.
 
 In a pager such as @code{less}@comma{} the cursor often stays on the status line.
 Press Down to hear the new bottom line above it@comma{} or Up to hear the new

@@ -95,6 +95,7 @@
     ("EAT background cues and unread count" emacsvox-settings-integrations emacsvox-settings-integrations--eat "b")
     ("EAT prompt feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "p")
     ("EAT automatic feedback detail" emacsvox-settings-integrations emacsvox-settings-integrations--eat "d")
+    ("EAT editing on alternate screens (tmux)" emacsvox-settings-integrations emacsvox-settings-integrations--eat "t")
     ("Agent session speech level" emacsvox-settings-integrations emacsvox-settings-integrations--agent "s")
     ("Agent Shell input activation automatic or explicit" emacsvox-settings-integrations emacsvox-settings-integrations--agent "i")
     ("Agent Shell input state feedback speech earcon or both" emacsvox-settings-integrations emacsvox-settings-integrations--agent "e")

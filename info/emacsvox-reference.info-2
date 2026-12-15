@@ -60,7 +60,23 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
      Cycle terse, normal, and verbose policy for this EAT terminal.
      The command also works from the terminal’s frozen review buffer.
 
-2.128.1.2 emacsvox-eat-toggle-autospeak
+2.128.1.2 emacsvox-eat-toggle-alternate-screen-editing
+......................................................
+
+ -- Command: emacsvox-eat-toggle-alternate-screen-editing (&optional
+          argument)
+
+     Toggle editing feedback on alternate screens for this EAT session.
+     Use this for a shell in tmux.  In the Terminal profile, hear verified
+     typing, horizontal movement and deletions.  Other applications using
+     the same screen can also trigger feedback.  Output speech and the Vim
+     profile are unaffected.  The switch starts off for each new process.
+     From frozen review it controls the source terminal.  With a positive
+     prefix ARGUMENT enable it, with zero or a negative prefix disable it.
+
+     (fn &optional ARGUMENT)
+
+2.128.1.3 emacsvox-eat-toggle-autospeak
 .......................................
 
  -- Command: emacsvox-eat-toggle-autospeak (&optional argument)
@@ -72,7 +88,7 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
 
      (fn &optional ARGUMENT)
 
-2.128.1.3 emacsvox-eat-toggle-background-monitoring
+2.128.1.4 emacsvox-eat-toggle-background-monitoring
 ...................................................
 
  -- Command: emacsvox-eat-toggle-background-monitoring (&optional

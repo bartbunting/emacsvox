@@ -267,6 +267,13 @@ A nil group denotes a focused menu with buffer-only controls.")
   "Turn background output cues and unread counts on or off for this terminal."
   (interactive)
   (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-background-monitoring))
+(defun emacsvox-settings-integrations--eat-editing ()
+  "Hear typing, horizontal moves and deletions in a tmux shell.
+This terminal's other alternate-screen programs can also trigger speech.
+The switch does not affect the Vim profile or read command output.
+A new process starts with it off.  Save defaults leaves it out."
+  (interactive)
+  (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-alternate-screen-editing))
 (defconst emacsvox-settings-integrations--eat-choices
   '((profile emacsvox-eat-application-profile "Application profile"
              emacsvox-settings-integrations--eat-profile
@@ -426,7 +433,11 @@ A nil group denotes a focused menu with buffer-only controls.")
    ("a" (lambda () (emacsvox-settings-integrations--eat-label
                     'emacsvox-eat-application-profile "Application profile"))
     emacsvox-settings-integrations--eat-profile
-    :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)]
+    :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
+   ("t" (lambda () (emacsvox-settings-integrations--eat-label
+                    'emacsvox-eat--alternate-screen-editing "Editing on alternate screens"))
+    emacsvox-settings-integrations--eat-editing
+    :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)]
   ["Defaults and advanced settings"
    ("c" "Line and boundary cues, including Vim words (global)" emacsvox-aural-menu-line-cues
     :transient transient--do-stack)

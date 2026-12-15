@@ -87,7 +87,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1785 commands and 274 options.
+This chapter documents a total of 1786 commands and 274 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -9934,6 +9934,23 @@ Load `emacsvox-eat' rather than requiring this module directly.
 @format
 Cycle terse, normal, and verbose policy for this EAT terminal.
 The command also works from the terminal’s frozen review buffer.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-toggle-alternate-screen-editing
+@deffn {Command} emacsvox-eat-toggle-alternate-screen-editing  (&optional argument)
+@findex emacsvox-eat-toggle-alternate-screen-editing
+
+@format
+Toggle editing feedback on alternate screens for this EAT session.
+Use this for a shell in tmux.  In the Terminal profile, hear verified
+typing, horizontal movement and deletions.  Other applications using
+the same screen can also trigger feedback.  Output speech and the Vim
+profile are unaffected.  The switch starts off for each new process.
+From frozen review it controls the source terminal.  With a positive
+prefix ARGUMENT enable it, with zero or a negative prefix disable it.
+
+(fn &optional ARGUMENT)
 @end format
 @end deffn
 
