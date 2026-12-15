@@ -56,6 +56,23 @@ cannot establish how speech sounds or which cues you can hear.
   and completion could also reveal protected text. See =f01482a50=,
   =3d30f1d1d= and =c6bfbc0e6=. Native message text remains available
   to Emacs.
+- Function review and narrowing could expose a hidden name or misread
+  a percent sign. =369f6976b= checks the source of a reported name.
+  A Python provider can omit the enclosing class after narrowing.
+  =51b2cb20c= tests both providers. Names that a custom provider transforms
+  beyond recognition in the source still need review.
+- Copying or killing text could lose a secret overlay. Selecting an
+  earlier kill could discard protection during completion or editing.
+  =66c257887= and =18f3c48ca= keep the copied characters intact and
+  protect speech in the destination. When a copy filter changes the
+  offsets of protected text, the entire result is masked.
+- Isearch could reveal protected queries during a yank, a failed
+  extension, undo or history recall. =00295c5b1= and =d568613f4= keep
+  the protection through case conversion and regexp quoting. Tests
+  cover both directions and the earlier kill selected with Meta-Y.
+  Emacs still stores the actual search string.
+- Lowercasing a multibyte string can discard text properties.
+  =f44de6b96= protects status fields before converting them.
 
 * Reading, editing and completion
 
@@ -132,6 +149,20 @@ cannot establish how speech sounds or which cues you can hear.
 - A percentage jump could stop on the previous line or treat a fractional
   value as one percent. Toggling between buffer ends repeated the position
   in interactive Emacs. See =64da9eb0b= and =10deb8fbe=.
+- With a prefix, filename inspection in Dired could replace the last
+  copy with an empty string. =daccf3e48= speaks and copies the directory
+  name, preserving the path at the root.
+- Lines were off by one away from column zero. =0342e8660= reports
+  absolute line numbers and percentages within the accessible text.
+  =cf7c0ef55= expands mode-line formats, separates adjacent fields
+  and reports narrowing even when only the end is hidden.
+- Repeating a request for the column, percentage, function or buffer
+  size could be silent. =c5a4fcfa9= handles explicit inspections
+  independently of automatic message speech.
+- Battery alerts never started from an unknown previous level.
+  =ef506a2b4= cues the first valid discharging reading below ten
+  percent and rearms on charge. Synthetic updates verify cue selection.
+  Check the device's status strings and the audible warning separately.
 
 * Delivery and interruption
 
@@ -155,5 +186,5 @@ cannot establish how speech sounds or which cues you can hear.
 
 * Next checks
 
-Check line and position reports in narrowed buffers. Continue with search,
-file and buffer management, structured text, messages and speech backends.
+Check widening, search failures, replacement and Occur. Continue with file
+and buffer management, structured text, messages and speech backends.
