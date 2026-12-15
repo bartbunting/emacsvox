@@ -294,8 +294,19 @@
   (emacsvox-icon 'large-movement)
   (message "Beginning of message body"))
 
-(emacsvox-message--define-advice message-insert-signature :after
-  (message "Signed the article."))
+(defun emacsvox--advice-message-insert-signature-around (original &rest arguments)
+  "Report whether ORIGINAL inserted a signature with ARGUMENTS."
+  (if (not (ems-interactive-p 'message-insert-signature))
+      (apply original arguments)
+    (let ((size (buffer-size)))
+      (prog1 (apply original arguments)
+        (message (if (> (buffer-size) size)
+                     "Signature inserted"
+                   "No signature inserted"))))))
+
+(advice-add 'message-insert-signature :around
+            #'emacsvox--advice-message-insert-signature-around
+            '((name . emacsvox)))
 
 (emacsvox-message--define-advice message-beginning-of-line :before
   (tts-stop 'all)

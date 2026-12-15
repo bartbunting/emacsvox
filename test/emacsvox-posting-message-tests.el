@@ -33,7 +33,6 @@
     message-goto-distribution
     message-insert-citation-line
     message-insert-to
-    message-insert-signature
     message-insert-newsgroups
     message-insert-courtesy-copy
     message-goto-from
@@ -50,6 +49,8 @@
    (advice-member-p
     #'emacsvox--advice-message-send-around
     'message-send))
+  (should (advice-member-p #'emacsvox--advice-message-insert-signature-around
+                           'message-insert-signature))
   (dolist (target emacsvox-test--posting-message-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -556,6 +557,38 @@
                      '(stop progress "Sending message"
                             stop key "Delivery scheduled"
                             stop task-done "Message sent"))))))
+
+(ert-deftest emacsvox-posting-message-reports-signature-insertion ()
+  "An interactive request can insert a footer or leave the draft unchanged."
+  (dolist (add '(t nil))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (insert "Subject: Test\n" mail-header-separator "\nBody\n")
+      (let* ((message-signature (lambda () (and add "PrivateFooter\n")))
+             (message-signature-file nil)
+             (message-log-max t)
+             (before (buffer-string))
+             (start (with-current-buffer (messages-buffer)
+                      (copy-marker (point-max))))
+             (result
+              (emacsvox-test--posting-output
+               (lambda ()
+                 (let ((emacsvox-last-message nil)
+                       (emacsvox-speak-messages t)
+                       (tts-notify-process tts-speaker-process))
+                   (call-interactively (key-binding (kbd "C-c C-w")))))))
+             (expected (if add "Signature inserted" "No signature inserted")))
+        (if add
+            (should (string-suffix-p "PrivateFooter\n" (buffer-string)))
+          (should (equal before (buffer-string))))
+        (should (equal expected
+                       (with-current-buffer (messages-buffer)
+                         (string-trim
+                          (buffer-substring-no-properties start (point-max))))))
+        (when (display-graphic-p)
+          (should (string-match-p expected (car result))))
+        (should-not (string-match-p "PrivateFooter\\|Signed the article"
+                                    (prin1-to-string result)))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
