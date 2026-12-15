@@ -406,6 +406,44 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
          (apply-partially #'emacsvox--extract-kill filter-buffer-substring-function)))
     (apply original arguments)))
 
+(defun emacsvox--protect-yanked-range (start end kind)
+  "Retain only the speech protection KIND missing from START through END."
+  (let ((pos start))
+    (while (and (< pos end)
+                (or (emacsvox-aural--password-at-p pos) (get-char-property pos 'secret)))
+      (setq pos (next-char-property-change pos end)))
+    (when (< pos end)
+      ;; An overlay would disappear on undo and expose the text on redo.
+      (with-silent-modifications
+        (put-text-property start end 'emacsvox-aural--password-source kind)
+        (emacsvox--overlay-nonsticky start end '(emacsvox-aural--password-source))))))
+
+(defun emacsvox--advice-insert-for-yank-around (original string)
+  "Keep protected parts of STRING private if ORIGINAL strips their properties."
+  (let* ((buffer (current-buffer)) (start (point))
+         (mask (and (stringp string)
+                    (or yank-transform-functions
+                        (eq yank-excluded-properties t)
+                        (memq 'secret yank-excluded-properties)
+                        (memq 'eww-form yank-excluded-properties)
+                        (memq 'emacsvox-aural--password-source yank-excluded-properties)
+                        (text-property-not-all 0 (length string) 'yank-handler nil string))
+                    (emacsvox-aural--mask-passwords string))))
+    (prog1 (funcall original string)
+      (when (and mask (not (eq string mask)) (eq buffer (current-buffer))
+                 (<= (point-min) start) (< start (point)))
+        ;; A transform can move or expand the protected characters.
+        (if (not (equal string (buffer-substring-no-properties start (point))))
+            (emacsvox--protect-yanked-range start (point) 'hidden)
+          (let ((offset 0) (limit (length mask)) from)
+            (while (setq from (text-property-not-all
+                               offset limit 'emacsvox-aural--masked-password nil mask))
+              (setq offset (next-single-property-change
+                            from 'emacsvox-aural--masked-password mask limit))
+              (emacsvox--protect-yanked-range
+               (+ start from) (+ start offset)
+               (get-text-property from 'emacsvox-aural--masked-password mask)))))))))
+
 (defun emacsvox--advice-read-from-kill-ring-around (original prompt)
   "Keep protection on the result of ORIGINAL without importing formatting."
   ;; Completion and history edits can change the text.  Read the properties

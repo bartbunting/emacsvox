@@ -1123,6 +1123,8 @@ to ORIGINAL unchanged."
 
 (advice-add 'read-from-kill-ring :around #'emacsvox--advice-read-from-kill-ring-around
             '((name . emacsvox)))
+(advice-add 'insert-for-yank :around #'emacsvox--advice-insert-for-yank-around
+            '((name . emacsvox)))
 
 (advice-add
  'kill-region :around #'emacsvox--advice-kill-region-around
