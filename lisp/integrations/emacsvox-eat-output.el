@@ -454,7 +454,9 @@ shorter row. Its rendered buffer uses one position per terminal cell."
   (and (get-text-property newline 'eat--t-wrap-line)
        (save-excursion
          (goto-char newline)
-         (>= (- newline (line-beginning-position)) width))))
+         ;; EAT marks existing text as a field between updates.  The
+         ;; newly appended part alone can be shorter than the row.
+         (>= (- newline (pos-bol)) width))))
 
 (defun emacsvox-eat--forward-output-line (limit width)
   "Move past one hard line break by LIMIT, ignoring soft wraps at WIDTH.

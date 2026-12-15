@@ -617,6 +617,7 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                    (("\r\nAgain? ") ("Again? "))
                    (("sample" "-input" "\r\ntry again\r\n") ("try again"))
                    (("sample-input\r\naccepted\r\n") ("accepted"))
+                   (("sample-input" "\r\nnext\r\n") ("next"))
                    (("1" " 2%" "\r\nreply\r\n") ("reply"))
                    (("1" away " 2%" back " 3%" "\r\nreply\r\n") ("reply"))
                    ((away "sample\r\nreply\r\n" back) nil)
@@ -645,8 +646,10 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
               (setf (eat-term-parameter eat-terminal 'ui-command-function) #'eat--handle-uic)
               (emacsvox-eat--install-prompt-observer)
               (eat-term-resize eat-terminal 20 5)
-              (eat-term-process-output eat-terminal "Secure input> ")
-              (eat-term-redisplay eat-terminal)
+              ;; Use the queue so EAT applies the terminal field between
+              ;; updates, including halfway through a wrapped echo.
+              (emacsvox-eat-test--deliver-queued-output "Secure input> ")
+              (setq speech nil)
               (eat-send-password)
               (should-not emacsvox-eat--screen-snapshot)
               (should (equal speech '("Secure terminal input sent")))
@@ -655,13 +658,13 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                 (pcase chunk
                   ('away (setq foreground nil) (emacsvox-eat--check-foreground))
                   ('back (setq foreground t))
-                  (_ (emacsvox-eat-test--deliver-screen eat-terminal chunk))))
+                  (_ (emacsvox-eat-test--deliver-queued-output chunk))))
               (should (equal (nreverse speech) (cadr case)))
               (setq speech nil)
-              (emacsvox-eat-test--deliver-screen eat-terminal "\r\nmore\r\n")
+              (emacsvox-eat-test--deliver-queued-output "\r\nmore\r\n")
               (should (equal speech '("more"))))
           (emacsvox-eat--clear-transient-state)
-          (eat-term-delete eat-terminal))))))
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-password-cancellation-clears-secure-state ()
   "A quit from protected input is re-signalled after content-free cleanup."
