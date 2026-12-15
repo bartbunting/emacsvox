@@ -10289,20 +10289,29 @@ still be accessible while individual exit status remains unavailable.
 
 Use @kbd{M-x eat-send-password @key{RET}} for a terminal password. In character mode@comma{}
 first press @kbd{M-@key{RET}} to return to semi-character mode so command entry reaches
-Emacs rather than the terminal program. Enter the secret only in the protected
-password prompt. EAT uses Emacs's password reader rather than recording those
-keystrokes in command lossage.
-Emacsvox suppresses observation and bell speech during the command@comma{} clears
-content-bearing retained state before and after it@comma{} and announces only whether
-secure input was sent or cancelled. If a program echoes the input@comma{}
-automatic speech skips that row@comma{} including any part that wraps. Speech
-can resume on a new line or at an identified prompt. A program can
-still print the same information later as ordinary output.
+Emacs. Enter the secret only in the protected password prompt. EAT uses
+Emacs's password reader@comma{} which keeps those keystrokes out of the recent
+key history.
+
+During the command@comma{} Emacsvox suspends terminal observation and bell
+speech. Before and after the command@comma{} it clears the saved screen@comma{}
+frozen review and pending terminal feedback. You hear only whether
+secure input was sent or cancelled.
+If the program echoes the input@comma{} automatic speech skips that row@comma{}
+including any part that wraps@comma{} even if you press another key. Feedback
+can resume on a new line@comma{} at a recognised prompt or when the program
+switches between the main and alternate screens.
+
+If a program visibly prints your password@comma{} the text can remain in
+scrollback. Once the reply arrives@comma{} reading the screen with @kbd{C-e q s}
+or opening frozen review with @kbd{C-e q r} can expose the password too.
+The program can also print it again later as ordinary spoken output.
 
 Ordinary no-echo input does not establish that boundary. EAT exposes no public
 echo-state signal@comma{} and a quiet repaint is not evidence of password entry.
-Typing a secret through normal terminal input can leave keystrokes in Emacs
-lossage. Backspace or Delete may give a content-free deletion tone@comma{} but speech
+Typing a secret through normal terminal input can leave keystrokes in the
+recent key history@comma{} called lossage. Backspace or Delete may give a
+content-free deletion tone@comma{} but speech
 names content only when one unambiguous visible removal is exposed.
 
 When a terminal program conceals text@comma{} @kbd{C-e c} says “dot” on a concealed
