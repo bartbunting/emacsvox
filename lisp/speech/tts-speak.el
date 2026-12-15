@@ -971,7 +971,9 @@ FACTS as an internal semantic position."
          (start nil)
          (personality nil)
          (replacement nil))
-    (while (re-search-forward reg nil t)
+    ;; An empty pattern left in a running session cannot advance the
+    ;; search and has no length to divide by in the counted form.
+    (while (and (> len 0) (re-search-forward reg nil t))
       (setq personality (tts-get-style (match-beginning 0)))
       (setq replacement
             (if (eq 'all mode)
@@ -1320,21 +1322,17 @@ notification process."
 ;;;   adding cleanup patterns:
 
 (defun tts-add-cleanup-pattern (&optional delete)
-  "Add this pattern to the list of repeating patterns.
-  Optional interactive prefix arg deletes
-this pattern if previously added.    "
+  "Add a nonempty literal pattern to repeat cleanup.
+With a prefix argument DELETE, remove a pattern instead."
   (interactive "P")
-  
-  (cond
-   (delete
-    (setq tts-cleanup-repeats
-          (delete
-           (read-from-minibuffer "Specify repeating pattern to delete: ")
-           tts-cleanup-repeats)))
-   (t
-    (cl-pushnew (read-from-minibuffer "Specify repeating pattern: ")
-                tts-cleanup-repeats
-                :test #'string-equal))))
+  (if delete
+      (setq tts-cleanup-repeats
+            (delete (read-from-minibuffer "Specify repeating pattern to delete: ")
+                    tts-cleanup-repeats))
+    (let ((pattern (read-from-minibuffer "Specify repeating pattern: ")))
+      (when (string-empty-p pattern)
+        (user-error "Enter a nonempty repeating pattern"))
+      (cl-pushnew pattern tts-cleanup-repeats :test #'string-equal))))
 
 ;;;  helper --generate state switcher:
 

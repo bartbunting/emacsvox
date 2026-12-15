@@ -5556,5 +5556,30 @@ variables; nil removes the variable."
     (should (= (hash-table-count (omnivox--pending-requests speaker)) 1))
     (should-not cancelled)))
 
+(ert-deftest emacsvox-tts-cleanup-rejects-empty-patterns-and-allows-removal ()
+  "Match the reading menu and keep a way to remove a previously added entry."
+  (let ((tts-cleanup-repeats (list "-")))
+    (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) "")))
+      (should-error (call-interactively #'tts-add-cleanup-pattern) :type 'user-error))
+    (should (equal tts-cleanup-repeats '("-")))
+    (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) " ")))
+      (call-interactively #'tts-add-cleanup-pattern))
+    (should (equal tts-cleanup-repeats '(" " "-")))
+    (push "" tts-cleanup-repeats)
+    (let ((current-prefix-arg '(4)))
+      (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) "")))
+        (call-interactively #'tts-add-cleanup-pattern)))
+    (should (equal tts-cleanup-repeats '(" " "-")))))
+
+(ert-deftest emacsvox-tts-stale-empty-repeat-cannot-break-later-speech ()
+  "A bad entry must not stop the next valid pattern from taking effect."
+  (let ((tts-cleanup-repeats '("" "-")))
+    (dolist (mode '(all some none))
+      (with-temp-buffer
+        (insert "Ready ---")
+        (tts-handle-repeating-patterns mode)
+        (should (equal (string-trim (buffer-string))
+                       (if (eq mode 'all) "Ready  aw 3 -" "Ready")))))))
+
 (provide 'emacsvox-tts-tests)
 ;;; emacsvox-tts-tests.el ends here
