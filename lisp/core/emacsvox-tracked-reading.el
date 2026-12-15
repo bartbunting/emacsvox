@@ -47,6 +47,8 @@
 (declare-function emacsvox-aural-source-substring "emacsvox-aural-source"
                   (start end &optional buffer))
 
+(defvar emacsvox-aural-submission-facts)
+(defvar emacsvox-aural-submission-module)
 (defvar tts-program)
 (defvar tts-speaker-process)
 (defvar tts-stop-immediately)
@@ -204,6 +206,18 @@ position retained after interruption reasonably close to audible playback."
         (when (eq status 'failed)
           (message "Tracked speech playback failed"))))))
 
+(defun emacsvox--tracked-reading-continuation (generation)
+  "Keep the source description for later chunks in GENERATION.
+Each chunk gets fresh source context.  Opening or focusing the object
+happened only once, at the start of the reading."
+  (let ((facts (copy-sequence emacsvox-aural-submission-facts))
+        (module emacsvox-aural-submission-module))
+    (cl-remf facts :events)
+    (lambda (identifier status)
+      (let ((emacsvox-aural-submission-facts facts)
+            (emacsvox-aural-submission-module module))
+        (emacsvox--tracked-reading-complete generation identifier status)))))
+
 (defun emacsvox--tracked-reading-next (generation)
   "Speak the next source chunk for tracked reading GENERATION."
   (when-let* ((session emacsvox--tracked-reading-session))
@@ -247,9 +261,7 @@ position retained after interruption reasonably close to audible playback."
                        identifier
                        (tts-speak-tracked
                         text
-                        (lambda (completed-identifier status)
-                          (emacsvox--tracked-reading-complete
-                           generation completed-identifier status)))))
+                        (emacsvox--tracked-reading-continuation generation))))
                     (if (integerp identifier)
                         (setf
                          (emacsvox--tracked-reading-session-identifier session)
@@ -276,7 +288,7 @@ the sentence-oriented chunk that was audible when interruption occurred."
          (session
           (emacsvox--make-tracked-reading-session
            :buffer (current-buffer)
-           :window (selected-window)
+           :window (get-buffer-window (current-buffer))
            :limit (copy-marker (point-max))
            :next (copy-marker position)
            :current-start (copy-marker position)
