@@ -77,6 +77,42 @@ on a second call.  Remember Emacs's choice during the command."
   (when (ems-interactive-p 'find-file)
     (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
 
+(defvar emacsvox--batch-save-observer nil
+  "Function to call for each completed save in an interactive batch.")
+
+(defun emacsvox--present-save ()
+  "Confirm a completed save without repeating Emacs's file messages."
+  (emacsvox-aural-submit-actions
+   :module 'core :occasion 'state-change :facts '(:events (operation-completed))
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon 'save-object))))
+
+(defun emacsvox--advice-save-buffer-around (original &rest arguments)
+  "Confirm a write by ORIGINAL, including a save from an indirect buffer."
+  (let ((report (if (ems-interactive-p 'save-buffer)
+                    #'emacsvox--present-save
+                  emacsvox--batch-save-observer)))
+    (if (not report) (apply original arguments)
+      ;; The return value also covers an unchanged buffer.  A hook can
+      ;; edit the buffer again immediately after a successful write.
+      (let* ((base (or (buffer-base-buffer) (current-buffer)))
+             (saved nil)
+             (observe (lambda () (setq saved t))))
+        (unwind-protect
+            (progn
+              (with-current-buffer base (add-hook 'after-save-hook observe nil t))
+              (prog1 (apply original arguments)
+                (when saved (funcall report))))
+          (when (buffer-live-p base)
+            (with-current-buffer base (remove-hook 'after-save-hook observe t))))))))
+
+(defun emacsvox--advice-save-some-buffers-around (original &rest arguments)
+  "Confirm once if ORIGINAL saved at least one buffer."
+  (if (not (ems-interactive-p 'save-some-buffers)) (apply original arguments)
+    (let* ((saved nil)
+           (emacsvox--batch-save-observer (lambda () (setq saved t))))
+      (prog1 (apply original arguments)
+        (when saved (emacsvox--present-save))))))
+
 (defun emacsvox--advice-kill-buffer-around (original &rest arguments)
   "Announce the destination after ORIGINAL finishes killing a buffer.
 Consume the interactive marker before cleanup can kill related buffers."

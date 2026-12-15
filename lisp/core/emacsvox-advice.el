@@ -1108,10 +1108,10 @@ to ORIGINAL unchanged."
  'uncomment-region :around #'emacsvox--advice-uncomment-region-around
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (save-buffer save-some-buffers)
-    "Indicate completion of an interactive save."
-  (emacsvox-icon 'save-object))
+(advice-add 'save-buffer :around #'emacsvox--advice-save-buffer-around
+            '((name . emacsvox)))
+(advice-add 'save-some-buffers :around #'emacsvox--advice-save-some-buffers-around
+            '((name . emacsvox)))
 
 (advice-add
  'delete-region :around #'emacsvox--advice-delete-region-around

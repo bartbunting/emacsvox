@@ -14,6 +14,8 @@
   '((byte-compile-file :around
      emacsvox--advice-byte-compile-file-around)
     (not-modified :after emacsvox--advice-not-modified-after)
+    (save-buffer :around emacsvox--advice-save-buffer-around)
+    (save-some-buffers :around emacsvox--advice-save-some-buffers-around)
     (find-file :after emacsvox--advice-find-file-after)
     (revert-buffer-quick :after
      emacsvox--advice-revert-buffer-quick-after)
@@ -21,16 +23,8 @@
      emacsvox--advice-ask-user-about-lock-around))
   "File functions using individually defined native advice.")
 
-(defconst emacsvox-test--file-after-targets
-  '(save-buffer save-some-buffers)
-  "File commands using generated native after advice.")
-
 (ert-deftest emacsvox-file-advice-is-directly-registered ()
   "Migrated file advice uses native advice directly."
-  (dolist (target emacsvox-test--file-after-targets)
-    (let ((function (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp function))
-      (should (advice-member-p function target))))
   (dolist (entry emacsvox-test--file-direct-advice)
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp function))
@@ -86,16 +80,6 @@
         'compile-result)))
     (should (= calls 1))
     (should-not feedback)))
-
-(ert-deftest emacsvox-save-feedback-is-target-aware ()
-  "Only the interactive save command emits its completion icon."
-  (let ((ems--interactive-fn-name 'save-some-buffers)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-save-buffer-after)
-      (emacsvox--advice-save-some-buffers-after))
-    (should (equal events '(save-object)))))
 
 (ert-deftest emacsvox-not-modified-feedback-reflects-argument ()
   "The modified-state icon reflects `not-modified's optional argument."
@@ -216,6 +200,105 @@
           (when (get-buffer log) (kill-buffer log))
           (when (file-exists-p target) (delete-file target))
           (delete-file file))))))
+
+(ert-deftest emacsvox-save-feedback-requires-a-completed-save ()
+  "Check real writes and the resulting cue, including an unchanged buffer."
+  (let ((make-backup-files nil) (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+        (submit (symbol-function 'emacsvox-aural-submit-actions)))
+    (dolist (case '(changed unchanged missing indirect failed post-edit internal))
+      (let* ((path (make-temp-file "save-check" nil ".txt" "original\n"))
+             (base (find-file-noselect path))
+             (written (not (memq case '(unchanged failed))))
+             (feedback (and written (not (eq case 'internal))))
+             (this-command 'save-buffer) (current-prefix-arg (and (eq case 'changed) '(4)))
+             reports legacy)
+        (unwind-protect
+            (ert-info ((symbol-name case))
+              (with-current-buffer base
+                (when (eq case 'missing) (delete-file path))
+                (unless (memq case '(unchanged missing)) (insert "new "))
+                (when (eq case 'failed)
+                  (setq-local write-contents-functions (list (lambda () (user-error "No write")))))
+                (when (eq case 'post-edit)
+                  (setq-local after-save-hook (list (lambda () (insert "after ")))))
+                (let ((hooks (copy-sequence after-save-hook))
+                      (local (local-variable-p 'after-save-hook)))
+                  (with-current-buffer
+                      (if (eq case 'indirect)
+                          (make-indirect-buffer base (generate-new-buffer-name "indirect-save") t)
+                        base)
+                    (cl-letf (((symbol-function 'emacsvox-icon)
+                               (lambda (icon) (when (eq icon 'save-object) (push icon legacy))))
+                              ((symbol-function 'emacsvox-aural-submit-actions)
+                               (lambda (&rest args) (car (push (apply submit args) reports)))))
+                      (pcase case
+                        ('internal (save-buffer))
+                        ('failed (should-error (call-interactively this-command) :type 'user-error))
+                        (_ (call-interactively this-command)))))
+                  (should (equal hooks after-save-hook))
+                  (should (eq local (local-variable-p 'after-save-hook))))
+                (should (eq (buffer-modified-p) (and (memq case '(failed post-edit)) t))))
+              (should (equal (with-temp-buffer (insert-file-contents path) (buffer-string))
+                             (if (memq case '(failed missing unchanged)) "original\n" "new original\n")))
+              (should-not legacy)
+              (should (= (length reports) (if feedback 1 0)))
+              (when feedback
+                (let ((report (car reports)))
+                  (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                         (emacsvox-aural-submission-compatibility-actions report))
+                                 '(save-object)))
+                  (should (eq (plist-get (emacsvox-aural-submission-context report) :module) 'core))
+                  (should (eq (plist-get (emacsvox-aural-submission-context report) :occasion)
+                              'state-change))
+                  (should (equal (plist-get (emacsvox-aural-submission-facts report) :events)
+                                 '(operation-completed))))))
+          (when (buffer-live-p base)
+            (with-current-buffer base (set-buffer-modified-p nil) (kill-buffer base)))
+          (when (file-exists-p path) (delete-file path)))))))
+
+(ert-deftest emacsvox-save-graphical-batch-confirms-only-actual-writes ()
+  "Answer the real save questions and check for one success per command."
+  (skip-unless (display-graphic-p))
+  (let ((save-some-buffers-functions nil)
+        (make-backup-files nil) (use-dialog-box nil) (y-or-n-p-use-read-key t)
+        (emacsvox-use-icons nil) (emacsvox-speak-messages nil))
+    (dolist (case '(none refuse accept mixed prefix automatic))
+      (let* ((paths (list (make-temp-file "save-one" nil ".txt" "old\n")
+                          (make-temp-file "save-two" nil ".txt" "old\n")))
+             (buffers (mapcar #'find-file-noselect paths))
+             (save-some-buffers-default-predicate (lambda () (memq (current-buffer) buffers)))
+             (current-prefix-arg (and (eq case 'prefix) '(4)))
+             (last-nonmenu-event ?s)
+             (unread-command-events (pcase case
+                                      ('refuse (list ?n ?n)) ('mixed (list ?y ?n))
+                                      ('accept (list ?y ?y))))
+             (expected (pcase case ((or 'none 'refuse) 0) ('mixed 1) (_ 2)))
+             cues)
+        (unwind-protect
+            (ert-info ((symbol-name case))
+              (dolist (buffer buffers)
+                (with-current-buffer buffer
+                  (unless (eq case 'none) (insert "new "))
+                  (when (eq case 'automatic) (setq-local buffer-save-without-query t))))
+              (cl-letf (((symbol-function 'emacsvox-icon)
+                         (lambda (icon) (when (eq icon 'save-object) (push icon cues))))
+                        ((symbol-function 'emacsvox-aural-submit-actions)
+                         (lambda (&rest args)
+                           (dolist (action (plist-get args :compatibility-actions))
+                             (let ((icon (emacsvox-aural-compatibility-action-value action)))
+                               (when (eq icon 'save-object) (push icon cues)))))))
+                (call-interactively #'save-some-buffers))
+              (should-not unread-command-events)
+              (should (= expected
+                         (cl-count "new old\n" paths :test #'equal
+                                   :key (lambda (path)
+                                          (with-temp-buffer
+                                            (insert-file-contents path) (buffer-string))))))
+              (should (equal cues (and (> expected 0) '(save-object)))))
+          (dolist (buffer buffers)
+            (when (buffer-live-p buffer)
+              (with-current-buffer buffer (set-buffer-modified-p nil) (kill-buffer buffer))))
+          (mapc #'delete-file paths))))))
 
 (provide 'emacsvox-file-tests)
 ;;; emacsvox-file-tests.el ends here
