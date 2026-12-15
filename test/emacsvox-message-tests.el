@@ -772,5 +772,43 @@
       (delete-file file)
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-message-replay-keeps-voice-without-private-properties ()
+  "Copy the label and its voice without storing a password in its help."
+  (require 'emacsvox-speak-messages)
+  (let* ((field (propertize "MangoSample" 'secret t))
+         (button (lambda () (insert field)))
+         (label (concat (propertize "Go" 'help-echo "Open")
+                        (propertize " here" 'personality 'voice-animate
+                                    'help-echo field 'action button)))
+         (emacsvox-notifications-buffer (generate-new-buffer " *notifications*"))
+         (emacsvox-last-message nil)
+         (kill-ring nil) (interprogram-cut-function nil)
+         (interprogram-paste-function nil)
+         (tts-notify-process nil) (tts-speaker-process nil)
+         (tts--initializing nil) spoken)
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-speak) (lambda (text) (setq spoken text)))
+                  ((symbol-function 'called-interactively-p) (lambda (&rest _) t)))
+          (dolist (send '(tts-notify emacsvox-aural-submit-notification
+                          emacsvox--announce-message))
+            (ert-info ((symbol-name send))
+              (with-current-buffer emacsvox-notifications-buffer (erase-buffer))
+              (setq emacsvox-last-message nil)
+              (funcall send label)
+              (setq spoken nil kill-ring nil)
+              (let ((current-prefix-arg '(4)))
+                (call-interactively #'emacsvox-speak-message-again))
+              (dolist (copy (list spoken (car kill-ring) emacsvox-last-message
+                                  (with-current-buffer emacsvox-notifications-buffer
+                                    (string-trim-right (buffer-string)))))
+                (should (equal copy "Go here"))
+                (should (eq (get-text-property 4 'personality copy) 'voice-animate))
+                (should (equal (get-text-property 0 'help-echo copy) "Open"))
+                (should-not (string-search "MangoSample" (prin1-to-string copy)))
+                (should-not (get-text-property 4 'action copy)))))
+          (should (eq (get-text-property 4 'help-echo label) field))
+          (should (eq (get-text-property 4 'action label) button)))
+      (kill-buffer emacsvox-notifications-buffer))))
+
 (provide 'emacsvox-message-tests)
 ;;; emacsvox-message-tests.el ends here

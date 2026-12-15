@@ -610,6 +610,23 @@ Check shared or circular containers once without copying their contents."
              (t (dotimes (i (length item)) (push (aref item i) pending))))))))
     hidden))
 
+(defun emacsvox-aural--replay-copy (text)
+  "Return visible TEXT without carrying private data in its properties.
+Keep ordinary properties, including voice and face, on the replay copy.
+A help string or button action can contain its own protected text."
+  (let* ((visible (emacsvox-aural--feedback-copy text))
+         (length (length visible)) (start 0) copy)
+    (while (< start length)
+      (let ((end (next-property-change start visible length))
+            (props (text-properties-at start visible)))
+        (while props
+          (let ((key (pop props)) (value (pop props)))
+            (when (emacsvox-aural--private-printed-value-p value)
+              (unless copy (setq copy (copy-sequence visible)))
+              (remove-list-of-text-properties start end (list key) copy))))
+        (setq start end)))
+    (or copy visible)))
+
 (defun emacsvox-aural--feedback-argument (value)
   "Apply visibility rules before a formatter can print VALUE's properties."
   (cond
@@ -743,7 +760,7 @@ recorded in the notification log."
            :compatibility-actions compatibility-actions)))
     (when (and (stringp content) (not (string-empty-p content)))
       (unless dont-log (emacsvox-log-notification content))
-      (setq emacsvox-last-message (emacsvox-aural--feedback-copy content)))
+      (setq emacsvox-last-message (emacsvox-aural--replay-copy content)))
     (if (and (stringp content) (not (string-empty-p content)))
         (apply #'emacsvox-aural-submit content arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))

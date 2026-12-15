@@ -93,7 +93,7 @@ message area.  You can use command
 
   (unless (buffer-live-p emacsvox-notifications-buffer)
     (setq emacsvox-notifications-buffer (emacsvox--notifications-init)))
-  (let ((copy (emacsvox-aural--feedback-copy text))
+  (let ((copy (emacsvox-aural--replay-copy text))
         (inhibit-read-only t))
     (with-current-buffer emacsvox-notifications-buffer
       (goto-char (point-max))
@@ -124,14 +124,14 @@ to the kill ring."
          (text (or choice (and from-message-cache emacsvox-last-message))))
     (cond
      (text
-      (setq text (emacsvox-aural--feedback-copy text))
+      (setq text (emacsvox-aural--replay-copy text))
       (if choice (emacsvox--speak-choice text) (tts-speak text)))
      ((not from-message-cache)
       (with-current-buffer (messages-buffer)
         (save-excursion
           (goto-char (point-max))
           (skip-syntax-backward " >")
-          (setq text (emacsvox-aural--feedback-copy (ems--this-line)))
+          (setq text (emacsvox-aural--replay-copy (ems--this-line)))
           (emacsvox-speak-line)))))
     (when (and text (called-interactively-p 'interactive))
       (kill-new text))))

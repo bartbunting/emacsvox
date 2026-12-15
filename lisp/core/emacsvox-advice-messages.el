@@ -92,7 +92,7 @@ the existing Emacs message log."
                              (delq nil (list emacsvox--message-leading-icon 'key)))
                    (setq emacsvox--message-leading-icon nil))))
             (tts-notify text)))
-        (setq emacsvox-last-message (emacsvox-aural--feedback-copy text)))
+        (setq emacsvox-last-message (emacsvox-aural--replay-copy text)))
     (error
      (let ((emacsvox-speak-messages nil))
        (emacsvox-aural-diagnostic-log-event
