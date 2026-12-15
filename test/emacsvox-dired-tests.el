@@ -1855,5 +1855,42 @@
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-dired-visual-truncation-preserves-the-name ()
+  "Two long filenames shortened to the same display must remain distinguishable."
+  (let* ((directory (make-temp-file "dired-long" t))
+         (names '("Project-First-Chapter.txt" "Project-Other-Chapter.txt"))
+         (dired-filename-display-length 10)
+         (emacsvox-speak-messages nil)
+         buffer spoken)
+    (unwind-protect
+        (save-window-excursion
+          (dolist (name names)
+            (with-temp-file (expand-file-name name directory) (insert "demo")))
+          (setq buffer (dired-noselect directory "-l"))
+          (switch-to-buffer buffer)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (setq spoken text))))
+            (dolist (name names)
+              (should (dired-goto-file (expand-file-name name directory)))
+              (let* ((start (+ (point) 8)) (end (+ start 5)))
+                (should (eq (get-char-property start 'invisible) 'dired-filename-hide))
+                (should (invisible-p start))
+                (funcall-interactively #'dired-next-line 0)
+                (should (equal spoken name))
+                (dolist (mask '(secret invisible overlay))
+                  (let ((inhibit-read-only t) (overlay (make-overlay start end)))
+                    (pcase mask
+                      ('secret (overlay-put overlay 'secret t))
+                      ('invisible (put-text-property start end 'invisible t))
+                      ('overlay (overlay-put overlay 'invisible t)))
+                    (funcall-interactively #'dired-next-line 0)
+                    (should-not (string-search (substring name 8 13) spoken))
+                    (should (string-search "hidden text" spoken))
+                    (should (equal (dired-get-filename 'no-dir) name))
+                    (delete-overlay overlay)
+                    (remove-list-of-text-properties start end '(invisible))))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory directory t))))
+
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here

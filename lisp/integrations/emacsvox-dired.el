@@ -91,6 +91,27 @@
 
 ;;;   functions:
 
+(defun emacsvox-dired--expand-ellipsis (text start end)
+  "Restore Dired's shortened spans in TEXT copied from START through END."
+  ;; A separate fold can cover the same letters as Dired's ellipsis.
+  (let ((pos start)
+        (buffer-invisibility-spec
+         (if (listp buffer-invisibility-spec)
+             (remove '(dired-filename-hide . t) buffer-invisibility-spec)
+           buffer-invisibility-spec)))
+    (while (< pos end)
+      (let ((next (next-char-property-change pos end))
+            (mirror (get-text-property pos 'emacsvox--overlay-invisible)))
+        (when (and (eq (get-char-property pos 'invisible) 'dired-filename-hide)
+                   (not (invisible-p (get-text-property pos 'invisible)))
+                   (not (invisible-p (cdr-safe mirror)))
+                   (not (cl-some
+                         (lambda (overlay) (invisible-p (overlay-get overlay 'invisible)))
+                         (overlays-at pos))))
+          (put-text-property (- pos start) (- next start)
+                             emacsvox-aural-source-invisible-property nil text))
+        (setq pos next)))))
+
 (defun emacsvox-dired--protected-filename (&optional target)
   "Return a safe name when Dired's filename or link TARGET has hidden spans."
   ;; `dired-get-filename' decodes escapes and strips all properties.
@@ -100,8 +121,9 @@
                 (after-name (dired-move-to-end-of-filename t))
                 (start (if target (search-forward " -> " (line-end-position) t) name))
                 (end (if target (line-end-position) after-name)))
-      ;; A link inspection explicitly requests the target even when
-      ;; Dired folds the details column.  Respect other folds and masks.
+      ;; Dired shortens names to fit the window.  Speech needs the
+      ;; whole name to distinguish files.  An explicit link inspection
+      ;; also requests the target when Dired folds the details column.
       (let* ((buffer-invisibility-spec
               (if (and target (listp buffer-invisibility-spec))
                   (remq 'dired-hide-details-link buffer-invisibility-spec)
@@ -109,6 +131,8 @@
              (text (emacsvox-aural-source-substring start end))
              (hidden emacsvox-aural-source-invisible-property)
              (replace (lambda (_ _size) " hidden text ")))
+        (when (and (not target) dired-filename-display-length)
+          (emacsvox-dired--expand-ellipsis text start end))
         (when (or (text-property-not-all 0 (length text) hidden nil text)
                   (text-property-not-all
                    0 (length text) 'emacsvox-aural--masked-password nil text))
