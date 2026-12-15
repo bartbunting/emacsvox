@@ -1821,5 +1821,70 @@
       (should (equal (buffer-name) (emacsvox-aural--feedback-buffer-name)))
       (should (zerop (buffer-size))))))
 
+(ert-deftest emacsvox-speak-windows-graphical-tapestry-protects-each-source ()
+  "Brief and detailed window lists identify each buffer with its safe label."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((first (generate-new-buffer "Visible"))
+         (second (generate-new-buffer "PrivateTitle: Author"))
+         (speaker (make-pipe-process :name "layout" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-quiet nil) (tts-program "log-null") (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history-limit 30))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (switch-to-buffer first)
+          (insert "Draft")
+          (with-current-buffer second
+            (setq-local header-line-format (propertize "PrivateTitle" 'secret t)
+                        buffer-read-only t))
+          (set-window-buffer (split-window-below) second)
+          (let ((origin (selected-window)))
+            (dolist (key '("C-e M-t" "C-u C-e M-t"))
+              (let* ((emacsvox-aural-presentation-history nil) entries packets
+                     (emacsvox-aural-plan-presented-hook
+                      (list (lambda (plan)
+                              (when (eq 'buffer-entry
+                                        (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                   :role))
+                                (push plan entries))))))
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text &rest _) (push text packets)))
+                          ((symbol-function 'sox-multiwindow) #'ignore))
+                  (execute-kbd-macro (kbd key))
+                  (emacsvox-aural-flush-pending-deliveries speaker))
+                (let ((spoken (string-clean-whitespace (apply #'concat (nreverse packets)))))
+                  (should (string-prefix-p "Displaying 2 windows Visible" spoken))
+                  (should (string-search "hidden password: Author" spoken))
+                  (should (eq (and (string-search "with top left" spoken) t)
+                              (string-prefix-p "C-u" key)))
+                  (should-not (string-search "PrivateTitle" spoken)))
+                (should (eq origin (selected-window)))
+                (should (eq first (current-buffer)))
+                (should emacsvox-aural-presentation-history)
+                (should-not (string-search
+                             "PrivateTitle" (prin1-to-string emacsvox-aural-presentation-history)))
+                (setq entries (nreverse entries))
+                (should (equal (delete-dups
+                                (mapcar (lambda (entry)
+                                          (plist-get (emacsvox-aural-concrete-plan-facts entry)
+                                                     :states))
+                                        entries))
+                               '((modified) (read-only))))
+                (should (= 2 (length (delete-dups
+                                      (mapcar #'emacsvox-aural-concrete-plan-object-id
+                                              entries)))))
+                (dolist (entry entries)
+                  (let ((context (emacsvox-aural-concrete-plan-context entry)))
+                    (should (eq 'core (plist-get context :module)))
+                    (should (eq 'inspection (plist-get context :occasion)))))))))
+      (delete-process speaker)
+      (kill-buffer first)
+      (kill-buffer second))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

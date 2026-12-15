@@ -43,6 +43,8 @@
 (defvar emacsvox-last-message)
 (declare-function emacsvox-speak-line "emacsvox-speak" (&optional arg))
 (declare-function emacsvox-speak-region "emacsvox-speak" (start end))
+(declare-function emacsvox-aural--buffer-entry-facts "emacsvox-aural-provider-workflows"
+                  (buffer))
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 
 (defun emacsvox--sox-multiwindow ()
@@ -246,38 +248,33 @@ Use interactive prefix arg to get coordinate positions of the
 displayed buffers."
   (interactive "P")
 
-  (let* ((window-list (window-list))
-         (count (length window-list))
-         (windows nil)
-         (description
-          (propertize
-           (format
-            "Displaying %s window%s "
-            count
-            (if (> count 1) "s" ""))
-           'personality 'voice-annotate)))
-    (setq
-     windows
-     (cond
-      (details
-       (cl-loop
-        for window in window-list
-        collect
-        (let ((w
-               (propertize
-                (format "%s "  (window-buffer window))
-                'personality 'voice-animate))
-              (corners  (window-edges window))
-              (tl nil)
-              (br nil))
-          (setq tl (format  " %d %d " (cl-second corners) (cl-first corners))
-                br  (format " %d %d " (cl-fourth corners) (cl-third corners)))
-          (put-text-property 0 (length tl) 'personality 'voice-bolden tl)
-          (put-text-property 0 (length br) 'personality 'voice-bolden br)
-          (concat w " with top left " tl " and bottom right " br))))
-      (t (mapcar #'buffer-name (mapcar #'window-buffer window-list)))))
-    (emacsvox--sox-multiwindow )
-    (tts-speak (concat description (mapconcat #'identity windows " ")))))
+  (require 'emacsvox-aural-provider-workflows)
+  (let* ((windows (window-list))
+         (count (length windows))
+         (description (propertize
+                       (format "Displaying %d window%s " count (if (> count 1) "s" ""))
+                       'personality 'voice-annotate))
+         (entries
+          (cl-loop
+           for window in windows
+           for index from 1
+           for buffer = (window-buffer window)
+           for name = (emacsvox-aural--feedback-buffer-name buffer)
+           collect
+           (propertize
+            (if (not details) name
+              (pcase-let ((`(,left ,top ,right ,bottom) (window-edges window)))
+                (concat (propertize name 'personality 'voice-animate)
+                        " with top left "
+                        (propertize (format "%d %d" top left) 'personality 'voice-bolden)
+                        " and bottom right "
+                        (propertize (format "%d %d" bottom right) 'personality 'voice-bolden))))
+            emacsvox-aural-facts-property (emacsvox-aural--buffer-entry-facts buffer)
+            emacsvox-aural-object-property (list 'window index))))
+         (emacsvox-aural-submission-module 'core)
+         (emacsvox-aural-submission-occasion 'inspection))
+    (emacsvox--sox-multiwindow)
+    (tts-speak (concat description (string-join entries " ")))))
 
 (defun emacsvox-select-window-by-name (buffer-name)
   "Select window by the name of the buffer it displays.
