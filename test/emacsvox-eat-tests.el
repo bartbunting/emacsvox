@@ -2981,6 +2981,33 @@ With QUOTE, use the semi-character quoted input command."
         (emacsvox-eat--present-completion-output completion))
       (should (equal submission "Same 2 candidates")))))
 
+(ert-deftest emacsvox-eat-completion-includes-the-last-column ()
+  "Read the whole rendered field even when a completion exactly fills a row."
+  (dolist (case '(("$ 12~/sr" "c/" "src/")
+                  ("$ git pul" "l" "pull")
+                  ("$ pick a" "界" "a界")
+                  ("$ 1234~/sr" "c/" "src/")))
+    (pcase-let ((`(,initial ,suffix ,expected) case))
+      (with-temp-buffer
+        (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+              spoken)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (eat-term-resize eat-terminal 10 4)
+                (eat-term-process-output eat-terminal initial)
+                (eat-term-redisplay eat-terminal)
+                (emacsvox-eat--capture-completion (eat-term-display-cursor eat-terminal))
+                (let ((old (plist-get emacsvox-eat--completion-snapshot :screen)))
+                  (eat-term-process-output eat-terminal suffix)
+                  (eat-term-redisplay eat-terminal)
+                  (let ((new (emacsvox-eat--capture-screen)))
+                    (emacsvox-eat--screen-quiesced (emacsvox-eat--screen-diff old new) new)))
+                (ert-info ((format "Completing %S with %S" initial suffix))
+                  (should (equal spoken (list expected)))))
+            (emacsvox-eat--cancel-completion)
+            (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-real-wrapped-inline-completion-is-one-result ()
   "Public EAT rows reconstruct a completion that crosses a visual wrap."
   (with-temp-buffer

@@ -1073,7 +1073,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
 Full-width rows immediately before the cursor row are treated as visual wraps.
 This is a conservative public-screen inference; no EAT wrap property is read."
   (when-let* ((text (plist-get snapshot :text))
-              (offset (plist-get snapshot :cursor-offset))
+              (offset (emacsvox-eat--navigation-coordinate snapshot :cursor-offset))
               (cursor-row (plist-get snapshot :cursor-row))
               (size (plist-get snapshot :size))
               (width (car size))
