@@ -83,12 +83,14 @@
 (defvar-local emacsvox-message--send-active nil
   "Non-nil while Emacsvox is reporting a Message send operation.")
 
-(defun emacsvox-message--present (text facts icon)
-  "Present a Message state change with FACTS and ICON before TEXT."
+(defun emacsvox-message--present (text facts icon &optional occasion)
+  "Present FACTS with ICON before TEXT for OCCASION, normally a state change."
   (let ((options
-         (list :module 'message :occasion 'state-change :facts facts
-               :interruption-policy (if (and tts-stop-immediately (not tts-quiet))
-                                        'lane 'none)
+         (list :module 'message :occasion (or occasion 'state-change) :facts facts
+               :interruption-policy
+               (if (or (eq occasion 'navigation)
+                       (and tts-stop-immediately (not tts-quiet)))
+                   'lane 'none)
                :compatibility-actions
                (list (emacsvox-aural-compatibility-icon icon)))))
     (if tts-quiet
@@ -308,10 +310,24 @@
             #'emacsvox--advice-message-insert-signature-around
             '((name . emacsvox)))
 
-(emacsvox-message--define-advice message-beginning-of-line :before
-  (tts-stop 'all)
-  (emacsvox-icon 'select-object)
-  (tts-speak "beginning of line"))
+(emacsvox-message--define-advice message-beginning-of-line :after
+  ;; Navigation interrupts the main lane.  Keep the command's existing
+  ;; interruption of a separate notification stream as well.
+  (when (and (process-live-p tts-notify-process)
+             (not (eq tts-notify-process tts-speaker-process)))
+    (tts-notify-stop))
+  (let ((header (message-point-in-header-p)))
+    (emacsvox-message--present
+     (cond
+      ((bolp) "Beginning of line")
+      ((and header message-beginning-of-line)
+       (if (memq (char-after (line-beginning-position)) '(?\s ?\t))
+           "Beginning of continuation"
+         "Beginning of field value"))
+      (t "Beginning of screen line"))
+     (list :role 'message-part :message-part-kind (if header 'header 'body)
+           :mail-action-kind 'select :events '(focus-entered))
+     'select-object 'navigation)))
 
 (emacsvox-message--define-advice message-newline-and-reformat :after
   (emacsvox-icon 'fill-object)

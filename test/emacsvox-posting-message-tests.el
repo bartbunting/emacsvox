@@ -29,6 +29,7 @@
     message-goto-followup-to
     message-goto-reply-to
     message-goto-body
+    message-beginning-of-line
     message-goto-signature
     message-goto-distribution
     message-insert-citation-line
@@ -56,11 +57,7 @@
            (intern (format "emacsvox--advice-%s-after" target))))
       (should (fboundp target))
       (should (fboundp function))
-      (should (advice-member-p function target))))
-  (should
-   (advice-member-p
-    #'emacsvox--advice-message-beginning-of-line-before
-    'message-beginning-of-line)))
+      (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-posting-message-setup-announces-composition ()
   "A prepared compose buffer announces itself and its current line."
@@ -169,24 +166,6 @@
      (equal
       (nreverse events)
       '((icon fill-object) (message "newline and reformat"))))))
-
-(ert-deftest emacsvox-posting-message-line-start-preserves-feedback-order ()
-  "Message line-start feedback stops speech before its spoken cue."
-  (let ((ems--interactive-fn-name 'message-beginning-of-line)
-        events)
-    (cl-letf (((symbol-function 'tts-stop)
-               (lambda (scope) (push (list 'stop scope) events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-message-beginning-of-line-before))
-    (should
-     (equal
-      (nreverse events)
-      '((stop all)
-        (icon select-object)
-        (speak "beginning of line"))))))
 
 (ert-deftest emacsvox-posting-message-counts-attachment-parts-in-a-draft ()
   "Count buffer and file attachments once each and ignore inline content."
@@ -589,6 +568,74 @@
           (should (string-match-p expected (car result))))
         (should-not (string-match-p "PrivateFooter\\|Signed the article"
                                     (prin1-to-string result)))))))
+
+(ert-deftest emacsvox-posting-message-line-start-follows-point ()
+  "C-a alternates between the line and its field, including continued headers."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (setq-local emacsvox-use-icons t)
+    (insert "Subject: A title\nTo: One,\n    Two\n"
+            mail-header-separator "\nBody here\n")
+    (goto-char (point-min))
+    (end-of-line)
+    (let ((message-beginning-of-line t)
+          (visual-line-mode nil)
+          (command (key-binding (kbd "C-a"))))
+      (pcase-dolist
+          (`(,prefix ,line ,column ,label ,kind)
+           '((1 1 9 "Beginning of field value" header)
+             (1 1 0 "Beginning of line" header)
+             (1 1 9 "Beginning of field value" header)
+             (3 3 0 "Beginning of line" header)
+             (1 3 4 "Beginning of continuation" header)
+             (3 5 0 "Beginning of line" body)
+             (-1 3 0 "Beginning of line" header)))
+        (let* ((result (emacsvox-test--posting-output
+                        (lambda () (funcall-interactively command prefix))))
+               (plan (car (cadr result))))
+          (should (= line (line-number-at-pos)))
+          (should (= column (current-column)))
+          (should (equal (emacsvox-test--posting-sequence (car result))
+                         (list 'stop 'select-object label)))
+          (should (eq kind (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                      :message-part-kind)))
+          (should (eq 'navigation (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                             :occasion)))))
+      (setq message-beginning-of-line nil)
+      (goto-char (point-min))
+      (end-of-line)
+      (should (equal (emacsvox-test--posting-sequence
+                      (car (emacsvox-test--posting-output
+                            (lambda () (call-interactively command)))))
+                     '(stop select-object "Beginning of line")))
+      (should (bolp)))))
+
+(ert-deftest emacsvox-posting-message-line-start-in-a-wrapped-body ()
+  "Distinguish a screen line from the start of a paragraph under visual wrapping."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (visual-line-mode 1)
+      (setq-local emacsvox-use-icons t)
+      (insert "Subject: Wrapped\n" mail-header-separator "\n")
+      (let ((start (point)))
+        (insert (apply #'concat (make-list (window-body-width) "one two three ")))
+        (goto-char start)
+        (set-window-start nil (point-min))
+        (redisplay t)
+        (should (= 1 (vertical-motion 1)))
+        (let ((second (point)))
+          (should (> second start))
+          (forward-char 3)
+          (let ((output
+                 (emacsvox-test--posting-output
+                  (lambda () (call-interactively #'message-beginning-of-line)))))
+            (should (= second (point)))
+            (should (equal (emacsvox-test--posting-sequence (car output))
+                           '(stop select-object "Beginning of screen line")))))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
