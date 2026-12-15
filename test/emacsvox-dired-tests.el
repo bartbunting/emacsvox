@@ -1657,5 +1657,27 @@
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-dired-header-ends-before-first-listed-file ()
+  "A directory header never includes the first file when there is no total."
+  (let* ((dir (make-temp-file "dired-header" t))
+         (file (expand-file-name "FirstFile" dir))
+         (dired-free-space nil)
+         buffer spoken)
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert "demo"))
+          (setq buffer (dired-noselect dir "-l"))
+          (with-current-buffer buffer
+            (should (dired-goto-file file))
+            (let ((origin (point)))
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (setq spoken text))))
+                (call-interactively #'emacsvox-dired-speak-header-line))
+              (should (= origin (point)))
+              (should (string-search (file-name-nondirectory dir) spoken))
+              (should-not (string-search "FirstFile" spoken)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory dir t))))
+
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here

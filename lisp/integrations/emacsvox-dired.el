@@ -1015,10 +1015,12 @@ options passed to command `file'."
   (interactive)
   (save-excursion
     (goto-char (point-min))
-    (forward-line 2)
+    (forward-line 1)
+    ;; The line of totals is optional.
+    (when (dired-between-files) (forward-line 1))
     (emacsvox-dired--submit-text
      (string-trim-right
-      (buffer-substring (point-min) (point)))
+      (emacsvox-aural-source-substring (point-min) (point)))
      '(:role filesystem-listing
        :events (entry-inspected)
        :entry-inspection-kind header)
