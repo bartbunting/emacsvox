@@ -423,17 +423,37 @@ Displays name of current buffer.")
            (if header-line-format 'on 'off)))
 
 (defvar emacsvox-battery-prev nil
-  "Previous battery status.")
+  "Last battery update with a known alarm state.")
+
+(defun emacsvox-speak--battery-state (data)
+  "Return `critical', `normal' or nil for an incomplete battery update DATA."
+  (let* ((line (alist-get ?L data))
+         (status (alist-get ?B data))
+         (level (alist-get ?p data))
+         (charge (and (stringp level)
+                      (string-match-p (rx bos (+ digit) (? "." (+ digit)) eos) level)
+                      (string-to-number level))))
+    (cond
+     ((or (member line '("AC" "connected"))
+          (and (stringp line) (string-prefix-p "on-line" line))
+          (member status '("Charging" "charging"))
+          (and charge (<= 10 charge 100)))
+      'normal)
+     ((and charge (< charge 10)
+           (or (member line '("off-line" "BAT" "Battery" "disconnected"))
+               (member status '("Discharging" "discharging"))))
+      'critical))))
 
 (defun emacsvox-battery-alarm (data)
-  "Battery alarm when critical."
-  (when
-      (and emacsvox-battery-prev
-           (string=  (alist-get ?L data) "off-line")
-           (< (string-to-number (alist-get ?p data)) 10)
-           (>= (string-to-number (alist-get ?p emacsvox-battery-prev)) 10))
-    (emacsvox-icon 'battery-low)
-    (setq emacsvox-battery-prev data)))
+  "Cue the first battery update DATA below ten percent on battery power.
+Charging or reaching ten percent enables the next warning."
+  (when-let* ((state (emacsvox-speak--battery-state data)))
+    (let ((previous (emacsvox-speak--battery-state emacsvox-battery-prev)))
+      (setq emacsvox-battery-prev (copy-tree data))
+      (when (and (eq state 'critical) (not (eq previous 'critical)))
+        (let ((emacsvox-aural-submission-module 'core)
+              (emacsvox-aural-submission-occasion 'notification))
+          (emacsvox-icon 'battery-low))))))
 ;;; Network Utils:
 
 (defun ems--get-ip-address (dev)
