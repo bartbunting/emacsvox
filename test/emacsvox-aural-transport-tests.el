@@ -7393,7 +7393,7 @@ is the default inherited by a newly created TTS scratch buffer."
   (emacsvox-test--with-transport-scheme
     (with-temp-buffer
       ;; Org does not mirror overlay visibility into buffer text.
-      (org-mode)
+      (let ((org-mode-hook nil)) (org-mode))
       (setq-local buffer-invisibility-spec '(example))
       (insert "First folded Last")
       (overlay-put (make-overlay 7 13) 'invisible 'example)

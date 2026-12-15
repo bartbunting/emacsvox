@@ -171,7 +171,7 @@
   (dolist (prefix '(3 -3))
     (dolist (kind '(overlay text visible))
       (with-temp-buffer
-        (org-mode)
+        (let ((org-mode-hook nil)) (org-mode))
         (insert "First folded Last")
         (setq-local buffer-invisibility-spec '(example))
         (if (eq kind 'overlay)
