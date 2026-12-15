@@ -76,10 +76,12 @@
     (let ((ems--interactive-fn-name 'completion-at-point)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (push (list text
+                               (mapcar #'emacsvox-aural-compatibility-action-value
+                                       (plist-get options :compatibility-actions)))
+                         events))))
         (should
          (eq
           (emacsvox--advice-completion-at-point-around
@@ -95,8 +97,7 @@
        (equal
         (nreverse events)
         '((original (argument))
-          (speak "foobar")
-          (icon complete)))))))
+          ("foobar" (complete))))))))
 
 (ert-deftest emacsvox-pcomplete-preserves-region-feedback ()
   "Interactive PComplete speaks the completed region after one call."
@@ -312,8 +313,8 @@
           (tts-punctuation-mode 'all)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push (list 'speak text) events))))
         (should
          (eq
           (emacsvox--advice-complete-symbol-around
@@ -484,6 +485,61 @@
                      ("Expansion undone, Mango" hippie-expand (operation-completed) nil)))
             ('missing '(("No expansion found" hippie-expand (operation-failed) nil)))
             ('hidden nil))))))))
+
+(ert-deftest emacsvox-completion-in-region-reports-only-the-real-replacement ()
+  "Complete the actual field once, preserving failed and private edits."
+  (dolist (cmd '(completion-at-point complete-symbol dabbrev-completion))
+    (dolist (kind '(normal hidden protected missing exact))
+      (ert-info ((format "%s %s" cmd kind))
+        (with-temp-buffer
+          (let* ((dabbrev-check-all-buffers nil)
+                 (dabbrev-check-other-buffers nil)
+                 (emacsvox-speak-messages nil)
+                 (completion-in-region-function #'completion--in-region)
+                 (completion-cycle-threshold nil)
+                 (completion-auto-help nil)
+                 (completion-styles '(basic))
+                 (completion-ignore-case nil)
+                 (last-command nil) (this-command cmd)
+                 (input (if (eq kind 'exact) "Mango" "Man"))
+                 (calls 0) events)
+            (insert "Value (" input)
+            (save-excursion
+              (insert ") tail")
+              (unless (eq kind 'missing) (insert " Mango")))
+            (setq-local completion-at-point-functions
+                        (list (lambda ()
+                                (cl-incf calls)
+                                (list 8 (point)
+                                      (unless (eq kind 'missing) '("Mango"))))))
+            (pcase kind
+              ('hidden (overlay-put (make-overlay 8 (point-max)) 'invisible t))
+              ('protected (put-text-property 8 (point) 'emacsvox-aural--password-source t)))
+            (cl-letf (((symbol-function 'emacsvox-icon)
+                       (lambda (icon) (when (eq icon 'complete) (push icon events))))
+                      ((symbol-function 'tts-speak) (lambda (text) (push text events)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args)
+                         (push (list text (plist-get args :module)
+                                     (plist-get args :occasion)
+                                     (plist-get args :facts))
+                               events))))
+              (if (and (eq cmd 'dabbrev-completion) (memq kind '(missing exact)))
+                  (should-error (call-interactively cmd) :type 'user-error)
+                (call-interactively cmd)))
+            (unless (eq cmd 'dabbrev-completion) (should (= calls 1)))
+            (should (equal (buffer-substring-no-properties 1 (point))
+                           (if (eq kind 'missing) "Value (Man" "Value (Mango")))
+            (cond
+             ((eq kind 'normal)
+              (let ((module (if (eq cmd 'dabbrev-completion) 'dabbrev 'completion)))
+                (should (equal events
+                               `(("Mango" ,module state-change
+                                  (:role candidate :events (completion-input-updated))))))))
+             ;; Some versions carry the protection onto the new suffix.
+             ((get-text-property (1- (point)) 'emacsvox-aural--password-source)
+              (should (equal events '("dot"))))
+             (t (should-not events)))))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

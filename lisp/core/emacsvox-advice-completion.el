@@ -174,12 +174,58 @@ MODULE identifies a caller delegating to expansion METHOD."
 (declare-function emacsvox-vertico--note-minibuffer-content-presented
                   "emacsvox-vertico" nil)
 
+(defun emacsvox-advice-completion--in-region (target original arguments &optional symbol)
+  "Announce the field completed by TARGET through ORIGINAL and ARGUMENTS.
+SYMBOL preserves the symbol commands' programmatic feedback.  Observe
+the range passed to Emacs without requesting completions a second time."
+  (let* ((source (current-buffer))
+         (protected (emacsvox-aural--protected-input-p))
+         (tick (buffer-chars-modified-tick))
+         ;; A completion function can also perform its own edit directly.
+         (start (save-excursion
+                  (skip-syntax-backward (if symbol "^ >" "^->_"))
+                  (point)))
+         (complete completion-in-region-function)
+         before end)
+    (unwind-protect
+        (let ((result
+               (let ((completion-in-region-function
+                      (lambda (beg finish table &optional predicate)
+                        (when (and (eq source (current-buffer)) (not end))
+                          (setq start (copy-marker beg)
+                                end (copy-marker finish t)
+                                before (buffer-substring-no-properties beg finish)))
+                        (let ((completion-in-region-function complete))
+                          (funcall complete beg finish table predicate)))))
+                 (apply original arguments))))
+          ;; Corfu can consume the interactive marker and own the announcement.
+          (when (and (or (ems-interactive-p target) symbol)
+                     result (eq source (current-buffer)))
+            (let* ((finish (or end (point)))
+                   (changed (and (/= tick (buffer-chars-modified-tick))
+                                 (<= (point-min) start finish (point-max))
+                                 (not (equal before
+                                             (buffer-substring-no-properties start finish))))))
+              (unless (emacsvox-advice-completion--private-p protected changed)
+                (cond
+                 ((and changed (< start finish))
+                  (tts-with-punctuations (if symbol 'all tts-punctuation-mode)
+                    (emacsvox-advice-completion--report-expansion
+                     (emacsvox-aural-source-substring start finish)
+                     (if (eq target 'dabbrev-completion) 'dabbrev 'completion)
+                     'completion-input-updated (unless symbol 'complete))))
+                 ((and (window-live-p minibuffer-scroll-window)
+                       (eq minibuffer-scroll-window (emacsvox-speak-completion--window)))
+                  (emacsvox-speak-completions-if-available))))))
+          result)
+      (when end (set-marker start nil) (set-marker end nil)))))
+
 (defun emacsvox--advice-completion-at-point-around
     (original &rest arguments)
   "Speak text completed by an interactive `completion-at-point' call."
-  (emacsvox--completion-around
-   'completion-at-point "^->_" #'emacsvox--speak-completion-text
-   original arguments))
+  (if (memq ems--interactive-fn-name '(completion-at-point dabbrev-completion))
+      (emacsvox-advice-completion--in-region ems--interactive-fn-name original arguments)
+    (apply original arguments)))
 
 (defun emacsvox--advice-minibuffer-choose-completion-around
     (original &rest arguments)
@@ -212,22 +258,13 @@ ARGUMENTS are passed to ORIGINAL unchanged."
     (apply original arguments)))
 
 (defun emacsvox--symbol-completion-around
-    (_target original arguments)
+    (target original arguments)
   "Call ORIGINAL once and announce symbol completion.
 ARGUMENTS are passed to ORIGINAL unchanged."
-  (let ((prior
-         (save-excursion
-           (skip-syntax-backward "^ >")
-           (point)))
-        result)
+  (if (eq ems--interactive-fn-name target)
+      (emacsvox-advice-completion--in-region target original arguments t)
     (ems-with-messages-silenced
-      (setq result (apply original arguments))
-      (unless (emacsvox-speak--password-edit (1- (point)) (point))
-        (if (> (point) prior)
-            (tts-with-punctuations
-             'all (tts-speak (buffer-substring prior (point))))
-          (emacsvox-speak-completions-if-available))))
-    result))
+      (emacsvox-advice-completion--in-region target original arguments t))))
 
 (defun emacsvox-advice-completion--present-candidate (icon)
   "Present the focused completion and ICON as one navigation action."
