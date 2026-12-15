@@ -149,5 +149,37 @@ Return the protocol writes and semantic plans for the result."
             (should-not (string-match-p "library" wire)))
           (should (eq (and (string-match-p "tracked_dispatch" wire) t) tracked)))))))
 
+(ert-deftest emacsvox-google-reads-each-filter-field-separately ()
+  "Filter descriptions separate values from labels and omit empty filters."
+  (dolist (empty '(nil t))
+    (with-temp-buffer
+      (let ((gmaps-my-address nil)) (gmaps-mode))
+      (setq gmaps-current-location
+            (make-gmaps--location :address "Town" :lat-lng '((lat . 1) (lng . 2))))
+      (dolist (filter (list (make-gmaps-places-filter
+                             :keyword "books" :name "North" :type "library")
+                            (make-gmaps-places-filter :type "")
+                            (make-gmaps-places-filter)))
+        (setq gmaps-current-filter filter)
+        (let* ((start (point-max))
+               (wire
+                (car
+                 (emacsvox-test--gmaps-search
+                  (if empty '((status . "ZERO_RESULTS"))
+                    '((status . "OK")
+                      (results . [((name . "Main") (types . "library")
+                                   (vicinity . "Hill Road"))])))
+                  nil (lambda () (call-interactively #'gmaps-places-nearby)))))
+               (text (buffer-substring-no-properties start (point-max))))
+          (should (string-match-p (if empty "No places" "Main") wire))
+          (if (gmaps-places-filter-name filter)
+              (progn
+                (should (string-match-p "Keyword: books, Name: North, Type: library" text))
+                (should (string-match-p "books" wire))
+                (should (string-match-p "North" wire))
+                (should-not (string-match-p "booksName\\|NorthType" wire)))
+            (should-not (string-match-p "Filter:\\|matching\\|Type:" text))
+            (should-not (string-match-p "Filter:\\|matching\\|Type:" wire))))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here
