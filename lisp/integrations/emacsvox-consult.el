@@ -48,7 +48,7 @@
  '(
    (consult-async-failed voice-lighten)
    (consult-async-finished voice-monotone)
-   (consult-async-running voice-animated)
+   (consult-async-running voice-animate)
    (consult-async-split voice-brighten)
    (consult-bookmark voice-bolden)
    (consult-buffer voice-bolden)

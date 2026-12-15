@@ -55,7 +55,7 @@
    (cider-repl-input-face voice-animate)
    (cider-repl-prompt-face voice-annotate)
    (cider-repl-result-face voice-bolden)
-   (cider-repl-stderr-facevoice-animate)
+   (cider-repl-stderr-face voice-animate)
    (cider-repl-stdout-face voice-bolden-medium)
    (cider-result-overlay-face voice-bolden)
    (cider-stacktrace-error-class-face voice-animate)
