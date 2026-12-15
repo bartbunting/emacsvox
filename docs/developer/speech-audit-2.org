@@ -114,6 +114,13 @@ parent or an edit prompt. Emacsvox now protects the value through the
 whole interaction and preserves the original input for the widget. The
 checks cover both real masked fields and ordinary text.  (=862d718b8=)
 
+** Reading beside a protected value
+
+A password label could run into the surrounding words or digits. In
+one test, speech joined “Top”, “hidden password” and “42”. Reading
+and replay now separate the label from its neighbours without
+revealing the value or adding a gap for folded text.  (=5962dc2d2=)
+
 ** Password recall and expansion
 
 Recalling a default or expanding an abbreviation in a password prompt
@@ -338,6 +345,19 @@ An invalid name left the active marker without its intended voice. The
 indicator now distinguishes the current position with Animate and
 retains Bolden for the other positions.  (=7a9348c57=)
 
+** Man and WoMan emphasis
+
+Opening a WoMan page changed the voice for bold text in other Man
+buffers. The two readers now agree on Bolden Medium for overstrikes.
+The same line retains its voice whichever reader loads first.
+(=a76102071=)
+
+** Raised and lowered text in WoMan
+
+WoMan puts a caret or underscore before raised or lowered text. The
+old mapping named a face that WoMan never applied. The inserted marker
+now uses Bolden Medium during line reading.  (=a76102071=)
+
 * Reading, editing and selection
 
 ** Deleting a widget line
@@ -531,6 +551,20 @@ layout.  (=171794fd9=)
 
 * Completion
 
+** Auditioning a voice from the list
+
+In Emacs 30, =C-c C-p= called an unavailable function even when the
+typed name identified one voice. The picker now finds the completion
+window for this prompt on both supported versions. The key plays a
+sample while you can still select a different voice.  (=90dd4ace9=)
+
+** Similar voice names
+
+Preview could play the first of two voices whose identifiers differed
+only in case, even when the second was highlighted. A highlight or an
+exact name now selects the correct sample. With several matches, type
+more of the name or move to one of them.  (=90dd4ace9=)
+
 ** Semantic completion
 
 The symbol was inserted, but the command then tried to read the rest of
@@ -706,6 +740,20 @@ Moving to a buffer with different visibility rules could change the
 replayed prompt or expose a password. The saved copy now respects the
 original buffer’s masks and folds, including when repeat copies the
 prompt.  (=0c328cea9=)
+
+** Hearing a question before answering
+
+The stop meant for earlier speech could also cut off the incoming
+prompt sound. Passwords, minibuffers, choices and confirmations now
+interrupt before playing their cues. Tests follow the order of the
+commands sent to the server.  (=560126443=)
+
+** Identifying the question
+
+A confirmation could sound right while its history lost the identity
+of the request. Its speech and cue now belong to the same confirmation
+in the asking buffer. The question stays on the main speech channel.
+(=975197d46=)
 
 ** Short confirmation sounds
 
@@ -1059,6 +1107,29 @@ Six search commands could stop speaking after the prompt. The direct
 commands and their aliases now present the resulting match in each
 direction.  (=09036c227=)
 
+* Magit
+
+** Fetching repositories
+
+The repository list read each path twice and said “done” after a failed
+update. Fetch now gives one start and one overall result. Git errors
+remain audible. You can still read the progress messages on screen.
+(=5b67fa03d=)
+
+** Background Git commands
+
+Checking out a new branch announced the command twice and then its
+completion twice. Emacsvox now leaves the command line on screen and
+speaks the operation name and result. A process without its own spoken
+summary still announces its progress.  (=47d1dd971=)
+
+** Staging failures
+
+The batch tests expected only the failure summary. In graphical Emacs
+a Git diagnostic also explained why staging failed. The tests now
+check that the index lock error is still available along with the
+failed outcome, and that the index has not changed.  (=47d1dd971=)
+
 * Compilation
 
 ** Next Error destinations
@@ -1111,6 +1182,14 @@ Dired, both buffer lists, window deletion and successful buffer kills
 also stopped speech after the close sound. They use the same ordering
 as Help while retaining the original scope of interruption and Dired’s
 listing event.  (=9ffc347a0=)
+
+** Windows that stay open
+
+=C-x 1= could announce that every other window had closed when Emacs
+kept some or all of them. An ignored deletion could also play the close
+sound. Emacsvox now compares the windows before and after the command,
+reports partial results and omits change cues when nothing closed.
+(=8641c52b0=)
 
 ** Selecting a window or file
 
@@ -1241,6 +1320,22 @@ failed could obscure the original error. The reporting path now avoids
 that process and preserves the original failure for diagnosis.
 (=d474d666e=)
 
+** A missing speech server
+
+After a server exit, Emacs could send sound paths, training explanations
+or voice samples to an unrelated process in the current buffer. Speech
+writes now require a destination. A local echo process confirmed that
+ordinary buffer input still arrives and speech commands stay out.
+(=00c5bd62e=)
+
+** Previewing on the right server
+
+A standalone voice preview could claim success without a speaker.
+Stopping earlier speech could also switch the server after the preview
+had selected its voice commands. The preview now checks the speaker
+before and after stopping and reports a problem if it cannot use the
+same live server.  (=00c5bd62e=)
+
 ** Interrupting an older preview
 
 An ordered announcement could ignore an explicit interruption request,
@@ -1282,6 +1377,30 @@ even outside Agent Shell. The integration now records timing only within
 its own shell and viewport buffers. Other modes retain control of their
 prompts.  (=d8cc83871=)
 
+* Shell and other Comint buffers
+
+** Reading filtered output
+
+An output filter could mark part of a line as secret after insertion.
+Emacsvox copied the text without its overlays, exposing the value in
+speech, Recent Feedback and diagnostics. It now takes a protected copy
+before assembling the output. The process buffer stays intact.
+(=66ba9f893=)
+
+** A secret split across deliveries
+
+A filter that recognised a secret in the second chunk could leave its
+first few letters in speech. Before announcing a line or saving a
+prompt, Emacsvox checks the earlier part for new masks. It also checks
+the final line when the process exits without a newline.  (=19529c4a1=)
+
+** Completions and input history
+
+Both lists failed on Emacs 30 because the reader called an Emacs 31
+function. On Emacs 31, reading the original candidate or history item
+could expose a masked value. Both lists now use the displayed text and
+keep the original choice for Return.  (=1938bd158=)
+
 * IRC monitoring
 
 ** Rejected and edited chat lines
@@ -1308,6 +1427,14 @@ insertion filters and avoids a duplicate minibuffer echo. Errors and
 manual line reading remain available.  (=b5bdea080=)
 
 * Regression coverage
+
+** Cancellation after a spelling test
+
+A spelling test left a request attached to a closed pipe. A later
+cancellation test reused its number and missed the cancellation event.
+The test pipes now retire outstanding requests and the diagnostic tests
+use independent tables. Repeating the original pair in order now records
+one cancellation.  (=c457e003e=)
 
 ** Org test isolation
 
