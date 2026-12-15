@@ -114,24 +114,27 @@
      (emacsvox-aural-diagnostic-log-event
       'message-feedback-error :operation 'message-send :condition (car err)))))
 
-(defun emacsvox-message--copy-only-p (draft previous)
-  "Did a successful send in DRAFT process only an Fcc or Gcc?
+(defun emacsvox-message--copy-outcome (draft previous)
+  "Classify a successful send with a copy header but no new delivery record.
 The built-in methods push a new entry onto PREVIOUS even on a resend.
-A custom sender may succeed without updating this list."
-  (and (buffer-live-p draft)
-       (with-current-buffer draft
-         (and (derived-mode-p 'message-mode)
-              (eq previous message-sent-message-via)
-              (cl-every
-               (lambda (method)
-                 (pcase method
-                   (`(,_ ,_ message-send-via-mail) t)
-                   (`(,_ ,_ message-send-via-news)
-                    (eq message-send-news-function #'message-send-news))))
-               message-send-method-alist)
-              (save-match-data
-                (or (message-field-value "fcc" t)
-                    (message-field-value "gcc" t)))))))
+Return `filed' for a copy alone or `unknown' if a custom method could
+have sent DRAFT without recording delivery.  Otherwise return nil."
+  (when (buffer-live-p draft)
+    (with-current-buffer draft
+      (when (and (derived-mode-p 'message-mode)
+                 (eq previous message-sent-message-via)
+                 (save-match-data
+                   (or (message-field-value "fcc" t)
+                       (message-field-value "gcc" t))))
+        (if (cl-every
+             (lambda (method)
+               (pcase method
+                 (`(,_ ,_ message-send-via-mail) t)
+                 (`(,_ ,_ message-send-via-news)
+                  (eq message-send-news-function #'message-send-news))))
+             message-send-method-alist)
+            'filed
+          'unknown)))))
 
 (defun emacsvox--advice-message-send-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report the complete send outcome."
@@ -159,10 +162,14 @@ A custom sender may succeed without updating this list."
           'operation-failed 'warn-user "Send failed or incomplete" error-data)
          (signal (car error-data) (cdr error-data))))
       (if result
-          (if (ignore-errors (emacsvox-message--copy-only-p draft previous))
-              (emacsvox-message--send-feedback
-               'operation-completed 'task-done "Copy only. No message sent" nil 'save)
-            (emacsvox-message--send-feedback 'operation-completed 'task-done "Message sent"))
+          (pcase (ignore-errors (emacsvox-message--copy-outcome draft previous))
+            ('filed
+             (emacsvox-message--send-feedback
+              'operation-completed 'task-done "Copy only. No message sent" nil 'save))
+            ('unknown
+             (emacsvox-message--send-feedback
+              'operation-completed 'task-done "Processing complete"))
+            (_ (emacsvox-message--send-feedback 'operation-completed 'task-done "Message sent")))
         (emacsvox-message--send-feedback
          'operation-failed 'warn-user "Send failed or incomplete"))
       result)))

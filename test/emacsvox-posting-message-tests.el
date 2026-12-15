@@ -968,5 +968,50 @@
           (when (eq command 'message-goto-cc)
             (should (string-search "hidden password" text))))))))
 
+(ert-deftest emacsvox-posting-message-custom-sender-with-copies ()
+  "Claim delivery with Fcc or Gcc only if the sender recorded it."
+  (dolist (case '(file group custom confirmed mail-only))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil
+                    emacsvox-use-icons t)
+        (insert "From: One <one@example.invalid>\n"
+                (if (memq case '(file group)) "" "To: two@example.invalid\n")
+                (pcase case
+                  ('group "Gcc: test.group\n")
+                  ('mail-only "")
+                  (_ "Fcc: FilingTest\n"))
+                "Subject: Test\n" mail-header-separator "\nBody\n")
+        (let* (files calls
+               (message-fcc-handler-function
+                (lambda (file) (push (file-name-nondirectory file) files)))
+               (message-send-method-alist
+                (list (list 'custom #'message-mail-p
+                            (lambda (arg)
+                              (push arg calls)
+                              (when (eq case 'confirmed)
+                                (push 'custom message-sent-message-via))
+                              t))))
+               (message-sent-message-via nil)
+               (message-allow-no-recipients 'always)
+               (message-syntax-checks '((bogus-recipient . disabled)))
+               (message-send-hook nil) (message-sent-hook nil)
+               (message-send-actions nil) (message-confirm-send nil)
+               (message-this-is-mail nil) (message-inhibit-ecomplete t)
+               (message-buffer-list nil) (message-send-rename-function #'ignore)
+               (result (emacsvox-test--posting-output
+                        (lambda () (should (funcall-interactively #'message-send '(4))))))
+               (plan (car (last (cadr result))))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (equal files (unless (memq case '(group mail-only)) '("FilingTest"))))
+          (should (equal calls (unless (memq case '(file group)) '((4)))))
+          (should (equal (emacsvox-test--posting-sequence (car result))
+                         (list 'stop 'progress "Sending message" 'stop 'task-done
+                               (if (memq case '(confirmed mail-only))
+                                   "Message sent" "Processing complete"))))
+          (should (equal (plist-get facts :events) '(operation-completed)))
+          (should-not (plist-get facts :mail-action-kind)))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here
