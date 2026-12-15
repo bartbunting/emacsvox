@@ -232,7 +232,7 @@
      :owner core :value-type positive-integer)
     (mail-quote-prose
      :kind attribute
-     :summary "Ordinary quoted text without its own inline emphasis"
+     :summary "Quoted text without an active inline voice"
      :owner core :value-type boolean)
     (mail-action-kind
      :kind attribute

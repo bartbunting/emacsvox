@@ -356,5 +356,24 @@
                               (nth 1 case))))))
           (delete-process tts-speaker-process))))))
 
+(ert-deftest emacsvox-posting-message-quote-voice-without-legacy-emphasis ()
+  "Turning off Voice Lock keeps the quote level even on an emphasised word."
+  (with-temp-buffer
+    (message-mode)
+    (insert "Subject: Example\n" mail-header-separator "\n>> Previous "
+            (propertize "Strong" 'personality 'voice-animate) " reply")
+    (goto-char (point-min))
+    (search-forward "Strong")
+    (set-buffer-modified-p nil)
+    (dolist (enabled '(t nil))
+      (let* ((voice-lock-mode enabled)
+             (source (emacsvox-aural-source-substring (- (point) 6) (point)))
+             (plan (emacsvox-aural-concrete-plan-at
+                    0 (emacsvox-aural-prepare-text source))))
+        (should (equal (plist-get (emacsvox-aural-concrete-plan-facts plan) :level) 2))
+        (should (eq (emacsvox-aural-concrete-content-voice-request
+                     (emacsvox-aural-concrete-plan-content plan))
+                    (if enabled 'animate 'lighten)))))))
+
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

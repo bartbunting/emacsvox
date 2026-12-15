@@ -922,5 +922,47 @@
                 (when (equal (cadr case) 2)
                   (should (eq object (emacsvox-aural-concrete-plan-object-id plan))))))))))))
 
+(ert-deftest emacsvox-gnus-quoted-url-follows-the-button-or-the-quotation ()
+  "A citation face must not displace a link or break the quotation voice."
+  (with-temp-buffer
+    (let ((gnus-article-buffer (current-buffer))
+          (gnus-article-current (cons "example" 1))
+          (inhibit-read-only t))
+      (gnus-article-mode)
+      (insert "From: test@example.invalid\nSubject: Thread\n"
+              "Content-Type: text/plain; charset=utf-8\n\n"
+              "Before https://top.invalid/link\n> First https://first.invalid/link\n"
+              ">> Second https://second.invalid/link\n>>> Third https://third.invalid/link\n"
+              "After reply\n")
+      (gnus-article-prepare-display)
+      (let ((original (buffer-string)))
+        (dolist (enabled '(t nil))
+          (let* ((voice-lock-mode enabled)
+                 (source (emacsvox-aural-source-substring (point-min) (point-max)))
+                 (text (emacsvox-aural-prepare-text
+                        source nil (emacsvox-aural-capture-context 'gnus 'navigation))))
+            (dolist (case '(("top.invalid" nil default) ("first.invalid" 1 bolden-medium)
+                            ("second.invalid" 2 lighten) ("third.invalid" 3 lighten-extra)))
+              (ert-info ((format "Voice Lock %S, %s" enabled (car case)))
+                (let* ((pos (string-search (car case) text))
+                       (plan (emacsvox-aural-concrete-plan-at pos text))
+                       (facts (emacsvox-aural-concrete-plan-facts plan)))
+                  (should (equal (plist-get facts :level) (cadr case)))
+                  (should (eq (emacsvox-aural-concrete-content-voice-request
+                               (emacsvox-aural-concrete-plan-content plan))
+                              (if enabled 'bolden (nth 2 case)))))))))
+        (goto-char (point-min))
+        (search-forward "third.invalid")
+        (let ((voice-lock-mode t)
+              (emacsvox-aural-suppressed-personalities (make-hash-table :test #'equal)))
+          (puthash (get-text-property (1- (point)) 'personality)
+                   t emacsvox-aural-suppressed-personalities)
+          (let* ((source (emacsvox-aural-source-substring (1- (point)) (point)))
+                 (plan (emacsvox-aural-concrete-plan-at
+                        0 (emacsvox-aural-prepare-text source))))
+            (should (eq (emacsvox-aural-concrete-content-voice-request
+                         (emacsvox-aural-concrete-plan-content plan)) 'inaudible))))
+        (should (equal-including-properties (buffer-string) original))))))
+
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here

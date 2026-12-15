@@ -96,23 +96,31 @@ Use PROPERTY for a reader that folds each outer quotation as one block."
                   (skip-chars-forward " \t"))
                 (when (> depth 0) depth))))))))
 
-(defun emacsvox-mail-quotes--prose-p (text pos)
-  "Return non-nil if TEXT at POS can take the quotation voice.
-Keep explicit personalities and voices on links, emphasis and other
-content within the quotation."
-  (let ((personality (get-text-property pos 'personality text))
-        (faces (emacsvox-aural--source-face-names
-                (get-text-property pos emacsvox-aural-source-faces-property text)))
-        citation other)
-    (dolist (face faces)
-      (when-let* ((voice (tts-get-voice-for-face face)))
-        (if (or (memq face '(message-cited-text notmuch-wash-cited-text))
-                (string-match-p (rx bos (or "gnus-cite-" "message-cited-text-")
-                                    (+ digit) eos)
-                                (symbol-name face)))
-            (setq citation voice)
-          (setq other voice))))
-    (and (not other) (or (null personality) (eq personality citation)))))
+(defun emacsvox-mail-quotes--keep-inline-voice (text pos end)
+  "Keep the active inline voice in quoted TEXT from POS to END.
+A citation overlay can supply both a higher-priority face and its
+matching personality.  Look past those to the link or emphasis below it."
+  (when (emacsvox-aural-compatibility-voice-enabled-p)
+    (let* ((snapshot (get-text-property pos emacsvox-aural-source-faces-property text))
+           (active (emacsvox-aural--string-style text pos snapshot))
+           (faces (emacsvox-aural--source-face-names snapshot))
+           citation inline)
+      (dolist (face faces)
+        (when-let* ((voice (tts-get-voice-for-face face)))
+          (if (or (memq face '(message-cited-text notmuch-wash-cited-text))
+                  (string-match-p (rx bos (or "gnus-cite-" "message-cited-text-")
+                                      (+ digit) eos)
+                                  (symbol-name face)))
+              (push voice citation)
+            (unless inline (setq inline voice)))))
+      (cond
+       ((or (emacsvox-aural-voice-inaudible-p active)
+            (not (memq active citation)))
+        active)
+       (inline
+        ;; Only change the speech copy.  Keep the face provenance for rules.
+        (put-text-property pos end 'personality inline text)
+        inline)))))
 
 (defun emacsvox-mail-quotes--annotate (text start end module depth object)
   "Annotate one range of TEXT from START to END in MODULE at DEPTH.
@@ -123,7 +131,7 @@ OBJECT groups the quotation across changes of face."
              (facts (get-text-property start emacsvox-aural-facts-property text))
              (local (append (list :role 'message-part :message-part-kind 'quotation
                                   :level depth :mail-quote-level level)
-                            (when (emacsvox-mail-quotes--prose-p text start)
+                            (unless (emacsvox-mail-quotes--keep-inline-voice text start next)
                               '(:mail-quote-prose t)))))
         (unless (get-text-property start 'emacsvox-aural--masked-password text)
           (add-text-properties
