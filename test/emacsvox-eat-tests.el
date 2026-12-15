@@ -455,6 +455,28 @@ Leave any EARLIER output pending when the paste arrives."
                   "one\ntwo" '("\r\ntwo\r\n"))
                  '("Pasted clipboard input" "two"))))
 
+(ert-deftest emacsvox-eat-paste-echo-with-tab-stops ()
+  "Recognise tabs expanded at the prompt and on subsequent rows."
+  (dolist (keyboard '(nil t))
+    (dolist (pair '(("\tone\ntwo\n" "      one\r\ntwo\r\n")
+                    ("one\n\ttwo\n" "one\r\n        two\r\n")
+                    ("echo\tone\necho\ttwo\n" "echo  one\r\necho    two\r\n")
+                    ("a\t\tb\n界\tc\n" "a             b\r\n界      c\r\n")))
+      (let* ((text (car pair))
+             (echo (cadr pair))
+             (expected (list (if keyboard
+                                 (string-replace "\t" " " text)
+                               "Pasted clipboard input")
+                             "first\nlast")))
+        (dolist (chunks (list echo (list (substring echo 0 -2) "\r\n")))
+          (should (equal (emacsvox-eat-test--paste-output
+                          text (list chunks 'return "first\r\nlast\r\n") keyboard)
+                         expected))))))
+  ;; Similar spacing alone does not prove this was an echo.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\n\ttwo\n" '("one\r\n       two\r\n"))
+                 '("Pasted clipboard input" "       two"))))
+
 (ert-deftest emacsvox-eat-paste-echo-after-an-interruption ()
   "Keep only the verified paste out of speech when automatic feedback resumes."
   (dolist (pause '((away) mute (away "one\r\ntw") (away "one\r\n" "tw")))

@@ -549,16 +549,38 @@ Return non-nil if a complete line was found."
            unless (emacsvox-eat--output-wrap-p (1- (point)) width)
            return t))
 
+(defun emacsvox-eat--paste-display-text (text start)
+  "Predict the visible echo of multiline TEXT pasted at START.
+Readline expands tabs to eight-column stops, counting the prompt
+on the first row.  Only a complete match can exclude the echo."
+  (let ((input (string-replace "\r" "\n" text)))
+    (if (not (string-search "\t" input))
+        input
+      (save-match-data
+        (let ((column (save-excursion (goto-char start) (- start (pos-bol))))
+              (from 0) next pieces)
+          (while (setq next (string-match "[\t\n]" input from))
+            (push (substring-no-properties input from next) pieces)
+            (if (eq (aref input next) ?\n)
+                (push "\n" pieces)
+              (cl-incf column (string-width input from next))
+              (push (make-string (- 8 (% column 8)) ?\s) pieces))
+            ;; Both a tab stop and a new line start at a multiple of eight.
+            (setq column 0 from (1+ next)))
+          (push (substring-no-properties input from) pieces)
+          (apply #'concat (nreverse pieces)))))))
+
 (defun emacsvox-eat--remember-paste-echo (terminal text)
   "Remember how to recognize a multiline echo of TEXT in TERMINAL."
   (when (and (stringp text) (string-match-p "[\r\n]" text)
              (not emacsvox-eat--secure-input-active-p)
              (not (eq emacsvox-eat--output-skip-row-p 'protected))
              (not (eat-term-in-alternative-display-p terminal)))
-    (let ((cursor (eat-term-display-cursor terminal))
-          (input (string-replace "\r" "\n" text)))
+    (let* ((cursor (eat-term-display-cursor terminal))
+           (start (emacsvox-eat--paste-cursor-position cursor))
+           (input (emacsvox-eat--paste-display-text text start)))
       (setq emacsvox-eat--paste-echo
-            (list :start (emacsvox-eat--paste-cursor-position cursor)
+            (list :start start
                   :size (length input) :digest (secure-hash 'sha256 input)
                   :lines emacsvox-eat--collected-output-lines
                   :characters emacsvox-eat--collected-output-characters
