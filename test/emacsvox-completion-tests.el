@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'dabbrev)
+(require 'hippie-exp)
 (require 'emacsvox-advice)
 
 (defconst emacsvox-test--completion-after-targets
@@ -217,10 +218,11 @@
     (let ((ems--interactive-fn-name 'hippie-expand)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args)
+                   (push (cons text (mapcar #'emacsvox-aural-compatibility-action-value
+                                            (plist-get args :compatibility-actions)))
+                         events))))
         (should
          (eq
           (emacsvox--advice-hippie-expand-around
@@ -229,22 +231,22 @@
              (push (list 'original arguments) events)
              (insert "bar")
              'hippie-result)
-           'argument)
+           1)
           'hippie-result)))
       (should (= calls 1))
       (should
        (equal
         (nreverse events)
-        '((original (argument))
-          (icon complete)
-          (speak "foobar")))))))
+        '((original (1)) ("foobar" complete)))))))
 
 (ert-deftest emacsvox-hippie-expand-advice-is-quiet-programmatically ()
   "Programmatic expansion calls once without completion feedback."
   (let ((ems--interactive-fn-name nil)
         (calls 0)
         feedback)
-    (cl-letf (((symbol-function 'emacsvox-icon)
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
+               (lambda (&rest _) (setq feedback t)))
+              ((symbol-function 'emacsvox-icon)
                (lambda (&rest _) (setq feedback t)))
               ((symbol-function 'tts-speak)
                (lambda (&rest _) (setq feedback t))))
@@ -406,6 +408,52 @@
           (should (equal (buffer-string) (concat "arg: Zebulon" tail)))
           (should (= (point) 13))
           (should (equal events '(("Zebulon" semantic edit)))))))))
+
+(ert-deftest emacsvox-hippie-expand-reports-matches-restoration-and-undo ()
+  "Use Hippie Expand's actual bounds and keep its failure and undo distinct."
+  (require 'hippie-exp)
+  (dolist (kind '(cycle undo missing hidden))
+    (with-temp-buffer
+      (let ((he-num -1) he-tried-table
+            (he-string-beg (make-marker)) (he-string-end (make-marker))
+            (hippie-expand-try-functions-list '(try-expand-dabbrev))
+            (hippie-expand-verbose nil)
+            (this-command 'hippie-expand) last-command events)
+        (unless (eq kind 'missing) (insert "MangoSample MangoSimple\n"))
+        (insert "Value (Mango")
+        (save-excursion (insert ") tail"))
+        (when (eq kind 'hidden)
+          (overlay-put (make-overlay (line-beginning-position) (point-max)) 'invisible t))
+        (cl-letf (((symbol-function 'ding) #'ignore)
+                  ((symbol-function 'emacsvox-icon)
+                   (lambda (icon) (push icon events)))
+                  ((symbol-function 'tts-speak)
+                   (lambda (text) (push text events)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest options)
+                     (push (list text (plist-get options :module)
+                                 (plist-get (plist-get options :facts) :events)
+                                 (mapcar #'emacsvox-aural-compatibility-action-value
+                                         (plist-get options :compatibility-actions)))
+                           events))))
+          (dotimes (n (pcase kind ('cycle 3) ('undo 2) ('hidden 3) (_ 1)))
+            (let ((current-prefix-arg (and (eq kind 'undo) (> n 0) '(4))))
+              (call-interactively #'hippie-expand)
+              (setq last-command this-command))))
+        (should (equal (buffer-substring-no-properties (line-beginning-position) (point))
+                       "Value (Mango"))
+        (should
+         (equal
+          (nreverse events)
+          (pcase kind
+            ('cycle '(("MangoSimple" hippie-expand (completion-input-updated) (complete))
+                      ("MangoSample" hippie-expand (completion-input-updated) (complete))
+                      ("No further expansions, restored Mango" hippie-expand
+                       (operation-failed) nil)))
+            ('undo '(("MangoSimple" hippie-expand (completion-input-updated) (complete))
+                     ("Expansion undone, Mango" hippie-expand (operation-completed) nil)))
+            ('missing '(("No expansion found" hippie-expand (operation-failed) nil)))
+            ('hidden nil))))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

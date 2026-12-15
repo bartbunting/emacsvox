@@ -79,8 +79,6 @@ positions.  ARGUMENTS are passed to ORIGINAL unchanged."
   (emacsvox--completion-around
    'pcomplete "^ >" #'emacsvox-speak-region original arguments))
 
-(declare-function word-at-point "thingatpt" ())
-
 (defmacro emacsvox-advice--define-completion-around-advice
     (targets helper)
   "Define native around advice using HELPER for each command in TARGETS."
@@ -97,25 +95,63 @@ positions.  ARGUMENTS are passed to ORIGINAL unchanged."
                 ',target :around #',function '((name . emacsvox))))))
         targets)))
 
-(defun emacsvox--expanding-completion-around
-    (target original arguments)
-  "Call ORIGINAL once and announce expansion by TARGET.
-ARGUMENTS are passed to ORIGINAL unchanged."
-  (if (ems-interactive-p target)
-      (let ((start
-             (save-excursion
-               (skip-syntax-backward "^ >")
-               (point)))
-            result)
-        (ems-with-messages-silenced
-          (setq result (apply original arguments))
-          (unless (emacsvox-speak--password-edit (1- (point)) (point))
-            (emacsvox-icon 'complete)
-            (if (< start (point))
-                (tts-speak (buffer-substring start (point)))
-              (tts-speak (word-at-point)))))
-        result)
-    (apply original arguments)))
+(defvar he-num)
+(defvar he-string-beg)
+(defvar he-string-end)
+
+(defun emacsvox-advice-completion--private-p (protected changed)
+  "Protect completion feedback before and after a replacement.
+PROTECTED describes the original input.  When CHANGED, give the normal
+masked edit feedback if the replacement is in a password field."
+  (or (and changed (emacsvox-speak--password-edit (1- (point)) (point)))
+      protected (emacsvox-aural--protected-input-p)))
+
+(defun emacsvox-advice-completion--report-expansion (text module event &optional icon)
+  "Present expansion TEXT from MODULE with EVENT and compatibility ICON."
+  (emacsvox-aural-submit
+   text :module module :occasion 'state-change
+   :facts (append (when (eq event 'completion-input-updated) '(:role candidate))
+                  (list :events (list event)))
+   :compatibility-actions
+   (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+
+(defun emacsvox--expanding-completion-around (target original arguments)
+  "Call ORIGINAL with ARGUMENTS and announce the actual expansion by TARGET."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (protected (emacsvox-aural--protected-input-p))
+           (start (save-excursion (skip-syntax-backward "^ >") (point)))
+           (tick (buffer-chars-modified-tick))
+           (result (ems-with-messages-silenced (apply original arguments)))
+           (changed (/= tick (buffer-chars-modified-tick))))
+      (when (and (eq source (current-buffer))
+                 (not (emacsvox-advice-completion--private-p protected changed)))
+        (let* ((hippie (eq target 'hippie-expand))
+               (undo (and hippie (car arguments)
+                          (not (and (integerp (car arguments)) (> (car arguments) 0)))))
+               (bounds (and hippie (markerp (bound-and-true-p he-string-beg))
+                            (markerp (bound-and-true-p he-string-end))
+                            (eq source (marker-buffer he-string-beg))
+                            (eq source (marker-buffer he-string-end))
+                            (= (point) he-string-end)))
+               (beg (if bounds he-string-beg start))
+               (text (and changed (<= (point-min) beg (1- (point)))
+                          (emacsvox-aural-source-substring beg (point)))))
+          (cond
+           ((not text)
+            (emacsvox-advice-completion--report-expansion
+             (if undo "No expansion to undo" "No expansion found") target 'operation-failed))
+           (undo
+            (emacsvox-advice-completion--report-expansion
+             (concat "Expansion undone, " text) target 'operation-completed))
+           ((and bounds (< he-num 0))
+            (emacsvox-advice-completion--report-expansion
+             (concat "No further expansions, restored " text) target 'operation-failed))
+           (t
+            (emacsvox-advice-completion--report-expansion
+             text target 'completion-input-updated 'complete)))))
+      result)))
 
 (declare-function emacsvox-vertico--note-minibuffer-content-presented
                   "emacsvox-vertico" nil)
