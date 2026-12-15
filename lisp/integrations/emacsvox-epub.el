@@ -484,10 +484,18 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
   (setq eww-data (plist-put eww-data :emacsvox-epub epub))
   (emacsvox-epub--restore-page))
 
-(defun emacsvox-epub-browse-content (epub element _ffragment &optional style)
-  "Browse content in specified element of EPub."
-  
-  (unless   (emacsvox-epub-p epub) (error "Invalid epub"))
+(defun emacsvox-epub--goto-fragment (fragment)
+  "Move to the rendered target for FRAGMENT, if present."
+  (when (and fragment (not (string-empty-p fragment)))
+    (let* ((name (string-remove-prefix "#" fragment))
+           (target (decode-coding-string (url-unhex-string name) 'utf-8)))
+      (goto-char (point-min))
+      (when-let* ((match (text-property-search-forward 'shr-target-id target #'member)))
+        (goto-char (prop-match-beginning match))))))
+
+(defun emacsvox-epub-browse-content (epub element fragment &optional style)
+  "Open ELEMENT in EPUB and start reading at FRAGMENT when available."
+  (unless (emacsvox-epub-p epub) (error "Invalid epub"))
   (let ((base (emacsvox-epub-base epub))
         (content nil)
         (emacsvox-xslt-options "--nonet --novalid")
@@ -502,6 +510,7 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
        (lambda ()
          (emacsvox-speak-load-directory-settings)
          (emacsvox-epub--remember-page epub)
+         (emacsvox-epub--goto-fragment fragment)
          (emacsvox-speak--read-from-point 'epub))))))
 
 (defun emacsvox-epub-browse-files (epub)

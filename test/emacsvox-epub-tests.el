@@ -298,6 +298,24 @@ If DISPLAY is non-nil, show the chapter in the selected window."
     (should (string-match-p "select-object" wire))
     (should (string-match-p "Opening" wire))))
 
+(ert-deftest emacsvox-epub-link-starts-at-the-requested-section ()
+  "Both reading paths start at the requested target in a rendered chapter."
+  (let ((html (concat "<html><body><h1>Opening</h1><p>Start here.</p>"
+                      "<h2 id=\"second\">Second heading</h2><p>Middle.</p>"
+                      "<h2 id=\"caf&#233;\">Coffee heading</h2><p>End.</p></body></html>")))
+    (dolist (tracked '(t nil))
+      (dolist (sample '(("#second" "Second heading" "Opening")
+                        ("#caf%C3%A9" "Coffee heading" "Second heading")
+                        ("#absent" "Opening" nil)))
+        (let* ((url (concat "cid:part.xhtml" (car sample)))
+               (wire (emacsvox-test--epub-read
+                      html tracked
+                      (lambda ()
+                        (funcall-interactively #'emacsvox-epub-url-executor url)))))
+          (should (string-search (cadr sample) wire))
+          (when (caddr sample)
+            (should-not (string-search (caddr sample) wire))))))))
+
 (ert-deftest emacsvox-epub-missing-chapter-leaves-other-pages-alone ()
   "A broken link cannot schedule settings for the next EWW document."
   (let ((emacsvox-epub-this-epub (make-emacsvox-epub :base "OPS/"))
