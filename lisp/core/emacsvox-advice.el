@@ -1432,14 +1432,14 @@ TARGET identifies the evaluation command."
   (message "Narrowed editing region to %s lines"
            (count-lines (point-min) (point-max))))
 
-(declare-function which-function "which-func" nil)
-
 (defun emacsvox--advice-narrow-to-defun-after (&rest _)
   "Announce the function selected by interactive narrowing."
   (when (ems-interactive-p 'narrow-to-defun)
-    (require 'which-func)
     (emacsvox-icon 'mark-object)
-    (message "Narrowed to function %s" (which-function))))
+    (pcase (emacsvox-speak--function-name)
+      ('hidden (message "Narrowed to a function with a hidden name"))
+      ('nil (message "Narrowed to a function"))
+      (name (message "Narrowed to function %s" name)))))
 
 (advice-add
  'narrow-to-defun :after #'emacsvox--advice-narrow-to-defun-after

@@ -1070,5 +1070,93 @@
             (should (eobp))
             (should-not notices)))))))
 
+(ert-deftest emacsvox-speak-status-graphical-function-name-keeps-source-protection ()
+  "Do not repeat a private name when the provider dropped its properties."
+  (skip-unless (display-graphic-p))
+  (require 'which-func)
+  (let* ((tts-speaker-process (make-pipe-process :name "test-defun" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-aural-presentation-history-limit 4))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (command '(emacsvox-speak-which-function narrow-to-defun))
+            (dolist (private '(nil secret invisible eww-form))
+              (ert-info ((format "%s %s" command private))
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (emacs-lisp-mode)
+                  (insert "(defun first () 1)\n\n(defun SampleName ()\n  2)\n\n(defun last () 3)\n")
+                  (goto-char (point-min))
+                  (search-forward "SampleName")
+                  (let ((start (match-beginning 0)))
+                    (pcase private
+                      ('eww-form (put-text-property start (point) 'eww-form '(:type "password")))
+                      ((or 'secret 'invisible) (overlay-put (make-overlay start (point)) private t))))
+                  (forward-line 1)
+                  (should (equal (which-function) "SampleName"))
+                  (let ((emacsvox-use-icons nil) (emacsvox-speak-messages t)
+                        (inhibit-message nil) (emacsvox-last-message nil)
+                        (emacsvox-aural-presentation-history nil) packets)
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'process-send-string)
+                               (lambda (_process packet) (push packet packets))))
+                      (call-interactively command)
+                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                    (should (eq (buffer-narrowed-p) (eq command 'narrow-to-defun)))
+                    (should (string-match-p (if private "hidden" "SampleName")
+                                            (apply #'concat (reverse packets))))
+                    (should emacsvox-aural-presentation-history)
+                    (when private
+                      (should-not (string-match-p
+                                   "SampleName" (format "%S" (list packets (current-message)
+                                                                    emacsvox-last-message
+                                                                    emacsvox-aural-presentation-history)))))))))))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-speak-status-function-name-is-literal ()
+  "A percent sign in a valid Lisp name must not consume format arguments."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert "(defun sample%step ()\n  t)\n")
+    (forward-line -1)
+    (should (equal (call-interactively #'emacsvox-speak-which-function)
+                   "sample%step"))))
+
+(ert-deftest emacsvox-speak-status-checks-qualified-function-names ()
+  "Python joins the class and method even in a buffer narrowed to the method."
+  (require 'python)
+  (require 'which-func)
+  (dolist (private '("ExampleClass" "example_method" "local_value"))
+    (with-temp-buffer
+      (python-mode)
+      (insert "class ExampleClass:\n    def example_method(self):\n"
+              "        local_value = 1\n        return local_value\n")
+      (goto-char (point-min))
+      (search-forward private)
+      (overlay-put (make-overlay (match-beginning 0) (match-end 0)) 'secret t)
+      (goto-char (point-max))
+      (forward-line -1)
+      (end-of-line)
+      (narrow-to-defun)
+      (let ((pos (point)) (start (point-min)))
+        (should (equal (which-function) "ExampleClass.example_method"))
+        (should (equal (call-interactively #'emacsvox-speak-which-function)
+                       (if (equal private "local_value")
+                           "ExampleClass.example_method"
+                         "Hidden function name")))
+        (should (= start (point-min)))
+        (should (= pos (point)))))))
+
+(ert-deftest emacsvox-speak-status-function-name-is-a-complete-symbol ()
+  "The keyword defun contains the letters of the hidden name fun."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert "(defun fun ()\n  1)\n")
+    (overlay-put (make-overlay 8 11) 'secret t)
+    (forward-line -1)
+    (should (equal (call-interactively #'emacsvox-speak-which-function)
+                   "Hidden function name"))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

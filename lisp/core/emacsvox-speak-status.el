@@ -188,12 +188,55 @@ indicating the arrival  of new mail when displaying the mode line.")
         (goto-char (point-min))
         (+ 1 (count-lines start (point)))))))
 
-(defun emacsvox-speak-which-function ()
-  "Speak which function we are on.  Uses which-function from
-which-func without turning that mode on.  "
-  (interactive)
+(defun emacsvox-speak--hidden-function-source-p (name)
+  "Check the definition of NAME for hidden or masked components.
+Providers such as Python can include an enclosing class even when the
+buffer is narrowed to a method.  Check those qualifiers from inside out."
+  (save-restriction
+    (widen)
+    (let* ((case-fold-search nil)
+           (bounds (ignore-errors (bounds-of-thing-at-point 'defun)))
+           (limit (cdr bounds))
+           (parts (if (derived-mode-p 'python-base-mode 'python-mode)
+                      (reverse (split-string name "\\." t))
+                    (list name))))
+      (when bounds (goto-char (car bounds)))
+      (cl-some
+       (lambda (part)
+         (let* ((symbol (regexp-opt (list part) 'symbols))
+                (found (or (and limit (or (re-search-forward symbol limit t)
+                                          (search-forward part limit t)))
+                           (re-search-backward symbol nil t)
+                           (and (not bounds) (re-search-forward symbol nil t)))))
+           (setq limit nil)
+           (when found
+             (goto-char (match-beginning 0))
+             (not (equal part
+                         (emacsvox-aural--feedback-copy
+                          (emacsvox-aural-source-substring (point) (match-end 0))))))))
+       parts))))
+
+(defun emacsvox-speak--function-name ()
+  "Return the current function name, `hidden' for a protected name, or nil.
+Some `which-function' providers return plain text even when the source
+name is covered by an overlay.  Check the definition before quoting it."
   (require 'which-func)
-  (message (or (which-function) "Not inside a function.")))
+  (save-excursion
+    (save-match-data
+      (when-let* ((name (which-function))
+                  ((stringp name)) ((not (string-empty-p name))))
+        (if (or (not (equal name (emacsvox-aural--feedback-copy name)))
+                (emacsvox-speak--hidden-function-source-p name))
+            'hidden
+          name)))))
+
+(defun emacsvox-speak-which-function ()
+  "Speak the current function name without enabling Which Function mode."
+  (interactive)
+  (message "%s" (pcase (emacsvox-speak--function-name)
+                  ('hidden "Hidden function name")
+                  ('nil "Not inside a function.")
+                  (name name))))
 
 (defun emacsvox-speak-buffer-info ()
   "Speak buffer information."
