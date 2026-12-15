@@ -19,10 +19,12 @@
      emacsvox--advice-kill-region-around)
     (completion-kill-region :around
      emacsvox--advice-completion-kill-region-around)
-    (downcase-region :after
-     emacsvox--advice-downcase-region-after)
-    (upcase-region :after
-     emacsvox--advice-upcase-region-after))
+    (downcase-region :around
+     emacsvox--advice-downcase-region-around)
+    (capitalize-region :around
+     emacsvox--advice-capitalize-region-around)
+    (upcase-region :around
+     emacsvox--advice-upcase-region-around))
   "Region-editing commands using individually named native advice.")
 
 (ert-deftest emacsvox-region-advice-is-directly-registered ()
@@ -120,26 +122,6 @@
         'completion-result)))
     (should (= calls 1))
     (should-not feedback)))
-
-(ert-deftest emacsvox-region-case-feedback-uses-explicit-range ()
-  "Case conversion reports its arguments without consulting the mark."
-  (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
-    (set-marker (mark-marker) nil)
-    (let ((ems--interactive-fn-name 'downcase-region)
-          events)
-      (cl-letf (((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push
-                    (apply #'format format-string arguments)
-                    events))))
-        (emacsvox--advice-upcase-region-after
-         (point-min) (point-max) nil)
-        (emacsvox--advice-downcase-region-after
-         (point-min) (point-max) nil))
-      (should
-       (equal events
-              '("Downcased region containing 3 lines"))))))
 
 (ert-deftest emacsvox-region-kill-and-copy-use-main-speech ()
   "Kill and copy replace main speech once without notification duplicates."
@@ -336,6 +318,59 @@
                          ('kill '(("Killed region containing 2 lines" deletion edit)))
                          ('delete '(("Deleted region containing 2 lines" deletion edit)))
                          (_ nil))))))))
+
+(ert-deftest emacsvox-region-case-counts-the-original-selection ()
+  "An expanding conversion reports the input lines and one editing operation."
+  (dolist (test '((upcase-region upcase-dwim "ßßßß\na\nb\nc" "SSSSSSSS\nA\nB\nC"
+                                uppercase "Upcased")
+                  (downcase-region downcase-dwim "A\nB\nC\nD" "a\nb\nc\nd"
+                                   lowercase "Downcased")
+                  (capitalize-region capitalize-dwim "abc\nd\ne\nf" "Abc\nD\nE\nF"
+                                     capitalize "Capitalized")))
+    (pcase-let ((`(,region ,dwim ,input ,output ,operation ,action) test))
+      (dolist (command (list region dwim))
+        (with-temp-buffer
+          (insert input)
+          (let ((transient-mark-mode t) events)
+            (cl-letf (((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-occasion
+                                     (plist-get emacsvox-aural-submission-facts
+                                                :edit-operation))
+                               events))))
+              (if (eq command region)
+                  (progn
+                    (set-marker (mark-marker) nil)
+                    (funcall-interactively command 1 (point-max)))
+                (set-mark 1)
+                (activate-mark)
+                (call-interactively command))
+              (should (equal (buffer-string) output))
+              (should (equal events (list (list (concat action " 4 selected lines")
+                                                'edit operation))))
+              (setq events nil)
+              (funcall-interactively region 1 (point-max))
+              (should (equal events '(("No change" state-change nil))))
+              (setq events nil)
+              (funcall region 1 (point-max))
+              (should-not events))))))))
+
+(ert-deftest emacsvox-region-case-dwim-delegates-word-feedback ()
+  "Without a selection the case commands review the word they changed."
+  (dolist (test '((upcase-dwim uppercase "XYZ")
+                  (downcase-dwim lowercase "xyz")
+                  (capitalize-dwim capitalize "Xyz")))
+    (with-temp-buffer
+      (insert "abc xYz")
+      (let ((transient-mark-mode t) (current-prefix-arg -1) speech edits)
+        (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                   (lambda (operation) (push operation edits)))
+                  ((symbol-function 'tts--speak)
+                   (lambda (text) (push text speech))))
+          (call-interactively (car test)))
+        (should (equal (buffer-string) (concat "abc " (nth 2 test))))
+        (should (equal edits (list (cadr test))))
+        (should (equal speech (list (nth 2 test))))))))
 
 (provide 'emacsvox-region-tests)
 ;;; emacsvox-region-tests.el ends here

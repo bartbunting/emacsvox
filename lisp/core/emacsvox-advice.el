@@ -1370,11 +1370,15 @@ TARGET identifies the evaluation command."
  '((name . emacsvox)))
 
 (advice-add
- 'downcase-region :after #'emacsvox--advice-downcase-region-after
+ 'downcase-region :around #'emacsvox--advice-downcase-region-around
  '((name . emacsvox)))
 
 (advice-add
- 'upcase-region :after #'emacsvox--advice-upcase-region-after
+ 'upcase-region :around #'emacsvox--advice-upcase-region-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'capitalize-region :around #'emacsvox--advice-capitalize-region-around
  '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice

@@ -39,12 +39,20 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 
+(defun emacsvox--interactive-edit-p (target operation)
+  "Recognize TARGET and case commands delegating OPERATION to TARGET."
+  (or (ems-interactive-p target)
+      (pcase operation
+        ('uppercase (ems-interactive-p 'upcase-dwim))
+        ('lowercase (ems-interactive-p 'downcase-dwim))
+        ('capitalize (ems-interactive-p 'capitalize-dwim)))))
+
 (defun emacsvox--case-word-around
     (target operation final-message original arguments)
   "Call ORIGINAL with ARGUMENTS and confirm TARGET's completed case change.
 Keep forward word review, using FINAL-MESSAGE after editing the last word.
 For a negative count read the affected span.  Cue OPERATION only on change."
-  (if (or (not (ems-interactive-p target))
+  (if (or (not (emacsvox--interactive-edit-p target operation))
           (emacsvox-aural--password-input-start))
       (apply original arguments)
     (let* ((source (current-buffer))
@@ -270,10 +278,11 @@ ARGUMENT is the optional prefix argument accepted by `comment-region'."
    :delivery-policy 'replaceable :replacement-key 'speaker
    :interruption-policy 'lane))
 
-(defun emacsvox--region-edit-around (target action original arguments &optional icon)
-  "Report ACTION and ICON when interactive TARGET edits the selection.
+(defun emacsvox--region-edit-around
+    (target action original arguments &optional icon operation)
+  "Report ACTION, ICON and OPERATION when interactive TARGET edits a region.
 Count the range in ARGUMENTS before ORIGINAL can move its end."
-  (if (not (ems-interactive-p target))
+  (if (not (emacsvox--interactive-edit-p target operation))
       (apply original arguments)
     (let* ((count (count-lines (car arguments) (cadr arguments)))
            (source (current-buffer))
@@ -286,7 +295,7 @@ Count the range in ARGUMENTS before ORIGINAL can move its end."
       (if changed
           (emacsvox--speak-region-result
            (format "%s %d selected line%s" action count (if (= count 1) "" "s"))
-           'edit nil icon)
+           'edit operation icon)
         (emacsvox--speak-region-result "No change"))
       result)))
 
@@ -353,24 +362,20 @@ The after-advice owns the spoken result."
      (format "region containing %s lines copied to kill ring "
              (count-lines (region-beginning) (region-end))))))
 
-(defun emacsvox--case-region-after (target action beginning end)
-  "Announce an interactive case conversion from BEGINNING to END.
-TARGET identifies the case command, and ACTION describes its result."
-  (when (ems-interactive-p target)
-    (message "%s region containing %s lines"
-             action (count-lines beginning end))))
+(defun emacsvox--advice-downcase-region-around (original &rest arguments)
+  "Report the selection downcased by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'downcase-region "Downcased" original arguments nil 'lowercase))
 
-(defun emacsvox--advice-downcase-region-after
-    (beginning end &optional _region-noncontiguous-p)
-  "Announce an interactive downcase from BEGINNING to END."
-  (emacsvox--case-region-after
-   'downcase-region "Downcased" beginning end))
+(defun emacsvox--advice-upcase-region-around (original &rest arguments)
+  "Report the selection upcased by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'upcase-region "Upcased" original arguments nil 'uppercase))
 
-(defun emacsvox--advice-upcase-region-after
-    (beginning end &optional _region-noncontiguous-p)
-  "Announce an interactive upcase from BEGINNING to END."
-  (emacsvox--case-region-after
-   'upcase-region "Upcased" beginning end))
+(defun emacsvox--advice-capitalize-region-around (original &rest arguments)
+  "Report the selection capitalized by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'capitalize-region "Capitalized" original arguments nil 'capitalize))
 
 (defun emacsvox--advice-open-line-after (count)
   "Announce COUNT lines opened by an interactive `open-line'."
