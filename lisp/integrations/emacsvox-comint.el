@@ -120,6 +120,9 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 (defvar-local emacsvox-comint--pending-buffer nil
   "Owned, undo-free accumulator for a long unfinished output line.")
 
+(defvar-local emacsvox-comint--pending-start nil
+  "Marker at the start of unfinished output, even after process exit.")
+
 (defconst emacsvox-comint--pending-string-limit 8192
   "Maximum unfinished characters assembled with string concatenation.")
 
@@ -127,7 +130,8 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
   "Discard pending text and release its owned accumulator."
   (let ((buffer emacsvox-comint--pending-buffer))
     (setq emacsvox-comint--pending-output ""
-          emacsvox-comint--pending-buffer nil)
+          emacsvox-comint--pending-buffer nil
+          emacsvox-comint--pending-start nil)
     (when (buffer-live-p buffer) (kill-buffer buffer))))
 
 (defun emacsvox-comint--pending-output-text ()
@@ -426,16 +430,50 @@ accumulator until a line/prompt boundary or final flush."
     emacsvox-comint-output-monitor
     (eq (current-buffer) (window-buffer (selected-window))))))
 
-(defun emacsvox-comint--present-process-output (text raw-output)
+(defun emacsvox-comint--check-pending-masks (text start end)
+  "Apply late masks between START and END to the pending prefix of TEXT.
+A filter may recognise a secret only once it has seen the next chunk.
+Keep any protection captured earlier, even if an overlay has since gone."
+  (when (and start (not (string-empty-p text)))
+    (let ((pos (max (point-min) start))
+          (limit (min (point-max) end (+ start (length text)))))
+      (while (< pos limit)
+        (let ((next (next-char-property-change pos limit)))
+          (cond
+           ((get-char-property pos 'secret)
+            (put-text-property (- pos start) (- next start) 'secret t text))
+           ((invisible-p pos)
+            (put-text-property (- pos start) (- next start)
+                               emacsvox-aural-source-invisible-property t text)))
+          (setq pos next)))
+      (setq text (emacsvox-aural--mask-passwords text))))
+  text)
+
+(defun emacsvox-comint--present-process-output (text raw-output &optional start)
   "Present normalized inserted TEXT corresponding to RAW-OUTPUT.
-Arbitrary process chunks are assembled into complete output and prompt
-events.  Carriage-return chunks replace pending progress output."
-  (let* ((partition
-          (emacsvox-comint--partition-output
-           text (string-prefix-p "\r" raw-output)))
+START marks the new chunk in the process buffer.  Check earlier chunks
+only when a complete line or prompt is ready.  Carriage-return chunks
+replace pending progress output."
+  (let* ((replace (string-prefix-p "\r" raw-output))
+         (begin (and start (not replace) emacsvox-comint--pending-start))
+         (partition (emacsvox-comint--partition-output text replace))
          (output (plist-get partition :output))
          (prompt (plist-get partition :prompt))
          (present-p (emacsvox-comint--automatic-feedback-p)))
+    (setq emacsvox-comint--pending-start
+          (when (and start
+                     (or (buffer-live-p emacsvox-comint--pending-buffer)
+                         (not (string-empty-p emacsvox-comint--pending-output))))
+            (if (zerop (length output))
+                (or begin (copy-marker start))
+              (copy-marker (+ (or begin start) (length output))))))
+    (when begin
+      (when output
+        (setq output (emacsvox-comint--check-pending-masks output begin start)))
+      (when prompt
+        (setq prompt (emacsvox-comint--check-pending-masks
+                      prompt (+ begin (length output)) start)
+              emacsvox-comint--last-prompt (substring-no-properties prompt))))
     (when
         (and
          prompt
@@ -463,7 +501,9 @@ events.  Carriage-return chunks replace pending progress output."
 
 (defun emacsvox-comint--flush-pending-output ()
   "Present and clear any final non-newline process output."
-  (let ((output (emacsvox-comint--pending-output-text)))
+  (let ((output (emacsvox-comint--check-pending-masks
+                 (emacsvox-comint--pending-output-text)
+                 emacsvox-comint--pending-start (point-max))))
     (emacsvox-comint--clear-pending-output)
     (setq emacsvox-comint--prompt-awaiting-padding nil)
     (when
@@ -909,7 +949,7 @@ events.  Carriage-return chunks replace pending progress output."
                               (emacsvox-comint--inserted-output
                                process start)))))
             (with-current-buffer (marker-buffer start)
-              (emacsvox-comint--present-process-output text output)))
+              (emacsvox-comint--present-process-output text output start)))
           result)
       (when start (set-marker start nil)))))
 
