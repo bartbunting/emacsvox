@@ -9897,7 +9897,10 @@ supplied by @code{bash-completion}. Emacsvox does not install them.
 
 In line mode the editable draft follows the terminal output. Switching
 modes leaves the scrollback limit unchanged. @code{eat-term-scrollback-size}
-counts characters. Set it to @code{nil} for unlimited scrollback.
+counts characters. Set it to @code{nil} for unlimited scrollback. In EAT 0.9.4
+from NonGNU ELPA@comma{} leave enough room for the visible screen as well as
+earlier output. A small limit can remove rows still on screen when the
+terminal scrolls. A limit of zero can leave review empty.
 
 @node EAT Automatic Feedback
 @section Automatic Terminal Feedback
@@ -10429,6 +10432,26 @@ If ordinary output is unexpectedly silent@comma{} check the input mode@comma{} s
 buffer@comma{} live cursor position@comma{} foreground autospeak and verbosity. Frozen
 review holds the visible screen at the time you open it. For earlier
 output@comma{} consult the terminal's retained scrollback.
+
+With EAT 0.9.4 from NonGNU ELPA@comma{} some display problems also affect what
+you can hear and review.
+
+@itemize
+@item
+If you shrink a window while an application fills only part of the
+alternate screen@comma{} EAT can move the cursor to the last row of text.
+Check the cursor row with @kbd{C-e q l} before continuing.
+@item
+On Emacs 31@comma{} a program drawing a box with terminal graphics can lose
+the rest of that update@comma{} including a result after the box. If the
+program offers plain text output@comma{} try that option.
+@item
+If a double-width character arrives when only one column remains on
+the row@comma{} Emacs can stop responding.
+@item
+EAT can drop accents sent as separate marks. For example@comma{} you may
+hear or copy a plain e where you expected é.
+@end itemize
 
 Remote programs also need compatible terminal information. Missing terminfo
 on the remote host can break cursor addressing and screen layout. If the
