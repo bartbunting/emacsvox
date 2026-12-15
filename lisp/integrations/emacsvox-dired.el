@@ -1663,6 +1663,7 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
   (unless (eq major-mode 'dired-mode)
     (error "This command should be used in dired mode."))
   (let* ((filename (dired-get-filename))
+         (protected (emacsvox-dired--protected-filename))
          (facts
           (append
            (emacsvox-dired-entry-facts 'entry-inspected)
@@ -1671,9 +1672,11 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
     (with-temp-buffer
       (let ((status (call-process "rpm" nil t nil "-qf" filename)))
         (unless (and (integerp status) (zerop status))
-          (user-error
-           "Could not find the package owning %s: %s"
-           filename (string-trim (buffer-string)))))
+          ;; rpm can echo the entire unprotected path in its diagnostic.
+          (if protected
+              (user-error "Could not find the package owning %s" protected)
+            (user-error "Could not find the package owning %s: %s"
+                        filename (string-trim (buffer-string))))))
       (setq package (string-trim (buffer-string))))
     (let ((buffer (get-buffer-create "*RPM Query*")))
       (with-current-buffer buffer

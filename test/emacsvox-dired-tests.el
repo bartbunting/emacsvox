@@ -2787,5 +2787,58 @@
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory root t))))
 
+(ert-deftest emacsvox-dired-rpm-errors-protect-the-name-and-the-tool-echo ()
+  "Keep a protected filename out of errors even when rpm repeats its argument."
+  (require 'emacsvox-advice-messages)
+  (let* ((root (make-temp-file "dired-rpm" t))
+         (file (expand-file-name "ExamplePrivateSuffix.rpm" root))
+         (tts-notify-process (make-pipe-process :name "dired-rpm-error" :noquery t))
+         (tts-speaker-process tts-notify-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 4)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-last-message nil)
+         (logfile (expand-file-name "trace" root))
+         buffer packets)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "demo" nil file nil 'silent)
+          (switch-to-buffer (setq buffer (dired-noselect root "-l")))
+          (should (dired-goto-file file))
+          (let ((this-command (key-binding (kbd "C-j")))
+                (emacsvox-aural-diagnostic-log-file logfile))
+            (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text &rest _) (push text packets)))
+                      ((symbol-function 'call-process)
+                       (lambda (program _in _out _display &rest args)
+                         (should (equal program "rpm"))
+                         (should (equal args (list "-qf" file)))
+                         (insert "no owner for " file)
+                         1)))
+              (should (string-search "no owner for"
+                                     (error-message-string
+                                      (should-error (call-interactively this-command)
+                                                    :type 'user-error))))
+              (overlay-put (make-overlay (+ 7 (point)) (+ 14 (point))) 'secret t)
+              (let ((failure (should-error (call-interactively this-command)
+                                           :type 'user-error)))
+                (emacsvox-error-handler failure nil this-command)
+                (emacsvox-aural-flush-pending-deliveries tts-notify-process)
+                (should (string-search "Example hidden text Suffix.rpm"
+                                       (apply #'concat (nreverse packets))))
+                (should emacsvox-aural-presentation-history)
+                (should-not
+                 (string-search
+                  "Private"
+                  (format "%S" (list failure emacsvox-last-message
+                                     emacsvox-aural-presentation-history
+                                     (with-temp-buffer
+                                       (insert-file-contents logfile)
+                                       (buffer-string))))))))))
+      (delete-process tts-notify-process)
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory root t))))
+
 (provide 'emacsvox-dired-tests)
 ;;; emacsvox-dired-tests.el ends here
