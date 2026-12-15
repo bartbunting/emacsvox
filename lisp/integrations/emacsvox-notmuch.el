@@ -1236,9 +1236,15 @@ BACKWARD means to start from the top of the current message."
            (window (and (eq buffer (window-buffer)) (selected-window)))
            (start (and window (copy-marker (window-start window))))
            (vscroll (and window (window-vscroll window t)))
+           (parent (and (car arguments) (bound-and-true-p notmuch-show-parent-buffer)))
            (before-id (emacsvox-notmuch--current-show-message-id)))
       (when backward (notmuch-show-move-to-message-top))
       (let ((result (apply original arguments)))
+        ;; With a prefix, n and N can close Show and advance in the parent.
+        (when (and (eq (current-buffer) parent) (eq major-mode 'notmuch-search-mode))
+          (if-let* ((result-at-point (notmuch-search-get-result)))
+              (emacsvox-notmuch-speak-search-result result-at-point)
+            (emacsvox-notmuch--search-boundary-feedback 'forward)))
         (when (eq major-mode 'notmuch-show-mode)
           ;; Open-message commands can finish at the physical buffer boundary
           ;; on a closed message when there is no further open one.

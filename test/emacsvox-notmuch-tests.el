@@ -5668,5 +5668,53 @@ Return the beginning of the inserted row."
               (delete-process tts-speaker-process)
               (delete-file emacsvox-aural-diagnostic-log-file))))))))
 
+(ert-deftest emacsvox-notmuch-prefixed-next-reads-the-parent-search ()
+  "Read the actual search destination when C-u n or C-u N leaves Show."
+  (dolist (key '("n" "N"))
+    (dolist (last '(nil t))
+      (ert-info ((format "%s, last %S" key last))
+        (save-window-excursion
+          (let ((search (generate-new-buffer " *Search results*"))
+                (show (generate-new-buffer " *Thread*"))
+                (notmuch-show-mark-read-tags nil)
+                (emacsvox-notmuch-search-result-fields '(subject))
+                (emacsvox-use-icons t)
+                spoken)
+            (unwind-protect
+                (progn
+                  (switch-to-buffer search)
+                  (notmuch-search-mode)
+                  (let ((inhibit-read-only t))
+                    (emacsvox-notmuch-test--insert-search-result
+                     "First result" '(:thread "first" :subject "Clouds"))
+                    (let ((start (emacsvox-notmuch-test--insert-search-result
+                                  "Last result" '(:thread "last" :subject "Sunshine"))))
+                      (insert "End of search results.\n")
+                      (goto-char (if last start (point-min)))))
+                  (switch-to-buffer show)
+                  (notmuch-show-mode)
+                  (setq-local notmuch-show-parent-buffer search)
+                  (emacsvox-notmuch-test--insert-quote-mail
+                   "Only message" '((:id 1 :content-type "text/plain" :content "Hello world")))
+                  (emacsvox-notmuch-test--find-text "Hello")
+                  (let ((current-prefix-arg '(4)))
+                    (cl-letf (((symbol-function 'tts-speak)
+                               (lambda (text) (push text spoken))))
+                      (call-interactively (key-binding key))))
+                  (should (eq (current-buffer) search))
+                  (should (equal (plist-get (notmuch-search-get-result) :thread)
+                                 (unless last "last")))
+                  (should (equal spoken (list (if last "End of search results" "Sunshine"))))
+                  (let* ((plan (emacsvox-aural-concrete-plan-at 0 (car spoken)))
+                         (context (emacsvox-aural-concrete-plan-context plan))
+                         (facts (emacsvox-aural-concrete-plan-facts plan)))
+                    (should (eq (plist-get context :module) 'notmuch))
+                    (should (eq (plist-get context :occasion) 'navigation))
+                    (should (equal (plist-get facts :events)
+                                   (if last '(operation-failed) '(focus-entered))))
+                    (when last (should (eq (plist-get facts :mail-view-kind) 'search)))))
+              (when (buffer-live-p show) (kill-buffer show))
+              (when (buffer-live-p search) (kill-buffer search)))))))))
+
 (provide 'emacsvox-notmuch-tests)
 ;;; emacsvox-notmuch-tests.el ends here
