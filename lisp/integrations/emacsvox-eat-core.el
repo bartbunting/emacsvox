@@ -474,8 +474,11 @@ Do nothing when an input start is already known for the current prompt."
           (setq emacsvox-eat--last-completion-output completion)
           (emacsvox-eat--present-completion-output completion)
           t))
+       ;; A question or status can include text drawn while away. Use only
+       ;; the collected continuation until the program replaces that row.
        ((when-let* ((question (or (emacsvox-eat--question-menu-feedback diff snapshot)
-                                 (emacsvox-eat--question-input-feedback diff snapshot))))
+                                  (and (not emacsvox-eat--interrupted-row)
+                                       (emacsvox-eat--question-input-feedback diff snapshot)))))
           (emacsvox-eat--retain-screen-change diff snapshot)
           (when (and emacsvox-eat-autospeak
                      emacsvox-eat--automatic-feedback-allowed-p)
@@ -515,6 +518,7 @@ Do nothing when an input start is already known for the current prompt."
                    (not (eq emacsvox-eat-verbosity 'terse)))
           (cond
            ((and (plist-get diff :unfinished-output-only)
+                 (not emacsvox-eat--interrupted-row)
                  (not (plist-get diff :prompt-output))
                  (emacsvox-eat--status-row diff snapshot))
             (emacsvox-eat--diagnose-output 'presentation-selected 'status)
@@ -531,7 +535,8 @@ Do nothing when an input start is already known for the current prompt."
             (let ((rows (emacsvox-eat--complete-output-rows diff snapshot)))
               (emacsvox-eat--present-output-rows rows)))
            (t
-            (if-let* (((not (plist-get diff :prompt-output)))
+            (if-let* (((not emacsvox-eat--interrupted-row))
+                      ((not (plist-get diff :prompt-output)))
                       (status (emacsvox-eat--status-row diff snapshot)))
                 (progn
                   (emacsvox-eat--diagnose-output 'presentation-selected 'status)
@@ -695,8 +700,15 @@ the terminal still existed instead of consulting its deleted cursor."
       (when (and (eq emacsvox-eat-application-profile 'vim)
                  (not (and (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))))
         (emacsvox-eat--vim-reset))
-      (unless (emacsvox-eat--automatic-eligible-p)
-        (emacsvox-eat--discard-automatic-feedback))
+      (if (not (emacsvox-eat--automatic-eligible-p))
+          (emacsvox-eat--discard-automatic-feedback)
+        ;; A fresh update can beat the timer for a discarded burst. Start
+        ;; from the last screen without clearing newly collected replies.
+        (when (and emacsvox-eat--pending-screen-baseline
+                   (not emacsvox-eat--pending-automatic-p))
+          (setq emacsvox-eat--pending-screen-baseline nil
+                emacsvox-eat--pending-alternate-screen-transitions nil
+                emacsvox-eat--pending-user-input-p nil)))
       ;; A height or style update can arrive before a menu moves its marker.
       ;; Leave the arrow available, with its original deadline, for that move.
       (if (and (memq (plist-get navigation :direction) '(up down))

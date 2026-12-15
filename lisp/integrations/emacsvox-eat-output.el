@@ -61,6 +61,9 @@
 (defvar-local emacsvox-eat--output-frontier nil
   "Owned marker at the first unfinished rendered output row.")
 
+(defvar-local emacsvox-eat--interrupted-row nil
+  "Marker at the first cell of a row partly drawn before speech resumed.")
+
 (defvar-local emacsvox-eat--output-skip-row-p nil
   "Non-nil when the unfinished rendered row belongs to terminal input.
 The value `protected' also excludes delayed echo from screen observation.")
@@ -168,6 +171,9 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
   (emacsvox-eat--forget-submitted-menu)
   (when (markerp emacsvox-eat--output-frontier)
     (set-marker emacsvox-eat--output-frontier nil))
+  (when emacsvox-eat--interrupted-row
+    (set-marker emacsvox-eat--interrupted-row nil)
+    (setq emacsvox-eat--interrupted-row nil))
   ;; A pending input echo still belongs to the command after a focus
   ;; change or a pause in automatic speech. Keep the row excluded.
   (let ((paste (and keep-paste emacsvox-eat--paste-echo)))
@@ -668,12 +674,28 @@ be mistaken for appended output, even when the replacement text is identical."
                               (= (point) end))))
              (generation emacsvox-eat--generation))
         (unless emacsvox-eat--output-frontier
-          (setq emacsvox-eat--output-frontier (copy-marker cursor)))
+          (setq emacsvox-eat--output-frontier (copy-marker cursor))
+          ;; Track an old prefix without copying it. Writing at the first
+          ;; cell advances this marker, distinguishing a redraw from an append.
+          (when (and collect (not alternate))
+            (save-excursion
+              (goto-char cursor)
+              (let ((start (max (pos-bol) (marker-position display))))
+                (when (< start cursor)
+                  (setq emacsvox-eat--interrupted-row (copy-marker start t)))))))
         (unwind-protect
             (prog1 (funcall original terminal output)
               (condition-case nil
                   (when (= generation emacsvox-eat--generation)
                     (setq emacsvox-eat--output-observed-p t)
+                    (when (and emacsvox-eat--interrupted-row
+                               (or (eat-term-in-alternative-display-p terminal)
+                                   (save-excursion
+                                     (goto-char (eat-term-display-cursor terminal))
+                                     (/= (max (pos-bol) (eat-term-display-beginning terminal))
+                                         emacsvox-eat--interrupted-row))))
+                      (set-marker emacsvox-eat--interrupted-row nil)
+                      (setq emacsvox-eat--interrupted-row nil))
                     (when (and emacsvox-eat--paste-ended-at
                                (/= emacsvox-eat--paste-ended-at
                                    (emacsvox-eat--paste-cursor-position

@@ -468,6 +468,11 @@ Leave any EARLIER output pending when the paste arrives."
                                  '("Terminal automatic feedback disabled"
                                    "Terminal automatic feedback enabled"))
                                '("reply")))))))
+  ;; Do not restore a discarded line count when the paste matches.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '((away) "one\r\ntwo\r\nthree\r\nreply\r\n")
+                  nil "\r\nolder\r\n")
+                 '("Pasted clipboard input" "reply")))
   ;; A different reply and background results must keep their usual treatment.
   (should (equal (emacsvox-eat-test--paste-output
                   "one\ntwo\nthree" '((away) "one\r\ntwo\r\nother\r\n"))
@@ -9087,7 +9092,7 @@ A nil element in CHUNKS finishes the current burst before later output."
 
 (ert-deftest emacsvox-eat-autospeak-discards-a-burst-across-focus-or-toggle ()
   "Focus loss and off/on cannot replay output collected before the boundary."
-  (dolist (boundary '(toggle focus))
+  (dolist (boundary '(toggle focus toggle-immediate focus-immediate))
     (with-temp-buffer
       (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
             (major-mode 'eat-mode)
@@ -9109,7 +9114,7 @@ A nil element in CHUNKS finishes the current burst before later output."
               (emacsvox-eat--observe-screen)
               (should emacsvox-eat--pending-automatic-p)
               (setq emacsvox-eat--pending-prompt "stale ready prompt")
-              (if (eq boundary 'toggle)
+              (if (memq boundary '(toggle toggle-immediate))
                   (progn (emacsvox-eat-toggle-autospeak 0)
                          (emacsvox-eat-toggle-autospeak 1))
                 (setq foreground nil)
@@ -9117,16 +9122,50 @@ A nil element in CHUNKS finishes the current burst before later output."
                 (setq foreground t))
               (setq spoken nil)
               (should-not emacsvox-eat--pending-prompt)
-              (emacsvox-eat-test--finish-screen-burst)
+              ;; New output may beat the old timer after a quick return.
+              (when (memq boundary '(toggle focus))
+                (emacsvox-eat-test--finish-screen-burst))
               (should-not spoken)
               (eat-term-process-output eat-terminal "fresh\r\n")
               (eat-term-redisplay eat-terminal)
               (emacsvox-eat--observe-screen)
               (emacsvox-eat-test--finish-screen-burst)
-              (should (equal spoken '("fresh"))))
+              (ert-info ((format "Return after %s" boundary))
+                (should (equal spoken '("fresh")))))
           (emacsvox-eat--cancel-quiescence)
           (emacsvox-eat--clear-output-frontier)
           (eat-term-delete eat-terminal))))))
+
+(ert-deftest emacsvox-eat-autospeak-resumes-inside-an-unfinished-row ()
+  "Recognising status or a question cannot replay an earlier silent prefix."
+  (dolist (case '(("Earlier " "20%" "20%")
+                  ("? Earlier " "name: " "name: ")
+                  ("Earlier " "\r\e[KProgress 20%" "Progress 20%")
+                  ("Earlier " "\rProgress 20%" "Progress 20%")
+                  ("? Earlier " "\r\e[K? Fresh: " "Fresh:")
+                  ("Earlier " "\r\nQuestion? " "Question? ")))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eat-mode)
+        (setq-local buffer-read-only nil
+                    eat-terminal (eat-term-make (current-buffer) (point-min)))
+        (let (speech)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                         (lambda (text &rest _) (push text speech))))
+                (emacsvox-eat-test--deliver-queued-output "Ready\r\n")
+                (setq speech nil)
+                (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                           (lambda () nil)))
+                  (emacsvox-eat--check-foreground)
+                  (emacsvox-eat-test--deliver-queued-output (car case)))
+                (should-not speech)
+                (emacsvox-eat-test--deliver-queued-output (cadr case))
+                (ert-info ((format "Resume with %S" case))
+                  (should (equal speech (cddr case)))))
+            (emacsvox-eat--clear-transient-state)
+            (let ((inhibit-read-only t)) (eat-term-delete eat-terminal))))))))
 
 (ert-deftest emacsvox-eat-autospeak-keeps-delayed-input-out-of-output ()
   "A focus or mute change can occur before a command echo arrives."
