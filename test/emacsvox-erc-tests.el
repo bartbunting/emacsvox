@@ -213,5 +213,38 @@
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-erc-speaks-only-the-enabled-participants-and-mentions ()
+  "Monitor selected speakers and literal nicknames independently in one room."
+  (let ((erc-mode-hook nil) (erc-modules nil)
+        (erc-insert-pre-hook nil) (erc-insert-modify-hook nil)
+        (erc-insert-post-hook nil) (erc-insert-done-hook nil))
+    (with-temp-buffer
+      (erc-mode)
+      (erc--initialize-markers (point) nil)
+      (setq-local emacsvox-erc-room-monitor t
+                  emacsvox-erc-people-to-monitor '("<Alex>"))
+      (dolist (sample '(("" t nil "<Blair> unrelated" nil)
+                        ("Test" t nil "<Blair> Testimony" nil)
+                        ("Test" t nil "<Test> other people" nil)
+                        ("Test" t nil "<Blair> @test, hello" t)
+                        ("Guest[" t nil "<Blair> Guest[: hello" t)
+                        ("Guest[" t nil "<Blair> other people" nil)
+                        ("" nil nil "<Alex> hello" t)
+                        ("Test" nil nil "<Blair> Test: hello" nil)
+                        ("Test" nil t "<Blair> unrelated" t)
+                        ("Test" t t "<Alex> Test: hello" t)))
+        (pcase-let ((`(,nick ,mine ,all ,line ,wanted) sample))
+          (setq-local emacsvox-erc-my-nick nick
+                      emacsvox-erc-monitor-my-messages mine
+                      emacsvox-erc-speak-all-participants all)
+          (let (spoken cues)
+            (ert-info ((format "%S" sample))
+              (cl-letf (((symbol-function 'emacsvox-icon) (lambda (icon) (push icon cues)))
+                        ((symbol-function 'message) #'ignore)
+                        ((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
+                (erc-insert-line line (current-buffer)))
+              (should (equal spoken (when wanted (list line))))
+              (should (equal cues (when wanted '(progress)))))))))))
+
 (provide 'emacsvox-erc-tests)
 ;;; emacsvox-erc-tests.el ends here

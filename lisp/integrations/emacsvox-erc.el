@@ -181,26 +181,24 @@ Optional interactive prefix  arg defines a pronunciation that
 
 (make-variable-buffer-local 'emacsvox-erc-speak-all-participants)
 
+(defun emacsvox-erc--mentions-nick-p (string nick)
+  "Match a whole IRC nickname NICK in the body of STRING."
+  (when (and (stringp nick) (not (string-blank-p nick)))
+    (save-match-data
+      (let ((start (if (string-match "\\`<[^>\n]+>" string) (match-end 0) 0)))
+        (cl-loop while (string-match erc-valid-nick-regexp string start)
+                 do (setq start (match-end 0))
+                 thereis (erc-nick-equal-p nick (match-string 0 string)))))))
+
 (defun emacsvox-erc-compute-message (string _buffer)
-  "Uses environment of buffer to decide what message to
-display. String is the original message."
-  (let ((who-from (car (split-string string)))
-        (case-fold-search t))
-    (cond
-     (emacsvox-erc-speak-all-participants string)
-     ((and
-       (not (string-match "^\\*\\*\\*" who-from))
-       emacsvox-erc-people-to-monitor
-       (cl-find
-        who-from
-        emacsvox-erc-people-to-monitor
-        :test #'string-equal))
-      string)
-     ((and emacsvox-erc-monitor-my-messages
-           (stringp emacsvox-erc-my-nick)
-           (string-match emacsvox-erc-my-nick string))
-      string)
-     (t nil))))
+  "Return STRING if this room monitors the sender or a nickname in the message."
+  (let ((sender (car (split-string string))))
+    (when (or emacsvox-erc-speak-all-participants
+              (and sender (not (string-prefix-p "***" sender))
+                   (cl-find sender emacsvox-erc-people-to-monitor :test #'erc-nick-equal-p))
+              (and emacsvox-erc-monitor-my-messages
+                   (emacsvox-erc--mentions-nick-p string emacsvox-erc-my-nick)))
+      string)))
 
 (ems-generate-switcher
  'emacsvox-erc-toggle-speak-all-participants
@@ -248,7 +246,6 @@ set the current local value to the result.")
                (append erc-insert-post-hook '(emacsvox-erc--remember-insertion))))
           (prog1 (funcall original string buffer)
             (when (and emacsvox-erc--accepted-range
-                       emacsvox-erc-monitor-my-messages
                        (emacsvox-erc-compute-message string room))
               (emacsvox-erc--present-insertion
                (car emacsvox-erc--accepted-range) (cdr emacsvox-erc--accepted-range)))))))))
