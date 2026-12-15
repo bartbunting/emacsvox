@@ -373,5 +373,56 @@
                   (should-not emacsvox-eww-post-hook)))
             (kill-buffer emacsvox-epub-scratch)))))))
 
+(ert-deftest emacsvox-epub-eww-history-follows-the-displayed-book ()
+  "An ordinary page between two books never uses either book's link handler."
+  (skip-unless (libxml-available-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((target (current-buffer))
+            (eww-mode-hook nil)
+            (eww-auto-rename-buffer nil)
+            (emacsvox-eww-rename-buffer nil)
+            (emacsvox-speak-messages nil)
+            (emacsvox-eww-post-hook nil)
+            (first (make-emacsvox-epub :html '("First.xhtml")))
+            (second (make-emacsvox-epub :html '("Second.xhtml"))))
+        (eww-mode)
+        (switch-to-buffer target)
+        (cl-labels
+            ((render (contents)
+               (let ((data (generate-new-buffer " *chapter-data*")))
+                 (with-current-buffer data
+                   (insert "Content-Type: text/html; charset=utf-8\n\n"
+                           "<html><head><title>Books</title></head><body>"
+                           contents "</body></html>")
+                   (goto-char (point-min)))
+                 (with-current-buffer target
+                   (eww "file:///tmp/book-test.html" nil data))))
+             (check-page (text book)
+               (should (string-match-p text (buffer-string)))
+               (should (eq emacsvox-epub-this-epub book))
+               (should (eq emacsvox-we-url-executor
+                           (and book #'emacsvox-epub-url-executor)))))
+          (cl-letf (((symbol-function 'browse-url-of-buffer)
+                     (lambda () (render (buffer-string))))
+                    ((symbol-function 'emacsvox-speak-buffer) #'ignore)
+                    ((symbol-function 'emacsvox-speak-header-line) #'ignore))
+            (with-temp-buffer
+              (let ((emacsvox-epub-scratch (current-buffer)))
+                (emacsvox-epub-browse-files first)
+                (with-current-buffer target (check-page "First" first))
+                (render "<p>Other document</p>")
+                (with-current-buffer target (check-page "Other" nil))
+                (emacsvox-epub-browse-files second)))
+            (check-page "Second" second)
+            (eww-back-url)
+            (check-page "Other" nil)
+            (eww-back-url)
+            (check-page "First" first)
+            (eww-forward-url)
+            (check-page "Other" nil)
+            (eww-forward-url)
+            (check-page "Second" second)))))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

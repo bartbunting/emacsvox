@@ -465,6 +465,25 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
 (defvar-local emacsvox-epub-this-epub nil
   "EPub associated with current buffer.")
 
+(defun emacsvox-epub--restore-page (&rest _)
+  "Keep the book and link handler in sync with the current EWW page."
+  (let ((book (plist-get eww-data :emacsvox-epub)))
+    (when (or book emacsvox-epub-this-epub)
+      (setq emacsvox-epub-this-epub book
+            epub-this-epub nil)
+      (cond
+       (book (setq emacsvox-we-url-executor #'emacsvox-epub-url-executor))
+       ((eq emacsvox-we-url-executor #'emacsvox-epub-url-executor)
+        (setq emacsvox-we-url-executor nil))))))
+
+(add-hook 'eww-after-render-hook #'emacsvox-epub--restore-page -20)
+(advice-add 'eww-restore-history :after #'emacsvox-epub--restore-page)
+
+(defun emacsvox-epub--remember-page (epub)
+  "Associate EPUB with this page, including its EWW history entry."
+  (setq eww-data (plist-put eww-data :emacsvox-epub epub))
+  (emacsvox-epub--restore-page))
+
 (defun emacsvox-epub--defer-reader (url reader)
   "Run READER only if the pending EWW page at URL finishes rendering."
   (with-current-buffer (window-buffer)
@@ -508,8 +527,7 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
       (emacsvox-epub--browse
        (lambda ()
          (emacsvox-speak-load-directory-settings)
-         (setq emacsvox-epub-this-epub epub
-               emacsvox-we-url-executor 'emacsvox-epub-url-executor)
+         (emacsvox-epub--remember-page epub)
          (emacsvox-speak-rest-of-buffer))))))
 
 (defun emacsvox-epub-browse-files (epub)
@@ -534,8 +552,7 @@ Useful if table of contents in toc.ncx is empty."
       (insert "</ol>\n")
       (emacsvox-epub--browse
        (lambda ()
-         (setq emacsvox-epub-this-epub epub
-               emacsvox-we-url-executor 'emacsvox-epub-url-executor)
+         (emacsvox-epub--remember-page epub)
          (emacsvox-speak-buffer))))))
 
 (defconst epub-toc-xsl (emacsvox-xslt-get "epub-toc.xsl")
