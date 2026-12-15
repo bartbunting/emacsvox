@@ -3301,6 +3301,57 @@ With QUOTE, use the semi-character quoted input command."
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
+(ert-deftest emacsvox-eat-background-screen-changes-retire-obsolete-review ()
+  "Review after a silent screen change must refer to the current application."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((term (current-buffer)) speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                       (lambda (text &rest _) (push text speech))))
+              (eat-term-resize eat-terminal 50 9)
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (cl-labels
+                  ((away (update)
+                     (setq speech nil)
+                     (with-temp-buffer
+                       (switch-to-buffer (current-buffer))
+                       (redisplay t)
+                       (with-current-buffer term
+                         (emacsvox-eat-test--deliver-queued-output update)))
+                     (switch-to-buffer term)
+                     (redisplay t)
+                     (should-not speech)))
+                (emacsvox-eat-test--deliver-queued-output "Step 1%")
+                (emacsvox-eat-test--deliver-queued-output "\rStep 5%")
+                (emacsvox-eat-test--deliver-queued-output "\r\n$ git pu")
+                (eat-self-input 1 ?\t)
+                (emacsvox-eat-test--deliver-queued-output "\r\npull    push\r\n$ git pu")
+                (should emacsvox-eat--last-completion-output)
+                (should emacsvox-eat--last-status-text)
+                (away "\e[?1049hChoice A\r\nChoice B\e[H")
+                (emacsvox-eat-speak-completion-output)
+                (emacsvox-eat-speak-retained-status)
+                (should (equal speech '("No terminal status is retained"
+                                        "No terminal completion output is retained")))
+                (dolist (update '("\e[H" "\e[?1049l"))
+                  (eat-self-input 1 'down)
+                  (emacsvox-eat-test--deliver-queued-output "\e[B")
+                  (should emacsvox-eat--last-likely-focus)
+                  (away "\e]0;Update\a")
+                  (should emacsvox-eat--last-likely-focus)
+                  (away update)
+                  (emacsvox-eat-speak-likely-focus)
+                  (should (equal speech '("No likely terminal focus is retained"))))
+                (should-not emacsvox-eat--last-changed-screen)))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-alternate-screen-focus-loss-discards-delivery ()
   "An application boundary that loses selection stays private."
   (with-temp-buffer

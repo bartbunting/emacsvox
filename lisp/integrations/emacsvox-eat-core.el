@@ -622,6 +622,16 @@ the terminal still existed instead of consulting its deleted cursor."
            (current-buffer) emacsvox-eat--generation
            emacsvox-eat--update-serial))))
 
+(defun emacsvox-eat--discard-stale-focus ()
+  "Forget focus if the screen changed without a foreground presentation."
+  (when (and emacsvox-eat--last-likely-focus
+             (cl-some (lambda (key)
+                        (not (equal (plist-get emacsvox-eat--last-changed-screen key)
+                                    (plist-get emacsvox-eat--screen-snapshot key))))
+                      '(:cursor-offset :size :text :styles :display-beginning)))
+    (setq emacsvox-eat--last-likely-focus nil
+          emacsvox-eat--last-focus-presentation-identity nil)))
+
 (defun emacsvox-eat--observe-screen ()
   "Capture and aggregate the current EAT screen without producing speech."
   ;; An echo split across updates can look like a progress indicator.
@@ -666,13 +676,37 @@ the terminal still existed instead of consulting its deleted cursor."
       (setq emacsvox-eat--update-serial
             (1+ emacsvox-eat--update-serial)
             emacsvox-eat--screen-snapshot new)
+      ;; Invalidate the old screen before deciding whether to announce
+      ;; the transition.  A background terminal can change applications.
+      (when (and old (not (eq (plist-get old :alternate-screen)
+                              (plist-get new :alternate-screen))))
+        (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
+        (push (not (null (plist-get new :alternate-screen)))
+              emacsvox-eat--pending-alternate-screen-transitions)
+        (emacsvox-eat--cancel-completion)
+        (emacsvox-eat--cancel-deletion)
+        (setq navigation nil
+              emacsvox-eat--recent-input nil
+              emacsvox-eat--recent-navigation-intent nil
+              emacsvox-eat--pending-navigation-intent nil
+              emacsvox-eat--input-row-offset nil
+              emacsvox-eat--input-start-row nil
+              emacsvox-eat--last-screen-diff nil
+              emacsvox-eat--last-changed-screen nil
+              emacsvox-eat--last-status-text nil
+              emacsvox-eat--last-status-spoken-at 0.0
+              emacsvox-eat--last-completion-output nil
+              emacsvox-eat--last-likely-focus nil
+              emacsvox-eat--last-focus-presentation-identity nil))
       (if (or (not (emacsvox-eat--foreground-p))
               (null old)
               (not
                (equal
                 (plist-get old :generation)
                 (plist-get new :generation))))
-          (emacsvox-eat--cancel-quiescence)
+          (progn
+            (emacsvox-eat--discard-stale-focus)
+            (emacsvox-eat--cancel-quiescence))
         (if emacsvox-eat--pending-screen-baseline
             (setq emacsvox-eat--pending-follow-live-p
                   (and emacsvox-eat--pending-follow-live-p
@@ -686,26 +720,6 @@ the terminal still existed instead of consulting its deleted cursor."
                 emacsvox-eat--pending-follow-live-p
                 (emacsvox-eat--following-live-p)
                 emacsvox-eat--quiescence-started-at (float-time)))
-        (when (not (eq (plist-get old :alternate-screen)
-                       (plist-get new :alternate-screen)))
-          (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
-          (push (not (null (plist-get new :alternate-screen)))
-                emacsvox-eat--pending-alternate-screen-transitions)
-          ;; Terminal completion and replaceable status state cannot span a
-          ;; change to or from an application's independent screen.
-          (emacsvox-eat--cancel-completion)
-          (emacsvox-eat--cancel-deletion)
-          (setq navigation nil
-                emacsvox-eat--recent-input nil
-                emacsvox-eat--recent-navigation-intent nil
-                emacsvox-eat--pending-navigation-intent nil
-                emacsvox-eat--input-row-offset nil
-                emacsvox-eat--input-start-row nil
-                emacsvox-eat--last-status-text nil
-                emacsvox-eat--last-status-spoken-at 0.0
-                emacsvox-eat--last-completion-output nil
-                emacsvox-eat--last-likely-focus nil
-                emacsvox-eat--last-focus-presentation-identity nil))
         (setq emacsvox-eat--pending-user-input-p
               (or emacsvox-eat--pending-user-input-p
                   emacsvox-eat--recent-input
@@ -1202,6 +1216,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
     ;; Requested input feedback can outlive autospeak, but belongs only to
     ;; the live terminal where the key was pressed.
     (unless live
+      (emacsvox-eat--discard-stale-focus)
       (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
       (emacsvox-eat--cancel-completion)
       (emacsvox-eat--cancel-deletion)
