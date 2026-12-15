@@ -111,6 +111,27 @@ cannot establish how speech sounds or which cues you can hear.
   Return could repeat the last word before reading the line. Tests
   include counted commands and a zero prefix. See =76f4c66dd= and
   =ef56417db=.
+- Line breaks and whitespace edits could report a change that never
+  happened. Spacing review could count adjacent lines, prompt spaces
+  or protected characters. See =2d0e05c80=, =08929813b= and =7bd5add0b=.
+- Transposing two units could read a third or expose a word that left a
+  secret overlay. =874a4f742= follows the moved text and checks its
+  original protection. A custom rule and a protocol capture verify one
+  change announcement and one history entry.
+
+* Windows and position
+
+- Line commands could use the wrong window's point. Scrolling could undo
+  the move or read twice the displayed area. Graphical checks compare
+  the announced rows with the target after redisplay, including two
+  windows on the same buffer. See =c586d10b1=, =535cd5ed7= and =8ffe998df=.
+- Single-line scrolling was silent. Page scrolling omitted the percent
+  sign. The old test supplied a formatted string in place of the actual
+  integer. =620efa49e= exercises all six commands and restores the check
+  in both compiled suites.
+- A percentage jump could stop on the previous line or treat a fractional
+  value as one percent. Toggling between buffer ends repeated the position
+  in interactive Emacs. See =64da9eb0b= and =10deb8fbe=.
 
 * Delivery and interruption
 
@@ -134,5 +155,5 @@ cannot establish how speech sounds or which cues you can hear.
 
 * Next checks
 
-Check whitespace edits and movement across window boundaries. Extend
-command coverage to other integrations and compare speech backends.
+Check line and position reports in narrowed buffers. Continue with search,
+file and buffer management, structured text, messages and speech backends.
