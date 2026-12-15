@@ -551,6 +551,21 @@ Shell editing shortcuts can signal end of input or an application command."
       (emacsvox-eat--cancel-deletion)
       (when present-p (emacsvox-eat--present-deletion-cue)))))
 
+(defun emacsvox-eat--first-wrapped-row (screen)
+  "Locate the first visible row joined to the cursor row of SCREEN.
+Check the rendered wraps before a deletion can erase their evidence."
+  (when-let* ((row (plist-get screen :cursor-row))
+              ((> row 0))
+              (width (car (plist-get screen :size)))
+              (cursor (eat-term-display-cursor eat-terminal)))
+    (save-excursion
+      (goto-char cursor)
+      (while (and (> row 0) (> (pos-bol) (point-min))
+                  (emacsvox-eat--output-wrap-p (1- (pos-bol)) width))
+        (goto-char (1- (pos-bol)))
+        (cl-decf row))
+      row)))
+
 (defun emacsvox-eat--begin-deletion (action count)
   "Begin an observed terminal deletion for ACTION repeated COUNT times.
 Return its serial, or nil when rendered feedback would be unsafe."
@@ -580,6 +595,9 @@ Return its serial, or nil when rendered feedback would be unsafe."
                :started-at (if merge-p (plist-get old :started-at) now)
                :deadline (+ now emacsvox-eat--deletion-timeout)
                :screen (if merge-p (plist-get old :screen) screen)
+               :wrap-start (if merge-p (plist-get old :wrap-start)
+                             (when (memq action '(backspace backward-kill))
+                               (emacsvox-eat--first-wrapped-row screen)))
                :transported nil))
         emacsvox-eat--deletion-serial))))
 
@@ -622,19 +640,24 @@ Return its serial, or nil when rendered feedback would be unsafe."
               ((integerp offset))
               (cursor-row (plist-get snapshot :cursor-row))
               ((integerp cursor-row))
-              ((= row cursor-row))
+              ((<= row cursor-row))
               (start (emacsvox-eat--snapshot-row-start snapshot row)))
     ;; A pending wrap leaves the displayed cursor on the last character.
     (+ (- offset start) (if (plist-get snapshot :cursor-past-margin) 1 0))))
 
-(defun emacsvox-eat--rows-equal-except-p (old-rows new-rows row)
-  "Return non-nil when OLD-ROWS and NEW-ROWS differ, if at all, only at ROW."
+(defun emacsvox-eat--rows-equal-except-p (old-rows new-rows first last)
+  "Return non-nil when OLD-ROWS and NEW-ROWS agree outside FIRST to LAST."
   (and (= (length old-rows) (length new-rows))
        (cl-loop
         for old in old-rows
         for new in new-rows
         for index from 0
-        always (or (= index row) (equal old new)))))
+        always (or (<= first index last) (equal old new)))))
+
+(defun emacsvox-eat--edit-rows (rows first last)
+  "Keep screen offsets intact in ROWS from FIRST through LAST."
+  (if (= first last) (nth first rows)
+    (string-join (seq-subseq rows first (1+ last)) "\n")))
 
 (defun emacsvox-eat--snapshot-range-concealed-p (snapshot start end)
   "Return non-nil when SNAPSHOT range START through END is concealed."
@@ -647,24 +670,28 @@ Return its serial, or nil when rendered feedback would be unsafe."
 
 (defun emacsvox-eat--observed-deleted-text (intent snapshot)
   "Return text unambiguously deleted between INTENT and rendered SNAPSHOT.
-Only a same-generation, same-row main-screen edit is inferred.  Terminal
-right-side blank padding is ignored, but unrelated rows must remain equal."
+A backward edit may span confirmed wraps.  Ignore right-side blank
+padding, but require all unrelated rows to remain equal."
   (when-let* ((old (plist-get intent :screen))
               ((equal (plist-get old :generation)
                       (plist-get snapshot :generation)))
               ((not (plist-get old :alternate-screen)))
               ((not (plist-get snapshot :alternate-screen)))
-              (row (plist-get old :cursor-row))
-              ((integerp row))
-              (new-row-index (plist-get snapshot :cursor-row))
-              ((integerp new-row-index))
-              ((= row new-row-index))
+              (last (plist-get old :cursor-row))
+              (row (plist-get snapshot :cursor-row))
+              ((integerp last)) ((integerp row))
+              ((or (= row last)
+                   (and (memq (plist-get intent :action) '(backspace backward-kill))
+                        (<= (or (plist-get intent :wrap-start) last) row last)
+                        (equal (plist-get old :size) (plist-get snapshot :size))
+                        (equal (plist-get old :display-beginning)
+                               (plist-get snapshot :display-beginning)))))
               (old-rows (plist-get old :rows))
               (new-rows (plist-get snapshot :rows))
-              ((< -1 row (length old-rows)))
-              ((emacsvox-eat--rows-equal-except-p old-rows new-rows row))
-              (old-row (nth row old-rows))
-              (new-row (nth row new-rows))
+              ((<= 0 row last (1- (length old-rows))))
+              ((emacsvox-eat--rows-equal-except-p old-rows new-rows row last))
+              (old-row (emacsvox-eat--edit-rows old-rows row last))
+              (new-row (emacsvox-eat--edit-rows new-rows row last))
               ((not (equal old-row new-row)))
               (old-cursor
                (emacsvox-eat--snapshot-row-local-cursor old row))
@@ -675,7 +702,8 @@ right-side blank padding is ignored, but unrelated rows must remain equal."
       ((or 'backspace 'backward-kill)
        (when (and (< new-cursor old-cursor)
                   (<= 0 new-cursor old-cursor (length old-row)))
-         (let* ((candidate (substring old-row new-cursor old-cursor))
+         (let* ((candidate
+                 (string-replace "\n" "" (substring old-row new-cursor old-cursor)))
                 (expected
                  (concat
                   (substring old-row 0 new-cursor)

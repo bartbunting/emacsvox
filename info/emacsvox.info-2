@@ -4361,11 +4361,12 @@ visible text against the keys and reads a matching group of up to 32
 characters together.  With only word echo on, type ‘one two’ quickly.
 You hear “one” when the space appears and “two” after the next Space.
 
-   Emacsvox compares the visible row before and after a deletion.  It
-reads the removed character or text when the change is clear.  Padding
-and trailing blanks do not prevent word feedback.  Backspace, Delete,
-‘M-d’ and ‘C-k’ give only a deletion cue when the removal is uncertain,
-including when the program does not echo input.
+   Emacsvox compares the screen before and after a deletion.  It reads
+the removed character or text when the change is clear.  A backward
+deletion can cross a line wrap if EAT showed that the rows belonged
+together.  Padding and trailing blanks do not prevent word feedback.
+Backspace, Delete, ‘M-d’ and ‘C-k’ give only a deletion cue when the
+removal is uncertain, including when the program does not echo input.
 
    For ‘C-w’, Meta-Backspace, ‘C-u’ and ‘C-d’, you get deletion feedback
 only when the terminal shows a removal.  For example, in Bash, type ‘two

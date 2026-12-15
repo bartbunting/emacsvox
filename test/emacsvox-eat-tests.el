@@ -1496,7 +1496,7 @@ With QUOTE, use the semi-character quoted input command."
                (current-buffer) emacsvox-eat--generation emacsvox-eat--deletion-serial)
               (list (apply #'concat (nreverse sent)) (nreverse feedback)))
           (emacsvox-eat--clear-transient-state)
-          (eat-term-delete eat-terminal))))))
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-shell-edit-confirms-visible-removals ()
   "Use rendered removals for shell editing, preserving EAT transport."
@@ -1527,6 +1527,23 @@ With QUOTE, use the semi-character quoted input command."
     (should (equal (cadr (emacsvox-eat-test--shell-edit
                           (concat prefix " la\e[8ms\e[m") 'backspace "\b\e[K"))
                    '(cue)))))
+
+(ert-deftest emacsvox-eat-deletions-cross-confirmed-wraps-only ()
+  "Bash can park the cursor on a continuation row just after the last cell."
+  (let ((prefix (concat (make-string 77 ?x) " "))
+        (erase "\r\e[K\e[A\e[78C\e[K"))
+    (should (equal (cadr (emacsvox-eat-test--shell-edit
+                          (concat prefix "la \r") 'backspace "\r\e[K\e[A\e[79C\e[K"))
+                   '(deletion ?a)))
+    (dolist (key '(?\C-w ?\M-\d))
+      (should (equal (cadr (emacsvox-eat-test--shell-edit (concat prefix "last") key erase))
+                     '(deletion "last"))))
+    ;; A full row followed by a real newline can look identical.
+    (dolist (text '("la\r\nst" "l\e[8ma\e[mst" "la\e[8ms\e[mt"))
+      (should-not (cadr (emacsvox-eat-test--shell-edit
+                         (concat prefix text) ?\C-w erase))))
+    (should-not (cadr (emacsvox-eat-test--shell-edit
+                       (concat prefix "last") ?\C-w (concat erase "\e[HX\e[1;79H"))))))
 
 (ert-deftest emacsvox-eat-shell-edit-needs-proof-of-deletion ()
   "No deletion cue on silence or EOF.  An unrelated reply remains audible."
