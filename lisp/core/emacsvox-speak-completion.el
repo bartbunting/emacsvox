@@ -69,11 +69,14 @@ window's buffer.  Asking for minibuffer help there can report no match."
 
 (defun emacsvox-speak-completions-if-available ()
   "Review the selected completion or preview the first without selecting it.
+Report when typing in the minibuffer has cleared the selection.
 Read the current line when no completion window is visible."
   (interactive)
-  (if-let* ((window (emacsvox-speak-completion--window)))
+  (if-let* ((source (current-buffer))
+            (window (emacsvox-speak-completion--window)))
       (with-current-buffer (window-buffer window)
-        (let* ((selected (emacsvox-speak-completion--candidate (window-point window)))
+        (let* ((position (window-point window))
+               (selected (emacsvox-speak-completion--candidate position))
                (first (unless selected
                         (text-property-not-all
                          (point-min) (point-max) 'completion--string nil)))
@@ -81,6 +84,13 @@ Read the current line when no completion window is visible."
           (tts-chunk-on-white-space-and-punctuations)
           (tts-with-punctuations 'all
             (cond
+             ;; A direct choice in the list accepts a match just before
+             ;; point.  Return from the minibuffer treats it as deselected.
+             ((and selected (minibufferp source t)
+                   (not (get-text-property position 'completion--string)))
+              (emacsvox-aural-submit
+               "No selection" :module 'completion :occasion 'navigation
+               :facts '(:role candidate :completion-index -1)))
              (selected
               (emacsvox-aural-submit
                selected :module 'completion :occasion 'navigation

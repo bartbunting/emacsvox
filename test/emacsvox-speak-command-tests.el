@@ -771,5 +771,35 @@
         (kill-buffer temp))
       (with-current-buffer name (rename-buffer "*Messages*")))))
 
+(ert-deftest emacsvox-speak-completion-graphical-review-respects-deselection ()
+  "Typing can deselect the previous match without removing the list."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+          (completion-auto-help t) (completion-auto-select nil)
+          (minibuffer-completion-auto-choose nil) (completion-eager-update nil)
+          (completion-auto-deselect t) (completions-format 'horizontal)
+          (completion-styles '(basic)) (completion-cycle-threshold nil)
+          (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+          (unread-command-events nil) reports)
+      (define-key minibuffer-local-completion-map [f5] #'minibuffer-complete)
+      (define-key minibuffer-local-completion-map [f6] #'minibuffer-next-completion)
+      (define-key minibuffer-local-completion-map [f7] #'emacsvox-speak-completions-if-available)
+      (define-key minibuffer-local-completion-map [f8] #'minibuffer-choose-completion-or-exit)
+      (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                ((symbol-function 'tts--speak)
+                 (lambda (text)
+                   (when (eq emacsvox-aural-submission-module 'completion)
+                     (push (list text
+                                 (plist-get emacsvox-aural-submission-facts :states)
+                                 (plist-get emacsvox-aural-submission-facts :completion-index))
+                           reports)))))
+        (should (equal (minibuffer-with-setup-hook
+                           (lambda () (setq unread-command-events '(f5 f6 ?b f7 f8)))
+                         (completing-read "Pick: " '("amber" "blue" "coral")))
+                       "blue")))
+      (should (member '("No selection" nil -1) reports))
+      (should (= 1 (cl-count "amber" reports :key #'car :test #'equal))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
