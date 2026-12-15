@@ -70,9 +70,9 @@ and enabled diagnostic logs.
   to a reading mark by ear. Synthetic EPUBs used a local stylesheet
   processor. Without =xsltproc=, opening a contents page can still
   leave an empty buffer.
-- Save both the book and chapter for a new single-chapter mark. Check
-  the saved line on return, including after closing the book, and
-  explain how to replace a mark that lacks its chapter.
+- Verify the marked words after changing font size or window width.
+  A mark stores a character position in rendered text. A different
+  layout or revised book can change the text at that position.
 - Bookshare checks used synthetic responses and local transfers.
   Check speech with a real catalogue separately. Listen to opening
   a DAISY book and resuming at its mark.
@@ -1806,11 +1806,46 @@ its Org link. The link store now initializes on first use and keeps one
 copy. Updates and deletions report success once, and a failed write
 leaves the previous mark in memory.  (=5c803c842=, =5f9d1b9d7=)
 
+** Mark confirmation sounds
+
+Creating or removing a reading mark could interrupt its own sound when
+the confirmation used the same speaker. The sound now follows the stop,
+even if the text includes punctuation. A separate notification speaker
+still leaves the sound on the main speaker. Filtering a message keeps
+the requested sound.  (=0b3a6ecfb=)
+
 ** Returning to a marked page
 
 Reopening a full EPUB could read from the saved position and then move
 point back to the top. The reader now restores the position after the
 book opens.  (=dc3e3d69c=)
+
+** Chapter marks
+
+An older single-chapter mark contained the book metadata and no chapter.
+Trying to follow it could read out the metadata in an error. The error
+now explains how to replace the mark. Full-book marks saved as filenames
+still work.  (=0899b06eb=)
+
+New page marks keep the book path and the chapter, contents page or file
+list. A different page of the same book cannot receive the jump. The
+reader restores point after that page finishes rendering, including
+when it loads later.  (=19ec88513=)
+
+** Full books in contents order
+
+A book opened in contents order could reopen in filename order. The
+same character position then led to another chapter. New marks retain
+the order and select an open copy only when it matches.  (=6ba4d874b=)
+
+** Hearing a reading mark
+
+An open book could announce its title and omit the saved words.
+Reopening could read a screenful before playing the movement sound.
+For EPUB, Bookshare and local HTML you now hear the movement sound and
+the line containing the mark. Point stays on the saved character.
+The feedback identifies the source and the change of focus.
+(=53e5c6cdc=)
 
 ** Local file marks
 
@@ -1874,6 +1909,19 @@ can no longer leave an apparently available book. Only a completed
 transfer with the expected archive signature is installed.
 (=b93fe2dbf=, =806ca89ce=)
 
+** Download confirmations
+
+A confirmation could cancel its own completion sound. Braille, audio,
+EPUB and DAISY now play the sound after any stop on the same speaker.
+The confirmation identifies a completed Bookshare operation.
+(=ea297f5a5=)
+
+** Downloading another copy
+
+Downloading a title that was already unpacked changed its voice and
+sound until the next search. A ready book now keeps Animate and the
+item sound when another archive arrives.  (=d38f047a3=)
+
 ** Reading a search response
 
 A leading blank line could hide the first title. An error could be
@@ -1901,8 +1949,8 @@ opens, including when rendering finishes later.
 
 An interruption could cancel the opening sound for Bookshare, DAISY
 and EPUB. A full EPUB also played the selection sound. The interruption
-now precedes the existing opening sound and destination. A DAISY mark
-follows the book title without cutting it off.  (=fb8438d34=)
+now precedes the existing opening sound and destination. Returning to
+a mark has its own movement feedback.  (=fb8438d34=)
 
 * Maps
 
