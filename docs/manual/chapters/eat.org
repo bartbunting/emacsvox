@@ -147,9 +147,10 @@ Wrapped output is joined and oversized bursts announce how much was omitted.
 Fresh text without a newline also speaks, keeping password requests and
 confirmation questions accessible. Carriage-return progress and status
 rewrites use rate-limited, replaceable speech. Unchanged repaints and
-resize-only updates remain silent. Bells, pastes, input-mode changes, entry
-to or exit from an application screen, and process exit have their own cues
-or announcements without reading screen content.
+resize-only updates remain silent. Bells, input-mode changes, entry to or
+exit from an application screen, and process exit have their own cues or
+announcements. Before pasting sensitive text, check
+[[info:emacsvox#EAT Passwords And Privacy][what Emacsvox reads aloud]].
 
 *** Recognise and inspect prompts
 :PROPERTIES:
@@ -484,7 +485,10 @@ password prompt. EAT uses Emacs's password reader rather than recording those
 keystrokes in command lossage.
 Emacsvox suppresses observation and bell speech during the command, clears
 content-bearing retained state before and after it, and announces only whether
-secure input was sent or cancelled.
+secure input was sent or cancelled. If a program echoes the input,
+automatic speech skips that row, including any part that wraps. Speech
+can resume on a new line or at an identified prompt. A program can
+still print the same information later as ordinary output.
 
 Ordinary no-echo input does not establish that boundary. EAT exposes no public
 echo-state signal, and a quiet repaint is not evidence of password entry.
@@ -501,6 +505,23 @@ cells when it takes its own copy, which stays in memory until you kill it.
 Ordinary foreground output can contain sensitive information and be spoken.
 Verbose title and directory announcements can reveal host names and paths.
 Background monitoring never reads content or terminal identity.
+
+*** What you hear when you paste
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+In semi-character mode, ~C-y~ and Shift-Insert run =eat-yank=. You hear
+up to eight lines or 1,000 characters of the text sent, whichever limit
+comes first. This happens even if the terminal hides your input. Use
+=eat-send-password= for passwords.
+
+With ~M-y~, the kill-ring chooser can read entries as you browse. After
+you choose, you hear “Pasted selected kill-ring input”. EAT’s mouse and
+xterm paste commands also announce the source without reading the text.
+
+In character mode these keyboard shortcuts go to the terminal program.
+In line mode, ~C-y~ uses Emacs’s ordinary yank command to edit the draft.
 
 ** Terminal-Controlled Clipboard Trust
 :PROPERTIES:
@@ -538,10 +559,10 @@ Evaluate this with ~M-:~ in that buffer before processing untrusted output.
 Reserve kill-ring read-back for programs and remote endpoints trusted with
 whatever the kill ring currently contains.
 
-Emacsvox changes neither option. A terminal-originated selection payload is not
-an accessibility command: its contents are neither spoken nor retained as
-terminal screen text. Content-free paste announcements apply to explicit user
-paste commands, not these terminal-originated sequences.
+Emacsvox leaves both options unchanged. It skips clipboard data in
+terminal selection sequences during speech and screen review. If you
+later paste that text with ~C-y~ in semi-character mode, you can hear
+it as described under [[info:emacsvox#EAT Passwords And Privacy][Passwords and sensitive content]].
 
 ** Full-screen Applications And Limitations
 :PROPERTIES:
