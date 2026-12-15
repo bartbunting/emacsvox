@@ -65,10 +65,11 @@ code point, nearby display text and even masked widget properties."
    ((not (ems-interactive-p command)) (apply original arguments))
    ((or (emacsvox-aural--password-at-p (point))
         (get-text-property (point) 'secret))
-    (let ((report (if (eq command 'what-cursor-position)
-                      (format "hidden password, point %d, column %d"
-                              (point) (current-column))
-                    "hidden password")))
+    (let* ((label (if emacsvox-aural--private-completions
+                      "hidden completion" "hidden password"))
+           (report (if (eq command 'what-cursor-position)
+                       (format "%s, point %d, column %d" label (point) (current-column))
+                     label)))
       (prog1
           ;; Keep the native result and Help buffer.  Messages loses the
           ;; protection when it logs the formatted character description.

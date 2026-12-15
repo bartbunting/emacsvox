@@ -159,6 +159,9 @@ buffer's `buffer-invisibility-spec'.")
 (defvar read-passwd--password-hidden)
 (defvar read-passwd--hide-password)
 
+(defvar-local emacsvox-aural--private-completions nil
+  "Non-nil when this completion list came from a protected input field.")
+
 (defun emacsvox--password-hidden-p ()
   "Return whether password input is masked in the current minibuffer.
 Emacs 30 and 31 use different names for the visibility state.
@@ -169,10 +172,11 @@ Treat unknown state as hidden."
    (t t)))
 
 (defun emacsvox-aural--password-input-start ()
-  "Return the first protected position in a hidden password prompt."
-  (and (bound-and-true-p read-passwd-mode)
-       (emacsvox--password-hidden-p)
-       (minibuffer-prompt-end)))
+  "Return the first protected position in a masked prompt or its list."
+  (cond
+   (emacsvox-aural--private-completions (point-min))
+   ((and (bound-and-true-p read-passwd-mode) (emacsvox--password-hidden-p))
+    (minibuffer-prompt-end))))
 
 (defun emacsvox-aural--password-at-p (position &optional insertion-end)
   "Return whether the character at POSITION belongs to a masked password.
@@ -222,7 +226,8 @@ the original run."
 (defun emacsvox-aural--password-mask (length)
   "Keep LENGTH character positions for point and column calculations.
 Build fresh text because EWW also stores the value in form properties."
-  (propertize (make-string length ?*) 'emacsvox-aural--masked-password t))
+  (propertize (make-string length ?*) 'emacsvox-aural--masked-password
+              (if emacsvox-aural--private-completions 'completion t)))
 
 (defun emacsvox-aural--mask-passwords (text &optional start)
   "Protect password spans in a speech copy of TEXT.
@@ -247,7 +252,8 @@ speech strings can still carry EWW form properties without a position."
   "Speak each protected span in TEXT once at any punctuation level."
   (emacsvox-aural--replace-property-runs
    (emacsvox-aural--mask-passwords text) 'emacsvox-aural--masked-password
-   (lambda (_value _length) "hidden password")))
+   (lambda (value _length)
+     (if (eq value 'completion) "hidden completion" "hidden password"))))
 
 (defun emacsvox-aural-transform-source-text (text)
   "Apply the current mode-specific source transformation to TEXT."

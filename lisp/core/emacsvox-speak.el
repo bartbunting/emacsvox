@@ -1357,7 +1357,8 @@ Argument O specifies overlay."
            (match-beginning 0) (match-end 0)
            'personality 'inaudible))))))
 
-(add-hook 'completion-setup-hook 'emacsvox-completion-setup-hook)
+;; Run after Emacs sets up completion-list-mode and clears local variables.
+(add-hook 'completion-setup-hook #'emacsvox-completion-setup-hook 90)
 
 (cl-declaim (special completion-list-mode-map))
 (define-key completion-list-mode-map

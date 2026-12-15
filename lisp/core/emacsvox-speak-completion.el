@@ -144,6 +144,12 @@ char, or dont move. "
 
 (defun emacsvox-completion-setup-hook ()
   "Set things up for emacsvox."
+  ;; The list can outlive its source and gain more rows during scrolling.
+  ;; Keep the mask on the list without changing the values Emacs can insert.
+  (when (bufferp standard-output)
+    (let ((private (and (emacsvox-aural--protected-input-p) t)))
+      (with-current-buffer standard-output
+        (setq-local emacsvox-aural--private-completions private))))
   (emacsvox-icon 'help))
 
 (provide 'emacsvox-speak-completion)

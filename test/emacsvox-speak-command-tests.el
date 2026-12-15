@@ -673,5 +673,67 @@
         (when (get-buffer "*Completions*") (kill-buffer "*Completions*"))
         (when old-name (with-current-buffer old (rename-buffer "*Completions*")))))))
 
+(ert-deftest emacsvox-speak-completion-graphical-private-list-and-reuse ()
+  "A list retains the source field's protection until another list replaces it."
+  (skip-unless (display-graphic-p))
+  (require 'eww)
+  (save-window-excursion
+    (let* ((old (get-buffer "*Completions*"))
+           (old-name (and old (with-current-buffer old
+                                (rename-buffer " *prior completions*" t))))
+           (completion-auto-select t) (completion-auto-help t)
+           (completion-cycle-threshold nil) (completion-styles '(basic))
+           (completions-format 'one-column)
+           (emacsvox-speak-messages nil)
+           (emacsvox-delayed-phonetic-mode nil)
+           (emacsvox-use-icons nil))
+      (unwind-protect
+          (dolist (kind '(password hidden plain))
+            (save-window-excursion
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (eww-form-text
+                 `(input ((type . ,(if (eq kind 'password) "password" "text"))
+                          (value . "Man") (size . "24"))))
+                (goto-char 4)
+                (when (eq kind 'hidden)
+                  (overlay-put (make-overlay 1 (point-max)) 'invisible t))
+                (setq-local completion-at-point-functions
+                            (list (lambda () (list 1 (point) '("Mango" "Manila")))))
+                (let ((this-command 'completion-at-point) last-command
+                      (minibuffer-scroll-window nil)
+                      (source (current-buffer)) reports)
+                  (cl-letf (((symbol-function 'tts-letter)
+                             (lambda (text) (push text reports)))
+                            ((symbol-function 'tts-notify)
+                             (lambda (text &rest _) (push text reports)))
+                            ((symbol-function 'tts-speak)
+                             (lambda (text) (push text reports)))
+                            ((symbol-function 'emacsvox-aural-submit)
+                             (lambda (text &rest _)
+                               (push (emacsvox-aural--describe-passwords text) reports))))
+                    (call-interactively #'completion-at-point)
+                    (should (derived-mode-p 'completion-list-mode))
+                    (should (eq completion-reference-buffer source))
+                    ;; A completion list may outlive the original field.
+                    (with-current-buffer source (goto-char (point-max)))
+                    (call-interactively #'next-completion)
+                    (call-interactively #'emacsvox-speak-completions-if-available)
+                    (call-interactively #'emacsvox-speak-line)
+                    (emacsvox-speak-char t)
+                    (should (member (get-text-property (point) 'completion--string)
+                                    '("Mango" "Manila")))
+                    (if (eq kind 'plain)
+                        (progn (should (member "M" reports))
+                               (should (member "Manila" reports)))
+                      (should (member "hidden completion" reports))
+                      (should (member "dot" reports))
+                      (call-interactively #'what-cursor-position)
+                      (should (string-prefix-p "hidden completion, point " (car reports)))
+                      (should-not (member "M" reports))
+                      (should-not (string-search "Man" (prin1-to-string reports)))))))))
+        (when (get-buffer "*Completions*") (kill-buffer "*Completions*"))
+        (when old-name (with-current-buffer old (rename-buffer "*Completions*")))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
