@@ -2363,6 +2363,8 @@ Keep the working set intact if writing the file fails."
           (buffer-list))))
       ((eq type 'epub)
        (require 'emacsvox-epub)
+       (when (recordp book)
+         (user-error "This mark has no chapter. Recreate it in the chapter you want"))
        (let ((path (emacsvox-epub--filename book)))
          (cl-find-if
           #'(lambda (b)

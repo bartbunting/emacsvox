@@ -717,5 +717,23 @@ If DISPLAY is non-nil, show the chapter in the selected window."
             (should-not (search-forward "First page." nil t)))
         (when (buffer-live-p output) (kill-buffer output))))))
 
+(ert-deftest emacsvox-epub-old-chapter-mark-explains-how-to-replace-it ()
+  "An older mark cannot identify its chapter.  Keep book metadata out of errors."
+  (let* ((book (make-emacsvox-epub :path "/example/PrivateBook.epub"
+                                   :author "PrivateAuthor" :title "PrivateTitle"))
+         (mark (make-emacsvox-eww-mark :type 'epub :book book :name "Here" :point 12))
+         (emacsvox-eww-marks (make-hash-table :test #'equal))
+         (origin (current-buffer))
+         (emacsvox-eww-post-hook nil))
+    (puthash "Here" mark emacsvox-eww-marks)
+    (let ((notice (error-message-string
+                   (should-error (emacsvox-eww-open-mark "Here") :type 'user-error))))
+      (should (string-match-p "chapter" notice))
+      (should (string-match-p "Recreate" notice))
+      (should-not (string-match-p "Private" notice)))
+    (should (eq origin (current-buffer)))
+    (should (eq mark (gethash "Here" emacsvox-eww-marks)))
+    (should-not emacsvox-eww-post-hook)))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here
