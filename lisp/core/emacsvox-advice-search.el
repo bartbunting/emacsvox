@@ -334,6 +334,27 @@ Extending a reverse match can skip `isearch-search' altogether."
   (when (ems-interactive-p 'isearch-occur)
     (emacsvox-icon 'open-object)))
 
+(defvar emacsvox-occur--collection nil
+  "The active Occur collection pattern, or nil for a regular listing.")
+
+(defun emacsvox-occur--collect-around (original regexp lines &rest args)
+  "Remember the collection pattern while ORIGINAL gathers matches for REGEXP.
+When LINES is a string, Occur substitutes captures instead of copying lines."
+  (let ((emacsvox-occur--collection (and (stringp lines) lines)))
+    (apply original regexp lines args)))
+
+(defun emacsvox-occur--protect-collection (original replacement &rest args)
+  "Keep hidden matches out of speech when ORIGINAL expands REPLACEMENT."
+  (let ((text (apply original replacement args)))
+    (if (and emacsvox-occur--collection (eq replacement emacsvox-occur--collection)
+             (not args) (stringp text)
+             (save-match-data
+               (emacsvox-search--private-p
+                (emacsvox-aural-source-substring (match-beginning 0) (match-end 0)))))
+        ;; A pattern may reorder or repeat groups, changing their offsets.
+        (propertize text 'emacsvox-aural--password-source 'hidden)
+      text)))
+
 (defun emacsvox-occur--protect-line (original start end &rest args)
   "Keep speech protection when ORIGINAL copies START to END for Occur.
 Occur uses the text to find matches and map edits back to their source.

@@ -1111,5 +1111,45 @@
                   (delete-file emacsvox-aural-diagnostic-log-file))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-occur-graphical-protects-collected-backreferences ()
+  "Speech must preserve protection when Occur extracts just a capture."
+  (skip-unless (display-graphic-p))
+  (require 'replace)
+  (save-window-excursion
+    (dolist (kind '(secret invisible))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "entry samplephrase\nentry public\n")
+        (overlay-put (make-overlay 7 19) kind t)
+        (let* ((pattern "entry \\(.*\\)") (collect "key \\1")
+               (result (generate-new-buffer-name "*Test collection*"))
+               (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+               (source (current-buffer)) before spoken)
+          (unwind-protect
+              (progn
+                (goto-char 1)
+                (re-search-forward pattern)
+                (setq before (match-substitute-replacement collect))
+                (should (equal before "key samplephrase"))
+                (should-not (get-text-property 4 'emacsvox-aural--password-source before))
+                (occur-1 pattern collect (list source) result)
+                (switch-to-buffer result)
+                (should (equal (buffer-string) "key samplephrase\nkey public\n"))
+                (goto-char 1)
+                (cl-letf (((symbol-function 'tts--speak)
+                           (lambda (text) (push (emacsvox-aural--feedback-copy text) spoken))))
+                  (emacsvox-speak-line)
+                  (forward-line 1)
+                  (emacsvox-speak-line))
+                (should (string-match-p "public" (car spoken)))
+                (should (string-match-p "hidden" (cadr spoken)))
+                (should-not (string-search "samplephrase" (format "%S" spoken)))
+                (with-current-buffer source
+                  (goto-char 1)
+                  (re-search-forward pattern)
+                  (should (equal-including-properties
+                           (match-substitute-replacement collect) before))))
+            (when (get-buffer result) (kill-buffer result))))))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

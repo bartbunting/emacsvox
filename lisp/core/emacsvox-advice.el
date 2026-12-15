@@ -2024,6 +2024,10 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 (define-key minibuffer-local-ns-map (kbd "C-c b") 'emacsvox-filter-before)
 ;;;  Advice occur
 
+(advice-add 'occur-1 :around #'emacsvox-occur--collect-around
+            '((name . emacsvox)))
+(advice-add 'match-substitute-replacement :around #'emacsvox-occur--protect-collection
+            '((name . emacsvox-occur)))
 (advice-add 'occur-engine-line :around #'emacsvox-occur--protect-line
             '((name . emacsvox)))
 
