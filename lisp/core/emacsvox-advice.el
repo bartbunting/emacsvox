@@ -1811,6 +1811,9 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
          (emacsvox-show-point t)
          (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
          (emacsvox-aural-submission-occasion (if jump 'navigation 'state-change))
+         ;; Activation also rereads the current line.  Replace stale readings.
+         (emacsvox-aural-submission-delivery-policy 'replaceable)
+         (emacsvox-aural-submission-interruption-policy 'lane)
          (emacsvox-aural-submission-facts
           (cond (jump (emacsvox-advice--navigation-facts))
                 (cleared '(:events (selection-cleared)))
