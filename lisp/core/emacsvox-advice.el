@@ -1711,16 +1711,20 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
     (yank yank-pop yank-from-kill-ring yank-in-context)
     "Speak the text inserted by an interactive yank command."
   (let* ((other (mark t)) (start (min other (point))) (end (max other (point))))
-    (if (cdr emacsvox--yank-review)
-        (emacsvox-aural-submit
-         (emacsvox--folded-yank-text (cdr emacsvox--yank-review) start end)
-         :module (or emacsvox-aural-module 'core) :occasion 'edit
-         :facts '(:events (object-changed))
-         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
-         :delivery-policy 'replaceable :interruption-policy 'lane)
+    (cond
+     ((emacsvox--password-yank-p start end)
       (emacsvox-icon 'yank-object)
-      (unless (emacsvox-speak--password-edit start end)
-        (emacsvox-speak-region other (point))))))
+      (emacsvox-speak--password-edit start end))
+     ((cdr emacsvox--yank-review)
+      (emacsvox-aural-submit
+       (emacsvox--folded-yank-text (cdr emacsvox--yank-review) start end)
+       :module (or emacsvox-aural-module 'core) :occasion 'edit
+       :facts '(:events (object-changed))
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
+       :delivery-policy 'replaceable :interruption-policy 'lane))
+     (t
+      (emacsvox-icon 'yank-object)
+      (emacsvox-speak-region other (point))))))
 
 ;;;  advice non-incremental searchers
 

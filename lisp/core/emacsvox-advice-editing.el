@@ -502,6 +502,20 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
           (setq pos next)))
       result)))
 
+(defun emacsvox--password-yank-p (start end)
+  "Check whether START through END was pasted into a password field.
+EWW may attach the field to the inserted characters after the command.
+An isolated password at the start of a copy only masks its own span."
+  (or (emacsvox-aural--password-input-start)
+      (equal (plist-get (or (get-text-property end 'eww-form)
+                            (and (> start (point-min))
+                                 (get-text-property (1- start) 'eww-form)))
+                        :type)
+             "password")
+      (and (< start end)
+           (emacsvox-aural--password-at-p start)
+           (>= (next-char-property-change start end) end))))
+
 (defun emacsvox--folded-yank-text (source start end)
   "Respect both SOURCE folds and destination visibility between START and END."
   (let ((text (and (equal source (buffer-substring-no-properties start end))

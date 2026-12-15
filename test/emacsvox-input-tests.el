@@ -1178,5 +1178,19 @@ Return the reader's result and the speech and stop events in order."
                     (should (string-search "SamplePhrase" (apply #'concat packets)))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-read-passwd-folded-paste-keeps-single-prompt-echo ()
+  "The password reader owns the whole paste even with a folded prefix."
+  (let* ((item (copy-sequence "Folded NextValue"))
+         (interprogram-paste-function nil) (interprogram-cut-function nil)
+         (kill-ring (list item)) (kill-ring-yank-pointer kill-ring))
+    (put-text-property 0 6 emacsvox-aural-source-invisible-property t item)
+    (pcase-let ((`(,result ,events)
+                 (emacsvox-test--read-password
+                  "<f7> RET" nil nil
+                  (lambda () (local-set-key [f7] #'yank)))))
+      (should (equal result item))
+      (should-not (string-match-p "Folded\\|NextValue\\|hidden text" (prin1-to-string events)))
+      (should (= (cl-count '(notify "dot") events :test #'equal) 1)))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here

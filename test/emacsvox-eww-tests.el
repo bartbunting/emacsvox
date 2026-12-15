@@ -1008,5 +1008,51 @@
                                (plist-get args :compatibility-actions))
                        '(large-movement)))))))
 
+(ert-deftest emacsvox-eww-password-paste-distinguishes-source-and-destination ()
+  "A password field masks the whole paste even when the copy has a fold."
+  (require 'emacsvox-advice)
+  (let* ((tts-speaker-process (make-pipe-process :name "field-paste" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-quiet nil) (tts-program "log-null")
+         (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (select-active-regions nil) (select-enable-primary nil) (select-enable-clipboard nil))
+    (unwind-protect
+        (dolist (case '((field nil) (field (4)) (ordinary eww-form)
+                        (ordinary emacsvox-aural--password-source)))
+          (with-temp-buffer
+            (let* ((field (eq (car case) 'field))
+                   (source (copy-sequence "PrivateValue next"))
+                   (kill-ring (list source)) (kill-ring-yank-pointer kill-ring)
+                   (current-prefix-arg (and field (cadr case)))
+                   (this-command 'yank) (last-command nil)
+                   (emacsvox-aural-presentation-history nil)
+                   (emacsvox-aural-presentation-history-limit 10)
+                   (emacsvox-aural-diagnostic-log-file (make-temp-file "paste-audit"))
+                   packets diagnostics)
+              (if field
+                  (progn
+                    (eww-form-text '(input ((type . "password") (size . "24"))))
+                    (goto-char (point-min))
+                    (put-text-property 0 12 emacsvox-aural-source-invisible-property t source))
+                (put-text-property 0 12 (cadr case)
+                                   (if (eq (cadr case) 'eww-form) '(:type "password") t) source))
+              (unwind-protect
+                  (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                            ((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text &rest _) (push text packets))))
+                    (call-interactively this-command)
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                    (should (string-prefix-p source (buffer-string)))
+                    (setq diagnostics (with-temp-buffer
+                                        (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                                        (buffer-string)))
+                    (should (equal packets (if field '("dot") '("hidden password next"))))
+                    (should emacsvox-aural-presentation-history)
+                    (dolist (data (list diagnostics emacsvox-aural-presentation-history))
+                      (should-not (string-search "PrivateValue" (format "%S" data)))
+                      (when field (should-not (string-search " next" (format "%S" data))))))
+                (delete-file emacsvox-aural-diagnostic-log-file)))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here
