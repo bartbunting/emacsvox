@@ -809,26 +809,73 @@
        (equal events
               (list (current-buffer) (current-buffer)))))))
 
-(ert-deftest emacsvox-gnus-summary-show-article-is-target-aware ()
-  "Article rendering feedback is limited to interactive display."
+(ert-deftest emacsvox-gnus-opening-keeps-its-cue-and-reads-the-body ()
+  "Open a marked message from the summary and inspect its actual speech."
+  (dolist (tracked '(nil t))
+    (dolist (fold '(nil t))
+      (with-temp-buffer
+        (gnus-article-mode)
+        (setq-local emacsvox-use-icons t)
+        (let ((inhibit-read-only t))
+          (insert "Subject: Header\n\nFirst sentence.\n")
+          (when fold (insert "> Visible.\n> Folded.\n")))
+        (let ((article (current-buffer))
+              (emacsvox--tracked-reading-session nil))
+          (with-temp-buffer
+            (setq major-mode 'gnus-summary-mode)
+            (insert (propertize "Subject: Test\n" 'gnus-number 1))
+            (goto-char (point-min))
+            (let* ((gnus-article-buffer article)
+                   (gnus-summary-buffer (current-buffer))
+                   (gnus-current-article 1)
+                   (gnus-newsgroup-data
+                    (list (gnus-data-make 1 gnus-ticked-mark 1 nil 0)))
+                   (this-command 'gnus-summary-show-article)
+                   (reader
+                    (lambda ()
+                      (when tracked
+                        (process-put tts-speaker-process
+                                     tts--tracked-playback-completion-property t))
+                      (cl-letf (((symbol-function 'gnus-summary-select-article)
+                                 (lambda (&rest _) 1)))
+                        (unwind-protect (call-interactively this-command)
+                          (emacsvox--tracked-reading-cancel)))))
+                   (result (emacsvox-test--gnus-output reader))
+                   (wire (car result))
+                   (plans (cadr result))
+                   (opened (emacsvox-aural-concrete-plan-facts (car plans)))
+                   (body (emacsvox-aural-concrete-plan-facts (car (last plans)))))
+              (should (buffer-local-value 'visual-line-mode article))
+              (should (string-match "^s$" wire))
+              (should (string-match "open-object" wire (match-end 0)))
+              (should-not (string-match-p "^s$" wire (match-end 0)))
+              (should (string-match "select-object" wire (match-end 0)))
+              (should (string-match-p "First sentence" wire (match-end 0)))
+              (should-not (string-match-p "Hid 0\\|Folded" wire))
+              (when fold (should (string-match-p "Hid 1 block" wire)))
+              (should (equal '(message-opened) (plist-get opened :events)))
+              (should (memq 'flagged (plist-get opened :states)))
+              (should (eq (plist-get body :role) 'message-part)))))))))
+
+(ert-deftest emacsvox-gnus-noninteractive-show-does-not-start-reading ()
+  "Programmatic display can be part of another navigation command."
   (with-temp-buffer
     (let ((gnus-article-buffer (current-buffer))
-          (ems--interactive-fn-name 'gnus-summary-show-article)
-          events)
-      (cl-letf (((symbol-function 'visual-line-mode)
-                 (lambda (&rest _) (push 'visual-lines events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-hide-all-blocks-in-buffer)
-                 (lambda () (push 'hide-blocks events)))
-                ((symbol-function 'emacsvox-gnus-speak-article-body)
-                 (lambda () (push 'speak-article events))))
-        (emacsvox--advice-gnus-summary-show-article-after))
+          (ems--interactive-fn-name 'gnus-summary-next-article))
+      (insert "Subject: Test\n\nBody.")
       (should
-       (equal
-        (nreverse events)
-        '(visual-lines (icon open-object)
-          hide-blocks speak-article))))))
+       (equal '("" nil)
+              (emacsvox-test--gnus-output
+               #'emacsvox--advice-gnus-summary-show-article-after))))))
+
+(ert-deftest emacsvox-gnus-explicit-folding-still-reports-zero ()
+  "Only automatic folding omits the report when there are no blocks."
+  (with-temp-buffer
+    (insert "No quoted text.\n")
+    (should (string-match-p
+             "Hid 0 blocks"
+             (car (emacsvox-test--gnus-output
+                   #'emacsvox-hide-all-blocks-in-buffer))))))
 
 (defconst emacsvox-test--gnus-article-after-targets
   '(gnus-article-show-summary

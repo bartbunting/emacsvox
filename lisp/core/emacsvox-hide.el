@@ -235,6 +235,10 @@ Returns t if a block was found and hidden."
 ;;;###autoload
 (defun emacsvox-hide-all-blocks-in-buffer ()
   "Hide all blocks."
+  (emacsvox-hide--collapse-blocks nil))
+
+(defun emacsvox-hide--collapse-blocks (automatic)
+  "Fold blocks and report their count, omitting zero when AUTOMATIC."
   (ems-with-messages-silenced
    (let ((count 0)
          (prefix nil))
@@ -252,8 +256,8 @@ Returns t if a block was found and hidden."
                                          (current-buffer)
                                          (point-max))))
           (t (forward-line 1)))))
-     (tts-speak
-      (format "Hid %s blocks" count)))))
+     (unless (and automatic (zerop count))
+       (tts-speak (if (= count 1) "Hid 1 block" (format "Hid %d blocks" count)))))))
 
 (defun emacsvox-hide-expose-hidden-blocks-in-buffer ()
   "Expose any hidden blocks in current buffer."

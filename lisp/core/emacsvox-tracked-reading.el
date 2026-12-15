@@ -280,6 +280,10 @@ the sentence-oriented chunk that was audible when interruption occurred."
   (if emacsvox--tracked-reading-session
       (emacsvox--tracked-reading-cancel t)
     (tts-stop 'all))
+  (emacsvox--tracked-reading-start))
+
+(defun emacsvox--tracked-reading-start ()
+  "Start reading on a capable server after the caller stops previous speech."
   (unless (process-live-p tts-speaker-process)
     (tts-initialize))
   (emacsvox-icon 'select-object)

@@ -56,6 +56,7 @@
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-hide)
+(require 'emacsvox-tracked-reading)
 (require 'gnus)
 (require 'gnus-art)
 (require 'gnus-sum)
@@ -258,17 +259,24 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
   "Speak the visible Gnus article body with semantic context."
   (when (gnus-buffer-live-p gnus-article-buffer)
     (with-current-buffer gnus-article-buffer
-      (when (and (article-goto-body) (not (eobp)))
-        (emacsvox-gnus--call-with-aural-presentation
-         (emacsvox-gnus-message-part-facts 'body 'show 'focus-entered)
-         'navigation #'emacsvox-gnus--speak-article-body-compatibility)))))
+      (emacsvox-gnus--read-body nil))))
 
-(defun emacsvox-gnus--speak-article-body-compatibility ()
-  "Read the article from point, tracking short articles when supported."
+(defun emacsvox-gnus--read-body (opened)
+  "Read the current article body, following the opening cue when OPENED."
+  (when (and (article-goto-body) (not (eobp)))
+    (emacsvox-gnus--call-with-aural-presentation
+     (emacsvox-gnus-message-part-facts 'body 'show (unless opened 'focus-entered))
+     (if opened 'continuous 'navigation)
+     #'emacsvox-gnus--speak-article-body-compatibility opened)))
+
+(defun emacsvox-gnus--speak-article-body-compatibility (opened)
+  "Read from point, preserving earlier cues when OPENED."
   (let* ((start (point))
          (short (<= (count-lines start (point-max)) emacsvox-gnus-large-article)))
     (if (and short (not tts-quiet) (tts-tracked-playback-completion-p))
-        (emacsvox-speak-rest-of-buffer)
+        (if opened
+            (emacsvox--tracked-reading-start)
+          (emacsvox-speak-rest-of-buffer))
       (let ((body (and short (emacsvox-speak-region-content start (point-max)))))
         (emacsvox-aural--submit-passage
          (or body
@@ -773,19 +781,21 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
       '((name . emacsvox-disable-shr))))))
 
 (defun emacsvox--advice-gnus-summary-show-article-after (&rest _)
-  "Start speaking the article. "
-  (when (ems-interactive-p 'gnus-summary-show-article)
-    (with-current-buffer gnus-article-buffer
-      (emacsvox-gnus--call-with-aural-presentation
-       (emacsvox-gnus-message-facts 'message-opened)
-       'state-change
-       (lambda ()
-         (visual-line-mode)
-         (emacsvox-icon 'open-object)
-         (condition-case nil
-             (emacsvox-hide-all-blocks-in-buffer)
-           (error nil))
-         (emacsvox-gnus-speak-article-body))))))
+  "Cue an interactive opening, announce any folds, then read the body."
+  (when (and (ems-interactive-p 'gnus-summary-show-article)
+             (gnus-buffer-live-p gnus-article-buffer))
+    (let ((facts (save-excursion (emacsvox-gnus-message-facts 'message-opened))))
+      (with-current-buffer gnus-article-buffer
+        (visual-line-mode 1)
+        (tts-stop)
+        (let ((tts-stop-immediately nil))
+          (emacsvox-gnus--present-feedback
+           facts 'state-change 'open-object
+           (lambda ()
+             (condition-case nil
+                 (emacsvox-hide--collapse-blocks t)
+               (error nil))))
+          (emacsvox-gnus--read-body t))))))
 
 (advice-add
  'gnus-summary-show-article :after
