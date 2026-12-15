@@ -1,0 +1,77 @@
+#+title: Second speech output audit
+#+date: 2026-12-15
+#+startup: overview
+
+* Scope and evidence
+
+The baseline is =bb43140ae=. The first audit covered 23 issues at
+=0a4bc2f94=. This pass reviewed those findings and the intervening fixes.
+An inventory of 401 Lisp files, including 231 integrations, identified
+places to test. A call to an older speech or icon function by itself
+does not establish a defect.
+
+Checks used synthetic data in fresh Emacs processes, including graphical
+Emacs under Xvfb. They compared command results, point and buffer contents
+with speech submissions, concrete plans, queued text and Recent Feedback
+where relevant. The silent server exercises the speech protocol. It
+cannot establish how speech sounds or which cues you can hear.
+
+* Reproductions at the baseline
+
+- In a real Ivy prompt with red and blue, =C-n= announced blue and
+  =RET= returned red. An attempt to read the rest of the buffer without
+  tracked playback interrupted Ivy's display update. Removing that call
+  restored acceptance but exposed two announcements. The display now
+  owns the announcement, with module, candidate role, selection and
+  zero-based index. The close cue distinguishes acceptance from
+  cancellation. See =d89129dc5=, =22b79b9ce= and =9dcc3e349=.
+- Proced could visit a different process after a jump and say “nil”
+  beyond the last row. =09e614990= follows process IDs across layouts
+  and refreshes, including duplicate names. =b9c19c478= reads complete
+  fields and units. =7f75e8765= counts actual mark changes. =fafeccb3c=
+  excludes omitted entries from jump choices.
+
+* Privacy and visibility
+
+- Masked widgets, password recall, expansion, kill review and paste
+  exposed values. See =862d718b8=, =ef92fc5c9= and =74d75111b=.
+  Masking protects Emacsvox feedback. External clipboard consumers
+  can still read the copied characters.
+- Folded or masked text reached diagnostics, notifications, character
+  Help and message replay. See =bea38bf2f=, =a5393cf96= and =604315ad8=.
+  Native Help and Messages buffers can still contain the source text.
+- Reverse ranges lost overlay visibility. Moving, deleting or reopening
+  folds could expose another hidden span or lose a voice. See =b1de93c7a=,
+  =442d80c97=, =93174f661=, =6a4227bd1=, =94df4711c= and =8bd9aa118=.
+- Command errors could fail on a percent sign or quote protected input.
+  Corfu and Company could repeat private completions in speech and history.
+  See =b245814da=, =e4cd66623=, =a34a8efc7= and =4bd654f1f=.
+
+* Reading, editing and completion
+
+- Widget line deletion, kill review with prefixes and word case changes
+  used the wrong target or announced an edit twice. See =dbbc0b5db=,
+  =72d4765ae= and =8b42a8352=.
+- Word kills without a selection, read-only copies, changed region bounds,
+  case conversion and comment commands now report the operation that ran.
+  See =e4cf845a2=, =3b1046864=, =722094e07=, =b8cabe73f= and =8c4e9c20a=.
+- Character feedback distinguishes a null character from a boundary,
+  protects hidden text and follows point after Emacs skips a fold.
+  See =e04dc2da3=, =b3386dc0f= and =a35dd50e9=.
+- Semantic completion read past the insertion. Built-in completion
+  preview changed the choice accepted by Return. Company queried its
+  documentation backend twice and could speak a different result.
+  Multiword abbreviation feedback omitted the start of the expansion.
+  See =6bfc0707b=, =a5fc339f4=, =e64af798c= and =fb4863d1e=.
+- Evil announced temporary state and cursor changes, exposed protected
+  characters and confirmed failed deletions. Tests exercise actual keys,
+  including counted, visual and block edits. See =e755bc1c0=, =24ce43606=
+  and =3a0eaa089=.
+- =c52d25337= and =20312dadb= isolate optional Org, EAT and Flyspell
+  settings so tests exercise the intended paths.
+
+* Next checks
+
+Check expansion cycles, stale or missing matches and hidden completions
+in Hippie Expand, Dabbrev, Evil and built-in completion. Extend command
+coverage beyond these integrations and compare backend capabilities.
