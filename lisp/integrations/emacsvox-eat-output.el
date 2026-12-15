@@ -153,9 +153,8 @@ The value `protected' also excludes delayed echo from screen observation.")
   (emacsvox-eat--forget-submitted-menu)
   (when (markerp emacsvox-eat--output-frontier)
     (set-marker emacsvox-eat--output-frontier nil))
-  ;; Focus changes must not turn delayed protected input into output.
-  (unless (eq emacsvox-eat--output-skip-row-p 'protected)
-    (setq emacsvox-eat--output-skip-row-p nil))
+  ;; A pending input echo still belongs to the command after a focus
+  ;; change or a pause in automatic speech. Keep the row excluded.
   (setq emacsvox-eat--output-frontier nil
         emacsvox-eat--output-partial ""
         emacsvox-eat--output-partial-truncated-p nil)
@@ -558,10 +557,10 @@ be mistaken for appended output, even when the replacement text is identical."
                                 emacsvox-eat--output-continuity-lost-p t
                                 emacsvox-eat--output-partial ""
                                 emacsvox-eat--output-partial-truncated-p nil)
-                          ;; A redraw in the same application can still be a
-                          ;; protected echo.  Resume on a different screen or
-                          ;; a hard break even when output collection is off.
-                          (when (and (eq emacsvox-eat--output-skip-row-p 'protected)
+                          ;; A redraw can still be input echo. End the row
+                          ;; at a hard break or a new screen even when
+                          ;; automatic speech is off.
+                          (when (and emacsvox-eat--output-skip-row-p
                                      (or (xor alternate (eat-term-in-alternative-display-p terminal))
                                          (save-excursion
                                            (goto-char anchor)

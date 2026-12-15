@@ -8742,6 +8742,47 @@ A nil element in CHUNKS finishes the current burst before later output."
           (emacsvox-eat--clear-output-frontier)
           (eat-term-delete eat-terminal))))))
 
+(ert-deftest emacsvox-eat-autospeak-keeps-delayed-input-out-of-output ()
+  "A focus or mute change can occur before a command echo arrives."
+  (dolist (boundary '(focus toggle))
+    (dolist (hidden '(nil "echo " "echo result\r\n"))
+      (with-temp-buffer
+        (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+              (major-mode 'eat-mode)
+              (foreground t)
+              spoken)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                         (lambda () foreground))
+                        ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+                        ((symbol-function 'emacsvox-eat--submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (eat-term-process-output eat-terminal "READY> ")
+                (eat-term-redisplay eat-terminal)
+                (setq-local emacsvox-eat--generation 1
+                            emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+                (emacsvox-eat--output-input-boundary)
+                (if (eq boundary 'toggle)
+                    (emacsvox-eat-toggle-autospeak 0)
+                  (setq foreground nil)
+                  (emacsvox-eat--check-foreground))
+                (when hidden
+                  (eat-term-process-output eat-terminal hidden)
+                  (eat-term-redisplay eat-terminal)
+                  (emacsvox-eat--observe-screen)
+                  (emacsvox-eat-test--finish-screen-burst))
+                (when (eq boundary 'toggle) (emacsvox-eat-toggle-autospeak 1))
+                (setq foreground t spoken nil)
+                (eat-term-process-output
+                 eat-terminal (substring "echo result\r\nresult\r\nREADY> " (length hidden)))
+                (eat-term-redisplay eat-terminal)
+                (emacsvox-eat--observe-screen)
+                (emacsvox-eat-test--finish-screen-burst)
+                (ert-info ((format "%s with %S already echoed" boundary hidden))
+                  (should (equal spoken '("result\nREADY> ")))))
+            (emacsvox-eat--clear-transient-state)
+            (eat-term-delete eat-terminal)))))))
+
 (defun emacsvox-eat-test--deliver-queued-output (output)
   "Render OUTPUT through EAT's real window synchronization and update hooks."
   (setq eat--pending-output-chunks (list output))
