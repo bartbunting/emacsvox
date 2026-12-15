@@ -8493,6 +8493,36 @@ A nil element in CHUNKS finishes the current burst before later output."
                   '("\r" "\none\r" "\ntwo\r" "\n$ "))
                  '("one\ntwo\n$ "))))
 
+(ert-deftest emacsvox-eat-queued-output-split-carriage-return ()
+  "A prompt field must not shorten a line extended during one redisplay."
+  (dolist (prompt '("READY> " "\e[5;40H \e[HREADY> "))
+    (dolist (chunks '(("echo ok\r" "\nok\r\nREADY> ")
+                      ("echo ok\r\nok\r" "\nREADY> ")
+                      ("echo ok" "\r" "\nok\r" "\nREADY> ")))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (eat-mode)
+          (setq-local buffer-read-only nil
+                      eat-terminal (eat-term-make (current-buffer) (point-min)))
+          (let (spoken)
+            (unwind-protect
+                (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                           (lambda (text &rest _) (push text spoken))))
+                  (eat-term-resize eat-terminal 40 5)
+                  (emacsvox-eat-test--deliver-queued-output prompt)
+                  (setq spoken nil)
+                  (emacsvox-eat--output-input-boundary)
+                  ;; EAT queues the newest chunk first. It marks the terminal
+                  ;; field only after processing every chunk in a batch.
+                  (setq eat--pending-output-chunks (reverse chunks))
+                  (eat--process-output-queue (current-buffer))
+                  (emacsvox-eat-test--finish-screen-burst)
+                  (ert-info ((format "Prompt %S, chunks %S" prompt chunks))
+                    (should (equal spoken '("ok\nREADY> ")))))
+              (emacsvox-eat--clear-transient-state)
+              (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))))
+
 (ert-deftest emacsvox-eat-rendered-output-wraps-preserve-logical-lines ()
   "Soft wraps join output words and never expose a wrapped command echo."
   (let ((line (make-string 110 ?x)))

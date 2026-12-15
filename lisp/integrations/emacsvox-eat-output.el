@@ -510,9 +510,11 @@ be mistaken for appended output, even when the replacement text is identical."
       (widen)
       (emacsvox-eat--remember-exit-position)
       (let* ((end (+ 0 (eat-term-end terminal)))
+             ;; A carriage return can move back into the old prompt
+             ;; field before EAT marks the newly appended characters.
              (cursor (save-excursion
                        (goto-char (eat-term-display-cursor terminal))
-                       (min end (line-end-position))))
+                       (min end (pos-eol))))
              (anchor (copy-marker cursor))
              (display (eat-term-display-beginning terminal))
              (size (eat-term-size terminal))
