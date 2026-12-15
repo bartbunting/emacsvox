@@ -756,24 +756,22 @@ spoken using command \\[emacsvox-speak-overlay-properties]."
 (defun emacsvox-speak-overlay-properties ()
   "Speak display, before-string or after-string property if any."
   (interactive)
-  (let (
-        (disp
-         (if-let*
-             ((disp (get-char-property (point) 'display)))
-             (prin1-to-string disp)
-           "No display properties here"))
-        (icon
-         (cond
-          ((get-char-property (point) 'before-string) 'left)
-          ((get-char-property (point) 'after-string) 'right)
-          ((get-char-property (point) 'display) 'more)))
-        (result (ems--display-props-get)))
+  (let ((display (get-char-property (point) 'display))
+        (text (ems--display-props-get)))
     (cond
-     ((or (null result) (= 0 (length result)))
-      (message disp))
-     (t
-      (emacsvox-icon icon)
-      (tts-speak result)))))
+     ((not (string-empty-p text))
+      (let ((icon (cond ((get-char-property (point) 'before-string) 'left)
+                        ((get-char-property (point) 'after-string) 'right)
+                        (t 'more))))
+        (if tts-quiet
+            (emacsvox-icon icon)
+          (emacsvox-aural-submit
+           text :module (or emacsvox-aural-module 'core) :occasion 'inspection
+           :interruption-policy (if tts-stop-immediately 'lane 'none)
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))
+     ((null display) (message "No display properties here"))
+     ((emacsvox-aural--private-printed-value-p display) (message "Hidden text"))
+     (t (message "%S" display)))))
 
 (defun emacsvox-speak--visible-text-p (start end)
   "Return non-nil if START to END contains visible, nonblank text."

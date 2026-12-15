@@ -1553,11 +1553,18 @@
         (unwind-protect
             (dolist (item '((emacsvox-speak-sexp select-object)
                             (emacsvox-speak-windowful scroll)
-                            (emacsvox-speak-windowful scroll folded)))
-              (when (nth 2 item)
-                (goto-char (point-min))
-                (insert "Folded")
-                (overlay-put (make-overlay (point-min) (point)) 'invisible t))
+                            (emacsvox-speak-windowful scroll folded)
+                            (emacsvox-speak-overlay-properties left before-string)
+                            (emacsvox-speak-overlay-properties right after-string)
+                            (emacsvox-speak-overlay-properties more display)))
+              (goto-char (point-min))
+              (pcase (nth 2 item)
+                ('folded
+                 (insert "Folded")
+                 (overlay-put (make-overlay (point-min) (point)) 'invisible t))
+                ((and property (or 'before-string 'after-string 'display))
+                 (remove-overlays)
+                 (overlay-put (make-overlay 1 2) property "First")))
               (dolist (tts-stop-immediately '(t nil))
                 (dolist (emacsvox-use-icons '(t nil))
                   (goto-char (point-min))
@@ -1728,6 +1735,54 @@
           (should (string-match-p
                    (rx "First" (+ space) "words.")
                    (emacsvox-speak-test--queued-text #'emacsvox-speak-line))))))))
+
+(ert-deftest emacsvox-speak-overlay-image-protects-data-and-keeps-percent ()
+  "Inspect display data literally without printing a protected string."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Picture")
+      (goto-char (point-min))
+      (let ((overlay (make-overlay 1 2))
+            (emacsvox-speak-messages nil)
+            (message-log-max 1000)
+            (inhibit-message nil)
+            (start (with-current-buffer "*Messages*" (point-max))))
+        (overlay-put overlay 'display
+                     (list 'image :type 'svg :data (propertize "Ginger" 'secret t)))
+        (should (equal (call-interactively #'emacsvox-speak-overlay-properties)
+                       "Hidden text"))
+        (overlay-put overlay 'display '(image :type png :file "50%.png"))
+        (should (equal (call-interactively #'emacsvox-speak-overlay-properties)
+                       "(image :type png :file \"50%.png\")"))
+        (with-current-buffer "*Messages*"
+          (let ((log (buffer-substring-no-properties start (point-max))))
+            (should-not (string-search "Ginger" log))
+            (should (string-search "50%.png" log))))))))
+
+(ert-deftest emacsvox-speak-overlay-inspection-has-one-source ()
+  "Keep the source and the voices of each part in a single inspection."
+  (with-temp-buffer
+    (insert "Original")
+    (goto-char (point-min))
+    (let ((overlay (make-overlay 1 2))
+          (emacsvox-aural-module 'core) (voice-lock-mode t)
+          (emacsvox-aural-presentation-history nil))
+      (overlay-put overlay 'before-string "Before ")
+      (overlay-put overlay 'display (propertize "Label" 'personality 'voice-animate))
+      (overlay-put overlay 'after-string " After")
+      (should (equal (emacsvox-speak-test--queued-text #'emacsvox-speak-overlay-properties)
+                     "Before Label After"))
+      (should (length= emacsvox-aural-presentation-history 1))
+      (let* ((record (car emacsvox-aural-presentation-history))
+             (runs (emacsvox-aural-presentation-record-runs record))
+             (plan (car (should (cl-find "Label" runs :key #'cadr :test #'equal))))
+             (context (emacsvox-aural-concrete-plan-context plan)))
+        (should (eq (plist-get context :occasion) 'inspection))
+        (should (eq (plist-get context :module) 'core))
+        (should (eq (emacsvox-aural-concrete-content-voice-request
+                     (emacsvox-aural-concrete-plan-content plan))
+                    'animate))))))
 
 (provide 'emacsvox-speak-tests)
 ;;; emacsvox-speak-tests.el ends here
