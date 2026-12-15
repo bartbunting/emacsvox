@@ -8817,9 +8817,7 @@ buffer Voicification is used to indicate directories, marked files etc.
 
  -- Command: emacsvox-dired-label-fields
 
-     Labels the fields of the listing in the dired buffer.
-     Currently is a no-op  unless
-     unless ‘dired-listing-switches’ contains -l
+     Label the visible and folded fields of a long Dired listing.
 
 2.125.1.6 emacsvox-dired-md-open
 ................................
@@ -8912,8 +8910,9 @@ buffer Voicification is used to indicate directories, marked files etc.
 
  -- Command: emacsvox-dired-speak-file-size
 
-     Speak the size of the current file.
-     On a directory line, run du -s on the directory to speak its size.
+     Speak the size of the file at point in units such as kilobytes.
+     Press z again within half a second to hear the byte count.
+     For a directory, report disk usage measured by du in 1024-byte blocks.
 
 2.125.1.18 emacsvox-dired-speak-header-line
 ...........................................

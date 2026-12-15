@@ -1599,8 +1599,9 @@ http://www.cs.cmu.edu/~berez/irc/erc.el
 ----------------------------
 
  -- Variable: User Option emacsvox-erc-ignore-notices
-     Set to T if you dont want to see notification  messages from the
-     server.
+     When non-nil, skip automatic feedback for ordinary ERC notices.
+     Error notices still follow the room’s monitoring settings.  You can
+     read any notice explicitly in its buffer.
 
      Default Value:
 
@@ -8189,7 +8190,7 @@ of emacs 23.
 
  -- Command: emacsvox-proced-next-line
 
-     Move to next line and speak a summary.
+     Move to the next process and speak a summary.
 
 2.247.1.4 emacsvox-proced-previous-field
 ........................................
@@ -8203,7 +8204,7 @@ of emacs 23.
 
  -- Command: emacsvox-proced-previous-line
 
-     Move to next line and speak a summary.
+     Move to the previous process and speak a summary.
 
 2.247.1.6 emacsvox-proced-speak-args
 ....................................
@@ -8233,7 +8234,7 @@ of emacs 23.
 
  -- Command: emacsvox-proced-speak-this-field (&optional position)
 
-     Speak field at specified column -- defaults to current column.
+     Speak the field at column POSITION, defaulting to the field at point.
 
      (fn &optional POSITION)
 
@@ -9497,12 +9498,11 @@ and saved filters live in 'emacsvox-speak-filters'.
  -- Command: emacsvox-speak-current-kill (&optional count)
      ‘C-e k’
 
-     Speak the current kill.
-     This is what will be yanked by the next C-y. Prefix numeric
-     arg, COUNT, specifies that the text that will be yanked as a
-     result of a C-y followed by count-1 M-y be
-     spoken. The kill number that is spoken says what numeric prefix
-     arg to give to command yank.
+     Speak the kill that C-y would insert with the same prefix COUNT.
+     With no prefix or a plain C-u, read the current kill.
+     A numeric prefix selects that entry without rotating the kill ring.
+     This inspection reads copied Org sections even if they were folded.
+     Automatic paste feedback keeps them brief.  Passwords stay masked.
 
      (fn &optional COUNT)
 
@@ -9513,13 +9513,10 @@ and saved filters live in 'emacsvox-speak-filters'.
      ‘C-e C-SPC’
      ‘C-e C-@’
 
-     Speak the line containing the mark.
-     With no argument, speaks the line containing the mark-this is
-     where C-x C-x would
-     jump.  Numeric prefix arg  ‘COUNT’ speaks line containing mark  ‘n’
-     where  ‘n’ is one less than the number of times one has to jump
-     using ‘set-mark-command’ to get to this marked position.  The
-     location of the mark is indicated by an aural highlight.
+     Speak the line at the mark without moving point.
+     With no prefix or a zero prefix, review the current mark.
+     A positive prefix COUNT reviews that entry in the local mark ring,
+     starting at one for the most recent entry.
 
      (fn COUNT)
 
@@ -9732,7 +9729,7 @@ and saved filters live in 'emacsvox-speak-filters'.
  -- Command: emacsvox-speak-spaces
      ‘C-e v SPC’
 
-     Speak number of spaces at point.
+     Speak the number of spaces and tabs around point on this line.
 
 2.282.1.28 emacsvox-speak-spaces-at-point
 .........................................
@@ -9740,7 +9737,7 @@ and saved filters live in 'emacsvox-speak-filters'.
  -- Command: emacsvox-speak-spaces-at-point
      ‘C-e C-M-SPC’
 
-     Speak the white space at point.
+     Name the white space at point and its position within the run.
 
 2.282.1.29 emacsvox-speak-spell-current-word
 ............................................

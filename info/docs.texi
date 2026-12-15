@@ -9726,9 +9726,7 @@ Open HTML file on current dired line.
 @findex emacsvox-dired-label-fields
 
 @format
-Labels the fields of the listing in the dired buffer.
-Currently is a no-op  unless
-unless ‘dired-listing-switches’ contains -l
+Label the visible and folded fields of a long Dired listing.
 @end format
 @end deffn
 
@@ -9844,8 +9842,9 @@ Speak the permissions of the current file.
 @findex emacsvox-dired-speak-file-size
 
 @format
-Speak the size of the current file.
-On a directory line, run du -s on the directory to speak its size.
+Speak the size of the file at point in units such as kilobytes.
+Press z again within half a second to hear the byte count.
+For a directory, report disk usage measured by du in 1024-byte blocks.
 @end format
 @end deffn
 
@@ -11784,8 +11783,9 @@ set the current local value to the result.
 
 @defvar {User Option} emacsvox-erc-ignore-notices
 @verbatim
-Set to T if you dont want to see notification  messages from the
-server.
+When non-nil, skip automatic feedback for ordinary ERC notices.
+Error notices still follow the room’s monitoring settings.  You can
+read any notice explicitly in its buffer.
 @end verbatim
 
 Default Value:
@@ -19668,7 +19668,7 @@ Navigate to next field.
 @findex emacsvox-proced-next-line
 
 @format
-Move to next line and speak a summary.
+Move to the next process and speak a summary.
 @end format
 @end deffn
 
@@ -19686,7 +19686,7 @@ Navigate to previous field.
 @findex emacsvox-proced-previous-line
 
 @format
-Move to next line and speak a summary.
+Move to the previous process and speak a summary.
 @end format
 @end deffn
 
@@ -19724,7 +19724,7 @@ Speak desired field via single keystroke.
 @findex emacsvox-proced-speak-this-field
 
 @format
-Speak field at specified column --- defaults to current column.
+Speak the field at column POSITION, defaulting to the field at point.
 
 (fn &optional POSITION)
 @end format
@@ -21133,12 +21133,11 @@ any other key to speak entire buffer.
 @findex emacsvox-speak-current-kill
 
 @format
-Speak the current kill.
-This is what will be yanked by the next C-y. Prefix numeric
-arg, COUNT, specifies that the text that will be yanked as a
-result of a C-y followed by count-1 M-y be
-spoken. The kill number that is spoken says what numeric prefix
-arg to give to command yank.
+Speak the kill that C-y would insert with the same prefix COUNT.
+With no prefix or a plain C-u, read the current kill.
+A numeric prefix selects that entry without rotating the kill ring.
+This inspection reads copied Org sections even if they were folded.
+Automatic paste feedback keeps them brief.  Passwords stay masked.
 
 (fn &optional COUNT)
 @end format
@@ -21156,13 +21155,10 @@ arg to give to command yank.
 @findex emacsvox-speak-current-mark
 
 @format
-Speak the line containing the mark.
-With no argument, speaks the line containing the mark--this is
-where C-x C-x would
-jump.  Numeric prefix arg  ‘COUNT’ speaks line containing mark  ‘n’
-where  ‘n’ is one less than the number of times one has to jump
-using ‘set-mark-command’ to get to this marked position.  The
-location of the mark is indicated by an aural highlight.
+Speak the line at the mark without moving point.
+With no prefix or a zero prefix, review the current mark.
+A positive prefix COUNT reviews that entry in the local mark ring,
+starting at one for the most recent entry.
 
 (fn COUNT)
 @end format
@@ -21463,7 +21459,7 @@ any other key to speak entire sexp.
 @findex emacsvox-speak-spaces
 
 @format
-Speak number of spaces at point.
+Speak the number of spaces and tabs around point on this line.
 @end format
 @end deffn
 
@@ -21477,7 +21473,7 @@ Speak number of spaces at point.
 @findex emacsvox-speak-spaces-at-point
 
 @format
-Speak the white space at point.
+Name the white space at point and its position within the run.
 @end format
 @end deffn
 
@@ -21663,7 +21659,7 @@ Pronounces character phonetically unless  called with a PREFIX arg.
 @findex emacsvox-speak-char-name
 
 @format
-tell me what this is
+Speak the Unicode name of CHAR or, interactively, the character at point.
 
 (fn CHAR)
 @end format
@@ -21792,9 +21788,9 @@ The core speech facade retains activation in its established order.
 @findex emacsvox-completions-move-to-completion-group
 
 @format
-Move to group of choices beginning with character last
-typed. If no such group exists, then we try to search for that
-char, or dont move.
+Find a choice beginning with the current input and the key you typed.
+If no choice starts that way, look for the key within a choice.
+Stay on the current choice when the search fails.
 @end format
 @end deffn
 
@@ -21808,7 +21804,9 @@ char, or dont move.
 @findex emacsvox-speak-completions-if-available
 
 @format
-Speak completions if available.
+Review the selected completion or preview the first without selecting it.
+Report when typing in the minibuffer has cleared the selection.
+Read the current line when no completion window is visible.
 @end format
 @end deffn
 
@@ -21969,7 +21967,7 @@ The core speech facade retains activation in its established order.
 @findex emacsvox-beginning-or-end
 
 @format
-Move to start or end of buffer.
+Move to the start of the buffer or, if already there, to the end.
 @end format
 @end deffn
 
@@ -21983,9 +21981,8 @@ Move to start or end of buffer.
 @findex emacsvox-goto-percent
 
 @format
-Move to end  PERCENT of buffer like in View mode.
-Display is centered at point.
-Also set the mark at the position where point was.
+Move PERCENT of the way through the accessible buffer and read the line.
+Save the old position as the mark and center the display at point.
 
 (fn PERCENT)
 @end format
@@ -22063,7 +22060,7 @@ Speak the current column.
 @findex emacsvox-speak-current-percentage
 
 @format
-Announce the percentage into the current buffer.
+Announce the percentage into the accessible part of the buffer.
 @end format
 @end deffn
 
@@ -22542,8 +22539,7 @@ Shows active network interfaces in the echo area.
 @findex emacsvox-speak-which-function
 
 @format
-Speak which function we are on.  Uses which-function from
-which-func without turning that mode on.
+Speak the current function name without enabling Which Function mode.
 @end format
 @end deffn
 
@@ -22863,8 +22859,7 @@ displayed buffers.
 @findex emacsvox-owindow-next-line
 
 @format
-Move to the next line in the other window and speak it.
-Numeric prefix arg COUNT can specify number of lines to move.
+Move forward COUNT lines in the other window and speak the result.
 
 (fn COUNT)
 @end format
@@ -22880,8 +22875,7 @@ Numeric prefix arg COUNT can specify number of lines to move.
 @findex emacsvox-owindow-previous-line
 
 @format
-Move to the next line in the other window and speak it.
-Numeric prefix arg COUNT specifies number of lines to move.
+Move backward COUNT lines in the other window and speak the result.
 
 (fn COUNT)
 @end format
@@ -22897,7 +22891,7 @@ Numeric prefix arg COUNT specifies number of lines to move.
 @findex emacsvox-owindow-scroll-down
 
 @format
-Scroll down  the window that command ‘other-window’ would move to.
+Scroll down the window that command ‘other-window’ would move to.
 Speak the window contents after scrolling.
 @end format
 @end deffn
@@ -22965,7 +22959,7 @@ Speaks entire window irrespective of point.
 @findex emacsvox-speak-other-window
 
 @format
-Speak other window
+Read the visible text in the other window.
 @end format
 @end deffn
 
@@ -29959,9 +29953,8 @@ also set the global default and use it in the current buffer.
 @findex tts-add-cleanup-pattern
 
 @format
-Add this pattern to the list of repeating patterns.
-  Optional interactive prefix arg deletes
-this pattern if previously added.
+Add a nonempty literal pattern to repeat cleanup.
+With a prefix argument DELETE, remove a pattern instead.
 
 (fn &optional DELETE)
 @end format
