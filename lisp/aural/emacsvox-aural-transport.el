@@ -1059,7 +1059,11 @@ timelines with native replacement are never left pending."
               entries effects generation)
              (emacsvox-aural--delivery-note :stage 'scheduled :disposition 'scheduled)
              'pending)))
-	('urgent
+        ;; An ordered confirmation can request a stop too.  Flushing an
+        ;; older pending preview here would speak it before the result.
+	((or 'urgent
+             (guard (and emacsvox-aural-submission-controls-interruption
+                         (eq emacsvox-aural-submission-interruption-policy 'lane))))
 	 (emacsvox-aural-cancel-pending-deliveries owner)
 	 (when emacsvox-aural-submission-controls-interruption
            (tts--preparation-interrupt owner))

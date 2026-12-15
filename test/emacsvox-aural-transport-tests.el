@@ -7449,5 +7449,42 @@ is the default inherited by a newly created TTS scratch buffer."
               (should-not (string-search secret (buffer-string)))
               (should (string-search "Keep hidden password after" (buffer-string))))))))))
 
+(ert-deftest emacsvox-aural-ordered-acceptance-respects-lane-interruption ()
+  "A requested stop discards a pending preview and leaves the other lane alone."
+  (emacsvox-test--with-transport-scheme
+    (let* ((tts-speaker-process (make-pipe-process :name "lane-main" :noquery t))
+           (tts-notify-process (make-pipe-process :name "lane-notify" :noquery t))
+           (tts-program "log-null") (tts-quiet nil) (tts-stop-immediately nil)
+           (tts-punctuation-mode 'all) (emacsvox-use-icons nil)
+           (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+           writes)
+      (unwind-protect
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'process-send-string)
+                     (lambda (process packet) (push (cons process packet) writes))))
+            (dolist (interrupt '(none lane))
+              (emacsvox-aural-submit "Preview" :module 'company :occasion 'navigation)
+              (emacsvox-aural-submit "Other" :lane 'notification
+                                     :delivery-policy 'replaceable)
+              (should (= (hash-table-count emacsvox-aural--pending-deliveries) 2))
+              (setq writes nil)
+              (emacsvox-aural-submit "Accepted" :module 'company :occasion 'state-change
+                                     :interruption-policy interrupt)
+              (should (= (hash-table-count emacsvox-aural--pending-deliveries) 1))
+              (should (= (length writes) 2))
+              (should (eq tts-speaker-process (caar writes)))
+              (should (eq tts-speaker-process (caadr writes)))
+              (should (string-search "Accepted" (cdar writes)))
+              (if (eq interrupt 'lane)
+                  (should (equal "s\n" (cdadr writes)))
+                (should (string-search "Preview" (cdadr writes))))
+              (emacsvox-aural-flush-pending-deliveries tts-notify-process)
+              (should (eq tts-notify-process (caar writes)))
+              (should (string-search "Other" (cdar writes)))))
+        (emacsvox-aural-cancel-pending-deliveries tts-speaker-process)
+        (emacsvox-aural-cancel-pending-deliveries tts-notify-process)
+        (delete-process tts-notify-process)
+        (delete-process tts-speaker-process)))))
+
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here
