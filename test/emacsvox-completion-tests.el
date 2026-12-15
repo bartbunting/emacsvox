@@ -331,15 +331,14 @@
   "Semantic completion clears stale results, calls once, and speaks new text."
   (with-temp-buffer
     (insert "foo")
-    (goto-char (point-min))
     (let ((tts-stop-immediately nil)
           (calls 0)
           events)
       (cl-letf (((symbol-function 'emacsvox-kill-buffer-carefully)
                  (lambda (buffer)
                    (push (list 'kill-buffer buffer) events)))
-                ((symbol-function 'emacsvox-speak-rest-of-buffer)
-                 (lambda () (push 'speak-rest events)))
+                ((symbol-function 'tts--speak)
+                 (lambda (text) (push (list 'speak text) events)))
                 ((symbol-function 'emacsvox-speak-completions-if-available)
                  (lambda () (push 'speak-completions events))))
         (should
@@ -350,7 +349,8 @@
              (push
               (list 'original arguments tts-stop-immediately)
               events)
-             (goto-char (point-max))
+             (delete-region (point-min) (point))
+             (insert "foobar")
              'semantic-result)
            'argument)
           'semantic-result)))
@@ -360,7 +360,7 @@
         (nreverse events)
         '((kill-buffer "*Completions*")
           (original (argument) t)
-          speak-rest)))
+          (speak "foobar"))))
       (should-not tts-stop-immediately))))
 
 (ert-deftest emacsvox-dabbrev-advice-preserves-feedback-order ()
@@ -378,6 +378,34 @@
      (equal
       (nreverse events)
       '(accept-output (speak "expanded"))))))
+
+(ert-deftest emacsvox-semantic-completion-reads-the-replacement-only ()
+  "A real Semantic completion never starts tracked reading after the edit."
+  (require 'semantic)
+  (require 'semantic/util)
+  (dolist (tracking '(nil t))
+    (dolist (tail '("" " unrelated text.\nAnother sentence."))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (insert "arg: Zeb" tail)
+        (goto-char 9)
+        (setq-local semantic-lex-syntax-table (syntax-table)
+                    semantic--completion-cache
+                    (list (current-buffer) 6 0 "Zeb" "Zebulon"))
+        (let ((tts-quiet nil) (tts-punctuation-mode 'all)
+              (emacsvox-speak-messages nil) events)
+          (cl-letf (((symbol-function 'tts-tracked-playback-completion-p)
+                     (lambda () tracking))
+                    ((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (push (list text emacsvox-aural-submission-module
+                                   emacsvox-aural-submission-occasion)
+                             events))))
+            (call-interactively #'semantic-complete-symbol))
+          (should (equal (buffer-string) (concat "arg: Zebulon" tail)))
+          (should (= (point) 13))
+          (should (equal events '(("Zebulon" semantic edit)))))))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

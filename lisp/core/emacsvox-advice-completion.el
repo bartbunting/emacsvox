@@ -211,16 +211,26 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 
 (defun emacsvox--advice-semantic-complete-symbol-around
     (original &rest arguments)
-  "Call ORIGINAL once and speak the resulting semantic completion."
-  (let ((prior (point))
+  "Call ORIGINAL with ARGUMENTS and speak only the Semantic replacement."
+  ;; Semantic deletes the original prefix before inserting its replacement.
+  ;; A marker at point follows the deletion and stays before the new text.
+  (let ((start (point-marker))
         (tts-stop-immediately t))
-    (emacsvox-kill-buffer-carefully "*Completions*")
-    (let ((result (apply original arguments)))
-      (if (> (point) prior)
-          (tts-with-punctuations 'all
-            (emacsvox-speak-rest-of-buffer))
-        (emacsvox-speak-completions-if-available))
-      result)))
+    (unwind-protect
+        (progn
+          (emacsvox-kill-buffer-carefully "*Completions*")
+          (prog1 (apply original arguments)
+            (when (and (eq (marker-buffer start) (current-buffer))
+                       (not (emacsvox-speak--password-edit (1- (point)) (point))))
+              (cond
+               ((< start (point))
+                (tts-with-punctuations 'all
+                  (emacsvox-aural-submit
+                   (emacsvox-aural-source-substring start (point))
+                   :module 'semantic :occasion 'edit)))
+               ((get-buffer-window "*Completions*")
+                (emacsvox-speak-completions-if-available))))))
+      (set-marker start nil))))
 
 (defun emacsvox-advice-completion--history ()
   "Speak the history or completion element just inserted."
