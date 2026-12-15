@@ -483,13 +483,16 @@
           (lambda () "default-voice"))
          ((symbol-function 'tts--protocol-dispatch)
           (lambda () (push '(dispatch) operations))))
-      (tts-default-voice-preview-sequence
-       '((:text "same text"
-          :selector (:kind exact :engine-id "dectalk" :voice-id "paul")
-          :acss (:stress 0.7) :effects (:reverb 0.5))
-         (:text "same text"
-          :selector (:kind exact :engine-id "dectalk" :voice-id "betty")))
-       (lambda (value) (setq result value))))
+      (let ((tts-speaker-process (make-pipe-process :name "preview" :noquery t)))
+        (unwind-protect
+            (tts-default-voice-preview-sequence
+             '((:text "same text"
+                :selector (:kind exact :engine-id "dectalk" :voice-id "paul")
+                :acss (:stress 0.7) :effects (:reverb 0.5))
+               (:text "same text"
+                :selector (:kind exact :engine-id "dectalk" :voice-id "betty")))
+             (lambda (value) (setq result value)))
+          (delete-process tts-speaker-process))))
     (should
      (equal
       (nreverse operations)
@@ -5608,6 +5611,49 @@ variables; nil removes the variable."
               (tts--speak-transaction (car case)))
             (should (equal (apply #'concat (nreverse output))
                            (if (eq mode 'all) (nth 2 case) (cadr case))))))))))
+
+(ert-deftest emacsvox-tts-default-preview-needs-its-own-speaker ()
+  "A preview without a speech process cannot write or report success."
+  (let ((tts-speaker-process nil)
+        (tts-voice-preview-code-function (lambda (_) "sample-voice"))
+        writes result)
+    (cl-letf (((symbol-function 'tts--resolve-voice-preview-selector)
+               (lambda (selector &optional _) selector))
+              ((symbol-function 'tts-voice-reset-code) (lambda () "default"))
+              ((symbol-function 'process-send-string)
+               (lambda (process text) (push (list process text) writes))))
+      (should-error
+       (tts-default-voice-preview-sequence
+        '((:text "test phrase" :selector (:kind exact :engine-id "outloud" :voice-id "paul")))
+        (lambda (status) (setq result status)))
+       :type 'user-error)
+      (should-not result)
+      (should-not writes))))
+
+(ert-deftest emacsvox-tts-default-preview-stops-if-a-hook-replaces-the-speaker ()
+  "Voice codes chosen before Stop must stay with the original adapter."
+  (let* ((old (make-pipe-process :name "old-preview" :noquery t))
+         (new (make-pipe-process :name "new-preview" :noquery t))
+         (tts-speaker-process old)
+         (tts-voice-preview-code-function (lambda (_) "old-voice"))
+         (tts-stopped-hook (list (lambda (_) (setq tts-speaker-process new))))
+         writes result)
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts--resolve-voice-preview-selector)
+                   (lambda (selector &optional _) selector))
+                  ((symbol-function 'tts-voice-reset-code) (lambda () "default"))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process text) (push (list process text) writes))))
+          (should-error
+           (tts-default-voice-preview-sequence
+            '((:text "test phrase" :selector (:kind exact :engine-id "outloud" :voice-id "paul")))
+            (lambda (status) (setq result status)))
+           :type 'user-error)
+          (should (eq tts-speaker-process new))
+          (should-not result)
+          (should (equal writes (list (list old "s\n")))))
+      (delete-process old)
+      (delete-process new))))
 
 (provide 'emacsvox-tts-tests)
 ;;; emacsvox-tts-tests.el ends here

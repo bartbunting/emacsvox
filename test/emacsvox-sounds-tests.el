@@ -528,5 +528,36 @@
         (tts-audio-format (point-min) (point-max)))
       (should-not events))))
 
+(ert-deftest emacsvox-sounds-never-write-to-the-current-buffer-process ()
+  "A missing speaker cannot redirect icons or speech to a buffer process."
+  (skip-unless (executable-find "cat"))
+  (with-temp-buffer
+    (let* ((received "")
+           (other (make-process
+                   :name "unrelated-echo" :buffer (current-buffer)
+                   :command '("cat") :connection-type 'pipe :noquery t
+                   :filter (lambda (_ text) (setq received (concat received text)))))
+           (tts-speaker-process nil)
+           (tts-notify-process nil)
+           (tts-quiet nil)
+           (emacsvox-play-program nil)
+           (emacsvox-use-icons t)
+           (emacsvox-aural-plan-presented-hook nil))
+      (unwind-protect
+          (progn
+            (should (eq (get-buffer-process (current-buffer)) other))
+            (emacsvox-icon 'button)
+            (emacsvox-queue-icon 'item)
+            (tts--protocol-queue-text "example")
+            (tts--protocol-dispatch)
+            ;; Read through a known final write so a slow echo cannot hide a leak.
+            (process-send-string other "finished\n")
+            (let ((limit (+ (float-time) 2)))
+              (while (and (not (string-suffix-p "finished\n" received))
+                          (< (float-time) limit))
+                (accept-process-output other 0.05)))
+            (should (equal received "finished\n")))
+        (delete-process other)))))
+
 (provide 'emacsvox-sounds-tests)
 ;;; emacsvox-sounds-tests.el ends here

@@ -41,6 +41,7 @@
 (require 'subr-x)
 
 (defvar emacsvox-pronounce-personality)
+(defvar tts-speaker-process)
 
 (declare-function tts-voice-defined-p "tts-speak" (voice))
 (declare-function tts-get-voice-command "tts-speak" (voice))
@@ -421,7 +422,8 @@ Legacy servers cannot acknowledge playback, so the result truthfully reports
 before the following entry or subsequent ordinary speech."
   (when (cl-some (lambda (entry) (plist-member entry :selectors)) entries)
     (user-error "This adapter cannot preview complete voice chains; use an individual audition"))
-  (let ((prepared
+  (let ((speaker tts-speaker-process)
+        (prepared
          (mapcar
           (lambda (entry)
             (let* ((selector (plist-get entry :selector))
@@ -447,7 +449,12 @@ before the following entry or subsequent ordinary speech."
                 :degraded-effects
                 (tts--voice-preview-dimensions (plist-get entry :effects))))))
           entries)))
+    (unless (and (eq speaker tts-speaker-process) (process-live-p speaker))
+      (user-error "Voice preview needs a running speech server"))
     (tts-stop)
+    ;; Stop hooks can replace the server after we selected native voice codes.
+    (unless (and (eq speaker tts-speaker-process) (process-live-p speaker))
+      (user-error "Speech server changed during voice preview"))
     (dolist (item prepared)
       (tts--protocol-queue-code (plist-get item :code))
       (tts--protocol-queue-text
