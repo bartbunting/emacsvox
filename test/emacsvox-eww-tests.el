@@ -1196,5 +1196,36 @@
           (should (= before (point)))
           (should (eq emacsvox-eww-el-nav-history 'p)))))))
 
+(ert-deftest emacsvox-eww-inline-navigation-reads-the-final-character ()
+  "A one-letter link and the last character of emphasis remain navigable."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (p nil "See " (a ((href . "https://example.test/")) "Next")
+                  " or " (a ((href . "https://example.test/y")) "Y")
+                  " in " (b nil "bold") ".")))
+    (let ((emacsvox-eww-autospeak t)
+          (emacsvox-eww-el-nav-history nil))
+      (dolist (step '((a "Next") (a "Y") (b "bold")))
+        (let* ((tag (car step))
+               (word (cadr step))
+               (wire (car (emacsvox-test--eww-output
+                           (lambda ()
+                             (funcall-interactively #'emacsvox-eww-next-element
+                                                    tag))))))
+          (should (looking-at word))
+          (should (string-match-p word wire))
+          (should (memq tag (emacsvox-eww-here-tags)))
+          (should-not (get-text-property (+ (point) (length word)) tag)))))))
+
+(ert-deftest emacsvox-eww-element-skips-rendered-separators ()
+  "A heading starts on its words, even after unwrapped text outside a paragraph."
+  (with-temp-buffer
+    (emacsvox-test--eww-page '(div nil "Preface" (h2 nil "Section") "After"))
+    (let ((emacsvox-eww-autospeak nil)
+          (emacsvox-eww-el-nav-history nil))
+      (emacsvox-eww-next-element 'h)
+      (should (looking-at "Section"))
+      (should-not (get-text-property (1- (point)) 'h)))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

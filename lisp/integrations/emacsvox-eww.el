@@ -1087,16 +1087,18 @@ Note that the Web browser should reset this hook after using it.")
   `(progn
      (defun ,function (original dom)
        "Render DOM once, then add Emacsvox SHR navigation properties."
-       (let ((origin (point))
-             (result (funcall original dom)))
-         (let ((start
-                (if (char-equal (following-char) ?\n)
-                    (min (point-max) (1+ origin))
-                  origin))
-               (end
-                (if (> (point) origin)
-                    (1- (point))
-                  (point))))
+       (let* ((start (point))
+              (result (funcall original dom))
+              (end (point)))
+         ;; Block renderers can add separator lines on either side.
+         ;; Inline renderers usually finish on the last letter.
+         (when (< start end)
+           (save-excursion
+             (skip-chars-backward "\n" start)
+             (setq end (point))
+             (goto-char start)
+             (skip-chars-forward "\n" end)
+             (setq start (point)))
            (put-text-property start end ',tag 'shr-tag)
            (when (memq ',tag '(h1 h2 h3 h4 h5 h6))
              (put-text-property start end 'h 'shr-tag)))
