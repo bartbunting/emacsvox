@@ -115,31 +115,42 @@ For a negative count read the affected span.  Cue OPERATION only on change."
   (cond
    ((or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
         (text-property-not-all 0 (length text) 'secret nil text))
-    (tts-speak "dot"))
+    (tts-speak "dot")
+    (when (memq target '(evil-delete-char evil-delete-backward-char
+                         evil-delete evil-delete-line))
+      (emacsvox-speak-edit-operation 'deletion)))
    ((and (> (length text) 0)
          (not (text-property-not-all
                0 (length text) emacsvox-aural-source-invisible-property t text)))
     (emacsvox-aural-submit
-     "Deleted hidden text" :module (or emacsvox-aural-module 'core)
+     "Deleted hidden text"
+     :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
      :occasion 'edit :facts '(:edit-operation deletion)))
+   ((and (= (length text) 1)
+         (memq target '(evil-delete-char evil-delete-backward-char)))
+    ;; Evil has always played the edit cue after the character.
+    (emacsvox-speak-this-char (aref text 0))
+    (emacsvox-speak-edit-operation 'deletion))
    ((and (= (length text) 1)
          (memq target '(delete-char delete-forward-char delete-backward-char
                         backward-delete-char backward-delete-char-untabify)))
     (emacsvox-speak-edit-operation 'deletion)
     (emacsvox-speak-this-char (aref text 0)))
    (t
-    (let ((line-kill (memq target '(kill-line kill-whole-line widget-kill-line))))
+    (let ((line-kill (memq target '(kill-line kill-whole-line widget-kill-line
+                                    evil-delete-line))))
       (emacsvox-aural-submit
        text :occasion 'edit :facts '(:edit-operation deletion)
        :delivery-policy (when line-kill 'replaceable)
        :interruption-policy (when line-kill 'lane)
        :compatibility-actions
-       (when (or line-kill (memq target '(kill-sexp kill-sentence)))
+       (when (or line-kill (memq target '(kill-sexp kill-sentence evil-delete)))
          (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
 
-(defun emacsvox--deletion-around (target original arguments)
+(defun emacsvox--deletion-around (target original arguments &optional separator)
   "Call ORIGINAL with ARGUMENTS and report the deletion made by TARGET.
 Capture the range Emacs chooses, including a selection or a negative count.
+Use SEPARATOR between disjoint pieces such as rows in a block selection.
 Wait until the edit succeeds.  The password prompt owns its own feedback."
   (if (or (not (ems-interactive-p target))
           (emacsvox-aural--password-input-start))
@@ -156,8 +167,8 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
                 ;; A whole-line kill deletes the two sides of point separately.
                 (when (and (= start end) (= old-length (length pending)))
                   (setq removed (if (and first (< start first))
-                                    (concat pending removed)
-                                  (concat removed pending))
+                                    (concat pending separator removed)
+                                  (concat removed (and removed separator) pending))
                         first start))
                 (setq pending nil))))
            (result (let ((before-change-functions
@@ -165,8 +176,11 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
                          (after-change-functions
                           (cons record after-change-functions)))
                      (apply original arguments))))
-      (when (and removed (eq source (current-buffer)))
-        (emacsvox--present-deletion target removed))
+      (when (eq source (current-buffer))
+        (cond
+         (removed (emacsvox--present-deletion target removed))
+         ((and (eq target 'evil-delete-char) (eobp))
+          (emacsvox-speak-char t))))
       result)))
 
 (defun emacsvox--backward-delete-char-around (target original arguments)

@@ -52,63 +52,91 @@
       (emacsvox--advice-evil-next-line-after))
     (should (equal events '(line)))))
 
-(ert-deftest emacsvox-evil-delete-uses-native-arguments ()
-  "Evil deletion feedback uses its explicit BEG and END arguments."
-  (let ((ems--interactive-fn-name 'evil-delete)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-region)
-               (lambda (beg end) (push (list beg end) events))))
-      (emacsvox--advice-evil-delete-before 3 8))
-    (should (equal (nreverse events) '(delete-object (3 8))))))
+(defun emacsvox-evil-test--delete (keys &optional kind)
+  "Run KEYS in an Evil buffer of KIND and return its text and delete reports."
+  (require 'eww)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (pcase kind
+        ('password
+         (eww-form-text
+          '(input ((type . "password") (value . "aZebraSample") (size . "12")))))
+        ('empty nil)
+        (_ (insert "aZebra Sample\nNext\n")))
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (goto-char (if (eq kind 'empty) 1 3))
+      (when (eq kind 'hidden)
+        (overlay-put (make-overlay 1 7) 'invisible t))
+      (let ((buffer-read-only (eq kind 'readonly))
+            (interprogram-cut-function nil) (select-enable-clipboard nil)
+            (select-enable-primary nil) kill-ring kill-ring-yank-pointer
+            (emacsvox-delayed-phonetic-mode nil)
+            (emacsvox-speak-messages nil)
+            speech)
+        (cl-letf (((symbol-function 'tts-notify) #'ignore)
+                  ((symbol-function 'emacsvox-icon)
+                   (lambda (icon) (when (eq icon 'delete-object) (push icon speech))))
+                  ((symbol-function 'tts-letter)
+                   (lambda (text) (push text speech)))
+                  ((symbol-function 'tts-speak)
+                   (lambda (text) (push text speech)))
+                  ((symbol-function 'emacsvox-speak-edit-operation)
+                   (lambda (op)
+                     (push (list emacsvox-aural-submission-module op) speech)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest options)
+                     (push (list text
+                                 (or (plist-get options :module)
+                                     emacsvox-aural-submission-module)
+                                 (plist-get options :occasion)
+                                 (plist-get (plist-get options :facts) :edit-operation))
+                           speech))))
+          (if buffer-read-only
+              (should-error (execute-kbd-macro (kbd keys)) :type 'buffer-read-only)
+            (execute-kbd-macro (kbd keys))))
+        (cons (buffer-substring-no-properties (point-min) (point-max))
+              (nreverse speech))))))
 
-(ert-deftest emacsvox-evil-character-deletion-preserves-feedback-order ()
-  "Evil character deletion speaks the character before edit feedback."
-  (with-temp-buffer
-    (insert "xy")
-    (let (events)
-      (cl-letf
-          (((symbol-function 'emacsvox-speak-char)
-            (lambda (delete-p)
-              (push (list 'character delete-p) events)))
-           ((symbol-function 'emacsvox-speak-this-char)
-            (lambda (character)
-              (push (list 'this-character character) events)))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation)
-              (push (list 'edit operation) events))))
-        (goto-char (point-min))
-        (let ((ems--interactive-fn-name 'evil-delete-char))
-          (emacsvox--advice-evil-delete-char-before))
-        (goto-char (point-max))
-        (let ((ems--interactive-fn-name 'evil-delete-backward-char))
-          (emacsvox--advice-evil-delete-backward-char-before)))
-      (should
-       (equal
-        (nreverse events)
-        '((character t)
-          (edit deletion)
-          (this-character 121)
-          (edit deletion)))))))
+(ert-deftest emacsvox-evil-deletion-reports-only-what-was-removed ()
+  "Preserve single character order and report the full counted range."
+  (dolist (case '(("x" "aZbra Sample\nNext\n" "e" (evil deletion))
+                  ("X" "aebra Sample\nNext\n" "Z" (evil deletion))
+                  ("2 x" "aZra Sample\nNext\n" ("eb" evil edit deletion))
+                  ("2 X" "ebra Sample\nNext\n" ("aZ" evil edit deletion))
+                  ("d w" "aZSample\nNext\n" ("ebra " evil edit deletion))
+                  ("d d" "Next\n" ("aZebra Sample\n" evil edit deletion))
+                  ("D" "aZ\nNext\n" ("ebra Sample" evil edit deletion))
+                  ("v l d" "aZra Sample\nNext\n" "b" ("eb" evil edit deletion))))
+    (ert-info ((car case))
+      (should (equal (emacsvox-evil-test--delete (car case)) (cdr case))))))
 
-(ert-deftest emacsvox-evil-character-deletion-is-target-aware ()
-  "Only the matching Evil character-deletion advice gives feedback."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-max))
-    (let ((ems--interactive-fn-name 'evil-delete-char)
-          events)
-      (cl-letf
-          (((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'character events)))
-           ((symbol-function 'emacsvox-speak-this-char)
-            (lambda (&rest _) (push 'this-character events)))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (&rest _) (push 'edit events))))
-        (emacsvox--advice-evil-delete-backward-char-before)
-        (emacsvox--advice-evil-delete-char-before))
-      (should (equal (nreverse events) '(character edit))))))
+(ert-deftest emacsvox-evil-deletion-does-not-confirm-a-failed-edit ()
+  "An empty range or read-only failure cannot announce a deletion."
+  (dolist (keys '("x" "X" "2 x" "d w" "d d" "D"))
+    (ert-info (keys)
+      (should (equal (emacsvox-evil-test--delete keys 'readonly)
+                     '("aZebra Sample\nNext\n")))))
+  (should (equal (emacsvox-evil-test--delete "x" 'empty) '("" "End of buffer")))
+  (dolist (keys '("D" "d w" "d d"))
+    (ert-info (keys)
+      (should (equal (emacsvox-evil-test--delete keys 'empty) '(""))))))
+
+(ert-deftest emacsvox-evil-deletion-protects-hidden-and-masked-characters ()
+  "No part of a protected selection should reach the character reader."
+  (dolist (keys '("x" "X" "2 x" "2 X"))
+    (ert-info (keys)
+      (should (equal (cdr (emacsvox-evil-test--delete keys 'password))
+                     '("dot" (evil deletion))))
+      (should (equal (cdr (emacsvox-evil-test--delete keys 'hidden))
+                     '(("Deleted hidden text" evil edit deletion)))))))
+
+(ert-deftest emacsvox-evil-block-deletion-keeps-rows-separate ()
+  "Two disjoint rows should not sound like a single word."
+  (let ((result (emacsvox-evil-test--delete "C-v j l d")))
+    (should (equal (car result) "aZra Sample\nNe\n"))
+    (should (equal (car (last result)) '("eb\nxt" evil edit deletion)))))
 
 (ert-deftest emacsvox-evil-completion-calls-original-once ()
   "Native Evil completion advice preserves result and invocation count."

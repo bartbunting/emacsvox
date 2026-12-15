@@ -35,7 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
-(defvar emacsvox-aural-submission-module)
+(require 'emacsvox-advice-editing)
 (autoload 'emacsvox--speak-navigation-character "emacsvox-advice")
 
 ;;;  Map Faces:
@@ -163,44 +163,17 @@
 
 ;;;  Deletion:
 
-(defun emacsvox--advice-evil-delete-char-before (&rest _)
-  "Speak char we are deleting."
-  (when (ems-interactive-p 'evil-delete-char)
-    (emacsvox-speak-char t)
-    (emacsvox-speak-edit-operation 'deletion)))
-
-(push '(evil-delete-char :before
-        emacsvox--advice-evil-delete-char-before)
-      emacsvox-evil--advice)
-
-(defun emacsvox--advice-evil-delete-backward-char-before (&rest _)
-  "Speak char we are deleting."
-  (when (ems-interactive-p 'evil-delete-backward-char)
-    (emacsvox-speak-this-char (preceding-char))
-    (emacsvox-speak-edit-operation 'deletion)))
-
-(push '(evil-delete-backward-char :before
-        emacsvox--advice-evil-delete-backward-char-before)
-      emacsvox-evil--advice)
-
-(defun emacsvox--advice-evil-delete-line-after (&rest _)
-  "Report deleting to the end of the line."
-  (when (ems-interactive-p 'evil-delete-line)
-    (tts-speak "Deleted to end of line.")
-    (emacsvox-icon 'delete-object)))
-
-(push '(evil-delete-line :after
-        emacsvox--advice-evil-delete-line-after)
-      emacsvox-evil--advice)
-
-(defun emacsvox--advice-evil-delete-before (beg end &rest _)
-  "Speak the Evil deletion between BEG and END."
-  (when (ems-interactive-p 'evil-delete)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-region beg end)))
-
-(push '(evil-delete :before emacsvox--advice-evil-delete-before)
-      emacsvox-evil--advice)
+(cl-loop
+ for target in '(evil-delete-char evil-delete-backward-char evil-delete-line evil-delete)
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(defun ,advice-function (original &rest args)
+     ,(format "Report the text removed by `%s' after the edit succeeds." target)
+     (let ((emacsvox-aural-submission-module 'evil))
+       (emacsvox--deletion-around
+        ',target original args (when (eq (nth 2 args) 'block) "\n")))))
+ (push (list target :around advice-function) emacsvox-evil--advice))
 
 ;;;  Searching:
 (defun emacsvox-evil--search-feedback ()
