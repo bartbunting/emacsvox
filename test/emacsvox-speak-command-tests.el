@@ -264,7 +264,9 @@
   "Format real status lines and preserve header routing and modification cues."
   (skip-unless (display-graphic-p))
   (save-window-excursion
-    (let ((buffer (generate-new-buffer " *reading status*")) spoken notified cues)
+    (let ((buffer (generate-new-buffer " *reading status*"))
+          ;; Exercise the separate notification path without a shared speaker.
+          (tts-speaker-process nil) spoken notified cues)
       (unwind-protect
           (cl-letf (((symbol-function 'tts-stop) #'ignore)
                     ((symbol-function 'tts-speak) (lambda (text) (setq spoken text)))
@@ -1957,7 +1959,7 @@
                         (((:propertize "Private" secret t) " Ready")
                          "PrivateTitle: Reader hidden password Ready" "hidden password Ready")))
         (setq-local header-line-format (car sample))
-        (let (status review)
+        (let ((tts-speaker-process nil) status review)
           (cl-letf (((symbol-function 'tts-stop) #'ignore)
                     ((symbol-function 'tts-speak) (lambda (text) (setq status text)))
                     ((symbol-function 'tts-notify)
@@ -1967,6 +1969,67 @@
           (should (equal status (cadr sample)))
           (should (equal review (caddr sample)))
           (should (string-prefix-p (emacsvox-aural--feedback-buffer-name) status)))))))
+
+(ert-deftest emacsvox-speak-status-graphical-header-cue-survives-stop ()
+  "Keep the header cue on the main speaker and interrupt only when requested."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((main (make-pipe-process :name "header-main" :noquery t))
+         (other (make-pipe-process :name "header-other" :noquery t))
+         (tts-speaker-process main) (tts-quiet nil) (tts-program "log-null")
+         (emacsvox-play-program nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-notifications-buffer (generate-new-buffer " *header notices*")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq-local header-line-format "Review title")
+            (dolist (case '(shared fallback distinct ordered icons-off quiet))
+              (ert-info ((symbol-name case))
+                (setq-local emacsvox-use-icons (not (eq case 'icons-off)))
+                (let* ((tts-notify-process (pcase case ('distinct other) ('fallback nil) (_ main)))
+                       (tts-stop-immediately (not (eq case 'ordered)))
+                       (tts-quiet (eq case 'quiet)) (emacsvox-last-message nil)
+                       writes plans
+                       (emacsvox-aural-plan-presented-hook
+                        (list (lambda (plan) (push plan plans)))))
+                  (cl-letf (((symbol-function 'process-send-string)
+                             (lambda (process text)
+                               (dolist (line (split-string text "\n"))
+                                 (cond
+                                  ((equal line "s") (push (if (eq main process)
+                                                              'main-stop 'other-stop)
+                                                          writes))
+                                  ((string-match-p "/item\\.ogg" line)
+                                   (push (if (eq main process) 'item 'wrong-speaker) writes))
+                                  ((string-search "Review title" line)
+                                   (push (if (eq main process) 'main-title 'other-title)
+                                         writes))))))
+                            ((symbol-function 'tts-voice-reset-code) (lambda () "")))
+                    (execute-kbd-macro (kbd "C-e C-x"))
+                    (emacsvox-aural-flush-pending-deliveries main)
+                    (emacsvox-aural-flush-pending-deliveries other))
+                  (should (equal (nreverse writes)
+                                 (pcase case
+                                   ('distinct '(item other-stop other-title))
+                                   ('ordered '(item main-title))
+                                   ('icons-off '(main-stop main-title))
+                                   ('quiet '(item))
+                                   (_ '(main-stop item main-title)))))
+                  (should (equal emacsvox-last-message "Review title"))
+                  (unless tts-quiet
+                    (should plans)
+                    (let ((context (emacsvox-aural-concrete-plan-context (car plans))))
+                      (should (eq 'core (plist-get context :module)))
+                      (should (eq 'inspection (plist-get context :occasion)))))))))
+          (with-current-buffer emacsvox-notifications-buffer
+            (should (equal (split-string (buffer-string) "\n" t)
+                           (make-list 6 "Review title")))))
+      (kill-buffer emacsvox-notifications-buffer)
+      (delete-process main)
+      (delete-process other))))
 
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

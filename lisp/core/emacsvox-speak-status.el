@@ -653,27 +653,44 @@ dynamic titles without evaluating them during unrelated speech."
 
 (setq emacsvox-aural--prepare-source-name-function #'emacsvox-speak--prepare-source-name)
 
+(defun emacsvox-speak--notify-header (header)
+  "Keep the item sound with HEADER on a shared speaker.
+With separate speakers the sound stays on the main speaker."
+  (if (or tts-quiet (not tts-speaker-process)
+          (not (eq tts-speaker-process (tts-notify-process))))
+      (progn (emacsvox-icon 'item) (tts-notify header))
+    (let ((emacsvox-aural-submission-interruption-policy
+           (or emacsvox-aural-submission-interruption-policy
+               (if tts-stop-immediately 'lane 'none))))
+      (emacsvox-aural-submit-notification
+       header :module emacsvox-aural-submission-module
+       :occasion emacsvox-aural-submission-occasion
+       :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'item))))
+    header))
+
 (defun emacsvox-speak-header-line ()
   "Speak header line if set."
   (interactive)
-  (cond
-   (header-line-format
-    (let* ((window-count (length (window-list)))
-           (header (unless emacsvox-speak--prepared-destination
-                     (emacsvox-speak--formatted-header)))
-           ;; Capture header protection before recording the item sound.
-           (destination (or emacsvox-speak--prepared-destination
-                            (emacsvox-speak--destination-header header))))
-      (unless emacsvox-speak--destination-started (emacsvox-icon 'item))
-      (when (> window-count 1) (emacsvox--sox-multiwindow))
-      (if emacsvox-speak--destination-started
-          (tts-speak destination)
-        (tts-notify header))))
-   (t
-    (tts-notify
-     (emacsvox-speak--join-status-fields
-      (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-smoothen)
-      (string-trim (format-time-string emacsvox-speak-time-brief-format)))))))
+  (let ((emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-occasion
+         (or emacsvox-aural-submission-occasion
+             (if (called-interactively-p 'any) 'inspection 'notification))))
+    (if header-line-format
+        (let* ((header (unless emacsvox-speak--prepared-destination
+                         (emacsvox-speak--formatted-header)))
+               ;; Capture header protection before recording the item sound.
+               (destination (or emacsvox-speak--prepared-destination
+                                (emacsvox-speak--destination-header header))))
+          (when (cdr (window-list)) (emacsvox--sox-multiwindow))
+          (if emacsvox-speak--destination-started
+              (tts-speak destination)
+            (emacsvox-speak--notify-header header)))
+      (tts-notify
+       (emacsvox-speak--join-status-fields
+        (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-smoothen)
+        (string-trim (format-time-string emacsvox-speak-time-brief-format)))))))
 
 (defun emacsvox-toggle-header-line ()
   "Toggle Emacsvox's default header line."
