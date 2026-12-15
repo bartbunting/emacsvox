@@ -261,7 +261,9 @@ both conversions discard protection on strings inside containers."
               (when (or (and private (memq conversion '(?s ?S ?c)))
                         (and (or (eq conversion ?S)
                                  (and (eq conversion ?s) (not (stringp value))))
-                             (save-match-data (emacsvox-aural--private-printed-value-p value))))
+                             (save-match-data
+                               (emacsvox-aural--private-printed-value-p
+                                value (eq conversion ?s)))))
                 (unless copy (setq copy (copy-sequence control)))
                 (put-text-property (match-beginning 0) start
                                    'emacsvox-aural--password-source 'hidden copy)))))))

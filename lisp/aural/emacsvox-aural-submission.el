@@ -581,26 +581,33 @@ Leave the original input intact for voice and object resolution."
           (setq text (buffer-string))))))
   text)
 
-(defun emacsvox-aural--private-printed-value-p (value)
+(defun emacsvox-aural--private-printed-value-p (value &optional princ)
   "Return non-nil if printing VALUE would expose protected strings.
+With PRINC, ignore string properties that %s omits from its output.
 Check shared or circular containers once without copying their contents."
   (let ((pending (list value)) seen hidden)
     (while (and pending (not hidden))
       (let ((item (pop pending)))
-        (cond
-         ((stringp item)
-          (setq hidden (not (equal-including-properties
-                             item (emacsvox-aural--feedback-copy item)))))
-         ((or (consp item) (vectorp item) (recordp item) (hash-table-p item)
-              (closurep item))
+        (when (or (stringp item) (consp item) (vectorp item) (recordp item)
+                  (hash-table-p item) (closurep item))
           (unless seen (setq seen (make-hash-table :test #'eq)))
           (unless (gethash item seen)
             (puthash item t seen)
             (cond
+             ((stringp item)
+              (setq hidden (not (equal-including-properties
+                                 item (emacsvox-aural--feedback-copy item))))
+              ;; %S can print help text or a button's closure as plain text.
+              (unless (or hidden princ)
+                (let ((pos 0) (end (length item)))
+                  (while (< pos end)
+                    (when-let* ((props (text-properties-at pos item)))
+                      (push props pending))
+                    (setq pos (next-property-change pos item end))))))
              ((consp item) (push (cdr item) pending) (push (car item) pending))
              ((hash-table-p item)
               (maphash (lambda (key val) (push key pending) (push val pending)) item))
-             (t (dotimes (i (length item)) (push (aref item i) pending)))))))))
+             (t (dotimes (i (length item)) (push (aref item i) pending))))))))
     hidden))
 
 (defun emacsvox-aural--feedback-argument (value)
