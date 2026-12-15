@@ -109,15 +109,25 @@ Only its first matching read can reuse that stop.  Return the matching question.
        :module (plist-get question :module) :occasion 'notification :lane 'main)
     (tts-speak text)))
 
+(defun emacsvox--speak-choice (text &optional initial)
+  "Present TEXT in the context that asked the question.
+Only INITIAL speech follows the prompt stop and includes the question cue."
+  (let ((context (plist-get emacsvox--choice-context :origin)))
+    (emacsvox-aural-submit
+     text :lane 'main
+     :context (if initial context
+                (plist-put (copy-sequence context) :occasion 'inspection))
+     :interruption-policy (if (or initial (not tts-stop-immediately)) 'none 'lane)
+     :compatibility-actions
+     (when initial (list (emacsvox-aural-compatibility-icon 'ask-question))))))
+
 (defun emacsvox--choice-announce ()
   "Announce the pending question once, after its input is ready."
   (unless (plist-get emacsvox--choice-context :announced)
     (setf (plist-get emacsvox--choice-context :announced) t)
     (when (plist-get emacsvox--choice-context :modal)
       (emacsvox--begin-prompt nil))
-    (let ((tts-stop-immediately nil))
-      (emacsvox-icon 'ask-question)
-      (tts-speak (plist-get emacsvox--choice-context :text)))))
+    (emacsvox--speak-choice (plist-get emacsvox--choice-context :text) t)))
 
 (defun emacsvox--choice-return ()
   "Return from Help to the pending question."
@@ -126,7 +136,7 @@ Only its first matching read can reuse that stop.  Return the matching question.
       (exit-recursive-edit)
     (quit-window)
     (select-window (active-minibuffer-window))
-    (tts-speak (plist-get emacsvox--choice-context :prompt))))
+    (emacsvox--speak-choice (plist-get emacsvox--choice-context :prompt))))
 
 (defun emacsvox--choice-cancel ()
   "Cancel the pending question from its Help buffer."
@@ -174,6 +184,9 @@ SHOW-HELP and LONG-FORM retain their native meaning."
          (emacsvox--choice-reading nil)
          (emacsvox--choice-context
           (list :prompt prompt :choices choices :maps nil :announced nil :reviewing nil
+                :origin (emacsvox-aural-capture-context
+                         (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+                         'notification)
                 :name (if (stringp show-help) show-help "*Multiple Choice Help*")
                 :modal modal :depth (+ (minibuffer-depth) (if modal 0 1))
                 :text

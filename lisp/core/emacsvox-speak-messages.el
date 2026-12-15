@@ -111,6 +111,7 @@ message area.  You can use command
   "Internal variable holding  pattern used to filter spoken messages.")
 
 (declare-function emacsvox--choice-text "emacsvox-advice-input")
+(declare-function emacsvox--speak-choice "emacsvox-advice-input" (text &optional initial))
 
 (defun emacsvox-speak-message-again (&optional from-message-cache)
   "Repeat the pending question, or the last message from Emacs.
@@ -119,13 +120,12 @@ choices.  Otherwise read the last Messages line, or the cached message
 with prefix FROM-MESSAGE-CACHE.  Interactive use also copies the text
 to the kill ring."
   (interactive "P")
-  (let ((text (or (and (fboundp 'emacsvox--choice-text)
-                       (emacsvox--choice-text))
-                  (and from-message-cache emacsvox-last-message))))
+  (let* ((choice (and (fboundp 'emacsvox--choice-text) (emacsvox--choice-text)))
+         (text (or choice (and from-message-cache emacsvox-last-message))))
     (cond
      (text
       (setq text (emacsvox-aural--feedback-copy text))
-      (tts-speak text))
+      (if choice (emacsvox--speak-choice text) (tts-speak text)))
      ((not from-message-cache)
       (with-current-buffer (messages-buffer)
         (save-excursion
