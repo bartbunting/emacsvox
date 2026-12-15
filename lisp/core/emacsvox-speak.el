@@ -1226,34 +1226,29 @@ Argument STRING specifies the alphanumeric phone number."
 ;;
 
 (defun emacsvox-speak-current-mark (count)
-  "Speak the line containing the mark.
-With no argument, speaks the line containing the mark--this is
-where \\[exchange-point-and-mark] would
-jump.  Numeric prefix arg  `COUNT' speaks line containing mark  `n'
-where  `n' is one less than the number of times one has to jump
-using `set-mark-command' to get to this marked position.  The
-location of the mark is indicated by an aural highlight. "
+  "Speak the line at the mark without moving point.
+With no prefix or a zero prefix, review the current mark.
+A positive prefix COUNT reviews that entry in the local mark ring,
+starting at one for the most recent entry."
   (interactive "p")
-  (unless (mark) (error "No marks set in this buffer"))
-  (when (and current-prefix-arg (> count (length mark-ring)))
-    (error "Not that many marks in this buffer"))
-  (let ((line nil)
-        (pos nil)
-        (context
-         (format "mark %s " (if current-prefix-arg count 0))))
-    (put-text-property 0 (length context)
-                       'personality 'voice-annotate context)
-    (setq pos
-          (if current-prefix-arg
-              (elt mark-ring (1- count))
-            (mark)))
-    (save-excursion
+  (save-excursion
+    (let* ((index (if current-prefix-arg count 0))
+           (pos (emacsvox-speak--mark-position
+                 (cond ((zerop index) (mark-marker))
+                       ((> index 0) (nth (1- index) mark-ring)))))
+           (context (propertize (format "mark %d " index) 'personality 'voice-annotate))
+           (inhibit-field-text-motion t))
       (goto-char pos)
-      (ems-set-personality-temporarily
-       pos (1+ pos) 'voice-animate
-       (setq line (ems--this-line)))
-      (tts-speak
-       (concat context line)))))
+      (let* ((line (ems--this-line))
+             (offset (- pos (pos-bol)))
+             (condition (emacsvox-speak--line-condition line)))
+        (when (< offset (length line))
+          (put-text-property offset (1+ offset) 'personality 'voice-animate line))
+        (emacsvox-aural-submit
+         (concat context line) :module (or emacsvox-aural-module 'core)
+         :occasion 'inspection :facts (when condition (list :line-condition condition))
+         :delivery-policy 'replaceable :replacement-key 'speaker
+         :interruption-policy 'lane)))))
 
 ;;;   Intelligent interactive commands for reading:
 

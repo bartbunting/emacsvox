@@ -214,6 +214,15 @@ Signal a user error without moving at the accessible buffer beginning."
            (if (buffer-narrowed-p) "narrowed" "current"))
    (called-interactively-p 'interactive)))
 
+(defun emacsvox-speak--mark-position (marker)
+  "Return MARKER's accessible position in this buffer or report a user error."
+  (unless (and (markerp marker) (eq (marker-buffer marker) (current-buffer)))
+    (user-error "No such mark in this buffer"))
+  (let ((pos (marker-position marker)))
+    (unless (<= (point-min) pos (point-max))
+      (user-error "Mark is outside the narrowed region"))
+    pos))
+
 (defun emacsvox-mark-backward-mark ()
   "Cycle backward through the mark ring.
 To cycle forward, use pop-to-mark-command bound to \\[pop-to-mark-command] "
