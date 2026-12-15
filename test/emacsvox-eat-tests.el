@@ -573,6 +573,27 @@ Leave any EARLIER output pending when the paste arrives."
                                    (list "\e[2A" clear "new\r\nmenu\r\n$ ")))
                        '("Pasted clipboard input")))))))
 
+(ert-deftest emacsvox-eat-paste-redraw-pads-shorter-lines ()
+  "Bash can move up through a blank row before repainting a paste."
+  (dolist (example '(("one\n\nthree" "\e[A\e[A\r$ one\r\n\r\n\rthree\r\n")
+                     ("one\nverylonglast" "\e[A\r$ one\r\nverylonglast\r\n")))
+    (let* ((text (car example))
+           (echo (string-replace "\n" "\r\n" text))
+           (paint (concat (cadr example) "first\r\nlast\r\n$ ")))
+      (dolist (split '(0 3 6 10 14))
+        (ert-info ((format "Redraw of %S split at %d" text split))
+          (let ((chunks (if (zerop split) paint
+                          (list (substring paint 0 split) (substring paint split)))))
+            (should (equal (emacsvox-eat-test--paste-output
+                            text (list echo 'return chunks))
+                           '("Pasted clipboard input" "first\nlast\n$ "))))))))
+  ;; A new screen can also move the old boundary by inserting text.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\nverylonglast"
+                  '("one\r\nverylonglast" return
+                    "\e[A\r$ changed\r\nverylonglast\r\nmenu\r\n$ "))
+                 '("Pasted clipboard input"))))
+
 (ert-deftest emacsvox-eat-mouse-paste-protects-the-clicked-terminal ()
   "Select the destination before excluding a mouse paste from output speech."
   (save-window-excursion
