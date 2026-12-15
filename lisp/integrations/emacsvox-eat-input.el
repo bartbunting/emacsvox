@@ -173,12 +173,13 @@ the recalled input's navigation presentation.  Other messages remain audible."
     (eat-mouse-yank-secondary . "Pasted secondary selection"))
   "Human fallback feedback for EAT terminal paste commands.")
 
-(defun emacsvox-eat--before-terminal-paste (terminal _text)
+(defun emacsvox-eat--before-terminal-paste (terminal text)
   "Invalidate input feedback in the buffer receiving a paste to TERMINAL.
 Mouse paste commands select their destination just before sending."
   (when (eq terminal eat-terminal)
     (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
     (emacsvox-eat--output-input-boundary)
+    (emacsvox-eat--remember-paste-echo terminal text)
     (emacsvox-eat--resolve-deletion-as-cue)
     (emacsvox-eat--cancel-completion)
     (emacsvox-eat--remember-input-row-offset)
@@ -994,7 +995,6 @@ padding, but require all unrelated rows to remain equal."
 
 (defun emacsvox--advice-eat-self-input-before (count &optional event)
   "Capture terminal completion context before EAT sends Tab EVENT."
-  (emacsvox-eat--output-input-boundary)
   (let* ((event (or event last-command-event))
          (tab-p (emacsvox-eat--tab-event-p event))
          (direction (emacsvox-eat--navigation-direction event))
@@ -1004,6 +1004,7 @@ padding, but require all unrelated rows to remain equal."
          (action (emacsvox-eat--raw-input-action event))
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
+    (emacsvox-eat--output-input-boundary (eq action 'submit))
     (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
     (cond

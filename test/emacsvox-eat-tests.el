@@ -350,10 +350,12 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          (intern (format "emacsvox--advice-%s-after" target))))
       (should (equal content expected)))))
 
-(defun emacsvox-eat-test--paste-output (paste updates &optional keyboard)
+(defun emacsvox-eat-test--paste-output (paste updates &optional keyboard earlier)
   "Send PASTE and return the speech from it and the rendered UPDATES.
-Each string is one settled update.  A symbol is a key sent to EAT.
-With KEYBOARD, use an ordinary keyboard yank instead of xterm paste."
+Each string is one settled update.  A list groups chunks in one update.
+A symbol is a key sent to EAT.
+With KEYBOARD, use an ordinary keyboard yank instead of xterm paste.
+Leave any EARLIER output pending when the paste arrives."
   (save-window-excursion
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
@@ -376,16 +378,23 @@ With KEYBOARD, use an ordinary keyboard yank instead of xterm paste."
               (cl-letf (((symbol-function 'emacsvox-aural-submit)
                          (lambda (text &rest _) (push text speech)))
                         ((symbol-function 'tts-stop) #'ignore))
+                (when earlier
+                  (setq eat--pending-output-chunks (list earlier))
+                  (eat--process-output-queue (current-buffer)))
                 (if keyboard
                     (call-interactively #'eat-yank)
                   (funcall-interactively #'eat-xterm-paste (list 'xterm-paste paste)))
                 (dolist (event updates)
-                  (if (stringp event)
-                      (emacsvox-eat-test--deliver-queued-output event)
-                    (eat-self-input 1 event)))
+                  (cond
+                   ((stringp event) (emacsvox-eat-test--deliver-queued-output event))
+                   ((consp event)
+                    (setq eat--pending-output-chunks (reverse event))
+                    (eat--process-output-queue (current-buffer))
+                    (emacsvox-eat-test--finish-screen-burst))
+                   (t (eat-self-input 1 event))))
                 (nreverse speech)))
           (emacsvox-eat--clear-transient-state)
-          (eat-term-delete eat-terminal))))))
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-paste-echo-is-not-a-progress-update ()
   "Status words in echoed input stay quiet while real progress still speaks."
@@ -396,6 +405,43 @@ With KEYBOARD, use an ordinary keyboard yank instead of xterm paste."
         (should (equal (emacsvox-eat-test--paste-output text events keyboard)
                        (list (if keyboard text "Pasted clipboard input")
                              "Progress 40%" "Progress 100%")))))))
+
+(ert-deftest emacsvox-eat-multiline-paste-echo-stays-out-of-output ()
+  "Only a visible match can exclude further pasted lines from output."
+  (dolist (keyboard '(nil t))
+    (dolist (text '("one\ntwo\nthree" "one\n\nthree" "界\ncafé\n語"
+                    "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten"
+                    "one\na long row that goes past the right edge\nthree"))
+      (let ((echo (string-replace "\n" "\r\n" text)))
+        (should (equal (emacsvox-eat-test--paste-output
+                        text (list echo 'return "\r\ntwo\r\nthree\r\n") keyboard)
+                       (list (if keyboard
+                                 (emacsvox-eat--bounded-output (split-string text "\n"))
+                               "Pasted clipboard input")
+                             "two\nthree"))))))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '(("one\r\n" "two\r\nthr" "ee")))
+                 '("Pasted clipboard input")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '("one\r\ntwo\r\nthree\r\nresult\r\n"))
+                 '("Pasted clipboard input" "result")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '("one\r\ntwo\r\nother\r\n"))
+                 '("Pasted clipboard input" "two\nother")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo" '(return "one\r\ntwo\r\nfirst\r\nsecond\r\n"))
+                 '("Pasted clipboard input" "first\nsecond")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '(("one\r\ntwo\r\n" "three\r\nresult\r\n"))
+                  nil "\r\nprevious\r\n")
+                 '("Pasted clipboard input" "previous\nresult")))
+  ;; A reply can begin with the exact last line of the paste.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo" '("one\r\ntwo commands remain\r\n"))
+                 '("Pasted clipboard input" "two commands remain")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo" '("\r\ntwo\r\n"))
+                 '("Pasted clipboard input" "two"))))
 
 (ert-deftest emacsvox-eat-mouse-paste-protects-the-clicked-terminal ()
   "Select the destination before excluding a mouse paste from output speech."
