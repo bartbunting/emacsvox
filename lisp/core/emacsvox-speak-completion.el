@@ -43,41 +43,52 @@
 
 ;;;  Completion helper:
 
+(defun emacsvox-speak-completion--candidate (position)
+  "Return the displayed candidate at or just before POSITION without moving."
+  (when-let* ((inside (cond
+                       ((get-text-property position 'completion--string) position)
+                       ((and (> position (point-min))
+                             (get-text-property (1- position) 'completion--string))
+                        (1- position)))))
+    (emacsvox-aural-source-substring
+     (or (previous-single-property-change (1+ inside) 'completion--string)
+         (point-min))
+     (or (next-single-property-change inside 'completion--string) (point-max)))))
+
 (defun emacsvox-speak-completions-if-available ()
-  "Speak completions if available."
+  "Review the selected completion or preview the first without selecting it.
+Read the current line when no completion window is visible."
   (interactive)
   (let ((completions (get-buffer "*Completions*")))
     (cond
      ((and completions
            (window-live-p (get-buffer-window completions)))
       (with-minibuffer-completions-window
-        (emacsvox-icon 'help)
-        (tts-chunk-on-white-space-and-punctuations)
-        (next-completion 1)
-        (tts-with-punctuations
-         'all (emacsvox-speak-line))))
+        (let* ((selected (emacsvox-speak-completion--candidate (point)))
+               (first (unless selected
+                        (text-property-not-all
+                         (point-min) (point-max) 'completion--string nil)))
+               (tts-chunk-separator-syntax tts-chunk-separator-syntax))
+          (tts-chunk-on-white-space-and-punctuations)
+          (tts-with-punctuations 'all
+            (cond
+             (selected
+              (emacsvox-aural-submit
+               selected :module 'completion :occasion 'navigation
+               :facts '(:role candidate :states (selected))))
+             (first
+              (emacsvox-aural-submit
+               (concat "First match, " (emacsvox-speak-completion--candidate first))
+               :module 'completion :occasion 'state-change
+               :facts '(:role candidate :completion-index 0)))
+             (t (emacsvox-aural-submit
+                 "No matches" :module 'completion :occasion 'state-change)))))))
      (t (emacsvox-speak-line)))))
 
 (defun emacsvox-get-current-completion ()
   "Return the completion under point in the *Completions* buffer."
   (with-minibuffer-completions-window
-    (let (beg end)
-      (if (and (not (eobp)) (get-text-property (point) 'completion--string))
-          (setq end (point) beg (1+ (point))))
-      (if (and (not (bobp))
-               (get-text-property (1- (point)) 'completion--string))
-          (setq end (1- (point)) beg (point)))
-      (if (and  (bobp)
-                (next-completion 1))
-          (setq end (1- (point)) beg (point)))
-      (if (null beg) (error "No current  completion "))
-      (setq beg (or
-                 (previous-single-property-change beg 'completion--string)
-                 (point-min)))
-      (setq end
-            (or (next-single-property-change end 'completion--string)
-                (point-max)))
-      (emacsvox-aural-source-substring beg end))))
+    (emacsvox-speak-completion--candidate (point))))
 
 ;;;   completion helpers
 
