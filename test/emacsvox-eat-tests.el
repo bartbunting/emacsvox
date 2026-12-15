@@ -3683,6 +3683,49 @@ With QUOTE, use the semi-character quoted input command."
       (should-not emacsvox-eat--quiescence-timer)
       (should-not emacsvox-eat--pending-screen-diff))))
 
+(ert-deftest emacsvox-eat-process-exit-preserves-live-position-before-final-output ()
+  "EAT can render a dying process's last bytes without moving window point."
+  (skip-unless (and (executable-find "sh") (executable-find "stty")))
+  (dolist (context '(live scrollback background quiet))
+    (ert-info ((symbol-name context))
+      (save-window-excursion
+        (let ((other (current-buffer))
+              (buffer (generate-new-buffer " *EAT final output*"))
+              process speech)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                         (lambda (text &rest _) (push text speech))))
+                (switch-to-buffer buffer)
+                (eat-mode)
+                (setq-local eat-enable-shell-prompt-annotation nil
+                            eat-enable-auto-line-mode nil)
+                (eat-exec buffer "EAT-final" (executable-find "sh") nil
+                          '("-c" "stty -echo; printf 'first\\n'; read reply; printf 'last\\ntail'; exit 7"))
+                (setq process (get-buffer-process buffer))
+                (set-process-query-on-exit-flag process nil)
+                (should (emacsvox-eat-test--wait-until
+                         process (lambda () (member "first" speech))))
+                (setq speech nil)
+                (pcase context
+                  ('scrollback (goto-char (point-min)))
+                  ('background (switch-to-buffer other))
+                  ('quiet (setq-local emacsvox-eat-autospeak nil)))
+                ;; Hold the output for the exit callback to drain.
+                (let ((eat-minimum-latency 1.0) (eat-maximum-latency 1.0))
+                  (process-send-string process "\n")
+                  (should (emacsvox-eat-test--wait-until
+                           nil (lambda () (not (buffer-local-value 'eat-terminal buffer))))))
+                (with-current-buffer buffer
+                  (should (string-match-p "last\ntail" (buffer-string)))
+                  (should-not emacsvox-eat--quiescence-timer))
+                (should (equal (nreverse speech)
+                               (pcase context
+                                 ('live '("last\ntail" "Terminal process exited with status 7"))
+                                 ('scrollback '("Terminal process exited with status 7"))
+                                 (_ nil)))))
+            (when (and process (process-live-p process)) (delete-process process))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
 (ert-deftest emacsvox-eat-process-exit-does-not-flush-scrollback-output ()
   "Exit cannot promote output observed while the selected window reviewed history."
   (with-temp-buffer

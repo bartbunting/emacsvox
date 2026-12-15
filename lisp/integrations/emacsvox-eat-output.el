@@ -43,6 +43,7 @@
 (defvar emacsvox-eat--terminal-id)
 (defvar emacsvox-eat--secure-input-active-p)
 (declare-function emacsvox-eat--foreground-p "emacsvox-eat-core" ())
+(declare-function emacsvox-eat--remember-exit-position "emacsvox-eat-core" ())
 (declare-function eat-term-beginning "eat" (terminal))
 (declare-function eat-term-display-beginning "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))
@@ -505,6 +506,7 @@ be mistaken for appended output, even when the replacement text is identical."
       (funcall original terminal output)
     (save-restriction
       (widen)
+      (emacsvox-eat--remember-exit-position)
       (let* ((end (+ 0 (eat-term-end terminal)))
              (cursor (save-excursion
                        (goto-char (eat-term-display-cursor terminal))

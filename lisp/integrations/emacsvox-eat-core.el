@@ -185,6 +185,9 @@ when the terminal is selected again."
 (defvar-local emacsvox-eat--active-process nil
   "Process associated with the current EAT generation.")
 
+(defvar-local emacsvox-eat--exit-follow-window nil
+  "Window following the cursor before final output, or `review' if none.")
+
 (defvar-local emacsvox-eat--visual-command-origin-p nil
   "Non-nil when this process generation was launched by Eshell as visual.")
 
@@ -842,6 +845,7 @@ the terminal still existed instead of consulting its deleted cursor."
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
   (setq emacsvox-eat--screen-snapshot nil
+        emacsvox-eat--exit-follow-window nil
         emacsvox-eat--output-skip-row-p nil
         emacsvox-eat--recent-input nil
         emacsvox-eat--recent-navigation-intent nil
@@ -1279,17 +1283,32 @@ Ordered output has already been sent.  Never stop a shared speech process."
 (add-function :after after-focus-change-function
               #'emacsvox-eat--foreground-context-changed)
 
+(defun emacsvox-eat--remember-exit-position ()
+  "Remember live follow before EAT renders the first chunk at process exit.
+During shutdown EAT drains queued output without synchronizing window
+point.  A later chunk can also move the cursor back onto a review point."
+  (when (and (not emacsvox-eat--exit-follow-window)
+             (processp emacsvox-eat--active-process)
+             (memq (process-status emacsvox-eat--active-process) '(exit signal))
+             (derived-mode-p 'eat-mode))
+    (setq emacsvox-eat--exit-follow-window
+          (if (and (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
+              (selected-window)
+            'review))))
+
 (defun emacsvox-eat--following-live-p ()
   "Return non-nil when the selected EAT window follows its live cursor.
 Editable line-mode input after the terminal extent also counts as live.
 EAT exposes its line-mode state through the minor-mode variable."
   (and (emacsvox-eat--selected-buffer-p)
        (eat-term-live-p eat-terminal)
-       (or (= (eat-term-display-cursor eat-terminal)
-              (window-point (selected-window)))
-           (and (bound-and-true-p eat--line-mode)
-                (>= (window-point (selected-window))
-                    (eat-term-end eat-terminal))))))
+       (if emacsvox-eat--exit-follow-window
+           (eq emacsvox-eat--exit-follow-window (selected-window))
+         (or (= (eat-term-display-cursor eat-terminal)
+                (window-point (selected-window)))
+             (and (bound-and-true-p eat--line-mode)
+                  (>= (window-point (selected-window))
+                      (eat-term-end eat-terminal)))))))
 
 ;;; Speech-Enable Terminal Emulation:
 
