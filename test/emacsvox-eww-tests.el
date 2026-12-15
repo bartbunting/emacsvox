@@ -1135,5 +1135,66 @@
                           tracked))
               (should-not emacsvox-eww-post-hook))))))))
 
+(defun emacsvox-test--eww-page (document)
+  "Render DOCUMENT with the actual SHR navigation properties in EWW."
+  (let ((eww-mode-hook nil)
+        (inhibit-read-only t)
+        (shr-width 70)
+        (shr-use-fonts nil))
+    (eww-mode)
+    (shr-insert-document document)
+    (goto-char (point-min))))
+
+(ert-deftest emacsvox-eww-heading-navigation-skips-gaps-and-reaches-both-ends ()
+  "Period and comma land on and read the requested headings, including the last."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (h1 nil "First") (p nil "First paragraph.")
+           (h2 nil "Second") (p nil "Middle paragraph.") (h6 nil "Third")))
+    (let ((emacsvox-eww-autospeak t)
+          (emacsvox-eww-el-nav-history nil))
+      (dolist (step '(("." "Second") ("." "Third") ("," "Second") ("," "First")))
+        (let* ((key (car step))
+               (expected (cadr step))
+               (wire (car (emacsvox-test--eww-output
+                           (lambda () (call-interactively (key-binding (kbd key))))))))
+          (should (looking-at expected))
+          (should (string-match-p expected wire))
+          (should-not (string-match-p "paragraph" wire))
+          (should (eq emacsvox-eww-el-nav-history 'h)))))))
+
+(ert-deftest emacsvox-eww-paragraph-navigation-from-inside-an-element ()
+  "Forward and backward navigation skip the element containing point."
+  (with-temp-buffer
+    (emacsvox-test--eww-page
+     '(div nil (p nil "Start") (h2 nil "Break") (p nil "Finish")))
+    (let ((emacsvox-eww-autospeak t)
+          (emacsvox-eww-el-nav-history nil))
+      (forward-char)
+      (dolist (step '(("]" "Finish") ("[" "Start")))
+        (let ((wire (car (emacsvox-test--eww-output
+                          (lambda () (call-interactively (key-binding (kbd (car step)))))))))
+          (should (looking-at (cadr step)))
+          (should (string-match-p (cadr step) wire))
+          (should-not (string-match-p "Break" wire))
+          (forward-char))))))
+
+(ert-deftest emacsvox-eww-element-boundary-keeps-point-and-history ()
+  "A missing element or an edge reports no movement, even within the first run."
+  (with-temp-buffer
+    (emacsvox-test--eww-page '(div nil (h1 nil "Only") (p nil "Body")))
+    (let ((emacsvox-eww-autospeak t)
+          (emacsvox-eww-el-nav-history 'p))
+      (forward-char)
+      (dolist (key '("." "," "4" "M-4"))
+        (let ((before (point))
+              (emacsvox-use-icons nil)
+              (emacsvox-speak-messages nil))
+          (ert-with-message-capture messages
+            (call-interactively (key-binding (kbd key)))
+            (should (string-match-p "Did not move" messages)))
+          (should (= before (point)))
+          (should (eq emacsvox-eww-el-nav-history 'p)))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

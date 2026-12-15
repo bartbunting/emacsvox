@@ -472,6 +472,7 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'eww  )
+(require 'text-property-search)
 (require 'emacsvox-shr)
 (require 'emacsvox-table)
 (require 'dom)
@@ -1816,6 +1817,22 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
 (defvar emacsvox-eww-el-nav-history nil
   "History for element navigation.")
 
+(defun emacsvox-eww--move-element (element speak backward)
+  "Find the next ELEMENT, searching in reverse when BACKWARD.
+Read its contents when SPEAK or automatic reading is enabled."
+  (let* ((property (if (eq element 'li) 'shr-continuation-indentation element))
+         (match (save-excursion
+                  (if backward
+                      (text-property-search-backward property nil nil t)
+                    (text-property-search-forward property nil nil t)))))
+    (if match
+        (progn
+          (goto-char (prop-match-beginning match))
+          (setq emacsvox-eww-el-nav-history element)
+          (when (or emacsvox-eww-autospeak speak)
+            (emacsvox-speak-region (point) (prop-match-end match))))
+      (message "Did not move."))))
+
 (defun emacsvox-eww-next-element (el &optional speak)
   "Move forward to the next specified element."
   (interactive
@@ -1828,17 +1845,7 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
         emacsvox-eww-el-cache nil 'must-match
         nil 'emacsvox-eww-el-cache)))
     current-prefix-arg))
-  (when (eq el 'li) ;; if element is li, use shr-indentation
-    (setq el 'shr-continuation-indentation))
-  (let* ((start (next-single-property-change (point) el))
-         (next (next-single-property-change start el)))
-    (cond
-     ((and start next)
-      (goto-char start)
-      (setq emacsvox-eww-el-nav-history  el)
-      (when (or emacsvox-eww-autospeak speak)
-        (emacsvox-speak-region start next)))
-     (t (message "Did not move.")))))
+  (emacsvox-eww--move-element el speak nil))
 
 (defun emacsvox-eww-previous-element (el &optional speak)
   "Move backward  to the previous  specified element."
@@ -1851,17 +1858,7 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
         "Element: " emacsvox-eww-el-cache nil 'must-match
         nil 'emacsvox-eww-ell-cache)))
     current-prefix-arg))
-  (when (eq el 'li) ;; if element is li, use shr-indentation
-    (setq el 'shr-continuation-indentation))
-  (let* ((start (previous-single-property-change (point) el))
-         (previous (previous-single-property-change  start  el)))
-    (cond
-     ((and start previous)
-      (goto-char previous)
-      (setq  emacsvox-eww-el-nav-history el)
-      (when (or emacsvox-eww-autospeak speak)
-        (emacsvox-speak-region start previous)))
-     (t (message "Did not move.")))))
+  (emacsvox-eww--move-element el speak t))
 
 (defun emacsvox-eww-next-element-from-history ()
   "Uses element navigation history to decide where we jump."
