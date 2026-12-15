@@ -477,17 +477,33 @@ Optional interactive prefix arg prompts for a category to use as a filter."
 
 ;;;  Downloading Content:
 
-(defun emacsvox-bookshare-download-internal(url target)
-  "Download content  to target location."
+(defun emacsvox-bookshare-download-internal (url target)
+  "Download a Bookshare archive from URL.  Return zero if saved to TARGET."
   (interactive)
-  (shell-command
-   (format
-    "%s %s %s  '%s' -o \"%s\""
-    emacsvox-curl
-    emacsvox-bookshare-curl-options
-    (emacsvox-bookshare-user-password)
-    url
-    target)))
+  (let* ((directory (file-name-directory (expand-file-name target)))
+         (options (split-string-shell-command
+                   (concat emacsvox-bookshare-curl-options " "
+                           (emacsvox-bookshare-user-password)))))
+    (condition-case nil
+        (let ((temp (make-temp-file (expand-file-name ".bookshare-" directory))))
+          (unwind-protect
+              (let ((status
+                     (apply #'call-process emacsvox-curl nil nil nil
+                            (append options
+                                    (list "--fail" "--silent" "--output" temp url)))))
+                (cond
+                 ((not (equal 0 status)) (if (integerp status) status 1))
+                 ;; A successful transfer can still be an empty or HTML reply.
+                 ((not (with-temp-buffer
+                         (insert-file-contents-literally temp nil 0 4)
+                         (equal (buffer-string) "PK\003\004")))
+                  1)
+                 (t
+                  (rename-file temp target)
+                  (setq temp nil)
+                  0)))
+            (when (and temp (file-exists-p temp)) (delete-file temp))))
+      (file-error 1))))
 
 (defun emacsvox-bookshare-download-daisy(id target)
   "Download Daisy format of specified book to target location."

@@ -476,5 +476,42 @@
     (should (string-empty-p (car result)))
     (should-not (cadr result))))
 
+(ert-deftest emacsvox-bookshare-download-checks-the-response ()
+  "Keep an error page or empty transfer out of the local library."
+  (skip-unless (and emacsvox-curl (executable-find "zip")))
+  (let ((output
+         (emacsvox-test--bookshare-output
+          (lambda ()
+            (emacsvox-test--bookshare-results)
+            (search-forward "Blue")
+            (let* ((reply (expand-file-name "reply.zip"))
+                   (target (emacsvox-bookshare-generate-target "Alpha" "Blue" "brf"))
+                   (command (key-binding "B"))
+                   (emacsvox-bookshare-curl-options " --silent --proto =file "))
+              (cl-letf (((symbol-function 'emacsvox-bookshare-download-url)
+                         (lambda (&rest _) (concat "file://" reply))))
+                (dolist (contents '("Access denied" ""))
+                  (write-region contents nil reply nil 'quiet)
+                  (should-error (call-interactively command))
+                  (should-not (file-exists-p target))
+                  (should-not (get-text-property (point) 'auditory-icon)))
+                (delete-file reply)
+                (should-error (call-interactively command))
+                (should-not (file-exists-p target))
+                (write-region "Text" nil "book.brf" nil 'quiet)
+                (should (equal 0 (call-process "zip" nil nil nil
+                                               "-q" reply "book.brf")))
+                (call-interactively command)
+                (should (file-exists-p target))
+                (cl-flet ((contents (file)
+                             (with-temp-buffer
+                               (insert-file-contents-literally file)
+                               (buffer-string))))
+                  (should (equal (contents reply) (contents target))))
+                (should (eq 'bold (get-text-property (point) 'face)))))))))
+    (should (= 1 (cl-count-if
+                  (lambda (line) (string-match-p "task-done" line))
+                  (split-string (car output) "\n"))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here
