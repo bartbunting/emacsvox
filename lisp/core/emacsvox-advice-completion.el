@@ -338,27 +338,14 @@ ARGUMENTS are passed to ORIGINAL unchanged."
     (ems-with-messages-silenced
       (emacsvox-advice-completion--in-region target original arguments t))))
 
-(defun emacsvox-advice-completion--present-candidate (icon)
-  "Present the focused completion and ICON as one navigation action."
-  (when-let* ((candidate (emacsvox-get-current-completion))
-              ((not (string-empty-p candidate))))
-    (emacsvox-aural-submit
-     candidate :module 'completion :occasion 'navigation
-     :facts (append '(:role candidate :states (selected) :events (focus-entered))
-                    (when-let* ((window (emacsvox-speak-completion--window))
-                                (index (with-current-buffer (window-buffer window)
-                                         (emacsvox-speak-completion--index (window-point window)))))
-                      (list :completion-index index)))
-     :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))
-
 (defun emacsvox--advice-switch-to-completions-after (&rest _)
   "Speak the first completion after switching to the completions buffer."
-  (emacsvox-advice-completion--present-candidate 'select-object))
+  (emacsvox-speak-completion--present-candidate 'select-object))
 
 (defun emacsvox--advice-tmm-goto-completions-after (&rest _)
   "Announce an interactive TMM completion."
   (when (ems-interactive-p 'tmm-goto-completions)
-    (emacsvox-advice-completion--present-candidate 'help)))
+    (emacsvox-speak-completion--present-candidate 'help)))
 
 (defun emacsvox--advice-tmm-menubar-before (&rest _)
   "Cue opening the text-mode menu bar interactively."
@@ -405,7 +392,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 (defun emacsvox-advice-completion--minibuffer-candidate ()
   "Speak the newly selected minibuffer completion."
   (tts-with-punctuations 'all
-    (emacsvox-advice-completion--present-candidate 'item)))
+    (emacsvox-speak-completion--present-candidate 'item)))
 
 (defun emacsvox-advice-completion--expansion ()
   "Read the Dabbrev expansion if it still belongs to this edit."
@@ -434,7 +421,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 (defun emacsvox-advice-completion--candidate ()
   "Speak the newly selected completion."
   (tts-with-punctuations 'all
-    (emacsvox-advice-completion--present-candidate 'select-object)))
+    (emacsvox-speak-completion--present-candidate 'select-object)))
 
 (provide 'emacsvox-advice-completion)
 

@@ -142,6 +142,19 @@ Read the current line when no completion window is visible."
     (with-current-buffer (window-buffer window)
       (emacsvox-speak-completion--candidate (window-point window)))))
 
+(defun emacsvox-speak-completion--present-candidate (icon)
+  "Present the focused completion and ICON as one navigation action."
+  (when-let* ((candidate (emacsvox-get-current-completion))
+              ((not (string-empty-p candidate))))
+    (emacsvox-aural-submit
+     candidate :module 'completion :occasion 'navigation
+     :facts (append '(:role candidate :states (selected) :events (focus-entered))
+                    (when-let* ((window (emacsvox-speak-completion--window))
+                                (index (with-current-buffer (window-buffer window)
+                                         (emacsvox-speak-completion--index (window-point window)))))
+                      (list :completion-index index)))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))
+
 ;;;   completion helpers
 
 ;; switching to completions window from minibuffer:
@@ -163,26 +176,49 @@ Read the current line when no completion window is visible."
     (emacsvox-speak-line)
     (emacsvox-icon 'select-object)))
 
-(defun emacsvox-completions-move-to-completion-group ()
-  "Move to group of choices beginning with character last
-typed. If no such group exists, then we try to search for that
-char, or dont move. "
-  (interactive)
+(defun emacsvox-speak-completion--prefix ()
+  "Return the literal input for the field that produced this list."
+  (when-let* (((buffer-live-p completion-reference-buffer))
+              (start (car completion-base-position)))
+    (let ((end (cadr completion-base-position)))
+      (with-current-buffer completion-reference-buffer
+        (when (<= (point-min) start (point) (or end (point-max)) (point-max))
+          (buffer-substring-no-properties start (point)))))))
 
-  (let ((pattern
-         (format
-          "[ \t\n]%s%c"
-          (or (emacsvox-get-minibuffer-contents) "")
-          last-input-event))
-        (input (format "%c" last-input-event))
-        (case-fold-search t))
-    (when (or (re-search-forward pattern nil t)
-              (re-search-backward pattern nil t)
-              (search-forward input nil t)
-              (search-backward input nil t))
-      (skip-syntax-forward " ")
-      (emacsvox-icon 'search-hit))
-    (tts-speak (emacsvox-get-current-completion))))
+(defun emacsvox-speak-completion--group-position (key)
+  "Find the next candidate matching KEY, wrapping within the list."
+  (let ((prefix (concat (emacsvox-speak-completion--prefix) key))
+        (literal (regexp-quote key)) (case-fold-search t)
+        (pos (point-min)) first next first-part next-part)
+    (while (and (not next)
+                (setq pos (text-property-not-all pos (point-max) 'completion--string nil)))
+      (let* ((end (next-single-property-change pos 'completion--string nil (point-max)))
+             (start (or (text-property-not-all pos end 'mouse-face nil) pos))
+             (label (buffer-substring-no-properties
+                     start (next-single-property-change start 'mouse-face nil end))))
+        (cond
+         ((string-prefix-p prefix label t)
+          (unless first (setq first start))
+          (when (> start (point)) (setq next start)))
+         ((string-match-p literal label)
+          (unless first-part (setq first-part start))
+          (when (and (> start (point)) (not next-part)) (setq next-part start))))
+        (setq pos end)))
+    (or next first next-part first-part)))
+
+(defun emacsvox-completions-move-to-completion-group ()
+  "Find a choice beginning with the current input and the key you typed.
+If no choice starts that way, look for the key within a choice.
+Stay on the current choice when the search fails."
+  (interactive)
+  (if-let* ((position (emacsvox-speak-completion--group-position
+                       (char-to-string last-input-event))))
+      (progn (goto-char position)
+             (emacsvox-speak-completion--present-candidate 'search-hit))
+    (emacsvox-aural-submit
+     "No match" :module 'completion :occasion 'navigation
+     :facts '(:events (operation-failed))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'search-miss)))))
 
 (defun emacsvox-completion-setup-hook ()
   "Set things up for emacsvox."

@@ -835,5 +835,45 @@
                       (should (= (length reports) (1+ before)))
                       (should (equal (car reports) (list "Choice" '(selected) index))))))))))))))
 
+(ert-deftest emacsvox-speak-completion-graphical-group-keys-stay-on-a-match ()
+  "Literal input, absent letters and the help header must not derail a choice."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+          (completion-list-mode-map (copy-keymap completion-list-mode-map))
+          (completion-auto-help t) (completion-auto-select t)
+          (completions-format 'horizontal) (completion-show-help t)
+          (completions-sort 'alphabetical)
+          (completion-styles '(basic)) (completion-cycle-threshold nil)
+          (emacsvox-speak-messages nil) (emacsvox-use-icons nil))
+      (define-key minibuffer-local-completion-map [f5] #'minibuffer-complete)
+      (define-key completion-list-mode-map [f8] #'choose-completion)
+      (pcase-dolist
+          (`(,prefix ,keys ,label ,index)
+           '(("[" (?b) "blue" 1) ("" (?z) "amber" nil) ("" (?p) "amber" nil)
+             ("" (?l) "blue" 1) ("" (?c ?A) "amber" 0)))
+        (ert-info ((format "%s %s" prefix keys))
+          (let ((unread-command-events nil) result reports)
+            (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                      ((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list (substring-no-properties text)
+                                     emacsvox-aural-submission-module
+                                     (plist-get emacsvox-aural-submission-facts :events)
+                                     (plist-get emacsvox-aural-submission-facts :completion-index))
+                               reports))))
+              (setq result
+                    (minibuffer-with-setup-hook
+                        (lambda () (setq unread-command-events (append '(f5) keys '(f8))))
+                      (completing-read "Pick: "
+                                       (mapcar (lambda (s) (concat prefix s))
+                                               '("amber" "blue" "coral"))
+                                       nil nil prefix))))
+            (should (equal result (concat prefix label)))
+            (should (equal (car reports)
+                           (if index
+                               (list result 'completion '(focus-entered) index)
+                             '("No match" completion (operation-failed) nil))))))))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
