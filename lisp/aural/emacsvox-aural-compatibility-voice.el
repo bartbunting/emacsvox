@@ -56,6 +56,13 @@
   (when (called-interactively-p 'interactive)
     (emacsvox-icon (if global-voice-lock-mode 'on 'off))))
 
+;; Emacs 30 initializes the global option without running the mode.
+;; Install its hooks once.  Emacs 31 runs the mode after loading this file.
+(when (and (< emacs-major-version 31) global-voice-lock-mode
+           (not (memq 'global-voice-lock-mode-enable-in-buffer
+                      (default-value 'after-change-major-mode-hook))))
+  (global-voice-lock-mode 1))
+
 (defvar text-property-default-nonsticky)
 
 (unless (assq 'personality text-property-default-nonsticky)

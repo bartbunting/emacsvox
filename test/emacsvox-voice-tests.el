@@ -766,5 +766,28 @@
         (should (eq (get-text-property 0 'personality revision)
                     'voice-smoothen))))))
 
+(ert-deftest emacsvox-voice-lock-startup-inherits-the-initial-setting ()
+  "New buffers use the default or saved Voice Lock setting before any toggle."
+  (let ((library (symbol-file 'voice-lock-mode 'defun))
+        (program (expand-file-name invocation-name invocation-directory)))
+    (dolist (setting '(default off))
+      (ert-info ((format "Fresh start with Voice Lock %s" setting))
+        (with-temp-buffer
+          (should
+           (zerop
+            (call-process
+             program nil t nil "-Q" "--batch" "-L" (file-name-directory library)
+             "--eval" (if (eq setting 'off)
+                          "(custom-set-variables '(global-voice-lock-mode nil))"
+                        "nil")
+             "-l" library "--eval"
+             (prin1-to-string
+              '(with-temp-buffer
+                 (text-mode)
+                 (prin1 (list global-voice-lock-mode
+                              (emacsvox-aural-compatibility-voice-enabled-p))))))))
+          (should (equal (buffer-string)
+                         (if (eq setting 'off) "(nil nil)" "(t t)"))))))))
+
 (provide 'emacsvox-voice-tests)
 ;;; emacsvox-voice-tests.el ends here
