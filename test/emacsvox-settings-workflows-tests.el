@@ -1337,6 +1337,26 @@
             (should-not (file-exists-p custom-file)))
         (when (buffer-live-p terminal) (kill-buffer terminal))))))
 
+(ert-deftest emacsvox-settings-integrations-eat-profile-search ()
+  "Find the EAT profile by name or by Vim without switching profiles."
+  (skip-unless (require 'eat nil t))
+  (require 'emacsvox-eat)
+  (dolist (query '("vim" "EAT application profile"))
+    (ert-info (query)
+      (emacsvox-test--with-settings
+        (with-current-buffer source (eat-mode))
+        (execute-kbd-macro (vconcat (kbd "/") query (kbd "RET")))
+        (should (eq (emacsvox-test--menu-focused-command)
+                    'emacsvox-settings-integrations--eat-profile))
+        (should (eq (buffer-local-value 'emacsvox-eat-application-profile source)
+                    'terminal))
+        (execute-kbd-macro (kbd "RET"))
+        (should (eq (oref transient--prefix command)
+                    'emacsvox-settings-integrations--eat-choice))
+        (execute-kbd-macro (kbd "<down> q"))
+        (should (eq (buffer-local-value 'emacsvox-eat-application-profile source)
+                    'terminal))))))
+
 (ert-deftest emacsvox-settings-integrations-eat-editing-search ()
   "Search for tmux without enabling editing until the second Return."
   (skip-unless (require 'eat nil t))
