@@ -443,6 +443,29 @@ Leave any EARLIER output pending when the paste arrives."
                   "one\ntwo" '("\r\ntwo\r\n"))
                  '("Pasted clipboard input" "two"))))
 
+(ert-deftest emacsvox-eat-paste-ending-in-newline-keeps-first-reply ()
+  "Return after the empty final row of a paste can start a result there."
+  (dolist (keyboard '(nil t))
+    (dolist (text '("echo ok\n" "echo first\necho next\n" "echo ok\n\n"))
+      (let ((result (if (string-match-p "next" text) "first\nnext" "ok")))
+        (should (equal
+                 (cdr (emacsvox-eat-test--paste-output
+                       text (list (string-replace "\n" "\r\n" text) 'return
+                                  (concat (string-replace "\n" "\r\n" result)
+                                          "\r\n$ "))
+                       keyboard))
+                 (list (concat result "\n$ ")))))))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\n" '("one\r\n" "\e]0;title\a" return "answer\r\n"))
+                 '("Pasted clipboard input" "answer")))
+  ;; New input on that row still belongs to the command.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\n" '("one\r\n" ?x return "x\r\nanswer\r\n"))
+                 '("Pasted clipboard input" "answer")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\n" '("one\r\n" "new prompt " return "input\r\nanswer\r\n"))
+                 '("Pasted clipboard input" "new prompt " "answer"))))
+
 (ert-deftest emacsvox-eat-mouse-paste-protects-the-clicked-terminal ()
   "Select the destination before excluding a mouse paste from output speech."
   (save-window-excursion
