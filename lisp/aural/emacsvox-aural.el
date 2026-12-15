@@ -46,6 +46,18 @@ This tests the namespace, not whether a handle has actually been issued."
   :group 'emacsvox
   :prefix "emacsvox-aural-")
 
+(defvar-local emacsvox-aural--protected-source-name nil
+  "Buffer name and protected label from the last destination header.")
+
+(defun emacsvox-aural--feedback-buffer-name (&optional buffer)
+  "Return the display name for feedback from BUFFER, defaulting to this buffer.
+Ignore an earlier label after a rename."
+  (let ((name (buffer-name buffer))
+        (protected (if buffer
+                       (buffer-local-value 'emacsvox-aural--protected-source-name buffer)
+                     emacsvox-aural--protected-source-name)))
+    (if (and protected (equal name (car protected))) (cdr protected) name)))
+
 (defcustom emacsvox-aural-face-presentation-enabled t
   "Whether rules selected by explicit visual faces participate.
 

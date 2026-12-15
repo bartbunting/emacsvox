@@ -192,6 +192,8 @@ for the log file.  Diagnostic records include complete spoken text."
 (defun emacsvox-aural--diagnostic-fields (fields)
   "Return a readable copy of diagnostic FIELDS."
   (let ((result (copy-sequence fields)))
+    (when (equal (plist-get result :buffer) (buffer-name))
+      (setq result (plist-put result :buffer (emacsvox-aural--feedback-buffer-name))))
     (when (plist-member result :command)
       (setq result
             (plist-put

@@ -1646,7 +1646,32 @@
               (when-let* ((protected (caddr sample)))
                 (dolist (record emacsvox-aural-presentation-history)
                   (should-not (string-search
-                               protected (emacsvox-aural-recent-feedback--content record))))))))
+                               protected (emacsvox-aural-recent-feedback--content record)))
+                  (should-not
+                   (string-search protected
+                                  (emacsvox-aural-presentation-record-source-buffer-name
+                                   record))))
+                (let ((emacsvox-aural-diagnostic-log-file (make-temp-file "title-log-")))
+                  (unwind-protect
+                      (progn
+                        (erase-buffer)
+                        (insert "Public body")
+                        (goto-char (point-min))
+                        (emacsvox-speak-line)
+                        (emacsvox-aural-flush-pending-deliveries speaker)
+                        (should (eq (emacsvox-aural-presentation-at-point)
+                                    (emacsvox-aural-last-presentation buffer)))
+                        (should (emacsvox-aural-last-presentation (buffer-name)))
+                        (should-not (string-search
+                                     protected
+                                     (prin1-to-string emacsvox-aural-presentation-history)))
+                        (with-temp-buffer
+                          (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                          (goto-char (point-min))
+                          (should (search-forward "Public body" nil t))
+                          (goto-char (point-min))
+                          (should-not (search-forward protected nil t))))
+                    (delete-file emacsvox-aural-diagnostic-log-file)))))))
       (delete-process speaker)
       (kill-buffer buffer))))
 
@@ -1657,6 +1682,50 @@
     (let ((result (emacsvox-speak--destination-header
                    (propertize "Sample" 'secret t))))
       (should (equal result "hidden password: Samples | hidden password")))))
+
+(ert-deftest emacsvox-speak-status-graphical-protected-source-identity ()
+  "A header review can protect two sources without merging their records."
+  (skip-unless (display-graphic-p))
+  (let* ((first (generate-new-buffer "FirstPrivate"))
+         (second (generate-new-buffer "SecondPrivate"))
+         (speaker (make-pipe-process :name "source-test" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-quiet nil) (tts-program "log-null") (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil) (emacsvox-mail-alert nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history-limit 20)
+         (emacsvox-aural-presentation-history nil)
+         sources)
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'process-send-string) #'ignore))
+            (dolist (buffer (list first second))
+              (switch-to-buffer buffer)
+              (setq-local header-line-format '((:propertize "%b" secret t))
+                          emacsvox-use-icons t)
+              (insert (if (eq buffer first) "One" "Two"))
+              (goto-char 1)
+              (call-interactively #'emacsvox-speak-header-line)
+              (emacsvox-speak-line)
+              (emacsvox-aural-flush-pending-deliveries speaker)
+              (push (cons buffer (emacsvox-aural-presentation-at-point)) sources))
+            (should emacsvox-aural-presentation-history)
+            (dolist (record emacsvox-aural-presentation-history)
+              (should (equal "hidden password"
+                             (emacsvox-aural-presentation-record-source-buffer-name
+                              record))))
+            (dolist (pair sources)
+              (should (cdr pair))
+              (should (eq (cdr pair) (emacsvox-aural-last-presentation (car pair))))
+              (with-current-buffer (car pair)
+                (should (eq (cdr pair) (emacsvox-aural-presentation-at-point)))))
+            (with-current-buffer first
+              (rename-buffer "VisibleAgain")
+              (should (equal "VisibleAgain" (emacsvox-aural--feedback-buffer-name))))))
+      (delete-process speaker)
+      (kill-buffer first)
+      (kill-buffer second))))
 
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

@@ -283,6 +283,9 @@ Automatic notices still follow the message preference and duplicate filter."
 (defvar emacsvox-speak--destination-started nil
   "Non-nil once a destination announcement has stopped previous speech.")
 
+(defvar emacsvox-speak--prepared-destination nil
+  "Destination text prepared before the first sound is recorded.")
+
 (defun emacsvox-speak--destination (icon &optional all)
   "Stop previous speech, play ICON and read the selected buffer's status.
 With ALL also interrupt notifications.  A stop after ICON can discard
@@ -297,8 +300,13 @@ the sound before the server starts it.  A nil ICON reviews unchanged status."
              (cond ((null icon) 'inspection)
                    ((memq icon '(select-object tick-tick)) 'navigation)
                    (t 'state-change)))))
-    (when icon (emacsvox-icon icon))
-    (emacsvox-speak-mode-line)))
+    (with-current-buffer (window-buffer)
+      (let ((emacsvox-speak--prepared-destination
+             (when header-line-format
+               (emacsvox-speak--destination-header
+                (format-mode-line header-line-format)))))
+        (when icon (emacsvox-icon icon))
+        (emacsvox-speak-mode-line)))))
 
 (defun emacsvox-speak-mode-line (&optional buffer-info)
   "Speak the mode-line.
@@ -486,7 +494,7 @@ Keep the header's protection on every matching field."
         (apply #'concat (nreverse parts))))))
 
 (defun emacsvox-speak--destination-header (header)
-  "Put the buffer name before HEADER once, retaining its speech protection."
+  "Put the buffer name before HEADER once and remember its protection."
   (let* ((name (buffer-name))
          (case-fold-search nil)
          (separator "[[:space:]|:–—]")
@@ -510,6 +518,9 @@ Keep the header's protection on every matching field."
           (detail (string-trim
                    (emacsvox-aural--feedback-copy
                     (apply #'emacsvox-speak--join-status-fields (nreverse parts))))))
+      (setq emacsvox-aural--protected-source-name
+            (unless (equal title name)
+              (cons name (substring-no-properties title))))
       (unless (string-empty-p detail)
         ;; The header cue belongs with its content, after the name.
         (put-text-property 0 (length detail) emacsvox-aural-object-property
@@ -528,12 +539,16 @@ Keep the header's protection on every matching field."
   (interactive)
   (cond
    (header-line-format
-    (let ((window-count (length (window-list)))
-          (header (format-mode-line header-line-format)))
+    (let* ((window-count (length (window-list)))
+           (header (unless emacsvox-speak--prepared-destination
+                     (format-mode-line header-line-format)))
+           ;; Capture header protection before recording the item sound.
+           (destination (or emacsvox-speak--prepared-destination
+                            (emacsvox-speak--destination-header header))))
       (unless emacsvox-speak--destination-started (emacsvox-icon 'item))
       (when (> window-count 1) (emacsvox--sox-multiwindow))
       (if emacsvox-speak--destination-started
-          (tts-speak (emacsvox-speak--destination-header header))
+          (tts-speak destination)
         (tts-notify header))))
    (t
     (tts-notify

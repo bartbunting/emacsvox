@@ -851,7 +851,7 @@ context rather than capturing one at the source boundary."
 
 (defun emacsvox-aural--context-buffer-name (context)
   "Return the source buffer name frozen in CONTEXT, or the current name."
-  (or (plist-get context :source-buffer-name) (buffer-name)))
+  (or (plist-get context :source-buffer-name) (emacsvox-aural--feedback-buffer-name)))
 
 (defun emacsvox-aural--compute-current-rules (context)
   "Compile every validated rule layer relevant to CONTEXT."
@@ -924,7 +924,7 @@ context rather than capturing one at the source boundary."
    :legacy-source legacy-source
    :buffer-rules (copy-tree emacsvox-aural-buffer-rules)
    :source-buffer (current-buffer)
-   :source-buffer-name (buffer-name)
+   :source-buffer-name (emacsvox-aural--feedback-buffer-name)
    :source-buffer-id
    (or emacsvox-aural-source-buffer-id
        (setq emacsvox-aural-source-buffer-id (make-symbol "aural-source")))
