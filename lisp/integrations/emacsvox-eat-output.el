@@ -214,6 +214,28 @@ An unfinished prompt has a nil end marker.")
              t))
          emacsvox-eat--prompt-ranges)))
 
+(defun emacsvox-eat--visible-output (begin end room)
+  "Return (TEXT . TRUNCATED) for at most ROOM visible characters in BEGIN..END.
+Check soft breaks at buffer positions before removing wide glyph padding.
+A piece of ordinary output stays within one row.  Prompts can span rows."
+  (save-excursion
+    (goto-char begin)
+    (let ((length 0) pieces)
+      (while (and (< (point) end) (< length room))
+        (let* ((start (point))
+               ;; Allow a padding cell per double-width character without
+               ;; copying an unbounded prompt or an oversized terminal row.
+               (limit (min end (+ start (* 2 (- room length)))))
+               (newline (search-forward "\n" limit 'move))
+               (stop (if (and newline (get-text-property (1- newline) 'eat--t-wrap-line))
+                         (1- newline) (point)))
+               (piece (car (emacsvox-eat--display-content start stop nil))))
+          (push piece pieces)
+          (cl-incf length (length piece))))
+      (let ((text (apply #'concat (nreverse pieces))))
+        (cons (if (> length room) (substring text 0 room) text)
+              (or (> length room) (< (point) end)))))))
+
 (defun emacsvox-eat--observe-prompt-command (command)
   "Observe a parsed EAT shell-integration COMMAND at the rendered cursor.
 B and C are EAT's prompt-start and prompt-end UI commands.  No terminal
@@ -243,19 +265,11 @@ escape parsing or shell-prompt guessing is performed here."
                    ((<= (car range) (point))))
          (setcdr range (point-marker))
          (let* ((begin (car range))
-                (end (min (point) (+ begin emacsvox-eat--maximum-output-characters)))
-                (text (emacsvox-eat--redact-concealed-text
-                       (buffer-substring-no-properties begin end)
-                       (emacsvox-eat--style-runs begin end))))
-           (setq text
-                 (apply #'string
-                        (cl-loop for character across text for position from begin
-                                 unless (and (= character ?\n)
-                                             (get-text-property position 'eat--t-wrap-line))
-                                 collect character)))
+                (visible (emacsvox-eat--visible-output
+                          begin (point) emacsvox-eat--maximum-output-characters)))
            (setq emacsvox-eat--last-prompt
                  (emacsvox-eat--bounded-output
-                  (split-string (concat text (when (< end (point)) " … prompt truncated"))
+                  (split-string (concat (car visible) (when (cdr visible) " … prompt truncated"))
                                 "\n")))
            (let ((repeated
                   (and emacsvox-eat--prompt-identity
@@ -373,17 +387,14 @@ before redisplay joins scrollback lines, without parsing terminal escapes."
               ;; occupied solely by an identified prompt.
               (and (= begin end) (null emacsvox-eat--prompt-ranges)))
       (dolist (piece pieces)
-        (let* ((start (car piece)) (finish (cdr piece))
-               (limit (min finish (+ start room)))
-               (text (emacsvox-eat--redact-concealed-text
-                      (buffer-substring-no-properties start limit)
-                      (emacsvox-eat--style-runs start limit))))
+        (let* ((visible (emacsvox-eat--visible-output (car piece) (cdr piece) room))
+               (text (car visible)))
           (setq emacsvox-eat--output-partial
                 (concat emacsvox-eat--output-partial
                         (emacsvox-eat--sanitize-output-row text))
                 emacsvox-eat--output-partial-truncated-p
-                (or emacsvox-eat--output-partial-truncated-p (< limit finish))
-                room (max 0 (- room (- limit start))))))
+                (or emacsvox-eat--output-partial-truncated-p (cdr visible))
+                room (- room (length text)))))
       (unless wrapped
         (cl-incf emacsvox-eat--collected-output-lines)
         (when (<= emacsvox-eat--collected-output-lines emacsvox-eat--maximum-output-lines)

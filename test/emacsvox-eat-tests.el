@@ -7695,6 +7695,21 @@ A nil element in CHUNKS finishes the current burst before later output."
             (emacsvox-eat-test--rendered-burst
              (list (concat "\r\n" row) "\r\nnext\r\n$ "))))))
 
+(ert-deftest emacsvox-eat-rendered-output-removes-only-wide-padding ()
+  "Keep real spaces and redaction across chunks, wraps and character limits."
+  (let ((line (concat (make-string 38 ?a) "界")))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list (concat "\r\n" line) nil "next\r\n"))
+                   (list line "next"))))
+  (should (equal (emacsvox-eat-test--rendered-burst
+                  '("\r\nA 世" "界B \e[8m密\e[0m C\r\n"))
+                 '("A 世界B    C")))
+  (let ((emacsvox-eat--maximum-output-characters 4))
+    (should (equal (emacsvox-eat-test--rendered-burst '("\r\nA世界B\r\n"))
+                   '("A世界B")))
+    (should (equal (emacsvox-eat-test--rendered-burst '("\r\nA世界B!\r\n"))
+                   '("A世界B … output truncated")))))
+
 (ert-deftest emacsvox-eat-rendered-output-settles-at-right-margin ()
   "An unfinished row can end exactly at the margin before a long pause."
   (let ((row (concat (make-string 39 ?a) "?")))
@@ -8241,6 +8256,16 @@ Each chunk settles separately, exercising prompts split across quiet periods."
               (should (equal (mapcar #'car ordered) '("result" actions))))))
       (emacsvox-eat-test--stop-process process)
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacsvox-eat-prompt-wide-text-preserves-real-newlines ()
+  "Keep intentional breaks when wide glyphs precede a soft wrap."
+  (let* ((first (concat "界" (make-string 38 ?a) "more"))
+         (result (emacsvox-eat-test--prompt-output
+                  (list (concat "\r\n\e]51;e;B\e\\" first "\r\n世")
+                        "界> \e]51;e;C\e\\") 'text))
+         (expected (concat first "\n世界> ")))
+    (should (equal (plist-get result :prompt) expected))
+    (should (equal (mapcar #'car (plist-get result :events)) (list expected)))))
 
 (ert-deftest emacsvox-eat-prompt-empty-ready-and-soft-wraps ()
   "An empty prompt can cue readiness; soft wraps do not split spoken words."
