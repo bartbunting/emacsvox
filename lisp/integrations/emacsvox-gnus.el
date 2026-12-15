@@ -40,6 +40,8 @@
 ;;; Forward variable declarations:
 
 (defvar emacsvox-gnus-large-article)
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-speak-messages)
 (defvar gnus-article-buffer)
 (defvar gnus-article-mode-map)
 (defvar gnus-group-mmode-map)
@@ -818,26 +820,68 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
         (list article (buffer-chars-modified-tick)
               start (emacsvox-gnus--first-page-end start))))))
 
-(defun emacsvox-gnus--present-new-page (before)
-  "Read the visible article page if it changed from BEFORE.
+(defun emacsvox-gnus--present-new-page (before page)
+  "Read the visible article PAGE after moving from BEFORE.
 Gnus can leave the cursor near the bottom after scrolling backwards."
-  (when-let* ((page (emacsvox-gnus--visible-page))
-              ((or (eq emacsvox-gnus--page-motion 'restart)
-                   (not (equal page before)))))
-    (pcase-let ((`(,article ,revision ,start ,end) page))
-      ;; Compare the displayed ranges.  A prefix can reverse the direction
-      ;; or move by more than a screen, and lines can wrap or be folded.
-      (when (and (eq emacsvox-gnus--page-motion 'lines)
-                 (eq article (car before)) (eq revision (cadr before)))
-        (if (< start (nth 2 before))
-            (setq end (min end (nth 2 before)))
-          (setq start (max start (nth 3 before)))))
-      (when (< start end)
-        (with-current-buffer article
-          (emacsvox-gnus--call-with-aural-presentation
-           (emacsvox-gnus-message-part-facts 'page 'scroll 'focus-entered)
-           'navigation #'emacsvox-aural--submit-passage
-           (emacsvox-aural-source-substring start end) 'scroll))))))
+  (pcase-let ((`(,article ,revision ,start ,end) page))
+    ;; Compare the displayed ranges.  A prefix can reverse the direction
+    ;; or move by more than a screen, and lines can wrap or be folded.
+    (when (and (eq emacsvox-gnus--page-motion 'lines)
+               (eq article (car before)) (eq revision (cadr before)))
+      (if (< start (nth 2 before))
+          (setq end (min end (nth 2 before)))
+        (setq start (max start (nth 3 before)))))
+    (when (< start end)
+      (with-current-buffer article
+        (emacsvox-gnus--call-with-aural-presentation
+         (emacsvox-gnus-message-part-facts 'page 'scroll 'focus-entered)
+         'navigation #'emacsvox-aural--submit-passage
+         (emacsvox-aural-source-substring start end) 'scroll)))))
+
+(defun emacsvox-gnus--page-boundary (target arguments page)
+  "Identify the edge reached by TARGET with ARGUMENTS when PAGE adds no text."
+  (unless (eq target 'gnus-mouse-pick-article)
+    (let* ((count (prefix-numeric-value (car arguments)))
+           (lines (if (memq target '(gnus-summary-scroll-down gnus-summary-prev-page
+                                     gnus-summary-prev-page-or-article))
+                      (- count) count)))
+      (cond
+       ((and (< lines 0) (= (nth 2 page) (point-min))) "Beginning of message")
+       ((and (> lines 0) (= (nth 3 page) (point-max))) "End of message")))))
+
+(defun emacsvox-gnus--scroll-summary (target original arguments)
+  "Report a page change or boundary after TARGET runs ORIGINAL with ARGUMENTS."
+  (let* ((before (emacsvox-gnus--visible-page))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         notice
+         (presenter
+          (lambda (args value)
+            ;; Keep unrelated results such as a failed search for more articles.
+            (cond
+             ((and before (member args '(("End of message") ("Beginning of message"))))
+              (setq notice (car args)))
+             (t (when value (setq notice 'other))
+                (and outer (funcall outer args value)))))))
+    (prog1 (let ((emacsvox--message-presenter presenter))
+             (apply original arguments))
+      (when-let* ((page (emacsvox-gnus--visible-page)))
+        ;; Overscrolling can discard rows without revealing any new text.
+        (if (or (eq emacsvox-gnus--page-motion 'restart)
+                (not (eq (car page) (car before)))
+                (not (eq (cadr page) (cadr before)))
+                (< (nth 2 page) (nth 2 before))
+                (> (nth 3 page) (nth 3 before)))
+            (emacsvox-gnus--present-new-page before page)
+          (with-current-buffer (car page)
+            (when-let* ((text (or notice (emacsvox-gnus--page-boundary target arguments page)))
+                        ((stringp text)))
+              (emacsvox-aural-submit
+               text :module 'gnus :occasion 'navigation
+               :facts (emacsvox-gnus-message-part-facts 'page 'scroll 'operation-failed)
+               :interruption-policy (if tts-stop-immediately 'lane 'none)
+               :compatibility-actions
+               (when (and notice emacsvox-speak-messages)
+                 (list (emacsvox-aural-compatibility-icon 'key)))))))))))
 
 (cl-loop
  for target in
@@ -854,10 +898,8 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
        "Report one interactive page change after ORIGINAL runs with ARGUMENTS."
        (if (not (ems-interactive-p ',target))
            (apply original arguments)
-         (let ((before (emacsvox-gnus--visible-page))
-               (emacsvox-gnus--page-motion ',motion))
-           (prog1 (apply original arguments)
-             (emacsvox-gnus--present-new-page before)))))
+         (let ((emacsvox-gnus--page-motion ',motion))
+           (emacsvox-gnus--scroll-summary ',target original arguments))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 

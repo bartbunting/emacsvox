@@ -999,7 +999,9 @@
             (wire (car (emacsvox-test--gnus-output
                         (lambda () (execute-kbd-macro (kbd "SPC")))))))
        (should (= start (window-start window)))
-       (should-not (string-match-p "scroll\\|^s$\\|Line " wire))))))
+       (should (string-match "End of message" wire))
+       (should-not (string-match-p "^s$" wire (match-end 0)))
+       (should-not (string-match-p "scroll\\|Line " wire))))))
 
 (ert-deftest emacsvox-gnus-article-navigation-needs-a-displayed-result ()
   "Read each fetched article once and leave stale bodies alone at the edge."
@@ -1323,6 +1325,86 @@
                (should (eq (plist-get facts :message-part-kind) 'page))
                (should (eq (plist-get facts :mail-action-kind) 'scroll))
                (should (equal (plist-get facts :events) '(focus-entered)))))))))))
+
+(ert-deftest emacsvox-gnus-summary-boundaries-are-reported-once ()
+  "At either edge, keep one status and never replay the unchanged page."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (dolist (end '(nil t))
+       (when end
+         (with-current-buffer (window-buffer window)
+           (goto-char (point-max))
+           (set-window-point window (point))
+           (set-window-start window (line-beginning-position -4)))
+         (redisplay t))
+       (dolist (key (if end '("RET" "SPC" "M-- M-RET") '("DEL" "M-RET" "M-- RET")))
+         (dolist (echo '(nil t))
+           (ert-info ((format "%s with message speech %s" key echo))
+             (let* ((before (window-start window))
+                    (result
+                     (emacsvox-test--gnus-output
+                      (lambda ()
+                        (let ((emacsvox-speak-messages echo)
+                              (emacsvox-last-message nil)
+                              (tts-notify-process tts-speaker-process)
+                              (gnus-verbose 6))
+                          (execute-kbd-macro (kbd key))))))
+                    (wire (car result))
+                    (notice (if end "End of message" "Beginning of message")))
+               (should (= before (window-start window)))
+               (should (string-match notice wire))
+               (should-not (string-match-p notice wire (match-end 0)))
+               (should-not (string-match-p "scroll\\|Line [0-9]" wire))
+               (let* ((plan (car (last (cadr result))))
+                      (context (emacsvox-aural-concrete-plan-context plan))
+                      (facts (emacsvox-aural-concrete-plan-facts plan)))
+                 (should (eq (plist-get context :module) 'gnus))
+                 (should (eq (plist-get context :occasion) 'navigation))
+                 (should (eq (plist-get facts :mail-action-kind) 'scroll))
+                 (should (equal (plist-get facts :events) '(operation-failed))))))))))))
+
+(ert-deftest emacsvox-gnus-summary-overscroll-exposes-no-new-lines ()
+  "Moving the final lines upwards can leave the end of the article in view."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (with-selected-window window
+       (goto-char (point-max))
+       (recenter -4))
+     (redisplay t)
+     (let* ((gnus-article-over-scroll t)
+            (start (window-start window))
+            (wire (car (emacsvox-test--gnus-output
+                        (lambda () (execute-kbd-macro (kbd "RET")))))))
+       (should (< start (window-start window)))
+       (should (string-match-p "End of message" wire))
+       (should-not (string-match-p "scroll\\|Line " wire))))))
+
+(ert-deftest emacsvox-gnus-summary-keeps-a-failed-article-search ()
+  "Do not replace a failed move to another article with a page boundary."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (with-selected-window window
+       (goto-char (point-max))
+       (recenter -3))
+     (redisplay t)
+     (let ((gnus-summary-stop-at-end-of-message nil)
+           (gnus-paging-select-next t)
+           (gnus-summary-goto-unread 'always)
+           called)
+       (cl-letf (((symbol-function 'gnus-summary-next-unread-article)
+                  (lambda (&rest _) (setq called t) (message "No more articles"))))
+         (let ((wire (car (emacsvox-test--gnus-output
+                           (lambda ()
+                             (let ((emacsvox-speak-messages t)
+                                   (emacsvox-last-message nil)
+                                   (tts-notify-process tts-speaker-process))
+                               (call-interactively (key-binding (kbd "SPC")))))))))
+           (should called)
+           (should (string-match-p "No more articles" wire))
+           (should-not (string-match-p "End of message\\|scroll\\|Line " wire))))))))
 
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here
