@@ -5505,11 +5505,10 @@ independent of sampled files and the active pack.
 
 For waveform@comma{} pitch sweep and envelope adjustments@comma{} use the
 @ref{spelling-tone-editor, , shared tone editor}. Spelling@comma{} capitalisation@comma{} indentation@comma{} wrapped rows@comma{}
-line conditions@comma{} tree levels and @ref{caps-lock-feedback, , Caps Lock reminders} open it from their respective settings.
-Its controls are shared@comma{} while each destination has its own scope and saving
-rules. For tree entry@comma{} exit and depth feedback@comma{} follow
-@ref{agent-shell-text-trees, , Read and customise text trees}. General personal-rule editing retains its
-own controls.
+line conditions@comma{} tree levels@comma{} @ref{mail-quotation-levels, , mail quotations} and @ref{caps-lock-feedback, , Caps Lock reminders} use
+the same controls. Each has its own scope and saving rules.
+For tree entry@comma{} exit and depth feedback@comma{} follow
+@ref{agent-shell-text-trees, , Read and customise text trees}.
 
 @menu
 * Walkthrough Try A Sound Pack: Sound Pack Walkthrough.  Preview, activate, retain, and restore a sound pack.
@@ -5546,6 +5545,61 @@ unapplied editor adjustments and returns to the same @emph{Edit tone} control.
 The parent menu's @kbd{q} retains its draft@comma{} including an applied change. Line cues
 use the presentation-rule store because they match line conditions. These
 controls change cue output@comma{} not classification of separators or decorated lines.
+
+@subsection Choose how quoted mail sounds
+
+@anchor{mail-quotation-levels}
+
+@cindex quoted mail, voices and sounds
+@cindex quotation levels, mail
+@findex emacsvox-mail-quote-settings
+
+A change of voice helps you follow a reply quoted inside another reply.
+Message@comma{} Notmuch and Gnus share four choices. The nearest quotation@comma{}
+usually marked with one greater-than sign@comma{} uses @code{bolden-medium}. A quotation
+inside it uses @code{lighten}. The third level uses @code{lighten-extra}@comma{} and the
+fourth and deeper levels use @code{smoothen}. These names follow your active
+voice palette.
+
+Press @kbd{C-e H o m} for @emph{Mail quotation levels}@comma{} then @kbd{1} to @kbd{4} for the
+depth you want to change. Each level opens on @emph{Shared}. Press @kbd{v} to
+choose a voice@comma{} @kbd{e} to choose an earcon or @kbd{t} to design a tone. An earcon
+or tone introduces the quotation and leaves its words in the ordinary
+reading voice. Links and emphasis can still have their own voices.
+
+Try an earcon for the second level in Notmuch alone.
+
+@enumerate
+@item
+Open @kbd{C-e H o m 2}. Press @kbd{@key{SPC}} to hear a sample of the shared choice.
+@item
+Press @kbd{n} for Notmuch@comma{} then @kbd{e}. Choose @code{item} and press @kbd{@key{RET}}.
+@item
+Press @kbd{@key{SPC}} to hear the earcon and the sample “Can we meet on Tuesday?”
+Lowercase @kbd{s} stops the sample. Preview enables icons temporarily.
+To hear the earcon in your mail@comma{} enable auditory icons.
+@item
+Press @kbd{a} and @kbd{@key{SPC}} to compare the shared choice. Press @kbd{n r} to make
+Notmuch follow it again@comma{} or @kbd{q} to leave without applying the draft.
+@end enumerate
+
+Use @kbd{m} for composing in Message mode@comma{} including replies from Notmuch@comma{}
+and @kbd{g} for reading Gnus articles. A choice for one mode takes precedence
+over @emph{Shared} at that depth. In a mode@comma{} @kbd{r} removes its override. In
+@emph{Shared}@comma{} @kbd{r} restores the bundled voice and keeps any mode overrides.
+
+If you choose @kbd{t}@comma{} use the @ref{spelling-tone-editor, , shared tone editor}. Press @kbd{@key{SPC}} for the tone
+alone or capital @kbd{P} to hear it with the sample. Here both @kbd{A} and @kbd{W}
+keep the tone in the quotation draft. Return with @kbd{q} to apply or save
+the level.
+
+In the level menu@comma{} capital @kbd{A} applies all four displayed choices for
+this session. Capital @kbd{S} saves and applies them as personal feedback
+rules@comma{} replacing any temporary choices at this level. Other levels stay
+unchanged. Capital @kbd{D} reloads the active choices. Leaving with @kbd{q} or
+@kbd{C-q} discards pending edits. To reverse a change you already applied@comma{}
+restore the previous choice and apply it again. Save again if you changed
+a saved choice.
 
 @node Sound Pack Walkthrough
 @subsection Walkthrough: Try A Sound Pack
@@ -6141,9 +6195,10 @@ including tone timing and shape@comma{} and the shared tone volume through Custo
 
 Spelling feedback@comma{} each capitalisation beep menu@comma{} indentation's pitch-tone
 settings and the five line-condition menus open this editor with capital @kbd{E}.
-Wrapped-row feedback@comma{} @ref{caps-lock-feedback, , Caps Lock reminders} and @ref{agent-shell-text-trees, , tree level feedback} also use it;
-Caps Lock settings opens it with @kbd{e}@comma{} and the tree's Level changes menu uses
-capital @kbd{T}. The title identifies the cue and scope.
+Wrapped-row feedback also uses it. In @ref{caps-lock-feedback, , Caps Lock settings} press @kbd{e}@comma{} in the
+@ref{agent-shell-text-trees, , tree level changes menu} press capital @kbd{T}@comma{} and in a @ref{mail-quotation-levels, , mail quotation level}
+press lowercase @kbd{t}. The title identifies the cue and scope.
+
 In a personal rule@comma{} expand a tone under @emph{Before content} or @emph{After content}
 and open @emph{Design tone}. @kbd{@key{SPC}} plays the tone alone and @kbd{P} previews the rule.
 @kbd{A} stages the edit in that rule. @kbd{W} commits all working rules to the
@@ -6151,11 +6206,12 @@ parent editor's scope. A named tone keeps its reference when you change
 only its volume or shape. Changing its pitch or duration gives this action
 its own values. For a tone calculated from facts@comma{} edit its fields in the
 rule panel.
+
 Waveform@comma{} pitch sweep and envelope controls accompany pitch@comma{} duration and
 individual volume. Adjustments affect only a private draft until you apply
-or save it using the destination's labelled actions. For trees@comma{} those actions
-keep the tone in the pending Trees draft; return to Trees to apply or save
-that draft.
+or save it using the destination's labelled actions. For trees and mail
+quotations@comma{} those actions keep the tone in the parent draft. Return to
+the parent menu to apply or save that draft.
 
 The exercise below uses global spelling at @kbd{C-e H s f E}. Its timing stays
 in Spelling feedback at @kbd{C-e H s f m}; voice@comma{} earcon and tone enablement also
@@ -8559,7 +8615,8 @@ tags@comma{} archive mail@comma{} handle attachments and compose messages.
 
 Moving among Hello widgets speaks each saved search's label and message
 count. When you reach the search field@comma{} you hear “Search field” followed
-by any query already there.
+by the current query@comma{} if any. If the field masks any part of the query@comma{}
+you hear “hidden value” in its place.
 
 @table @kbd
 @item TAB
@@ -8827,6 +8884,11 @@ sign and HTML block quotations rendered by SHR@. A nested quotation folds with
 the passage that contains it. Text without quotation markup stays visible.
 Notmuch's own plain-text citation buttons keep their expanded or collapsed
 state when you restore a quotation.
+
+In a visible quotation@comma{} the voice tells you how deeply the reply is
+nested. To choose a different voice@comma{} tone or earcon@comma{} see
+@ref{mail-quotation-levels, , Choose how quoted mail sounds}. Use the Notmuch choice for reading in Show
+and the Message choice for composing a reply.
 
 @subsection Read a table in an HTML message
 

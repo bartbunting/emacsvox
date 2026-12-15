@@ -29,6 +29,13 @@ profile, listen to ordinary Org, Markdown and rendered HTML headings after
 selecting a physical voice for the group. Check the transition back to body
 text and compare the result with the listening prototype.
 
+** Mail quotation levels
+
+Follow [[file:manual/chapters/aural-presentation.org::*Choose how quoted mail sounds][Choose how quoted mail sounds]] in a fresh profile. Compare the four
+depths in Message, Notmuch and Gnus at your reading rate. Try a tone and
+an earcon in one reader, check links within a quotation and listen for
+the return to your own text. Restore the shared choice afterwards.
+
 ** Complete the changed-menu listening check
 
 Status: implemented; the [[file:transient-menu-audit-2026-11-10.org::*Remaining verification and decisions][10 November audit]] leaves two listening tasks open.

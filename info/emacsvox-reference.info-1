@@ -420,7 +420,7 @@ useful in understanding how emacsvox works with a given package; thus,
 when learning to use the Emacs Web Browser (EWW), read the *Note
 (emacs)EWW:: documentation, then *Note emacsvox-eww::.
 
-   This chapter documents a total of 1785 commands and 274 options.
+   This chapter documents a total of 1786 commands and 274 options.
 
 * Menu:
 
@@ -635,6 +635,8 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-magit-commit:: Magit commit-message feedback.
 * emacsvox-magit-rebase:: Magit rebase feedback.
 * emacsvox-magit-repositories:: Magit repository-list feedback.
+* emacsvox-mail-quote-settings:: Mail quotation feedback.
+* emacsvox-mail-quotes:: Quotation depth in mail.
 * emacsvox-make-mode:: Speech enable make.
 * emacsvox-man:: Speech enable Man.
 * emacsvox-marginalia:: Speech-enable Marginalia.
