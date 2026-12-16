@@ -1436,6 +1436,45 @@ to ORIGINAL unchanged."
 (dolist (command '(newline newline-and-indent electric-newline-and-maybe-indent))
   (advice-add command :around #'emacsvox--advice-newline-around '((name . emacsvox))))
 
+(defun emacsvox--protect-eval-output (value output &optional no-truncate _char-limit)
+  "Keep a private VALUE protected when Emacs prints it to OUTPUT.
+Match the exact printed result, respecting NO-TRUNCATE.  Evaluation
+itself can edit the buffer, move point or switch to another buffer."
+  (when (and (or (buffer-live-p output) (and (eq output t) message-log-max))
+             (emacsvox-aural--private-printed-value-p value))
+    (let* ((print-length (unless no-truncate eval-expression-print-length))
+           (print-level (unless no-truncate eval-expression-print-level))
+           (text (prin1-to-string value)))
+      (with-current-buffer (if (eq output t) (messages-buffer) output)
+        (save-restriction
+          (widen)
+          (let* ((end (if (eq output t) (point-max) (point)))
+                 (start (- end (length text))))
+            (when (and (>= start (point-min))
+                       (equal text (buffer-substring-no-properties start end)))
+              (emacsvox--protect-yanked-range start end 'hidden t))))))))
+
+(advice-add 'elisp--eval-last-sexp-print-value :after #'emacsvox--protect-eval-output
+            '((name . emacsvox)))
+
+(defun emacsvox--protect-eval-expression (original expression &rest arguments)
+  "Protect the result printed by ORIGINAL for EXPRESSION and ARGUMENTS."
+  (let ((value (apply original expression arguments)))
+    (emacsvox--protect-eval-output
+     value (if (car arguments) (current-buffer) t) (cadr arguments))
+    value))
+
+(advice-add 'eval-expression :around #'emacsvox--protect-eval-expression
+            '((name . emacsvox-eval-output) (depth . 10)))
+
+(defun emacsvox--protect-last-sexp-display (start end value &rest _)
+  "Keep VALUE protected from START to END when Return replaces the output."
+  (when (emacsvox-aural--private-printed-value-p value)
+    (emacsvox--protect-yanked-range start end 'hidden t)))
+
+(advice-add 'last-sexp-setup-props :after #'emacsvox--protect-last-sexp-display
+            '((name . emacsvox)))
+
 (defun emacsvox--eval-filter-return (target result)
   "Speak an interactive evaluation RESULT and return it unchanged.
 TARGET identifies the evaluation command."

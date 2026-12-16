@@ -14,7 +14,10 @@
   '((eval-last-sexp :filter-return
      emacsvox--advice-eval-last-sexp-filter-return)
     (eval-expression :filter-return
-     emacsvox--advice-eval-expression-filter-return))
+     emacsvox--advice-eval-expression-filter-return)
+    (eval-expression :around emacsvox--protect-eval-expression)
+    (elisp--eval-last-sexp-print-value :after emacsvox--protect-eval-output)
+    (last-sexp-setup-props :after emacsvox--protect-last-sexp-display))
   "Evaluation commands using individually named native advice.")
 
 (ert-deftest emacsvox-eval-advice-is-directly-registered ()
@@ -109,6 +112,89 @@
                                   ('metadata "link")
                                   (_ "hidden text"))
                                 'core 'inspection))))))))))
+
+(ert-deftest emacsvox-eval-printed-result-stays-private-in-messages ()
+  "Reviewing the echo result must not speak or copy the original secret."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-speak-messages)
+  (dolist (command '(eval-last-sexp eval-expression))
+    (ert-info ((symbol-name command))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (insert "emacsvox-test--eval-value")
+        (let* ((emacsvox-test--eval-value
+                (list (propertize "draft" 'secret ?*)))
+               (values nil) (message-log-max t)
+               (emacsvox-speak-messages nil)
+               (kill-ring nil) (kill-ring-yank-pointer nil)
+               (interprogram-cut-function nil)
+               (tts-quiet t) (emacsvox-use-icons nil)
+               (current-prefix-arg nil) (this-command command))
+          (message "Checking %s" command)
+          (message nil)
+          (let ((start (with-current-buffer (messages-buffer) (point-max))))
+            (dotimes (_ 2)
+              (if (eq command 'eval-last-sexp)
+                  (call-interactively command)
+                (funcall-interactively command 'emacsvox-test--eval-value)))
+            (with-current-buffer (messages-buffer)
+              (should (string-search "draft" (buffer-substring-no-properties start (point-max))))
+              (should-not
+               (string-search "draft" (emacsvox-aural--feedback-copy
+                                       (emacsvox-aural-source-substring start (point-max)))))))
+          (let ((this-command 'emacsvox-speak-message-again))
+            (call-interactively this-command))
+          (should (stringp (car kill-ring)))
+          (should-not (string-search "draft" (car kill-ring))))))))
+
+(ert-deftest emacsvox-eval-protects-only-the-inserted-result ()
+  "An expression may edit the buffer before Emacs prints its value."
+  (dolist (command '(eval-last-sexp eval-expression eval-print-last-sexp))
+    (ert-info ((symbol-name command))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (let ((emacsvox-test--eval-value (propertize "draft" 'secret ?*))
+              (values nil) (tts-quiet t) (emacsvox-use-icons nil)
+              (current-prefix-arg '(4)) (this-command command)
+              (expression '(progn (insert "before ") emacsvox-test--eval-value)))
+          (insert (prin1-to-string expression))
+          (let ((start (point)))
+            (if (eq command 'eval-expression)
+                (funcall-interactively command expression t)
+              (call-interactively command))
+            (insert " after")
+            (should (string-search "draft" (buffer-substring-no-properties start (point))))
+            (let ((spoken (emacsvox-aural--feedback-copy
+                           (emacsvox-aural-source-substring start (point)))))
+              (should (string-search "before " spoken))
+              (should (string-search " after" spoken))
+              (should-not (string-search "draft" spoken)))))))))
+
+(ert-deftest emacsvox-eval-expanding-an-abbreviation-keeps-the-mask ()
+  "Return can expose a protected member beyond the initial print limit."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert "emacsvox-test--eval-value")
+    (let ((emacsvox-test--eval-value (list 1 2 (propertize "draft" 'secret ?*)))
+          (values nil) (eval-expression-print-length 2)
+          (tts-quiet t) (emacsvox-use-icons nil)
+          (current-prefix-arg '(4)) (this-command 'eval-last-sexp)
+          (start (point)))
+      (call-interactively this-command)
+      (insert " after")
+      (goto-char start)
+      (let ((current-prefix-arg nil)
+            (this-command (key-binding (kbd "RET"))))
+        (should (eq this-command 'elisp-last-sexp-toggle-display))
+        (dotimes (i 2)
+          (call-interactively this-command)
+          (let ((raw (buffer-substring-no-properties start (point-max)))
+                (review (emacsvox-aural--feedback-copy
+                         (emacsvox-aural-source-substring start (point-max)))))
+            (if (zerop i) (should (string-search "draft" raw))
+              (should-not (string-search "draft" raw)))
+            (should (string-suffix-p " after" review))
+            (should-not (string-search "draft" review))))))))
 
 (provide 'emacsvox-eval-tests)
 ;;; emacsvox-eval-tests.el ends here
