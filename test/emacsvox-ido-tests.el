@@ -26,7 +26,7 @@
     ido-toggle-ignore
     ido-complete
     ido-switch-buffer ido-switch-buffer-other-window
-    ido-switch-buffer-other-frame ido-display-buffer
+    ido-switch-buffer-other-frame
     ido-find-file ido-find-file-other-frame ido-find-file-other-window
     ido-find-alternate-file ido-find-file-read-only
     ido-find-file-read-only-other-window ido-find-file-read-only-other-frame
@@ -41,6 +41,7 @@
 
 (ert-deftest emacsvox-ido-advice-is-directly-registered ()
   "Migrated IDO advice uses native advice directly."
+  (should (advice-member-p #'emacsvox-ido--visit-buffer 'ido-visit-buffer))
   (dolist (target emacsvox-test--ido-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -542,6 +543,61 @@ Call READER to use a custom prompt instead of the three sample choices."
       (let ((spoken (mapconcat #'cdr (seq-filter (lambda (p) (eq (car p) command)) packets))))
         (should (string-search "beta" spoken))
         (should (string-search "1 choice" spoken))))))
+
+(ert-deftest emacsvox-ido-graphical-display-result ()
+  "Announce the displayed window once and respect a suppressed display."
+  (skip-unless (display-graphic-p))
+  (let ((origin (generate-new-buffer "Display origin"))
+        (target (generate-new-buffer "Zvq Private Note"))
+        (ido-mode 'buffer) (ido-use-virtual-buffers nil)
+        (ido-buffer-history nil) (buffer-name-history nil)
+        (minibuffer-setup-hook (cons #'ido-minibuffer-setup minibuffer-setup-hook)))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer origin)
+          (with-current-buffer target
+            (setq-local header-line-format (propertize "Zvq Private" 'secret t)
+                        buffer-read-only t))
+          (dolist (action '(show prefix frame blocked fallback))
+            (ert-info ((symbol-name action))
+              (delete-other-windows)
+              (let* ((display-buffer-alist
+                      (list (cons (regexp-quote (buffer-name target))
+                                  (if (eq action 'blocked)
+                                      '((display-buffer-no-window) (allow-no-window . t))
+                                    '(display-buffer-pop-up-window)))))
+                     (out (emacsvox-ido-test--choose
+                           (if (eq action 'fallback) "C-x C-b Z v q TAB RET" "z v q RET")
+                           nil nil
+                           (lambda ()
+                             (let ((current-prefix-arg (when (eq action 'prefix) '(4))))
+                               (call-interactively
+                                (if (eq action 'frame)
+                                    #'ido-display-buffer-other-frame
+                                  #'ido-display-buffer))))))
+                     (window (car out))
+                     (spoken (mapconcat #'cdr (nth 1 out)))
+                     (plan (car (last (nth 2 out))))
+                     (context (nth 2 plan)) (facts (nth 3 plan)))
+                (should (eq (current-buffer) origin))
+                (should (eq (plist-get context :module) (if (eq action 'fallback) 'core 'ido)))
+                (should (eq (plist-get context :occasion) 'state-change))
+                (should-not (string-search "Display origin top" spoken))
+                (should-not (string-search "Private" spoken))
+                (if (eq action 'blocked)
+                    (progn
+                      (should-not window)
+                      (should-not (get-buffer-window target))
+                      (should (string-search "No window opened" spoken))
+                      (should (equal (plist-get facts :events) '(operation-failed))))
+                  (should (eq (window-buffer window) target))
+                  (should (string-match "Displayed hidden password Note" spoken))
+                  (should-not (string-search "Displayed" spoken (match-end 0)))
+                  (should (eq (plist-get facts :role) 'buffer-entry))
+                  (should (memq 'read-only (plist-get facts :states)))
+                  (should (equal (plist-get facts :events) '(operation-completed))))))))
+      (kill-buffer origin)
+      (kill-buffer target))))
 
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

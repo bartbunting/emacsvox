@@ -137,20 +137,23 @@ Consume the interactive marker before cleanup can kill related buffers."
   (when (ems-interactive-p 'scratch-buffer)
     (emacsvox-speak--destination 'tick-tick)))
 
+(defun emacsvox--present-displayed-window (window module)
+  "Report the actual WINDOW displayed by MODULE, including a suppressed display."
+  (if (window-live-p window)
+      (let ((buffer (window-buffer window)))
+        (emacsvox-speak--echo-result
+         module (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
+         (append (emacsvox-aural--buffer-entry-facts buffer)
+                 '(:events (operation-completed)))
+         'state-change 'open-object))
+    (emacsvox-speak--echo-result
+     module "No window opened" '(:events (operation-failed)) 'state-change)))
+
 (defun emacsvox--advice-display-buffer-around (original &rest arguments)
   "Report the window returned by interactive calls to ORIGINAL with ARGUMENTS."
   (let* ((interactivep (ems-interactive-p 'display-buffer))
          (window (apply original arguments)))
-    (when interactivep
-      (if (window-live-p window)
-          (let ((buffer (window-buffer window)))
-            (emacsvox-speak--echo-result
-             'core (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
-             (append (emacsvox-aural--buffer-entry-facts buffer)
-                     '(:events (operation-completed)))
-             'state-change 'open-object))
-        (emacsvox-speak--echo-result
-         'core "No window opened" '(:events (operation-failed)) 'state-change)))
+    (when interactivep (emacsvox--present-displayed-window window 'core))
     window))
 
 (defun emacsvox--advice-make-frame-command-after (&rest _)

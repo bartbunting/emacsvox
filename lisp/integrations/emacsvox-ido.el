@@ -405,11 +405,28 @@ choice with a plain copy before the minibuffer setup hooks run."
     (setq emacsvox-ido--completed
           (not (equal ido-text (minibuffer-contents-no-properties))))))
 
+(declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
+
+(defun emacsvox-ido--visit-buffer (original buffer method &optional record)
+  "Report the result when ORIGINAL visits BUFFER by METHOD with RECORD.
+Ido delegates fallback commands to their own interactive feedback."
+  (let* ((display
+          (pcase method
+            ((or 'display 'display-even-when-displayed)
+             (ems-interactive-p 'ido-display-buffer))
+            ('display-other-frame
+             (ems-interactive-p 'ido-display-buffer-other-frame))))
+         (result (funcall original buffer method record)))
+    (when display (emacsvox--present-displayed-window result 'ido))
+    result))
+
+(advice-add 'ido-visit-buffer :around #'emacsvox-ido--visit-buffer)
+
 (cl-loop
  for target in
  '(
    ido-switch-buffer ido-switch-buffer-other-window
-   ido-switch-buffer-other-frame ido-display-buffer
+   ido-switch-buffer-other-frame
    ido-find-file ido-find-file-other-frame ido-find-file-other-window
    ido-find-alternate-file ido-find-file-read-only
    ido-find-file-read-only-other-window ido-find-file-read-only-other-frame)
