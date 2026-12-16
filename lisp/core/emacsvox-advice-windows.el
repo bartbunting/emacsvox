@@ -141,13 +141,16 @@ Consume the interactive marker before cleanup can kill related buffers."
   "Report the window returned by interactive calls to ORIGINAL with ARGUMENTS."
   (let* ((interactivep (ems-interactive-p 'display-buffer))
          (window (apply original arguments)))
-    (when (and interactivep (window-live-p window))
-      (let ((buffer (window-buffer window)))
+    (when interactivep
+      (if (window-live-p window)
+          (let ((buffer (window-buffer window)))
+            (emacsvox-speak--echo-result
+             'core (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
+             (append (emacsvox-aural--buffer-entry-facts buffer)
+                     '(:events (operation-completed)))
+             'state-change 'open-object))
         (emacsvox-speak--echo-result
-         'core (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
-         (append (emacsvox-aural--buffer-entry-facts buffer)
-                 '(:events (operation-completed)))
-         'state-change 'open-object)))
+         'core "No window opened" '(:events (operation-failed)) 'state-change)))
     window))
 
 (defun emacsvox--advice-make-frame-command-after (&rest _)

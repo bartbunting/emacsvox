@@ -1324,7 +1324,7 @@
           (with-current-buffer target
             (setq-local header-line-format (propertize "PrivateWindow" 'secret t)
                         buffer-read-only t))
-          (dolist (form '(suppressed buffer name))
+          (dolist (form '(automatic suppressed buffer name))
             (delete-other-windows)
             (setq-local emacsvox-use-icons t)
             (let* ((emacsvox-last-message nil) (emacsvox-aural-presentation-history nil)
@@ -1336,18 +1336,26 @@
                            (when (eq process tts-speaker-process) (push command writes))))
                         ((symbol-function 'tts-voice-reset-code) (lambda () "")))
                 (setq result
-                      (funcall-interactively
-                       #'display-buffer (if (eq form 'name) (buffer-name target) target)
-                       (if (eq form 'suppressed)
-                           '((display-buffer-no-window) (allow-no-window . t))
-                         '(display-buffer-pop-up-window))))
+                      (funcall (if (eq form 'automatic) #'funcall #'funcall-interactively)
+                               #'display-buffer
+                               (if (eq form 'name) (buffer-name target) target)
+                               (if (memq form '(automatic suppressed))
+                                   '((display-buffer-no-window) (allow-no-window . t))
+                                 '(display-buffer-pop-up-window))))
                 (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
               (let ((wire (apply #'concat (nreverse writes))))
-                (if (eq form 'suppressed)
+                (if (memq form '(automatic suppressed))
                     (progn
                       (should-not result)
                       (should-not (get-buffer-window target))
-                      (should-not (string-match-p "open-object\\|Displayed" wire)))
+                      (should-not (string-match-p "open-object\\|Displayed" wire))
+                      (if (eq form 'automatic)
+                          (should-not (string-search "No window opened" wire))
+                        (should (string-match "No window opened" wire))
+                        (should-not (string-search "No window opened" wire (match-end 0)))
+                        (should (equal (plist-get
+                                        (emacsvox-aural-concrete-plan-facts (car plans)) :events)
+                                       '(operation-failed)))))
                   (should (eq (window-buffer result) target))
                   (should-not (eq result (selected-window)))
                   (should (string-match "open-object" wire))
