@@ -769,5 +769,53 @@ Call READER to use a custom prompt instead of the three sample choices."
               (should (= 1 (cl-count 'close-object (nth 3 out)))))
           (when (buffer-live-p target) (kill-buffer target)))))))
 
+(defvar recentf-mode)
+(defvar recentf-list)
+(defvar bookmark-alist)
+
+(ert-deftest emacsvox-ido-graphical-remove-virtual ()
+  "Only confirm an entry actually removed from recent files."
+  (skip-unless (display-graphic-p))
+  (require 'recentf)
+  (require 'bookmark)
+  (let ((file (expand-file-name "ZvqRecent.txt" temporary-file-directory))
+        (other (expand-file-name "Another.txt" temporary-file-directory))
+        (ido-mode 'buffer) (ido-use-virtual-buffers t)
+        (ido-buffer-history nil) (buffer-name-history nil)
+        (minibuffer-setup-hook (cons #'ido-minibuffer-setup minibuffer-setup-hook))
+        (recentf-mode t))
+    (dolist (action '(head direct))
+      (dolist (source '(only first bookmark))
+        (ert-info ((format "%s %s" action source))
+          (let* ((bookmark-alist (and (eq source 'bookmark)
+                                      (list (list "Entry" (cons 'filename file)))))
+                 (recentf-list (pcase source
+                                 ('only (list file))
+                                 ('first (list file other))
+                                 ('bookmark (list other))))
+                 (sent "")
+                 (emacsvox-ido-test--send
+                  (lambda (_process data) (setq sent (concat sent data))))
+                 (out (emacsvox-ido-test--choose
+                       (if (eq action 'head) "z v q C-k C-g" "z v q RET")
+                       nil nil
+                       (lambda ()
+                         (call-interactively
+                          (if (eq action 'head) #'ido-switch-buffer #'ido-kill-buffer)))))
+                 (label "Removed from recent files")
+                 (plan (seq-find (lambda (p) (equal (cadr p) label)) (nth 2 out))))
+            (should (string-search "ZvqRecent" (mapconcat #'cdr (nth 1 out))))
+            (should (equal recentf-list (unless (eq source 'only) (list other))))
+            (should-not (get-file-buffer file))
+            (should (= (cl-count 'close-object (nth 3 out)) 1))
+            (if (eq source 'bookmark)
+                (progn
+                  (should-not plan)
+                  (should (equal (bookmark-get-filename "Entry") file)))
+              (should (string-match label sent))
+              (should-not (string-search label sent (match-end 0)))
+              (should (eq (plist-get (nth 2 plan) :module) 'ido))
+              (should (equal (plist-get (nth 3 plan) :events) '(operation-completed))))))))))
+
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

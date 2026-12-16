@@ -128,6 +128,22 @@
 (defvar ido-exit)
 (defvar ido-enable-virtual-buffers)
 (defvar ido-virtual-buffers)
+(defvar recentf-list)
+
+(defun emacsvox-ido--recent-choice (name)
+  "Return the virtual choice NAME only if it belongs to recent files."
+  ;; Ido also offers bookmarks, which need not be recent files.
+  (when-let* ((entry (assoc name ido-virtual-buffers))
+              ((member (cdr entry) (bound-and-true-p recentf-list))))
+    entry))
+
+(defun emacsvox-ido--report-removal (entry)
+  "Confirm that the recent file in ENTRY has actually left the list."
+  (when (and entry (not (member (cdr entry) (bound-and-true-p recentf-list))))
+    (emacsvox-aural-submit
+     "Removed from recent files" :module 'ido :occasion 'state-change
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :facts '(:role candidate :events (operation-completed)))))
 
 (defun emacsvox-ido--read (original &rest args)
   "Keep field and default protection while ORIGINAL refreshes its prompt.
@@ -147,7 +163,7 @@ choice with a plain copy before the minibuffer setup hooks run."
         (setq emacsvox-ido--kill-target
               (or (get-buffer name)
                   (and (bound-and-true-p ido-enable-virtual-buffers)
-                       (assoc name ido-virtual-buffers))
+                       (emacsvox-ido--recent-choice name))
                   name)))
       name)))
 
@@ -514,11 +530,12 @@ and Ido starts a new prompt with the remaining choices."
    ((emacsvox-ido--missing-buffer-p) nil)
    (t
     (let* ((name (ido-name (car ido-matches)))
-           (buffer (and name (get-buffer name))))
+           (buffer (and name (get-buffer name)))
+           (recent (unless buffer (emacsvox-ido--recent-choice name))))
       (prog1 (apply original arguments)
         (if (buffer-live-p buffer)
             (emacsvox-ido--buffer-still-open buffer)
-          (emacsvox-icon 'close-object)))))))
+          (emacsvox-ido--report-removal recent)))))))
 
 (advice-add 'ido-kill-buffer-at-head :around #'emacsvox-ido--kill-at-head)
 
@@ -531,8 +548,9 @@ When Ido hands the request to another command, let that command report."
     (cond
      ((buffer-live-p emacsvox-ido--kill-target)
       (emacsvox-ido--buffer-still-open emacsvox-ido--kill-target))
+     ((consp emacsvox-ido--kill-target)
+      (emacsvox-ido--report-removal emacsvox-ido--kill-target))
      ((or (bufferp emacsvox-ido--kill-target)
-          (consp emacsvox-ido--kill-target)
           ;; Ido can create and kill a new name in one command.
           (and (stringp emacsvox-ido--kill-target) (eq result t)))
       (let ((emacsvox-aural-submission-module 'ido))
