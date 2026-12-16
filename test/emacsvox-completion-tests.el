@@ -963,5 +963,53 @@
               (should (equal reports (list (list expected 'completion t))))
               (should (equal icons '(help))))))))))
 
+(ert-deftest emacsvox-completion-graphical-buffer-input-keeps-title-masks ()
+  "Check completion, a common prefix, history, and manual review after each."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((home (generate-new-buffer "Test input origin"))
+         (book (generate-new-buffer "ZebraPrivate: Writer"))
+         (left (generate-new-buffer "YarrowSecret: Reader"))
+         (right (generate-new-buffer "YarrowSecret: Worker"))
+         (tts-speaker-process (make-pipe-process :name "read-buffer" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null")
+         (tts-quiet nil) (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+         (emacsvox-aural-presentation-history-limit 50)
+         (read-buffer-function nil) (completion-auto-select nil)
+         (completion-styles '(basic)))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer home)
+          (dolist (buffer (list book left right))
+            (with-current-buffer buffer
+              (setq-local header-line-format
+                          (list (list :propertize (car (split-string (buffer-name) ":"))
+                                      'secret t)))))
+          (dolist (case '(tab history partial))
+            (ert-info ((symbol-name case))
+              (let* ((buffer-name-history (list (buffer-name book)))
+                     (emacsvox-aural-presentation-history nil)
+                     (command-history nil)
+                     (unread-command-events
+                      (append (kbd (pcase case
+                                     ('tab "Z e b TAB C-e l RET")
+                                     ('partial "Y a r TAB C-e l RET")
+                                     (_ "M-p C-e l RET"))) '(7)))
+                     packets result)
+                (cl-letf (((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text &rest _) (push text packets))))
+                  (setq result (read-buffer "Review: " nil nil))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (should (equal result (if (eq case 'partial) "YarrowSecret: "
+                                        "ZebraPrivate: Writer")))
+                (let ((wire (apply #'concat (nreverse packets))))
+                  (should-not (string-match-p "raPrivate\\|rowSecret" wire))
+                  (should (= 3 (length (split-string wire "hidden password"))))
+                  (unless (eq case 'partial) (should (string-search "Writer" wire))))
+                (should-not (string-match-p "raPrivate\\|rowSecret"
+                                            (format "%S" emacsvox-aural-presentation-history)))))))
+      (delete-process tts-speaker-process)
+      (mapc #'kill-buffer (list home book left right)))))
+
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

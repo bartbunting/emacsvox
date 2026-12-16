@@ -292,6 +292,27 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 
 (defvar emacsvox--minibuffer-completion-status)
 
+(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+
+(defun emacsvox-advice-completion--protect-buffer-input (&optional partial)
+  "Keep buffer title masks on a completed name or a history entry.
+With PARTIAL, the newly completed text can be a prefix shared by
+several names.  Keep protection from every matching title."
+  (when (and (minibufferp) (emacsvox--buffer-name-prompt-p))
+    (let* ((input (minibuffer-contents-no-properties))
+           (match (get-buffer input))
+           (buffers (if match (list match) (and partial (buffer-list)))))
+      (unless (string-empty-p input)
+        (dolist (buffer buffers)
+          (when-let* ((name (buffer-name buffer))
+                      ((string-prefix-p input name completion-ignore-case))
+                      (source (emacsvox--protect-buffer-name name))
+                      ((not (eq name source))))
+            (emacsvox--protect-default-copies
+             (substring source 0 (length input)) (list (minibuffer-prompt-end)))))))))
+
 (defun emacsvox-advice-completion--minibuffer-result (before at-end result status)
   "Report a change from BEFORE, inline STATUS or a list of matches.
 AT-END means completion started at the end of the input.  RESULT is
@@ -299,6 +320,7 @@ the original command's return value."
   (let ((after (minibuffer-contents-no-properties)))
     (cond
      ((and result (not (string-empty-p after)) (not (equal before after)))
+      (emacsvox-advice-completion--protect-buffer-input t)
       ;; Preserve suffix feedback on simple extensions.  With a changed
       ;; prefix or text after point, the old cursor can split the result.
       (let ((start (minibuffer-prompt-end)))
@@ -387,6 +409,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 (defun emacsvox-advice-completion--history ()
   "Speak the history or completion element just inserted."
   (unless (emacsvox-aural--password-input-start)
+    (emacsvox-advice-completion--protect-buffer-input)
     (emacsvox-icon 'select-object)
     (tts-with-punctuations
      'all
