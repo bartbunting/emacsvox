@@ -47,17 +47,17 @@ This tests the namespace, not whether a handle has actually been issued."
   :prefix "emacsvox-aural-")
 
 (defvar-local emacsvox-aural--protected-source-name nil
-  "Buffer name and protected label from the last destination header.")
+  "Buffer name and protected label from the header and frame title.")
 
 (defvar emacsvox-aural--prepare-source-name-function nil
-  "Function to check a source name against its header before recording it.")
+  "Function to check a source name against its titles before recording it.")
 
 (defun emacsvox-aural--feedback-buffer-name (&optional buffer)
   "Return the display name for feedback from BUFFER, defaulting to this buffer.
 Ignore an earlier label after a rename."
   (when-let* ((name (buffer-name buffer)))
     (with-current-buffer (or buffer (current-buffer))
-      (when (and header-line-format emacsvox-aural--prepare-source-name-function)
+      (when emacsvox-aural--prepare-source-name-function
         (funcall emacsvox-aural--prepare-source-name-function name))
       (if (equal name (car emacsvox-aural--protected-source-name))
           (cdr emacsvox-aural--protected-source-name)

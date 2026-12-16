@@ -59,9 +59,36 @@ speech library load independently during native compilation.")
 
 ;;; Helper: Speak Frame Title
 
+(defun emacsvox-speak--format-frame-title (&optional window)
+  "Format the current buffer's title for WINDOW without losing its properties."
+  ;; Emacs 30 needs a face to distinguish adjacent %b fields in plain
+  ;; formats.  Supplying one for :propertize drops masks and voices.
+  (let ((plain (or (stringp frame-title-format)
+                   (and (proper-list-p frame-title-format)
+                        (seq-every-p #'stringp frame-title-format)))))
+    (format-mode-line frame-title-format (and plain 'default) window (current-buffer))))
+
+(defun emacsvox-speak--frame-title (frame)
+  "Return the current title of FRAME with protected fields masked."
+  (let* ((window (frame-selected-window frame))
+         (buffer (window-buffer window))
+         (automatic (and (display-graphic-p frame)
+                         (not (frame-parameter frame 'explicit-name))))
+         ;; Before redisplay the frame name can still refer to a closed
+         ;; buffer.  After redisplay it lacks the title's text properties.
+         (title (if automatic
+                    (with-current-buffer buffer
+                      (emacsvox-speak--format-frame-title window))
+                  (frame-parameter frame 'name))))
+    (with-current-buffer (or (and (not automatic) (get-buffer title)) buffer)
+      ;; A frame title can itself mark the name.  Protect its other
+      ;; copies in the mode line and the source label before submission.
+      (when automatic (emacsvox-speak--remember-frame-title title))
+      (emacsvox-aural--feedback-copy (emacsvox-speak--format-status title t)))))
+
 (defsubst emacsvox-speak-frame-title ()
   "Speak Frame Title"
-  (tts-speak (cdr (assq 'name (frame-parameters))) ))
+  (tts-speak (emacsvox-speak--frame-title (selected-frame))))
 
 ;;;  compute percentage into the buffer:
 
@@ -178,12 +205,21 @@ indicating the arrival  of new mail when displaying the mode line.")
 
 (defsubst emacsvox-get-voicefied-frame-info (frame)
   "Return voicefied version of this frame name."
-  (cond
-   ((= (length (frame-list)) 1) nil)
-   (t
-    (propertize
-     (format " %s " (frame-parameter frame 'name))
-     'personality 'voice-lighten-extra ))))
+  (when (cdr (frame-list))
+    (let ((title (emacsvox-speak--frame-title frame)))
+      (unless (or (string-empty-p title)
+                  (and (not (frame-parameter frame 'explicit-name))
+                       (equal title (emacsvox-aural--feedback-buffer-name
+                                     (window-buffer (frame-selected-window frame))))))
+        (let ((text (concat " " title " ")) (start 0))
+          (while (< start (length text))
+            (let ((end (next-property-change start text (length text))))
+              (unless (or (get-text-property start 'personality text)
+                          (emacsvox-aural--string-style
+                           text start (emacsvox-aural--string-face-snapshot text start)))
+                (put-text-property start end 'personality 'voice-lighten-extra text))
+              (setq start end)))
+          text)))))
 
 ;;;   Speak mode line information
 
@@ -470,7 +506,8 @@ Interactive prefix arg speaks buffer info."
             (vc-state
              (when (and vc-mode (buffer-file-name))
                (vc-state (buffer-file-name))))
-            (frame-info (emacsvox-get-voicefied-frame-info (selected-frame)))
+            (frame-info (unless (stringp mode-line-format)
+                          (emacsvox-get-voicefied-frame-info (selected-frame))))
             (recursion-info
              (emacsvox-get-voicefied-recursion-info (recursion-depth)))
             (dir-info
@@ -640,11 +677,16 @@ Keep the header's protection on every matching field."
                          (get-text-property start property masked) name))
     name))
 
-(defun emacsvox-speak--destination-header (header)
-  "Put the buffer name before HEADER once and remember its protection."
+(defvar-local emacsvox-speak--header-name nil
+  "Buffer name with the protection supplied by the header.")
+
+(defvar-local emacsvox-speak--frame-name nil
+  "Buffer name with the protection supplied by the frame title.")
+
+(defun emacsvox-speak--title-parts (header prior)
+  "Separate the name, remaining detail and matching label in HEADER.
+Only a field shown in this title can replace its mask from PRIOR."
   (let* ((name (buffer-name))
-         ;; Only a field actually shown in this header can replace its mask.
-         (prior (car emacsvox-aural--protected-source-name))
          (base (if (equal name prior) prior name))
          (case-fold-search nil)
          (pattern (emacsvox-speak--header-name-pattern name))
@@ -666,25 +708,60 @@ Keep the header's protection on every matching field."
            (fields (and (not (string-empty-p rest))
                         (emacsvox-speak--protected-title-fields
                          (or label base) rest (emacsvox-aural--mask-passwords rest))))
-           (source (or (car fields) label base))
-           (title (emacsvox-aural--feedback-copy source))
-           (detail (string-trim (emacsvox-aural--feedback-copy (or (cdr fields) rest)))))
-      (setq emacsvox-aural--protected-source-name
-            (unless (equal title name)
-              (cons (emacsvox-speak--name-with-title-masks source)
-                    (substring-no-properties title))))
-      (unless (string-empty-p detail)
-        ;; The header cue belongs with its content, after the name.
-        (put-text-property 0 (length detail) emacsvox-aural-object-property
-                           'destination-header detail)
-        (unless (get-text-property 0 'auditory-icon detail)
-          (put-text-property 0 1 'auditory-icon 'item detail)))
-      (unless label (setq title (propertize title 'personality 'voice-lighten-medium)))
-      (concat
-       (propertize (if (or (string-empty-p title) (string-empty-p detail))
-                       title (concat title " "))
-                   emacsvox-aural-object-property 'destination-buffer)
-       detail))))
+           (source (or (car fields) label base)))
+      (list source (or (cdr fields) rest) label))))
+
+(defun emacsvox-speak--remember-name (source)
+  "Combine the header's SOURCE with the frame masks and return its speech copy."
+  (when (equal source emacsvox-speak--frame-name)
+    (setq source (copy-sequence source))
+    (pcase-dolist (`(,from ,to ,props) (object-intervals emacsvox-speak--frame-name))
+      (when props (add-text-properties from to props source))))
+  (let ((title (emacsvox-aural--feedback-copy source)))
+    (setq emacsvox-aural--protected-source-name
+          (unless (equal title (buffer-name))
+            (cons (emacsvox-speak--name-with-title-masks source)
+                  (substring-no-properties title))))
+    title))
+
+(defun emacsvox-speak--remember-frame-title (title)
+  "Update only the name fields protected by the frame TITLE."
+  (when (or emacsvox-speak--frame-name
+            (text-property-not-all 0 (length title) 'emacsvox-aural--masked-password
+                                   nil (emacsvox-aural--mask-passwords title)))
+    (let ((source (car (emacsvox-speak--title-parts
+                        (emacsvox-speak--protect-header-names title)
+                        emacsvox-speak--frame-name))))
+      (setq emacsvox-speak--frame-name
+            (unless (equal source (emacsvox-aural--feedback-copy source))
+              (emacsvox-speak--name-with-title-masks source)))
+      (emacsvox-speak--remember-name
+       (if (equal (buffer-name) emacsvox-speak--header-name)
+           emacsvox-speak--header-name
+         (buffer-name))))))
+
+(defun emacsvox-speak--destination-header (header)
+  "Put the buffer name before HEADER once and remember its protection."
+  (pcase-let* ((`(,source ,rest ,label)
+                (emacsvox-speak--title-parts header emacsvox-speak--header-name))
+               (detail (string-trim (emacsvox-aural--feedback-copy rest)))
+               (title (emacsvox-speak--remember-name source)))
+    (setq emacsvox-speak--header-name (emacsvox-speak--name-with-title-masks source))
+    (unless (string-empty-p detail)
+      ;; The header cue belongs with its content, after the name.
+      (put-text-property 0 (length detail) emacsvox-aural-object-property
+                         'destination-header detail)
+      (unless (get-text-property 0 'auditory-icon detail)
+        (put-text-property 0 1 'auditory-icon 'item detail)))
+    (unless label (setq title (propertize title 'personality 'voice-lighten-medium)))
+    (concat
+     (propertize (if (or (string-empty-p title) (string-empty-p detail))
+                     title (concat title " "))
+                 emacsvox-aural-object-property 'destination-buffer)
+     detail)))
+
+(defvar-local emacsvox-speak--checked-frame-title nil
+  "Name and literal frame title already checked for protection.")
 
 (defvar-local emacsvox-speak--checked-header nil
   "Name and header already checked for source label protection.")
@@ -702,25 +779,38 @@ Keep the header's protection on every matching field."
       (setcar (cdr copy) (copy-sequence (cadr copy)))
       copy)))
 
+(defun emacsvox-speak--literal-title-copy (form)
+  "Copy FORM only if its fields can be formatted without evaluating Lisp."
+  (cond
+   ((emacsvox-speak--literal-header-field-p form)
+    (emacsvox-speak--copy-header-field form))
+   ((and (proper-list-p form) (seq-every-p #'emacsvox-speak--literal-header-field-p form))
+    (mapcar #'emacsvox-speak--copy-header-field form))))
+
 (defun emacsvox-speak--prepare-source-name (name)
-  "Protect NAME even if the first command reads text before the header.
-Only format literal headers here.  An explicit header review captures
-dynamic titles without evaluating them during unrelated speech."
-  (unless (and (equal name (car emacsvox-speak--checked-header))
-               (equal-including-properties header-line-format
-                                           (cdr emacsvox-speak--checked-header)))
-    (let ((snapshot
-           (cond
-            ((emacsvox-speak--literal-header-field-p header-line-format)
-             (emacsvox-speak--copy-header-field header-line-format))
-            ((and (proper-list-p header-line-format)
-                  (seq-every-p #'emacsvox-speak--literal-header-field-p
-                               header-line-format))
-             (mapcar #'emacsvox-speak--copy-header-field header-line-format)))))
+  "Protect NAME even if the first command reads text before either title.
+Check literal fields here.  Read dynamic titles only during review."
+  (when (and header-line-format
+             (not (and (equal name (car emacsvox-speak--checked-header))
+                       (equal-including-properties header-line-format
+                                                   (cdr emacsvox-speak--checked-header)))))
+    (let ((snapshot (emacsvox-speak--literal-title-copy header-line-format)))
       (setq emacsvox-speak--checked-header (when snapshot (cons name snapshot)))
       (when snapshot
         (save-match-data
-          (emacsvox-speak--destination-header (emacsvox-speak--formatted-header)))))))
+          (emacsvox-speak--destination-header (emacsvox-speak--formatted-header))))))
+  ;; The normal frame format starts with the symbol multiple-frames.
+  (when (and (or (stringp frame-title-format) (consp (car-safe frame-title-format))
+                 (eq (car-safe frame-title-format) :propertize))
+             (not (and (equal name (car emacsvox-speak--checked-frame-title))
+                       (equal-including-properties frame-title-format
+                                                   (cdr emacsvox-speak--checked-frame-title)))))
+    (let ((snapshot (emacsvox-speak--literal-title-copy frame-title-format)))
+      (setq emacsvox-speak--checked-frame-title (when snapshot (cons name snapshot)))
+      (when snapshot
+        (save-match-data
+          (emacsvox-speak--remember-frame-title
+           (emacsvox-speak--format-frame-title)))))))
 
 (setq emacsvox-aural--prepare-source-name-function #'emacsvox-speak--prepare-source-name)
 
