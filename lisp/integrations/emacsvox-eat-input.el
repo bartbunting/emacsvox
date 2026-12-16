@@ -368,9 +368,49 @@ reaches this advice."
     ;; arriving chunk, makes the preceding response obsolete.
     (tts-stop)))
 
+(defun emacsvox-eat--empty-alternate-line-p ()
+  "Whether an interactive Return is at a live shell prompt with no draft.
+Moving to the input area can send a newline.  Require a matching earlier
+prompt or a tmux status row identifying the shell."
+  (and emacsvox-eat--alternate-screen-output
+       (eq emacsvox-eat-application-profile 'terminal)
+       (bound-and-true-p eat--line-mode)
+       (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+       (not emacsvox-eat--secure-input-active-p)
+       (not (eq emacsvox-eat--output-skip-row-p 'protected))
+       (not emacsvox-eat--alternate-multiline-input-p)
+       (not (or (buffer-narrowed-p) (region-active-p)))
+       (= (point-max) (eat-term-end eat-terminal))
+       (< (point) (point-max))
+       (= (point) (eat-term-display-cursor eat-terminal))
+       (get-pos-property (point) 'read-only)
+       (emacsvox-eat--foreground-p)
+       (when-let* ((screen (emacsvox-eat--capture-screen))
+                   (prompt (emacsvox-eat--alternate-prompt screen))
+                   (rows (plist-get screen :rows))
+                   (row (plist-get screen :cursor-row))
+                   (status (car (last rows))))
+         ;; Exclude pending input that itself ends in a prompt sign.
+         (and (string-match-p (rx string-start (* (not (any "$#%>❯")))
+                                  (any "$#%>❯") (* blank) string-end)
+                              prompt)
+              (or (seq-some (lambda (line) (string-prefix-p prompt line))
+                            (seq-take rows row))
+                  (string-match-p
+                   (rx (+ digit) ":" (or "sh" "bash" "dash" "zsh" "ksh" "fish") "*")
+                   status)
+                  ;; A new pane can show tmux until the shell name arrives.
+                  (and (zerop row)
+                       (string-match-p (rx (+ digit) ":tmux*") status)))))
+       (ems-interactive-p 'eat-line-send-input)))
+
 (defun emacsvox--advice-eat-line-send-input-before (&optional no-newline)
   "Prepare line input, interrupting speech only when sending a newline.
 NO-NEWLINE and edits before the terminal end leave speech running."
+  ;; The terminal's read-only display can extend below the shell prompt.
+  ;; Let EAT send the empty line through its normal editable input path.
+  (when (and (not no-newline) eat-terminal (emacsvox-eat--empty-alternate-line-p))
+    (goto-char (point-max)))
   (emacsvox-eat--output-input-boundary)
   (when (and eat-terminal (bound-and-true-p eat--line-mode)
              (plist-get emacsvox-eat--screen-snapshot :alternate-screen)

@@ -1225,10 +1225,12 @@ prefix ARGUMENT enable it, with zero or a negative prefix disable it."
 (defun emacsvox-eat-toggle-alternate-screen-output (&optional argument)
   "Toggle automatic shell replies on alternate screens for this EAT session.
 In the Terminal profile with foreground speech on, hear new output after
-Return when the same prompt comes back.  Other programs can imitate a
-shell.  The switch starts off for each new process.  From frozen review
-it controls the source terminal.  A positive prefix ARGUMENT enables
-the switch and zero or a negative prefix disables it."
+Return when the same prompt comes back.  In line mode, Return with no
+draft at a recognised live shell prompt can send a newline even before
+the editable input area.  Other programs can imitate a shell.
+The switch starts off for each new process.  From frozen review it
+controls the source terminal.  A positive prefix ARGUMENT enables the
+switch and zero or a negative prefix disables it."
   (interactive "P")
   (let (enabled)
     (with-current-buffer (emacsvox-eat--control-buffer)

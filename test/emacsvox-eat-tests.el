@@ -1909,6 +1909,61 @@ Each string is a separately settled reply.  Other steps act in the terminal."
                   'return "\r\nresult\r\n$" " ")
                  '("result" "$ "))))
 
+(ert-deftest emacsvox-eat-alternate-output-line-return-at-empty-live-prompt ()
+  "Submit exactly one newline at a live shell prompt before the status row."
+  (dolist (before '("\e[6;1H[demo] 0:bash*\e[Hhost$ "
+                    "\e[6;1H[demo] 0:tmux*\e[Hhost$ "
+                    "host$ echo earlier\r\nearlier\r\nhost$ "))
+    (let (sent)
+      (should
+       (equal
+        (emacsvox-eat-test--alternate-output
+         before
+         (lambda ()
+           (eat-line-mode)
+           (eat-term-set-parameter eat-terminal 'input-function
+                                   (lambda (_ text) (push text sent)))
+           (should (= (point) (eat-term-display-cursor eat-terminal)))
+           (should (< (point) (eat-term-end eat-terminal)))
+           (execute-kbd-macro (kbd "RET")))
+         "\r\nhost$ ")
+        '(cue)))
+      (should (equal sent '("\n"))))))
+
+(ert-deftest emacsvox-eat-alternate-output-line-return-leaves-review-and-drafts-alone ()
+  "Do not send input from a review position or an uncertain terminal."
+  (dolist (case '(off review draft hidden foreign command protected prefix
+                      programmatic uncertain))
+    (let (sent)
+      (emacsvox-eat-test--alternate-output
+       (concat "\e[6;1H[demo] 0:bash*\e[Hhost$ echo earlier\r\nearlier\r\n"
+               (pcase case
+                 ('hidden "\e[?25lhost$ ")
+                 ('uncertain "\e[6;1H[demo] 0:editor*\e[3;1Hchoice> ")
+                 ('foreign "Confirm? ")
+                 ('command "host$ echo $ ")
+                 (_ "host$ ")))
+       (lambda ()
+         (eat-line-mode)
+         (eat-term-set-parameter eat-terminal 'input-function
+                                 (lambda (_ text) (push text sent)))
+         (pcase case
+           ('off (setq emacsvox-eat--alternate-screen-output nil))
+           ('review (goto-char (point-min)))
+           ('draft (save-excursion (goto-char (point-max)) (insert "draft")))
+           ('protected (setq emacsvox-eat--output-skip-row-p 'protected)))
+         (let ((start (point)))
+           (condition-case nil
+               (pcase case
+                 ('prefix (execute-kbd-macro (kbd "C-u RET")))
+                 ('programmatic (eat-line-send-input))
+                 (_ (execute-kbd-macro (kbd "RET"))))
+             (text-read-only nil))
+           (should (= (point) start)))
+         (when (eq case 'draft)
+           (should (equal (emacsvox-eat--line-input-content) "draft")))))
+      (should-not sent))))
+
 (ert-deftest emacsvox-eat-raw-input-feedback-requires-safe-main-screen ()
   "Raw key feedback requires selected live-follow, main, and nonsecure state."
   (with-temp-buffer
