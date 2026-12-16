@@ -75,6 +75,7 @@
 (defvar-local emacsvox-ido--initial-display nil
   "Non-nil for the first choices after a directory prompt or filter change.")
 
+(defvar ido-find-literal)
 (defvar ido-process-ignore-lists)
 (defvar emacsvox-ido--filter nil
   "Filter state at the last list Ido presented in this reader.")
@@ -121,13 +122,16 @@ part of the prompt, including any protection added by overlays."
   (tts-with-punctuations 'all
     (if (eq emacsvox-ido--directory-prompt 'refresh)
         ;; Ido can change its opening instructions in the same directory.
-        (when (memq this-command '(ido-toggle-literal ido-toggle-vc))
-          (save-match-data
-            (when (string-match
-                   (concat "\\`" (regexp-quote emacsvox-ido--prompt)
-                           (rx (optional "(literal) ") (optional "[-VC] ")))
-                   (minibuffer-prompt))
-              (tts-speak (substring text 0 (match-end 0))))))
+        (pcase this-command
+          ('ido-toggle-literal
+           (emacsvox-ido--announce-setting "Literal" 'literal ido-find-literal))
+          ('ido-toggle-vc
+           (save-match-data
+             (when (string-match
+                    (concat "\\`" (regexp-quote emacsvox-ido--prompt)
+                            (rx (optional "(literal) ") (optional "[-VC] ")))
+                    (minibuffer-prompt))
+               (tts-speak (substring text 0 (match-end 0)))))))
       (emacsvox-aural-submit
        (emacsvox-ido--full-directory text (point-min) (point-max) 'line)
        :module 'ido :occasion 'navigation
@@ -511,8 +515,7 @@ Changing the matching rules can make Ido close and reopen the prompt."
            (if ido-everywhere " on " " off "))))
 
 (emacsvox-ido--define-advice ido-toggle-case :after
-  (emacsvox-icon (if ido-case-fold 'on 'off))
-  (tts-speak (format "Case %s" (if ido-case-fold 'on 'off))))
+  (emacsvox-ido--setting "Case sensitive" 'case-sensitive (not ido-case-fold)))
 
 (emacsvox-ido--define-advice ido-toggle-regexp :after
   (emacsvox-ido--setting "Regexp" 'regexp ido-enable-regexp))
