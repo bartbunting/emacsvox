@@ -57,6 +57,7 @@
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
 (declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
 (declare-function emacsvox-minibuffer-setup-hook "emacsvox-advice-input" ())
@@ -112,39 +113,47 @@
            (and (bound-and-true-p ivy--minibuffer)
                 (emacsvox--buffer-name-prompt-p)))))
 
-(defun emacsvox-ivy--protect-name (name)
-  "Look up NAME without a mark prefix added by Ivy."
-  (cond
-   ((not (stringp name)) name)
-   ((and (bound-and-true-p ivy-marked-candidates)
-         (string-prefix-p ivy-mark-prefix name)
-         (member name ivy-marked-candidates))
-    (let ((start (length ivy-mark-prefix)))
-      (concat (substring name 0 start)
-              (emacsvox--protect-buffer-name (substring name start)))))
-   (t (emacsvox--protect-buffer-name name))))
-
-(defun emacsvox-ivy--protect-buffer-rows (arguments)
-  "Restore title masks on visible rows in ARGUMENTS before Ivy decorates them."
-  (if (emacsvox-ivy--buffer-reader-p)
-      (list (mapcar #'emacsvox-ivy--protect-name (car arguments)))
-    arguments))
-
 (defvar-local emacsvox-ivy--field-mask nil
   "Protection on the editable field in this Ivy prompt.")
 
+(defvar-local emacsvox-ivy--protected-default nil
+  "Speech copy of the default with masks from the original prompt and input.")
+
 (defun emacsvox-ivy--protect-choice (choice)
-  "Keep masks from this field or from an individual buffer on CHOICE."
-  (cond
-   ((and emacsvox-ivy--field-mask (stringp choice))
-    (propertize choice 'emacsvox-aural--password-source emacsvox-ivy--field-mask))
-   ((emacsvox-ivy--buffer-reader-p) (emacsvox-ivy--protect-name choice))
-   (t choice)))
+  "Keep field, default and title masks on CHOICE, accounting for Ivy's mark."
+  (when (stringp choice)
+    (let* ((marked (and (bound-and-true-p ivy-marked-candidates)
+                        (string-prefix-p ivy-mark-prefix choice)
+                        (member choice ivy-marked-candidates)))
+           (start (if marked (length ivy-mark-prefix) 0))
+           (name (if marked (substring choice start) choice)))
+      (cond
+       (emacsvox-ivy--field-mask
+        (setq name (propertize name 'emacsvox-aural--password-source
+                               emacsvox-ivy--field-mask)))
+       ((equal name emacsvox-ivy--protected-default)
+        (setq name (copy-sequence name))
+        (emacsvox--protect-default-copies emacsvox-ivy--protected-default nil name))
+       ((emacsvox-ivy--buffer-reader-p)
+        (setq name (emacsvox--protect-buffer-name name))))
+      (setq choice (if marked (concat (substring choice 0 start) name) name))))
+  choice)
+
+(defun emacsvox-ivy--protect-rows (arguments)
+  "Protect visible rows in ARGUMENTS before Ivy decorates them."
+  ;; Ivy can format the list in the originating buffer.
+  (if-let* ((window (active-minibuffer-window)))
+      (with-current-buffer (window-buffer window)
+        (if (or emacsvox-ivy--protected-default (emacsvox-ivy--buffer-reader-p))
+            (list (mapcar #'emacsvox-ivy--protect-choice (car arguments)))
+          arguments))
+    arguments))
 
 (defun emacsvox-ivy--copy-candidates (original)
   "Let ORIGINAL copy all matches with their speech masks intact."
   (if (or (use-region-p)
-          (not (or emacsvox-ivy--field-mask (emacsvox-ivy--buffer-reader-p))))
+          (not (or emacsvox-ivy--field-mask emacsvox-ivy--protected-default
+                   (emacsvox-ivy--buffer-reader-p))))
       (funcall original)
     ;; Ivy copies the collection, which can include rows outside the display.
     (let ((ivy--old-cands (mapcar #'emacsvox-ivy--protect-choice ivy--old-cands)))
@@ -152,7 +161,19 @@
 
 (defun emacsvox-ivy--prepare-prompt ()
   "Protect the prompt and arrange to check the answer before exit hooks read it."
-  (emacsvox-ivy--protect-buffer-input)
+  ;; Ivy keeps its own default and rebuilds the prompt on every display.
+  (when-let* (((fboundp 'emacsvox--prompt-default-copies))
+              (value (ivy-state-def ivy-last))
+              ((stringp value))
+              ((not (string-empty-p value)))
+              (source (if (emacsvox-ivy--buffer-reader-p)
+                          (emacsvox--protect-buffer-name value)
+                        value))
+              (copy (substring-no-properties value)))
+    (emacsvox--protect-default-copies source (emacsvox--prompt-default-copies value) copy)
+    (when (text-property-not-all 0 (length copy) 'emacsvox-aural--password-source nil copy)
+      (setq-local emacsvox-ivy--protected-default copy)))
+  (emacsvox-ivy--protect-prompt)
   (add-hook 'minibuffer-exit-hook #'emacsvox-ivy--protect-input -90 t))
 
 (defun emacsvox-ivy--protect-input ()
@@ -161,35 +182,41 @@
     (save-excursion
       (goto-char (minibuffer-prompt-end))
       (let* ((end (line-end-position))
-             (mask (emacsvox--completion-field-mask end)))
+             (mask (emacsvox--completion-field-mask end emacsvox-ivy--protected-default)))
         ;; A redraw can strip the only indication that the input was private.
         (when mask (setq-local emacsvox-ivy--field-mask mask))
         (when emacsvox-ivy--field-mask
           (emacsvox--protect-yanked-range
            (if mask end (point)) (point-max) emacsvox-ivy--field-mask)))))
-  (emacsvox-ivy--protect-buffer-input))
+  (emacsvox-ivy--protect-prompt))
 
-(defun emacsvox-ivy--protect-buffer-input ()
-  "Keep the buffer title protected as Ivy rewrites the prompt and input."
-  (when (emacsvox-ivy--buffer-reader-p)
-    (save-match-data
-      (save-excursion
-        ;; Ivy adds the current match count before the original prompt.
-        (when-let* ((default (ivy-state-def ivy-last))
-                    ((stringp default))
-                    (source (emacsvox--protect-buffer-name default))
-                    ((not (eq default source))))
-          (goto-char (point-min))
-          (let ((case-fold-search nil))
-            (while (search-forward default (minibuffer-prompt-end) t)
-              (emacsvox--protect-default-copies source (list (match-beginning 0))))))
-        ;; The other lines are the displayed candidates, separate from input.
-        (goto-char (minibuffer-prompt-end))
-        (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
-          (save-restriction
-            (narrow-to-region (point-min) (line-end-position))
-            (emacsvox-advice-completion--protect-buffer-input
-             (memq this-command '(ivy-partial ivy-partial-or-done)))))))))
+(defun emacsvox-ivy--protect-prompt ()
+  "Protect default and title copies as Ivy rewrites the prompt and input."
+  (save-excursion
+    (goto-char (minibuffer-prompt-end))
+    ;; Candidate rows follow the editable line.
+    (save-restriction
+      (narrow-to-region (point-min) (line-end-position))
+      (when-let* ((marked (bound-and-true-p ivy-marked-candidates))
+                  ((or emacsvox-ivy--protected-default (emacsvox-ivy--buffer-reader-p)))
+                  (input (minibuffer-contents-no-properties))
+                  ((member input marked)))
+        (emacsvox--protect-default-copies
+         (emacsvox-ivy--protect-choice input) (list (point))))
+      (when-let* ((value emacsvox-ivy--protected-default))
+        (save-match-data
+          (let ((case-fold-search nil) copies)
+            (when (equal value (minibuffer-contents-no-properties))
+              (push (point) copies))
+            ;; The match count shifts the default relative to the original prompt.
+            (goto-char (point-min))
+            (while (search-forward value (minibuffer-prompt-end) t)
+              (push (match-beginning 0) copies))
+            (emacsvox--protect-default-copies value copies))))
+      (when (and (emacsvox-ivy--buffer-reader-p)
+                 (fboundp 'emacsvox-advice-completion--protect-buffer-input))
+        (emacsvox-advice-completion--protect-buffer-input
+         (memq this-command '(ivy-partial ivy-partial-or-done)))))))
 
 (defun emacsvox-ivy--display ()
   "Return Ivy's displayed index, count, value and extra prompt text."
@@ -269,7 +296,7 @@ Both keyboard navigation and asynchronous results update this display."
             (intern (format "emacsvox--advice-%s-after" target))))
     emacsvox-ivy--switch-targets)
    '((ivy--minibuffer-setup :after emacsvox-ivy--prepare-prompt)
-     (ivy--wnd-cands-to-str :filter-args emacsvox-ivy--protect-buffer-rows)
+     (ivy--wnd-cands-to-str :filter-args emacsvox-ivy--protect-rows)
      (ivy-kill-ring-save :around emacsvox-ivy--copy-candidates)
      (ivy--insert-minibuffer :after emacsvox--advice-ivy--insert-minibuffer-after)
      (ivy-read :before emacsvox--advice-ivy-read-before)))

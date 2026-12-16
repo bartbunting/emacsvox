@@ -304,5 +304,85 @@
                     (should-not (string-match-p "Start\\|Field\\|Frost" trace))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-ivy-graphical-protected-default ()
+  "Match the default across the prompt, displayed candidates, copies and exit."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((tts-speaker-process (make-pipe-process :name "ivy-default" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+         (emacsvox-aural-presentation-history-limit 50)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (ivy-last (make-ivy-state)) (ivy-history nil)
+         (kill-ring nil) (kill-ring-yank-pointer nil)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (ivy-auto-select-single-candidate nil) (ivy-mark-prefix ">")
+         (completing-read-function #'ivy-completing-read)
+         (value "PrivateText")
+         (protected (concat (propertize "Private" 'secret t) "Text")))
+    (unwind-protect
+        (pcase-dolist
+            (`(,source ,keys ,expected)
+             '((prompt "C-e b RET" "PrivateText")
+               (default "M-w RET" "PrivateText")
+               (default "C-p RET" "Another")
+               (initial "C-a C-k C-p C-e b RET" "Another")
+               (field "C-n C-e b RET" "PrivateTextField")
+               (overlay "C-n C-e b RET" "PrivateTextField")
+               (default "M-a C-e b RET" ">PrivateText")
+               (plain "RET" "PrivateText")))
+          (ert-info ((format "%s %s" source keys))
+            (let ((emacsvox-aural-presentation-history nil)
+                  (unread-command-events nil)
+                  packets result reviewed)
+              (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text packets) (funcall queue text))))
+                (setq result
+                      (minibuffer-with-setup-hook
+                          (lambda ()
+                            (let ((start (minibuffer-prompt-end)))
+                              (pcase source
+                                ('field
+                                 (put-text-property start (point-max)
+                                                    'emacsvox-aural--password-source t))
+                                ('overlay
+                                 (overlay-put (make-overlay start (point-max)) 'secret t))))
+                            (add-hook 'minibuffer-exit-hook
+                                      (lambda ()
+                                        (setq reviewed
+                                              (emacsvox-aural--feedback-copy
+                                               (emacsvox-aural-source-substring
+                                                (point-min) (point-max)))))
+                                      nil t)
+                            (setq unread-command-events (append (kbd keys) '(7))))
+                        (completing-read
+                         (format-prompt "Pick" (if (eq source 'prompt) protected value))
+                         (if (memq source '(field overlay))
+                             (list value "PrivateTextField")
+                           (list "Another" value))
+                         nil nil (when (memq source '(initial field overlay)) value) nil
+                         (if (memq source '(prompt plain)) value protected))))
+                (when (equal keys "M-w RET")
+                  (should (equal (current-kill 0 t) "Another\nPrivateText"))
+                  (call-interactively #'emacsvox-speak-current-kill))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (should (equal result expected))
+              (let ((spoken (apply #'concat (nreverse packets))))
+                (should (string-search "2 of 2" spoken))
+                (should (string-search "Text" spoken))
+                (when (eq source 'initial)
+                  (should (string-search "1 of 2, Another" spoken)))
+                (when (equal expected "Another")
+                  (should (string-search expected spoken)))
+                (if (eq source 'plain)
+                    (should (string-search expected spoken))
+                  (dolist (trace (list spoken reviewed
+                                       (prin1-to-string emacsvox-aural-presentation-history)))
+                    (should-not (string-search "Private" trace))
+                    (when (memq source '(field overlay))
+                      (should-not (string-search "TextField" trace)))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-ivy-tests)
 ;;; emacsvox-ivy-tests.el ends here

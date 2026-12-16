@@ -413,28 +413,38 @@ When CHOICE is a separate speech string, mark only that string."
             (if choice
                 (put-text-property start end 'emacsvox-aural--password-source kind choice)
               (dolist (dest copies)
-                (emacsvox--protect-yanked-range (+ dest start) (+ dest end) kind)))))))))
+                (emacsvox--protect-yanked-range
+                  (+ dest start) (+ dest end) (if (eq kind t) 'completion-default kind))))))))))
 
 (defun emacsvox--buffer-name-prompt-p ()
   "Return non-nil while a native buffer reader owns this prompt."
   (or (eq minibuffer-history-variable 'buffer-name-history)
       (eq minibuffer-completion-table 'internal-complete-buffer)))
 
-(defun emacsvox--completion-field-mask (end)
-  "Return the protection on editable input up to END, excluding any candidate rows."
+(defun emacsvox--completion-field-mask (end &optional default)
+  "Return protection on editable input up to END, excluding candidate rows.
+Masks restored from DEFAULT protect that choice alone.  Independent field
+properties and overlays still protect the entire completion list."
   (when (minibufferp)
-    (let ((pos (minibuffer-prompt-end))
-          (titles (emacsvox--buffer-name-prompt-p))
-          kind)
+    (let* ((start (minibuffer-prompt-end))
+           (pos start)
+           (copy (and default (equal default (buffer-substring-no-properties start end))))
+           (titles (emacsvox--buffer-name-prompt-p))
+           kind)
       (while (and (< pos end) (not kind))
-        (setq kind
-              (cond
-               ((or (invisible-p pos)
-                    (eq (emacsvox-aural--password-at-p pos) 'hidden)) 'hidden)
-               ((get-char-property pos 'secret) t)
-               ;; Each buffer candidate has its own title masks.
-               ((and (not titles) (emacsvox-aural--password-at-p pos)) t))
-              pos (next-char-property-change pos end)))
+        (let ((source (emacsvox-aural--password-at-p pos))
+              (restored (and copy (get-text-property
+                                   (- pos start) 'emacsvox-aural--password-source default))))
+          (setq kind
+                (cond
+                 ((invisible-p pos) 'hidden)
+                 ((get-char-property pos 'secret) t)
+                 ((and restored (or (eq source 'completion-default)
+                                    (and (eq source 'hidden) (eq restored 'hidden)))) nil)
+                 ((eq source 'hidden) 'hidden)
+                 ;; Each buffer candidate has its own title masks.
+                 ((and (not titles) source) t))
+                pos (next-char-property-change pos end))))
       kind)))
 
 (defun emacsvox--protect-buffer-name (name)
