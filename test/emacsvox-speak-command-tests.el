@@ -901,6 +901,56 @@
         (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
         (when old-help (with-current-buffer old-help (rename-buffer "*Help*")))))))
 
+(ert-deftest emacsvox-speak-block-graphical-header-keeps-state-without-changing-it ()
+  "Review a folded header with and without its cue or an enclosing event."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-hide)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "> First line\n> Second line\nTail\n")
+      (goto-char 3)
+      (let* ((emacsvox-speak-messages t) (inhibit-message nil)
+             (emacsvox-last-message nil) (current-prefix-arg nil)
+             (this-command 'emacsvox-hide-or-expose-block)
+             (action (lambda () (call-interactively this-command)))
+             (change (cadr (emacsvox-test--block-output action)))
+             (id (emacsvox-aural-concrete-plan-object-id change)))
+        (let ((this-command 'emacsvox-speak-line))
+          (dolist (emacsvox-use-icons '(t nil))
+            (let* ((reader (if emacsvox-use-icons action
+                             (lambda ()
+                               (emacsvox-aural-call-with-submission
+                                action :module 'core :occasion 'navigation
+                                :facts '(:events (focus-entered))))))
+                   (output (emacsvox-test--block-output reader))
+                   (wire (car output)) (plan (cadr output))
+                   (facts (emacsvox-aural-concrete-plan-facts plan))
+                   (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (string-match-p "First" wire))
+              (should-not (string-match-p "Second" wire))
+              (should (= (1- (length (split-string wire "ellipses" nil)))
+                         (if emacsvox-use-icons 1 0)))
+              (should (eq (plist-get context :module) 'core))
+              (should (eq (plist-get context :occasion) 'navigation))
+              (should (equal (emacsvox-aural-concrete-plan-object-id plan) id))
+              (should (eq (plist-get facts :visibility) 'folded))
+              (should (memq 'folded (plist-get facts :states)))
+              (should-not (memq 'state-changed (plist-get facts :events)))
+              (unless emacsvox-use-icons
+                (should (memq 'focus-entered (plist-get facts :events)))))))
+        (let* ((this-command 'emacsvox-speak-visual-line)
+               (output (emacsvox-test--block-output action))
+               (plan (cadr output)))
+          (should (string-match-p "First" (car output)))
+          (should (equal id (emacsvox-aural-concrete-plan-object-id plan)))
+          (should (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :visibility)
+                      'folded)))
+        (emacsvox-test--block-output action)
+        (let* ((this-command 'emacsvox-speak-line)
+               (plan (cadr (emacsvox-test--block-output action))))
+          (should-not (plist-get (emacsvox-aural-concrete-plan-facts plan) :visibility)))))))
+
 (ert-deftest emacsvox-speak-message-repeat-copies-only-the-replayed-line ()
   "Logging, repetition counts and multiline messages must preserve a mask."
   (let ((message-log-max 300)

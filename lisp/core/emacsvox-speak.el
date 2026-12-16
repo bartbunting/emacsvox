@@ -674,6 +674,28 @@ interruption so native submissions can apply their complete delivery policy."
             (setq line (concat linenum " " line)))
           (funcall speaker line))))))
 
+(defun emacsvox-speak--line-block ()
+  "Return the block identity when reading a folded header."
+  (when (and (get-text-property (point) 'emacsvox-hidden-block)
+             (fboundp 'emacsvox-hide--block-bounds))
+    (pcase-let ((`(,start . ,end) (emacsvox-hide--block-bounds)))
+      (when (= start (line-beginning-position))
+        (list 'block start end)))))
+
+(defun emacsvox-speak--line-facts (block)
+  "Include the current state of BLOCK without announcing a change."
+  (if block
+      (emacsvox-aural-merge-facts
+       emacsvox-aural-submission-facts '(:states (folded) :visibility folded))
+    (copy-tree emacsvox-aural-submission-facts)))
+
+(defun emacsvox-speak--line-object (text block)
+  "Identify BLOCK in TEXT unless the source has a more specific object."
+  (if (and block (not (text-property-not-all
+                       0 (length text) emacsvox-aural-object-property nil text)))
+      (propertize text emacsvox-aural-object-property block)
+    text))
+
 (defun emacsvox-speak--present-physical-line
     (&optional arg compatibility-actions)
   "Present the current physical line as one native transaction.
@@ -683,11 +705,12 @@ while extracting the line become ordered compatibility actions, and semantic
 line conditions remain action-only submissions.  COMPATIBILITY-ACTIONS are
 placed around the same content without escaping replaceable delivery."
   (when arg (setq arg (prefix-numeric-value arg)))
-  (let* ((context
+  (let* ((block (emacsvox-speak--line-block))
+         (context
           (or
            emacsvox-aural-submission-context
            (emacsvox-aural-capture-context
-            emacsvox-aural-submission-module
+            (or emacsvox-aural-submission-module emacsvox-aural-module (and block 'core))
             (or emacsvox-aural-submission-occasion 'navigation))))
          (module
           (or
@@ -698,13 +721,14 @@ placed around the same content without escaping replaceable delivery."
            emacsvox-aural-submission-occasion
            (plist-get context :occasion)
            'navigation))
-         (facts (copy-tree emacsvox-aural-submission-facts))
+         (facts (emacsvox-speak--line-facts block))
          action-arguments
          content
          icons)
     (let ((emacsvox-aural-submission-context context)
           (emacsvox-aural-submission-module module)
-          (emacsvox-aural-submission-occasion occasion))
+          (emacsvox-aural-submission-occasion occasion)
+          (emacsvox-aural-submission-facts facts))
       (cl-letf
           (((symbol-function 'emacsvox-icon)
             (lambda (icon)
@@ -722,7 +746,7 @@ placed around the same content without escaping replaceable delivery."
         (cond
          (content
           (emacsvox-aural-submit
-           content
+           (emacsvox-speak--line-object content block)
            :facts facts
            :context context
            :module module
@@ -861,11 +885,12 @@ use independent first, middle and last cues in the same speech transaction."
           (cond
            ((looking-at "^ *") 'left)
            ((looking-at " *$") 'right)))
+         (block (emacsvox-speak--line-block))
          (context
           (or
            emacsvox-aural-submission-context
            (emacsvox-aural-capture-context
-            emacsvox-aural-submission-module
+            (or emacsvox-aural-submission-module emacsvox-aural-module (and block 'core))
             (or emacsvox-aural-submission-occasion 'navigation))))
          (module
           (or
@@ -876,7 +901,7 @@ use independent first, middle and last cues in the same speech transaction."
            emacsvox-aural-submission-occasion
            (plist-get context :occasion)
            'navigation))
-         (facts (copy-tree emacsvox-aural-submission-facts))
+         (facts (emacsvox-speak--line-facts block))
          (compatibility-actions
           (when
               (and icon (not (memq condition '(empty whitespace-only))))
@@ -915,7 +940,7 @@ use independent first, middle and last cues in the same speech transaction."
          condition compatibility-actions))
        ((not (string-empty-p line))
         (emacsvox-aural-submit
-         line
+         (emacsvox-speak--line-object line block)
          :facts facts
          :context context
          :module module
