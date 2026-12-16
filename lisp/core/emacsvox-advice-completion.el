@@ -296,6 +296,22 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
 
+(defun emacsvox-advice-completion--protect-buffer-choices (arguments)
+  "Restore title masks before Emacs renders the choices in ARGUMENTS.
+Keep the full names for insertion, including rows added on scrolling."
+  (if (not (and (minibufferp) (emacsvox--buffer-name-prompt-p)))
+      arguments
+    (cons
+     (mapcar
+      (lambda (item)
+        (let* ((name (if (consp item) (car item) item))
+               (marked (if (stringp name) (emacsvox--protect-buffer-name name) name)))
+          (cond ((eq marked name) item)
+                ((consp item) (cons marked (cdr item)))
+                (t marked))))
+      (car arguments))
+     (cdr arguments))))
+
 (defun emacsvox-advice-completion--protect-buffer-input (&optional partial)
   "Keep buffer title masks on a completed name or a history entry.
 With PARTIAL, the newly completed text can be a prefix shared by

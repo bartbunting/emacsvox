@@ -852,6 +852,12 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (define-key minibuffer-local-completion-map "\C-o" 'switch-to-completions)
 
+;; The order table must see the same string objects as the renderer.
+(advice-add
+ 'display-completion-list :filter-args
+ #'emacsvox-advice-completion--protect-buffer-choices
+ '((name . emacsvox-buffer-labels) (depth . -10)))
+
 (advice-add
  'display-completion-list :after #'emacsvox-speak-completion--remember-order
  '((name . emacsvox)))
