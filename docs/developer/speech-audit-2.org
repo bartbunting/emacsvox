@@ -89,9 +89,12 @@ and enabled diagnostic logs.
 - Listen for one completion sound on Return in Vertico. Check Ido’s
   completion counts and confirmation messages on both speech routes.
   Check Han, Kana and Hangul pronunciation with the target voices.
-- Check block prefix matching, independent folds and voices when
-  reading quoted blocks. Check copied folds in completion, EWW
-  filters and chapter boundaries in whole-book reading.
+- Check how folded headers identify the block. Decide how full review
+  should treat independent folds, the header voice and the initial
+  fold confirmation. Choose feedback for an invalid custom prefix.
+- Character and property Help can still read protected strings from
+  a tooltip or a different part of a button. Check copied folds in
+  completion, EWW filters and boundaries between EPUB chapters.
 - Choose the status wording for Ido’s literal and case matching
   controls. Listen for the directory on entry and on changes only.
 - Continue with file operations, voice overrides, structured documents,
@@ -585,6 +588,13 @@ also change the words spoken or reveal folded text. Speech now copies
 the text directly and uses only the standard face and category
 conversions.  (=55f3a94bb=)
 
+** The first edit after a mode change
+
+On Emacs 30 and 31, the first insertion under a secret overlay could
+lose its protection after a major mode change. The buffer now starts
+watching its edits again while that overlay remains. Later copies keep
+the mask even after the overlay is gone.  (=ff172a9c1=)
+
 ** Pasting into a password field
 
 A paste into an EWW password field could be spoken before EWW masked the
@@ -593,6 +603,46 @@ entire inserted value. Pasting the same public text elsewhere remains
 audible.  (=3c4fac8bc=)
 
 * Visibility and voices
+
+** Folding and reading quotations and comments
+
+A tab in a prefix could prevent a match and a short final line could
+stop folding with an error. Matching now uses the literal characters.
+A custom prefix such as =[= works too. An empty or unrelated prefix
+cannot change which lines fold.  (=69b7203de=, =7b271bdaf=)
+
+Opening one quote could open its neighbour. Reviewing from inside a
+fold could miss the first line. Reading and opening now use the same
+block boundaries, including when adjacent prefixes have equal lengths.
+(=3a4479bac=)
+
+=C-e C-j= could leave quoted words in a shared buffer, where a later
+word expansion could find them. Review now masks protected content
+first, prepares the text in a temporary buffer and submits it from
+the original buffer. Long readings respect the window height.
+(=5b37c7da6=)
+
+Folding replaced muted words, emphasis and quote depth with one voice.
+Opening the block then erased explicit voices. The fold voice now
+applies to plain text on a speech copy. Setting a fold’s priority
+leaves Gnus highlighting and later voices alone.  (=4f346c2c7=,
+=973723f93=)
+
+A buffer’s visibility rules could leave the body visible. Opening a
+block could also remove independent folds and cursor constraints.
+An overlay now controls only the quoted body.  (=ee37de1a6=)
+
+On a single quoted line, =C-e C-j= could give two failures and a
+repeated =C-e j= could give none. Each failed attempt now gives one
+result when messages are enabled. Fold changes identify the block and
+its visibility. A whole-buffer command reports a count and leaves
+spurious failures out of Messages.  (=e363cf300=, =429d30acc=)
+
+Folding a quote put its prefix on every word as a text property.
+Inspecting a public character could then read a protected name and
+keep it in Recent Feedback and diagnostics. Emacsvox now records the
+prefix length and looks up the text only while reading the block.
+(=9816594e0=)
 
 ** Paragraph openings
 
