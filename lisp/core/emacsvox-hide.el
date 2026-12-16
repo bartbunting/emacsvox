@@ -265,8 +265,10 @@ Returns t if a block was found and hidden."
             (emacsvox-hide--fold-body start (point))
             (add-text-properties
              begin (point)
-             (list 'emacsvox-hide-block-prefix (nth 2  prefix)
-                   'emacsvox-hidden-block (cl-first prefix))))
+             ;; Each block needs a distinct boundary, even for equal lengths.
+             ;; Character Help can print these properties on any public word.
+             (list 'emacsvox-hide-block-prefix (list (length (nth 2 prefix)))
+                   'emacsvox-hidden-block (car prefix))))
           (emacsvox-hide--report
            (propertize (format "Hid %s %s lines" count (car prefix))
                        emacsvox-aural-object-property (list 'block begin (point)))
@@ -420,14 +422,26 @@ buffer to be hidden or exposed."
 
 ;;;   speaking blocks sans prefix
 
+(defun emacsvox-hide--prefix-text (key start end)
+  "Recover the prefix for KEY within START and END only while reading.
+Use the first body line in case the visible header has been edited."
+  (if (stringp key) key                 ; Already folded by an older version.
+    (save-excursion
+      (goto-char start)
+      (let ((body (line-beginning-position 2)))
+        (when (< body end) (goto-char body)))
+      (buffer-substring-no-properties
+       (point) (min (line-end-position) end (+ (point) (car key)))))))
+
 (defun emacsvox-hide-speak-block-sans-prefix ()
   "Speaks current block after stripping its prefix. "
   (interactive)
   (unless (get-text-property (point) 'emacsvox-hidden-block)
     (emacsvox-hide-current-block
      (emacsvox-hide-get-block-prefix)))
-  (when-let* ((prefix (get-text-property (point) 'emacsvox-hide-block-prefix)))
+  (when-let* ((key (get-text-property (point) 'emacsvox-hide-block-prefix)))
     (pcase-let* ((`(,start . ,end) (emacsvox-hide--block-bounds))
+                 (prefix (emacsvox-hide--prefix-text key start end))
                  (copy (emacsvox-aural-source-substring start end))
                  (text (replace-regexp-in-string
                         (concat "^" (regexp-quote prefix)) " " copy t t))

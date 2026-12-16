@@ -869,6 +869,38 @@
                     (setq first object)
                   (should (equal first object)))))))))))
 
+(ert-deftest emacsvox-speak-block-graphical-prefix-stays-out-of-character-help ()
+  "Inspect a public word after folding a quotation with a protected prefix."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-hide)
+  (require 'descr-text)
+  (save-window-excursion
+    (let ((old-help (get-buffer "*Help*")))
+      (when old-help
+        (with-current-buffer old-help (rename-buffer " *saved block help*" t)))
+      (unwind-protect
+          (dolist (command '(describe-char describe-text-properties))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (insert "PrivateName> Alpha\nPrivateName> Beta\nTail\n")
+              (goto-char 1)
+              (while (search-forward "PrivateName" nil t)
+                (overlay-put (make-overlay (match-beginning 0) (match-end 0)) 'secret t))
+              (goto-char 15)
+              (let* ((emacsvox-speak-messages nil) (help-window-select t)
+                     (current-prefix-arg nil) (this-command 'emacsvox-hide-or-expose-block))
+                (call-interactively this-command)
+                (should (eq (get-text-property (point) 'emacsvox-hidden-block) 'supercite))
+                (let* ((this-command command)
+                       (output (emacsvox-test--block-output
+                                (lambda () (call-interactively this-command)))))
+                  (should (string-match-p "emacsvox" (car output)))
+                  (should-not (string-match-p "PrivateName" (car output)))
+                  (with-current-buffer "*Help*"
+                    (should-not (string-match-p "PrivateName" (buffer-string))))))))
+        (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
+        (when old-help (with-current-buffer old-help (rename-buffer "*Help*")))))))
+
 (ert-deftest emacsvox-speak-message-repeat-copies-only-the-replayed-line ()
   "Logging, repetition counts and multiline messages must preserve a mask."
   (let ((message-log-max 300)
