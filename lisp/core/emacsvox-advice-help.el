@@ -57,6 +57,8 @@
   "Call ORIGINAL with Help window messages silenced."
   (ems-with-messages-silenced (apply original arguments)))
 
+(defvar emacsvox-last-message)
+
 (defun emacsvox--character-report-around (command original arguments)
   "Run ORIGINAL with ARGUMENTS and protect COMMAND's automatic feedback.
 Check the source before Help takes focus.  Character details include the
@@ -83,6 +85,20 @@ code point, nearby display text and even masked widget properties."
             (apply original arguments))
         (tts-notify report))))
    ((eq command 'what-cursor-position) (apply original arguments))
+   ((and (eq command 'describe-text-properties)
+         (not (text-properties-at (point))) (not (overlays-at (point))))
+    ;; Emacs reports plain text in the echo area and leaves Help untouched.
+    ;; Keep message filters, but allow each deliberate check to speak.
+    (let (result spoken)
+      (let ((emacsvox-last-message nil))
+        (setq result (emacsvox-aural-call-with-submission
+                      original :arguments arguments :module 'core :occasion 'inspection
+                      :lane 'notification
+                      :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+                      :interruption-policy (if tts-stop-immediately 'lane 'none))
+              spoken emacsvox-last-message))
+      (when spoken (setq emacsvox-last-message spoken))
+      result))
    (t (prog1 (apply original arguments) (emacsvox-speak-help)))))
 
 (defun emacsvox--advice-what-cursor-position-around (original &rest arguments)

@@ -337,6 +337,44 @@
            (equal observations (list (list help-buffer 1)))))
       (kill-buffer help-buffer))))
 
+(ert-deftest emacsvox-help-plain-properties-stay-in-the-source ()
+  "Plain text produces an echo message even when an older Help page exists."
+  (skip-unless (display-graphic-p))
+  (require 'descr-text)
+  (save-window-excursion
+    (let ((old-help (get-buffer "*Help*")))
+      (when old-help
+        (with-current-buffer old-help (rename-buffer " *previous help*" t)))
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "Public text")
+            (goto-char 2)
+            (with-current-buffer (get-buffer-create "*Help*")
+              (insert "Unrelated page")
+              (help-mode))
+            (let ((source (current-buffer)) (this-command 'describe-text-properties)
+                  (current-prefix-arg nil) (emacsvox-speak-messages t) (inhibit-message nil)
+                  (emacsvox-last-message nil) (emacsvox-use-icons nil)
+                  (tts-speaker-process nil) (tts-notify-process nil) spoken)
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (dotimes (_ 2)
+                  (setq spoken nil)
+                  (let ((result (call-interactively this-command)))
+                    (should (eq (window-buffer) source))
+                    (should (eq (current-buffer) source))
+                    (should (= (point) 2))
+                    (should (equal result "This is plain text."))
+                    (should (equal spoken (list result)))))
+                (let ((emacsvox-speak-messages nil))
+                  (setq spoken nil)
+                  (call-interactively this-command)
+                  (should-not spoken)
+                  (should (eq (window-buffer) source))))))
+        (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
+        (when old-help (with-current-buffer old-help (rename-buffer "*Help*")))))))
+
 (ert-deftest emacsvox-help-protects-character-details-in-masked-fields ()
   "Cursor reports and automatic Help reading can reveal a masked character."
   (require 'eww)
@@ -366,7 +404,7 @@
                 (call-interactively cmd))
               (cond
                ((eq kind 'plain)
-                (should (eq help (not (eq cmd 'what-cursor-position))))
+                (should (eq help (eq cmd 'describe-char)))
                 (should-not (member "hidden password" notifications)))
                (t
                 (should-not help)
