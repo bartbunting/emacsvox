@@ -912,5 +912,58 @@
         (should (string-match "select-object" wire (match-end 0)))
         (should (string-match-p "Blue" wire (match-end 0)))))))
 
+(ert-deftest emacsvox-bookshare-retry-confirms-only-a-completed-download ()
+  "Announce the chosen path with one completion cue only after a saved retry."
+  (skip-unless (display-graphic-p))
+  (dolist (key '("D" "A" "3"))
+    (dolist (choice '(alternate original failed))
+      (ert-info ((format "%s retry=%s" key choice))
+        (let* ((attempts 0) (success (not (eq choice 'failed))) original
+               (result
+                (emacsvox-test--bookshare-output
+                 (lambda ()
+                   (emacsvox-test--bookshare-results)
+                   (search-forward "Blue")
+                   (end-of-line)
+                   (let ((tts-notify-process tts-speaker-process)
+                         (emacsvox-speak-messages t) (emacsvox-last-message nil)
+                         (default-directory (file-name-as-directory emacsvox-bookshare-directory))
+                         (kill-ring nil) (minibuffer-history nil)
+                         (unread-command-events
+                          (if (eq choice 'original) (list 13 7)
+                            (append (kbd "C-a C-k") "Retry.zip" '(13 7))))
+                         (inhibit-message nil))
+                     (cl-letf (((symbol-function 'emacsvox-bookshare-download-internal)
+                                (lambda (_url path)
+                                  (cl-incf attempts)
+                                  (if (= attempts 1) (progn (setq original path) 1)
+                                    (should (equal path (if (eq choice 'original)
+                                                            original "Retry.zip")))
+                                    (if success
+                                        (progn (write-region "Saved" nil path nil 'quiet) 0)
+                                      1)))))
+                       (if success (call-interactively (key-binding key))
+                         (should-error (call-interactively (key-binding key)))))
+                     (beginning-of-line)
+                     (should (eq (get-text-property (point) 'face)
+                                 (and (eq choice 'original) 'bold)))
+                     (should (eq success (file-regular-p
+                                          (if (eq choice 'original) original "Retry.zip"))))))))
+               (wire (car result)))
+          (should (= attempts 2))
+          (if (not success)
+              (should-not (string-match-p "task-done\\|Downloaded to" wire))
+            (should (string-match "task-done" wire))
+            (should-not (string-match-p "^s$\\|task-done" wire (match-end 0)))
+            (should (string-match "Downloaded to " wire (match-end 0)))
+            (should (string-search (if (eq choice 'original) original "Retry.zip")
+                                   wire (match-end 0)))
+            (should-not (string-match-p "Downloaded to" wire (match-end 0)))
+            (let ((plan (car (last (cadr result)))))
+              (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                          'bookshare))
+              (should (memq 'operation-completed
+                            (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

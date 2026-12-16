@@ -1029,17 +1029,19 @@ b Browse
                 (emacsvox-bookshare-get-author)
                 (emacsvox-bookshare-get-title) format)))))
 
-(defun emacsvox-bookshare--download-confirmation (target)
-  "Update the result and confirm the completed download to TARGET."
-  (let* ((start (line-beginning-position))
-         (directory (get-text-property start 'directory)))
-    (add-text-properties
-     start (line-end-position)
-     (if (and directory (file-directory-p directory))
-         '(face highlight auditory-icon item)
-       '(face bold auditory-icon select-object))))
+(defun emacsvox-bookshare--download-confirmation (target &optional original)
+  "Confirm a download to TARGET, optionally retried from ORIGINAL.
+Only the standard archive path is discoverable on the next search."
+  (when (or (null original) (equal original (expand-file-name target)))
+    (let* ((start (line-beginning-position))
+           (directory (get-text-property start 'directory)))
+      (add-text-properties
+       start (line-end-position)
+       (if (and directory (file-directory-p directory))
+           '(face highlight auditory-icon item)
+         '(face bold auditory-icon select-object)))))
   (emacsvox-speak--echo-result
-   'bookshare (format "Downloaded content to %s" target)
+   'bookshare (format (if original "Downloaded to %s" "Downloaded content to %s") target)
    '(:events (operation-completed)) 'state-change 'task-done))
 
 (defun emacsvox-bookshare-download-daisy-at-point ()
@@ -1059,7 +1061,7 @@ Target location is generated from author and title."
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-daisy id new))
-              (message "Downloaded to %s" new)
+              (emacsvox-bookshare--download-confirmation new target)
             (error "Error downloading to %s" new)))))))))
 
 (defun emacsvox-bookshare-download-audio-at-point ()
@@ -1079,7 +1081,7 @@ Target location is generated from author and title."
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-audio id new))
-              (message "Downloaded to %s" new)
+              (emacsvox-bookshare--download-confirmation new target)
             (error "Error downloading to %s" new)))))))))
 
 (defun emacsvox-bookshare-download-epub-3-at-point ()
@@ -1099,7 +1101,7 @@ Target location is generated from author and title."
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-epub-3 id new))
-              (message "Downloaded to %s" new)
+              (emacsvox-bookshare--download-confirmation new target)
             (error "Error downloading to %s" new)))))))))
 
 (defun emacsvox-bookshare-download-brf-at-point ()
