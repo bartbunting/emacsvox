@@ -45,6 +45,8 @@
 ;;  required modules
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'ido)
 
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
@@ -107,9 +109,25 @@
 
 (advice-add 'ido-completions :around #'emacsvox-ido--protect-completions)
 
+(defvar-local emacsvox-ido--empty nil
+  "Non-nil after reporting an empty list in this Ido prompt.")
+
 (defun emacsvox--advice-ido-exhibit-after (&rest _)
-  "Speak ido minibuffer intelligently."
-  (when ido-matches
+  "Announce Ido's current choices or the transition to no matches."
+  (if (not ido-matches)
+      ;; Ido can also leave the list empty to ask for confirmation or
+      ;; to report a directory error.  Keep those outcomes distinct.
+      (when (and (minibufferp) (ido-active) ido-report-no-match
+                 (not emacsvox-ido--empty)
+                 (or (= ido-eoinput (point-max))
+                     (equal (buffer-substring-no-properties ido-eoinput (point-max))
+                            (nth 6 ido-decorations))))
+        (setq emacsvox-ido--empty t)
+        (emacsvox-aural-submit-notification
+         "No match" :module 'ido :occasion 'state-change
+         :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+         :facts '(:role candidate :events (operation-failed) :completion-index -1)))
+    (setq emacsvox-ido--empty nil)
     (when (> (length ido-matches) ido-max-prospects)
       (emacsvox-icon 'ellipses))
     (tts-notify
@@ -174,11 +192,13 @@
    (format "File ignoring  %s" (if ido-ignore-files 'on 'off))))
 
 (emacsvox-ido--define-advice ido-complete :after
-  (if (and ido-matches (emacsvox-ido--buffer-prompt-p))
-      (progn
-        (emacsvox-advice-completion--protect-buffer-input)
-        (tts-speak (emacsvox--protect-buffer-name (car ido-matches))))
-    (tts-speak (car ido-matches))))
+  (cond
+   ;; Tab explicitly asks Ido to try again.  Report the next display.
+   ((not ido-matches) (setq emacsvox-ido--empty nil))
+   ((emacsvox-ido--buffer-prompt-p)
+    (emacsvox-advice-completion--protect-buffer-input)
+    (tts-speak (emacsvox--protect-buffer-name (car ido-matches))))
+   (t (tts-speak (car ido-matches)))))
 
 (cl-loop
  for target in
