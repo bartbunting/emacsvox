@@ -375,6 +375,35 @@
         (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
         (when old-help (with-current-buffer old-help (rename-buffer "*Help*")))))))
 
+(ert-deftest emacsvox-help-button-label-keeps-its-protection ()
+  "Inspecting a public letter respects masks elsewhere on the button."
+  (require 'descr-text)
+  (dolist (make '(make-button make-text-button))
+    (dolist (kind '(secret overlay fold inactive public))
+      (ert-info ((format "%s %s" make kind))
+        (with-temp-buffer
+          (insert "Open draft now")
+          (let ((source (current-buffer))
+                (button (funcall make (point-min) (point-max) 'action #'identity)))
+            (setq-local buffer-invisibility-spec '(detail))
+            (pcase kind
+              ('secret (put-text-property 6 11 'secret ?*))
+              ('overlay (overlay-put (make-overlay 6 11) 'secret ?*))
+              ('fold (overlay-put (make-overlay 6 11) 'invisible 'detail))
+              ('inactive (put-text-property 6 11 'invisible 'other)))
+            (with-temp-buffer
+              (let ((output (current-buffer)))
+                (save-current-buffer (describe-text-properties 1 output source))
+                (let ((review (emacsvox-aural--feedback-copy
+                               (emacsvox-aural-source-substring (point-min) (point-max)))))
+                  (should (string-search "Open " review))
+                  (should (string-search " now" review))
+                  (if (memq kind '(public inactive))
+                      (should (string-search "Open draft now" review))
+                    (should-not (string-search "draft" review))))))
+            (should (equal (button-label button) "Open draft now"))
+            (should (eq (button-activate button) button))))))))
+
 (ert-deftest emacsvox-help-protects-character-details-in-masked-fields ()
   "Cursor reports and automatic Help reading can reveal a masked character."
   (require 'eww)

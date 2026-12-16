@@ -109,9 +109,24 @@ code point, nearby display text and even masked widget properties."
   "Read character Help unless it gives away a masked character."
   (emacsvox--character-report-around 'describe-char original arguments))
 
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input"
+                  (value copies &optional choice partial))
+
 (defun emacsvox--advice-describe-text-properties-around (original &rest arguments)
-  "Read property Help unless it gives away a masked value."
-  (emacsvox--character-report-around 'describe-text-properties original arguments))
+  "Protect character and button details while Emacs builds property Help."
+  ;; Both character and property Help copy the full button label without
+  ;; its properties.  Mark protected runs before Emacs formats the label.
+  (cl-letf* ((source (get-buffer (or (nth 2 arguments) (current-buffer))))
+             (label (symbol-function 'button-label))
+             ((symbol-function 'button-label)
+              (lambda (button)
+                (let ((text (funcall label button)))
+                  (when (and (eq source (current-buffer))
+                             (or (integer-or-marker-p button) (overlayp button)))
+                    (emacsvox--protect-default-copies
+                     text (list (button-start button)) text))
+                  text))))
+    (emacsvox--character-report-around 'describe-text-properties original arguments)))
 
 (defun emacsvox--describe-key-filter-return (target result)
   "Announce interactive key help and return RESULT unchanged.
