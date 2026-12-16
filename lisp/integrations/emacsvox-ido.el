@@ -240,6 +240,24 @@
   (tts-speak
    (format "File ignoring  %s" (if ido-ignore-files 'on 'off))))
 
+(defvar ido-require-match)
+(defvar ido-show-confirm-message)
+
+;; A successful Return leaves the minibuffer through a nonlocal exit.
+;; Only a prompt that stayed open reaches this advice.
+(emacsvox-ido--define-advice ido-exit-minibuffer :after
+  (when (and (ido-active) ido-require-match (not ido-matches)
+             (not ido-incomplete-regexp))
+    (if ido-show-confirm-message
+        (emacsvox-aural-submit-notification
+         "Press Return again to confirm" :module 'ido :occasion 'notification
+         :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+         :facts '(:role confirmation-request))
+      (emacsvox-aural-submit-notification
+       "Match required" :module 'ido :occasion 'state-change
+       :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+       :facts '(:role candidate :events (operation-failed) :completion-index -1)))))
+
 (emacsvox-ido--define-advice ido-complete :after
   ;; The first match need not be the text Ido inserted.  Wait for
   ;; `ido-exhibit' to recalculate the matches before reporting the edit.

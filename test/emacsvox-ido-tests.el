@@ -17,7 +17,7 @@
   (load module nil nil))
 
 (defconst emacsvox-test--ido-after-targets
-  '(ido-exhibit
+  '(ido-exhibit ido-exit-minibuffer
     ido-mode
     ido-everywhere
     ido-toggle-case
@@ -358,6 +358,41 @@ Call READER to use a custom prompt instead of the three sample choices."
                   (should (string-search "StartSampleFrost" trace))
                 (should-not (string-match-p "Sample\\|Field\\|Frost" trace))))
           (kill-buffer emacsvox-notifications-buffer))))))
+
+(ert-deftest emacsvox-ido-graphical-return-feedback ()
+  "Distinguish a request for confirmation from a rejected or accepted answer."
+  (pcase-dolist
+      (`(,require-match ,keys ,answer ,confirm ,reject)
+       '((confirm "z RET RET" "z" 1 0)
+         (confirm-after-completion "z RET RET" "z" 1 0)
+         (confirm "z RET z RET RET" "zz" 2 0)
+         (confirm "z RET DEL b RET" "beta" 1 0)
+         (t "z RET RET C-g" cancelled 0 2)
+         (t "z RET DEL b RET" "beta" 0 1)
+         (confirm "b RET" "beta" 0 0)
+         (nil "z RET" "z" 0 0)))
+    (ert-info ((format "%s %s" require-match keys))
+      (pcase-let ((`(,actual ,packets ,plans ,_)
+                   (emacsvox-ido-test--choose
+                    keys nil nil
+                    (lambda ()
+                      (ido-completing-read "Pick: " '("alpha" "beta") nil require-match)))))
+        (should (equal actual answer))
+        (pcase-dolist (`(,label ,count ,role ,occasion)
+                       `(("Press Return again to confirm" ,confirm confirmation-request notification)
+                         ("Match required" ,reject candidate state-change)))
+          (should (= count (cl-count label packets :key #'cdr :test #'equal)))
+          (let ((matches (seq-filter (lambda (p) (equal label (nth 1 p))) plans)))
+            (should (= count (length matches)))
+            (pcase-dolist (`(,command ,_ ,context ,facts ,_) matches)
+              (should (eq command 'ido-exit-minibuffer))
+              (should (eq (plist-get context :module) 'ido))
+              (should (eq (plist-get context :occasion) occasion))
+              (should (eq (plist-get facts :role) role))
+              (should-not (memq 'accepted (plist-get facts :events)))
+              (when (eq role 'candidate)
+                (should (memq 'operation-failed (plist-get facts :events)))
+                (should (= (plist-get facts :completion-index) -1))))))))))
 
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here
