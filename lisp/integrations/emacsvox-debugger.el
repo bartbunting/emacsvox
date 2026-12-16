@@ -111,6 +111,14 @@ Call ORIGINAL with ARGS once and use the actual end of the new text."
  'debugger-continue :after #'emacsvox--advice-debugger-continue-after
  '((name . emacsvox)))
 
+(defun emacsvox-debugger--present-frame ()
+  "Present the current stack frame and movement cue together."
+  (let ((emacsvox-aural-submission-module 'debugger)
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon 'large-movement)))))
+
 (cl-loop
  for target in
  '(backtrace-forward-frame backtrace-backward-frame)
@@ -121,8 +129,7 @@ Call ORIGINAL with ARGS once and use the actual end of the new text."
      (defun ,function (&rest _)
        "Cue and speak after an interactive backtrace navigation command."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line)))
+         (emacsvox-debugger--present-frame)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 

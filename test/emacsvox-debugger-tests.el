@@ -40,19 +40,43 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-debugger-navigation-feedback-is-target-aware ()
-  "Only the matching interactive backtrace command produces feedback."
-  (let ((ems--interactive-fn-name 'backtrace-forward-frame)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-backtrace-backward-frame-after)
-      (emacsvox--advice-backtrace-forward-frame-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon large-movement) speak-line)))))
+  "Present one frame and its cue on n and p, with no feedback on failure."
+  (require 'debug)
+  (require 'emacsvox-advice)
+  (with-temp-buffer
+    (backtrace-mode)
+    (let ((backtrace-frames
+           (list (backtrace-make-frame :fun 'before :args '(one) :evald t)
+                 (backtrace-make-frame :fun 'after :args '(two) :evald t)))
+          (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+          (submit (symbol-function 'emacsvox-aural-submit)) calls)
+      (backtrace-print)
+      (cl-letf (((symbol-function 'tts--speak) #'ignore)
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest args)
+                   (let ((result (apply submit args)))
+                     (push result calls)
+                     result))))
+        (backtrace-forward-frame)
+        (backtrace-backward-frame)
+        (should-not calls)
+        (pcase-dolist (`(,key ,index ,word)
+                       '(("n" 1 "after") ("p" 0 "before")))
+          (call-interactively (key-binding key))
+          (should (= index (backtrace-get-index)))
+          (should (length= calls 1))
+          (let* ((entry (pop calls))
+                 (context (emacsvox-aural-submission-context entry))
+                 (facts (emacsvox-aural-submission-facts entry)))
+            (should (string-search word (emacsvox-aural-submission-content entry)))
+            (should (eq (plist-get context :module) 'debugger))
+            (should (eq (plist-get context :occasion) 'navigation))
+            (should (equal (plist-get facts :events) '(focus-entered)))
+            (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                   (emacsvox-aural-submission-compatibility-actions entry))
+                           '(large-movement))))
+          (should-error (call-interactively (key-binding key)) :type 'user-error)
+          (should-not calls))))))
 
 (defvar tts-default-voice)
 
