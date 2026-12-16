@@ -87,16 +87,12 @@
         (ido-enable-prefix nil)
         (ido-enable-regexp t)
         events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speech text) events))))
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
+               (lambda (text &rest args)
+                 (push (list text (plist-get (plist-get args :facts) :field-kind)) events))))
       (emacsvox--advice-ido-toggle-prefix-after)
       (emacsvox--advice-ido-toggle-regexp-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon on) (speech "Regexp on"))))))
+    (should (equal events '(("Regexp on" regexp))))))
 
 (ert-deftest emacsvox-ido-fallback-feedback-is-target-aware ()
   "An interactive IDO fallback produces close and open cues in order."
@@ -313,6 +309,33 @@ Call READER to use a custom prompt instead of the three sample choices."
         (unless (eq kind 'personality)
           (should-not (string-search "Readable"
                                      (prin1-to-string emacsvox-aural-presentation-history))))))))
+
+(ert-deftest emacsvox-ido-graphical-setting-before-results ()
+  "Each sound belongs to its setting and survives the refreshed choices."
+  (pcase-dolist (`(,keys ,label ,command ,next)
+                 '(("b C-p C-p C-g" "Prefix" ido-toggle-prefix "No match")
+                   ("z . C-t C-t C-g" "Regexp" ido-toggle-regexp "Zebra.txt")
+                   (". i C-t C-t C-g" "Regexp" ido-toggle-regexp "Zinc.txt")))
+    (ert-info (keys)
+      (pcase-let* ((`(,result ,_ ,plans ,_ ,sent) (emacsvox-ido-test--files keys))
+                   (writes (mapcar #'cdr (seq-filter (lambda (p) (eq (car p) command)) sent)))
+                   (spoken (mapconcat #'identity writes ""))
+                   (on (concat label " on"))
+                   (off (concat label " off"))
+                   (first (string-search on spoken))
+                   (choices (string-search next spoken)))
+        (should (eq result 'cancelled))
+        (should (< first choices (string-search off spoken)))
+        (should-not (string-search "s\n" (substring spoken first choices)))
+        (dolist (state '("on" "off"))
+          (let* ((word (concat label " " state))
+                 (matches (seq-filter (lambda (p) (string-search word p)) writes))
+                 (plan (seq-find (lambda (p) (equal word (cadr p))) plans)))
+            (should (= 1 (length matches)))
+            (should (string-search (concat "/" state ".ogg") (car matches)))
+            (should (eq (plist-get (nth 2 plan) :module) 'ido))
+            (should (eq (plist-get (nth 2 plan) :occasion) 'state-change))
+            (should (memq 'state-changed (plist-get (nth 3 plan) :events)))))))))
 
 (ert-deftest emacsvox-ido-graphical-no-match ()
   "Announce a newly empty list and each explicit retry exactly once."

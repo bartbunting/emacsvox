@@ -79,6 +79,9 @@
 (defvar emacsvox-ido--filter nil
   "Filter state at the last list Ido presented in this reader.")
 
+(defvar emacsvox-ido--pending-setting nil
+  "Setting changed by the command that is refreshing the choices.")
+
 (defvar emacsvox-speak--reading-transform-function)
 
 (defun emacsvox-ido--full-directory (text start end unit)
@@ -209,6 +212,7 @@ ARGS supplies the reader type and default.  Ido can replace an equal
 choice with a plain copy before the minibuffer setup hooks run."
   (let ((emacsvox-ido-cache nil)
         (emacsvox-ido--filter nil)
+        (emacsvox-ido--pending-setting nil)
         (emacsvox-ido--prompt (nth 1 args))
         (emacsvox-ido--field-mask nil)
         (emacsvox-ido--choice-input nil)
@@ -381,25 +385,39 @@ choice with a plain copy before the minibuffer setup hooks run."
                     '(ido-next-match ido-prev-match ido-next-match-dir ido-prev-match-dir
                       ido-complete ido-complete-space ido-completion-help ido-exit-minibuffer))))))
 
-(defun emacsvox-ido--announce-setting (label field enabled)
-  "Present LABEL and its sound together when FIELD changes to ENABLED."
+(defun emacsvox-ido--announce-setting (label field enabled &optional interrupt)
+  "Present LABEL and its sound together when FIELD changes to ENABLED.
+INTERRUPT older speech unless prompt setup has already done so."
   (let ((state (if enabled 'on 'off)))
     (emacsvox-aural-submit
      (format "%s %s" label state)
      :module 'ido :occasion 'state-change
-     :delivery-policy 'ordered :interruption-policy 'none
+     :delivery-policy 'ordered
+     :interruption-policy (if (and interrupt tts-stop-immediately) 'lane 'none)
      :facts (list :role 'field :field-kind field :events '(state-changed))
      :compatibility-actions (list (emacsvox-aural-compatibility-icon state)))))
+
+(defun emacsvox-ido--setting (label field enabled)
+  "Keep the new ENABLED value of FIELD and LABEL until Ido updates its list.
+Changing the matching rules can make Ido close and reopen the prompt."
+  (if (and (minibufferp) (ido-active))
+      (setq emacsvox-ido--pending-setting (list num-input-keys label field enabled))
+    (emacsvox-ido--announce-setting label field enabled t)))
 
 (defun emacsvox--advice-ido-exhibit-after (&rest _)
   "Announce Ido's current choices or the transition to no matches."
   (let ((text (and ido-matches (emacsvox-ido--display-text)))
-        (initial emacsvox-ido--initial-display))
-    (setq emacsvox-ido--initial-display nil)
+        (initial emacsvox-ido--initial-display)
+        (setting (and (eq num-input-keys (car emacsvox-ido--pending-setting))
+                      (cdr emacsvox-ido--pending-setting))))
+    (setq emacsvox-ido--initial-display nil emacsvox-ido--pending-setting nil)
     ;; Ido can leave a prompt before exhibiting its list, then immediately
     ;; reopen it with a match that would usually be ignored.
     (when (and (minibufferp) (ido-active) (memq ido-cur-item '(file dir buffer)))
       (setq emacsvox-ido--filter (if ido-process-ignore-lists 'on 'off)))
+    (when setting
+      (pcase-let ((`(,label ,field ,enabled) setting))
+        (emacsvox-ido--announce-setting label field enabled (not initial))))
     (when (eq initial 'filter)
       (if (eq ido-cur-item 'buffer)
           (emacsvox-ido--announce-setting
@@ -410,7 +428,7 @@ choice with a plain copy before the minibuffer setup hooks run."
       ;; Keep the prompt, filter or Control k feedback on a shared speaker.
       (let ((tts-stop-immediately
              (and tts-stop-immediately
-                  (not (and (or initial (eq this-command 'ido-kill-buffer-at-head))
+                  (not (and (or initial setting (eq this-command 'ido-kill-buffer-at-head))
                             (eq tts-speaker-process (tts-notify-process)))))))
         (emacsvox-ido--announce-display text)))))
 
@@ -497,12 +515,10 @@ choice with a plain copy before the minibuffer setup hooks run."
   (tts-speak (format "Case %s" (if ido-case-fold 'on 'off))))
 
 (emacsvox-ido--define-advice ido-toggle-regexp :after
-  (emacsvox-icon (if ido-enable-regexp 'on 'off))
-  (tts-speak (format "Regexp %s" (if ido-enable-regexp 'on 'off))))
+  (emacsvox-ido--setting "Regexp" 'regexp ido-enable-regexp))
 
 (emacsvox-ido--define-advice ido-toggle-prefix :after
-  (emacsvox-icon (if ido-enable-prefix 'on 'off))
-  (tts-speak (format "Prefix %s" (if ido-enable-prefix 'on 'off))))
+  (emacsvox-ido--setting "Prefix" 'prefix ido-enable-prefix))
 
 (defvar ido-require-match)
 (defvar ido-show-confirm-message)
