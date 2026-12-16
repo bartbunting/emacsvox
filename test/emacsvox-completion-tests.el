@@ -768,6 +768,40 @@
                   (should (string-search "hidden password" review))
                   (should-not (string-search "Private" review)))))))))))
 
+(ert-deftest emacsvox-hippie-expand-keeps-kill-ring-protection ()
+  "Respect the matching kill without importing its display properties."
+  (dolist (method '(try-expand-whole-kill try-expand-dabbrev-from-kill))
+    (dolist (private '(nil t))
+      (with-temp-buffer
+        (let* ((word (eq method 'try-expand-dabbrev-from-kill))
+               (example (if word "xyFirstMangoEnd" "xyFirst Mango End"))
+               (prefix (if word "Example " ""))
+               (copy (propertize (concat prefix example) 'face 'bold))
+               (beg (string-search "Mango" copy))
+               (kill-ring (list "No match" copy))
+               (kill-ring-yank-pointer kill-ring)
+               (this-command 'hippie-expand) last-command
+               (hippie-expand-try-functions-list (list method))
+               (case-replace nil) (emacsvox-speak-messages nil) spoken)
+          (when private (put-text-property beg (+ beg 5) 'secret t copy))
+          (insert "xy")
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _)
+                       (push (emacsvox-aural--feedback-copy text) spoken))))
+            (call-interactively this-command))
+          (should (equal (buffer-string) example))
+          (should-not (text-property-not-all (point-min) (point-max) 'face nil))
+          (should (eq (get-text-property beg 'face copy) 'bold))
+          (should (= (length spoken) 1))
+          (dolist (text (list (car spoken)
+                              (emacsvox-aural--feedback-copy
+                               (emacsvox-aural-source-substring (point-min) (point-max)))))
+            (if private
+                (progn
+                  (should (string-match-p "xyFirst.*hidden password.*End" text))
+                  (should-not (string-search "Mango" text)))
+              (should (equal text example)))))))))
+
 (ert-deftest emacsvox-hippie-expand-reports-matches-restoration-and-undo ()
   "Use Hippie Expand's actual bounds and keep its failure and undo distinct."
   (require 'hippie-exp)

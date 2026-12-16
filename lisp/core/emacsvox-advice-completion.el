@@ -332,6 +332,37 @@ before replacing the space, including any intervening punctuation."
                 (<= (cdr bounds) (point-max)))
        bounds))))
 
+(defvar he-expand-list)
+(defvar he-search-loc2)
+
+(defun emacsvox-advice-completion--kill-span (text start)
+  "Keep speech protection from the matched kill at START on TEXT.
+Hippie Expand deliberately strips formatting.  Copy only the marks
+that protect later reading and keep folds for this announcement."
+  (let* ((source (substring (car he-expand-list) start (+ start (length text))))
+         (mask (emacsvox-aural--mask-passwords source)))
+    (emacsvox-advice-completion--note-folds source)
+    (unless (eq mask source)
+      (pcase-dolist (`(,from ,to ,props) (object-intervals mask))
+        (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
+          (add-text-properties from to
+                               (list 'emacsvox-aural--password-source kind
+                                     'rear-nonsticky '(emacsvox-aural--password-source))
+                               text))))
+    text))
+
+(defun emacsvox-advice-completion--kill-word (word)
+  "Protect WORD at the position used by Hippie Expand in the current kill."
+  (when word
+    ;; The next search resumes one character after the start of the match.
+    (emacsvox-advice-completion--kill-span word (1- he-search-loc2))))
+
+(defun emacsvox-advice-completion--kill-tail (text)
+  "Protect TEXT from the matched position through the end of the kill."
+  (when text
+    (emacsvox-advice-completion--kill-span
+     text (- (length (car he-expand-list)) (length text)))))
+
 (defvar he-search-string)
 
 (defun emacsvox-advice-completion--hippie-init (beg end)

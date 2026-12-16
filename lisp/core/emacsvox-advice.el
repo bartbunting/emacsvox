@@ -832,6 +832,8 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (advice-add 'he-dabbrev-search :around #'emacsvox-advice-completion--found-word)
 (advice-add 'he-line-search :filter-return #'emacsvox-advice-completion--found-line)
 (advice-add 'he-list-search :around #'emacsvox-advice-completion--found-list)
+(advice-add 'he-dabbrev-kill-search :filter-return #'emacsvox-advice-completion--kill-word)
+(advice-add 'he-whole-kill-search :filter-return #'emacsvox-advice-completion--kill-tail)
 (advice-add 'dabbrev--substitute-expansion :around
             #'emacsvox-advice-completion--dabbrev-replace)
 (advice-add 'he-init-string :after #'emacsvox-advice-completion--hippie-init)
