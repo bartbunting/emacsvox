@@ -1442,43 +1442,6 @@ to ORIGINAL unchanged."
 (dolist (command '(newline newline-and-indent electric-newline-and-maybe-indent))
   (advice-add command :around #'emacsvox--advice-newline-around '((name . emacsvox))))
 
-(defun emacsvox--eval-public-abbreviation (value &optional princ printed)
-  "Return a verifiable public abbreviation of VALUE, or nil.
-Use the current limits and PRINC syntax.  If supplied, PRINTED is the
-actual representation.  Require an exact match after replacing private
-members, with no replacement visible.
-For example, a quoted argument can print even at length one."
-  (when (and (or (natnump print-length) (natnump print-level))
-             (or (consp value) (vectorp value)))
-    (let ((seen (make-hash-table :test #'eq))
-          (omitted 'emacsvox--omitted))
-      (cl-labels
-          ((preview
-            (item depth)
-            (cond
-             ;; Never separate a sensitive option from its edit data.
-             ((and (symbolp item) (get item 'emacsvox-sensitive)) omitted)
-             ((gethash item seen) omitted)
-             ((or (consp item) (vectorp item))
-              (puthash item t seen)
-              (let ((short (and print-length (length> item print-length))))
-                (cond
-                 ((and print-level (>= depth print-level))
-                  (if (vectorp item) (vector omitted) (list omitted)))
-                 ((and (consp item) (not short) (not (proper-list-p item))) omitted)
-                 (t
-                  (let* ((prefix (if short (seq-take item print-length) item))
-                         (copy (mapcar (lambda (part) (preview part (1+ depth))) prefix)))
-                    (when short (setq copy (nconc copy (list omitted))))
-                    (if (vectorp item) (vconcat copy) copy))))))
-             ((emacsvox-aural--private-printed-value-p item princ) omitted)
-             (t item))))
-        (let ((text (prin1-to-string (preview value 0) princ)))
-          (and (string-search "..." text)
-               (not (string-search (symbol-name omitted) text))
-               (equal text (or printed (prin1-to-string value princ)))
-               text))))))
-
 (defun emacsvox--protect-eval-output (value output &optional no-truncate _char-limit)
   "Keep a private VALUE protected when Emacs prints it to OUTPUT.
 Match the exact printed result, respecting NO-TRUNCATE.  Evaluation
@@ -1522,36 +1485,6 @@ itself can edit the buffer, move point or switch to another buffer."
 
 (advice-add 'last-sexp-setup-props :after #'emacsvox--protect-last-sexp-display
             '((name . emacsvox)))
-
-(defun emacsvox--eval-result-text (result)
-  "Describe RESULT using the print limits for this evaluation."
-  (cond
-   ((and (stringp result) (string-empty-p result)) "Empty string")
-   ((stringp result)
-    (let ((text (emacsvox-aural--replay-copy result)))
-      ;; Only count visible, audible whitespace.  A fold can leave
-      ;; an empty string or a few spaces around the omitted text.
-      (if (and (equal text result)
-               (string-match-p "\\`[[:blank:]\n\r\f\v]+\\'" text)
-               (cl-loop for pos = 0 then (next-property-change pos text)
-                        while pos
-                        never (emacsvox-aural-voice-inaudible-p
-                               (emacsvox-aural--string-style text pos))))
-          (format "Whitespace, %d character%s"
-                  (length text) (if (= 1 (length text)) "" "s"))
-        text)))
-   (t
-    (pcase-let* ((`(,_ ,full ,limit) (eval-expression-get-print-arguments current-prefix-arg))
-                 (print-length (unless full eval-expression-print-length))
-                 (print-level (unless full eval-expression-print-level))
-                 (eval-expression-print-maximum-character limit))
-      ;; Formatting a collection strips protection from its members.
-      (if (emacsvox-aural--private-printed-value-p result t)
-          (or (emacsvox--eval-public-abbreviation result t) "hidden text")
-        (concat (format "%s" result)
-                ;; Keep ordinary numbers brief.  A prefix can request the
-                ;; extra representations and raise the character limit.
-                (and current-prefix-arg limit (eval-expression-print-format result))))))))
 
 (defun emacsvox--eval-filter-return (target result)
   "Speak an interactive evaluation RESULT and return it unchanged.

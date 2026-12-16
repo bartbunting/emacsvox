@@ -23,8 +23,8 @@
     (backtrace-backward-frame
      :after emacsvox--advice-backtrace-backward-frame-after)
     (debugger-eval-expression
-     :filter-return
-     emacsvox--advice-debugger-eval-expression-filter-return)
+     :around
+     emacsvox--advice-debugger-eval-expression-around)
     (debugger-list-functions
      :after emacsvox--advice-debugger-list-functions-after)
     (debugger-quit :after emacsvox--advice-debugger-quit-after))
@@ -52,29 +52,156 @@
       (nreverse events)
       '((icon large-movement) speak-line)))))
 
-(ert-deftest emacsvox-debugger-eval-speaks-and-preserves-interactive-result ()
-  "Interactive evaluation speaks its result without replacing it."
-  (let ((ems--interactive-fn-name 'debugger-eval-expression)
-        spoken)
-    (cl-letf (((symbol-function 'tts-speak)
-               (lambda (value) (setq spoken value) 'speech-result)))
-      (should
-       (equal
-        '(evaluated value)
-        (emacsvox--advice-debugger-eval-expression-filter-return
-         '(evaluated value))))
-      (should (equal spoken '(evaluated value))))))
+(defvar debugger-outer-match-data)
+(defvar cl-print-readably)
+(defvar emacsvox-test--debugger-count 0)
 
-(ert-deftest emacsvox-debugger-eval-is-quiet-programmatically ()
-  "Programmatic evaluation preserves its result without speaking."
-  (let (spoken)
-    (cl-letf (((symbol-function 'tts-speak)
-               (lambda (value) (setq spoken value))))
-      (should
-       (eq
-        'result
-        (emacsvox--advice-debugger-eval-expression-filter-return 'result)))
-      (should-not spoken))))
+(defun emacsvox-test--debugger-eval (form &optional programmatic)
+  "Evaluate FORM in this real stack frame, optionally PROGRAMMATIC."
+  (let ((debugger-args '(:backtrace-base emacsvox-test--debugger-eval))
+        (debugger-outer-match-data (match-data))
+        (debug-allow-recursive-debug nil))
+    (if programmatic
+        (debugger-eval-expression form 0)
+      (funcall-interactively #'debugger-eval-expression form 0))))
+
+(ert-deftest emacsvox-debugger-eval-during-startup ()
+  "A debugger entered before core command advice is ready can still read a value."
+  (let ((emacs (expand-file-name invocation-name invocation-directory))
+        (lisp (file-name-directory (symbol-file 'ems-interactive-p)))
+        (tests (symbol-file 'emacsvox-test--debugger-eval)))
+    (with-temp-buffer
+      (let ((status
+             (call-process
+              emacs nil t nil "-Q" "--batch" "-L" lisp "-l" tests "-l" "debug"
+              "--eval"
+              (prin1-to-string
+               '(let ((debugger-print-function 'cl-prin1)
+                      (emacsvox-speak-messages nil) spoken)
+                  (cl-letf (((symbol-function 'tts-speak) (lambda (s) (push s spoken))))
+                    (emacsvox-test--debugger-eval 65)
+                    (emacsvox-test--debugger-eval "")
+                    (emacsvox-test--debugger-eval
+                     (propertize "private" 'secret ?*)))
+                  (unless (and (not (featurep 'emacsvox-advice))
+                               (equal spoken '("hidden password" "Empty string" "65")))
+                    (error "Unexpected startup feedback %S" spoken)))))))
+        (unless (eq status 0) (ert-fail (buffer-string)))))))
+
+(ert-deftest emacsvox-debugger-eval-speaks-the-value-once ()
+  "The default printer can return a delimiter or nil after printing."
+  (require 'emacsvox-advice)
+  (require 'debug)
+  (let ((print-length nil) (print-level nil)
+        (eval-expression-print-length 2)
+        (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+        (current-prefix-arg nil) spoken)
+    (dolist (debugger-print-function '(cl-prin1 prin1))
+      (pcase-dolist
+          (`(,value ,expected)
+           (list (list '(one two three four) "(one two three four)")
+                 (list [4 5] "[4 5]")
+                 (list nil "nil") (list 65 "65") (list 'ready "ready")
+                 (list "" "Empty string") (list "   " "Whitespace, 3 characters")
+                 (list "ordinary" "ordinary")
+                 (list (propertize "private" 'secret ?*) "hidden password")
+                 (list (list 'draft (propertize "private" 'secret ?*)) "hidden text")))
+        (ert-info ((format "%s %S" debugger-print-function value))
+          (let ((form (list 'progn '(cl-incf emacsvox-test--debugger-count)
+                            (list 'quote value)))
+                (emacsvox-test--debugger-count 0))
+            (setq spoken nil)
+            (cl-letf (((symbol-function 'tts-speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-module
+                                     emacsvox-aural-submission-occasion)
+                               spoken))))
+              (let ((result (emacsvox-test--debugger-eval form)))
+                (should (= emacsvox-test--debugger-count 1))
+                (should (equal spoken (list (list expected 'debugger 'inspection))))
+                (setq spoken nil)
+                (should (equal result (emacsvox-test--debugger-eval form t)))
+                (should-not spoken)))))))))
+
+(ert-deftest emacsvox-debugger-eval-follows-the-printer-even-without-logging ()
+  "The printer can display different text and return an unrelated value."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'debug)
+  (let* ((message-log-max nil) (emacsvox-speak-messages nil)
+         (calls 0) spoken
+         (debugger-print-function
+          (lambda (value stream)
+            (cl-incf calls)
+            (princ (if (eq value 'planet) "Orbital value" "Different output") stream)
+            'printer-return)))
+    (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
+      (message nil)
+      (should (eq 'printer-return (emacsvox-test--debugger-eval ''planet)))
+      (should (eq 'printer-return (emacsvox-test--debugger-eval ''star))))
+    (should (= calls 2))
+    (should (equal spoken '("Different output" "Orbital value")))))
+
+(ert-deftest emacsvox-debugger-eval-keeps-the-entire-custom-printout ()
+  "A printer may use the debugger to print each member separately."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'debug)
+  (let ((emacsvox-speak-messages nil)
+        (debugger-print-function
+         (lambda (value stream)
+           (if (consp value)
+               (progn (princ "Result " stream)
+                      (debugger--print (car value) stream))
+             (prin1 value stream))))
+        spoken)
+    (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
+      (message nil)
+      (emacsvox-test--debugger-eval ''(omega))
+      (should (equal spoken '("Result omega"))))))
+
+(ert-deftest emacsvox-debugger-eval-follows-displayed-length ()
+  "Respect shortened strings, readable printing and the displayed list length."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'debug)
+  (require 'cl-print)
+  (let ((emacsvox-speak-messages nil)
+        (debugger-print-function 'cl-prin1)
+        (print-length 2) (print-level nil)
+        (cl-print-string-length 4) spoken)
+    (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
+      (message nil)
+      (emacsvox-test--debugger-eval "example")
+      (let ((cl-print-readably t))
+        (emacsvox-test--debugger-eval "example"))
+      (emacsvox-test--debugger-eval
+       (list 'quote (list 'one 'two (propertize "private" 'secret ?*))))
+      (should (equal (nreverse spoken) '("exam..." "example" "(one two ...)"))))))
+
+(ert-deftest emacsvox-debugger-eval-protects-the-printed-value-on-replay ()
+  "Keep the actual debugger result out of message replay and the kill ring."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'emacsvox-speak-messages)
+  (require 'debug)
+  (let ((emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+        (message-log-max t) (tts-quiet t)
+        (kill-ring nil) (kill-ring-yank-pointer nil)
+        (interprogram-cut-function nil) (current-prefix-arg nil))
+    (dolist (debugger-print-function '(cl-prin1 prin1))
+      (message "Check %s output" debugger-print-function)
+      (message nil)
+      (let ((start (with-current-buffer (messages-buffer) (point-max))))
+        (emacsvox-test--debugger-eval
+         (list 'quote (list (propertize "private" 'secret ?*))))
+        (with-current-buffer (messages-buffer)
+          (should (string-search "private" (buffer-substring-no-properties start (point-max)))))
+        (call-interactively #'emacsvox-speak-message-again)
+        (should (equal (car kill-ring) "hidden text"))
+        (message "Next public message")
+        (call-interactively #'emacsvox-speak-message-again)
+        (should (equal (car kill-ring) "Next public message"))))))
 
 (provide 'emacsvox-debugger-tests)
 ;;; emacsvox-debugger-tests.el ends here

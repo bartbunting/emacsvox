@@ -63,15 +63,90 @@
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-debugger-eval-expression-filter-return (result)
-  "Speak and return RESULT from an interactive debugger evaluation."
-  (when (ems-interactive-p 'debugger-eval-expression)
-    (tts-speak result))
-  result)
+(defvar debugger-print-function)
+(defvar cl-print-string-length)
+(declare-function emacsvox--eval-result-text "emacsvox-speak-messages")
+(declare-function emacsvox--eval-public-abbreviation "emacsvox-speak-messages")
+
+(defun emacsvox-debugger--output-start ()
+  "Record the end of Messages, or the echo area if logging is off."
+  (if message-log-max
+      (with-current-buffer (messages-buffer)
+        (save-restriction (widen) (copy-marker (point-max))))
+    (or (current-message) "")))
+
+(defun emacsvox-debugger--printed-text (start)
+  "Return only the output added since START by the debugger's printer."
+  (cond
+   ((and (markerp start) (marker-buffer start))
+    (with-current-buffer (marker-buffer start)
+      (save-restriction
+        (widen)
+        (buffer-substring-no-properties start (point-max)))))
+   ((stringp start)
+    (when-let* ((echo (current-message)) ((string-prefix-p start echo)))
+      (substring-no-properties echo (length start))))))
+
+(defun emacsvox-debugger--result-text (value printer start)
+  "Describe VALUE as printed by PRINTER after START.
+Respect the debugger's own limits and protect the printed copy on replay."
+  (let* ((printed (emacsvox-debugger--printed-text start))
+         (private (and (emacsvox-aural--private-printed-value-p value)
+                       (not (and printed (emacsvox--eval-public-abbreviation
+                                          value nil printed)))))
+         (current-prefix-arg nil)
+         (eval-expression-print-length print-length)
+         (eval-expression-print-level print-level))
+    (when (and private printed (markerp start))
+      (with-current-buffer (marker-buffer start)
+        (save-restriction
+          (widen)
+          (with-silent-modifications
+            ;; Later messages inherit properties from the end of this buffer.
+            (add-text-properties
+             start (point-max)
+             '(emacsvox-aural--password-source hidden
+               rear-nonsticky (emacsvox-aural--password-source)))))))
+    (cond
+     ((and (stringp value) (eq printer 'cl-prin1)
+           (not (bound-and-true-p cl-print-readably))
+           (boundp 'cl-print-string-length) (natnump cl-print-string-length)
+           (> (length value) cl-print-string-length))
+      (emacsvox--eval-result-text (concat (substring value 0 cl-print-string-length) "...")))
+     ((and (memq printer '(prin1 cl-prin1))
+           (or (numberp value) (stringp value) (not printed) (string-empty-p printed)))
+      (emacsvox--eval-result-text value))
+     (private "hidden text")
+     (t printed))))
+
+(defun emacsvox--advice-debugger-eval-expression-around (original &rest arguments)
+  "Read the value printed by ORIGINAL for ARGUMENTS and preserve its return.
+The printer may return only a closing delimiter or nil.  An evaluation
+error reports its own message without calling the printer."
+  (if (not (ems-interactive-p 'debugger-eval-expression))
+      (apply original arguments)
+    (let* ((printer debugger-print-function)
+           evaluated result start
+           (debugger-print-function
+            (lambda (value stream)
+              (when (eq stream t)
+                (setq evaluated t result value
+                      start (emacsvox-debugger--output-start)))
+              ;; A custom printer can call the debugger again for each part.
+              (let ((debugger-print-function printer))
+                (funcall printer value stream)))))
+      (prog1 (apply original arguments)
+        (when evaluated
+          (let ((text (emacsvox-debugger--result-text result printer start)))
+            (when (and text (not (string-empty-p text)))
+              (tts-with-punctuations 'all
+                (emacsvox-aural-submit
+                 text :module 'debugger :occasion 'inspection
+                 :interruption-policy (if tts-stop-immediately 'lane 'none))))))))))
 
 (advice-add
- 'debugger-eval-expression :filter-return
- #'emacsvox--advice-debugger-eval-expression-filter-return
+ 'debugger-eval-expression :around
+ #'emacsvox--advice-debugger-eval-expression-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-debugger-list-functions-after (&rest _)
