@@ -89,8 +89,10 @@ and enabled diagnostic logs.
 - Listen for one completion sound on Return in Vertico. Check Ido’s
   completion counts and confirmation messages on both speech routes.
   Check Han, Kana and Hangul pronunciation with the target voices.
-- Check protected words during expansion, Ido directory and filter
-  feedback, EWW filters and chapter boundaries in whole-book reading.
+- Check how completion functions copy overlays, the next word after
+  a space in Dabbrev and line expansion in Hippie Expand. Check Ido
+  directory and filter feedback, EWW filters and chapter boundaries
+  in whole-book reading.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=
@@ -1137,6 +1139,49 @@ privacy settings.  (=e2285849c=)
 Pending process output can change Dabbrev’s last result. Feedback now
 checks the actual insertion so an intervening update cannot substitute a
 different expansion.  (=3fd45daf3=)
+
+** Protected words and search results
+
+Dabbrev could include a private part of a word in an error, the
+message log and the spoken explanation. It now carries the marks on
+the abbreviation into failed and repeated searches.  (=0ce674444=)
+
+Replacing an abbreviation could also remove the marks on the typed
+letters. Dabbrev and Hippie Expand keep them through cycling and undo.
+The public ending remains available on review.  (=fc6dfafa7=)
+
+A completion table can strip the marks from a candidate as it inserts
+the text. Completion at point and symbol completion use the actual
+choices to protect a shared prefix. An explicit choice clears the
+provisional protection. The same rule applies when a function supplies
+the list, without asking it for the choices twice.
+(=5c7322437=, =4e33703fc=)
+
+A successful search could name a protected buffer. The source name now
+uses the same protection as a direct buffer review. You can still hear
+a public word found there.  (=f211b468e=)
+
+The speech preparation buffer retained the last utterance. Word
+expansion could find a match there and insert it into a draft. The
+buffer is now emptied after each use, including errors. Searches for
+a word that was only spoken now fail normally.  (=074b41db1=)
+
+Dabbrev and Hippie Expand can copy a match without its properties. They
+now check the source range, including overlays, and preserve protection
+when a change of case changes the length of a word.  (=e6325f80b=)
+
+** Hearing the inserted word
+
+Dabbrev can remember a lowercase match and insert capital letters.
+Comparing the two suppressed speech. Emacsvox now reads the actual
+replacement, including a final letter beyond point after a change in
+length. Movement, another edit or newer feedback cancels the pending
+announcement.  (=8d2cdb11f=)
+
+When an edit removed an ordinary fold, the automatic announcement could
+read the folded letters. It now respects folds in the typed text and
+in the matching word. Later review follows visibility at the destination.
+Explicit secrets remain masked in both cases.  (=91778b4c8=)
 
 ** Reviewing an existing list
 
