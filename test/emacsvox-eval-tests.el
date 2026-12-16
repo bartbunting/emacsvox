@@ -63,5 +63,52 @@
         'evaluation-result)))
     (should-not feedback)))
 
+(defvar emacsvox-test--eval-value)
+
+(ert-deftest emacsvox-eval-protects-the-returned-value-before-formatting ()
+  "Evaluate the actual object once and keep private fields out of speech."
+  (dolist (command '(eval-last-sexp eval-expression))
+    (dolist (kind '(nested secret hidden inactive metadata public))
+      (ert-info ((format "%s %s" command kind))
+        (with-temp-buffer
+          (emacs-lisp-mode)
+          (insert "emacsvox-test--eval-value")
+          (setq-local buffer-invisibility-spec '(fold))
+          (let* ((private (propertize "draft" 'secret ?*))
+                 (emacsvox-test--eval-value
+                  (pcase kind
+                    ('public '(a b))
+                    ('secret (concat "Open " private))
+                    ('nested (list 'first (vector (list private))))
+                    ('hidden (list (propertize "draft" 'invisible 'fold)))
+                    ('inactive (list (propertize "draft" 'invisible 'other)))
+                    ('metadata (propertize "link" 'help-echo private))))
+                 (this-command command)
+                 (current-prefix-arg nil)
+                 (tts-punctuation-mode 'all)
+                 (message-log-max nil)
+                 (values nil)
+                 events)
+            (cl-letf (((symbol-function 'tts-speak)
+                       (lambda (text)
+                         (push (list (substring-no-properties text)
+                                     emacsvox-aural-submission-module
+                                     emacsvox-aural-submission-occasion)
+                               events))))
+              (should
+               (eq (if (eq command 'eval-last-sexp)
+                       (call-interactively command)
+                     (funcall-interactively command 'emacsvox-test--eval-value))
+                   emacsvox-test--eval-value)))
+            (should
+             (equal events
+                    (list (list (pcase kind
+                                  ('public "(a b)")
+                                  ('secret "Open hidden password")
+                                  ('inactive "(draft)")
+                                  ('metadata "link")
+                                  (_ "hidden text"))
+                                'core 'inspection))))))))))
+
 (provide 'emacsvox-eval-tests)
 ;;; emacsvox-eval-tests.el ends here

@@ -1440,9 +1440,16 @@ to ORIGINAL unchanged."
   "Speak an interactive evaluation RESULT and return it unchanged.
 TARGET identifies the evaluation command."
   (when (ems-interactive-p target)
-    (let ((tts-chunk-separator-syntax " .<>()$\"'"))
-      (tts-with-punctuations 'all
-        (tts-speak (format "%s" result)))))
+    (let ((tts-chunk-separator-syntax " .<>()$\"'")
+          ;; Formatting a collection strips protection from its members.
+          (text (cond ((stringp result) (emacsvox-aural--replay-copy result))
+                      ((emacsvox-aural--private-printed-value-p result t) "hidden text")
+                      (t (format "%s" result)))))
+      (unless (string-empty-p text)
+        (tts-with-punctuations 'all
+          (emacsvox-aural-submit
+           text :module 'core :occasion 'inspection
+           :interruption-policy (if tts-stop-immediately 'lane 'none))))))
   result)
 
 (defun emacsvox--advice-eval-last-sexp-filter-return (result)
