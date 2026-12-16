@@ -89,10 +89,11 @@ and enabled diagnostic logs.
 - Listen for one completion sound on Return in Vertico. Check Ido’s
   completion counts and confirmation messages on both speech routes.
   Check Han, Kana and Hangul pronunciation with the target voices.
-- Check how completion functions copy overlays, the next word after
-  a space in Dabbrev and line expansion in Hippie Expand. Check Ido
-  directory and filter feedback, EWW filters and chapter boundaries
-  in whole-book reading.
+- Check block prefix matching, independent folds and voices when
+  reading quoted blocks. Check copied folds in completion, EWW
+  filters and chapter boundaries in whole-book reading.
+- Choose the status wording for Ido’s literal and case matching
+  controls. Listen for the directory on entry and on changes only.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=
@@ -561,6 +562,29 @@ paste, undo or redo. Emacsvox now restores the speech marker where
 needed. The tests include Clean mode, rotation and edits next to a
 protected value.  (=ce5e72233=)
 
+** Copying text under a temporary password mask
+
+A completion provider can copy a suggestion before the prompt opens.
+Emacs keeps text properties in the copy but drops overlays. A secret
+marked by an overlay could then reach speech, Recent Feedback and
+diagnostics. The copy now carries a separate speech mask. Moving or
+removing the overlay releases only its part of the original text.
+(=7cebcfff0=)
+
+A temporary mask over a destination could hide the loss of the
+incoming word’s own protection. Pasting plain text or completing a
+word now preserves its marked parts when the field mask disappears,
+including after undo and redo.  (=089a0d076=)
+
+** Reading could change the next paste
+
+Speech preparation used the paste command’s filters and changed which
+properties the next paste kept. Pasted text could remain invisible,
+and =M-y= could skip the previous paste’s undo action. A filter could
+also change the words spoken or reveal folded text. Speech now copies
+the text directly and uses only the standard face and category
+conversions.  (=55f3a94bb=)
+
 ** Pasting into a password field
 
 A paste into an EWW password field could be spoken before EWW masked the
@@ -1026,6 +1050,25 @@ number at End. An unchanged list now stays quiet during review.
 =C-s= and =C-r= still confirm the name and count when there is only
 one choice.  (=c854febc8=)
 
+** Entering a directory in Ido
+
+Ido could say “In” without a path, then repeat a directory at every
+keystroke. File completion now reads the directory on entry and when
+it changes. =C-e l= reads the current directory and editable input
+even when the prompt shortens the path. Masked names stay private.
+The opening sound follows the stop for the old prompt.  (=9e8935146=)
+
+** Changing Ido filters
+
+=C-a= could announce a file filter when it moved point and stay
+silent when it changed the list. It now gives the on or off sound
+and names the actual file or buffer filter change once, even when Ido
+rebuilds the list twice.  (=e12d104e5=)
+
+The next list or prompt could interrupt the announcements for prefix
+and regular expression matching. These changes now carry the setting
+and its state and play before the refreshed choices.  (=f1955df8d=)
+
 ** Displaying a buffer from Ido
 
 Ido could name the original buffer when it opened a different one.
@@ -1182,6 +1225,23 @@ When an edit removed an ordinary fold, the automatic announcement could
 read the folded letters. It now respects folds in the typed text and
 in the matching word. Later review follows visibility at the destination.
 Explicit secrets remain masked in both cases.  (=91778b4c8=)
+
+** Expanding more than one word
+
+After =M-/= and Space, a second =M-/= copies a following word by
+a different route. This lost speech protection and could expose part
+of the word. Emacsvox now checks the source at the previous match
+and accounts for the whitespace Dabbrev changes.  (=9bab0d925=)
+
+Hippie Expand also dropped the marks on a line or a Lisp list. Its
+search can return just the prefix as the match while copying more.
+Emacsvox now checks the full text copied in either direction.
+(=1275b1711=)
+
+Expanding from the kill ring strips formatting. That also stripped
+the protection from a copied word or the rest of the entry. Emacsvox
+now keeps speech protection for the exact occurrence that was
+inserted, even when a similar word appears twice.  (=0f94904c6=)
 
 ** Reviewing an existing list
 
