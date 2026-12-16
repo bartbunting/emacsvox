@@ -394,5 +394,56 @@ Call READER to use a custom prompt instead of the three sample choices."
                 (should (memq 'operation-failed (plist-get facts :events)))
                 (should (= (plist-get facts :completion-index) -1))))))))))
 
+(ert-deftest emacsvox-ido-graphical-shared-choice ()
+  "Protect shared input and keep the public alternative readable."
+  (skip-unless (display-graphic-p))
+  (dolist (order '(public-first private-first))
+    (pcase-dolist
+        (`(,keys ,field ,expected)
+         '(("P TAB C-e l RET" "hidden password" nil)
+           ("v TAB C-e l RET" "hidden password" nil)
+           ("P TAB C-a C-e l RET" "hidden password" nil)
+           ("M-p C-a C-e l RET" "hidden password" "PrivateText")
+           ("P TAB L TAB C-e l RET" "PrivateLink" "PrivateLink")
+           ("P TAB T TAB C-e l RET" "hidden password" "PrivateText")
+           ("P TAB <home> C-k A n TAB C-e l RET" "Another" "Another")
+           ("P TAB T TAB <home> C-k A n TAB C-e l RET" "Another" "Another")
+           ("M-p <home> C-k A n TAB C-e l RET" "Another" "Another")))
+      (ert-info ((format "%s %s" order keys))
+        (let* ((private (propertize "PrivateText" 'secret t))
+               (names (if (eq order 'private-first)
+                          (list private "PrivateLink" "Another")
+                        (list "PrivateLink" private "Another")))
+               (result (emacsvox-ido-test--choose
+                        keys 1 t
+                        (lambda ()
+                          (let ((minibuffer-history (list "PrivateText")))
+                            (ido-completing-read "Pick: " names nil nil nil
+                                                 'minibuffer-history)))))
+               (packets (nth 1 result))
+               (review (mapconcat #'cdr (seq-filter
+                                          (lambda (entry)
+                                            (eq (car entry) 'emacsvox-speak-line))
+                                          packets))))
+          (should (equal (car result) (or expected (car names))))
+          (should (string-prefix-p (concat "Pick: " field) review))
+          (should-not (string-search "PrivateText" (mapconcat #'cdr packets)))
+          (unless expected
+            (let ((tab (mapconcat #'cdr (seq-filter
+                                         (lambda (entry) (eq (car entry) 'ido-complete))
+                                         packets))))
+              (should (equal "hidden password, 2 choices" tab))))))))
+  ;; Tab completes a full public name which also begins a private default.
+  (let* ((private (propertize "PrivateText" 'secret t))
+         (out (emacsvox-ido-test--choose
+               "P TAB C-e l RET" 1 t
+               (lambda ()
+                 (ido-completing-read "Pick: " '("Private" "PrivateText")
+                                      nil nil nil nil private))))
+         (packets (nth 1 out)))
+    (should (equal (car out) "Private"))
+    (should-not (string-search "PrivateText" (mapconcat #'cdr packets)))
+    (should (string-search "Pick: Private" (mapconcat #'cdr packets)))))
+
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here
