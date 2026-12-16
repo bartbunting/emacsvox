@@ -765,5 +765,53 @@
           (should
            (eq (plist-get context :icons-enabled) icons-enabled)))))))
 
+(ert-deftest emacsvox-vertico-graphical-protected-buffer-choice ()
+  "Select, insert and review a buffer name with a protected title."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((was-active vertico-mode)
+         (book (generate-new-buffer "ZebraPrivate: Writer"))
+         (source (generate-new-buffer "Overview"))
+         (tts-speaker-process (make-pipe-process :name "vertico" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 50)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (read-buffer-function nil) (completing-read-function #'completing-read-default)
+         (completion-styles '(basic)))
+    (unwind-protect
+        (save-window-excursion
+          (vertico-mode 1)
+          (with-current-buffer book
+            (setq-local header-line-format '((:propertize "ZebraPrivate" secret t))))
+          (switch-to-buffer source)
+          (dolist (keys '("RET" "Z e b RET" "Z TAB C-e l RET" "M-p RET"))
+            (ert-info (keys)
+              (let ((emacsvox-aural-presentation-history nil)
+                    (unread-command-events (append (kbd keys) '(7)))
+                    (buffer-name-history (list (buffer-name book)))
+                    (default (if (equal keys "RET") book source))
+                    packets result)
+                (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text) (push text packets) (funcall queue text))))
+                  (setq result (read-buffer "Switch: " default nil))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (should (equal (buffer-name book) result))
+                (let ((wire (apply #'concat (nreverse packets))))
+                  (should-not (string-search "ebraPrivate" wire))
+                  (should (string-search "hidden password: Writer" wire)))
+                (should (cl-some
+                         (lambda (entry)
+                           (let* ((plan (emacsvox-aural-presentation-record-plan entry))
+                                  (context (emacsvox-aural-concrete-plan-context plan)))
+                             (eq (plist-get context :module) 'vertico)))
+                         emacsvox-aural-presentation-history))
+                (should-not (string-search "ebraPrivate"
+                                           (prin1-to-string emacsvox-aural-presentation-history)))))))
+      (unless was-active (vertico-mode -1))
+      (delete-process tts-speaker-process)
+      (mapc #'kill-buffer (list book source)))))
+
 (provide 'emacsvox-vertico-tests)
 ;;; emacsvox-vertico-tests.el ends here

@@ -451,8 +451,8 @@ Match the strings Emacs printed without reading or evaluating the input."
                  kind)))
             (setq pos (string-search literal input (+ pos (length literal))))))))))
 
-(defun emacsvox--minibuffer-prompt-text ()
-  "Read the prompt, editable input and any separate default once."
+(defun emacsvox--prepare-minibuffer-default ()
+  "Protect existing copies of the default and return any separate value."
   (let* ((raw (if (consp minibuffer-default) (car minibuffer-default) minibuffer-default))
          (value (if (and (stringp raw) (emacsvox--buffer-name-prompt-p))
                     (emacsvox--protect-buffer-name raw)
@@ -460,19 +460,23 @@ Match the strings Emacs printed without reading or evaluating the input."
          (copies (and (stringp value) (not (string-empty-p value))
                       (emacsvox--prompt-default-copies value))))
     (when copies (emacsvox--protect-default-copies value copies))
-    (emacsvox--protect-command-buffer-names)
-    (let ((text (emacsvox-aural-source-substring (point-min) (point-max))))
-      (if (and (not copies) (stringp minibuffer-default)
-               (not (string-empty-p minibuffer-default))
-               (not (emacsvox-aural--protected-input-p)))
-          (cond
-           ((string-blank-p (emacsvox-aural--feedback-copy value)) text)
-           ((< (minibuffer-prompt-end) (point-max))
-            (concat text ", default " value))
-           ((or (string-empty-p text) (string-match-p "[[:space:]]\\'" text))
-            (concat text value))
-           (t (concat text " " value)))
-        text))))
+    (and (not copies) (stringp minibuffer-default) value)))
+
+(defun emacsvox--minibuffer-prompt-text ()
+  "Read the prompt, editable input and any separate default once."
+  (emacsvox--protect-command-buffer-names)
+  (let* ((value (emacsvox--prepare-minibuffer-default))
+         (text (emacsvox-aural-source-substring (point-min) (point-max))))
+    (if (and value (not (string-empty-p value))
+             (not (emacsvox-aural--protected-input-p)))
+        (cond
+         ((string-blank-p (emacsvox-aural--feedback-copy value)) text)
+         ((< (minibuffer-prompt-end) (point-max))
+          (concat text ", default " value))
+         ((or (string-empty-p text) (string-match-p "[[:space:]]\\'" text))
+          (concat text value))
+         (t (concat text " " value)))
+      text)))
 
 (defun emacsvox-minibuffer-setup-hook ()
   "Actions to take when entering the minibuffer with emacsvox running."
@@ -497,7 +501,9 @@ Match the strings Emacs printed without reading or evaluating the input."
       ;; Announce after the setup stop, and never include a default secret.
       (emacsvox-icon 'pwd)
       (tts-speak (minibuffer-prompt)))
-     ((not vertico-owns-content-p)
+     (vertico-owns-content-p
+      (emacsvox--prepare-minibuffer-default))
+     (t
       (tts-with-punctuations
        'all
        (emacsvox--speak-input-prompt (emacsvox--minibuffer-prompt-text) question))))))

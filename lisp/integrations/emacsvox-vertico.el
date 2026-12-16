@@ -91,6 +91,17 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function 'vertico--candidate "vertico.el" (&optional hl))
 (declare-function 'vertico--match-p "vertico.el" (input))
 
+(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
+
+(defun emacsvox-vertico--protect-choice (choice)
+  "Keep the masks of a full buffer name in CHOICE before omitting its base."
+  (if (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p)
+           (emacsvox--buffer-name-prompt-p))
+      (emacsvox--protect-buffer-name choice)
+    choice))
+
 ;;;  Semantic aural presentation:
 
 (defun emacsvox-vertico-candidate-facts (&optional event unselected-p)
@@ -155,7 +166,9 @@ currently highlighted candidate."
 
 (defun emacsvox-vertico--initial-candidate-content (candidate)
   "Return one utterance containing the minibuffer prompt and CANDIDATE."
-  (let* ((raw-prompt (minibuffer-prompt))
+  (let* ((raw-prompt (if (minibufferp)
+                         (emacsvox-aural-source-substring (point-min) (minibuffer-prompt-end))
+                       (minibuffer-prompt)))
          (prompt (and raw-prompt (string-trim raw-prompt)))
          (suggestion-count
           (and (boundp 'emacsvox-flyspell--suggestion-count)
@@ -184,9 +197,10 @@ currently highlighted candidate."
 
 When RAW-INPUT-P is non-nil, use minibuffer input even when a candidate is
 selected."
-  (if (and (not raw-input-p) (>= vertico--index 0))
-      (vertico--candidate)
-    (minibuffer-contents)))
+  (emacsvox-vertico--protect-choice
+   (if (and (not raw-input-p) (>= vertico--index 0))
+       (vertico--candidate)
+     (minibuffer-contents))))
 
 ;;;  Advice interactive commands
 
@@ -201,6 +215,9 @@ selected."
         (orig-point (point))
         result)
     (setq result (apply orig-fun args))
+    ;; Vertico also inserts the candidate during an ordinary exit.
+    (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
+      (emacsvox-advice-completion--protect-buffer-input))
     (when interactive-p
       (emacsvox-vertico--submit-candidate-feedback
        (emacsvox-vertico-candidate-facts 'completion-input-updated)
@@ -253,7 +270,7 @@ feedback when an attempted exit is refused."
           (emacsvox-vertico--interactive-navigation-icon))
          (new-cand
           (substring
-           (vertico--candidate)
+           (emacsvox-vertico--protect-choice (vertico--candidate))
            (if (>= vertico--index 0)
                (if (stringp vertico--base)
                    (length vertico--base)
