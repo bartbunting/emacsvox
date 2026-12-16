@@ -799,6 +799,48 @@
        (equal events
               (list (current-buffer) (current-buffer)))))))
 
+(ert-deftest emacsvox-gnus-fold-priority-keeps-voices-inside-a-citation ()
+  "A visibility change must not reapply Gnus highlighting over a later voice."
+  (require 'gnus-cite)
+  (require 'emacsvox-hide)
+  (with-temp-buffer
+    (gnus-article-mode)
+    (let ((gnus-article-buffer (current-buffer))
+          (gnus-article-current (cons "example" 1))
+          (voice-lock-mode t) (inhibit-read-only t)
+          (emacsvox-speak-messages nil) (current-prefix-arg nil))
+      (insert "From: example@example.invalid\nSubject: Example\n\nText\n"
+              "> First\n>> Next Mute Quiet End\n> Third\nTail\n")
+      (gnus-article-highlight-citation t t)
+      (goto-char 1)
+      (search-forward "First")
+      (let ((start (line-beginning-position)))
+        (search-forward "Mute")
+        (should (cl-some (lambda (overlay) (overlay-get overlay 'face))
+                         (overlays-at (match-beginning 0))))
+        (put-text-property (match-beginning 0) (match-end 0) 'personality 'inaudible)
+        (search-forward "Quiet")
+        (put-text-property (match-beginning 0) (match-end 0) 'personality 'voice-smoothen)
+        (goto-char start)
+        (emacsvox-test--gnus-output (lambda () (emacsvox-hide--collapse-blocks t)))
+        (let* ((this-command 'emacsvox-hide-speak-block-sans-prefix)
+               review
+               (output (emacsvox-test--gnus-output
+                        (lambda () (setq review (call-interactively this-command))))))
+          (should (string-match-p "Quiet" (car output)))
+          (should-not (string-match-p "Mute" (car output)))
+          ;; The presented hook sees only the final run of each quotation.
+          (should (cl-loop for plan in (emacsvox-aural-submission-plans review)
+                           for content = (emacsvox-aural-concrete-plan-content plan)
+                           thereis (eq (emacsvox-aural-concrete-content-voice-request content)
+                                       'smoothen))))
+        (let ((this-command 'emacsvox-hide-or-expose-block))
+          (call-interactively this-command))
+        (should (eq (get-text-property (1- (search-forward "Mute")) 'personality)
+                    'inaudible))
+        (should (eq (get-text-property (1- (search-forward "Quiet")) 'personality)
+                    'voice-smoothen))))))
+
 (ert-deftest emacsvox-gnus-opening-keeps-its-cue-and-reads-the-body ()
   "Open a marked message from the summary and inspect its actual speech."
   (dolist (tracked '(nil t))

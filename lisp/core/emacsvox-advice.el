@@ -352,8 +352,13 @@ Emacs can reverse, clamp or resolve marker arguments, even outside a narrowing."
                          (assq overlay (buffer-local-value 'emacsvox--secret-overlays buffer)))))
         (emacsvox--update-overlay-secret
          overlay buffer start end (overlay-get overlay 'secret)))
+      ;; A fold can change priority without supplying a face.  Reapplying
+      ;; other overlays here would overwrite later voices and muted words.
       (when (and ems--voiceify-overlays
-                 (memq property '(face font-lock-face category priority)))
+                 (or (memq property '(face font-lock-face category))
+                     (and (eq property 'priority)
+                          (or (overlay-get overlay 'face)
+                              (overlay-get overlay 'font-lock-face)))))
         (emacsvox--mirror-overlay-voice buffer start end))
       (when (and ems--voiceify-overlays (memq property '(invisible category priority)))
         (ems--mirror-overlay-invisibility buffer start end)))))
