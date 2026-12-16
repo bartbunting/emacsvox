@@ -46,8 +46,16 @@
 (defvar ivy--prompt-extra)
 (defvar ivy-exit)
 (defvar ivy-last)
+(defvar ivy-mark-prefix)
+(defvar ivy-marked-candidates)
 (defvar ivy-text)
 (declare-function ivy-state-current "ivy" (state))
+(declare-function ivy-state-collection "ivy" (state))
+(declare-function ivy-state-def "ivy" (state))
+(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+(declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
 (declare-function emacsvox-minibuffer-setup-hook "emacsvox-advice-input" ())
 
 ;;;  Map Faces:
@@ -92,6 +100,55 @@
 (defvar-local emacsvox-ivy--last-display nil
   "Last selection and prompt status announced in this minibuffer.")
 
+(defun emacsvox-ivy--buffer-reader-p ()
+  "Return non-nil during an Ivy buffer selection."
+  ;; Ivy formats the visible rows in the originating buffer.
+  (and (fboundp 'emacsvox--buffer-name-prompt-p)
+       (or (and (bound-and-true-p ivy-last)
+                (eq (ivy-state-collection ivy-last) 'internal-complete-buffer))
+           (and (bound-and-true-p ivy--minibuffer)
+                (emacsvox--buffer-name-prompt-p)))))
+
+(defun emacsvox-ivy--protect-name (name)
+  "Look up NAME without a mark prefix added by Ivy."
+  (cond
+   ((not (stringp name)) name)
+   ((and (bound-and-true-p ivy-marked-candidates)
+         (string-prefix-p ivy-mark-prefix name)
+         (member name ivy-marked-candidates))
+    (let ((start (length ivy-mark-prefix)))
+      (concat (substring name 0 start)
+              (emacsvox--protect-buffer-name (substring name start)))))
+   (t (emacsvox--protect-buffer-name name))))
+
+(defun emacsvox-ivy--protect-buffer-rows (arguments)
+  "Restore title masks on visible rows in ARGUMENTS before Ivy decorates them."
+  (if (emacsvox-ivy--buffer-reader-p)
+      (list (mapcar #'emacsvox-ivy--protect-name (car arguments)))
+    arguments))
+
+(defun emacsvox-ivy--protect-buffer-input ()
+  "Keep the buffer title protected as Ivy rewrites the prompt and input."
+  (when (emacsvox-ivy--buffer-reader-p)
+    (save-match-data
+      (save-excursion
+        ;; Ivy adds the current match count before the original prompt.
+        (when-let* ((default (ivy-state-def ivy-last))
+                    ((stringp default))
+                    (source (emacsvox--protect-buffer-name default))
+                    ((not (eq default source))))
+          (goto-char (point-min))
+          (let ((case-fold-search nil))
+            (while (search-forward default (minibuffer-prompt-end) t)
+              (emacsvox--protect-default-copies source (list (match-beginning 0))))))
+        ;; The other lines are the displayed candidates, separate from input.
+        (goto-char (minibuffer-prompt-end))
+        (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
+          (save-restriction
+            (narrow-to-region (point-min) (line-end-position))
+            (emacsvox-advice-completion--protect-buffer-input
+             (memq this-command '(ivy-partial ivy-partial-or-done)))))))))
+
 (defun emacsvox-ivy--display ()
   "Return Ivy's displayed index, count, value and extra prompt text."
   (list ivy--index ivy--length
@@ -102,6 +159,9 @@
   "Speak current ivy selection."
   (pcase-let* ((`(,index ,count ,current ,extra) (emacsvox-ivy--display))
                (selected (and (<= 0 index) (< index count)))
+               (current (if (emacsvox-ivy--buffer-reader-p)
+                            (emacsvox-ivy--protect-name current)
+                          current))
                (text (cond
                       (selected
                        (format "%d of %d, %s" (1+ index) count
@@ -129,6 +189,7 @@ Both keyboard navigation and asynchronous results update this display."
               (window (active-minibuffer-window)))
     (with-current-buffer (window-buffer window)
       (when (bound-and-true-p ivy--minibuffer)
+        (emacsvox-ivy--protect-buffer-input)
         (let ((display (emacsvox-ivy--display)))
           (unless (equal display emacsvox-ivy--last-display)
             (emacsvox-ivy-speak-selection)
@@ -167,7 +228,10 @@ Both keyboard navigation and asynchronous results update this display."
       (list target :after
             (intern (format "emacsvox--advice-%s-after" target))))
     emacsvox-ivy--switch-targets)
-   '((ivy--insert-minibuffer :after emacsvox--advice-ivy--insert-minibuffer-after)
+   '((ivy--minibuffer-setup :after emacsvox-ivy--protect-buffer-input)
+     (ivy--minibuffer-exit :before emacsvox-ivy--protect-buffer-input)
+     (ivy--wnd-cands-to-str :filter-args emacsvox-ivy--protect-buffer-rows)
+     (ivy--insert-minibuffer :after emacsvox--advice-ivy--insert-minibuffer-after)
      (ivy-read :before emacsvox--advice-ivy-read-before)))
   "Current Ivy targets and their native advice functions.")
 

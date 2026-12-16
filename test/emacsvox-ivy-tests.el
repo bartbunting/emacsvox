@@ -162,5 +162,66 @@
         (should (equal (plist-get facts :states)
                        (when (natnump index) '(selected))))))))
 
+(ert-deftest emacsvox-ivy-graphical-private-buffer-name ()
+  "Protect the buffer default, spoken selection, displayed list and inserted name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((was-active ivy-mode)
+         (book (generate-new-buffer "ZebraPrivate: Writer"))
+         (source (generate-new-buffer "Overview"))
+         (other (generate-new-buffer "Public item"))
+         (tts-speaker-process (make-pipe-process :name "ivy-test" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+         (emacsvox-aural-presentation-history-limit 80)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (ivy-last (make-ivy-state)) (ivy-history nil)
+         (read-buffer-function nil) (ivy-auto-select-single-candidate nil)
+         (ivy-height 12) (ivy-use-virtual-buffers nil))
+    (unwind-protect
+        (save-window-excursion
+          (ivy-mode 1)
+          (with-current-buffer book
+            (setq-local header-line-format '((:propertize "ZebraPrivate" secret t))))
+          (dolist (action '(switch review tab default marked))
+            (ert-info ((symbol-name action))
+              (switch-to-buffer book)
+              (unless (memq action '(switch marked)) (switch-to-buffer other))
+              (switch-to-buffer source)
+              (let ((emacsvox-aural-presentation-history nil)
+                    (buffer-name-history nil) (unread-command-events nil)
+                    (ivy-mark-prefix "Check ")
+                    packets result)
+                (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text) (push text packets) (funcall queue text))))
+                  (pcase action
+                    ('default
+                     (setq unread-command-events '(13 7))
+                     (setq result (read-buffer "Pick: " book t)))
+                    (_
+                     (execute-kbd-macro
+                      (kbd (pcase action
+                             ('switch "C-x b RET")
+                             ('review "C-x b C-e b RET")
+                             ('marked "C-x b M-a C-e b C-g")
+                             ('tab "C-x b Z TAB C-e l RET"))))
+                     (setq result (buffer-name))))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (should (equal result
+                               (buffer-name (pcase action
+                                              ('review other) ('marked source) (_ book)))))
+                (let ((spoken (apply #'concat (nreverse packets))))
+                  (should (string-match-p "[0-9]+ of [0-9]+" spoken))
+                  (should-not (string-search "ebraPrivate" spoken))
+                  (should (string-search "hidden password: Writer" spoken))
+                  (when (eq action 'review) (should (string-search "Public item" spoken)))
+                  (when (eq action 'marked) (should (string-search "Check " spoken))))
+                (should-not (string-search "ebraPrivate"
+                                           (prin1-to-string emacsvox-aural-presentation-history)))))))
+      (unless was-active (ivy-mode -1))
+      (delete-process tts-speaker-process)
+      (mapc #'kill-buffer (list book other source)))))
+
 (provide 'emacsvox-ivy-tests)
 ;;; emacsvox-ivy-tests.el ends here
