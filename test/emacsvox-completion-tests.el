@@ -484,6 +484,9 @@
                  (completion-in-region-function #'completion--in-region)
                  (completion-cycle-threshold nil)
                  (completion-auto-help nil)
+                 (completion-fail-discreetly nil)
+                 (completion-show-inline-help t)
+                 (minibuffer-message-timeout 0)
                  (completion-styles '(basic))
                  (completion-ignore-case nil)
                  (last-command nil) (this-command cmd)
@@ -511,7 +514,19 @@
                                      (plist-get args :facts))
                                events))))
               (if (and (eq cmd 'dabbrev-completion) (memq kind '(missing exact)))
-                  (should-error (call-interactively cmd) :type 'user-error)
+                  ;; Magit backports the Dabbrev provider fix on Emacs 30.
+                  ;; That version can report a failed match without signalling.
+                  (let ((report (symbol-function 'minibuffer-message)) notices)
+                    (cl-letf (((symbol-function 'minibuffer-message)
+                               (lambda (text &rest args)
+                                 (push (apply #'format-message text args) notices)
+                                 (apply report text args))))
+                      (condition-case err
+                          (progn
+                            (should-not (call-interactively cmd))
+                            (should (equal notices '("No match"))))
+                        (user-error
+                         (should (string-prefix-p "No dynamic expansion" (cadr err)))))))
                 (call-interactively cmd)))
             (unless (eq cmd 'dabbrev-completion) (should (= calls 1)))
             (should (equal (buffer-substring-no-properties 1 (point))
