@@ -412,9 +412,28 @@ Pass ARGS and the original prompt through without changing the display."
             (emacsvox--protect-yanked-range
              (+ dest start) (+ dest end) (get-text-property start property mask))))))))
 
+(defun emacsvox--buffer-name-prompt-p ()
+  "Return non-nil while a native buffer reader owns this prompt."
+  (or (eq minibuffer-history-variable 'buffer-name-history)
+      (eq minibuffer-completion-table 'internal-complete-buffer)))
+
+(defun emacsvox--protect-buffer-name (name)
+  "Restore the title's masks on a speech copy of NAME."
+  (when-let* ((buffer (get-buffer name))
+              ((not (equal name (emacsvox-aural--feedback-buffer-name buffer))))
+              (source (car (buffer-local-value 'emacsvox-aural--protected-source-name buffer)))
+              ((equal name source)))
+    (setq name (copy-sequence name))
+    (pcase-dolist (`(,start ,end ,props) (object-intervals source))
+      (when props (add-text-properties start end props name))))
+  name)
+
 (defun emacsvox--minibuffer-prompt-text ()
   "Read the prompt, editable input and any separate default once."
-  (let* ((value (if (consp minibuffer-default) (car minibuffer-default) minibuffer-default))
+  (let* ((raw (if (consp minibuffer-default) (car minibuffer-default) minibuffer-default))
+         (value (if (and (stringp raw) (emacsvox--buffer-name-prompt-p))
+                    (emacsvox--protect-buffer-name raw)
+                  raw))
          (copies (and (stringp value) (not (string-empty-p value))
                       (emacsvox--prompt-default-copies value))))
     (when copies (emacsvox--protect-default-copies value copies))
@@ -425,7 +444,7 @@ Pass ARGS and the original prompt through without changing the display."
           (concat text (unless (or (string-empty-p text)
                                    (string-match-p "[[:space:]]\\'" text))
                          " ")
-                  minibuffer-default)
+                  value)
         text))))
 
 (defun emacsvox-minibuffer-setup-hook ()

@@ -1773,5 +1773,42 @@ Return the reader's result and the speech and stop events in order."
                                   (propertize "SampleValue" 'secret t)))))
     (should (equal reviewed "Pick: hidden password New"))))
 
+(ert-deftest emacsvox-input-graphical-default-keeps-buffer-title-private ()
+  "Protect the default of a buffer reader and return the actual buffer name."
+  (skip-unless (display-graphic-p))
+  (let* ((target (generate-new-buffer "PrivateTitle: Writer"))
+         (tts-speaker-process (make-pipe-process :name "buffer-input" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-quiet nil) (tts-program "log-null") (emacsvox-use-icons nil)
+         (emacsvox-speak-messages nil) (emacsvox-aural-presentation-history-limit 40)
+         (buffer-name-history nil) (minibuffer-history nil) (read-buffer-function nil))
+    (unwind-protect
+        (progn
+          (with-current-buffer target
+            (setq-local header-line-format '((:propertize "PrivateTitle" secret t))))
+          (dolist (reader '(native direct unrelated))
+            (let ((emacsvox-aural-presentation-history nil)
+                  (unread-command-events (list ?\r ?\C-g))
+                  packets result)
+              (cl-letf (((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text &rest _) (push text packets))))
+                (setq result
+                      (pcase reader
+                        ('native (read-buffer "Choose: " target t))
+                        ('direct (completing-read "Choose: " #'internal-complete-buffer
+                                                  nil t nil nil (buffer-name target)))
+                        (_ (read-string "Choose: " nil nil (buffer-name target)))))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (should (equal result "PrivateTitle: Writer"))
+              (let ((wire (apply #'concat (nreverse packets))))
+                (if (eq reader 'unrelated)
+                    (should (string-search result wire))
+                  (should (string-search "hidden password: Writer" wire))
+                  (should-not (string-search "PrivateTitle" wire))
+                  (should-not (string-search
+                               "PrivateTitle" (format "%S" emacsvox-aural-presentation-history))))))))
+      (delete-process tts-speaker-process)
+      (kill-buffer target))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here
