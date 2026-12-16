@@ -592,6 +592,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
   "Check the first SIZE characters of TEXT for possible speech masks."
   (and (or (text-properties-at 0 text) (next-property-change 0 text))
        (or (text-property-not-all 0 size 'secret nil text)
+           (text-property-not-all 0 size 'emacsvox--overlay-secret nil text)
            (text-property-not-all 0 size 'emacsvox-aural--password-source nil text)
            (text-property-not-all 0 size 'emacsvox-aural--masked-password nil text)
            (text-property-not-all 0 size 'eww-form nil text)

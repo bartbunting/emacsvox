@@ -191,6 +191,7 @@ the display, which may happen after the command has spoken."
   (and (<= (point-min) position)
        (< position (point-max))
        (or (get-text-property position 'emacsvox-aural--password-source)
+           (get-text-property position 'emacsvox--overlay-secret)
            (emacsvox-aural--hidden-copy-p position)
            (when-let* ((start (emacsvox-aural--password-input-start)))
              (>= position start))
@@ -274,7 +275,7 @@ speech strings can still carry EWW form properties without a position."
         (let ((offset (max 0 (- input start))))
           (concat (substring text 0 offset)
                   (emacsvox-aural--password-mask (- (length text) offset))))
-      (dolist (property '(emacsvox-aural--password-source secret))
+      (dolist (property '(emacsvox-aural--password-source secret emacsvox--overlay-secret))
         (setq text
               (emacsvox-aural--replace-property-runs
                text property

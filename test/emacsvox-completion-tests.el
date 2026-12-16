@@ -851,7 +851,7 @@
 (ert-deftest emacsvox-completion-in-region-keeps-masks-on-suggestions ()
   "A shared prefix can get its text properties from either suggestion."
   (dolist (cmd '(complete-symbol completion-at-point))
-    (dolist (kind '(single provider first last dynamic-last marked-result
+    (dolist (kind '(single provider copied first last dynamic-last marked-result
                     private-exact public-exact))
       (ert-info ((format "%s %s" cmd kind))
         (with-temp-buffer
@@ -861,7 +861,12 @@
                  (minibuffer-message-timeout 0) (emacsvox-speak-messages nil)
                  (this-command cmd) last-command (calls 0) spoken
                  (plain "xyMangoZed")
-                 (marked (concat "xy" (propertize "Mango" 'secret t) "Zed"))
+                 (marked (if (eq kind 'copied)
+                             (with-temp-buffer
+                               (insert plain)
+                               (overlay-put (make-overlay 3 8) 'secret ?*)
+                               (buffer-substring (point-min) (point-max)))
+                           (concat "xy" (propertize "Mango" 'secret t) "Zed")))
                  (one (concat marked "One")) (two (concat plain "Two"))
                  (choices (pcase kind
                             ('first (list one two))
@@ -892,7 +897,7 @@
             (should (= 1 calls))
             (should (looking-at-p ")"))
             (should (equal (buffer-substring-no-properties start (point))
-                           (if (memq kind '(single provider)) one plain)))
+                           (if (memq kind '(single provider copied)) one plain)))
             (should (equal (length spoken) 1))
             (dolist (text (list (car spoken) (emacsvox-aural-source-substring start (point))))
               (should (string-prefix-p "xy" text))

@@ -72,6 +72,89 @@
       (should-not (overlay-buffer overlay))
       (should-not (text-property-not-all 1 (point-max) 'invisible nil)))))
 
+(ert-deftest emacsvox-overlay-copies-keep-only-the-protected-span ()
+  "Copies should retain protection after overlays move, split or disappear."
+  (dolist (ems--voiceify-overlays '(t nil))
+    (with-temp-buffer
+      (insert "abcdefghi")
+      (put-text-property 4 5 'emacsvox-aural--password-source 'hidden)
+      (set-buffer-modified-p nil)
+      (let ((first (make-overlay 2 5))
+            (second (make-overlay 3 6)))
+        (cl-labels ((copy () (buffer-substring (point-min) (point-max)))
+                    (masked () (emacsvox-aural--mask-passwords (copy))))
+          (overlay-put first 'secret ?A)
+          (overlay-put second 'secret t)
+          (let ((saved (copy)))
+            (should (equal (masked) "a****fghi"))
+            (should-not (get-text-property 1 'secret saved))
+            (delete-overlay first)
+            (should (equal (masked) "ab***fghi"))
+            (move-overlay second 5 9)
+            (should (equal (masked) "abc*****i"))
+            (remove-overlays 6 8 'secret t)
+            (should (equal (masked) "abc**fg*i"))
+            (remove-overlays)
+            (should (equal (masked) "abc*efghi"))
+            (should (eq (get-text-property 4 'emacsvox-aural--password-source) 'hidden))
+            (should (equal (emacsvox-aural--mask-passwords saved) "a****fghi"))
+            (should-not (buffer-modified-p))))))))
+
+(ert-deftest emacsvox-overlay-secret-follows-a-move-between-buffers ()
+  "Move protection to a new buffer and release it after deleting the text."
+  (with-temp-buffer
+    (insert "Source")
+    (let ((overlay (make-overlay 1 7)))
+      (overlay-put overlay 'secret t)
+      (with-temp-buffer
+        (insert "Target")
+        (overlay-put overlay 'evaporate t)
+        (move-overlay overlay 1 7 (current-buffer))
+        (should (equal (emacsvox-aural--mask-passwords (buffer-string)) "******"))
+        (erase-buffer)
+        (insert "Public")
+        (should (equal (emacsvox-aural--mask-passwords (buffer-string)) "Public"))
+        (should-not (memq #'emacsvox--mirror-secret-edits after-change-functions)))
+      (should (equal (emacsvox-aural--mask-passwords (buffer-string)) "Source")))))
+
+(ert-deftest emacsvox-overlay-secret-copy-outlives-the-original ()
+  "Switching modes or clearing another overlay cannot undo copy protection."
+  (with-temp-buffer
+    (insert "abc")
+    (let ((first (make-overlay 2 3))
+          (category (make-symbol "test")))
+      (put category 'secret ?*)
+      (overlay-put first 'category category)
+      (text-mode)
+      (goto-char 2)
+      (insert "X")
+      (let ((copy (buffer-substring 1 5)))
+        (overlay-put first 'category nil)
+        (goto-char (point-max))
+        (insert copy)
+        (let ((second (make-overlay 5 9)))
+          (overlay-put second 'secret t)
+          (delete-overlay second))
+        (should (equal (emacsvox-aural--mask-passwords (buffer-string)) "aXbca**c"))))))
+
+(ert-deftest emacsvox-overlay-copy-keeps-edits-under-the-secret ()
+  "Text inserted into a protected range must be safe to copy too."
+  (with-temp-buffer
+    (insert "Begin End")
+    (let ((overlay (make-overlay 3 8 nil nil t)))
+      (overlay-put overlay 'secret t)
+      (goto-char 5)
+      (insert "Middle")
+      (goto-char (overlay-end overlay))
+      (insert "Tail")
+      (should (equal (emacsvox-aural--mask-passwords
+                      (buffer-substring (point-min) (point-max)))
+                     (concat "Be" (make-string 15 ?*) "nd")))
+      (overlay-put overlay 'secret nil)
+      (should (equal (emacsvox-aural--mask-passwords
+                      (buffer-substring (point-min) (point-max)))
+                     "BegiMiddlen ETailnd")))))
+
 (ert-deftest emacsvox-overlay-put-mirrors-face-and-invisibility ()
   "Overlay face and invisibility properties are mirrored into buffer text."
   (with-temp-buffer

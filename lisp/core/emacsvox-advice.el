@@ -175,6 +175,63 @@ Org manages its own link visibility."
        (let ((effective (get-char-property-and-overlay position 'invisible)))
          (and (cdr effective) (car effective)))))))
 
+(defvar-local emacsvox--secret-overlays nil
+  "Secret overlays and their distinct speech masks in this buffer.")
+
+(put 'emacsvox--secret-overlays 'permanent-local t)
+(put 'emacsvox--mirror-secret-edits 'permanent-local-hook t)
+
+(defun emacsvox--refresh-overlay-secrets (start end &optional released)
+  "Protect copies of text inserted under a secret overlay from START to END.
+When the mask RELEASED disappears, another overlay may still protect the
+same range.  Leave all other masks intact, including pasted copies."
+  (let ((property 'emacsvox--overlay-secret))
+    (with-silent-modifications
+      (while (< start end)
+        (let* ((next (min (next-overlay-change start)
+                          (next-single-property-change start property nil end)))
+               (mask (get-text-property start property)))
+          (when (eq mask released)
+            (let ((active (cl-loop for overlay in (overlays-at start)
+                                   thereis (alist-get overlay emacsvox--secret-overlays))))
+              (when (or mask active)
+                (put-text-property start next property active)
+                (when active (emacsvox--overlay-nonsticky start next (list property))))))
+          (setq start next))))))
+
+(defun emacsvox--mirror-secret-edits (start end old-length)
+  "Refresh new text from START to END and forget vanished overlays.
+A deletion of OLD-LENGTH characters can make overlays evaporate."
+  (when (> old-length 0)
+    (setq emacsvox--secret-overlays
+          (cl-delete-if-not (lambda (pair) (eq (overlay-buffer (car pair)) (current-buffer)))
+                            emacsvox--secret-overlays))
+    (unless emacsvox--secret-overlays
+      (remove-hook 'after-change-functions #'emacsvox--mirror-secret-edits t)))
+  (when emacsvox--secret-overlays
+    (save-restriction
+      (widen)
+      (emacsvox--refresh-overlay-secrets start end))))
+
+(defun emacsvox--update-overlay-secret (overlay buffer start end active)
+  "Update protection on copies of BUFFER from START through END for OVERLAY.
+Use an anonymous marker while ACTIVE.  The actual value of `secret'
+can be a password character and must never be copied."
+  (with-current-buffer buffer
+    (save-restriction
+      (widen)
+      (if active
+          (progn
+            (unless (assq overlay emacsvox--secret-overlays)
+              (push (cons overlay (make-symbol "secret")) emacsvox--secret-overlays)
+              (add-hook 'after-change-functions #'emacsvox--mirror-secret-edits nil t))
+            (emacsvox--refresh-overlay-secrets start end))
+        (when-let* ((mask (alist-get overlay emacsvox--secret-overlays)))
+          (setq emacsvox--secret-overlays (assq-delete-all overlay emacsvox--secret-overlays))
+          (emacsvox--refresh-overlay-secrets start end mask)
+          (unless emacsvox--secret-overlays
+            (remove-hook 'after-change-functions #'emacsvox--mirror-secret-edits t)))))))
+
 (defun emacsvox--mirror-overlay-voice (buffer start end)
   "Mirror the highest priority voiced overlay in BUFFER from START to END."
   (emacsvox--refresh-overlay-property
@@ -238,26 +295,26 @@ carry the temporary highlight into the kill ring."
   "Transfer the mirrored properties of OVERLAY after a successful move or deletion.
 Call ORIGINAL with ARGUMENTS unchanged.  Use the actual destination because
 Emacs can reverse, clamp or resolve marker arguments, even outside a narrowing."
-  (if (not ems--voiceify-overlays)
-      (apply original overlay arguments)
-    (let ((source (overlay-buffer overlay))
-          (start (overlay-start overlay))
-          (end (overlay-end overlay))
-          (voice (emacsvox--overlay-voice
-                  overlay (or (overlay-get overlay 'face)
-                              (overlay-get overlay 'font-lock-face))))
-          (hidden (overlay-get overlay 'invisible)))
-      (prog1 (apply original overlay arguments)
-        (when source
-          (when voice (emacsvox--mirror-overlay-voice source start end))
-          (when hidden (ems--mirror-overlay-invisibility source start end)))
-        (when-let* ((target (overlay-buffer overlay)))
-          (when voice
-            (emacsvox--mirror-overlay-voice
-             target (overlay-start overlay) (overlay-end overlay)))
-          (when hidden
-            (ems--mirror-overlay-invisibility
-             target (overlay-start overlay) (overlay-end overlay))))))))
+  (let ((source (overlay-buffer overlay))
+        (start (overlay-start overlay))
+        (end (overlay-end overlay))
+        (voice (and ems--voiceify-overlays
+                    (emacsvox--overlay-voice
+                     overlay (or (overlay-get overlay 'face)
+                                 (overlay-get overlay 'font-lock-face)))))
+        (hidden (and ems--voiceify-overlays (overlay-get overlay 'invisible)))
+        (secret (overlay-get overlay 'secret)))
+    (prog1 (apply original overlay arguments)
+      (when source
+        (when voice (emacsvox--mirror-overlay-voice source start end))
+        (when hidden (ems--mirror-overlay-invisibility source start end))
+        (when secret (emacsvox--update-overlay-secret overlay source start end nil)))
+      (when-let* ((target (overlay-buffer overlay))
+                  (from (overlay-start overlay))
+                  (to (overlay-end overlay)))
+        (when voice (emacsvox--mirror-overlay-voice target from to))
+        (when hidden (ems--mirror-overlay-invisibility target from to))
+        (when secret (emacsvox--update-overlay-secret overlay target from to t))))))
 
 (advice-add
  'delete-overlay :around #'emacsvox--advice-relocate-overlay-around
@@ -269,14 +326,23 @@ Emacs can reverse, clamp or resolve marker arguments, even outside a narrowing."
 
 (defun emacsvox--advice-overlay-put-after (overlay property _value)
   "Update the source copy after PROPERTY changes on OVERLAY."
-  (when (and ems--voiceify-overlays (overlay-buffer overlay)
-             (memq property '(face font-lock-face category invisible priority)))
+  (when (and (overlay-buffer overlay)
+             (or (memq property '(secret category))
+                 (and ems--voiceify-overlays
+                      (memq property '(face font-lock-face invisible priority)))))
     (let ((buffer (overlay-buffer overlay))
           (start (overlay-start overlay))
           (end (overlay-end overlay)))
-      (when (memq property '(face font-lock-face category priority))
+      (when (or (eq property 'secret)
+                (and (eq property 'category)
+                     (or (overlay-get overlay 'secret)
+                         (assq overlay (buffer-local-value 'emacsvox--secret-overlays buffer)))))
+        (emacsvox--update-overlay-secret
+         overlay buffer start end (overlay-get overlay 'secret)))
+      (when (and ems--voiceify-overlays
+                 (memq property '(face font-lock-face category priority)))
         (emacsvox--mirror-overlay-voice buffer start end))
-      (when (memq property '(invisible category priority))
+      (when (and ems--voiceify-overlays (memq property '(invisible category priority)))
         (ems--mirror-overlay-invisibility buffer start end)))))
 
 (advice-add
