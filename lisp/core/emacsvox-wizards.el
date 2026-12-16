@@ -1515,8 +1515,7 @@ interactive prompt."
     (pop-to-buffer buffer)
     (emacs-lisp-mode)
     (goto-char (point-min))
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'open-object)))
 
 (defun emacsvox-wizards-show-memory-used ()
   "Convenience command to view state of memory used in this session so far."

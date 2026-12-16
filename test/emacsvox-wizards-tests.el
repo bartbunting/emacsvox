@@ -215,5 +215,34 @@
       (delete-process tts-speaker-process)
       (when-let* ((buffer (get-buffer "*emacsvox:Eval*"))) (kill-buffer buffer)))))
 
+(ert-deftest emacsvox-wizards-graphical-open-eval-result ()
+  "Interrupt old speech before the opening sound and the result buffer name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'emacsvox-keymap)
+  (let* ((tts-speaker-process (make-pipe-process :name "result" :noquery t))
+         (tts-notify-process nil) (tts-default-voice 'neutral)
+         (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-play-program nil) (emacsvox-speak-messages nil)
+         (emacs-lisp-mode-hook (list (lambda () (setq-local emacsvox-use-icons t))))
+         events)
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'emacsvox--sox-multiwindow) #'ignore)
+                    ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'process-send-string)
+                     (lambda (p text)
+                       (when (eq p tts-speaker-process)
+                         (cond
+                          ((equal text "s\n") (push 'stop events))
+                          ((string-search "open-object" text) (push 'open events))
+                          ((string-search "emacsvox:Eval" text) (push 'name events)))))))
+            (funcall-interactively (key-binding (kbd "ESC M-:")) '(list 4 5))
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+            (should (string-search "(4 5)" (buffer-string)))
+            (should (equal (nreverse events) '(stop open name)))))
+      (delete-process tts-speaker-process)
+      (when-let* ((buffer (get-buffer "*emacsvox:Eval*"))) (kill-buffer buffer)))))
+
 (provide 'emacsvox-wizards-tests)
 ;;; emacsvox-wizards-tests.el ends here
