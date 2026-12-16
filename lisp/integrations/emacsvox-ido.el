@@ -47,6 +47,10 @@
 (require 'emacsvox-preamble)
 (require 'ido)
 
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+(declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
+
 ;;;  speech-enable feedback routines
 
 (defvar emacsvox-ido-cache nil
@@ -68,6 +72,40 @@
 
 (defvar emacsvox-ido-typing-delay 0.15
   "How long we wait before speaking completions.")
+
+(defun emacsvox-ido--buffer-prompt-p ()
+  "Return non-nil when Ido is choosing a buffer."
+  (and (minibufferp) (eq (bound-and-true-p ido-cur-item) 'buffer)
+       (fboundp 'emacsvox--protect-buffer-name)))
+
+(defun emacsvox-ido--protect-match (name common)
+  "Keep masks from NAME on the matching part of COMMON and return a safe copy."
+  (let ((source (emacsvox--protect-buffer-name name)))
+    (when (and common (not (eq source name)))
+      (save-match-data
+        (let ((case-fold-search ido-case-fold))
+          (when (string-match (regexp-quote common) source)
+            (emacsvox--protect-default-copies (match-string 0 source) nil common)))))
+    source))
+
+(defun emacsvox-ido--protect-completions (original input)
+  "Preserve protected parts of buffer names when ORIGINAL formats INPUT."
+  (if (not (emacsvox-ido--buffer-prompt-p))
+      (funcall original input)
+    ;; Ido appends the shared substring separately and can insert it on Tab.
+    ;; A match outside the visible list can still protect those letters.
+    (let* ((common (and (stringp ido-common-match-string)
+                        (> (length ido-common-match-string) (length input))
+                        (copy-sequence ido-common-match-string)))
+           (limit (and (not common) (> ido-max-prospects 0) ido-max-prospects))
+           (ido-matches
+            (cl-loop for name in ido-matches for index from 0
+                     collect (if (and limit (>= index limit)) name
+                               (emacsvox-ido--protect-match name common)))))
+      (when common (setq ido-common-match-string common))
+      (funcall original input))))
+
+(advice-add 'ido-completions :around #'emacsvox-ido--protect-completions)
 
 (defun emacsvox--advice-ido-exhibit-after (&rest _)
   "Speak ido minibuffer intelligently."
@@ -136,7 +174,11 @@
    (format "File ignoring  %s" (if ido-ignore-files 'on 'off))))
 
 (emacsvox-ido--define-advice ido-complete :after
-  (tts-speak (car ido-matches)))
+  (if (and ido-matches (emacsvox-ido--buffer-prompt-p))
+      (progn
+        (emacsvox-advice-completion--protect-buffer-input)
+        (tts-speak (emacsvox--protect-buffer-name (car ido-matches))))
+    (tts-speak (car ido-matches))))
 
 (cl-loop
  for target in

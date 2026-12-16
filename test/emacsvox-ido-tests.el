@@ -126,5 +126,87 @@
       (emacsvox--advice-ido-fallback-command-before))
     (should (equal (nreverse events) '(close-object open-object)))))
 
+(ert-deftest emacsvox-ido-graphical-buffer-privacy ()
+  "Keep title masks on prospects, shared substrings, input and history."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'emacsvox-keymap)
+  (let* ((origin (generate-new-buffer "Ido source"))
+         (first (generate-new-buffer "ZebraPrivate: Reader"))
+         (second (generate-new-buffer "ZebraPrivate: Writer"))
+         (single (generate-new-buffer "YarrowSecret: Draft"))
+         (tts-speaker-process (make-pipe-process :name "ido-test" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+         (emacsvox-aural-presentation-history-limit 80)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (emacsvox-notifications-buffer (generate-new-buffer " *Ido notices*"))
+         (ido-mode 'buffer) (ido-use-virtual-buffers nil)
+         (minibuffer-setup-hook (cons #'ido-minibuffer-setup minibuffer-setup-hook))
+         (ido-enable-flex-matching nil)
+         (ido-max-prospects 4)
+         (ido-confirm-unique-completion t)
+         (ido-buffer-history nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (buffer (list first second single))
+            (with-current-buffer buffer
+              (setq-local header-line-format
+                          (list (list :propertize (car (split-string (buffer-name) ":"))
+                                      'secret t)))))
+          (dolist (keys '("RET" "Z C-s RET" "Z TAB C-e l C-g" "b r a TAB C-e l C-g"
+                          "M-p C-e l RET" "Y TAB C-e l RET" "C-g" "Z TAB C-g"))
+            (ert-info (keys)
+              (when (equal keys "Z TAB C-g")
+                ;; The only visible match is public.  The shared insertion
+                ;; still includes protected text from the next match.
+                (setq ido-max-prospects 1)
+                (with-current-buffer second
+                  (rename-buffer "ZebraPrivate: Public" t)
+                  (setq-local header-line-format nil)))
+              (dolist (buffer (list first second single origin))
+                (switch-to-buffer buffer))
+              (let ((emacsvox-aural-presentation-history nil)
+                    (unread-command-events (append (kbd keys) '(7)))
+                    (ido-buffer-history (list (buffer-name first)))
+                    packets exit)
+                (with-current-buffer emacsvox-notifications-buffer
+                  (let ((inhibit-read-only t)) (erase-buffer)))
+                (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text) (push text packets) (funcall queue text))))
+                  (condition-case nil
+                      (minibuffer-with-setup-hook
+                          (lambda ()
+                            (add-hook 'minibuffer-exit-hook
+                                      (lambda ()
+                                        (setq exit (emacsvox-aural--feedback-copy
+                                                    (emacsvox-aural-source-substring
+                                                     (point-min) (point-max)))))
+                                      nil t))
+                        (call-interactively #'ido-switch-buffer))
+                    (quit (should (string-suffix-p "C-g" keys))))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (should (eq (current-buffer)
+                            (cond ((string-suffix-p "C-g" keys) origin)
+                                  ((member keys '("M-p C-e l RET" "Z C-s RET")) first)
+                                  (t single))))
+                (let ((spoken (apply #'concat (nreverse packets))))
+                  (should (string-search "Draft" spoken))
+                  (if (equal keys "Z TAB C-g")
+                      (progn
+                        (should (string-search "ZebraPrivate: Public" spoken))
+                        (should (string-search "hidden password" exit))
+                        (should-not (string-search "ZebraPrivate" exit)))
+                    (should (string-search "Reader" spoken))
+                    (should (string-search "Writer" spoken))
+                    (dolist (trace (list spoken exit
+                                         (prin1-to-string emacsvox-aural-presentation-history)
+                                         (with-current-buffer emacsvox-notifications-buffer
+                                           (buffer-string))))
+                      (should-not (string-match-p "raPrivate\\|arrowSecret" trace)))))))))
+      (delete-process tts-speaker-process)
+      (mapc #'kill-buffer (list origin first second single emacsvox-notifications-buffer)))))
+
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

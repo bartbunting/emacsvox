@@ -417,8 +417,8 @@ When CHOICE is a separate speech string, mark only that string."
                   (+ dest start) (+ dest end) (if (eq kind t) 'completion-default kind))))))))))
 
 (defun emacsvox--buffer-name-prompt-p ()
-  "Return non-nil while a native buffer reader owns this prompt."
-  (or (eq minibuffer-history-variable 'buffer-name-history)
+  "Return non-nil while a buffer reader owns this prompt."
+  (or (memq minibuffer-history-variable '(buffer-name-history ido-buffer-history))
       (eq minibuffer-completion-table 'internal-complete-buffer)))
 
 (defun emacsvox--completion-field-mask (end &optional default)
