@@ -202,6 +202,16 @@ Returns t if a block was found and hidden."
 ;; by setting property emacsvox-hidden-block to name of block
 ;; Use this to efficiently identify and unhide the block.
 
+(defun emacsvox-hide--block-bounds ()
+  "Return the bounds of the folded block containing point.
+Two consecutive citations can have different prefixes.  Point can
+also be inside the body when an article is folded automatically."
+  (let ((start (point-min)) (end (point-max)))
+    (dolist (property '(emacsvox-hidden-block emacsvox-hide-block-prefix))
+      (setq start (previous-single-property-change (1+ (point)) property nil start)
+            end (next-single-property-change (point) property nil end)))
+    (cons start end)))
+
 (defun emacsvox-hide-expose-block ()
   "Exposes currently hidden block."
   (let ((start nil)
@@ -211,10 +221,7 @@ Returns t if a block was found and hidden."
       (forward-line 0)
       (cond
        (block-name
-        (setq start (point))
-        (setq end
-              (next-single-property-change (point) 'emacsvox-hidden-block
-                                           (current-buffer) (point-max)))
+        (pcase-setq `(,start . ,end) (emacsvox-hide--block-bounds))
         (with-silent-modifications
           (put-text-property start end
                              'emacsvox-hidden-block nil)
@@ -251,11 +258,7 @@ Returns t if a block was found and hidden."
           ((and prefix
                 (emacsvox-hide-current-block prefix))
            (cl-incf count)
-           (goto-char
-            (next-single-property-change (point)
-                                         'emacsvox-hidden-block
-                                         (current-buffer)
-                                         (point-max))))
+           (goto-char (cdr (emacsvox-hide--block-bounds))))
           (t (forward-line 1)))))
      (unless (and automatic (zerop count))
        (tts-speak (if (= count 1) "Hid 1 block" (format "Hid %d blocks" count)))))))
@@ -274,7 +277,7 @@ Returns t if a block was found and hidden."
            (goto-char block-end)
            (cl-incf count))
           (t (forward-line 1)))))
-     (tts-speak (format "Exposed %s blocks" count)))))
+     (tts-speak (if (= count 1) "Exposed 1 block" (format "Exposed %d blocks" count))))))
 
 ;;;  User interface
 ;; helper to get prefix
@@ -348,11 +351,7 @@ buffer to be hidden or exposed."
       (forward-line 0)
       (cond
        (block-prefix
-        (setq start (point))
-        (setq end
-              (next-single-property-change (point) 'emacsvox-hide-block-prefix
-                                           (current-buffer)
-                                           (point-max)))
+        (pcase-setq `(,start . ,end) (emacsvox-hide--block-bounds))
         (setq contents (buffer-substring start end))
         (setq block (concat "^"
                             (regexp-quote block-prefix)))
