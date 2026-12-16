@@ -835,10 +835,8 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (advice-add 'he-init-string :after #'emacsvox-advice-completion--hippie-init)
 (advice-add 'he-substitute-string :after #'emacsvox-advice-completion--hippie-replace)
 
-(emacsvox-advice--define-interactive-after-advice
-    (dabbrev-expand dabbrev-completion)
-    "Speak the expanded dabbrev text."
-  (emacsvox-advice-completion--expansion))
+(emacsvox-advice--define-completion-around-advice
+ (dabbrev-expand dabbrev-completion) emacsvox--dabbrev-around)
 
 (voice-setup-add-map
  '(

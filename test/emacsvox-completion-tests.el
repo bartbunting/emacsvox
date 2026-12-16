@@ -19,13 +19,12 @@
     previous-matching-history-element next-matching-history-element
     minibuffer-next-completion minibuffer-previous-completion
     minibuffer-next-line-completion minibuffer-previous-line-completion
-    dabbrev-expand dabbrev-completion
     next-line-completion previous-line-completion
     next-completion previous-completion)
   "Completion navigation commands using generated native after advice.")
 
 (defconst emacsvox-test--completion-around-targets
-  '(hippie-expand complete
+  '(hippie-expand complete dabbrev-expand dabbrev-completion
     minibuffer-complete-word minibuffer-complete
     minibuffer-complete-history minibuffer-complete-defaults
     crm-complete-word crm-complete crm-complete-and-exit
@@ -536,6 +535,54 @@
         (should (equal (emacsvox-aural--feedback-copy
                         (emacsvox-aural-source-substring start (point-max)))
                        "XYSS hidden password) tail"))))))
+
+(ert-deftest emacsvox-dabbrev-reports-the-case-actually-inserted ()
+  "Dabbrev can remember a lowercase match and put more letters in the buffer."
+  (pcase-dolist (`(,prefix ,match ,expected)
+                 '(("XY" "xyMango" "XYMANGO")
+                   ("Xy" "xymango" "Xymango")
+                   ("XY" "xyßend" "XYSSEND")))
+    (with-temp-buffer
+      (let* ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+             (case-fold-search t) (case-replace t) (dabbrev-case-replace t)
+             (dabbrev-case-fold-search t) (dabbrev-upcase-means-case-search nil)
+             (emacsvox-speak-messages nil) (this-command 'dabbrev-expand)
+             (last-command nil) spoken)
+        (insert match " (" prefix)
+        (save-excursion (insert ") tail"))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest args)
+                     (push (list text (plist-get args :module) (plist-get args :facts))
+                           spoken))))
+          (call-interactively this-command))
+        (should (equal (buffer-string) (concat match " (" expected ") tail")))
+        (should (equal spoken
+                       (list (list expected 'dabbrev
+                                   '(:role candidate :events (completion-input-updated))))))))))
+
+(ert-deftest emacsvox-dabbrev-ignores-an-edit-superseded-before-return ()
+  "An extension can change point or the result before Dabbrev returns."
+  (dolist (kind '(movement edit newer))
+    (with-temp-buffer
+      (insert "xyMango (xyM")
+      (let ((this-command 'dabbrev-expand) last-command
+            (dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+            (emacsvox-aural--submission-sequence 0) spoken
+            (hook (lambda (&rest _)
+                    (pcase kind
+                      ('movement (goto-char (point-min)))
+                      ('edit (delete-char -1) (insert "s"))
+                      ('newer (cl-incf emacsvox-aural--submission-sequence))))))
+        (unwind-protect
+            (progn
+              (advice-add 'dabbrev--substitute-expansion :after hook)
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (call-interactively this-command)))
+          (advice-remove 'dabbrev--substitute-expansion hook))
+        (should (equal (buffer-string)
+                       (if (eq kind 'edit) "xyMango (xyMangs" "xyMango (xyMango")))
+        (should-not spoken)))))
 
 (ert-deftest emacsvox-dabbrev-expansion-survives-other-buffer-output ()
   "Pending output can expand an unrelated value before the command speaks."

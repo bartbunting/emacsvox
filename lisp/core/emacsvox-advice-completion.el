@@ -145,7 +145,8 @@ PComplete can return nil after inserting a partial match or a directory."
 (defvar he-num)
 (defvar he-string-beg)
 (defvar he-string-end)
-(defvar dabbrev--last-expansion)
+(defvar emacsvox-advice-completion--dabbrev-edit nil
+  "Source buffer and snapshot of this command's Dabbrev substitution.")
 
 (defun emacsvox-advice-completion--private-p (protected changed)
   "Protect completion feedback before and after a replacement.
@@ -217,7 +218,23 @@ Pass PATTERN and the search OPTION through unchanged."
       ;; After an expanding case conversion point can be inside the word.
       (let ((end (- (point-max) tail)))
         (emacsvox-advice-completion--protect-prefix abbrev start end)
-        (emacsvox-advice-completion--protect-prefix word start end)))))
+        (emacsvox-advice-completion--protect-prefix word start end)
+        (when (eq (car emacsvox-advice-completion--dabbrev-edit) (current-buffer))
+          (setq emacsvox-advice-completion--dabbrev-edit
+                (list (current-buffer) (cons start end) (point)
+                      (buffer-chars-modified-tick)
+                      emacsvox-aural--submission-sequence)))))))
+
+(defun emacsvox-advice-completion--dabbrev-bounds ()
+  "Return the actual substitution range while the result is current."
+  (pcase emacsvox-advice-completion--dabbrev-edit
+    (`(,source ,bounds ,position ,tick ,sequence)
+     (when (and (eq source (current-buffer)) (= position (point))
+                (= tick (buffer-chars-modified-tick))
+                (= sequence emacsvox-aural--submission-sequence)
+                (<= (point-min) (car bounds) (1- (cdr bounds)))
+                (<= (cdr bounds) (point-max)))
+       bounds))))
 
 (defvar he-search-string)
 
@@ -232,14 +249,17 @@ Pass PATTERN and the search OPTION through unchanged."
   (emacsvox-advice-completion--protect-prefix he-search-string he-string-beg he-string-end)
   (emacsvox-advice-completion--protect-prefix word he-string-beg he-string-end))
 
-(defun emacsvox-advice-completion--dabbrev-start ()
-  "Return the start of the last Dabbrev expansion if it ends at point."
-  (when-let* ((text (bound-and-true-p dabbrev--last-expansion))
-              ((stringp text))
-              (beg (- (point) (length text)))
-              ((<= (point-min) beg (1- (point))))
-              ((equal text (buffer-substring-no-properties beg (point)))))
-    beg))
+(defun emacsvox--dabbrev-around (target original arguments)
+  "Report the word TARGET inserts through ORIGINAL with ARGUMENTS.
+Dabbrev can remember a different case or length from what it inserted."
+  (if (not (eq target ems--interactive-fn-name))
+      (apply original arguments)
+    (let ((emacsvox-advice-completion--dabbrev-edit (list (current-buffer))))
+      (prog1 (apply original arguments)
+        ;; Completion at point can instead own the response.
+        (when-let* (((ems-interactive-p target))
+                    (bounds (emacsvox-advice-completion--dabbrev-bounds)))
+          (emacsvox-advice-completion--expansion bounds))))))
 
 (defun emacsvox--expanding-completion-around
     (target original arguments &optional module method)
@@ -251,6 +271,8 @@ MODULE identifies a caller delegating to expansion METHOD."
            (protected (emacsvox-aural--protected-input-p))
            (start (save-excursion (skip-syntax-backward "^ >") (point)))
            (tick (buffer-chars-modified-tick))
+           (emacsvox-advice-completion--dabbrev-edit
+            (and (eq method 'dabbrev-expand) (list source)))
            (result (ems-with-messages-silenced (apply original arguments)))
            (changed (/= tick (buffer-chars-modified-tick))))
       (when (and (eq source (current-buffer))
@@ -264,13 +286,13 @@ MODULE identifies a caller delegating to expansion METHOD."
                             (eq source (marker-buffer he-string-beg))
                             (eq source (marker-buffer he-string-end))
                             (= (point) he-string-end)))
-               (beg (or (and bounds he-string-beg)
-                        (and (eq method 'dabbrev-expand)
-                             (emacsvox-advice-completion--dabbrev-start))
-                        start))
-               (text (and changed (<= (point-min) beg (1- (point)))
-                          (emacsvox-aural-source-substring beg (point)))))
+               (edit (emacsvox-advice-completion--dabbrev-bounds))
+               (beg (or (and bounds he-string-beg) (car edit) start))
+               (end (or (cdr edit) (point)))
+               (text (and changed (<= (point-min) beg (1- end)) (<= end (point-max))
+                          (emacsvox-aural-source-substring beg end))))
           (cond
+           ((and (cdr emacsvox-advice-completion--dabbrev-edit) (not edit)) nil)
            ((not text)
             (emacsvox-advice-completion--report-expansion
              (if undo "No expansion to undo" "No expansion found") module 'operation-failed))
@@ -674,28 +696,20 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   (tts-with-punctuations 'all
     (emacsvox-speak-completion--present-candidate 'item)))
 
-(defun emacsvox-advice-completion--expansion ()
-  "Read the Dabbrev expansion if it still belongs to this edit."
+(defun emacsvox-advice-completion--expansion (bounds)
+  "Read the substitution at BOUNDS if it still belongs to this edit."
   (unless (emacsvox-advice-completion--private-p nil t)
-    ;; A process filter can expand text in another buffer, replacing the
-    ;; global Dabbrev result while this command yields to pending output.
-    (when-let* ((beg (emacsvox-advice-completion--dabbrev-start))
-                (end (point))
-                (source (current-buffer))
-                (window (selected-window))
-                (displayed (window-buffer window))
-                (tick (buffer-chars-modified-tick))
-                (sequence emacsvox-aural--submission-sequence))
+    ;; A process filter can expand text in another buffer while we yield.
+    (let* ((window (selected-window))
+           (displayed (window-buffer window)))
       (accept-process-output)
-      (when (and (eq source (current-buffer)) (eq window (selected-window))
+      (when (and (eq window (selected-window))
                  (eq displayed (window-buffer window))
-                 (= tick (buffer-chars-modified-tick)) (= end (point))
-                 (<= (point-min) beg)
-                 (= sequence emacsvox-aural--submission-sequence)
+                 (eq bounds (emacsvox-advice-completion--dabbrev-bounds))
                  (not (emacsvox-aural--protected-input-p)))
         (tts-with-punctuations 'all
           (emacsvox-advice-completion--report-expansion
-           (emacsvox-aural-source-substring beg end)
+           (emacsvox-aural-source-substring (car bounds) (cdr bounds))
            'dabbrev 'completion-input-updated))))))
 
 (defun emacsvox-advice-completion--candidate ()
