@@ -466,6 +466,77 @@
                 (should (eq (and (string-search "ExpansionSource" report) t)
                             (not private)))))))))))
 
+(ert-deftest emacsvox-expansion-protects-the-source-word ()
+  "An ordinary prefix can match a word with a protected middle elsewhere."
+  (dolist (cmd '(dabbrev-expand hippie-expand dabbrev-completion))
+    (dolist (kind '(backward forward other))
+      (dolist (prefix '("xyMango" "xymango"))
+        (ert-info ((format "%s %s %s" cmd kind prefix))
+          (with-temp-buffer
+            (rename-buffer "Expansion destination" t)
+            (let* ((dest (current-buffer)) (this-command cmd) last-command
+                   (dabbrev-check-other-buffers nil) (dabbrev-check-all-buffers nil)
+                   (dabbrev-case-replace (equal prefix (downcase prefix)))
+                   (dabbrev-case-fold-search t)
+                   (dabbrev-upcase-means-case-search nil)
+                   (case-fold-search t) (case-replace t)
+                   (hippie-expand-try-functions-list
+                    (if (eq kind 'other) '(try-expand-dabbrev-all-buffers) '(try-expand-dabbrev)))
+                   (completion-in-region-function #'completion--in-region)
+                   (completion-auto-help nil) (completion-cycle-threshold nil)
+                   (completion-styles '(basic)) (completion-ignore-case nil)
+                   (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+                   (current-prefix-arg (and (eq cmd 'dabbrev-completion) (eq kind 'other) '(4)))
+                   spoken)
+              (with-temp-buffer
+                (rename-buffer "Expansion example" t)
+                (let* ((other (current-buffer))
+                       (dabbrev-search-these-buffers-only (and (eq kind 'other) (list other)))
+                       (hippie-expand-only-buffers (list (regexp-quote (buffer-name other)))))
+                  (with-current-buffer dest
+                    (when (eq kind 'forward) (insert prefix))
+                    (with-current-buffer (if (eq kind 'other) other dest)
+                      (let ((pos (point)))
+                        (insert " xyMangoPrivateEnd ")
+                        (overlay-put (make-overlay (+ pos 8) (+ pos 15)) 'secret t)))
+                    (if (eq kind 'forward)
+                        (goto-char (+ (point-min) (length prefix)))
+                      (insert prefix))
+                    (let ((start (- (point) (length prefix))))
+                      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                                 (lambda (text &rest _) (push text spoken))))
+                        (call-interactively cmd))
+                      (should (equal (downcase (buffer-substring-no-properties start (point)))
+                                     "xymangoprivateend"))
+                      (should spoken)
+                      (dolist (text (list (format "%S" spoken)
+                                          (emacsvox-aural-source-substring start (point))))
+                        (should (string-match-p "xyMango" text))
+                        (should (string-match-p "End" text))
+                        (should-not (string-match-p "Private" text))))))))))))))
+
+(ert-deftest emacsvox-expansion-protection-follows-case-changes-in-length ()
+  "A lengthening letter before a private suffix must not expose its end."
+  (dolist (cmd '(dabbrev-expand dabbrev-completion))
+    (with-temp-buffer
+      (insert "xyß" (propertize "Mango" 'secret t) " ")
+      (let ((start (point)) (this-command cmd) last-command
+            (dabbrev-check-other-buffers nil) (dabbrev-check-all-buffers nil)
+            (case-fold-search t) (case-replace t)
+            (dabbrev-case-replace t) (dabbrev-case-fold-search t)
+            (dabbrev-upcase-means-case-search nil)
+            (completion-in-region-function #'completion--in-region)
+            (completion-styles '(basic)) (completion-ignore-case t)
+            (emacsvox-use-icons nil) (emacsvox-speak-messages nil))
+        (insert "XY")
+        (save-excursion (insert ") tail"))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit) #'ignore))
+          (call-interactively cmd))
+        (should (equal (buffer-substring-no-properties start (point-max)) "XYSSMANGO) tail"))
+        (should (equal (emacsvox-aural--feedback-copy
+                        (emacsvox-aural-source-substring start (point-max)))
+                       "XYSS hidden password) tail"))))))
+
 (ert-deftest emacsvox-dabbrev-expansion-survives-other-buffer-output ()
   "Pending output can expand an unrelated value before the command speaks."
   (dolist (kind '(other-buffer edit moved hidden newer))

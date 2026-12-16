@@ -51,18 +51,45 @@
 (defvar emacsvox-advice-completion--provider nil
   "Buffer and completion function for this edit, then its result and choices.")
 
+(defvar emacsvox-advice-completion--word-masks nil
+  "Case variants with speech protection for the current expansion search.")
+
+(defun emacsvox-advice-completion--protected-forms (word)
+  "Keep marked letters on the case variants Dabbrev can use for WORD.
+Changing case can strip properties or turn one letter into two.  Convert
+the text up to each boundary to find the new position of the mark."
+  (let ((runs (object-intervals (emacsvox-aural--mask-passwords word)))
+        (plain (substring-no-properties word))
+        forms)
+    (dolist (convert '(downcase upcase capitalize))
+      (let ((form (funcall convert plain)))
+        (pcase-dolist (`(,from ,to ,props) runs)
+          (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
+            (put-text-property (length (funcall convert (substring plain 0 from)))
+                               (length (funcall convert (substring plain 0 to)))
+                               'emacsvox-aural--password-source kind form)))
+        (push form forms)))
+    forms))
+
 (defun emacsvox-advice-completion--observe-choices (original action items input predicate)
   "Keep the list ORIGINAL uses to complete INPUT with PREDICATE.
 Only the try-completion ACTION can return a shared string.  Keep ITEMS
 for this replacement so the provider never needs a second call."
-  (let ((result (funcall original action items input predicate)))
-    (when (and emacsvox-advice-completion--provider (null action) (stringp result)
-               (consp items) (not (functionp items))
-               (eq (car emacsvox-advice-completion--provider) (current-buffer))
-               (eq (cadr emacsvox-advice-completion--provider) minibuffer-completion-table))
-      (setq emacsvox-advice-completion--provider
-            (list (current-buffer) minibuffer-completion-table (copy-sequence result) items)))
-    result))
+  (if (not (and emacsvox-advice-completion--provider
+                (eq (car emacsvox-advice-completion--provider) (current-buffer))
+                (eq (cadr emacsvox-advice-completion--provider) minibuffer-completion-table)
+                (consp items) (not (functionp items))))
+      (funcall original action items input predicate)
+    (when (and emacsvox-advice-completion--word-masks
+               (> (hash-table-count emacsvox-advice-completion--word-masks) 0))
+      (setq items (mapcar (lambda (word)
+                            (gethash word emacsvox-advice-completion--word-masks word))
+                          items)))
+    (let ((result (funcall original action items input predicate)))
+      (when (and (null action) (stringp result))
+        (setq emacsvox-advice-completion--provider
+              (list (current-buffer) minibuffer-completion-table (copy-sequence result) items)))
+      result)))
 
 (defun emacsvox-advice-completion--pcomplete-display ()
   "Preview the PComplete list before Emacs waits for a key."
@@ -155,15 +182,42 @@ when the original letters still line up with the replacement."
   (when (and (stringp prefix) (<= (point-min) start) (< start end) (<= end (point-max)))
     (let ((mask (emacsvox-aural--mask-passwords prefix)))
       (unless (eq mask prefix)
-        (if (string-prefix-p prefix (buffer-substring-no-properties start end) t)
-            (emacsvox--restore-inserted-masks start mask)
-          (emacsvox--protect-yanked-range start end 'hidden))))))
+        (let ((text (buffer-substring-no-properties start end)))
+          (if (string-prefix-p prefix text t)
+              (emacsvox--restore-inserted-masks start mask)
+            (if-let* ((form (cl-find-if (lambda (word) (string-prefix-p word text))
+                                        (emacsvox-advice-completion--protected-forms prefix))))
+                (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords form))
+              (emacsvox--protect-yanked-range start end 'hidden))))))))
 
-(defun emacsvox-advice-completion--dabbrev-replace (original old abbrev &rest args)
-  "Keep ABBREV protected when ORIGINAL replaces it or OLD using ARGS."
-  (let ((start (- (point) (length (or old abbrev)))))
-    (prog1 (apply original old abbrev args)
-      (emacsvox-advice-completion--protect-prefix abbrev start (point)))))
+(defun emacsvox-advice-completion--found-word (original pattern &optional reverse option)
+  "Retain private spans on a word found by ORIGINAL.
+With REVERSE, point precedes the match.  Otherwise it follows it.
+Pass PATTERN and the search OPTION through unchanged."
+  (when-let* ((word (funcall original pattern reverse option)))
+    (let* ((size (length word))
+           (start (if reverse (point) (- (point) size)))
+           (copy (save-match-data
+                   (emacsvox--extract-kill (lambda (&rest _) word) start (+ start size)))))
+      ;; A folded source word can become visible at its new location.
+      (if (or (eq copy word)
+              (not (text-property-not-all 0 size 'emacsvox-aural--password-source nil copy)))
+          word
+        ;; The completion provider can strip properties when it changes case.
+        (when emacsvox-advice-completion--word-masks
+          (dolist (form (emacsvox-advice-completion--protected-forms copy))
+            (puthash form form emacsvox-advice-completion--word-masks)))
+        copy))))
+
+(defun emacsvox-advice-completion--dabbrev-replace (original old abbrev word &rest args)
+  "Protect ABBREV and WORD when ORIGINAL replaces the OLD text using ARGS."
+  (let ((start (- (point) (length (or old abbrev))))
+        (tail (- (point-max) (point))))
+    (prog1 (apply original old abbrev word args)
+      ;; After an expanding case conversion point can be inside the word.
+      (let ((end (- (point-max) tail)))
+        (emacsvox-advice-completion--protect-prefix abbrev start end)
+        (emacsvox-advice-completion--protect-prefix word start end)))))
 
 (defvar he-search-string)
 
@@ -173,9 +227,10 @@ when the original letters still line up with the replacement."
     (setq he-search-string
           (emacsvox--extract-kill (lambda (&rest _) he-search-string) beg end))))
 
-(defun emacsvox-advice-completion--hippie-replace (&rest _)
-  "Keep the original protection on each Hippie Expand replacement."
-  (emacsvox-advice-completion--protect-prefix he-search-string he-string-beg he-string-end))
+(defun emacsvox-advice-completion--hippie-replace (word &rest _)
+  "Keep the protection on both the original text and its replacement WORD."
+  (emacsvox-advice-completion--protect-prefix he-search-string he-string-beg he-string-end)
+  (emacsvox-advice-completion--protect-prefix word he-string-beg he-string-end))
 
 (defun emacsvox-advice-completion--dabbrev-start ()
   "Return the start of the last Dabbrev expansion if it ends at point."
@@ -257,7 +312,9 @@ the range passed to Emacs without requesting completions a second time."
                                 before (buffer-substring-no-properties beg finish)))
                         (let ((completion-in-region-function complete)
                               (emacsvox-advice-completion--provider
-                               (and (functionp table) (list source table))))
+                               (and (functionp table) (list source table)))
+                              (emacsvox-advice-completion--word-masks
+                               (and (functionp table) (make-hash-table :test #'equal))))
                           (funcall complete beg finish table predicate)))))
                  (apply original arguments))))
           ;; Corfu can consume the interactive marker and own the announcement.
