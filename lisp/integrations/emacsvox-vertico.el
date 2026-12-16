@@ -221,15 +221,8 @@ currently highlighted candidate."
   (or (ems-interactive-p 'vertico-exit)
       (ems-interactive-p 'vertico-exit-input)))
 
-(defun emacsvox-vertico--exit-content (raw-input-p)
-  "Return the content that a Vertico exit will accept.
-
-When RAW-INPUT-P is non-nil, use minibuffer input even when a candidate is
-selected."
-  (emacsvox-vertico--protect-choice
-   (if (and (not raw-input-p) (>= vertico--index 0))
-       (vertico--candidate)
-     (minibuffer-contents))))
+(defvar emacsvox-vertico--exit-request nil
+  "Minibuffer and raw input flag for one interactive Vertico exit.")
 
 ;;;  Advice interactive commands
 
@@ -263,23 +256,23 @@ selected."
     result))
 
 (defun emacsvox--advice-vertico-exit-around (orig-fun &rest args)
-  "Present one accepted completion before calling exiting ORIG-FUN.
-
-Vertico exits its recursive edit nonlocally, so acceptance must be presented
-before calling ORIG-FUN.  The same match predicate used by Vertico prevents
-feedback when an attempted exit is refused."
-  (let* ((interactive-p (emacsvox-vertico--interactive-exit-p))
-         (raw-input-p (car args))
-         (content
-          (and interactive-p
-               (emacsvox-vertico--exit-content raw-input-p))))
-    (when (and content
-               (vertico--match-p (substring-no-properties content)))
-      (emacsvox-vertico--submit-candidate-feedback
-       (emacsvox-vertico-candidate-facts 'accepted raw-input-p)
-       'complete
-       content))
+  "Track the current prompt while ORIG-FUN checks the exit requested by ARGS."
+  (let ((emacsvox-vertico--exit-request
+         (and (emacsvox-vertico--interactive-exit-p)
+              (cons (current-buffer) (car args)))))
     (apply orig-fun args)))
+
+(defun emacsvox-vertico--report-match (matched)
+  "Present the accepted input once and return MATCHED unchanged.
+The match check can prompt or run an application validator.  Only
+Vertico should perform that check."
+  (when (and matched (eq (car-safe emacsvox-vertico--exit-request) (current-buffer)))
+    (let ((raw (cdr emacsvox-vertico--exit-request)))
+      (setq emacsvox-vertico--exit-request nil)
+      (emacsvox-vertico--submit-candidate-feedback
+       (emacsvox-vertico-candidate-facts 'accepted raw)
+       'complete (emacsvox-vertico--protect-choice (minibuffer-contents)))))
+  matched)
 
 (defconst emacsvox-vertico--navigation-icons
   '((vertico-next . select-object)
@@ -349,6 +342,7 @@ feedback when an attempted exit is refused."
 (defconst emacsvox-vertico--advice
   '((vertico-insert :around emacsvox--advice-vertico-insert-around)
     (vertico-exit :around emacsvox--advice-vertico-exit-around)
+    (vertico--match-p :filter-return emacsvox-vertico--report-match)
     (vertico--exhibit :after emacsvox--advice-vertico--exhibit-after))
   "Current Vertico targets and their native advice functions.")
 

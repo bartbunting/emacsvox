@@ -216,17 +216,14 @@
       (should (equal captured "large")))))
 
 (ert-deftest emacsvox-vertico-exit-accepts-one-selected-candidate ()
-  "Exiting with a selection presents acceptance once before exit."
+  "Read the actual inserted text only after the original accepts it."
   (with-temp-buffer
     (let ((vertico--index 2)
           (ems--interactive-fn-name 'vertico-exit)
           calls
           captured)
       (cl-letf
-          (((symbol-function 'vertico--candidate)
-            (lambda (&optional _) "candidate"))
-           ((symbol-function 'vertico--match-p) (lambda (_) t))
-           ((symbol-function 'emacsvox-aural-submit)
+          (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (push 'feedback calls)
               (setq captured (cons content arguments)))))
@@ -236,8 +233,9 @@
           (emacsvox--advice-vertico-exit-around
            (lambda (&rest _)
              (push 'original calls)
-             'exited)))))
-      (should (equal (nreverse calls) '(feedback original)))
+             (insert "candidate")
+             (and (vertico--match-p (minibuffer-contents-no-properties)) 'exited))))))
+      (should (equal (nreverse calls) '(original feedback)))
       (pcase-let* ((`(,content . ,arguments) captured)
                    (facts (plist-get arguments :facts)))
         (should (equal content "candidate"))
@@ -259,13 +257,11 @@
           (ems--interactive-fn-name 'vertico-exit-input)
           captured)
       (cl-letf
-          (((symbol-function 'minibuffer-contents)
-            (lambda () "typed input"))
-           ((symbol-function 'vertico--match-p) (lambda (_) t))
-           ((symbol-function 'emacsvox-aural-submit)
+          (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq captured (cons content arguments)))))
-        (emacsvox--advice-vertico-exit-around #'ignore t))
+        (emacsvox--advice-vertico-exit-around
+         (lambda (_) (vertico--match-p (minibuffer-contents-no-properties))) t))
       (pcase-let* ((`(,content . ,arguments) captured)
                    (facts (plist-get arguments :facts)))
         (should (equal content "typed input"))
@@ -273,21 +269,23 @@
         (should-not (plist-member facts :states))
         (should (= (plist-get facts :completion-index) -1))))))
 
-(ert-deftest emacsvox-vertico-refused-exit-is-quiet ()
-  "An input rejected by Vertico's match predicate is not announced."
+(ert-deftest emacsvox-vertico-refused-exit-keeps-the-rejection ()
+  "Retain Vertico's rejection without reporting an accepted candidate."
   (with-temp-buffer
     (let ((vertico--index 2)
           (ems--interactive-fn-name 'vertico-exit)
           events)
       (cl-letf
-          (((symbol-function 'vertico--candidate)
-            (lambda (&optional _) "candidate"))
-           ((symbol-function 'vertico--match-p) (lambda (_) nil))
+          (((symbol-function 'minibuffer-message)
+            (lambda (text &rest _) (push text events)))
            ((symbol-function 'emacsvox-aural-submit)
             (lambda (&rest _) (push 'feedback events))))
-        (emacsvox--advice-vertico-exit-around
-         (lambda (&rest _) (push 'original events))))
-      (should (equal events '(original))))))
+        (let ((minibuffer--require-match (lambda (_) nil)))
+          (emacsvox--advice-vertico-exit-around
+           (lambda (&rest _)
+             (push 'original events)
+             (should-not (vertico--match-p "candidate"))))))
+      (should (equal events '("Match required" original))))))
 
 (ert-deftest emacsvox-vertico-candidate-navigation-submits-once ()
   "Candidate navigation folds its cue and trimmed text into one submission."
@@ -717,17 +715,14 @@
              ((symbol-function 'tts--protocol-queue-code) #'ignore)
              ((symbol-function 'tts--protocol-queue-text)
               (lambda (text) (push (list 'text text) events)))
-             ((symbol-function 'tts--protocol-silence) #'ignore)
-             ((symbol-function 'vertico--candidate)
-              (lambda (&optional _)
-                (propertize
-                 "candidate" 'personality 'voice-lighten)))
-             ((symbol-function 'vertico--match-p) (lambda (_) t)))
+             ((symbol-function 'tts--protocol-silence) #'ignore))
           (should
            (eq
             'exited
             (emacsvox--advice-vertico-exit-around
-             (lambda (&rest _) 'exited)))))
+             (lambda (&rest _)
+               (insert (propertize "candidate" 'personality 'voice-lighten))
+               (and (vertico--match-p (minibuffer-contents-no-properties)) 'exited))))))
         (should (emacsvox-aural-submission-p submission))
         (should
          (equal
@@ -895,6 +890,41 @@
           (let ((case-fold-search nil))
             (dolist (trace (list spoken (prin1-to-string plans)))
               (should-not (string-match-p "Start\\|DeltaSample\\|Field\\|Frost" trace)))))))))
+
+(ert-deftest emacsvox-vertico-graphical-confirm-once ()
+  "Let Vertico validate the actual answer once and report only acceptance."
+  (pcase-dolist
+      (`(,require-match ,keys ,expected)
+       '((confirm "RET RET C-g" "Unlisted")
+         (confirm "RET x C-g" cancelled)
+         (t "RET C-g" cancelled)
+         (once "RET C-g" "Unlisted")
+         (never "RET C-g" cancelled)))
+    (ert-info ((format "%s %s" require-match keys))
+      (let* ((calls 0)
+             (match (if (memq require-match '(once never))
+                        (lambda (answer)
+                          (cl-incf calls)
+                          (should (equal answer "Unlisted"))
+                          (and (eq require-match 'once) (= calls 1)))
+                      require-match)))
+        (pcase-let
+            ((`(,answer ,spoken ,plans)
+              (emacsvox-test--vertico-read
+               keys (lambda () (completing-read "Pick: " '("Known") nil match "Unlisted")))))
+          (should (equal answer expected))
+          (when (eq require-match 'confirm)
+            (should (= 1 (1- (length (split-string spoken "Confirm" nil))))))
+          (when (functionp match) (should (= 1 calls)))
+          (should
+           (= (if (eq expected 'cancelled) 0 1)
+              (cl-count-if
+               (lambda (plan)
+                 (and (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                          'vertico)
+                      (memq 'accepted
+                            (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))
+               plans))))))))
 
 (provide 'emacsvox-vertico-tests)
 ;;; emacsvox-vertico-tests.el ends here
