@@ -2276,7 +2276,8 @@
           (set-window-buffer (split-window-below) second)
           (let ((origin (selected-window)))
             (dolist (key '("C-e M-t" "C-u C-e M-t"))
-              (let* ((emacsvox-aural-presentation-history nil) entries packets
+              (let* ((current-prefix-arg nil) (prefix-arg nil) (last-prefix-arg nil)
+                     (emacsvox-aural-presentation-history nil) entries packets
                      (emacsvox-aural-plan-presented-hook
                       (list (lambda (plan)
                               (when (eq 'buffer-entry
