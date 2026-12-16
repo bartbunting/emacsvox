@@ -66,10 +66,10 @@ and enabled diagnostic logs.
 - Check the ordering of the Maps completion and selection sounds and
   the start of automatic EWW reading by ear. Tests used local pages
   and synthetic service responses.
-- Check the EWW movement sounds, nested list reading and the return
-  to a reading mark by ear. Synthetic EPUBs used a local stylesheet
-  processor. Without =xsltproc=, opening a contents page can still
-  leave an empty buffer.
+- Check EWW movement sounds, nested lists and returning to reading
+  marks by ear. Synthetic EPUBs used a local stylesheet processor
+  and the chapter list available without one. Decide how to report
+  a saved contents-page position when that page cannot be rendered.
 - Verify the marked words after changing font size or window width.
   A mark stores a character position in rendered text. A different
   layout or revised book can change the text at that position.
@@ -83,13 +83,12 @@ and enabled diagnostic logs.
 - A header that runs Lisp can supply a protected label when it is
   read. Ordinary speech does not evaluate arbitrary header code.
   Until then a name marked only by that code can appear in feedback.
-- Check the split-window tones with graphical margins and odd frame
-  sizes. Listen for the opening sound and title after EWW navigation.
-- Review window-name completion and empty headers. Check the response
-  to a suppressed display. Continue with EWW filters and their sounds.
-- Check the EPUB chapter list when the optional contents processor is
-  missing. In Bookshare, verify the cue after a successful retry and
-  the indication for downloads in each format.
+- Listen to the split-window tones, the opening sound after EWW
+  navigation, and Bookshare’s download and retry cues.
+- A command history entry keeps the real name. The speech protection
+  for a repeated command needs the live buffer to identify its title.
+- Check optional completion interfaces, EWW filters and chapter
+  boundaries in whole-book reading.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   EAT has a separate investigation. Some integrations in the inventory
@@ -255,6 +254,63 @@ modes had the same problem. Both now use a protected copy with the
 source buffer’s visibility rules. Emacs can still log the original
 prompt. Its own entry retains the marks used for speech.
 (=1aef4d47c=)
+
+** Defaults in a prompt
+
+Emacs can put the default in a prompt or in the editable text.
+Emacsvox read it again and could expose a masked copy. It now
+recognises the formatted field and matching initial input, keeps
+protection from each copy and reads the value once.  (=f64fca689=)
+
+** Suggested buffer names
+
+The default offered by =C-x b= could reveal a protected title before
+you accepted or cancelled. Native buffer prompts now recover the
+title’s masks while preserving the actual name for Return.
+(=4cfcd64cf=)
+
+** Completing and recalling buffer names
+
+Tab and history recall could expose the full name or a shared prefix.
+The editable field now carries each matching title’s protection, so
+reading the line also respects it.  (=233d9d56e=)
+
+** Navigating the list of buffer names
+
+The list could still speak a private title in the first preview, on
+movement and in Recent Feedback. Each candidate now carries its masks
+when Emacs displays it, including rows added later as you scroll.
+The position and selected buffer still refer to the original choice.
+(=f07301f35=)
+
+** Reviewing a name after accepting a match
+
+=C-u M-RET= can insert a buffer name and leave the prompt open. Emacs
+stripped the candidate’s properties, so reading the line exposed all
+or part of the title. The inserted name now has the same protection
+as the choice.  (=62c3e6827=)
+
+** Recognising public choices after a shared prefix
+
+A mask on the last letter of a shared prefix made every row say
+“hidden completion”. Emacsvox now applies each title’s own protection
+when you browse the list or accept a name. A protected field still
+masks the entire list.  (=abd1c4be3=)
+
+** Distinguishing editable text from a default
+
+Hearing “Old New” gave no indication of which value Return would
+take. The prompt now says “Old, default New” when the two values
+differ and the prompt has no default label. Return takes Old.
+Clearing the field first selects New.  (=9ca8cc0b0=)
+
+** Repeating a command
+
+=C-x ESC ESC= could speak a protected title in an editable command,
+including after history navigation. Emacsvox now recognises the
+printed names of live buffers and marks the protected parts for
+speech. The command stays editable and uses the original name.
+(=54d71815f=)
 
 ** Errors in private fields
 
@@ -1481,6 +1537,34 @@ protected title in speech and Recent Feedback. The mode line and the
 list of minor modes now keep the title’s mask on each copy, including
 adjacent names. Other fields retain their formatting. (=30c2a5b72=)
 
+** Locating a window by sound
+
+Graphical margins and an odd number of columns or rows moved the
+dividers away from the calculated halfway mark. Most split windows
+then lost their tones. Comparing the window edges with the actual
+frame layout restores the existing sounds for halves and corners.
+A single window stays quiet.  (=699bd379a=)
+
+** Selecting a window by name
+
+Completing a name with =C-e W= could reveal a protected title or
+select a different view of the same buffer. The choices now keep the
+title masks, number duplicates in window order and remember the
+specific window. The choice stays masked in history.  (=7adfe269d=)
+
+** Reviewing an empty header
+
+A blank header could stop speech and leave =C-e C-x= silent. When the
+header has no readable content, the command now gives the same buffer
+name and time as a buffer without a header.  (=91cba97e8=)
+
+** Checking the result of display-buffer
+
+A display rule can prevent a window from opening. The interactive
+command still played the opening sound and said “Displayed”. It now
+checks the returned window and says “No window opened” on failure.
+Automatic display attempts stay quiet.  (=fa5063d41=)
+
 ** Describing the windows
 
 Both forms of =C-e M-t= could read another window’s protected name
@@ -1828,6 +1912,14 @@ opening and item sounds now follow the interruption and accompany the
 title. With separate speakers the sounds stay on the main speaker.
 (=493d8cd0d=)
 
+** Opening a book without a contents processor
+
+Opening an EPUB without =xsltproc= left an empty page and no speech.
+Emacsvox now opens the book’s list of chapter links and reads it as
+EPUB content. The list has its own mark location. With the processor
+available, the book still opens at its table of contents.
+(=341117926=)
+
 ** Following a chapter link
 
 A chapter link tried to load the directory speech settings whether or
@@ -2066,6 +2158,21 @@ book ID or report an error after saying the entry was expanded. The
 details now keep the title, book ID and file information through the
 indentation. Repeating Space leaves the entry alone. The availability
 list also uses the text reader supported by Emacs 30.2.  (=185f6c2a0=)
+
+** Recognising a downloaded book after a search
+
+A new search lost the Bolden voice and selection sound for Braille,
+audio and EPUB downloads. Bookshare now checks the standard archive
+paths for all four formats. Unpacked books keep the Animate voice and
+item sound. The unpack command still looks for DAISY.  (=2c1a34414=)
+
+** Retrying a download
+
+A successful retry announced its destination without the completion
+sound or event. The confirmation now includes both exactly once.
+A second failure gives no success signal. Saving elsewhere confirms
+that path without implying that a new search can find it.
+(=8c8428586=)
 
 ** Unpacking a download
 
