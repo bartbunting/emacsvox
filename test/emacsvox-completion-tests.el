@@ -732,6 +732,42 @@
           (should (= (point) 13))
           (should (equal events '(("Zebulon" semantic edit)))))))))
 
+(ert-deftest emacsvox-hippie-expand-protects-lines-and-lists ()
+  "Keep marks in an indented line or a complete expression in either direction."
+  (dolist (method '(try-expand-line try-expand-list))
+    (dolist (forward '(nil t))
+      (dolist (kind '(secret invisible))
+        (ert-info ((format "%s forward %s %s" method forward kind))
+          (with-temp-buffer
+            (let* ((this-command 'hippie-expand) last-command
+                   (hippie-expand-try-functions-list (list method))
+                   (case-replace nil) (emacsvox-speak-messages nil)
+                   (listp (eq method 'try-expand-list))
+                   (example (if listp "(xyMango (Private) End)" "xyMango Private End"))
+                   start spoken)
+              (when forward (insert "\n"))
+              (insert "   " example "  \n")
+              (save-excursion
+                (let ((beg (search-backward "Private")))
+                  (overlay-put (make-overlay beg (+ beg 7)) kind t)))
+              (when forward (goto-char (point-min)))
+              (setq start (point))
+              (insert (if listp "(xy" "xy"))
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _)
+                           (push (emacsvox-aural--feedback-copy text) spoken))))
+                (call-interactively this-command))
+              (should (equal (buffer-substring-no-properties start (point)) example))
+              (should (= 1 (length spoken)))
+              (should (string-match-p "xyMango.*End" (car spoken)))
+              (should-not (string-search "Private" (car spoken)))
+              (let ((review (emacsvox-aural--feedback-copy
+                             (emacsvox-aural-source-substring start (point)))))
+                (if (eq kind 'invisible)
+                    (should (equal review example))
+                  (should (string-search "hidden password" review))
+                  (should-not (string-search "Private" review)))))))))))
+
 (ert-deftest emacsvox-hippie-expand-reports-matches-restoration-and-undo ()
   "Use Hippie Expand's actual bounds and keep its failure and undo distinct."
   (require 'hippie-exp)

@@ -233,30 +233,49 @@ when the original letters still line up with the replacement."
                 (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords form))
               (emacsvox--protect-yanked-range start end 'hidden))))))))
 
+(defun emacsvox-advice-completion--keep-source (word copy)
+  "Retain the speech protection of COPY on the expansion WORD."
+  (emacsvox-advice-completion--note-folds copy)
+  (let ((size (length word)) (hidden emacsvox-aural-source-invisible-property))
+    (if (or (eq copy word)
+            (not (text-property-not-all 0 size 'emacsvox-aural--password-source nil copy)))
+        word
+      ;; Keep only permanent protection for later review.
+      (when (text-property-not-all 0 size hidden nil copy)
+        (setq copy (copy-sequence copy))
+        (remove-list-of-text-properties 0 size (list hidden) copy))
+      ;; The completion provider can strip properties when it changes case.
+      (when emacsvox-advice-completion--word-masks
+        (dolist (form (emacsvox-advice-completion--protected-forms copy))
+          (puthash form form emacsvox-advice-completion--word-masks)))
+      copy)))
+
+(defun emacsvox-advice-completion--found-at (word start)
+  "Keep the marks on the matched WORD starting at START."
+  (save-match-data
+    (emacsvox-advice-completion--keep-source
+     word (emacsvox--extract-kill (lambda (&rest _) word) start (+ start (length word))))))
+
 (defun emacsvox-advice-completion--found-word (original pattern &optional reverse option)
   "Retain private spans on a word found by ORIGINAL.
 With REVERSE, point precedes the match.  Otherwise it follows it.
 Pass PATTERN and the search OPTION through unchanged."
   (when-let* ((word (funcall original pattern reverse option)))
-    (let* ((size (length word))
-           (start (if reverse (point) (- (point) size)))
-           (copy (save-match-data
-                   (emacsvox--extract-kill (lambda (&rest _) word) start (+ start size)))))
-      ;; A folded source word can become visible at its new location.
-      (emacsvox-advice-completion--note-folds copy)
-      (if (or (eq copy word)
-              (not (text-property-not-all 0 size 'emacsvox-aural--password-source nil copy)))
-          word
-        ;; Keep only permanent protection for later review.
-        (let ((hidden emacsvox-aural-source-invisible-property))
-          (when (text-property-not-all 0 size hidden nil copy)
-            (setq copy (copy-sequence copy))
-            (remove-list-of-text-properties 0 size (list hidden) copy)))
-        ;; The completion provider can strip properties when it changes case.
-        (when emacsvox-advice-completion--word-masks
-          (dolist (form (emacsvox-advice-completion--protected-forms copy))
-            (puthash form form emacsvox-advice-completion--word-masks)))
-        copy))))
+    (emacsvox-advice-completion--found-at
+     word (if reverse (point) (- (point) (length word))))))
+
+(defun emacsvox-advice-completion--found-line (line)
+  "Keep marks on the LINE Hippie Expand found after indentation or a prompt."
+  (when line
+    (emacsvox-advice-completion--found-at line (match-end 1))))
+
+(defun emacsvox-advice-completion--found-list (original prefix &optional reverse)
+  "Retain marks when ORIGINAL finds a list with PREFIX.
+In a REVERSE search, point is at the start of the prefix.  In a forward
+search, it follows the prefix, even when the rest of the list spans lines."
+  (when-let* ((text (funcall original prefix reverse)))
+    (emacsvox-advice-completion--found-at
+     text (if reverse (point) (- (point) (length prefix))))))
 
 (defvar dabbrev--last-buffer)
 (defvar dabbrev--last-expansion-location)
