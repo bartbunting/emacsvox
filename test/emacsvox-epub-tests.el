@@ -877,5 +877,38 @@ If DISPLAY is non-nil, show the chapter in the selected window."
       (should (string-search "part.xhtml" wire))
       (should (string-search "Chapter words" wire)))))
 
+(ert-deftest emacsvox-epub-contents-mark-needs-xslt ()
+  "Explain an unavailable contents page without changing the reader's place."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Current chapter")
+        (goto-char 4)
+        (let* ((default-directory (file-name-as-directory directory))
+               (file (emacsvox-test--epub-create directory "my book.epub"))
+               (toc (emacsvox-epub-toc (emacsvox-epub-make-epub file)))
+               (mark (make-emacsvox-eww-mark :type 'epub :point 3
+                                             :book (list :path file :member toc)))
+               (emacsvox-eww-marks (make-hash-table :test #'equal))
+               (emacsvox-eww-post-hook nil)
+               (origin (current-buffer)))
+          (should toc)
+          (puthash "Contents" mark emacsvox-eww-marks)
+          (dolist (emacsvox-xslt '(nil "missing-xslt-processor-for-this-test"))
+            (cl-letf (((symbol-function 'browse-url-of-buffer)
+                       (lambda () (ert-fail "Tried to display an empty contents page"))))
+              (let ((notice (error-message-string
+                             (should-error (emacsvox-eww-open-mark "Contents")
+                                           :type 'user-error))))
+                (should (string-match-p "contents.*xsltproc" notice))))
+            (should (eq (window-buffer) origin))
+            (should (eq (current-buffer) origin))
+            (should (= (point) 4))
+            (should (eq mark (gethash "Contents" emacsvox-eww-marks)))
+            (should-not emacsvox-eww-post-hook)))))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

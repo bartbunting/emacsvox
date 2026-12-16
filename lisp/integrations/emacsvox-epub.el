@@ -563,10 +563,14 @@ Useful if table of contents in toc.ncx is empty."
 (defconst epub-toc-xsl (emacsvox-xslt-get "epub-toc.xsl")
   "XSL to process .ncx file.")
 
+(defun emacsvox-epub--toc-available-p ()
+  "Return non-nil if the processor for the contents page is available."
+  (and emacsvox-xslt (executable-find emacsvox-xslt)))
+
 (defun emacsvox-epub-browse-toc (epub)
   "Read the contents of EPUB or its chapter files when xsltproc is unavailable."
   (unless (emacsvox-epub-p epub) (error "Invalid epub"))
-  (if (and emacsvox-xslt (executable-find emacsvox-xslt))
+  (if (emacsvox-epub--toc-available-p)
       (emacsvox-epub-browse-content epub (emacsvox-epub-toc epub) nil epub-toc-xsl)
     (emacsvox-epub-browse-files epub)))
 
@@ -588,12 +592,14 @@ A nil member in a page mark identifies the file list."
 
 (defun emacsvox-epub--open-page-mark (location position)
   "Reopen the EPUB page at LOCATION and restore POSITION after rendering."
-  (let ((book (emacsvox-epub-make-epub (plist-get location :path)))
-        (member (plist-get location :member)))
+  (let* ((book (emacsvox-epub-make-epub (plist-get location :path)))
+         (member (plist-get location :member))
+         (toc (and member (equal member (emacsvox-epub-toc book)))))
+    ;; The chapter list has different text and cannot restore this position.
+    (when (and toc (not (emacsvox-epub--toc-available-p)))
+      (user-error "This contents mark needs xsltproc"))
     (if member
-        (emacsvox-epub--browse-member
-         book member nil (and (equal member (emacsvox-epub-toc book)) epub-toc-xsl)
-         position)
+        (emacsvox-epub--browse-member book member nil (and toc epub-toc-xsl) position)
       (emacsvox-epub--browse-files book position))))
 
 (defun emacsvox-epub--resolve-member (epub path base)
