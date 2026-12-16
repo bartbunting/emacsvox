@@ -1770,9 +1770,21 @@
                                   "hidden password: PublicAuthor")
                                 '(((:propertize "PrivateTitle" secret t) " Ready")
                                   "hidden password: PublicAuthor")
-                                '(((:propertize "%b" secret t)) "hidden password")))
+                                '(((:propertize "%b" secret t)) "hidden password")
+                                '(((:propertize "PrivateTitle Blue" secret t))
+                                  "hidden password Notes"
+                                  "PrivateTitle Blue Notes")
+                                '(((:propertize "PrivateTitle Blue" secret t) " Ready")
+                                  "Book hidden password Notes"
+                                  "Book PrivateTitle Blue Notes")
+                                '(((:propertize "PrivateTitle" secret t) " | %b")
+                                  "Book hidden password"
+                                  "Book PrivateTitle")
+                                '(((:propertize "PrivateTitle" secret t))
+                                  "hidden password hidden password"
+                                  "PrivateTitle PrivateTitle")))
             (with-temp-buffer
-              (rename-buffer "PrivateTitle: PublicAuthor")
+              (rename-buffer (or (nth 2 sample) "PrivateTitle: PublicAuthor"))
               (insert "Public body")
               (goto-char (point-min))
               (switch-to-buffer (current-buffer))
@@ -1803,7 +1815,7 @@
                       (should-not (string-search
                                    "PrivateTitle"
                                    (prin1-to-string emacsvox-aural-presentation-history)))
-                      (should (equal "PrivateTitle: PublicAuthor" (buffer-name))))
+                      (should (equal (or (nth 2 sample) "PrivateTitle: PublicAuthor") (buffer-name))))
                   (delete-file emacsvox-aural-diagnostic-log-file))))))
       (delete-process speaker))))
 
@@ -1819,6 +1831,21 @@
         (with-current-buffer origin
           (should (equal "hidden password: Writer"
                          (emacsvox-aural--feedback-buffer-name source))))))))
+
+(ert-deftest emacsvox-speak-status-graphical-title-phrase ()
+  "Protect a complete phrase until it appears unmarked in the same buffer."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Report Project Blue Project Blueberry")
+      (switch-to-buffer (current-buffer))
+      (setq-local header-line-format '((:propertize "Project Blue" secret t)))
+      (dolist (header (list header-line-format "Loading" "Blue"))
+        (setq-local header-line-format header)
+        (should (equal (emacsvox-aural--feedback-buffer-name)
+                       "Report hidden password Project Blueberry")))
+      (setq-local header-line-format "Project Blue")
+      (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name))))))
 
 (ert-deftest emacsvox-speak-status-graphical-no-header-side-effects ()
   "Reading the source label must not evaluate arbitrary header code."

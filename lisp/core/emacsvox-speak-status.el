@@ -604,8 +604,19 @@ Displays name of current buffer.")
 An ebook name, for example, can contain both the title and the author.
 Keep the header's protection on every matching field."
   (let* ((field (string-trim header))
-         (pattern (concat "\\(?:\\`\\|[|:–—][ \t]*\\)\\(" (regexp-quote field)
-                          "\\)\\(?:[ \t]*[|:–—]\\|\\'\\)"))
+         ;; Accept spaces around a protected phrase, and let that same
+         ;; phrase clear its own mask.  An unrelated public status word
+         ;; still needs an explicit field separator.
+         (phrase
+          (or (text-property-not-all
+               0 (length field) 'emacsvox-aural--masked-password nil
+               (emacsvox-aural--mask-passwords field))
+              (cl-loop for (from to props) in (object-intervals name)
+                       thereis (and (plist-get props 'emacsvox-aural--password-source)
+                                    (equal field (substring name from to))))))
+         (pattern (if phrase (emacsvox-speak--header-name-pattern field)
+                    (concat "\\(?:\\`\\|[|:–—][ \t]*\\)\\(" (regexp-quote field)
+                            "\\)\\(?:[ \t]*[|:–—]\\|\\'\\)")))
          (pos 0) parts)
     (unless (string-empty-p field)
       (save-match-data
