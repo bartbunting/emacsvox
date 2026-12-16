@@ -924,6 +924,8 @@ use independent first, middle and last cues in the same speech transaction."
     (unless (or condition (eq (plist-get row :type) 'complete))
       ;; A wrapped row has one meaning; do not also emit the generic boundary.
       (setq compatibility-actions nil))
+    (when (and block (memq (plist-get row :type) '(first complete)))
+      (push (emacsvox-aural-compatibility-icon 'ellipses) compatibility-actions))
     (when condition (setq emacsvox-reading-lines--last-visit nil))
     (unless condition
       (pcase-let ((`(,new-context ,new-facts)

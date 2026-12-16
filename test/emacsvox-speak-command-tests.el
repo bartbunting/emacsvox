@@ -1031,6 +1031,51 @@
                (plan (cadr (emacsvox-test--block-output action))))
           (should-not (plist-get (emacsvox-aural-concrete-plan-facts plan) :visibility)))))))
 
+(ert-deftest emacsvox-speak-block-graphical-row-cues-include-the-fold-once ()
+  "Keep the position cue and mark the first row of a folded header."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-hide)
+  (require 'omnivox-voices)
+  (save-window-excursion
+    (dolist (wrapped '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (visual-line-mode 1)
+        (insert "> Header " (if wrapped (string-join (make-list 100 "more") " ") "only")
+                "\n> Body\nTail\n")
+        (goto-char 1)
+        (let* ((emacsvox-speak-messages nil) (emacsvox-use-icons t)
+               (emacsvox-reading-lines-defaults nil) (emacsvox-reading-lines-modes nil)
+               (tts--tracked-dispatches (make-hash-table :test #'eql))
+               (current-prefix-arg nil) (this-command 'emacsvox-hide-or-expose-block))
+          (call-interactively this-command)
+          (redisplay t)
+          (let ((this-command 'emacsvox-speak-visual-line))
+            (dotimes (index (if wrapped 2 1))
+              (let* ((output
+                      (emacsvox-test--block-output
+                       (lambda ()
+                         (process-put tts-speaker-process
+                                      emacsvox-aural--structured-timeline-process-property 3)
+                         (process-put tts-speaker-process tts--tracked-playback-completion-property t)
+                         (call-interactively this-command))))
+                     (wire (car output))
+                     (facts (emacsvox-aural-concrete-plan-facts (cadr output))))
+                (should (eq (plist-get facts :visibility) 'folded))
+                (should (eq (plist-get facts :wrapped-row)
+                            (and wrapped (if (zerop index) 'first 'middle))))
+                (should (string-match "emacsvox_timeline {\\([^}]+\\)}" wire))
+                (let* ((json (decode-coding-string
+                              (base64-decode-string (match-string 1 wire)) 'utf-8))
+                       (timeline (json-parse-string json :object-type 'plist :array-type 'list))
+                       (paths (delq nil (mapcar (lambda (action) (plist-get action :path))
+                                                (plist-get timeline :actions)))))
+                  (should-not (string-search "Body" json))
+                  (should (= (length paths) (if (zerop index) 2 1)))
+                  (should (= (cl-count-if (lambda (path) (string-search "ellipses" path)) paths)
+                             (if (zerop index) 1 0)))))
+              (beginning-of-visual-line 2))))))))
+
 (ert-deftest emacsvox-speak-message-repeat-copies-only-the-replayed-line ()
   "Logging, repetition counts and multiline messages must preserve a mask."
   (let ((message-log-max 300)
