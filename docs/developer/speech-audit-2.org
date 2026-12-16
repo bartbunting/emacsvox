@@ -89,14 +89,16 @@ and enabled diagnostic logs.
 - Listen for one completion sound on Return in Vertico. Check Ido’s
   completion counts and confirmation messages on both speech routes.
   Check Han, Kana and Hangul pronunciation with the target voices.
-- Check how folded headers identify the block. Decide how full review
-  should treat independent folds, the header voice and the initial
-  fold confirmation. Choose feedback for an invalid custom prefix.
-- Character and property Help can still read protected strings from
-  a tooltip or a different part of a button. Check copied folds in
-  completion, EWW filters and boundaries between EPUB chapters.
-- Choose the status wording for Ido’s literal and case matching
-  controls. Listen for the directory on entry and on changes only.
+- Decide how full quote review should treat independent folds, the
+  header voice and the initial fold confirmation. Choose feedback for
+  an invalid prefix and the first screen row of a folded header.
+- Help and printed evaluation results retain their visual text.
+  Decide whether Help should also replace private values on screen.
+  Check print limits, numeric detail and debugger feedback.
+- Choose the wording for Ido’s literal and case matching controls.
+  Listen for the directory on entry and on changes only.
+- Check copied folds in completion, EWW filters and the boundaries
+  between EPUB chapters.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=
@@ -276,6 +278,28 @@ Character Help could spell out a password character even though typing
 echo had masked it. Automatic review now checks the character’s
 protection before describing it. The native Help buffer can still
 contain the original data.  (=a5393cf96=)
+
+** Property Help and button labels
+
+Asking about plain text could switch to an old Help page and read
+it. The command now keeps focus in the source and reports plain text
+on each request, subject to the message settings.  (=6e500eef9=)
+
+Inspecting a public letter in a button could read a private word
+elsewhere on the button. The Help copy now carries the protection of
+those words. The original label and action still work.  (=0f27f434d=)
+
+Printing a property could turn protected text into ordinary words.
+Help now marks the printed value for speech. The protection also
+applies when Show sends the value to Messages or a separate buffer.
+The printed text stays visible.  (=15cd140a2=)
+
+** Spoken tooltips
+
+One echo-area tip could stop and repeat itself. A text display could
+submit it three times. Each new tip now has one presentation. The
+echo-area path retains its final Help sound. Blank tips and cancellations
+stay quiet. Tooltip speech remains off by default.  (=41a029cca=)
 
 ** Password messages
 
@@ -510,6 +534,19 @@ protected text could therefore disclose a value even after ordinary
 messages had been fixed. The formatter now protects these conversions
 before the message enters speech, history or diagnostics.  (=f01482a50=)
 
+** Evaluating Lisp
+
+A protected string was masked on its own but spoken in a list or vector.
+Evaluation now checks the value before formatting it for speech.
+The result keeps its identity in Lisp.  (=79b2207fc=)
+
+The printed result could still reach speech and the kill ring when
+repeating a message. Inserting the result or expanding an abbreviation
+with Return exposed it too. Emacsvox now protects the printed copy
+where Emacs puts it. Edits made by the expression and text entered
+afterward remain readable. These marks apply in the buffer and do
+not persist in plain text files.  (=9adf01d52=)
+
 ** Protected values inside labels
 
 Printing a label could read a protected value in its help text or in
@@ -643,6 +680,10 @@ Inspecting a public character could then read a protected name and
 keep it in Recent Feedback and diagnostics. Emacsvox now records the
 prefix length and looks up the text only while reading the block.
 (=9816594e0=)
+
+Reading a folded header by line or screen row dropped the identity
+and folded state of the quote. Both now identify the block even when
+a narrow window wraps the header.  (=68267ec68=)
 
 ** Paragraph openings
 
