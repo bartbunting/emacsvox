@@ -145,7 +145,7 @@ For a negative count read the affected span.  Cue OPERATION only on change."
     (emacsvox-speak-this-char (aref text 0)))
    (t
     (let ((line-kill (memq target '(kill-line kill-visual-line kill-whole-line widget-kill-line
-                                    evil-delete-line))))
+                                    ido-kill-buffer-at-head evil-delete-line))))
       (emacsvox-aural-submit
        text :occasion 'edit :facts '(:edit-operation deletion)
        :delivery-policy (when line-kill 'replaceable)

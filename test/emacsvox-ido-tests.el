@@ -31,8 +31,7 @@
     ido-find-alternate-file ido-find-file-read-only
     ido-find-file-read-only-other-window ido-find-file-read-only-other-frame
     ido-bury-buffer-at-head
-    ido-kill-buffer
-    ido-kill-buffer-at-head)
+    ido-kill-buffer)
   "IDO commands using direct native after advice.")
 
 (defconst emacsvox-test--ido-before-targets
@@ -42,6 +41,7 @@
 (ert-deftest emacsvox-ido-advice-is-directly-registered ()
   "Migrated IDO advice uses native advice directly."
   (should (advice-member-p #'emacsvox-ido--visit-buffer 'ido-visit-buffer))
+  (should (advice-member-p #'emacsvox-ido--kill-at-head 'ido-kill-buffer-at-head))
   (dolist (target emacsvox-test--ido-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -209,6 +209,9 @@
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list origin first second single emacsvox-notifications-buffer)))))
 
+(defvar emacsvox-ido-test--send #'ignore
+  "Receive the actual process writes made by the test speaker.")
+
 (defun emacsvox-ido-test--choose (keys &optional limit confirm reader)
   "Read a choice with KEYS, returning the result, packets, plans and cues.
 Use LIMIT for the number of visible matches.  CONFIRM keeps a unique match open.
@@ -229,7 +232,7 @@ Call READER to use a custom prompt instead of the three sample choices."
          (finish (symbol-function 'emacsvox-aural--finish-concrete-plan))
          result packets plans cues)
     (unwind-protect
-        (cl-letf (((symbol-function 'process-send-string) #'ignore)
+        (cl-letf (((symbol-function 'process-send-string) emacsvox-ido-test--send)
                   ((symbol-function 'emacsvox-icon)
                    (lambda (icon &rest _) (push icon cues)))
                   ((symbol-function 'tts--protocol-queue-text)
@@ -598,6 +601,74 @@ Call READER to use a custom prompt instead of the three sample choices."
                   (should (equal (plist-get facts :events) '(operation-completed))))))))
       (kill-buffer origin)
       (kill-buffer target))))
+
+(defun emacsvox-ido-test--buffer-command (target keys &optional command)
+  "Run COMMAND with KEYS in an Ido prompt offering TARGET."
+  (let ((origin (generate-new-buffer "Ido origin"))
+        (ido-mode 'buffer) (ido-use-virtual-buffers nil)
+        (ido-create-new-buffer 'never)
+        (ido-buffer-history nil) (buffer-name-history nil)
+        (confirm-nonexistent-file-or-buffer nil)
+        (minibuffer-setup-hook (cons #'ido-minibuffer-setup minibuffer-setup-hook)))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer target)
+          (switch-to-buffer origin)
+          (emacsvox-ido-test--choose
+           keys nil t (lambda () (call-interactively (or command #'ido-switch-buffer)))))
+      (when (buffer-live-p origin) (kill-buffer origin)))))
+
+(ert-deftest emacsvox-ido-graphical-kill-at-head ()
+  "Control k can edit the input, fail twice or really kill the first choice."
+  (skip-unless (display-graphic-p))
+  (let ((target (generate-new-buffer "Zvq Sample"))
+        (kill-ring '("Unchanged")))
+    (unwind-protect
+        (progn
+          (let* ((sent "")
+                 (emacsvox-ido-test--send
+                  (lambda (_process data)
+                    (when (eq this-command 'ido-kill-buffer-at-head)
+                      (setq sent (concat sent data)))))
+                 (out (emacsvox-ido-test--buffer-command target "z v q C-b C-b C-k C-g"))
+                 (plan (assq 'ido-kill-buffer-at-head (nth 2 out))))
+            (should (eq (car out) 'cancelled))
+            (should (buffer-live-p target))
+            (should (equal kill-ring '("Unchanged")))
+            (should (member '(ido-kill-buffer-at-head . "vq") (nth 1 out)))
+            ;; A refreshed list must not cancel the pending deletion.
+            (should (string-match "q {vq *}" sent))
+            (let ((tail (substring sent (match-end 0))))
+              (should-not (string-search "\ns\n" tail))
+              (should (string-search "Zvq Sample" tail)))
+            (should (eq (plist-get (nth 2 plan) :module) 'ido))
+            (should (eq (plist-get (nth 2 plan) :occasion) 'edit))
+            (should (eq (plist-get (nth 3 plan) :edit-operation) 'deletion))
+            ;; Only cancelling the prompt closes anything.
+            (should (= 1 (cl-count 'close-object (nth 3 out)))))
+          (with-current-buffer target
+            (setq-local header-line-format (propertize "Zvq" 'secret t)
+                        kill-buffer-query-functions (list #'ignore)))
+          (let ((out (emacsvox-ido-test--buffer-command target "z v TAB <home> C-k C-g")))
+            (should (buffer-live-p target))
+            (should-not (string-search "Zvq" (mapconcat #'cdr (nth 1 out))))
+            (should (member '(ido-kill-buffer-at-head . "dot") (nth 1 out))))
+          (let* ((out (emacsvox-ido-test--buffer-command target "z v C-k C-k C-g"))
+                 (plan (assq 'ido-kill-buffer-at-head (nth 2 out))))
+            (should (buffer-live-p target))
+            (should (= 1 (cl-count 'close-object (nth 3 out))))
+            (should (= 2 (cl-count '(ido-kill-buffer-at-head . "Buffer still open")
+                                   (nth 1 out) :test #'equal)))
+            (should (eq (plist-get (nth 2 plan) :module) 'ido))
+            (should (equal (plist-get (nth 3 plan) :events) '(operation-failed))))
+          (with-current-buffer target (setq-local kill-buffer-query-functions nil))
+          (let ((out (emacsvox-ido-test--buffer-command target "z v C-k C-g")))
+            (should-not (buffer-live-p target))
+            (should-not (rassoc "Buffer still open" (nth 1 out)))
+            (should (eq (car out) 'cancelled))))
+      (when (buffer-live-p target)
+        (with-current-buffer target (setq-local kill-buffer-query-functions nil))
+        (kill-buffer target)))))
 
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

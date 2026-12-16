@@ -277,7 +277,13 @@ choice with a plain copy before the minibuffer setup hooks run."
   "Announce Ido's current choices or the transition to no matches."
   (let ((text (and ido-matches (emacsvox-ido--display-text))))
     (unless (emacsvox-ido--repeat-display-p text)
-      (emacsvox-ido--announce-display text))))
+      ;; On a shared speaker an urgent refresh would cancel the text
+      ;; just deleted by Control k before it reached the server.
+      (let ((tts-stop-immediately
+             (and tts-stop-immediately
+                  (not (and (eq this-command 'ido-kill-buffer-at-head)
+                            (eq tts-speaker-process (tts-notify-process)))))))
+        (emacsvox-ido--announce-display text)))))
 
 (defun emacsvox-ido--announce-display (text)
   "Announce a changed Ido display or an explicit request for TEXT."
@@ -442,11 +448,38 @@ Ido delegates fallback commands to their own interactive feedback."
      (advice-add
       ',target :after #',function '((name . ,function))))))
 
-(dolist
-    (target '(ido-bury-buffer-at-head ido-kill-buffer-at-head))
-  (eval
-   `(emacsvox-ido--define-advice ,target :after
-      (emacsvox-icon 'close-object))))
+(emacsvox-ido--define-advice ido-bury-buffer-at-head :after
+  (emacsvox-icon 'close-object))
+
+(declare-function emacsvox--deletion-around "emacsvox-advice-editing")
+
+(defun emacsvox-ido--buffer-still-open (buffer)
+  "Report that BUFFER refused to close."
+  (emacsvox-aural-submit-notification
+   "Buffer still open" :module 'ido :occasion 'state-change
+   :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+   :facts (append (emacsvox-aural--buffer-entry-facts buffer)
+                  '(:events (operation-failed)))))
+
+(defun emacsvox-ido--kill-at-head (original &rest arguments)
+  "Distinguish editing the prompt from closing a buffer with ORIGINAL.
+ARGUMENTS are passed through.  A successful kill exits the minibuffer
+and Ido starts a new prompt with the remaining choices."
+  (cond
+   ((not (eobp))
+    (let ((emacsvox-aural-submission-module 'ido))
+      (emacsvox--deletion-around 'ido-kill-buffer-at-head original arguments)))
+   ((not (ems-interactive-p 'ido-kill-buffer-at-head))
+    (apply original arguments))
+   (t
+    (let* ((name (ido-name (car ido-matches)))
+           (buffer (and name (get-buffer name))))
+      (prog1 (apply original arguments)
+        (if (buffer-live-p buffer)
+            (emacsvox-ido--buffer-still-open buffer)
+          (emacsvox-icon 'close-object)))))))
+
+(advice-add 'ido-kill-buffer-at-head :around #'emacsvox-ido--kill-at-head)
 
 (emacsvox-ido--define-advice ido-kill-buffer :after
   (emacsvox-icon 'close-object)
