@@ -841,5 +841,41 @@ If DISPLAY is non-nil, show the chapter in the selected window."
         (dolist (buffer (list ordinary ordered))
           (when (buffer-live-p buffer) (kill-buffer buffer)))))))
 
+(ert-deftest emacsvox-epub-open-without-xslt-reads-the-chapter-links ()
+  "Open a book without the optional processor and follow its file list."
+  (save-window-excursion
+    (let* ((emacsvox-xslt nil)
+           contexts
+           (emacsvox-aural-plan-presented-hook
+            (list (lambda (plan)
+                    (push (emacsvox-aural-concrete-plan-context plan) contexts))))
+           (wire
+            (emacsvox-test--epub-read
+             "<html><body><p>Chapter words.</p></body></html>" nil
+             (lambda ()
+               (let ((book emacsvox-epub-this-epub))
+                 (setf (emacsvox-epub-toc book) "OPS/toc.ncx"
+                       (emacsvox-epub-html book) '("OPS/part.xhtml")
+                       (emacsvox-epub-ls book) '("OPS/toc.ncx" "OPS/part.xhtml"))
+                 (cl-letf (((symbol-function 'emacsvox-epub-make-epub)
+                            (lambda (_file) book)))
+                   (funcall-interactively #'emacsvox-epub-open "fixture.epub"))
+                 (with-current-buffer (window-buffer)
+                   (should (equal (emacsvox-epub--mark-location)
+                                  '(:path "fixture.epub" :member nil)))
+                   (goto-char (point-min))
+                   (search-forward "OPS/part.xhtml")
+                   (backward-char)
+                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                   (should contexts)
+                   (dolist (context contexts)
+                     (should (eq 'epub (plist-get context :module)))
+                     (should (eq 'continuous (plist-get context :occasion))))
+                   (call-interactively #'emacsvox-we-url-expand-and-execute)
+                   (should (equal "OPS/part.xhtml" (plist-get eww-data :emacsvox-epub-member))))))
+             t)))
+      (should (string-search "part.xhtml" wire))
+      (should (string-search "Chapter words" wire)))))
+
 (provide 'emacsvox-epub-tests)
 ;;; emacsvox-epub-tests.el ends here

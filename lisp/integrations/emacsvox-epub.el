@@ -557,17 +557,18 @@ Useful if table of contents in toc.ncx is empty."
          (emacsvox-epub--remember-page epub)
          (if position
              (emacsvox-eww--read-mark position)
-           (emacsvox-speak-buffer)))))))
+           (let ((emacsvox-aural-module 'epub))
+             (emacsvox-speak-buffer))))))))
 
 (defconst epub-toc-xsl (emacsvox-xslt-get "epub-toc.xsl")
   "XSL to process .ncx file.")
 
 (defun emacsvox-epub-browse-toc (epub)
-  "Browse table of contents from an EPub."
-  
-  (unless   (emacsvox-epub-p epub) (error "Invalid epub"))
-  (let ((toc (emacsvox-epub-toc epub)))
-    (emacsvox-epub-browse-content epub toc nil epub-toc-xsl)))
+  "Read the contents of EPUB or its chapter files when xsltproc is unavailable."
+  (unless (emacsvox-epub-p epub) (error "Invalid epub"))
+  (if (and emacsvox-xslt (executable-find emacsvox-xslt))
+      (emacsvox-epub-browse-content epub (emacsvox-epub-toc epub) nil epub-toc-xsl)
+    (emacsvox-epub-browse-files epub)))
 
 (defun emacsvox-epub--mark-location ()
   "Return the current book and page, without copying the book metadata.
