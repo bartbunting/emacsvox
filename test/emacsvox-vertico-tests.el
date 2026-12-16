@@ -839,8 +839,9 @@
                     (quit 'cancelled)))
             (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
           (list result (apply #'concat (nreverse packets))
-                (mapcar #'emacsvox-aural-presentation-record-plan
-                        (reverse emacsvox-aural-presentation-history))))
+                (apply #'append
+                       (mapcar #'emacsvox-aural-presentation-record-effective-plans
+                               (reverse emacsvox-aural-presentation-history)))))
       (unless was-active (vertico-mode -1))
       (delete-process tts-speaker-process))))
 
@@ -925,6 +926,45 @@
                       (memq 'accepted
                             (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))
                plans))))))))
+
+(defun emacsvox-test--vertico-event-text (plans event)
+  "Join the voice runs in PLANS for the specified Vertico EVENT."
+  (mapconcat
+   (lambda (plan)
+     (when (and (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                    'vertico)
+                (memq event (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+       (when-let* ((content (emacsvox-aural-concrete-plan-content plan)))
+         (emacsvox-aural-concrete-content-text content))))
+   plans ""))
+
+(ert-deftest emacsvox-vertico-graphical-prompt-defaults ()
+  "Read a formatted default once and label a distinct fallback."
+  (pcase-dolist
+      (`(,style ,initial ,answer ,expected)
+       '((formatted nil "New" "Pick (default New):")
+         (custom nil "New" "Pick using New:")
+         (formatted "Old" "Old" "Pick (default New): Old")
+         (plain "Old" "Old" "Pick: Old, default New")
+         (plain "New" "New" "Pick: New")
+         (plain nil "New" "Pick: New")
+         (secret "Old" "Old" "Pick: Old, default hidden password")))
+    (ert-info ((format "%s %s" style initial))
+      (let* ((minibuffer-default-prompt-format
+              (if (eq style 'custom) " using %s" " (default %s)"))
+             (default (if (eq style 'secret) (propertize "New" 'secret t) "New"))
+             (prompt (if (memq style '(formatted custom))
+                         (format-prompt "Pick" default)
+                       "Pick: ")))
+        (pcase-let ((`(,value ,spoken ,plans)
+                     (emacsvox-test--vertico-read
+                      "RET" (lambda ()
+                              (completing-read prompt '("Old" "New") nil nil
+                                               initial nil default)))))
+          (should (equal value answer))
+          (should (string-prefix-p expected spoken))
+          (should (equal (emacsvox-test--vertico-event-text plans 'focus-entered)
+                         expected)))))))
 
 (provide 'emacsvox-vertico-tests)
 ;;; emacsvox-vertico-tests.el ends here

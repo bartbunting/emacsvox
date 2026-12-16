@@ -193,6 +193,26 @@ currently highlighted candidate."
           (concat word " " key " " (mapconcat #'tts-char-to-speech word " ")))
       candidate)))
 
+(defun emacsvox-vertico--initial-choice (candidate)
+  "Read CANDIDATE once, distinguishing editable input from a separate default."
+  (when (and candidate (not (string-empty-p candidate)))
+    (let ((default (or (car-safe minibuffer-default) minibuffer-default)))
+      (cond
+       ((not (and (minibufferp) (stringp default)
+                  (fboundp 'emacsvox--prepare-minibuffer-default)))
+        candidate)
+       ;; The prompt can already contain this value in a custom format.
+       ((and (equal candidate default)
+             (cl-some (lambda (pos) (< pos (minibuffer-prompt-end)))
+                      (emacsvox--prompt-default-copies default)))
+        nil)
+       ((and (equal candidate (minibuffer-contents-no-properties))
+             (not (emacsvox-vertico--field-mask))
+             (setq default (emacsvox--prepare-minibuffer-default))
+             (not (string-blank-p (emacsvox-aural--feedback-copy default))))
+        (concat candidate ", default " default))
+       (t candidate)))))
+
 (defun emacsvox-vertico--initial-candidate-content (candidate)
   "Return one utterance containing the minibuffer prompt and CANDIDATE."
   (let* ((raw-prompt (if (minibufferp)
@@ -213,7 +233,7 @@ currently highlighted candidate."
          (format "%d suggestion%s"
                  suggestion-count
                  (if (= suggestion-count 1) "" "s")))
-       (and candidate (not (string-empty-p candidate)) candidate)))
+       (emacsvox-vertico--initial-choice candidate)))
      " ")))
 
 (defun emacsvox-vertico--interactive-exit-p ()
