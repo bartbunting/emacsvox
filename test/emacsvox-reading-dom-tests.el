@@ -882,5 +882,35 @@
         (should-not (string-match-p "select-object" wire (match-end 0)))
         (should (string-match-p "Snow Day" wire (match-end 0)))))))
 
+(ert-deftest emacsvox-bookshare-refreshed-archives-keep-the-download-cue ()
+  "Read each format's result after refresh and keep the DAISY unpack target."
+  (dolist (key '("D" "B" "A" "3"))
+    (ert-info (key)
+      (let* ((result
+              (emacsvox-test--bookshare-output
+               (lambda ()
+                 (emacsvox-test--bookshare-results)
+                 (search-forward "Blue")
+                 (beginning-of-line)
+                 (let ((daisy (emacsvox-bookshare-get-target))
+                       (inhibit-read-only t))
+                   (should-not (get-text-property (point) 'face))
+                   (cl-letf (((symbol-function 'emacsvox-bookshare-download-internal)
+                              (lambda (_url path)
+                                (write-region "Archive" nil path nil 'quiet)
+                                0)))
+                     (call-interactively (key-binding key)))
+                   (erase-buffer)
+                   (emacsvox-test--bookshare-results)
+                   (search-forward "Blue")
+                   (beginning-of-line)
+                   (should (equal daisy (emacsvox-bookshare-get-target)))
+                   (should (eq (get-text-property (point) 'face) 'bold))
+                   (call-interactively #'emacsvox-speak-line)))))
+             (wire (car result)))
+        (should (string-match "task-done" wire))
+        (should (string-match "select-object" wire (match-end 0)))
+        (should (string-match-p "Blue" wire (match-end 0)))))))
+
 (provide 'emacsvox-reading-dom-tests)
 ;;; emacsvox-reading-dom-tests.el ends here

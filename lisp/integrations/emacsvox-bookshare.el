@@ -748,12 +748,17 @@ b Browse
         (setq
          directory (emacsvox-bookshare-generate-directory author title)
          target (emacsvox-bookshare-generate-target author title))
-                                        ;Render  with formatted properties
+        ;; Keep the DAISY target for unpacking even when another format
+        ;; supplies the download cue.
         (cond
-         ((file-exists-p directory)
+         ((file-directory-p directory)
           (setq face 'highlight
                 icon 'item))
-         ((file-exists-p target)
+         ((or (file-regular-p target)
+              (cl-some (lambda (format)
+                         (file-regular-p
+                          (emacsvox-bookshare-generate-target author title format)))
+                       '("brf" "audio" "epub-3")))
           (setq face 'bold
                 icon 'select-object))))
       (when title (insert (format "%s\t" title)))
