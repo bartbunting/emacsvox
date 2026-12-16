@@ -170,5 +170,50 @@
                                                        :value))))))))
       (delete-process tts-speaker-process))))
 
+(defvar tts-default-voice)
+(defvar emacsvox-test--wizard-evaluations 0)
+
+(ert-deftest emacsvox-wizards-review-printed-evaluation ()
+  "Review printed results without reading protected values or their properties."
+  (require 'emacsvox-advice)
+  (require 'emacsvox-aural-history)
+  (let* ((secret (propertize "PrivateSample" 'secret ?*))
+         (label (propertize "Title" 'help-echo secret))
+         (tts-speaker-process (make-pipe-process :name "review" :noquery t))
+         (tts-notify-process nil) (tts-default-voice 'neutral)
+         (tts-quiet nil) (tts-program "log-null")
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 12)
+         (emacsvox-aural-presentation-history nil)
+         (queue (symbol-function 'tts--protocol-queue-text)) packets)
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text) (push text packets) (funcall queue text))))
+            (dolist (value (list secret (list 'item secret) label (vector label)
+                                 '(ordinary "Visible")))
+              (let ((emacsvox-test--wizard-evaluations 0))
+                (funcall-interactively
+                 #'emacsvox-wizards-show-eval-result
+                 (list 'progn '(cl-incf emacsvox-test--wizard-evaluations)
+                       (list 'quote value)))
+                (should (= emacsvox-test--wizard-evaluations 1)))
+              (should (equal (buffer-name) "*emacsvox:Eval*"))
+              (should (eq major-mode 'emacs-lisp-mode))
+              (setq packets nil)
+              (call-interactively #'emacsvox-speak-buffer)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (let ((spoken (apply #'concat (nreverse packets))))
+                (if (equal (car-safe value) 'ordinary)
+                    (should (string-search "Visible" spoken))
+                  (should (string-search "PrivateSample" (buffer-string)))
+                  (should (string-search "hidden text" (downcase spoken))))
+                (should-not (string-search "PrivateSample" spoken))
+                (should-not (string-search "PrivateSample"
+                                           (prin1-to-string emacsvox-aural-presentation-history)))))))
+      (delete-process tts-speaker-process)
+      (when-let* ((buffer (get-buffer "*emacsvox:Eval*"))) (kill-buffer buffer)))))
+
 (provide 'emacsvox-wizards-tests)
 ;;; emacsvox-wizards-tests.el ends here

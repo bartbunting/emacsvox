@@ -1499,14 +1499,19 @@ interactive prompt."
         (print-level nil)
         (eval-expression-print-level nil)
         (result (eval form)))
-    (with-current-buffer buffer
-      (setq buffer-undo-list  t)
-      (erase-buffer)
-      (condition-case nil
-          (cl-prettyprint result)
-        (goto-char (point-min))
-        (error nil))
-      (set-buffer-modified-p nil))
+    (let ((private (emacsvox-aural--private-printed-value-p result)))
+      (with-current-buffer buffer
+        (setq buffer-undo-list t)
+        (erase-buffer)
+        (ignore-errors (cl-prettyprint result))
+        ;; Printing turns protected strings and their properties into plain text.
+        ;; Keep even a partial printout protected when formatting fails.
+        (when private
+          (add-text-properties
+           (point-min) (point-max)
+           '(emacsvox-aural--password-source hidden
+             rear-nonsticky (emacsvox-aural--password-source))))
+        (set-buffer-modified-p nil)))
     (pop-to-buffer buffer)
     (emacs-lisp-mode)
     (goto-char (point-min))
