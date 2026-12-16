@@ -41,6 +41,7 @@
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 
+(defvar ivy--old-cands)
 (defvar ivy--index)
 (defvar ivy--length)
 (defvar ivy--prompt-extra)
@@ -126,6 +127,14 @@
   (if (emacsvox-ivy--buffer-reader-p)
       (list (mapcar #'emacsvox-ivy--protect-name (car arguments)))
     arguments))
+
+(defun emacsvox-ivy--copy-candidates (original)
+  "Let ORIGINAL copy all matches with their title masks intact."
+  (if (or (use-region-p) (not (emacsvox-ivy--buffer-reader-p)))
+      (funcall original)
+    ;; Ivy copies the collection, which can include rows outside the display.
+    (let ((ivy--old-cands (mapcar #'emacsvox-ivy--protect-name ivy--old-cands)))
+      (funcall original))))
 
 (defun emacsvox-ivy--protect-buffer-input ()
   "Keep the buffer title protected as Ivy rewrites the prompt and input."
@@ -231,6 +240,7 @@ Both keyboard navigation and asynchronous results update this display."
    '((ivy--minibuffer-setup :after emacsvox-ivy--protect-buffer-input)
      (ivy--minibuffer-exit :before emacsvox-ivy--protect-buffer-input)
      (ivy--wnd-cands-to-str :filter-args emacsvox-ivy--protect-buffer-rows)
+     (ivy-kill-ring-save :around emacsvox-ivy--copy-candidates)
      (ivy--insert-minibuffer :after emacsvox--advice-ivy--insert-minibuffer-after)
      (ivy-read :before emacsvox--advice-ivy-read-before)))
   "Current Ivy targets and their native advice functions.")
