@@ -59,6 +59,14 @@
 
 (defvar emacsvox-last-message)
 
+(defun emacsvox--masked-character-label (position)
+  "Describe the protection at POSITION without identifying the character."
+  (let ((kind (get-char-property position 'emacsvox-aural--password-source)))
+    (cond ((or emacsvox-aural--private-completions (eq kind 'completion))
+           "hidden completion")
+          ((or (invisible-p position) (eq kind 'hidden)) "Hidden text")
+          (t "hidden password"))))
+
 (defun emacsvox--character-report-around (command original arguments)
   "Run ORIGINAL with ARGUMENTS and protect COMMAND's automatic feedback.
 Check the source before Help takes focus.  Character details include the
@@ -70,19 +78,22 @@ code point, nearby display text and even masked widget properties."
         ;; Property inspection can explain why a fold is active without
         ;; announcing the code point underneath it.
         (and (not (eq command 'describe-text-properties)) (invisible-p (point))))
-    (let* ((label (cond
-                   (emacsvox-aural--private-completions "hidden completion")
-                   ((invisible-p (point)) "Hidden text")
-                   (t "hidden password")))
-           (report (if (eq command 'what-cursor-position)
+    (let* ((label (emacsvox--masked-character-label (point)))
+           (cursor (eq command 'what-cursor-position))
+           (mask-echo (and cursor (or (emacsvox-aural--password-at-p (point))
+                                      (get-char-property (point) 'secret))))
+           (report (if cursor
                        (format "%s, point %d, column %d" label (point) (current-column))
                      label)))
       (prog1
-          ;; Keep the native result and Help buffer.  Messages loses the
-          ;; protection when it logs the formatted character description.
+          ;; The native echo can include several characters of a password.
           (let ((emacsvox-speak-messages nil)
+                (inhibit-message (or inhibit-message mask-echo))
                 (message-log-max nil))
             (apply original arguments))
+        (when mask-echo
+          (let ((emacsvox-speak-messages nil) (message-log-max nil))
+            (message "%s" report)))
         (tts-notify report))))
    ((eq command 'what-cursor-position) (apply original arguments))
    ((and (eq command 'describe-text-properties)
@@ -105,48 +116,77 @@ code point, nearby display text and even masked widget properties."
   "Keep masked characters out of cursor reports."
   (emacsvox--character-report-around 'what-cursor-position original arguments))
 
+(defun emacsvox--masked-character-help (position source direct)
+  "Display safe details for POSITION in SOURCE, respecting a DIRECT request."
+  ;; Unicode names, encodings and input methods all identify the character.
+  ;; Keep the position and the property report.  Prepare both before
+  ;; replacing Help, since the source can itself be a Help page.
+  (let* ((label (with-current-buffer source (emacsvox--masked-character-label position)))
+         (report (with-temp-buffer
+                   (insert (format "Position %d, %s.\n" position label))
+                   (let ((output (current-buffer)))
+                     (with-current-buffer source (describe-text-properties position output)))
+                   (buffer-string))))
+    (help-setup-xref (list 'describe-char position source) direct)
+    (with-help-window (help-buffer)
+      (with-current-buffer standard-output
+        (insert report)
+        (setq buffer-read-only t)))))
+
 (defun emacsvox--advice-describe-char-around (original &rest arguments)
-  "Read character Help unless it gives away a masked character."
-  (emacsvox--character-report-around 'describe-char original arguments))
+  "Read character Help without printing a password character or its codes."
+  (let* ((position (car arguments))
+         (source (if (buffer-live-p (cadr arguments)) (cadr arguments) (current-buffer)))
+         (direct (called-interactively-p 'interactive)))
+    (when (with-current-buffer source
+            (and (integer-or-marker-p position)
+                 (<= (point-min) position) (< position (point-max))
+                 (or (emacsvox-aural--password-at-p position)
+                     (get-char-property position 'secret))))
+      (setq original
+            (lambda (&rest _)
+              (emacsvox--masked-character-help position source direct))))
+    (emacsvox--character-report-around 'describe-char original arguments)))
 
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input"
                   (value copies &optional choice partial))
 
-(defun emacsvox--protect-property-output ()
-  "Keep a private property protected when Show formats it in another buffer."
-  (when (eq (current-buffer) standard-output)
-    (with-silent-modifications
-      (put-text-property (point-min) (point-max)
-                         'emacsvox-aural--password-source 'hidden))))
-
-(defun emacsvox--print-help-property (source printer value &rest arguments)
-  "Call PRINTER with VALUE and ARGUMENTS, retaining protection from SOURCE."
-  (let ((start (point))
-        (private (with-current-buffer source
-                   (emacsvox-aural--private-printed-value-p value))))
-    (prog1 (apply printer value arguments)
-      (when private
-        ;; A long value gets a Show button.  Emacs formats its result
-        ;; in Lisp mode before displaying the buffer or echoing one line.
-        (if-let* ((button (button-at start))
-                  (action (button-get button 'action)))
-            (button-put
-             button 'action
-             (lambda (&rest args)
-               (let ((emacs-lisp-mode-hook
-                      (cons #'emacsvox--protect-property-output emacs-lisp-mode-hook)))
-                 (apply action args))))
-          (put-text-property start (point) 'emacsvox-aural--password-source 'hidden))))))
+(defun emacsvox--help-property-value (property value)
+  "Return VALUE fit for display when Help describes PROPERTY."
+  (cond
+   ;; A widget keeps the actual character in `secret'.  EWW stores the
+   ;; same password in two properties, even on the padding of a field.
+   ((or (eq property 'secret)
+        (and (memq property '(field eww-form))
+             (consp value)
+             (or (equal (plist-get value :type) "password")
+                 (and (widgetp value) (widget-get value :secret)))))
+    "hidden password")
+   ((emacsvox-aural--private-printed-value-p value)
+    (emacsvox-aural--feedback-argument value))
+   (t value)))
 
 (defun emacsvox--advice-describe-text-properties-around (original &rest arguments)
   "Protect character and button details while Emacs builds property Help."
-  (require 'pp)
-  ;; Both character and property Help copy the full button label without
-  ;; its properties.  Mark protected runs before Emacs formats the label.
+  ;; Protect the copies before Emacs prints them or creates a Show button
+  ;; that can send the value to another buffer.
   (cl-letf* ((source (get-buffer (or (nth 2 arguments) (current-buffer))))
-             (printer (symbol-function 'pp-insert-short-sexp))
-             ((symbol-function 'pp-insert-short-sexp)
-              (apply-partially #'emacsvox--print-help-property source printer))
+             (browse (symbol-function 'describe-text-widget))
+             ((symbol-function 'describe-text-widget)
+              (lambda (widget)
+                ;; The generated browse button captures its widget.
+                (when (and (consp widget) (widget-get widget :secret))
+                  (setq widget (copy-sequence widget))
+                  (widget-put widget :value "hidden password"))
+                (funcall browse widget)))
+             (describe (symbol-function 'describe-property-list))
+             ((symbol-function 'describe-property-list)
+              (lambda (properties)
+                (funcall describe
+                         (with-current-buffer source
+                           (cl-loop for (key value) on properties by #'cddr
+                                    collect key
+                                    collect (emacsvox--help-property-value key value))))))
              (label (symbol-function 'button-label))
              ((symbol-function 'button-label)
               (lambda (button)
@@ -155,7 +195,7 @@ code point, nearby display text and even masked widget properties."
                              (or (integer-or-marker-p button) (overlayp button)))
                     (emacsvox--protect-default-copies
                      text (list (button-start button)) text))
-                  text))))
+                  (emacsvox-aural--describe-passwords text)))))
     (emacsvox--character-report-around 'describe-text-properties original arguments)))
 
 (defun emacsvox--describe-key-filter-return (target result)

@@ -400,7 +400,8 @@
                   (should (string-search " now" review))
                   (if (memq kind '(public inactive))
                       (should (string-search "Open draft now" review))
-                    (should-not (string-search "draft" review))))))
+                    (should-not (string-search "draft" review))
+                    (should-not (string-search "draft" (buffer-string)))))))
             (should (equal (button-label button) "Open draft now"))
             (should (eq (button-activate button) button))))))))
 
@@ -432,7 +433,8 @@
                 (should (string-search "display" review))
                 (if (memq kind '(public inactive))
                     (should (string-search "draft" review))
-                  (should-not (string-search "draft" review))))))
+                  (should-not (string-search "draft" review))
+                  (should-not (string-search "draft" (buffer-string)))))))
           (should (eq (get-char-property 1 'help-echo) value))
           (should (eq (get-text-property 1 'display) value)))))))
 
@@ -450,7 +452,7 @@
               (insert "Public")
               (let* ((source (current-buffer))
                      (words (if secret (propertize "draft" 'secret ?*) "draft"))
-                     (value (list (concat words (make-string (+ 20 (frame-width)) ?x)))))
+                     (value (concat words (make-string (+ 20 (frame-width)) ?x))))
                 (put-text-property 1 2 'help-echo value)
                 (with-temp-buffer
                   (let ((output (current-buffer)))
@@ -464,10 +466,63 @@
                   (let ((review (emacsvox-aural--feedback-copy
                                  (emacsvox-aural-source-substring (point-min) (point-max)))))
                     (if secret
-                        (should-not (string-search "draft" review))
+                        (progn
+                          (should-not (string-search "draft" (buffer-string)))
+                          (should-not (string-search "draft" review)))
                       (should (string-search "draft" review))))))))
         (when-let* ((buffer (get-buffer name))) (kill-buffer buffer))
         (when old (with-current-buffer old (rename-buffer name)))))))
+
+(ert-deftest emacsvox-help-password-properties-omit-the-original-value ()
+  "Emacs keeps a password in EWW field data and each widget character."
+  (require 'descr-text)
+  (require 'eww)
+  (require 'wid-edit)
+  (dolist (kind '(eww widget))
+    (with-temp-buffer
+      (if (eq kind 'eww)
+          (eww-form-text '(input ((type . "password") (value . "Kite4"))))
+        (widget-create 'editable-field :secret ?* :value "Kite4")
+        (widget-setup))
+      (let ((source (current-buffer)))
+        (with-temp-buffer
+          (let ((output (current-buffer)))
+            (save-current-buffer (describe-text-properties 1 output source)))
+          (should (string-search "hidden password" (buffer-string)))
+          (should-not (string-search "Kite4" (prin1-to-string (buffer-string))))
+          (should-not (string-match-p "secret +75" (buffer-string))))
+        (if (eq kind 'eww)
+            (should (equal (plist-get (get-text-property 1 'eww-form) :value) "Kite4"))
+          (should (= ?K (get-char-property 1 'secret)))
+          (should (equal (widget-value (get-char-property 1 'field)) "Kite4")))))))
+
+(ert-deftest emacsvox-help-password-character-omits-the-code-point ()
+  "Character Help must not reconstruct the character behind a password mask."
+  (require 'descr-text)
+  (require 'eww)
+  (save-window-excursion
+    (dolist (command '(describe-char what-cursor-position))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eww-form-text '(input ((type . "password") (value . "Kite4"))))
+        (put-text-property 1 6 'display "*****")
+        (goto-char 1)
+        (let ((source (current-buffer))
+              (help-window-select t)
+              (current-prefix-arg (and (eq command 'what-cursor-position) '(4)))
+              (this-command command)
+              (tts-quiet t) (emacsvox-use-icons nil))
+          (call-interactively command)
+          (when (and (display-graphic-p) (eq command 'what-cursor-position))
+            (should (equal (current-message) "hidden password, point 1, column 0")))
+          (with-current-buffer (help-buffer)
+            (should (string-search "hidden password" (buffer-string)))
+            (should (string-search "eww-form" (buffer-string)))
+            (should-not (string-match-p "Kite4\\|LATIN CAPITAL LETTER K\\|codepoint 75"
+                                        (buffer-string))))
+          (with-current-buffer source
+            (should (equal (buffer-substring-no-properties 1 6) "Kite4"))
+            (should (equal (get-char-property 1 'display) "*****"))))))))
 
 (ert-deftest emacsvox-help-protects-character-details-in-masked-fields ()
   "Cursor reports and automatic Help reading can reveal a masked character."
