@@ -167,6 +167,85 @@
          (should (equal (plist-get span :logical_voice_id) "default"))
          (should (string-match-p (cadr case) (plist-get span :text))))))))
 
+(defun emacsvox-character-test--enable-reading-language (process)
+  "Advertise reading language support on the test PROCESS."
+  (process-put process omnivox--control-capabilities-property
+               (list :features (append '("presentation_timeline_v8" "palette_letter_v1")
+                                       omnivox-test--choice-features))))
+
+(ert-deftest emacsvox-character-voice-east-asian-navigation-and-inspection ()
+  "Arrows send the character for speech.  Explicit review spells out its identity."
+  (require 'emacsvox-advice)
+  (emacsvox-character-test--with-runtime
+   (emacsvox-character-test--enable-reading-language speaker)
+   (with-temp-buffer
+     (setq-local tts-unicode-untouched-charsets '(ascii latin-iso8859-1))
+     (let ((tts-handle-unicode nil) (emacsvox-pronounce-table nil))
+       (insert "a中あ한b")
+       (dolist (command '(forward-char backward-char))
+         (goto-char (if (eq command 'forward-char) 1 5))
+         (dotimes (_ 3)
+           (pcase-let* ((`(,wire ,envelope ,_)
+                         (emacsvox-character-test--capture
+                          (lambda () (call-interactively command))))
+                        (span (plist-get (car (plist-get envelope :spans)) :span)))
+             (should (equal wire "emacsvox_letter"))
+             (should (equal (plist-get span :text) (char-to-string (following-char)))))))
+       (goto-char 2)
+       (pcase-let* ((`(,wire ,envelope ,_)
+                     (emacsvox-character-test--capture #'emacsvox-speak-char))
+                    (text (plist-get (plist-get (car (plist-get envelope :spans)) :span) :text)))
+         (should (equal wire "emacsvox_timeline"))
+         (should (string-match-p "cjk.*4e2d" text)))))))
+
+(ert-deftest emacsvox-character-voice-east-asian-pronunciation-overrides ()
+  "Use ordinary pronunciation rules for single letters and complete phrases."
+  (emacsvox-character-test--with-runtime
+   (emacsvox-character-test--enable-reading-language speaker)
+   (with-temp-buffer
+     (let ((tts-unicode-untouched-charsets '(ascii)) (tts-handle-unicode nil)
+           (emacsvox-pronounce-personality nil)
+           (emacsvox-pronounce-table (make-hash-table :test #'equal)))
+       (insert "中文")
+       (goto-char (point-min))
+       (dolist (case '(("中" "middle") ("中文" "Chinese")))
+         (clrhash emacsvox-pronounce-table)
+         (puthash (car case) (cadr case) emacsvox-pronounce-table)
+         (pcase-let* ((`(,wire ,envelope ,_)
+                       (emacsvox-character-test--capture
+                        (lambda ()
+                          (if (= 1 (length (car case)))
+                              (emacsvox-speak-char t)
+                            (tts-speak (buffer-string))))))
+                      (span (plist-get (car (plist-get envelope :spans)) :span)))
+           (should (equal wire "emacsvox_timeline"))
+           (should (equal (string-trim (plist-get span :text)) (cadr case)))))))))
+
+(ert-deftest emacsvox-character-voice-han-respects-server-language-and-masking ()
+  (emacsvox-character-test--with-runtime
+   (with-temp-buffer
+     (let ((tts-unicode-untouched-charsets '(ascii)) (tts-handle-unicode nil)
+           (emacsvox-pronounce-table nil)
+           (tts-voice-capabilities-function
+            (lambda () '(:adapter omnivox :language-selection logical-voices)))
+           (read (lambda () (emacsvox-speak-char t))))
+       (insert "日")
+       (goto-char (point-min))
+       (pcase-let* ((`(,wire ,envelope ,_) (emacsvox-character-test--capture read))
+                    (span (plist-get (car (plist-get envelope :spans)) :span)))
+         (should (equal wire "emacsvox_timeline"))
+         (should (string-match-p "cjk.*65e5" (plist-get span :text))))
+       (emacsvox-character-test--enable-reading-language speaker)
+       (let ((emacsvox-reading-language "ja"))
+         (pcase-let ((`(,wire ,envelope ,_) (emacsvox-character-test--capture read)))
+           (should (equal wire "emacsvox_letter"))
+           (should (equal (plist-get (plist-get envelope :language) :requested) "ja"))))
+       (put-text-property 1 2 'eww-form '(:type "password"))
+       (pcase-let* ((`(,wire ,envelope ,_) (emacsvox-character-test--capture read))
+                    (span (plist-get (car (plist-get envelope :spans)) :span)))
+         (should (equal wire "emacsvox_timeline"))
+         (should (equal (string-trim (plist-get span :text)) "dot")))))))
+
 (ert-deftest emacsvox-character-voice-navigation-speaks-clean-symbol-names ()
   "Character navigation must not speak punctuation from generated names."
   (require 'emacsvox-advice)

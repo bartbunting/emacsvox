@@ -39,6 +39,7 @@
 
 (declare-function emacsvox-speak-word "emacsvox-speak" (&optional arg))
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
+(declare-function omnivox--process-supports-p "omnivox-voices" (process feature))
 
 ;;;   line, Word and Character echo
 
@@ -289,10 +290,26 @@ point and the selected window.  It runs in the captured source buffer."
            #'emacsvox--delayed-phonetic-announce
            emacsvox--delayed-phonetic-request))))
 
+(defun emacsvox--route-script-letter-p (char)
+  "Return non-nil when Omnivox can read CHAR in its original script."
+  (and (> char 127)
+       (not tts-handle-unicode)
+       (memq (aref char-script-table char) '(han kana hangul))
+       (eq (get-char-code-property char 'general-category) 'Lo)
+       (tts--omnivox-program-p)
+       (processp tts-speaker-process)
+       (fboundp 'omnivox--process-supports-p)
+       (omnivox--process-supports-p tts-speaker-process "presentation_timeline_v8")))
+
 (defun emacsvox-speak-this-char (char)
   "Speak this CHAR."
   (when char
     (cond
+     ((emacsvox--route-script-letter-p char)
+      ;; Isolated letter delivery bypasses the pronunciation dictionary.
+      (if emacsvox-pronounce-table
+          (tts-speak (char-to-string char))
+        (tts-letter (char-to-string char))))
      ((emacsvox-is-alpha-p char)
       (tts-letter (char-to-string char))
       (emacsvox--delayed-phonetic-schedule char))
@@ -314,6 +331,8 @@ Pronounces character phonetically unless  called with a PREFIX arg."
       (cond
        ((emacsvox-aural--password-at-p (point)) (tts-speak "dot"))
        ((stringp display) (tts-speak display))
+       ((and (not prefix) (emacsvox--route-script-letter-p char))
+        (emacsvox-speak-char-name char))
        ((and (not prefix)
              (emacsvox-is-alpha-p char))
         (tts-speak (emacsvox-get-phonetic-string char)))
