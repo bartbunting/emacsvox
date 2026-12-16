@@ -282,22 +282,18 @@ also be inside the body when an article is folded automatically."
 ;;;  User interface
 ;; helper to get prefix
 (defun emacsvox-hide-get-block-prefix ()
-  
-  (let ((block-prefix nil))
+  (save-excursion
+    (forward-line 0)
     (or (emacsvox-hide-parse-prefix)
-        (when (and (not (looking-at "^[ \t]*$"))
+        (when (and (not (looking-at-p "^[ \t]*$"))
                    (y-or-n-p "Define a new block prefix? "))
-          (setq block-prefix
-                (read-from-minibuffer "Specify prefix: "))
-          (push
-           (list
-            (format "^%s" block-prefix)
-            'custom)
-           emacsvox-hide-prefix-token-table)
-          (setq block-prefix
-                (list 'custom
-                      (length block-prefix)
-                      block-prefix))))))
+          (let* ((text (read-from-minibuffer "Specify prefix: "))
+                 (prefix (list 'custom (length text) text)))
+            (when (and (not (string-search "\n" text))
+                       (emacsvox-hide-prefix-matches-this-line prefix))
+              (push (list (concat "^" (regexp-quote text)) 'custom)
+                    emacsvox-hide-prefix-token-table)
+              prefix))))))
 ;;;###autoload
 (defun emacsvox-hide-or-expose-block (&optional prefix)
   "Hide or expose a block of text.
