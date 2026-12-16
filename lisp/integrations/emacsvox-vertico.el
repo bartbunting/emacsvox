@@ -169,10 +169,14 @@ currently highlighted candidate."
         (apply #'emacsvox-aural-submit text arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))
 
-(defun emacsvox-vertico--inserted-content (start end)
-  "Return inserted completion content between START and END, if any."
-  (unless (= start end)
-    (emacsvox-aural-source-substring start end)))
+(defun emacsvox-vertico--inserted-content (before at-end)
+  "Read the result of replacing BEFORE, shortening only an extension AT-END."
+  (let ((after (minibuffer-contents-no-properties)))
+    (unless (equal before after)
+      (let ((start (minibuffer-prompt-end)))
+        (when (and at-end (string-prefix-p before after))
+          (cl-incf start (length before)))
+        (emacsvox-aural-source-substring start (point-max))))))
 
 (defun emacsvox-vertico--candidate-speech (candidate)
   "Return CANDIDATE with its quick key and spelling for Flyspell suggestions."
@@ -253,11 +257,12 @@ currently highlighted candidate."
   ;; then target read-only prompt text instead of the editable input.
   (when (and (minibufferp) (< (point) (minibuffer-prompt-end)))
     (goto-char (minibuffer-prompt-end)))
-  (let ((interactive-p (ems-interactive-p 'vertico-insert))
-        (orig-point (point))
-        (mask (emacsvox-vertico--field-mask))
-        (tick (buffer-chars-modified-tick))
-        result)
+  (let* ((interactive-p (ems-interactive-p 'vertico-insert))
+         (before (and interactive-p (minibuffer-contents-no-properties)))
+         (at-end (= (point) (point-max)))
+         (mask (emacsvox-vertico--field-mask))
+         (tick (buffer-chars-modified-tick))
+         result)
     (setq result (apply orig-fun args))
     ;; Vertico also inserts the candidate during an ordinary exit.
     (when (and (minibufferp) (/= tick (buffer-chars-modified-tick)))
@@ -268,10 +273,11 @@ currently highlighted candidate."
       (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
         (emacsvox-advice-completion--protect-buffer-input)))
     (when interactive-p
-      (emacsvox-vertico--submit-candidate-feedback
-       (emacsvox-vertico-candidate-facts 'completion-input-updated)
-       'item
-       (emacsvox-vertico--inserted-content orig-point (point)))
+      ;; Tab inserts the first match even when the prompt had focus.
+      (let ((vertico--index (if (> vertico--total 0) (max 0 vertico--index) vertico--index)))
+        (emacsvox-vertico--submit-candidate-feedback
+         (emacsvox-vertico-candidate-facts 'completion-input-updated)
+         'item (emacsvox-vertico--inserted-content before at-end)))
       (setq-local emacsvox-vertico--suppress-next-exhibit-p t))
     result))
 

@@ -966,5 +966,38 @@
           (should (equal (emacsvox-test--vertico-event-text plans 'focus-entered)
                          expected)))))))
 
+(ert-deftest emacsvox-vertico-graphical-tab-replacement ()
+  "Distinguish a simple suffix from replacement, unchanged text and a fallback choice."
+  (pcase-dolist
+      (`(,start ,style ,keys ,choices ,value ,update ,index)
+       '(("Sta" basic "TAB RET" ("Start") "Start" "rt" 0)
+         ("art" substring "TAB RET" ("Start") "Start" "Start" 0)
+         ("sta" basic "TAB RET" ("Start") "Start" "Start" 0)
+         (("Star" . 2) basic "TAB RET" ("Start") "Start" "Start" 0)
+         (("Start" . 2) basic "TAB RET" ("Start") "Start" "" 0)
+         ("Second" substring "C-n TAB RET" ("ASecond" "FirstSecond")
+          "FirstSecond" "FirstSecond" 1)
+         ("" basic "TAB RET" ("Ready" "Review") "Ready" "Ready" 0)))
+    (ert-info ((format "%S %s" start style))
+      (pcase-let
+          ((`(,actual ,_ ,plans)
+            (emacsvox-test--vertico-read
+             keys (lambda ()
+                    (let ((completion-styles (list style))
+                          (completion-ignore-case t))
+                      (completing-read "Pick: " choices nil nil start nil "Other"))))))
+        (should (equal actual value))
+        (should (equal (emacsvox-test--vertico-event-text plans 'completion-input-updated)
+                       update))
+        (unless (string-empty-p update)
+          (let ((facts
+                 (cl-some
+                  (lambda (plan)
+                    (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                      (and (memq 'completion-input-updated (plist-get facts :events)) facts)))
+                  plans)))
+            (should (equal (plist-get facts :states) '(selected)))
+            (should (equal (plist-get facts :completion-index) index))))))))
+
 (provide 'emacsvox-vertico-tests)
 ;;; emacsvox-vertico-tests.el ends here
