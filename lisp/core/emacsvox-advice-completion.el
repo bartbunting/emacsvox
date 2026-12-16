@@ -370,7 +370,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
            (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text))))
 
 (defun emacsvox-advice-completion--restore-choice (text start)
-  "Restore protected spans of TEXT in a matching minibuffer copy at START."
+  "Restore protected spans of TEXT in a matching completion at START."
   (when (and (stringp text) (not (string-empty-p text))
              (<= (minibuffer-prompt-end) start (+ start (length text)) (point-max))
              (equal text (buffer-substring-no-properties start (+ start (length text)))))
@@ -398,7 +398,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
                 (setq items nil)))))))))
 
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
-  "Keep the new part of a private minibuffer completion masked for review.
+  "Keep private parts of a completion masked after insertion.
 ORIGINAL replaces BEG through END with TEXT and strips its properties."
   (if-let* (((minibufferp))
             ((fboundp 'emacsvox--completion-field-mask))
@@ -412,10 +412,9 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
           (when (< start (point))
             (emacsvox--protect-yanked-range start (point) mask))))
     (prog1 (funcall original beg end text)
-      (when (minibufferp)
-        (emacsvox-advice-completion--restore-choice text beg)
-        (when (bound-and-true-p emacsvox--protected-completion-default)
-          (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending))))))))
+      (emacsvox-advice-completion--restore-choice text beg)
+      (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
+        (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending)))))))
 
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
   "Restore title and default masks before rendering the choices in ARGUMENTS.

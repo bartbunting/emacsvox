@@ -551,6 +551,48 @@
             ('missing '(("No expansion found" hippie-expand (operation-failed) nil)))
             ('hidden nil))))))))
 
+(ert-deftest emacsvox-completion-in-region-keeps-masks-on-suggestions ()
+  "A shared prefix can get its text properties from either suggestion."
+  (dolist (cmd '(complete-symbol completion-at-point))
+    (dolist (kind '(single provider first last private-exact public-exact))
+      (ert-info ((format "%s %s" cmd kind))
+        (with-temp-buffer
+          (let* ((completion-in-region-function #'completion--in-region)
+                 (completion-auto-help nil) (completion-cycle-threshold nil)
+                 (completion-styles '(basic)) (completion-ignore-case nil)
+                 (minibuffer-message-timeout 0) (emacsvox-speak-messages nil)
+                 (this-command cmd) last-command (calls 0) spoken
+                 (plain "xyMangoZed")
+                 (marked (concat "xy" (propertize "Mango" 'secret t) "Zed"))
+                 (one (concat marked "One")) (two (concat plain "Two"))
+                 (choices (pcase kind
+                            ('first (list one two))
+                            ('last (list two one))
+                            ('private-exact (list two marked))
+                            ('public-exact (list one plain))
+                            ('provider (lambda (s p a) (complete-with-action a (list one) s p)))
+                            (_ (list one))))
+                 (start (progn (insert "Try (") (point))))
+            (insert "xy")
+            (save-excursion (insert ")"))
+            (setq-local completion-at-point-functions
+                        (list (lambda () (cl-incf calls) (list start (point) choices))))
+            (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args)
+                         (when (eq (plist-get args :module) 'completion)
+                           (push text spoken)))))
+              (call-interactively cmd))
+            (should (= 1 calls))
+            (should (looking-at-p ")"))
+            (should (equal (buffer-substring-no-properties start (point))
+                           (if (memq kind '(single provider)) one plain)))
+            (should (equal (length spoken) 1))
+            (dolist (text (list (car spoken) (emacsvox-aural-source-substring start (point))))
+              (should (string-prefix-p "xy" text))
+              (should (string-search "Zed" text))
+              (should (eq (and (string-search "Mango" text) t)
+                          (eq kind 'public-exact))))))))))
+
 (ert-deftest emacsvox-completion-in-region-reports-only-the-real-replacement ()
   "Complete the actual field once, preserving failed and private edits."
   (dolist (cmd '(completion-at-point complete-symbol dabbrev-completion))
