@@ -171,6 +171,24 @@ STRING is the token's text."
 
 ;;;   hiding a block
 
+(defvar-local emacsvox-hide--added-invisibility nil
+  "Non-nil when folding added a category to this buffer's visibility rules.")
+
+(defun emacsvox-hide--fold-body (start end)
+  "Hide START through END without replacing other folds or cursor properties."
+  (unless (invisible-p 'emacsvox-hidden-block)
+    (add-to-invisibility-spec 'emacsvox-hidden-block)
+    (setq emacsvox-hide--added-invisibility t))
+  (remove-overlays start end 'emacsvox-hide--body t)
+  (let ((overlay (make-overlay start end)))
+    (overlay-put overlay 'emacsvox-hide--body t)
+    (overlay-put overlay 'evaporate t)
+    (overlay-put overlay 'cursor-intangible t)
+    (overlay-put overlay 'intangible t)
+    ;; A shorter overlay may have an inactive invisibility category.
+    (overlay-put overlay 'priority 1)
+    (overlay-put overlay 'invisible 'emacsvox-hidden-block)))
+
 (defun emacsvox-hide-current-block (prefix)
   "Hide block starting on current line identified by  PREFIX.
 Blocks are portions of the buffer having a common prefix.
@@ -201,10 +219,7 @@ Returns t if a block was found and hidden."
         (cond
          ((> count 1)
           (with-silent-modifications
-            (add-text-properties start (point)
-                                 (list 'invisible t
-                                       'cursor-intangible t
-                                       'intangible t))
+            (emacsvox-hide--fold-body start (point))
             (add-text-properties
              begin (point)
              (list 'emacsvox-hide-block-prefix (nth 2  prefix)
@@ -242,14 +257,17 @@ also be inside the body when an article is folded automatically."
        (block-name
         (pcase-setq `(,start . ,end) (emacsvox-hide--block-bounds))
         (with-silent-modifications
-          (put-text-property start end
-                             'emacsvox-hidden-block nil)
-          (put-text-property start end
-                             'emacsvox-hide-block-prefix nil)
-          (add-text-properties start end
-                               (list 'invisible nil
-                                     'intangible nil
-                                     'cursor-intangible nil)))
+          (remove-overlays start end 'emacsvox-hide--body t)
+          (remove-list-of-text-properties
+           start end '(emacsvox-hidden-block emacsvox-hide-block-prefix))
+          (when (and emacsvox-hide--added-invisibility
+                     (save-restriction
+                       (widen)
+                       (not (text-property-not-all
+                             (point-min) (point-max) 'emacsvox-hidden-block nil))))
+            (unless (eq buffer-invisibility-spec t)
+              (remove-from-invisibility-spec 'emacsvox-hidden-block))
+            (setq emacsvox-hide--added-invisibility nil)))
         (message "Exposed %s block containing %s lines"
                  block-name
                  (count-lines start end))
