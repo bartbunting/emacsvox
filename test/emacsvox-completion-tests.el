@@ -389,6 +389,48 @@
               (should (eq (and (string-search "Mango" emacsvox-last-message) t)
                           (eq kind 'plain))))))))))
 
+(ert-deftest emacsvox-expansion-protects-typed-prefix-through-restoration ()
+  "Cycling and restoring the word must preserve privacy and the actual edit."
+  (dolist (cmd '(dabbrev-expand hippie-expand))
+    (dolist (kind '(secret overlay password))
+      (dolist (prefix '("xyMangoZed" "xymangozed" "XYMANGOZED"))
+        (ert-info ((format "%s %s %s" cmd kind prefix))
+          (with-temp-buffer
+            (let* ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+                   (dabbrev-case-replace t) (dabbrev-case-fold-search t)
+                   (dabbrev-upcase-means-case-search nil)
+                   (hippie-expand-try-functions-list '(try-expand-dabbrev))
+                   (case-fold-search t) (case-replace t)
+                   (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+                   (this-command cmd) last-command output
+                   (start (progn (insert "xyMangoZedOne xyMangoZedTwo (") (point)))
+                   (beg (+ start 2)) (end (+ beg 5)))
+              (insert prefix)
+              (save-excursion (insert ")"))
+              (pcase kind
+                ('overlay (overlay-put (make-overlay beg end) 'secret t))
+                ('secret (put-text-property beg end 'secret t))
+                ('password (put-text-property beg end 'emacsvox-aural--password-source t)))
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text output))))
+                (dolist (suffix '("Two" "One" ""))
+                  (setq output nil)
+                  (if (and (eq cmd 'dabbrev-expand) (equal suffix ""))
+                      (should-error (call-interactively cmd) :type 'user-error)
+                    (call-interactively cmd))
+                  (setq last-command cmd)
+                  (should (looking-at-p ")"))
+                  (should (equal (downcase (buffer-substring-no-properties start (point)))
+                                 (concat "xymangozed" (downcase suffix))))
+                  (let ((review (emacsvox-aural--feedback-copy
+                                 (emacsvox-aural-source-substring start (point)))))
+                    (should-not (string-match-p "Mango" review))
+                    (should (string-prefix-p "xy" review t))
+                    (should (string-suffix-p (concat "Zed" suffix) review t)))
+                  (should-not (string-match-p "Mango" (format "%S" output)))
+                  (when (and (equal prefix "xyMangoZed") (not (equal suffix "")))
+                    (should (string-match-p suffix (format "%S" output)))))))))))))
+
 (ert-deftest emacsvox-dabbrev-expansion-survives-other-buffer-output ()
   "Pending output can expand an unrelated value before the command speaks."
   (dolist (kind '(other-buffer edit moved hidden newer))

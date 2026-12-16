@@ -462,6 +462,17 @@ the original properties and lower overlays before allowing explicit review."
         (put-text-property start end 'emacsvox-aural--password-source kind)
         (emacsvox--overlay-nonsticky start end '(emacsvox-aural--password-source))))))
 
+(defun emacsvox--restore-inserted-masks (start mask)
+  "Apply protected ranges in MASK to matching text inserted at START."
+  (let ((offset 0) (limit (length mask)) from)
+    (while (setq from (text-property-not-all
+                       offset limit 'emacsvox-aural--masked-password nil mask))
+      (setq offset (next-single-property-change
+                    from 'emacsvox-aural--masked-password mask limit))
+      (emacsvox--protect-yanked-range
+       (+ start from) (+ start offset)
+       (get-text-property from 'emacsvox-aural--masked-password mask)))))
+
 (defvar emacsvox--yank-review nil
   "Destination buffer and folded source for one paste announcement.")
 
@@ -491,14 +502,7 @@ the original properties and lower overlays before allowing explicit review."
         ;; A transform can move or expand the protected characters.
         (if (not (equal string (buffer-substring-no-properties start (point))))
             (emacsvox--protect-yanked-range start (point) 'hidden)
-          (let ((offset 0) (limit (length mask)) from)
-            (while (setq from (text-property-not-all
-                               offset limit 'emacsvox-aural--masked-password nil mask))
-              (setq offset (next-single-property-change
-                            from 'emacsvox-aural--masked-password mask limit))
-              (emacsvox--protect-yanked-range
-               (+ start from) (+ start offset)
-               (get-text-property from 'emacsvox-aural--masked-password mask)))))))))
+          (emacsvox--restore-inserted-masks start mask))))))
 
 (defun emacsvox--advice-read-from-kill-ring-around (original prompt)
   "Keep protection on the result of ORIGINAL without importing formatting."

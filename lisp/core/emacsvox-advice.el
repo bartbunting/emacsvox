@@ -828,6 +828,10 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (advice-add 'dabbrev--abbrev-at-point :filter-return
             #'emacsvox-advice-completion--abbreviation)
+(advice-add 'dabbrev--substitute-expansion :around
+            #'emacsvox-advice-completion--dabbrev-replace)
+(advice-add 'he-init-string :after #'emacsvox-advice-completion--hippie-init)
+(advice-add 'he-substitute-string :after #'emacsvox-advice-completion--hippie-replace)
 
 (emacsvox-advice--define-interactive-after-advice
     (dabbrev-expand dabbrev-completion)

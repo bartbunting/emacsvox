@@ -129,6 +129,38 @@ Use the same speech-only properties as a copy, leaving the letters intact."
   (save-match-data
     (emacsvox--extract-kill (lambda (&rest _) word) (- (point) (length word)) (point))))
 
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
+
+(defun emacsvox-advice-completion--protect-prefix (prefix start end)
+  "Restore private parts of PREFIX in the expansion at START through END.
+Changing case can strip properties.  Keep the public suffix audible
+when the original letters still line up with the replacement."
+  (when (and (stringp prefix) (<= (point-min) start) (< start end) (<= end (point-max)))
+    (let ((mask (emacsvox-aural--mask-passwords prefix)))
+      (unless (eq mask prefix)
+        (if (string-prefix-p prefix (buffer-substring-no-properties start end) t)
+            (emacsvox--restore-inserted-masks start mask)
+          (emacsvox--protect-yanked-range start end 'hidden))))))
+
+(defun emacsvox-advice-completion--dabbrev-replace (original old abbrev &rest args)
+  "Keep ABBREV protected when ORIGINAL replaces it or OLD using ARGS."
+  (let ((start (- (point) (length (or old abbrev)))))
+    (prog1 (apply original old abbrev args)
+      (emacsvox-advice-completion--protect-prefix abbrev start (point)))))
+
+(defvar he-search-string)
+
+(defun emacsvox-advice-completion--hippie-init (beg end)
+  "Keep the marks on the text Hippie Expand can restore from BEG to END."
+  (save-match-data
+    (setq he-search-string
+          (emacsvox--extract-kill (lambda (&rest _) he-search-string) beg end))))
+
+(defun emacsvox-advice-completion--hippie-replace (&rest _)
+  "Keep the original protection on each Hippie Expand replacement."
+  (emacsvox-advice-completion--protect-prefix he-search-string he-string-beg he-string-end))
+
 (defun emacsvox-advice-completion--dabbrev-start ()
   "Return the start of the last Dabbrev expansion if it ends at point."
   (when-let* ((text (bound-and-true-p dabbrev--last-expansion))
@@ -310,7 +342,6 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 (declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox--protect-command-buffer-names "emacsvox-advice-input")
-(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-input "emacsvox-advice-input")
