@@ -29,6 +29,7 @@
     emacsvox-agent-shell-streamed-output-graphical-reading
     emacsvox-agent-shell-live-input-graphical-visual-speech
     emacsvox-agent-shell-live-input-graphical-wrapped-speech
+    emacsvox-agent-shell-live-input-graphical-kill-owns-one-edit
     emacsvox-agent-shell-response-graphical-bidirectional-speech
     emacsvox-agent-shell-divider-graphical-bidirectional-speech
     emacsvox-agent-shell-table-graphical-line-entry-speaks-once
