@@ -76,6 +76,7 @@ settings.  Changes retain the scope shown by each control."
     (markdown "Markdown reading" markdown-mode emacsvox-markdown emacsvox)
     (info "Info reading" info emacsvox-info emacsvox-info)
     (notmuch "Notmuch mail" notmuch emacsvox-notmuch emacsvox-notmuch)
+    (vertico "Vertico completion" vertico emacsvox-vertico emacsvox-vertico)
     (eww "EWW browser" eww emacsvox-eww emacsvox-eww))
   "Integration ID, label, package library, speech feature, and Custom group.
 A nil group denotes a focused menu with buffer-only controls.")

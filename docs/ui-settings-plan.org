@@ -171,9 +171,10 @@ checks cover the change; listening acceptance remains separate and deferred.
 * Discovery gaps and design decisions
 
 The current [[file:../lisp/ui/emacsvox-settings-integrations.el][integration catalogue]] covers Shell/comint, Agent Shell, EAT,
-Org, Markdown, Info, Notmuch and EWW. Before adding controls, identify an
-existing command and its owner, scope and persistence. A useful advanced link
-may be enough; a missing suffix does not itself establish missing functionality.
+Org, Markdown, Info, Notmuch, Vertico and EWW. Vertico opens its Customize
+group from the loaded integrations list. Before adding controls, identify an
+existing command and its owner, scope and persistence. An advanced link may
+provide the access needed.
 
 - Gnus and ERC: review discovery for punctuation, large articles, notices,
   room monitoring and participant controls. Vterm and eterm also need a

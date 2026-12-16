@@ -88,7 +88,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1788 commands and 274 options.
+This chapter documents a total of 1788 commands and 275 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -25219,8 +25219,29 @@ the same value without generating a second version source.
 @node emacsvox-vertico
 @section emacsvox-vertico
 
-Vertico is a modern completion UI that uses Emacs's native completion engine
-This module speech-enables Vertico's UI
+Vertico shows completion candidates in the minibuffer.  Emacsvox reads
+the selected name.  Use Down or Up to check a single match again, or
+to hear when no candidates match.
+
+@subsection emacsvox-vertico Options
+
+@defvar {User Option} emacsvox-vertico-repeat-sole-match
+@verbatim
+Repeat the only selected Vertico match as you edit the input.
+This lets you finish typing and hear the whole match even if typing
+cut off an earlier announcement.  Set this to nil to hear the name
+only when it becomes the sole match or the selection changes.
+In either case, moving through the choices reads the sole match again.
+@end verbatim
+
+Default Value:
+@verbatim
+
+t
+
+@end verbatim
+
+@end defvar
 
 @node emacsvox-view
 @section emacsvox-view

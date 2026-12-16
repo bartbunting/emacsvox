@@ -100,7 +100,7 @@
             (lambda (&rest _) (push 'submission events))))
         (emacsvox--advice-vertico-insert-around
          (lambda () (insert "candidate")))
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should (equal events '(submission)))
       (should-not emacsvox-vertico--suppress-next-exhibit-p)
       (should
@@ -129,7 +129,7 @@
               (ert-fail "Vertico repeated generic history feedback"))))
         (emacsvox--advice-previous-history-element-after)
         (should emacsvox-vertico--suppress-next-exhibit-p)
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should (equal (nreverse events) '((history "magit"))))
       (should-not emacsvox-vertico--suppress-next-exhibit-p)
       (should (equal emacsvox-vertico--prev-candidate "magit"))
@@ -157,7 +157,7 @@
             (lambda (&rest _)
               (ert-fail "Unselected input produced Vertico speech"))))
         (emacsvox--advice-previous-history-element-after)
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should (equal spoken "printf free-form"))
       (should-not emacsvox-vertico--suppress-next-exhibit-p))))
 
@@ -292,7 +292,7 @@
               (lambda (content &rest arguments)
                 (setq captured (cons content arguments))
                 'submission)))
-          (emacsvox--advice-vertico--exhibit-after))
+          (emacsvox-vertico--present-display))
         (pcase-let* ((`(,content . ,arguments) captured)
                      (facts (plist-get arguments :facts))
                      (actions
@@ -325,13 +325,13 @@
           spoken)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (text &rest _) (push text spoken))))
-        (emacsvox--advice-vertico--exhibit-after)
+        (emacsvox-vertico--present-display)
         (dolist (step '((2 nil) (1 ("emacs-version")) (1 nil)
                         (2 nil) (1 ("emacs-version"))))
           (setq spoken nil
                 vertico--total (car step)
                 vertico--candidates (take vertico--total '("emacs-version" "emacs-uptime")))
-          (emacsvox--advice-vertico--exhibit-after)
+          (emacsvox-vertico--present-display)
           (should (equal spoken (cadr step))))))))
 
 (ert-deftest emacsvox-vertico-initial-candidate-includes-minibuffer-prompt ()
@@ -348,7 +348,7 @@
            ((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq captured (cons content arguments)))))
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (pcase-let ((`(,content . ,arguments) captured))
         (should
          (equal content "Voice for filesystem entry: default"))
@@ -372,11 +372,11 @@
                  (lambda (&optional _) candidate))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest _) (push content spoken))))
-        (emacsvox--advice-vertico--exhibit-after)
+        (emacsvox-vertico--present-display)
         (setq vertico--index 1 candidate "2 re-test")
-        (emacsvox--advice-vertico--exhibit-after)
+        (emacsvox-vertico--present-display)
         (setq vertico--index 2 candidate "@s [Save]")
-        (emacsvox--advice-vertico--exhibit-after)
+        (emacsvox-vertico--present-display)
         (should (equal (nreverse spoken)
                        '("Suggestions for \"tesst\": 2 suggestions test 1 t e s t"
                          "re-test 2 r e dash t e s t"
@@ -404,7 +404,7 @@
            ((symbol-function 'vertico--candidate) (lambda (&optional _) ""))
            ((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest _) (setq captured content))))
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should (equal captured "Todo:"))
       (should (equal emacsvox-vertico--prev-candidate ""))
       (should (= emacsvox-vertico--prev-index -1)))))
@@ -426,7 +426,7 @@
            ((symbol-function 'emacsvox-aural-submit-actions)
             (lambda (&rest _)
               (ert-fail "Raw input update produced a candidate cue"))))
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should (equal emacsvox-vertico--prev-candidate "ab"))
       (should (= emacsvox-vertico--prev-index -1)))))
 
@@ -471,7 +471,7 @@
          (eq
           (gethash default-directory emacsvox-pronounce-table 'missing)
           'missing))
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should
        (equal
         (nreverse events)
@@ -521,7 +521,7 @@
            ((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest _arguments)
               (setq captured content))))
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should (equal captured "expressive")))))
 
 (ert-deftest emacsvox-vertico-repeated-boundary-is-action-only ()
@@ -543,7 +543,7 @@
               (ert-fail "Boundary navigation repeated content")))
            ((symbol-function 'emacsvox-aural-submit-actions)
             (lambda (&rest arguments) (setq captured arguments))))
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should
        (equal
         (mapcar
@@ -575,7 +575,7 @@
               (ert-fail "Empty candidate submitted spoken content")))
            ((symbol-function 'emacsvox-aural-submit-actions)
             (lambda (&rest arguments) (setq captured arguments))))
-        (emacsvox--advice-vertico--exhibit-after))
+        (emacsvox-vertico--present-display))
       (should
        (equal
         (mapcar
@@ -973,6 +973,68 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                   plans)))
             (should (equal (plist-get facts :states) '(selected)))
             (should (equal (plist-get facts :completion-index) index))))))))
+
+(ert-deftest emacsvox-vertico-repeat-setting-is-available-after-loading ()
+  "The loaded integrations picker opens Customize for the Vertico option."
+  (require 'emacsvox-settings-integrations)
+  (let (group)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_prompt choices &rest _)
+                 (should (assoc "Vertico completion" choices))
+                 "Vertico completion"))
+              ((symbol-function 'emacsvox-settings--custom)
+               (lambda (target _return) (setq group target))))
+      (emacsvox-settings-integrations--all))
+    (should (assq 'emacsvox-vertico-repeat-sole-match (get group 'custom-group)))
+    (should (custom-variable-p 'emacsvox-vertico-repeat-sole-match))
+    (should (eq (default-value 'emacsvox-vertico-repeat-sole-match) t))))
+
+(ert-deftest emacsvox-vertico-graphical-repeat-sole-match ()
+  "Editing a unique prefix can repeat its selection.  Moving point alone stays quiet."
+  (dolist (repeat '(t nil))
+    (let ((emacsvox-vertico-repeat-sole-match repeat)
+          (vertico-cycle nil) cues)
+      (cl-letf (((symbol-function 'emacsvox-queue-resource)
+                 (lambda (resource) (push (file-name-base resource) cues))))
+        (pcase-let ((`(,value ,spoken ,plans)
+                     (emacsvox-test--vertico-read
+                      "a r <left> <right> DEL C-n RET"
+                      (lambda () (completing-read "Pick: " '("Star" "Sun") nil t "St"))
+                      (lambda (_) (setq-local emacsvox-use-icons t)) t)))
+          (should (equal value "Star"))
+          (should (= (if repeat 5 2) (1- (length (split-string spoken "Star" nil)))))
+          (should (equal (emacsvox-test--vertico-event-text plans 'focus-entered)
+                         (if repeat "Pick: StarStarStarStarStar" "Pick: StarStar")))
+          ;; Keep the movement sound for C-n.  Edits just repeat the name.
+          (should (= 1 (cl-count "select-object" cues :test #'equal))))))))
+
+(ert-deftest emacsvox-vertico-graphical-repeat-protected-match ()
+  "A repeated private choice stays masked in queued text and feedback."
+  (pcase-let ((`(,value ,spoken ,plans)
+               (emacsvox-test--vertico-read
+                "a C-n RET"
+                (lambda () (completing-read "Pick: " '("StarSecret") nil t "St"))
+                (lambda (start)
+                  (overlay-put (make-overlay start (point-max) nil nil t) 'secret t))
+                t)))
+    (should (equal value "StarSecret"))
+    (should-not (string-search "StarSecret" spoken))
+    (should-not (string-search "StarSecret" (prin1-to-string plans)))
+    (let ((readings (emacsvox-test--vertico-event-text plans 'focus-entered)))
+      (should (= 3 (1- (length (split-string readings "hidden password" nil))))))))
+
+(ert-deftest emacsvox-vertico-graphical-repeat-respects-tab ()
+  "Inserting the remaining letters speaks only that edit, with no full repeat."
+  (pcase-let ((`(,value ,_ ,plans)
+               (emacsvox-test--vertico-read
+                "a TAB RET"
+                (lambda () (completing-read "Pick: " '("Star" "Sun") nil t "St"))
+                nil t)))
+    (should (equal value "Star"))
+    (should (equal (emacsvox-test--vertico-event-text plans 'focus-entered)
+                   "Pick: StarStar"))
+    (should (equal (emacsvox-test--vertico-event-text plans 'completion-input-updated)
+                   "r"))))
 
 (ert-deftest emacsvox-vertico-graphical-navigation-sole-match ()
   "Every deliberate step confirms the only choice, even with cycling."

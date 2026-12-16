@@ -26,8 +26,9 @@
 ;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
-;; Vertico is a modern completion UI that uses Emacs's native completion engine
-;; This module speech-enables Vertico's UI
+;; Vertico shows completion candidates in the minibuffer.  Emacsvox reads
+;; the selected name.  Use Down or Up to check a single match again, or
+;; to hear when no candidates match.
 
 ;;; Code:
 
@@ -49,6 +50,20 @@
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
 (require 'vertico nil 'noerror)
+
+(defgroup emacsvox-vertico nil
+  "Speech feedback for Vertico completion."
+  :group 'emacsvox
+  :group 'vertico)
+
+(defcustom emacsvox-vertico-repeat-sole-match t
+  "Repeat the only selected Vertico match as you edit the input.
+This lets you finish typing and hear the whole match even if typing
+cut off an earlier announcement.  Set this to nil to hear the name
+only when it becomes the sole match or the selection changes.
+In either case, moving through the choices reads the sole match again."
+  :type 'boolean
+  :group 'emacsvox-vertico)
 
 ;;;  Map faces to voices:
 
@@ -329,8 +344,19 @@ The interactive command marker expires before `post-command-hook' runs."
   (when-let* ((icon (emacsvox-vertico--interactive-navigation-icon)))
     (setq-local emacsvox-vertico--pending-navigation-icon icon)))
 
-(defun emacsvox--advice-vertico--exhibit-after (&rest _)
-  "Present the current candidate after Vertico updates its display."
+(defun emacsvox--advice-vertico--exhibit-around (original &rest args)
+  "Compare the input Vertico actually displayed before and after ORIGINAL."
+  ;; Vertico can postpone an update while further keys are pending.
+  ;; Ignore point motion and avoid keeping a separate copy of the input.
+  (let ((before (car-safe vertico--input)))
+    (prog1 (apply original args)
+      (emacsvox-vertico--present-display
+       (and (stringp before) (stringp (car-safe vertico--input))
+            (not (equal before (car vertico--input))))))))
+
+(defun emacsvox-vertico--present-display (&optional input-changed)
+  "Present the selection after redisplay.
+INPUT-CHANGED excludes point motion."
   (let* ((initial-p (null emacsvox-vertico--prev-index))
          (navigation-icon
           (or emacsvox-vertico--pending-navigation-icon
@@ -345,9 +371,15 @@ The interactive command marker expires before `post-command-hook' runs."
                  vertico--base)
              0)))
          (single-match-p (= vertico--total 1))
+         (changed-p (not (equal emacsvox-vertico--prev-candidate new-cand)))
+         (selected-only-p (and single-match-p (>= vertico--index 0)))
+         (repeat-p
+          (and emacsvox-vertico-repeat-sole-match input-changed
+               selected-only-p emacsvox-vertico--prev-single-match-p
+               (not changed-p)))
          (present-text-p
-          (or (not (equal emacsvox-vertico--prev-candidate new-cand))
-              (and single-match-p (>= vertico--index 0)
+          (or changed-p repeat-p
+              (and selected-only-p
                    (or navigation-icon
                        (not emacsvox-vertico--prev-single-match-p)))))
          (suppress-p emacsvox-vertico--suppress-next-exhibit-p)
@@ -359,10 +391,10 @@ The interactive command marker expires before `post-command-hook' runs."
            (present-text-p (emacsvox-vertico--candidate-speech new-cand))))
          (icon
           (or navigation-icon
-              (when
-                  (or (equal vertico--index emacsvox-vertico--prev-index)
-                      (and (not (equal vertico--index -1))
-                           (equal emacsvox-vertico--prev-index -1)))
+              (when (and (not repeat-p)
+                         (or (equal vertico--index emacsvox-vertico--prev-index)
+                             (and (not (equal vertico--index -1))
+                                  (equal emacsvox-vertico--prev-index -1))))
                 'select-object))))
     (setq-local emacsvox-vertico--suppress-next-exhibit-p nil
                 emacsvox-vertico--pending-navigation-icon nil)
@@ -381,7 +413,7 @@ The interactive command marker expires before `post-command-hook' runs."
    '((vertico-insert :around emacsvox--advice-vertico-insert-around)
      (vertico-exit :around emacsvox--advice-vertico-exit-around)
      (vertico--match-p :filter-return emacsvox-vertico--report-match)
-     (vertico--exhibit :after emacsvox--advice-vertico--exhibit-after))
+     (vertico--exhibit :around emacsvox--advice-vertico--exhibit-around))
    (mapcar (lambda (entry)
              (list (car entry) :after 'emacsvox-vertico--remember-navigation))
            emacsvox-vertico--navigation-icons))

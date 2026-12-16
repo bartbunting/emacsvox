@@ -2817,8 +2817,24 @@ File: emacsvox-reference.info,  Node: emacsvox-vertico,  Next: emacsvox-view,  P
 2.323 emacsvox-vertico
 ======================
 
-Vertico is a modern completion UI that uses Emacs's native completion
-engine This module speech-enables Vertico's UI
+Vertico shows completion candidates in the minibuffer.  Emacsvox reads
+the selected name.  Use Down or Up to check a single match again, or to
+hear when no candidates match.
+
+2.323.1 emacsvox-vertico Options
+--------------------------------
+
+ -- Variable: User Option emacsvox-vertico-repeat-sole-match
+     Repeat the only selected Vertico match as you edit the input.
+     This lets you finish typing and hear the whole match even if typing
+     cut off an earlier announcement.  Set this to nil to hear the name
+     only when it becomes the sole match or the selection changes.
+     In either case, moving through the choices reads the sole match again.
+
+     Default Value:
+
+     t
+
 
 
 File: emacsvox-reference.info,  Node: emacsvox-view,  Next: emacsvox-voice-languages,  Prev: emacsvox-vertico,  Up: Emacsvox Commands And Options
