@@ -397,8 +397,9 @@ Pass ARGS and the original prompt through without changing the display."
       (push (minibuffer-prompt-end) copies))
     copies))
 
-(defun emacsvox--protect-default-copies (value copies)
-  "Keep all masks from VALUE and its COPIES on each displayed copy."
+(defun emacsvox--protect-default-copies (value copies &optional choice)
+  "Keep masks from VALUE and its COPIES on each copy or on CHOICE.
+When CHOICE is a separate speech string, mark only that string."
   (let ((size (length value)) (property 'emacsvox-aural--masked-password))
     (dolist (source (cons nil copies))
       (let ((mask (emacsvox--logged-message-mask
@@ -408,9 +409,11 @@ Pass ARGS and the original prompt through without changing the display."
             (end 0) start)
         (while (setq start (text-property-not-all end size property nil mask))
           (setq end (next-single-property-change start property mask size))
-          (dolist (dest copies)
-            (emacsvox--protect-yanked-range
-             (+ dest start) (+ dest end) (get-text-property start property mask))))))))
+          (let ((kind (get-text-property start property mask)))
+            (if choice
+                (put-text-property start end 'emacsvox-aural--password-source kind choice)
+              (dolist (dest copies)
+                (emacsvox--protect-yanked-range (+ dest start) (+ dest end) kind)))))))))
 
 (defun emacsvox--buffer-name-prompt-p ()
   "Return non-nil while a native buffer reader owns this prompt."

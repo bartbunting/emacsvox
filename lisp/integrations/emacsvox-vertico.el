@@ -94,13 +94,42 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--prepare-minibuffer-default "emacsvox-advice-input")
+(declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+
+(defun emacsvox-vertico--field-mask ()
+  "Check the editable input before Vertico replaces it or drops its properties."
+  (when (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p))
+    (let ((pos (minibuffer-prompt-end))
+          (titles (emacsvox--buffer-name-prompt-p))
+          kind)
+      (while (and (< pos (point-max)) (not kind))
+        (setq kind
+              (cond
+               ((or (invisible-p pos)
+                    (eq (emacsvox-aural--password-at-p pos) 'hidden)) 'hidden)
+               ((get-char-property pos 'secret) t)
+               ;; Each buffer candidate has its own title masks.
+               ((and (not titles) (emacsvox-aural--password-at-p pos)) t))
+              pos (next-char-property-change pos (point-max))))
+      kind)))
 
 (defun emacsvox-vertico--protect-choice (choice)
-  "Keep the masks of a full buffer name in CHOICE before omitting its base."
-  (if (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p)
-           (emacsvox--buffer-name-prompt-p))
-      (emacsvox--protect-buffer-name choice)
-    choice))
+  "Preserve input, default and title masks on a speech copy of CHOICE."
+  (when (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p))
+    (let ((mask (emacsvox-vertico--field-mask))
+          (default (or (car-safe minibuffer-default) minibuffer-default)))
+      (when (emacsvox--buffer-name-prompt-p)
+        (setq choice (emacsvox--protect-buffer-name choice)))
+      (cond
+       (mask (setq choice (propertize choice 'emacsvox-aural--password-source mask)))
+       ((and (equal choice default) (not (string-empty-p choice)))
+        (setq choice (copy-sequence choice))
+        (emacsvox--protect-default-copies
+         default (emacsvox--prompt-default-copies default) choice)))))
+  choice)
 
 ;;;  Semantic aural presentation:
 
@@ -213,11 +242,18 @@ selected."
     (goto-char (minibuffer-prompt-end)))
   (let ((interactive-p (ems-interactive-p 'vertico-insert))
         (orig-point (point))
+        (mask (emacsvox-vertico--field-mask))
+        (tick (buffer-chars-modified-tick))
         result)
     (setq result (apply orig-fun args))
     ;; Vertico also inserts the candidate during an ordinary exit.
-    (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
-      (emacsvox-advice-completion--protect-buffer-input))
+    (when (and (minibufferp) (/= tick (buffer-chars-modified-tick)))
+      (when mask
+        (emacsvox--protect-yanked-range (minibuffer-prompt-end) (point-max) mask))
+      (when (fboundp 'emacsvox--prepare-minibuffer-default)
+        (emacsvox--prepare-minibuffer-default))
+      (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
+        (emacsvox-advice-completion--protect-buffer-input)))
     (when interactive-p
       (emacsvox-vertico--submit-candidate-feedback
        (emacsvox-vertico-candidate-facts 'completion-input-updated)

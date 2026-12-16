@@ -813,5 +813,88 @@
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list book source)))))
 
+(defun emacsvox-test--vertico-read (keys reader &optional setup)
+  "Send KEYS to READER with real Vertico, optionally running SETUP first."
+  (unless (display-graphic-p) (ert-skip "Needs a graphical minibuffer"))
+  (require 'emacsvox-keymap)
+  (let* ((was-active vertico-mode)
+         (tts-speaker-process (make-pipe-process :name "vertico" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (emacsvox-aural-presentation-history-limit 50)
+         (emacsvox-aural-presentation-history nil)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (minibuffer-history nil) (minibuffer-message-timeout 0.01)
+         (unread-command-events nil) (completion-styles '(basic))
+         (completing-read-function #'completing-read-default)
+         (vertico-preselect 'first) packets result)
+    (unwind-protect
+        (progn
+          (vertico-mode 1)
+          (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text) (push text packets) (funcall queue text))))
+            (setq result
+                  (condition-case nil
+                      (minibuffer-with-setup-hook
+                          (lambda ()
+                            (when setup (funcall setup (minibuffer-prompt-end)))
+                            (setq unread-command-events (append (kbd keys) '(7 7))))
+                        (funcall reader))
+                    (quit 'cancelled)))
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+          (list result (apply #'concat (nreverse packets))
+                (mapcar #'emacsvox-aural-presentation-record-plan
+                        (reverse emacsvox-aural-presentation-history))))
+      (unless was-active (vertico-mode -1))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-vertico-graphical-private-input ()
+  "Keep field masks on initial input, other choices, Tab and both exits."
+  (pcase-dolist
+      (`(,style ,keys ,expected)
+       '((plain "TAB C-e l RET" "StartSampleField")
+         (secret "TAB C-e l RET" "StartSampleField")
+         (secret "M-RET" "StartSample")
+         (secret "C-n RET" "StartSampleFrost")
+         (invisible "TAB C-e l RET" "StartSampleField")
+         (property "TAB C-e l RET" "StartSampleField")
+         (prefix "TAB C-e l RET" "StartSampleField")
+         (default "RET" "StartSample")
+         (prompt "TAB C-e l RET" "StartSample")))
+    (ert-info ((format "%s %s" style keys))
+      (pcase-let
+          ((`(,value ,spoken ,plans)
+            (emacsvox-test--vertico-read
+             keys
+             (lambda ()
+               (if (memq style '(prompt default))
+                   (let ((marked (propertize "StartSample" 'secret t)))
+                     (completing-read
+                      (format-prompt "Pick" (if (eq style 'prompt) marked "StartSample"))
+                      '("StartSample" "AnotherChoice") nil nil nil nil
+                      (if (eq style 'default) marked "StartSample")))
+                 (completing-read "Pick: " '("StartSampleField" "StartSampleFrost")
+                                  nil nil "StartSample" nil "DeltaSample")))
+             (lambda (start)
+               (pcase style
+                 ((or 'secret 'invisible)
+                  (overlay-put (make-overlay start (point-max) nil nil t) style t))
+                 ('property
+                  (put-text-property start (point-max) 'emacsvox-aural--password-source t))
+                 ('prefix (overlay-put (make-overlay start (+ start 5)) 'secret t)))))))
+        (should (equal expected value))
+        (should (string-search "Pick" spoken))
+        (should (cl-some
+                 (lambda (plan)
+                   (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                       'vertico))
+                 plans))
+        (if (eq style 'plain)
+            (should (string-search expected spoken))
+          (let ((case-fold-search nil))
+            (dolist (trace (list spoken (prin1-to-string plans)))
+              (should-not (string-match-p "Start\\|DeltaSample\\|Field\\|Frost" trace)))))))))
+
 (provide 'emacsvox-vertico-tests)
 ;;; emacsvox-vertico-tests.el ends here
