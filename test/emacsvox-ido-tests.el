@@ -23,7 +23,6 @@
     ido-toggle-case
     ido-toggle-regexp
     ido-toggle-prefix
-    ido-toggle-ignore
     ido-complete)
   "IDO commands using direct native after advice.")
 
@@ -675,6 +674,61 @@ Call READER to use a custom prompt instead of the three sample choices."
           (emacsvox-ido-test--choose
            keys nil t (lambda () (call-interactively (or command #'ido-switch-buffer)))))
       (when (buffer-live-p origin) (kill-buffer origin)))))
+
+(ert-deftest emacsvox-ido-graphical-ignore-filter ()
+  "Control a only announces a filter when it changes the next list."
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(file buffer))
+    (let* ((target (generate-new-buffer "Zinc buffer"))
+           (ido-ignore-buffers '("Zinc" "\\` " "\\`\\*"))
+           (reader (if (eq kind 'file) #'emacsvox-ido-test--files
+                     (apply-partially #'emacsvox-ido-test--buffer-command target)))
+           (label (if (eq kind 'file) "File filter" "Buffer filter")))
+      (unwind-protect
+          (progn
+            (let ((motion (funcall reader "z e C-b C-a C-g")))
+              (should (eq (car motion) 'cancelled))
+              (should-not (string-match-p "filter\\|ignoring"
+                                          (mapconcat #'cdr (nth 1 motion) ""))))
+            (pcase-let* ((`(,result ,packets ,plans . ,_) (funcall reader "C-a C-a C-g"))
+                         (speech (mapconcat #'cdr packets ""))
+                         (off (string-search (concat label " off") speech))
+                         (on (string-search (concat label " on") speech))
+                         (changes (seq-filter
+                                   (lambda (plan)
+                                     (and (eq (plist-get (nth 2 plan) :module) 'ido)
+                                          (memq 'state-changed (plist-get (nth 3 plan) :events))))
+                                   plans)))
+              (should (eq result 'cancelled))
+              (should off)
+              (should on)
+              (let* ((updates (seq-filter (lambda (p) (eq (car p) 'ido-toggle-ignore))
+                                          packets))
+                     (text (mapconcat #'cdr updates "")))
+                (should (string-prefix-p (concat label " off") text)))
+              (should (< off (string-search "Zinc" speech) on))
+              (should-not (string-search "Zinc" speech on))
+              (should (equal (mapcar #'cadr changes)
+                             (list (concat label " off") (concat label " on"))))))
+        (kill-buffer target))))
+  ;; The second toggle briefly empties the list.  Ido rebuilds it with
+  ;; the ignored file as the only match before returning control.
+  (let* ((out (emacsvox-ido-test--files "C-a z i C-a C-g"))
+         (speech (mapconcat #'cdr (nth 1 out) ""))
+         (enabled (string-search "File filter on" speech)))
+    (should enabled)
+    (should (string-search "Zinc.txt" speech enabled))
+    (should-not (string-search "File filter on" speech (1+ enabled))))
+  ;; Ido can use the same key to show a large directory without toggling.
+  (let* ((ido-big-directories '("Readable/Work/"))
+         (out (emacsvox-ido-test--files "C-a C-g"))
+         (speech (mapconcat #'cdr (nth 1 out) "")))
+    (should (string-search "Zebra.txt" speech))
+    (should-not (string-search "filter" speech))
+    (should-not (seq-some (lambda (p)
+                            (and (eq (car p) 'ido-find-file)
+                                 (string-search "Zebra.txt" (cdr p))))
+                          (nth 1 out)))))
 
 (ert-deftest emacsvox-ido-graphical-kill-at-head ()
   "Control k can edit the input, fail twice or really kill the first choice."

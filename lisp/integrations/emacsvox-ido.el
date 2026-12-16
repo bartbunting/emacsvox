@@ -73,7 +73,11 @@
   "Whether this file prompt starts, changes or refreshes a directory.")
 
 (defvar-local emacsvox-ido--initial-display nil
-  "Non-nil while the first choices follow a directory prompt.")
+  "Non-nil for the first choices after a directory prompt or filter change.")
+
+(defvar ido-process-ignore-lists)
+(defvar emacsvox-ido--filter nil
+  "Filter state at the last list Ido presented in this reader.")
 
 (defvar emacsvox-speak--reading-transform-function)
 
@@ -204,6 +208,7 @@ part of the prompt, including any protection added by overlays."
 ARGS supplies the reader type and default.  Ido can replace an equal
 choice with a plain copy before the minibuffer setup hooks run."
   (let ((emacsvox-ido-cache nil)
+        (emacsvox-ido--filter nil)
         (emacsvox-ido--prompt (nth 1 args))
         (emacsvox-ido--field-mask nil)
         (emacsvox-ido--choice-input nil)
@@ -232,7 +237,7 @@ choice with a plain copy before the minibuffer setup hooks run."
                                     emacsvox-ido--field-mask)))
 
 (defun emacsvox-ido--prepare-prompt ()
-  "Protect matching copies of Ido's default before reading the prompt."
+  "Prepare directory, filter and protection details for this prompt."
   (emacsvox-ido--restore-field)
   (when (and (memq ido-cur-item '(file dir)) ido-current-directory)
     (setq-local emacsvox-ido--directory-prompt
@@ -242,6 +247,11 @@ choice with a plain copy before the minibuffer setup hooks run."
                 emacsvox-ido--initial-display t
                 emacsvox-speak--reading-transform-function #'emacsvox-ido--full-directory)
     (setq emacsvox-ido-cache ido-current-directory))
+  ;; Control a can move point, show a large directory or change a
+  ;; filter.  Only a new prompt with a different setting confirms it.
+  (when (and (eq this-command 'ido-toggle-ignore) emacsvox-ido--filter
+             (not (eq emacsvox-ido--filter (if ido-process-ignore-lists 'on 'off))))
+    (setq-local emacsvox-ido--initial-display 'filter))
   (when (and (eq ido-cur-item 'list) (fboundp 'emacsvox--remember-completion-default))
     (setq-local emacsvox-advice-completion--history-table ido-cur-list)
     (when (and emacsvox-ido--choice-input
@@ -371,14 +381,33 @@ choice with a plain copy before the minibuffer setup hooks run."
                     '(ido-next-match ido-prev-match ido-next-match-dir ido-prev-match-dir
                       ido-complete ido-complete-space ido-completion-help ido-exit-minibuffer))))))
 
+(defun emacsvox-ido--announce-setting (label field enabled)
+  "Present LABEL and its sound together when FIELD changes to ENABLED."
+  (let ((state (if enabled 'on 'off)))
+    (emacsvox-aural-submit
+     (format "%s %s" label state)
+     :module 'ido :occasion 'state-change
+     :delivery-policy 'ordered :interruption-policy 'none
+     :facts (list :role 'field :field-kind field :events '(state-changed))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon state)))))
+
 (defun emacsvox--advice-ido-exhibit-after (&rest _)
   "Announce Ido's current choices or the transition to no matches."
   (let ((text (and ido-matches (emacsvox-ido--display-text)))
         (initial emacsvox-ido--initial-display))
     (setq emacsvox-ido--initial-display nil)
+    ;; Ido can leave a prompt before exhibiting its list, then immediately
+    ;; reopen it with a match that would usually be ignored.
+    (when (and (minibufferp) (ido-active) (memq ido-cur-item '(file dir buffer)))
+      (setq emacsvox-ido--filter (if ido-process-ignore-lists 'on 'off)))
+    (when (eq initial 'filter)
+      (if (eq ido-cur-item 'buffer)
+          (emacsvox-ido--announce-setting
+           "Buffer filter" 'buffer-filter ido-process-ignore-lists)
+        (emacsvox-ido--announce-setting
+         "File filter" 'file-filter ido-process-ignore-lists)))
     (unless (emacsvox-ido--repeat-display-p text)
-      ;; On a shared speaker, let the directory or the text just
-      ;; deleted by Control k reach the server before the choices.
+      ;; Keep the prompt, filter or Control k feedback on a shared speaker.
       (let ((tts-stop-immediately
              (and tts-stop-immediately
                   (not (and (or initial (eq this-command 'ido-kill-buffer-at-head))
@@ -474,11 +503,6 @@ choice with a plain copy before the minibuffer setup hooks run."
 (emacsvox-ido--define-advice ido-toggle-prefix :after
   (emacsvox-icon (if ido-enable-prefix 'on 'off))
   (tts-speak (format "Prefix %s" (if ido-enable-prefix 'on 'off))))
-
-(emacsvox-ido--define-advice ido-toggle-ignore :after
-  (emacsvox-icon (if ido-ignore-files 'on 'off))
-  (tts-speak
-   (format "File ignoring  %s" (if ido-ignore-files 'on 'off))))
 
 (defvar ido-require-match)
 (defvar ido-show-confirm-message)

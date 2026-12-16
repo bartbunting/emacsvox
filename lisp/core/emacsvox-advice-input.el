@@ -582,7 +582,10 @@ Match the strings Emacs printed without reading or evaluating the input."
       ;; Announce after the setup stop, and never include a default secret.
       (emacsvox-icon 'pwd)
       (tts-speak (minibuffer-prompt)))
-     (vertico-owns-content-p
+     ((or vertico-owns-content-p
+          (and (not question)
+               (eq (bound-and-true-p emacsvox-ido--initial-display) 'filter)))
+      ;; The refreshed choices include the input after an Ido filter change.
       (emacsvox--prepare-minibuffer-default))
      ((and ido-directory (not question))
       (emacsvox-ido--speak-directory-prompt (emacsvox--minibuffer-prompt-text)))
