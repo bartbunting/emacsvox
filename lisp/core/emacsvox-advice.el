@@ -1400,6 +1400,10 @@ to ORIGINAL unchanged."
  'describe-text-properties :around #'emacsvox--advice-describe-text-properties-around
  '((name . emacsvox)))
 
+(advice-add 'describe-current-coding-system-briefly :around
+            #'emacsvox--advice-describe-current-coding-system-briefly-around
+            '((name . emacsvox)))
+
 (advice-add 'help-fns--editable-variable :around #'emacsvox--protect-variable-help-value
             '((name . emacsvox)))
 (add-hook 'help-fns-describe-variable-functions #'emacsvox--protect-variable-help-title)
@@ -1412,7 +1416,6 @@ to ORIGINAL unchanged."
      describe-char-after describe-character-set
      describe-chars-in-region
      describe-coding-system describe-current-coding-system
-     describe-current-coding-system-briefly
      describe-current-display-table describe-fontset
      describe-help-keys describe-input-method
      describe-language-environment

@@ -67,6 +67,27 @@
           ((or (invisible-p position) (eq kind 'hidden)) "Hidden text")
           (t "hidden password"))))
 
+(defun emacsvox--brief-help-message (original arguments)
+  "Run ORIGINAL with ARGUMENTS for each explicit echo-area inspection.
+Respect message settings without reopening a previous Help page."
+  (let (result spoken)
+    (let ((emacsvox-last-message nil))
+      (setq result (emacsvox-aural-call-with-submission
+                    original :arguments arguments :module 'core :occasion 'inspection
+                    :lane 'notification
+                    :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+                    :interruption-policy (if tts-stop-immediately 'lane 'none))
+            spoken emacsvox-last-message))
+    (when spoken (setq emacsvox-last-message spoken))
+    result))
+
+(defun emacsvox--advice-describe-current-coding-system-briefly-around
+    (original &rest arguments)
+  "Leave the source selected when ORIGINAL reports coding systems briefly."
+  (if (ems-interactive-p 'describe-current-coding-system-briefly)
+      (emacsvox--brief-help-message original arguments)
+    (apply original arguments)))
+
 (defun emacsvox--character-report-around (command original arguments)
   "Run ORIGINAL with ARGUMENTS and protect COMMAND's automatic feedback.
 Check the source before Help takes focus.  Character details include the
@@ -100,16 +121,7 @@ code point, nearby display text and even masked widget properties."
          (not (text-properties-at (point))) (not (overlays-at (point))))
     ;; Emacs reports plain text in the echo area and leaves Help untouched.
     ;; Keep message filters, but allow each deliberate check to speak.
-    (let (result spoken)
-      (let ((emacsvox-last-message nil))
-        (setq result (emacsvox-aural-call-with-submission
-                      original :arguments arguments :module 'core :occasion 'inspection
-                      :lane 'notification
-                      :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
-                      :interruption-policy (if tts-stop-immediately 'lane 'none))
-              spoken emacsvox-last-message))
-      (when spoken (setq emacsvox-last-message spoken))
-      result))
+    (emacsvox--brief-help-message original arguments))
    (t (prog1 (apply original arguments) (emacsvox-speak-help)))))
 
 (defun emacsvox--advice-what-cursor-position-around (original &rest arguments)

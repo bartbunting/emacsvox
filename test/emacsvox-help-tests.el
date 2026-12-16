@@ -35,6 +35,8 @@
      emacsvox--advice-describe-key-filter-return)
     (describe-keymap :filter-return
      emacsvox--advice-describe-keymap-filter-return)
+    (describe-current-coding-system-briefly :around
+     emacsvox--advice-describe-current-coding-system-briefly-around)
     (what-cursor-position :around emacsvox--advice-what-cursor-position-around)
     (describe-char :around emacsvox--advice-describe-char-around)
     (describe-text-properties :around emacsvox--advice-describe-text-properties-around)
@@ -58,7 +60,6 @@
     describe-char-after describe-character-set
     describe-chars-in-region
     describe-coding-system describe-current-coding-system
-    describe-current-coding-system-briefly
     describe-current-display-table describe-fontset
     describe-help-keys describe-input-method
     describe-language-environment
@@ -337,10 +338,8 @@
            (equal observations (list (list help-buffer 1)))))
       (kill-buffer help-buffer))))
 
-(ert-deftest emacsvox-help-plain-properties-stay-in-the-source ()
-  "Plain text produces an echo message even when an older Help page exists."
-  (skip-unless (display-graphic-p))
-  (require 'descr-text)
+(defun emacsvox-test--check-brief-help (command check)
+  "Verify that COMMAND reports its own message satisfying CHECK."
   (save-window-excursion
     (let ((old-help (get-buffer "*Help*")))
       (when old-help
@@ -353,7 +352,7 @@
             (with-current-buffer (get-buffer-create "*Help*")
               (insert "Unrelated page")
               (help-mode))
-            (let ((source (current-buffer)) (this-command 'describe-text-properties)
+            (let ((source (current-buffer)) (this-command command)
                   (current-prefix-arg nil) (emacsvox-speak-messages t) (inhibit-message nil)
                   (emacsvox-last-message nil) (emacsvox-use-icons nil)
                   (tts-speaker-process nil) (tts-notify-process nil) spoken)
@@ -365,7 +364,7 @@
                     (should (eq (window-buffer) source))
                     (should (eq (current-buffer) source))
                     (should (= (point) 2))
-                    (should (equal result "This is plain text."))
+                    (should (funcall check result))
                     (should (equal spoken (list result)))))
                 (let ((emacsvox-speak-messages nil))
                   (setq spoken nil)
@@ -374,6 +373,20 @@
                   (should (eq (window-buffer) source))))))
         (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
         (when old-help (with-current-buffer old-help (rename-buffer "*Help*")))))))
+
+(ert-deftest emacsvox-help-plain-properties-stay-in-the-source ()
+  "Plain text produces an echo message even when an older Help page exists."
+  (skip-unless (display-graphic-p))
+  (require 'descr-text)
+  (emacsvox-test--check-brief-help
+   'describe-text-properties (lambda (text) (equal text "This is plain text."))))
+
+(ert-deftest emacsvox-help-brief-coding-report-stays-in-the-source ()
+  "Checking coding systems briefly should leave any old Help page alone."
+  (skip-unless (display-graphic-p))
+  (require 'mule-diag)
+  (emacsvox-test--check-brief-help
+   'describe-current-coding-system-briefly (lambda (text) (string-prefix-p "F[" text))))
 
 (ert-deftest emacsvox-help-button-label-keeps-its-protection ()
   "Inspecting a public letter respects masks elsewhere on the button."
