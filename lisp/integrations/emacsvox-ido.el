@@ -451,40 +451,61 @@ choice with a plain copy before the minibuffer setup hooks run."
 
 (declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
 
+(defun emacsvox-ido--open-command-p ()
+  "Claim feedback for one interactive buffer or file visit."
+  (cl-some #'ems-interactive-p
+           '(ido-switch-buffer ido-switch-buffer-other-window ido-switch-buffer-other-frame
+             ido-find-file ido-find-file-other-frame ido-find-file-other-window
+             ido-find-alternate-file ido-find-alternate-file-other-window
+             ido-find-file-read-only ido-find-file-read-only-other-window
+             ido-find-file-read-only-other-frame)))
+
+(defun emacsvox-ido--destination ()
+  "Announce the selected Ido destination after stopping previous speech."
+  (let ((emacsvox-aural-submission-module 'ido))
+    (emacsvox-speak--destination 'open-object 'all)))
+
 (defun emacsvox-ido--visit-buffer (original buffer method &optional record)
   "Report the result when ORIGINAL visits BUFFER by METHOD with RECORD.
-Ido delegates fallback commands to their own interactive feedback."
-  (let* ((display
-          (pcase method
-            ((or 'display 'display-even-when-displayed)
-             (ems-interactive-p 'ido-display-buffer))
-            ('display-other-frame
-             (ems-interactive-p 'ido-display-buffer-other-frame))))
+Ido can display a choice without selecting it, even for a switch command."
+  (let* ((display (memq method '(display display-even-when-displayed display-other-frame)))
+         (requested (or (and display (or (ems-interactive-p 'ido-display-buffer)
+                                         (ems-interactive-p 'ido-display-buffer-other-frame)))
+                        (and (not (eq method 'kill)) (emacsvox-ido--open-command-p))))
          (result (funcall original buffer method record)))
-    (when display (emacsvox--present-displayed-window result 'ido))
+    (when requested
+      (cond (display (emacsvox--present-displayed-window result 'ido))
+            ((eq (get-buffer buffer) (window-buffer)) (emacsvox-ido--destination))))
     result))
 
 (advice-add 'ido-visit-buffer :around #'emacsvox-ido--visit-buffer)
 
-(cl-loop
- for target in
- '(
-   ido-switch-buffer ido-switch-buffer-other-window
-   ido-switch-buffer-other-frame
-   ido-find-file ido-find-file-other-frame ido-find-file-other-window
-   ido-find-alternate-file ido-find-file-read-only
-   ido-find-file-read-only-other-window ido-find-file-read-only-other-frame)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak the result of an interactive IDO command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-mode-line)))
-     (advice-add
-      ',target :after #',function '((name . ,function))))))
+(defun emacsvox-ido--visit-file (original method &rest arguments)
+  "Report visits ORIGINAL completes without calling `ido-visit-buffer'.
+METHOD and ARGUMENTS can lead to Dired, an alternate or read-only
+file, or a fallback whose command already announces its own destination."
+  (let* ((other (and (eq method 'alt-file-other-window)
+                     (not (one-window-p)) (next-window)))
+         (result (apply original method arguments)))
+    (when (and (or (bufferp result) (eq result t) (eq ido-exit 'ffap))
+               (pcase ido-exit
+                 ('fallback
+                  (memq this-command
+                        '(find-file-other-window find-file-other-frame
+                          find-alternate-file find-alternate-file-other-window
+                          find-file-read-only find-file-read-only-other-window
+                          find-file-read-only-other-frame)))
+                 ((or 'dired 'ffap) t)
+                 (_ (memq method '(alt-file alt-file-other-window read-only))))
+               (emacsvox-ido--open-command-p))
+      ;; Replacing a file in an existing second window leaves focus here.
+      (if (and (window-live-p other) (not (eq other (selected-window)))
+               (or (null ido-exit) (eq this-command 'find-alternate-file-other-window)))
+          (emacsvox--present-displayed-window other 'ido)
+        (emacsvox-ido--destination)))
+    result))
+
+(advice-add 'ido-file-internal :around #'emacsvox-ido--visit-file)
 
 (defun emacsvox-ido--missing-buffer-p ()
   "Stop a buffer action on an empty list or a regexp error.

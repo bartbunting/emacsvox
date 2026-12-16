@@ -24,12 +24,7 @@
     ido-toggle-regexp
     ido-toggle-prefix
     ido-toggle-ignore
-    ido-complete
-    ido-switch-buffer ido-switch-buffer-other-window
-    ido-switch-buffer-other-frame
-    ido-find-file ido-find-file-other-frame ido-find-file-other-window
-    ido-find-alternate-file ido-find-file-read-only
-    ido-find-file-read-only-other-window ido-find-file-read-only-other-frame)
+    ido-complete)
   "IDO commands using direct native after advice.")
 
 (defconst emacsvox-test--ido-before-targets
@@ -42,6 +37,7 @@
   (should (advice-member-p #'emacsvox-ido--kill-at-head 'ido-kill-buffer-at-head))
   (should (advice-member-p #'emacsvox-ido--kill-buffer 'ido-kill-buffer))
   (should (advice-member-p #'emacsvox-ido--bury-at-head 'ido-bury-buffer-at-head))
+  (should (advice-member-p #'emacsvox-ido--visit-file 'ido-file-internal))
   (dolist (target emacsvox-test--ido-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -54,19 +50,17 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-ido-feedback-is-target-aware ()
-  "Only the matching interactive IDO command produces feedback."
-  (let ((ems--interactive-fn-name 'ido-find-file-other-window)
+  "An unrelated interactive command must not claim an internal buffer visit."
+  (let ((ems--interactive-fn-name 'find-file-other-window)
         events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-ido-find-file-after)
-      (emacsvox--advice-ido-find-file-other-window-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) speak-mode-line)))))
+    (cl-letf (((symbol-function 'emacsvox-speak--destination)
+               (lambda (&rest arguments) (push arguments events))))
+      (save-window-excursion
+        (ido-visit-buffer (window-buffer) 'selected-window)
+        (should-not events)
+        (setq ems--interactive-fn-name 'ido-find-file-other-window)
+        (ido-visit-buffer (window-buffer) 'selected-window))
+      (should (equal events '((open-object all)))))))
 
 (ert-deftest emacsvox-ido-directory-cache-is-unconditional ()
   "Directory setup caches the old directory and produces its cue."
@@ -816,6 +810,131 @@ Call READER to use a custom prompt instead of the three sample choices."
               (should-not (string-search label sent (match-end 0)))
               (should (eq (plist-get (nth 2 plan) :module) 'ido))
               (should (equal (plist-get (nth 3 plan) :events) '(operation-completed))))))))))
+
+(ert-deftest emacsvox-ido-graphical-switch-result ()
+  "Identify the selected buffer once, including a custom or empty header."
+  (skip-unless (display-graphic-p))
+  (let ((target (generate-new-buffer "Zvq Switch")))
+    (unwind-protect
+        (dolist (action '(header blank other same display missing fallback))
+          (ert-info ((symbol-name action))
+            (with-current-buffer target
+              (setq-local header-line-format
+                          (pcase action ('header "Overview") ('blank ""))))
+            (let* ((ido-default-buffer-method
+                    (if (eq action 'display) 'display 'selected-window))
+                   (keys (pcase action
+                           ('fallback "C-x C-b Z v q TAB RET")
+                           ('missing "x q x RET")
+                           ('same "I d o SPC o RET")
+                           (_ "z v q RET")))
+                   (out (emacsvox-ido-test--buffer-command
+                         target keys
+                         (and (eq action 'other) #'ido-switch-buffer-other-window)))
+                   (spoken (mapconcat #'cdr (nth 1 out)))
+                   (plan (car (last (nth 2 out))))
+                   (status (plist-get (nth 2 plan) :module)))
+              (cond
+               ((eq action 'missing)
+                (should (string-search "No buffer matching" spoken))
+                (should-not (string-search "Ido origin top" spoken)))
+               ((eq action 'same)
+                (should (string-search "Ido origin top" spoken)))
+               ((eq action 'display)
+                (should (string-search "Displayed Zvq Switch" spoken))
+                (should-not (string-search "Ido origin top" spoken)))
+               (t
+                (should (eq (car out) target))
+                (should (eq status (if (eq action 'fallback) 'core 'ido)))
+                (pcase action
+                  ('header (should (string-search "Zvq Switch Overview" spoken)))
+                  ('blank (should (equal (cadr plan) "Zvq Switch")))
+                  (_
+                   (should (string-match "Zvq Switch top" spoken))
+                   (should-not (string-search "Zvq Switch top" spoken (match-end 0))))))))))
+      (kill-buffer target))))
+
+(ert-deftest emacsvox-ido-graphical-file-result ()
+  "Check the chosen file, including native fallback and a change of prompt."
+  (skip-unless (display-graphic-p))
+  (let* ((directory (make-temp-file "ido-visit-" t))
+         (file (expand-file-name "ZvqFile.txt" directory))
+         (ido-mode 'both) (ido-use-virtual-buffers nil)
+         (ido-use-filename-at-point nil) (ido-use-url-at-point nil)
+         (ido-file-history nil) (file-name-history nil) (ido-work-file-list nil)
+         (ido-work-directory-list nil) (ido-enable-last-directory-history nil)
+         (ido-create-new-buffer 'never) (confirm-nonexistent-file-or-buffer nil)
+         (use-file-dialog nil) (use-dialog-box nil)
+         (minibuffer-setup-hook (cons #'ido-minibuffer-setup minibuffer-setup-hook)))
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert "File contents"))
+          (dolist (action '(open readonly display blocked fallback fallback-readonly missing
+                            alternate alternate-split alternate-fallback))
+            (ert-info ((symbol-name action))
+              (let ((origin (generate-new-buffer "File origin"))
+                    (previous (generate-new-buffer "File to replace")))
+                (unwind-protect
+                    (save-window-excursion
+                      (delete-other-windows)
+                      (switch-to-buffer origin)
+                      (when (memq action '(alternate-split alternate-fallback))
+                        (set-window-buffer (split-window-below) previous)
+                        (with-current-buffer previous
+                          (setq-local default-directory (file-name-as-directory directory))))
+                      (setq-local default-directory (file-name-as-directory directory))
+                      (let* ((ido-default-file-method
+                              (if (memq action '(display blocked)) 'display 'selected-window))
+                             (display-buffer-alist
+                              (when (eq action 'blocked)
+                                '(("ZvqFile" (display-buffer-no-window) (allow-no-window . t)))))
+                             (keys (pcase action
+                                     ((or 'fallback 'fallback-readonly) "C-x C-f Z v q TAB RET")
+                                     ('alternate-fallback "Z v q TAB RET")
+                                     ('missing "C-x C-b x q x RET")
+                                     (_ "z v q RET")))
+                             (readonly (memq action '(readonly fallback-readonly)))
+                             (ido-mode (unless (eq action 'alternate-fallback) ido-mode))
+                             (command
+                              (cond
+                               ((memq action '(alternate alternate-split alternate-fallback))
+                                #'ido-find-alternate-file-other-window)
+                               (readonly #'ido-find-file-read-only)
+                               (t #'ido-find-file)))
+                             (out (emacsvox-ido-test--choose
+                                   keys nil nil
+                                   (lambda () (call-interactively command))))
+                             (spoken (mapconcat #'cdr (nth 1 out)))
+                             (module (plist-get (nth 2 (car (last (nth 2 out)))) :module)))
+                        (should-not (string-search "File origin top" spoken))
+                        (pcase action
+                          ('missing
+                           (should (eq (current-buffer) origin))
+                           (should-not (get-file-buffer file))
+                           (should (string-search "No buffer matching" spoken)))
+                          ('blocked
+                           (should-not (car out))
+                           (should (string-search "No window opened" spoken)))
+                          ('display
+                           (should (eq (current-buffer) origin))
+                           (should (eq (window-buffer (car out)) (get-file-buffer file)))
+                           (should (string-search "Displayed ZvqFile.txt" spoken)))
+                          ((or 'alternate-split 'alternate-fallback)
+                           (should (eq (current-buffer) origin))
+                           (should-not (buffer-live-p previous))
+                           (should (eq (window-buffer (next-window)) (get-file-buffer file)))
+                           (should (eq module 'ido))
+                           (should (string-search "Displayed ZvqFile.txt" spoken)))
+                          (_
+                           (should (eq (current-buffer) (get-file-buffer file)))
+                           (should (eq (not buffer-read-only) (not readonly)))
+                           (should (eq module (if (eq action 'fallback) 'core 'ido)))
+                           (should (string-match "ZvqFile.txt top" spoken))
+                           (should-not (string-search "ZvqFile.txt top" spoken (match-end 0)))))))
+                  (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
+                  (when (buffer-live-p previous) (kill-buffer previous))
+                  (when (buffer-live-p origin) (kill-buffer origin)))))))
+      (delete-directory directory t))))
 
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here
