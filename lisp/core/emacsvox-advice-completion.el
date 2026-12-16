@@ -48,6 +48,22 @@
 (defvar emacsvox--private-completion-source nil
   "Buffer whose completion provider may quote masked input in a message.")
 
+(defvar emacsvox-advice-completion--provider nil
+  "Buffer and completion function for this edit, then its result and choices.")
+
+(defun emacsvox-advice-completion--observe-choices (original action items input predicate)
+  "Keep the list ORIGINAL uses to complete INPUT with PREDICATE.
+Only the try-completion ACTION can return a shared string.  Keep ITEMS
+for this replacement so the provider never needs a second call."
+  (let ((result (funcall original action items input predicate)))
+    (when (and emacsvox-advice-completion--provider (null action) (stringp result)
+               (consp items) (not (functionp items))
+               (eq (car emacsvox-advice-completion--provider) (current-buffer))
+               (eq (cadr emacsvox-advice-completion--provider) minibuffer-completion-table))
+      (setq emacsvox-advice-completion--provider
+            (list (current-buffer) minibuffer-completion-table (copy-sequence result) items)))
+    result))
+
 (defun emacsvox-advice-completion--pcomplete-display ()
   "Preview the PComplete list before Emacs waits for a key."
   (when (and (derived-mode-p 'completion-list-mode)
@@ -239,7 +255,9 @@ the range passed to Emacs without requesting completions a second time."
                           (setq start (copy-marker beg)
                                 end (copy-marker finish t)
                                 before (buffer-substring-no-properties beg finish)))
-                        (let ((completion-in-region-function complete))
+                        (let ((completion-in-region-function complete)
+                              (emacsvox-advice-completion--provider
+                               (and (functionp table) (list source table))))
                           (funcall complete beg finish table predicate)))))
                  (apply original arguments))))
           ;; Corfu can consume the interactive marker and own the announcement.
@@ -374,16 +392,26 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
   (when (and (stringp text) (not (string-empty-p text))
              (<= (minibuffer-prompt-end) start (+ start (length text)) (point-max))
              (equal text (buffer-substring-no-properties start (+ start (length text)))))
-    (let* ((items minibuffer-completion-table)
+    (let* ((provider emacsvox-advice-completion--provider)
+           (observed (and (eq (car provider) (current-buffer))
+                          (eq (cadr provider) minibuffer-completion-table)
+                          (equal (nth 2 provider) text)
+                          (nth 3 provider)))
+           (items (or observed minibuffer-completion-table))
            (static (and (consp items) (not (functionp items))))
            (exact (and static (emacsvox--completion-table-item text items)))
            (partial (and static (not exact)))
            (size (length text))
            (source (or exact text)))
-      (when exact
+      (when (or exact (eq emacsvox--completion-choice 'pending))
         (emacsvox-advice-completion--clear-prefix start (+ start size)))
       (when (emacsvox-advice-completion--may-have-mask-p source size)
         (emacsvox--protect-default-copies source (list start) nil partial))
+      ;; A provider can add its own masks to the result after the lookup.
+      (when (and exact observed
+                 (not (equal-including-properties text (nth 2 provider)))
+                 (emacsvox-advice-completion--may-have-mask-p text size))
+        (emacsvox--protect-default-copies text (list start)))
       ;; Emacs can take the properties of a shared prefix from either item.
       ;; Use the supplied list only.  Never call a provider a second time.
       (when partial
@@ -499,6 +527,9 @@ ARGUMENTS are passed to ORIGINAL unchanged."
              (protected (emacsvox-speak-completion--private-source-p))
              (before (unless protected (minibuffer-contents-no-properties)))
              (status (list source))
+             (emacsvox-advice-completion--provider
+              (and (functionp minibuffer-completion-table)
+                   (list source minibuffer-completion-table)))
              (result (let ((emacsvox--minibuffer-completion-status status))
                        (ems-with-messages-silenced (apply original arguments)))))
         ;; A repeated Tab scrolls or enters the existing list.  Switching

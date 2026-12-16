@@ -227,8 +227,7 @@ Stay on the current choice when the search fails."
   "Check the field independently of masks on individual choices."
   (emacsvox-aural--protected-input-p
    (and (minibufferp)
-        (or (and (consp minibuffer-completion-table)
-                 (not (functionp minibuffer-completion-table)))
+        (or minibuffer-completion-table
             (and (fboundp 'emacsvox--buffer-name-prompt-p)
                  (emacsvox--buffer-name-prompt-p))))))
 

@@ -554,7 +554,8 @@
 (ert-deftest emacsvox-completion-in-region-keeps-masks-on-suggestions ()
   "A shared prefix can get its text properties from either suggestion."
   (dolist (cmd '(complete-symbol completion-at-point))
-    (dolist (kind '(single provider first last private-exact public-exact))
+    (dolist (kind '(single provider first last dynamic-last marked-result
+                    private-exact public-exact))
       (ert-info ((format "%s %s" cmd kind))
         (with-temp-buffer
           (let* ((completion-in-region-function #'completion--in-region)
@@ -568,6 +569,15 @@
                  (choices (pcase kind
                             ('first (list one two))
                             ('last (list two one))
+                            ('dynamic-last
+                             (lambda (s p a) (complete-with-action a (list two one) s p)))
+                            ('marked-result
+                             (lambda (s p a)
+                               (let ((value (complete-with-action
+                                             a (list (copy-sequence plain)) s p)))
+                                 (when (stringp value)
+                                   (put-text-property 2 7 'secret t value))
+                                 value)))
                             ('private-exact (list two marked))
                             ('public-exact (list one plain))
                             ('provider (lambda (s p a) (complete-with-action a (list one) s p)))
@@ -1465,21 +1475,26 @@ INITIAL inserts the default as editable input."
         (queue (symbol-function 'tts--protocol-queue-text)))
     (unwind-protect
         (save-window-excursion
-          (dolist (order '(public-first private-first))
+          (dolist (order '(public-first private-first public-table private-table))
             (pcase-dolist
                 (`(,keys ,expected ,public ,short)
                  '(("P TAB C-e l RET" "Private" nil)
                    ("P TAB T TAB C-e l RET" "PrivateText" nil)
                    ("P TAB L TAB C-e l RET" "PrivateLink" t)
                    ("P TAB ? M-<down> M-RET" "PrivateLink" t)
+                   ("P TAB ? M-<down> C-u M-RET C-e l RET" "PrivateLink" t)
+                   ("P TAB ? M-<down> M-<down> C-u M-RET C-e l RET" "PrivateText" nil)
                    ("P TAB C-e l RET" "Private" nil private)
                    ("P TAB C-e l RET" "Private" t public)))
               (ert-info ((format "%s %s %s" order keys short))
                 (let* ((private (propertize (if (eq short 'private) "Private" "PrivateText")
                                             'secret t))
                        (other (if (eq short 'public) "Private" "PrivateLink"))
-                       (values (if (eq order 'private-first)
+                       (values (if (memq order '(private-first private-table))
                                    (list private other) (list other private)))
+                       (table (if (memq order '(private-table public-table))
+                                  (lambda (s p a) (complete-with-action a values s p))
+                                values))
                        (unread-command-events (append (kbd keys) '(7 7)))
                        (minibuffer-history nil)
                        (emacsvox-aural-presentation-history nil)
@@ -1488,7 +1503,7 @@ INITIAL inserts the default as editable input."
                             ((symbol-function 'tts--protocol-queue-text)
                              (lambda (text) (push (cons this-command text) packets)
                                (funcall queue text))))
-                    (setq result (completing-read "Pick: " values))
+                    (setq result (completing-read "Pick: " table))
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                   (should (equal result expected))
                   (let* ((ordered (nreverse packets))
@@ -1501,7 +1516,12 @@ INITIAL inserts the default as editable input."
                         (should (string-search expected (if (string-search "C-e l" keys)
                                                             readback spoken)))
                       (should (string-search "hidden password" readback))
-                      (should-not (string-search "rivate" spoken)))
+                      ;; The list can preview the public link before selection.
+                      (should-not
+                       (string-search "rivate"
+                                      (if (string-search "?" keys)
+                                          (string-replace "PrivateLink" "" spoken)
+                                        spoken))))
                     (should-not (string-search "PrivateText" spoken))))))))
       (delete-process tts-speaker-process))))
 
