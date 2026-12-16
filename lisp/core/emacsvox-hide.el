@@ -143,10 +143,11 @@ STRING is the token's text."
 ;; Return t if this line matches the specified prefix spec
 
 (defun emacsvox-hide-prefix-matches-this-line (prefix)
-  (unless (eobp)
-    (string-equal (nth 2 prefix)
-                  (buffer-substring-no-properties
-                   (point) (+ (point) (nth 1  prefix))))))
+  ;; The prefix column can include tabs.  Match its literal characters
+  ;; without reading past a short line at the end of the buffer.
+  (let ((text (nth 2 prefix)) (case-fold-search nil))
+    (and (not (string-empty-p text))
+         (looking-at-p (regexp-quote text)))))
 
 ;;;   hiding a block
 

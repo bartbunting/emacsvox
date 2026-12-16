@@ -553,6 +553,31 @@
           (emacsvox-speak-visual-line)
           (should (equal (car rows) "Complete Heading")))))))
 
+(ert-deftest emacsvox-speak-block-prefix-respects-tabs-and-short-final-lines ()
+  "Read just the matching lines, including when a tab starts the quote."
+  (require 'emacsvox-hide)
+  (dolist (prefix '("\t>" ">>>>" "One> "))
+    (with-temp-buffer
+      (let* ((last (if (equal prefix "One> ") "one> Third" "X"))
+             (input (concat prefix "First\n" prefix "Second\n" last))
+             (this-command 'emacsvox-hide-speak-block-sans-prefix)
+             (emacsvox-speak-messages nil) spoken)
+        (insert input)
+        (set-buffer-modified-p nil)
+        (goto-char 1)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _)
+                     (push (split-string (emacsvox-aural--feedback-copy text)) spoken))))
+          (call-interactively this-command))
+        (should (equal spoken '(("First" "Second"))))
+        (should (= (point) 1))
+        (should (equal (buffer-string) input))
+        (should-not (buffer-modified-p))
+        (forward-line 1)
+        (should (invisible-p (point)))
+        (forward-line 1)
+        (should-not (invisible-p (point)))))))
+
 (ert-deftest emacsvox-speak-message-repeat-copies-only-the-replayed-line ()
   "Logging, repetition counts and multiline messages must preserve a mask."
   (let ((message-log-max 300)
