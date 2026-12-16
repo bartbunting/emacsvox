@@ -404,6 +404,71 @@
             (should (equal (button-label button) "Open draft now"))
             (should (eq (button-activate button) button))))))))
 
+(ert-deftest emacsvox-help-printed-property-protection-follows-the-source ()
+  "A public character can have a private tooltip or display property."
+  (require 'descr-text)
+  (dolist (kind '(public inactive secret hidden nested))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (insert "Public")
+        (setq-local buffer-invisibility-spec '(fold))
+        (let* ((source (current-buffer))
+               (text (pcase kind
+                       ('public "draft")
+                       ('inactive (propertize "draft" 'invisible 'other))
+                       ('hidden (propertize "draft" 'invisible 'fold))
+                       (_ (propertize "draft" 'secret ?*))))
+               (value (if (eq kind 'nested) (vector text) text)))
+          (overlay-put (make-overlay 1 2) 'help-echo value)
+          (put-text-property 1 2 'display value)
+          (put-text-property 1 2 'note "Keep this")
+          (with-temp-buffer
+            (let ((output (current-buffer)))
+              (save-current-buffer (describe-text-properties 1 output source))
+              (let ((review (emacsvox-aural--feedback-copy
+                             (emacsvox-aural-source-substring (point-min) (point-max)))))
+                (should (string-search "Keep this" review))
+                (should (string-search "help-echo" review))
+                (should (string-search "display" review))
+                (if (memq kind '(public inactive))
+                    (should (string-search "draft" review))
+                  (should-not (string-search "draft" review))))))
+          (should (eq (get-char-property 1 'help-echo) value))
+          (should (eq (get-text-property 1 'display) value)))))))
+
+(ert-deftest emacsvox-help-show-protects-a-long-property-on-review ()
+  "Show keeps a protected value out of later speech in the result buffer."
+  (skip-unless (display-graphic-p))
+  (require 'descr-text)
+  (save-window-excursion
+    (let* ((name "*Pp Eval Output*")
+           (old (get-buffer name)))
+      (when old (with-current-buffer old (rename-buffer " *old result*" t)))
+      (unwind-protect
+          (dolist (secret '(t nil))
+            (with-temp-buffer
+              (insert "Public")
+              (let* ((source (current-buffer))
+                     (words (if secret (propertize "draft" 'secret ?*) "draft"))
+                     (value (list (concat words (make-string (+ 20 (frame-width)) ?x)))))
+                (put-text-property 1 2 'help-echo value)
+                (with-temp-buffer
+                  (let ((output (current-buffer)))
+                    (save-current-buffer (describe-text-properties 1 output source))
+                    (goto-char (point-min))
+                    (search-forward "[Show]")
+                    (backward-char 2)
+                    (call-interactively #'push-button)))
+                (with-current-buffer name
+                  (should (get-buffer-window (current-buffer)))
+                  (let ((review (emacsvox-aural--feedback-copy
+                                 (emacsvox-aural-source-substring (point-min) (point-max)))))
+                    (if secret
+                        (should-not (string-search "draft" review))
+                      (should (string-search "draft" review))))))))
+        (when-let* ((buffer (get-buffer name))) (kill-buffer buffer))
+        (when old (with-current-buffer old (rename-buffer name)))))))
+
 (ert-deftest emacsvox-help-protects-character-details-in-masked-fields ()
   "Cursor reports and automatic Help reading can reveal a masked character."
   (require 'eww)

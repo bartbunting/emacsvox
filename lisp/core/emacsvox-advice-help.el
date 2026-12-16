@@ -112,11 +112,41 @@ code point, nearby display text and even masked widget properties."
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input"
                   (value copies &optional choice partial))
 
+(defun emacsvox--protect-property-output ()
+  "Keep a private property protected when Show formats it in another buffer."
+  (when (eq (current-buffer) standard-output)
+    (with-silent-modifications
+      (put-text-property (point-min) (point-max)
+                         'emacsvox-aural--password-source 'hidden))))
+
+(defun emacsvox--print-help-property (source printer value &rest arguments)
+  "Call PRINTER with VALUE and ARGUMENTS, retaining protection from SOURCE."
+  (let ((start (point))
+        (private (with-current-buffer source
+                   (emacsvox-aural--private-printed-value-p value))))
+    (prog1 (apply printer value arguments)
+      (when private
+        ;; A long value gets a Show button.  Emacs formats its result
+        ;; in Lisp mode before displaying the buffer or echoing one line.
+        (if-let* ((button (button-at start))
+                  (action (button-get button 'action)))
+            (button-put
+             button 'action
+             (lambda (&rest args)
+               (let ((emacs-lisp-mode-hook
+                      (cons #'emacsvox--protect-property-output emacs-lisp-mode-hook)))
+                 (apply action args))))
+          (put-text-property start (point) 'emacsvox-aural--password-source 'hidden))))))
+
 (defun emacsvox--advice-describe-text-properties-around (original &rest arguments)
   "Protect character and button details while Emacs builds property Help."
+  (require 'pp)
   ;; Both character and property Help copy the full button label without
   ;; its properties.  Mark protected runs before Emacs formats the label.
   (cl-letf* ((source (get-buffer (or (nth 2 arguments) (current-buffer))))
+             (printer (symbol-function 'pp-insert-short-sexp))
+             ((symbol-function 'pp-insert-short-sexp)
+              (apply-partially #'emacsvox--print-help-property source printer))
              (label (symbol-function 'button-label))
              ((symbol-function 'button-label)
               (lambda (button)
