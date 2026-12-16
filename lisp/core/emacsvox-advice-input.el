@@ -556,6 +556,7 @@ Match the strings Emacs printed without reading or evaluating the input."
       text)))
 
 (declare-function emacsvox-ido--speak-directory-prompt "emacsvox-ido" (text))
+(declare-function emacsvox-ido--setting-refresh-p "emacsvox-ido" (&optional leaving))
 
 (defun emacsvox-minibuffer-setup-hook ()
   "Actions to take when entering the minibuffer with emacsvox running."
@@ -572,8 +573,10 @@ Match the strings Emacs printed without reading or evaluating the input."
     (setq emacsvox-pronounce-table (copy-hash-table emacsvox-minibuffer-dictionary))
     (unless (or vertico-owns-content-p ido-directory)
       (puthash default-directory "" emacsvox-pronounce-table))
-    (emacsvox-icon 'open-object)
-    (when minibuffer-default (emacsvox-icon 'help))
+    (unless (and (fboundp 'emacsvox-ido--setting-refresh-p)
+                 (emacsvox-ido--setting-refresh-p))
+      (emacsvox-icon 'open-object)
+      (when minibuffer-default (emacsvox-icon 'help)))
     (cond
      ((emacsvox--choice-active-p)
       (emacsvox--choice-announce))
@@ -611,7 +614,9 @@ Match the strings Emacs printed without reading or evaluating the input."
     (setq emacsvox--minibuffer-choice nil)
     (if (and choice (= (car choice) num-input-keys))
         (apply #'emacsvox-aural-submit-actions :occasion 'state-change (cdr choice))
-      (emacsvox-icon 'close-object))))
+      (unless (and (fboundp 'emacsvox-ido--setting-refresh-p)
+                   (emacsvox-ido--setting-refresh-p t))
+        (emacsvox-icon 'close-object)))))
 
 (defun emacsvox--question-around
     (question-icon yes-icon no-icon original arguments)

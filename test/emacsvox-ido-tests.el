@@ -342,6 +342,20 @@ Call READER to use a custom prompt instead of the three sample choices."
             (should (eq (plist-get (nth 2 plan) :occasion) 'state-change))
             (should (memq 'state-changed (plist-get (nth 3 plan) :events)))))))))
 
+(ert-deftest emacsvox-ido-graphical-setting-refresh-keeps-the-prompt ()
+  "Keep prompt sounds for real entry, directory changes and cancellation."
+  (pcase-dolist (`(,keys ,count ,confirmation)
+                 '(("z M-l M-l C-g" 1 "Literal off")
+                   ("C-a C-a C-g" 1 "File filter on")
+                   (". i C-t C-t C-g" 1 "Regexp off")
+                   ("C-a f o RET C-a C-g" 2 "File filter on")))
+    (ert-info (keys)
+      (pcase-let ((`(,result ,packets ,_ ,cues ,_) (emacsvox-ido-test--files keys)))
+        (should (eq result 'cancelled))
+        (should (rassoc confirmation packets))
+        (should (= count (cl-count 'open-object cues)))
+        (should (= count (cl-count 'close-object cues)))))))
+
 (ert-deftest emacsvox-ido-graphical-no-match ()
   "Announce a newly empty list and each explicit retry exactly once."
   ;; Directory readers turn off the no-match message.

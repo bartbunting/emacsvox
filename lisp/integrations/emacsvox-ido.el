@@ -244,6 +244,21 @@ choice with a plain copy before the minibuffer setup hooks run."
     (emacsvox--protect-yanked-range (minibuffer-prompt-end) (point-max)
                                     emacsvox-ido--field-mask)))
 
+(defun emacsvox-ido--filter-changed-p ()
+  "Return non-nil when Control a changed the filter for the next list."
+  (and (eq this-command 'ido-toggle-ignore) emacsvox-ido--filter
+       (not (eq emacsvox-ido--filter (if ido-process-ignore-lists 'on 'off)))))
+
+(defun emacsvox-ido--setting-refresh-p (&optional leaving)
+  "Return non-nil when Ido is rebuilding the same prompt for a setting.
+Check the exit reason when LEAVING and the new directory on entry."
+  (and (minibufferp) (ido-active)
+       (if leaving (memq ido-exit '(refresh keep))
+         (not (memq emacsvox-ido--directory-prompt '(entry changed))))
+       (or (and (eq this-command 'ido-toggle-literal) (eq ido-cur-item 'file))
+           (emacsvox-ido--filter-changed-p)
+           (eq num-input-keys (car emacsvox-ido--pending-setting)))))
+
 (defun emacsvox-ido--prepare-prompt ()
   "Prepare directory, filter and protection details for this prompt."
   (emacsvox-ido--restore-field)
@@ -257,8 +272,7 @@ choice with a plain copy before the minibuffer setup hooks run."
     (setq emacsvox-ido-cache ido-current-directory))
   ;; Control a can move point, show a large directory or change a
   ;; filter.  Only a new prompt with a different setting confirms it.
-  (when (and (eq this-command 'ido-toggle-ignore) emacsvox-ido--filter
-             (not (eq emacsvox-ido--filter (if ido-process-ignore-lists 'on 'off))))
+  (when (emacsvox-ido--filter-changed-p)
     (setq-local emacsvox-ido--initial-display 'filter))
   (when (and (eq ido-cur-item 'list) (fboundp 'emacsvox--remember-completion-default))
     (setq-local emacsvox-advice-completion--history-table ido-cur-list)
