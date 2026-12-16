@@ -100,22 +100,12 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
 
+(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
+
 (defun emacsvox-vertico--field-mask ()
   "Check the editable input before Vertico replaces it or drops its properties."
-  (when (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p))
-    (let ((pos (minibuffer-prompt-end))
-          (titles (emacsvox--buffer-name-prompt-p))
-          kind)
-      (while (and (< pos (point-max)) (not kind))
-        (setq kind
-              (cond
-               ((or (invisible-p pos)
-                    (eq (emacsvox-aural--password-at-p pos) 'hidden)) 'hidden)
-               ((get-char-property pos 'secret) t)
-               ;; Each buffer candidate has its own title masks.
-               ((and (not titles) (emacsvox-aural--password-at-p pos)) t))
-              pos (next-char-property-change pos (point-max))))
-      kind)))
+  (when (fboundp 'emacsvox--completion-field-mask)
+    (emacsvox--completion-field-mask (point-max))))
 
 (defun emacsvox-vertico--protect-choice (choice)
   "Preserve input, default and title masks on a speech copy of CHOICE."

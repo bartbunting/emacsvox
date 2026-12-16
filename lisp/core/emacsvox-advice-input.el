@@ -420,6 +420,23 @@ When CHOICE is a separate speech string, mark only that string."
   (or (eq minibuffer-history-variable 'buffer-name-history)
       (eq minibuffer-completion-table 'internal-complete-buffer)))
 
+(defun emacsvox--completion-field-mask (end)
+  "Return the protection on editable input up to END, excluding any candidate rows."
+  (when (minibufferp)
+    (let ((pos (minibuffer-prompt-end))
+          (titles (emacsvox--buffer-name-prompt-p))
+          kind)
+      (while (and (< pos end) (not kind))
+        (setq kind
+              (cond
+               ((or (invisible-p pos)
+                    (eq (emacsvox-aural--password-at-p pos) 'hidden)) 'hidden)
+               ((get-char-property pos 'secret) t)
+               ;; Each buffer candidate has its own title masks.
+               ((and (not titles) (emacsvox-aural--password-at-p pos)) t))
+              pos (next-char-property-change pos end)))
+      kind)))
+
 (defun emacsvox--protect-buffer-name (name)
   "Restore the title's masks on a speech copy of NAME."
   (when-let* ((buffer (get-buffer name))

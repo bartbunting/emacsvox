@@ -236,5 +236,73 @@
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list book other source)))))
 
+(ert-deftest emacsvox-ivy-graphical-private-field ()
+  "Keep a marked field private while choosing, completing, copying and reviewing."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((tts-speaker-process (make-pipe-process :name "ivy-test" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+         (emacsvox-aural-presentation-history-limit 50)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (ivy-last (make-ivy-state)) (ivy-history nil)
+         (kill-ring nil) (kill-ring-yank-pointer nil)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (ivy-auto-select-single-candidate nil)
+         (completing-read-function #'ivy-completing-read))
+    (unwind-protect
+        (pcase-dolist
+            (`(,kind ,keys ,expected)
+             '((secret "C-n RET" "StartSampleFrost")
+               (property "TAB C-e l RET" "StartSampleField")
+               (invisible "TAB C-e b RET" "StartSampleField")
+               (prefix "C-e b C-M-j" "StartSample")
+               (property "M-w RET" "StartSampleField")
+               (plain "TAB C-e b RET" "StartSampleField")))
+          (ert-info ((format "%s %s" kind keys))
+            (let ((emacsvox-aural-presentation-history nil)
+                  (unread-command-events nil)
+                  packets result reviewed)
+              (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text packets) (funcall queue text))))
+                (setq result
+                      (minibuffer-with-setup-hook
+                          (lambda ()
+                            (let ((start (minibuffer-prompt-end)))
+                              (pcase kind
+                                ('secret
+                                 (overlay-put (make-overlay start (point-max) nil nil t) 'secret t))
+                                ('prefix (overlay-put (make-overlay start (+ start 5)) 'secret t))
+                                ('property
+                                 (put-text-property start (point-max)
+                                                    'emacsvox-aural--password-source t))
+                                ('invisible (put-text-property start (point-max) 'invisible t))))
+                            (add-hook 'minibuffer-exit-hook
+                                      (lambda ()
+                                        (setq reviewed
+                                              (emacsvox-aural--feedback-copy
+                                               (emacsvox-aural-source-substring
+                                                (minibuffer-prompt-end) (point-max)))))
+                                      nil t)
+                            (setq unread-command-events (append (kbd keys) '(7))))
+                        (completing-read "Pick: " '("StartSampleField" "StartSampleFrost")
+                                         nil nil "StartSample")))
+                (when (equal keys "M-w RET")
+                  (should (equal (current-kill 0 t) "StartSampleField\nStartSampleFrost"))
+                  (call-interactively #'emacsvox-speak-current-kill))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (should (equal result expected))
+              (let ((spoken (apply #'concat (nreverse packets)))
+                    (case-fold-search nil))
+                (should (string-search "1 of 2" spoken))
+                (if (eq kind 'plain)
+                    (should (string-search expected spoken))
+                  (should (stringp reviewed))
+                  (dolist (trace (list spoken reviewed
+                                       (prin1-to-string emacsvox-aural-presentation-history)))
+                    (should-not (string-match-p "Start\\|Field\\|Frost" trace))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-ivy-tests)
 ;;; emacsvox-ivy-tests.el ends here

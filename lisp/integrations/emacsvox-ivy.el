@@ -54,6 +54,8 @@
 (declare-function ivy-state-collection "ivy" (state))
 (declare-function ivy-state-def "ivy" (state))
 (declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
+(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
 (declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
@@ -128,13 +130,44 @@
       (list (mapcar #'emacsvox-ivy--protect-name (car arguments)))
     arguments))
 
+(defvar-local emacsvox-ivy--field-mask nil
+  "Protection on the editable field in this Ivy prompt.")
+
+(defun emacsvox-ivy--protect-choice (choice)
+  "Keep masks from this field or from an individual buffer on CHOICE."
+  (cond
+   ((and emacsvox-ivy--field-mask (stringp choice))
+    (propertize choice 'emacsvox-aural--password-source emacsvox-ivy--field-mask))
+   ((emacsvox-ivy--buffer-reader-p) (emacsvox-ivy--protect-name choice))
+   (t choice)))
+
 (defun emacsvox-ivy--copy-candidates (original)
-  "Let ORIGINAL copy all matches with their title masks intact."
-  (if (or (use-region-p) (not (emacsvox-ivy--buffer-reader-p)))
+  "Let ORIGINAL copy all matches with their speech masks intact."
+  (if (or (use-region-p)
+          (not (or emacsvox-ivy--field-mask (emacsvox-ivy--buffer-reader-p))))
       (funcall original)
     ;; Ivy copies the collection, which can include rows outside the display.
-    (let ((ivy--old-cands (mapcar #'emacsvox-ivy--protect-name ivy--old-cands)))
+    (let ((ivy--old-cands (mapcar #'emacsvox-ivy--protect-choice ivy--old-cands)))
       (funcall original))))
+
+(defun emacsvox-ivy--prepare-prompt ()
+  "Protect the prompt and arrange to check the answer before exit hooks read it."
+  (emacsvox-ivy--protect-buffer-input)
+  (add-hook 'minibuffer-exit-hook #'emacsvox-ivy--protect-input -90 t))
+
+(defun emacsvox-ivy--protect-input ()
+  "Protect the field and its suggestions as Ivy replaces the display."
+  (when (and (minibufferp) (fboundp 'emacsvox--completion-field-mask))
+    (save-excursion
+      (goto-char (minibuffer-prompt-end))
+      (let* ((end (line-end-position))
+             (mask (emacsvox--completion-field-mask end)))
+        ;; A redraw can strip the only indication that the input was private.
+        (when mask (setq-local emacsvox-ivy--field-mask mask))
+        (when emacsvox-ivy--field-mask
+          (emacsvox--protect-yanked-range
+           (if mask end (point)) (point-max) emacsvox-ivy--field-mask)))))
+  (emacsvox-ivy--protect-buffer-input))
 
 (defun emacsvox-ivy--protect-buffer-input ()
   "Keep the buffer title protected as Ivy rewrites the prompt and input."
@@ -168,9 +201,7 @@
   "Speak current ivy selection."
   (pcase-let* ((`(,index ,count ,current ,extra) (emacsvox-ivy--display))
                (selected (and (<= 0 index) (< index count)))
-               (current (if (emacsvox-ivy--buffer-reader-p)
-                            (emacsvox-ivy--protect-name current)
-                          current))
+               (current (emacsvox-ivy--protect-choice current))
                (text (cond
                       (selected
                        (format "%d of %d, %s" (1+ index) count
@@ -198,7 +229,7 @@ Both keyboard navigation and asynchronous results update this display."
               (window (active-minibuffer-window)))
     (with-current-buffer (window-buffer window)
       (when (bound-and-true-p ivy--minibuffer)
-        (emacsvox-ivy--protect-buffer-input)
+        (emacsvox-ivy--protect-input)
         (let ((display (emacsvox-ivy--display)))
           (unless (equal display emacsvox-ivy--last-display)
             (emacsvox-ivy-speak-selection)
@@ -237,8 +268,7 @@ Both keyboard navigation and asynchronous results update this display."
       (list target :after
             (intern (format "emacsvox--advice-%s-after" target))))
     emacsvox-ivy--switch-targets)
-   '((ivy--minibuffer-setup :after emacsvox-ivy--protect-buffer-input)
-     (ivy--minibuffer-exit :before emacsvox-ivy--protect-buffer-input)
+   '((ivy--minibuffer-setup :after emacsvox-ivy--prepare-prompt)
      (ivy--wnd-cands-to-str :filter-args emacsvox-ivy--protect-buffer-rows)
      (ivy-kill-ring-save :around emacsvox-ivy--copy-candidates)
      (ivy--insert-minibuffer :after emacsvox--advice-ivy--insert-minibuffer-after)
