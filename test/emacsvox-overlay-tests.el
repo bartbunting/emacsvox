@@ -114,7 +114,8 @@
         (erase-buffer)
         (insert "Public")
         (should (equal (emacsvox-aural--mask-passwords (buffer-string)) "Public"))
-        (should-not (memq #'emacsvox--mirror-secret-edits after-change-functions)))
+        (should-not (memq #'emacsvox--mirror-secret-edits after-change-functions))
+        (should-not (memq #'emacsvox--watch-secret-edits after-change-major-mode-hook)))
       (should (equal (emacsvox-aural--mask-passwords (buffer-string)) "Source")))))
 
 (ert-deftest emacsvox-overlay-secret-copy-outlives-the-original ()
@@ -126,6 +127,7 @@
       (put category 'secret ?*)
       (overlay-put first 'category category)
       (text-mode)
+      ;; Inspecting the hook list before this edit can mask the failure.
       (goto-char 2)
       (insert "X")
       (let ((copy (buffer-substring 1 5)))

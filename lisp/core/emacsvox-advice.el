@@ -180,6 +180,18 @@ Org manages its own link visibility."
 
 (put 'emacsvox--secret-overlays 'permanent-local t)
 (put 'emacsvox--mirror-secret-edits 'permanent-local-hook t)
+(put 'emacsvox--watch-secret-edits 'permanent-local-hook t)
+
+(defun emacsvox--watch-secret-edits ()
+  "Keep the next insertion protected after a major mode change.
+Emacs 30 and 31 can skip the first edit when the local hook survives
+a mode change but the global value of `after-change-functions' is nil."
+  (add-hook 'after-change-functions #'emacsvox--mirror-secret-edits nil t))
+
+(defun emacsvox--unwatch-secret-edits ()
+  "Stop watching edits when the last secret overlay goes away."
+  (remove-hook 'after-change-functions #'emacsvox--mirror-secret-edits t)
+  (remove-hook 'after-change-major-mode-hook #'emacsvox--watch-secret-edits t))
 
 (defun emacsvox--refresh-overlay-secrets (start end &optional released)
   "Protect copies of text inserted under a secret overlay from START to END.
@@ -207,7 +219,7 @@ A deletion of OLD-LENGTH characters can make overlays evaporate."
           (cl-delete-if-not (lambda (pair) (eq (overlay-buffer (car pair)) (current-buffer)))
                             emacsvox--secret-overlays))
     (unless emacsvox--secret-overlays
-      (remove-hook 'after-change-functions #'emacsvox--mirror-secret-edits t)))
+      (emacsvox--unwatch-secret-edits)))
   (when emacsvox--secret-overlays
     (save-restriction
       (widen)
@@ -224,13 +236,14 @@ can be a password character and must never be copied."
           (progn
             (unless (assq overlay emacsvox--secret-overlays)
               (push (cons overlay (make-symbol "secret")) emacsvox--secret-overlays)
-              (add-hook 'after-change-functions #'emacsvox--mirror-secret-edits nil t))
+              (add-hook 'after-change-major-mode-hook #'emacsvox--watch-secret-edits nil t)
+              (emacsvox--watch-secret-edits))
             (emacsvox--refresh-overlay-secrets start end))
         (when-let* ((mask (alist-get overlay emacsvox--secret-overlays)))
           (setq emacsvox--secret-overlays (assq-delete-all overlay emacsvox--secret-overlays))
           (emacsvox--refresh-overlay-secrets start end mask)
           (unless emacsvox--secret-overlays
-            (remove-hook 'after-change-functions #'emacsvox--mirror-secret-edits t)))))))
+            (emacsvox--unwatch-secret-edits)))))))
 
 (defun emacsvox--mirror-overlay-voice (buffer start end)
   "Mirror the highest priority voiced overlay in BUFFER from START to END."
