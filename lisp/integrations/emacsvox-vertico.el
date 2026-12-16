@@ -95,6 +95,7 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--remember-minibuffer-choice "emacsvox-advice-input")
 (declare-function emacsvox--prepare-minibuffer-default "emacsvox-advice-input")
 (declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
@@ -292,15 +293,16 @@ currently highlighted candidate."
     (apply orig-fun args)))
 
 (defun emacsvox-vertico--report-match (matched)
-  "Present the accepted input once and return MATCHED unchanged.
+  "Record the accepted choice and return MATCHED unchanged.
 The match check can prompt or run an application validator.  Only
 Vertico should perform that check."
   (when (and matched (eq (car-safe emacsvox-vertico--exit-request) (current-buffer)))
     (let ((raw (cdr emacsvox-vertico--exit-request)))
       (setq emacsvox-vertico--exit-request nil)
-      (emacsvox-vertico--submit-candidate-feedback
-       (emacsvox-vertico-candidate-facts 'accepted raw)
-       'complete (emacsvox-vertico--protect-choice (minibuffer-contents)))))
+      (let ((facts (emacsvox-vertico-candidate-facts 'accepted raw)))
+        (if (fboundp 'emacsvox--remember-minibuffer-choice)
+            (emacsvox--remember-minibuffer-choice 'vertico facts 'complete)
+          (emacsvox-vertico--submit-candidate-feedback facts 'complete nil)))))
   matched)
 
 (defconst emacsvox-vertico--navigation-icons

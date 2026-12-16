@@ -229,6 +229,7 @@ the range passed to Emacs without requesting completions a second time."
       (emacsvox-advice-completion--in-region ems--interactive-fn-name original arguments)
     (apply original arguments)))
 
+(declare-function emacsvox--remember-minibuffer-choice "emacsvox-advice-input")
 (defvar emacsvox--minibuffer-choice)
 (defvar emacsvox--completion-choice nil
   "An explicit choice waiting for insertion, or the range Emacs inserted.")
@@ -255,7 +256,7 @@ the range passed to Emacs without requesting completions a second time."
               ;; Emacs normally strips the candidate's text properties.
               ;; A prefix argument can leave this input open for review.
               (emacsvox-advice-completion--protect-buffer-input)
-              (setq emacsvox--minibuffer-choice (cons num-input-keys facts)))
+              (emacsvox--remember-minibuffer-choice 'completion facts 'close-object))
             (setq emacsvox--completion-choice
                   (list (current-buffer) (marker-position start) (marker-position finish)
                         private facts))))

@@ -512,7 +512,13 @@ Match the strings Emacs printed without reading or evaluating the input."
        (emacsvox--speak-input-prompt (emacsvox--minibuffer-prompt-text) question))))))
 
 (defvar-local emacsvox--minibuffer-choice nil
-  "Input count and acceptance facts from a choice that can exit the prompt.")
+  "Input count and presentation arguments for a choice that can exit the prompt.")
+
+(defun emacsvox--remember-minibuffer-choice (module facts icon)
+  "Save MODULE, FACTS and ICON until the prompt stops its previous speech."
+  (setq emacsvox--minibuffer-choice
+        (list num-input-keys :module module :facts facts
+              :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))
 
 (defun emacsvox-minibuffer-exit-hook ()
   "Actions performed when exiting the minibuffer with Emacsvox loaded."
@@ -521,9 +527,7 @@ Match the strings Emacs printed without reading or evaluating the input."
   (let ((choice emacsvox--minibuffer-choice))
     (setq emacsvox--minibuffer-choice nil)
     (if (and choice (= (car choice) num-input-keys))
-        (emacsvox-aural-submit-actions
-         :module 'completion :occasion 'state-change :facts (cdr choice)
-         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object)))
+        (apply #'emacsvox-aural-submit-actions :occasion 'state-change (cdr choice))
       (emacsvox-icon 'close-object))))
 
 (defun emacsvox--question-around

@@ -219,59 +219,36 @@
          (lambda () (insert "large"))))
       (should (equal captured "large")))))
 
-(ert-deftest emacsvox-vertico-exit-accepts-one-selected-candidate ()
-  "Read the actual inserted text only after the original accepts it."
-  (with-temp-buffer
-    (let ((vertico--index 2)
-          (ems--interactive-fn-name 'vertico-exit)
-          calls
-          captured)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push 'feedback calls)
-              (setq captured (cons content arguments)))))
-        (should
-         (eq
-          'exited
-          (emacsvox--advice-vertico-exit-around
-           (lambda (&rest _)
-             (push 'original calls)
-             (insert "candidate")
-             (and (vertico--match-p (minibuffer-contents-no-properties)) 'exited))))))
-      (should (equal (nreverse calls) '(original feedback)))
-      (pcase-let* ((`(,content . ,arguments) captured)
-                   (facts (plist-get arguments :facts)))
-        (should (equal content "candidate"))
-        (should (equal (plist-get facts :events) '(accepted)))
-        (should (equal (plist-get facts :states) '(selected)))
-        (should (= (plist-get facts :completion-index) 2))
-        (should
-         (equal
-          (mapcar
-           #'emacsvox-aural-compatibility-action-value
-           (plist-get arguments :compatibility-actions))
-          '(complete)))))))
-
-(ert-deftest emacsvox-vertico-exit-input-accepts-raw-input ()
-  "Raw-input exit does not claim that the highlighted candidate was selected."
-  (with-temp-buffer
-    (insert "typed input")
-    (let ((vertico--index 2)
-          (ems--interactive-fn-name 'vertico-exit-input)
-          captured)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (setq captured (cons content arguments)))))
-        (emacsvox--advice-vertico-exit-around
-         (lambda (_) (vertico--match-p (minibuffer-contents-no-properties))) t))
-      (pcase-let* ((`(,content . ,arguments) captured)
-                   (facts (plist-get arguments :facts)))
-        (should (equal content "typed input"))
-        (should (equal (plist-get facts :events) '(accepted)))
-        (should-not (plist-member facts :states))
-        (should (= (plist-get facts :completion-index) -1))))))
+(ert-deftest emacsvox-vertico-exit-defers-one-acknowledgement ()
+  "Submit the actual selection or raw input facts once when the prompt closes."
+  (dolist (raw '(nil t))
+    (with-temp-buffer
+      (let ((vertico--index 2)
+            (emacsvox-pronounce-table (make-hash-table :test #'equal))
+            (ems--interactive-fn-name (if raw 'vertico-exit-input 'vertico-exit))
+            calls captured)
+        (cl-letf (((symbol-function 'tts-stop) (lambda (&rest _) (push 'stop calls)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest _) (ert-fail "Repeated the accepted text")))
+                  ((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest arguments)
+                     (push 'feedback calls)
+                     (setq captured arguments))))
+          (insert (if raw "typed input" "candidate"))
+          (should (emacsvox--advice-vertico-exit-around
+                   (lambda (_) (vertico--match-p (minibuffer-contents-no-properties))) raw))
+          (should-not calls)
+          (emacsvox-minibuffer-exit-hook))
+        (should (equal (nreverse calls) '(stop feedback)))
+        (should-not emacsvox--minibuffer-choice)
+        (let ((facts (plist-get captured :facts)))
+          (should (eq (plist-get captured :module) 'vertico))
+          (should (equal (plist-get facts :events) '(accepted)))
+          (should (equal (plist-get facts :states) (unless raw '(selected))))
+          (should (= (plist-get facts :completion-index) (if raw -1 2)))
+          (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                 (plist-get captured :compatibility-actions))
+                         '(complete))))))))
 
 (ert-deftest emacsvox-vertico-refused-exit-keeps-the-rejection ()
   "Retain Vertico's rejection without reporting an accepted candidate."
@@ -289,6 +266,7 @@
            (lambda (&rest _)
              (push 'original events)
              (should-not (vertico--match-p "candidate"))))))
+      (should-not emacsvox--minibuffer-choice)
       (should (equal events '("Match required" original))))))
 
 (ert-deftest emacsvox-vertico-candidate-navigation-submits-once ()
@@ -681,11 +659,12 @@
          (eq (plist-get context :icons-enabled) icons-enabled))))))
 
 (ert-deftest emacsvox-vertico-native-acceptance-presents-one-transaction ()
-  "Accepted content and its completion cue form one native transaction."
+  "Record only the completion cue, respecting the icon setting."
   (dolist (icons-enabled '(t nil))
     (with-temp-buffer
       (let ((vertico--index 2)
             (ems--interactive-fn-name 'vertico-exit)
+            (emacsvox-pronounce-table (make-hash-table :test #'equal))
             (emacsvox-aural-active-scheme 'default)
             (emacsvox-aural-enabled-feature-fragments nil)
             (emacsvox-aural-user-rules nil)
@@ -693,76 +672,43 @@
             (emacsvox-aural-buffer-rules nil)
             (emacsvox-aural-presentation-history nil)
             (emacsvox-aural-presentation-history-limit 20)
-            (emacsvox-aural--presentation-sequence 0)
-            (emacsvox-aural--submission-sequence 0)
-            (emacsvox-aural-plan-presented-hook nil)
             (emacsvox-use-icons icons-enabled)
-            (emacsvox-aural-face-presentation-enabled t)
-            (voice-lock-mode t)
-            (submit-function (symbol-function 'emacsvox-aural-submit))
-            events
-            submission)
-        (setq-local emacsvox-speak-voice-annotated-paragraphs t)
-        (cl-letf
-            (((symbol-function 'emacsvox-aural-submit)
-              (lambda (&rest arguments)
-                (setq submission (apply submit-function arguments))))
-             ((symbol-function 'tts-speak)
-              (lambda (prepared)
-                (with-temp-buffer
-                  (insert prepared)
-                  (tts-audio-format (point-min) (point-max)))))
-             ((symbol-function 'emacsvox-queue-resource)
-              (lambda (_resource) (push 'cue events)))
-             ((symbol-function 'tts-voice-reset-code)
-              (lambda () "RESET"))
-             ((symbol-function 'tts--protocol-queue-code) #'ignore)
-             ((symbol-function 'tts--protocol-queue-text)
-              (lambda (text) (push (list 'text text) events)))
-             ((symbol-function 'tts--protocol-silence) #'ignore))
-          (should
-           (eq
-            'exited
-            (emacsvox--advice-vertico-exit-around
-             (lambda (&rest _)
-               (insert (propertize "candidate" 'personality 'voice-lighten))
-               (and (vertico--match-p (minibuffer-contents-no-properties)) 'exited))))))
-        (should (emacsvox-aural-submission-p submission))
-        (should
-         (equal
-          (nreverse events)
-          (if icons-enabled
-              '(cue (text "candidate"))
-            '((text "candidate")))))
-        (should (= (length emacsvox-aural-presentation-history) 1))
-        (should
-         (= (emacsvox-aural-presentation-record-transaction-id
-             (emacsvox-aural-last-presentation))
-            1))
-        (let* ((plans (emacsvox-aural-submission-plans submission))
-               (plan (car plans))
-               (facts (emacsvox-aural-concrete-plan-facts plan))
-               (content (emacsvox-aural-concrete-plan-content plan))
-               (context (emacsvox-aural-concrete-plan-context plan)))
-          (should (= (length plans) 1))
-          (should (eq (plist-get facts :role) 'candidate))
-          (should (equal (plist-get facts :events) '(accepted)))
-          (should (equal (plist-get facts :states) '(selected)))
-          (should (= (plist-get facts :completion-index) 2))
-          (should
-           (equal
-            (mapcar
-             #'emacsvox-aural-concrete-action-cue
-             (emacsvox-aural-concrete-plan-before plan))
-            (and icons-enabled '(complete))))
-          (should
-           (eq
-            (emacsvox-aural-concrete-content-voice-request content)
-            'lighten))
-          (should (eq (plist-get context :module) 'vertico))
-          (should (eq (plist-get context :occasion) 'state-change))
-          (should
-           (eq (plist-get context :icons-enabled) icons-enabled)))))))
+            (tts-speaker-process (make-pipe-process :name "vertico-action" :noquery t))
+            (tts-notify-process nil) (tts-quiet nil) (tts-program "log-null")
+            events)
+        (unwind-protect
+            (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                      ((symbol-function 'emacsvox-queue-resource)
+                       (lambda (_resource) (push 'cue events)))
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text events))))
+              (emacsvox--advice-vertico-exit-around
+               (lambda () (vertico--match-p "candidate")))
+              (emacsvox-minibuffer-exit-hook)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (should (equal events (and icons-enabled '(cue))))
+              (should (= (length emacsvox-aural-presentation-history) (if icons-enabled 1 0)))
+              (when icons-enabled
+                (let* ((record (emacsvox-aural-last-presentation))
+                       (plans (emacsvox-aural-presentation-record-effective-plans record))
+                       (plan (car plans))
+                       (facts (emacsvox-aural-concrete-plan-facts plan))
+                       (context (emacsvox-aural-concrete-plan-context plan)))
+                  (should (= (length plans) 1))
+                  (should (eq (plist-get facts :role) 'candidate))
+                  (should (equal (plist-get facts :events) '(accepted)))
+                  (should (equal (plist-get facts :states) '(selected)))
+                  (should (= (plist-get facts :completion-index) 2))
+                  (should (equal (mapcar #'emacsvox-aural-concrete-action-cue
+                                         (emacsvox-aural-concrete-plan-before plan))
+                                 '(complete)))
+                  (should (eq (plist-get context :module) 'vertico))
+                  (should (eq (plist-get context :occasion) 'state-change)))))
+          (delete-process tts-speaker-process))))))
+
+(defun emacsvox-test--vertico-flush ()
+  "Deliver the displayed candidate before the next scripted key interrupts it."
+  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
 
 (ert-deftest emacsvox-vertico-graphical-protected-buffer-choice ()
   "Select, insert and review a buffer name with a protected title."
@@ -784,17 +730,29 @@
           (with-current-buffer book
             (setq-local header-line-format '((:propertize "ZebraPrivate" secret t))))
           (switch-to-buffer source)
-          (dolist (keys '("RET" "Z e b RET" "Z TAB C-e l RET" "M-p RET"))
-            (ert-info (keys)
+          (dolist (keys '(("RET") ("Z" "e" "b" "RET") ("Z" "TAB" "C-e l" "RET")
+                          ("M-p" "RET")))
+            (ert-info ((string-join keys " "))
               (let ((emacsvox-aural-presentation-history nil)
-                    (unread-command-events (append (kbd keys) '(7)))
+                    (unread-command-events nil) (commands keys)
                     (buffer-name-history (list (buffer-name book)))
-                    (default (if (equal keys "RET") book source))
+                    (default (if (equal keys '("RET")) book source))
                     packets result)
                 (cl-letf (((symbol-function 'process-send-string) #'ignore)
                           ((symbol-function 'tts--protocol-queue-text)
                            (lambda (text) (push text packets) (funcall queue text))))
-                  (setq result (read-buffer "Switch: " default nil))
+                  ;; Vertico can skip a redraw when more input is waiting.
+                  (setq result
+                        (minibuffer-with-setup-hook
+                            (lambda ()
+                              (add-hook
+                               'post-command-hook
+                               (lambda ()
+                                 (emacsvox-test--vertico-flush)
+                                 (setq unread-command-events
+                                       (append (kbd (or (pop commands) "C-g")) nil)))
+                               90 t))
+                          (read-buffer "Switch: " default nil)))
                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                 (should (equal (buffer-name book) result))
                 (let ((wire (apply #'concat (nreverse packets))))
@@ -837,6 +795,7 @@
                   (condition-case nil
                       (minibuffer-with-setup-hook
                           (lambda ()
+                            (add-hook 'post-command-hook #'emacsvox-test--vertico-flush 90 t)
                             (when setup (funcall setup (minibuffer-prompt-end)))
                             (setq unread-command-events (append (kbd keys) '(7 7))))
                         (funcall reader))
@@ -916,7 +875,8 @@
         (pcase-let
             ((`(,answer ,spoken ,plans)
               (emacsvox-test--vertico-read
-               keys (lambda () (completing-read "Pick: " '("Known") nil match "Unlisted")))))
+               keys (lambda () (completing-read "Pick: " '("Known") nil match "Unlisted"))
+               (lambda (_) (setq-local emacsvox-use-icons t)))))
           (should (equal answer expected))
           (when (eq require-match 'confirm)
             (should (= 1 (1- (length (split-string spoken "Confirm" nil))))))
@@ -1016,6 +976,36 @@
                      "No match"))
       (should (equal (emacsvox-test--vertico-event-text plans 'completion-input-updated)
                      (if retry "ar" ""))))))
+
+(ert-deftest emacsvox-vertico-graphical-return-after-stop ()
+  "An accepted choice has one completion sound after the prompt stops."
+  (dolist (icons '(t nil))
+    (let ((interrupt (symbol-function 'tts--interrupt-process)) events)
+      (cl-letf (((symbol-function 'tts--interrupt-process)
+                 (lambda (&rest args)
+                   (push 'stop events)
+                   (apply interrupt args)))
+                ((symbol-function 'emacsvox-queue-resource)
+                 (lambda (resource) (push (file-name-base resource) events))))
+        (pcase-let ((`(,result ,spoken ,plans)
+                     (emacsvox-test--vertico-read
+                      "RET" (lambda () (completing-read "Pick: " '("Known") nil t "Known"))
+                      (lambda (_) (setq-local emacsvox-use-icons icons)))))
+          (should (equal result "Known"))
+          (should (equal spoken "Pick: Known"))
+          (should (memq 'stop events))
+          (should (equal (seq-take-while #'stringp events) (and icons '("complete"))))
+          (should (= (cl-count "complete" events :test #'equal) (if icons 1 0)))
+          (should-not (member "close-object" events))
+          (when icons
+            (let* ((plan (car (last plans)))
+                   (facts (emacsvox-aural-concrete-plan-facts plan))
+                   (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (eq (plist-get context :module) 'vertico))
+              (should (eq (plist-get context :occasion) 'state-change))
+              (should (equal (plist-get facts :events) '(accepted)))
+              (should (equal (plist-get facts :states) '(selected)))
+              (should (equal (plist-get facts :completion-index) 0)))))))))
 
 (provide 'emacsvox-vertico-tests)
 ;;; emacsvox-vertico-tests.el ends here
