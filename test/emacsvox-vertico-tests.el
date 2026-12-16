@@ -1048,8 +1048,36 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
     (dolist (plan plans)
       (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
         (when (memq 'operation-failed (plist-get facts :events))
+          (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
+                      'navigation))
           (should-not (plist-get facts :states))
           (should (equal (plist-get facts :completion-index) -1)))))))
+
+(ert-deftest emacsvox-vertico-graphical-no-match-interrupts-stale-feedback ()
+  "Repeated navigation and Tab replace stale speech when no choice exists."
+  (dolist (tts-stop-immediately '(t nil))
+    (let ((interrupt (symbol-function 'tts--interrupt-process))
+          (stops 0) results)
+      (cl-letf (((symbol-function 'tts--interrupt-process)
+                 (lambda (&rest args)
+                   (cl-incf stops)
+                   (apply interrupt args))))
+        (pcase-let ((`(,value ,spoken ,_)
+                     (emacsvox-test--vertico-read
+                      "C-n C-p TAB TAB M-RET"
+                      (lambda () (completing-read "Pick: " '("Moon") nil nil "Mars"))
+                      (lambda (_)
+                        (add-hook 'pre-command-hook (lambda () (setq stops 0)) -90 t)
+                        (add-hook 'post-command-hook
+                                  (lambda ()
+                                    (when (memq this-command
+                                                '(vertico-next vertico-previous vertico-insert))
+                                      (push stops results)))
+                                  92 t))
+                      t)))
+          (should (equal value "Mars"))
+          (should (= 4 (1- (length (split-string spoken "No match" nil)))))
+          (should (equal results (make-list 4 (if tts-stop-immediately 1 0)))))))))
 
 (ert-deftest emacsvox-vertico-graphical-tab-no-match ()
   "A failed Tab keeps the input intact and permits the next edit."

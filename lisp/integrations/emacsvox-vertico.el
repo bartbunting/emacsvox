@@ -160,6 +160,14 @@ currently highlighted candidate."
         (apply #'emacsvox-aural-submit text arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))
 
+(defun emacsvox-vertico--no-match (occasion)
+  "Report an empty result for OCCASION without queuing stale failures."
+  (emacsvox-aural-submit
+   "No match" :module 'vertico :occasion occasion
+   :facts (emacsvox-vertico-candidate-facts 'operation-failed t)
+   :delivery-policy (unless tts-stop-immediately 'ordered)
+   :interruption-policy (if tts-stop-immediately 'lane 'none)))
+
 (defun emacsvox-vertico--inserted-content (before at-end)
   "Read the result of replacing BEFORE, shortening only an extension AT-END."
   (let ((after (minibuffer-contents-no-properties)))
@@ -265,8 +273,7 @@ currently highlighted candidate."
         (emacsvox-advice-completion--protect-buffer-input)))
     (when interactive-p
       (if (zerop vertico--total)
-          (emacsvox-vertico--submit-candidate-feedback
-           (emacsvox-vertico-candidate-facts 'operation-failed t) nil "No match")
+          (emacsvox-vertico--no-match 'state-change)
         ;; Tab inserts the first match even when the prompt had focus.
         (let ((vertico--index (max 0 vertico--index)))
           (emacsvox-vertico--submit-candidate-feedback
@@ -361,9 +368,7 @@ The interactive command marker expires before `post-command-hook' runs."
                 emacsvox-vertico--pending-navigation-icon nil)
     (unless suppress-p
       (cond
-       (no-match-p
-        (emacsvox-vertico--submit-candidate-feedback
-         (emacsvox-vertico-candidate-facts 'operation-failed t) nil "No match"))
+       (no-match-p (emacsvox-vertico--no-match 'navigation))
        ((or initial-p navigation-icon (and present-text-p (>= vertico--index 0)))
         (emacsvox-vertico--submit-candidate-feedback
          (emacsvox-vertico-candidate-facts) icon content))))
