@@ -381,15 +381,27 @@ also be inside the body when an article is folded automatically."
   (save-excursion
     (forward-line 0)
     (or (emacsvox-hide-parse-prefix)
-        (when (and (not (looking-at-p "^[ \t]*$"))
-                   (y-or-n-p "Define a new block prefix? "))
-          (let* ((text (read-from-minibuffer "Specify prefix: "))
-                 (prefix (list 'custom (length text) text)))
-            (when (and (not (string-search "\n" text))
-                       (emacsvox-hide-prefix-matches-this-line prefix))
-              (push (list (concat "^" (regexp-quote text)) 'custom)
-                    emacsvox-hide-prefix-token-table)
-              prefix))))))
+        ;; Return from the minibuffer can replace the reading command.
+        (let* ((text (let ((this-command this-command))
+                       (when (and (not (looking-at-p "^[ \t]*$"))
+                                  (y-or-n-p "Define a new block prefix? "))
+                         (read-from-minibuffer "Specify prefix: "))))
+               (prefix (and text (list 'custom (length text) text))))
+          (cond
+           ((null text)
+            (when (eq this-command 'emacsvox-hide-speak-block-sans-prefix)
+              (emacsvox-hide--report "Not on a block" '(:events (operation-failed))))
+            nil)
+           ((string-empty-p text) nil)
+           ((or (string-search "\n" text)
+                (not (emacsvox-hide-prefix-matches-this-line prefix)))
+            (emacsvox-hide--report
+             "Prefix does not match this line" '(:events (operation-failed)))
+            nil)
+           (t
+            (push (list (concat "^" (regexp-quote text)) 'custom)
+                  emacsvox-hide-prefix-token-table)
+            prefix))))))
 ;;;###autoload
 (defun emacsvox-hide-or-expose-block (&optional prefix)
   "Hide or expose a block of text.
@@ -455,7 +467,8 @@ Use the first body line in case the visible header has been edited."
   "Speaks current block after stripping its prefix. "
   (interactive)
   (let* ((new (unless (get-text-property (point) 'emacsvox-hidden-block)
-                (emacsvox-hide-current-block (emacsvox-hide-get-block-prefix))))
+                (when-let* ((prefix (emacsvox-hide-get-block-prefix)))
+                  (emacsvox-hide-current-block prefix))))
          (key (get-text-property (point) 'emacsvox-hide-block-prefix)))
     (when key
       (emacsvox-hide--read-block key new))))

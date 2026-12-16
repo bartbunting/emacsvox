@@ -648,6 +648,43 @@
           (should-not (emacsvox-hide-parse-prefix))
           (should-not (invisible-p (point))))))))
 
+(ert-deftest emacsvox-speak-block-graphical-prefix-retains-the-command ()
+  "Read or fold after Return without reporting a cancellation as failure."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-hide)
+  (save-window-excursion
+    (dolist (command '(emacsvox-hide-or-expose-block
+                       emacsvox-hide-speak-block-sans-prefix))
+      (dolist (answer '("[" "" "?"))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "[ Alpha\n[ Beta\nTail\n")
+          (goto-char 3)
+          (let* ((emacsvox-hide-prefix-token-table emacsvox-hide-prefix-token-table)
+                 (use-dialog-box nil) (last-nonmenu-event ?j)
+                 (y-or-n-p-use-read-key nil) (minibuffer-history nil)
+                 (emacsvox-speak-messages t) (inhibit-message nil)
+                 (current-prefix-arg nil)
+                 (this-command command)
+                 (readp (eq command 'emacsvox-hide-speak-block-sans-prefix))
+                 (unread-command-events (append '(?y) (string-to-list answer) '(13 7 7)))
+                 (output (emacsvox-test--block-output
+                          (lambda () (call-interactively this-command))))
+                 (wire (car output)))
+            (should-not (string-search "Not on a block" wire))
+            (should (= (1- (length (split-string wire "Prefix does not match this line")))
+                       (if (equal answer "?") 1 0)))
+            (when (equal answer "?")
+              (let ((plan (car (last output))))
+                (should (memq 'operation-failed
+                              (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+                (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
+                            (if readp 'inspection 'state-change)))))
+            (should (eq (and (string-search "Hid 2 custom lines" wire) t)
+                        (and (not readp) (equal answer "["))))
+            (should (eq (and (string-search "Alpha" wire) t)
+                        (and readp (equal answer "["))))))))))
+
 (ert-deftest emacsvox-speak-block-never-seeds-a-later-expansion ()
   "A silenced or failed review must not make quoted words available for insertion."
   (require 'emacsvox-hide)
