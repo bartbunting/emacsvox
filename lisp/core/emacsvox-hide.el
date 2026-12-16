@@ -189,6 +189,20 @@ STRING is the token's text."
     (overlay-put overlay 'priority 1)
     (overlay-put overlay 'invisible 'emacsvox-hidden-block)))
 
+(defvar emacsvox-last-message)
+
+(defun emacsvox-hide--report (text facts)
+  "Announce TEXT with FACTS once for each explicit block command."
+  (cl-flet ((report ()
+              (emacsvox-speak--echo-result
+               (or emacsvox-aural-module 'core) text facts
+               (if (eq this-command 'emacsvox-hide-speak-block-sans-prefix)
+                   'inspection
+                 'state-change))))
+    (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+        (let ((emacsvox-last-message nil)) (report))
+      (report))))
+
 (defun emacsvox-hide-current-block (prefix)
   "Hide block starting on current line identified by  PREFIX.
 Blocks are portions of the buffer having a common prefix.
@@ -201,10 +215,10 @@ Returns t if a block was found and hidden."
     (save-excursion
       (cond
        ((not prefix)
-        (message "Not on a block")
+        (emacsvox-hide--report "Not on a block" '(:events (operation-failed)))
         nil)
        ((= 1 (forward-line 1))
-        (message "At bottom of buffer. ")
+        (emacsvox-hide--report "At bottom of buffer." '(:events (operation-failed)))
         nil)
        (t                               ;start looking for a
                                         ;block
@@ -227,7 +241,9 @@ Returns t if a block was found and hidden."
           (message "Hid %s  %s lines"
                    count (cl-first prefix))
           t)
-         (t (message "Not on a block") nil)))))))
+         (t
+          (emacsvox-hide--report "Not on a block" '(:events (operation-failed)))
+          nil)))))))
 
 ;;;   Exposing a block
 
@@ -272,8 +288,9 @@ also be inside the body when an article is folded automatically."
                  block-name
                  (count-lines start end))
         end)
-       (t (message "Not on a hidden block")
-          nil)))))
+       (t
+        (emacsvox-hide--report "Not on a hidden block" '(:events (operation-failed)))
+        nil)))))
 
 ;;;   Hiding and exposing  all blocks in a buffer
 ;;;###autoload
@@ -373,29 +390,28 @@ buffer to be hidden or exposed."
   (unless (get-text-property (point) 'emacsvox-hidden-block)
     (emacsvox-hide-current-block
      (emacsvox-hide-get-block-prefix)))
-  (if-let* ((prefix (get-text-property (point) 'emacsvox-hide-block-prefix)))
-      (pcase-let* ((`(,start . ,end) (emacsvox-hide--block-bounds))
-                   (copy (emacsvox-aural-source-substring start end))
-                   (text (replace-regexp-in-string
-                          (concat "^" (regexp-quote prefix)) " " copy t t))
-                   (icon nil))
-        ;; Finish preparing the copy before submitting it from the source.
-        ;; The reusable speech buffer is also searchable by word expansion.
-        (remove-list-of-text-properties
-         0 (length text) (list 'invisible 'intangible 'cursor-intangible
-                               'emacsvox-hide-block-prefix
-                               emacsvox-aural-source-invisible-property) text)
-        (with-temp-buffer
-          (insert text)
-          (if (>= (length text) ems--large-text-size)
-              (progn
-                (goto-char (point-min))
-                (vertical-motion (max 1 (window-body-height)))
-                (setq icon 'scroll text (substring text 0 (1- (point)))))
-            (when emacsvox-speak-paragraph-personality
-              (emacsvox-speak--mark-paragraphs (point-min) (point-max) text))))
-        (emacsvox-aural--submit-passage text icon))
-    (message "Not on a hidden block")))
+  (when-let* ((prefix (get-text-property (point) 'emacsvox-hide-block-prefix)))
+    (pcase-let* ((`(,start . ,end) (emacsvox-hide--block-bounds))
+                 (copy (emacsvox-aural-source-substring start end))
+                 (text (replace-regexp-in-string
+                        (concat "^" (regexp-quote prefix)) " " copy t t))
+                 (icon nil))
+      ;; Finish preparing the copy before submitting it from the source.
+      ;; The reusable speech buffer is also searchable by word expansion.
+      (remove-list-of-text-properties
+       0 (length text) (list 'invisible 'intangible 'cursor-intangible
+                             'emacsvox-hide-block-prefix
+                             emacsvox-aural-source-invisible-property) text)
+      (with-temp-buffer
+        (insert text)
+        (if (>= (length text) ems--large-text-size)
+            (progn
+              (goto-char (point-min))
+              (vertical-motion (max 1 (window-body-height)))
+              (setq icon 'scroll text (substring text 0 (1- (point)))))
+          (when emacsvox-speak-paragraph-personality
+            (emacsvox-speak--mark-paragraphs (point-min) (point-max) text))))
+      (emacsvox-aural--submit-passage text icon))))
 
 (provide 'emacsvox-hide)
 

@@ -777,6 +777,56 @@
             (should (equal (buffer-string) input))
             (should-not (buffer-modified-p))))))))
 
+(defun emacsvox-test--block-output (action)
+  "Return protocol output and speech plans for a folded block ACTION."
+  (let* ((speaker (make-pipe-process :name "block-review" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-program "log-null") (tts-stop-immediately t)
+         (tts-stopped-hook nil) (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (target text)
+                     (when (eq speaker target) (push text writes)))))
+          (funcall action)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (cons (apply #'concat (nreverse writes)) (nreverse plans)))
+      (delete-process speaker))))
+
+(ert-deftest emacsvox-speak-block-graphical-failure-is-spoken-once-per-attempt ()
+  "A single quoted line has no block, even on a second inspection."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-hide)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "> Alone\nTail\n")
+      (goto-char 1)
+      (let* ((emacsvox-speak-messages t) (inhibit-message nil)
+             (emacsvox-last-message nil) (current-prefix-arg nil)
+             (action (lambda () (call-interactively this-command))))
+        (dolist (this-command '(emacsvox-hide-speak-block-sans-prefix
+                                emacsvox-hide-or-expose-block))
+          (dotimes (_ 2)
+            (pcase-let ((`(,wire . ,plans) (emacsvox-test--block-output action)))
+              (should (string-match "Not on a block" wire))
+              (should-not (string-match-p "Not on" wire (match-end 0)))
+              (should (= (length plans) 1))
+              (should (equal (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                        :events)
+                             '(operation-failed)))))
+          (let ((emacsvox-speak-messages nil))
+            (should-not (cdr (emacsvox-test--block-output action)))))
+        (should-not (get-text-property 1 'emacsvox-hidden-block))
+        (should (= (point) 1))))))
+
 (ert-deftest emacsvox-speak-message-repeat-copies-only-the-replayed-line ()
   "Logging, repetition counts and multiline messages must preserve a mask."
   (let ((message-log-max 300)
