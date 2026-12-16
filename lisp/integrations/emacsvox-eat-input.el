@@ -349,6 +349,18 @@ reaches this advice."
           '(eat))
   "Current Eat targets that receive native after advice.")
 
+(defun emacsvox-eat--remember-alternate-submit ()
+  "Remember the visible display for a single eligible Return in a shell."
+  (when (and emacsvox-eat--alternate-screen-output
+             (not emacsvox-eat--alternate-multiline-input-p)
+             (eq emacsvox-eat-application-profile 'terminal)
+             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+             (not (eq emacsvox-eat--output-skip-row-p 'protected))
+             (not emacsvox-eat--secure-input-active-p)
+             (emacsvox-eat--automatic-eligible-p))
+    (setq emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot))
+  (setq emacsvox-eat--alternate-multiline-input-p nil))
+
 (defun emacsvox-eat--interrupt-for-submit ()
   "Stop main speech before submitting foreground terminal input."
   (when (and eat-terminal (emacsvox-eat--foreground-p))
@@ -360,9 +372,17 @@ reaches this advice."
   "Prepare line input, interrupting speech only when sending a newline.
 NO-NEWLINE and edits before the terminal end leave speech running."
   (emacsvox-eat--output-input-boundary)
+  (when (and eat-terminal (bound-and-true-p eat--line-mode)
+             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+             (<= (eat-term-end eat-terminal) (point))
+             (save-excursion
+               (goto-char (eat-term-end eat-terminal))
+               (re-search-forward "[\r\n]" nil t)))
+    (setq emacsvox-eat--alternate-multiline-input-p t))
   (when (and (not no-newline) eat-terminal
              (<= (eat-term-end eat-terminal) (point)))
-    (emacsvox-eat--interrupt-for-submit)))
+    (emacsvox-eat--interrupt-for-submit)
+    (emacsvox-eat--remember-alternate-submit)))
 
 (defconst emacsvox-eat--before-advice
   '((eat-reset . emacsvox--advice-eat-reset-before)
@@ -1035,6 +1055,7 @@ padding, but require all unrelated rows to remain equal."
       (when (eq action 'submit)
         (when (> (or count 1) 0)
           (emacsvox-eat--interrupt-for-submit)
+          (when (= (or count 1) 1) (emacsvox-eat--remember-alternate-submit))
           (emacsvox-eat--remember-menu-submit))
         (setq emacsvox-eat--input-row-offset nil
               emacsvox-eat--input-start-row nil
@@ -1066,6 +1087,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
           (progn
             (emacsvox-eat--commit-deletion serial)
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
+        (setq emacsvox-eat--alternate-submission nil)
         (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
         (when (and serial emacsvox-eat--deletion-intent
                    (= serial

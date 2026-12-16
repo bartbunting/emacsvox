@@ -105,6 +105,15 @@ After a screen replacement only the size and digest remain for Return.")
 (defvar-local emacsvox-eat--output-continuity-lost-p nil
   "Non-nil when the pending burst can no longer be collected as appended output.")
 
+(defvar-local emacsvox-eat--alternate-screen-output nil
+  "Whether to announce confirmed shell replies on this alternate screen.")
+
+(defvar-local emacsvox-eat--alternate-multiline-input-p nil
+  "Whether the next reply may contain a multiline input echo.")
+
+(defvar-local emacsvox-eat--alternate-submission nil
+  "Redacted screen at Return, valid for one foreground shell reply.")
+
 (defvar-local emacsvox-eat--submitted-menu nil
   "Question marker, expected rendered answer and deadline for a submitted menu.")
 
@@ -184,6 +193,7 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
             (plist-get paste :characters) 0
             (plist-get paste :truncated) nil))
     (setq emacsvox-eat--output-frontier nil
+          emacsvox-eat--alternate-submission nil
           emacsvox-eat--paste-echo paste
           emacsvox-eat--paste-ended-at (and keep-paste emacsvox-eat--paste-ended-at)
           emacsvox-eat--output-partial ""
@@ -240,6 +250,7 @@ before a row separator."
   "Exclude the current input row from output collection.
 A SUBMIT can arrive before the terminal echoes a preceding paste."
   (emacsvox-eat--forget-submitted-menu)
+  (setq emacsvox-eat--alternate-submission nil)
   (emacsvox-eat--clear-unfinished-output)
   ;; Another key can arrive before the program finishes echoing protected
   ;; input. Only a line boundary or identified prompt can release that row.
@@ -599,17 +610,18 @@ on the first row.  Only a complete match can exclude the echo."
   "Remember how to recognize a multiline echo of TEXT in TERMINAL."
   (when (and (stringp text) (string-match-p "[\r\n]" text)
              (not emacsvox-eat--secure-input-active-p)
-             (not (eq emacsvox-eat--output-skip-row-p 'protected))
-             (not (eat-term-in-alternative-display-p terminal)))
-    (let* ((cursor (eat-term-display-cursor terminal))
-           (start (emacsvox-eat--paste-cursor-position cursor))
-           (input (emacsvox-eat--paste-display-text text start)))
-      (setq emacsvox-eat--paste-echo
-            (list :start start
-                  :size (length input) :digest (secure-hash 'sha256 input)
-                  :lines emacsvox-eat--collected-output-lines
-                  :characters emacsvox-eat--collected-output-characters
-                  :truncated emacsvox-eat--collected-output-truncated-p)))))
+             (not (eq emacsvox-eat--output-skip-row-p 'protected)))
+    (if (eat-term-in-alternative-display-p terminal)
+        (setq emacsvox-eat--alternate-multiline-input-p t)
+      (let* ((cursor (eat-term-display-cursor terminal))
+             (start (emacsvox-eat--paste-cursor-position cursor))
+             (input (emacsvox-eat--paste-display-text text start)))
+        (setq emacsvox-eat--paste-echo
+              (list :start start
+                    :size (length input) :digest (secure-hash 'sha256 input)
+                    :lines emacsvox-eat--collected-output-lines
+                    :characters emacsvox-eat--collected-output-characters
+                    :truncated emacsvox-eat--collected-output-truncated-p))))))
 
 (defun emacsvox-eat--match-paste-echo (limit width)
   "Exclude a complete multiline echo before LIMIT at terminal WIDTH.
@@ -828,6 +840,69 @@ Screen replacements cannot establish a new output boundary."
           (when emacsvox-eat--prompt-overflow-p
             (setq emacsvox-eat--prompt-overflow-p nil)
             (emacsvox-eat--prune-prompt-ranges)))))))
+
+(defun emacsvox-eat--alternate-prompt (screen)
+  "Return a shell-like prompt ending at the visible cursor in SCREEN.
+Require an unobstructed row.  A divider or text beyond the cursor
+could belong to another pane."
+  (when-let* (((plist-get screen :alternate-screen))
+              ((not (eq (plist-get screen :cursor-type) :invisible)))
+              ((not (plist-get screen :cursor-past-margin)))
+              (row (plist-get screen :cursor-row))
+              (line (nth row (plist-get screen :rows)))
+              (column (plist-get screen :cursor-column))
+              ((not (string-match-p "[│┃║|]" line)))
+              (prefix (string-trim-right line))
+              ((string-match-p (rx (any "$#%>❯") string-end) prefix))
+              ((<= (string-width prefix) column (string-width line))))
+    (substring line 0 (+ (length prefix) (- column (string-width prefix))))))
+
+(defun emacsvox-eat--alternate-command-row (before after)
+  "Find the submitted row from BEFORE on the new alternate screen AFTER.
+Allow a final echo to extend the input row.  When the shell scrolls,
+require surviving history above the command and a cursor near the bottom.
+The last row can be a status bar that changes independently."
+  (when-let* ((start (plist-get before :cursor-row))
+              (end (plist-get after :cursor-row))
+              ((<= start end))
+              (old (plist-get before :rows))
+              (new (plist-get after :rows))
+              (input (nth start old))
+              ((not (string-blank-p input)))
+              (row (emacsvox-eat--suffix-prefix-row-overlap
+                    (seq-take old start) (seq-take new end)))
+              ((or (= row start)
+                   (and (> row 0) (>= end (- (cdr (plist-get after :size)) 2)))))
+              (echo (nth row new))
+              ((string-prefix-p input echo))
+              ;; A wrapped input could otherwise be read back as output.
+              ((< (string-width echo) (car (plist-get after :size))))
+              ((seq-every-p #'string-blank-p
+                            (seq-take (nthcdr (1+ start) old) (- end start)))))
+    row))
+
+(defun emacsvox-eat--alternate-reply (screen)
+  "Return the matching prompt and newly exposed rows in SCREEN once.
+Keep waiting across partial replies while the command remains visible.
+The prompt must have preceded the input even when its echo arrived late."
+  (when-let* ((before emacsvox-eat--alternate-submission))
+    (let ((row (emacsvox-eat--alternate-command-row before screen))
+          (end (plist-get screen :cursor-row)))
+      (cond
+       ((null row) (setq emacsvox-eat--alternate-submission nil))
+       ((< row end)
+        (when-let* ((prompt (emacsvox-eat--alternate-prompt screen))
+                    (input (nth (plist-get before :cursor-row) (plist-get before :rows)))
+                    ((string-prefix-p prompt input))
+                    ;; A shell can paint the space after its sign separately.
+                    ((not (and (not (string-suffix-p " " prompt))
+                               (string-prefix-p (concat prompt " ") input)))))
+          (setq emacsvox-eat--alternate-submission nil)
+          (let ((rows (emacsvox-eat--list-slice (plist-get screen :rows)
+                                                 (1+ row) end)))
+            ;; A second command can arrive in the same redraw.
+            (unless (seq-some (lambda (line) (string-prefix-p prompt line)) rows)
+              (cons prompt rows)))))))))
 
 (defun emacsvox-eat--complete-output-rows (diff snapshot)
   "Return conservative complete output rows represented by DIFF and SNAPSHOT.
