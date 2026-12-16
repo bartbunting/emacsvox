@@ -220,12 +220,20 @@ Stay on the current choice when the search fails."
      :facts '(:events (operation-failed))
      :compatibility-actions (list (emacsvox-aural-compatibility-icon 'search-miss)))))
 
+(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
+
+(defun emacsvox-speak-completion--protected-field-p ()
+  "Check the field independently of masks on individual buffer names."
+  (emacsvox-aural--protected-input-p
+   (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p)
+        (emacsvox--buffer-name-prompt-p))))
+
 (defun emacsvox-completion-setup-hook ()
   "Set things up for emacsvox."
   ;; The list can outlive its source and gain more rows during scrolling.
   ;; Keep the mask on the list without changing the values Emacs can insert.
   (when (bufferp standard-output)
-    (let ((private (and (emacsvox-aural--protected-input-p) t)))
+    (let ((private (and (emacsvox-speak-completion--protected-field-p) t)))
       (with-current-buffer standard-output
         (setq-local emacsvox-aural--private-completions private))))
   (emacsvox-icon 'help))

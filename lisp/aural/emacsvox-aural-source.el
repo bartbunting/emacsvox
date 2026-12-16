@@ -201,14 +201,17 @@ the display, which may happen after the command has spoken."
                            (get-text-property position 'eww-form))))
              (equal (plist-get form :type) "password")))))
 
-(defun emacsvox-aural--protected-input-p ()
+(defun emacsvox-aural--protected-input-p (&optional buffer-names)
   "Return non-nil when feedback could quote masked or hidden input.
+For BUFFER-NAMES each candidate has its own title masks.  Ignore a
+provisional mask on their common prefix when checking the field.
 Completion and error strings can lose source properties.  Inspect both
 sides of point because a completion can start or end at a field boundary."
   (or (emacsvox-aural--password-input-start)
       (cl-some (lambda (pos)
                  (and (<= (point-min) pos) (< pos (point-max))
-                      (or (emacsvox-aural--password-at-p pos)
+                      (or (let ((mask (emacsvox-aural--password-at-p pos)))
+                            (and mask (not (and buffer-names (eq mask 'buffer-prefix)))))
                           (get-char-property pos 'secret)
                           (invisible-p pos))))
                (list (point) (1- (point))))))

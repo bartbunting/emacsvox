@@ -40,6 +40,7 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 
+(declare-function emacsvox-speak-completion--protected-field-p "emacsvox-speak-completion")
 (declare-function emacsvox-speak--password-edit "emacsvox-speak-characters"
                   (position &optional insertion-end))
 
@@ -238,7 +239,7 @@ the range passed to Emacs without requesting completions a second time."
                               ((eq (current-buffer)
                                    (buffer-local-value 'completion-reference-buffer list-buffer))))
                     list-buffer))
-         (private (or (emacsvox-aural--protected-input-p)
+         (private (or (emacsvox-speak-completion--protected-field-p)
                       (and choices (buffer-local-value 'emacsvox-aural--private-completions choices))))
          (order (and choices (buffer-local-value 'emacsvox-speak-completion--order choices)))
          (index (and order (gethash item order)))
@@ -287,7 +288,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
                       (options (list :module 'completion :occasion 'state-change :facts facts
                                      :compatibility-actions
                                      (list (emacsvox-aural-compatibility-icon icon)))))
-                 (if (and (not private) (not (emacsvox-aural--protected-input-p))
+                 (if (and (not private) (not (emacsvox-speak-completion--protected-field-p))
                           (<= (point-min) start) (< start end) (<= end (point-max)))
                      (apply #'emacsvox-aural-submit
                             (emacsvox-aural-source-substring start end) options)
@@ -297,7 +298,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 
 (declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
-(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
   "Restore title masks before Emacs renders the choices in ARGUMENTS.
@@ -322,15 +323,30 @@ several names.  Keep protection from every matching title."
   (when (and (minibufferp) (emacsvox--buffer-name-prompt-p))
     (let* ((input (minibuffer-contents-no-properties))
            (match (get-buffer input))
-           (buffers (if match (list match) (and partial (buffer-list)))))
+           (buffers (if match (list match) (and partial (buffer-list))))
+           (start (minibuffer-prompt-end))
+           (property 'emacsvox-aural--password-source))
+      ;; Emacs can keep the shared letters when it inserts a choice.
+      ;; Replace only their provisional masks once the name is known.
+      (when match
+        (let ((pos start))
+          (with-silent-modifications
+            (while (setq pos (text-property-any pos (point-max) property 'buffer-prefix))
+              (remove-list-of-text-properties
+               pos (next-single-property-change pos property nil (point-max))
+               (list property))))))
       (unless (string-empty-p input)
         (dolist (buffer buffers)
           (when-let* ((name (buffer-name buffer))
                       ((string-prefix-p input name completion-ignore-case))
                       (source (emacsvox--protect-buffer-name name))
-                      ((not (eq name source))))
-            (emacsvox--protect-default-copies
-             (substring source 0 (length input)) (list (minibuffer-prompt-end)))))))))
+                      ((not (eq name source)))
+                      (prefix (substring source 0 (length input))))
+            (pcase-dolist (`(,from ,to ,props) (object-intervals prefix))
+              (when-let* ((kind (plist-get props property)))
+                (emacsvox--protect-yanked-range
+                 (+ start from) (+ start to)
+                 (if (or match (eq kind 'hidden)) kind 'buffer-prefix))))))))))
 
 (defun emacsvox-advice-completion--minibuffer-result (before at-end result status)
   "Report a change from BEFORE, inline STATUS or a list of matches.
@@ -362,7 +378,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   (if (ems-interactive-p target)
       (let* ((source (current-buffer))
              (at-end (eobp))
-             (protected (emacsvox-aural--protected-input-p))
+             (protected (emacsvox-speak-completion--protected-field-p))
              (before (unless protected (minibuffer-contents-no-properties)))
              (status (list source))
              (result (let ((emacsvox--minibuffer-completion-status status))
@@ -370,7 +386,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
         ;; A repeated Tab scrolls or enters the existing list.  Switching
         ;; to it announces the selection in the destination buffer.
         (when (and (eq source (current-buffer)) (not protected)
-                   (not (emacsvox-aural--protected-input-p)))
+                   (not (emacsvox-speak-completion--protected-field-p)))
           (emacsvox-advice-completion--minibuffer-result before at-end result (cdr status)))
         result)
     (apply original arguments)))

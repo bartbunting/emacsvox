@@ -1088,8 +1088,11 @@
         (save-window-excursion
           (with-current-buffer private
             (setq-local header-line-format '((:propertize "YarrowSecret" secret t))))
-          (dolist (keys '("Y a r ? M-<down> C-u M-RET C-e l RET"
-                          "Y a r TAB TAB M-<down> C-u M-RET C-e l RET"))
+          (pcase-dolist
+              (`(,keys ,chosen)
+               (list (list "Y a r ? M-<down> C-u M-RET C-e l RET" private)
+                     (list "Y a r TAB TAB M-<down> C-u M-RET C-e l RET" private)
+                     (list "Y a r TAB TAB M-<down> M-<down> C-u M-RET C-e l RET" public)))
             (ert-info (keys)
               (let ((unread-command-events (append (kbd keys) '(7)))
                     (emacsvox-aural-presentation-history nil)
@@ -1098,11 +1101,16 @@
                 (cl-letf (((symbol-function 'process-send-string) #'ignore)
                           ((symbol-function 'tts--protocol-queue-text)
                            (lambda (text) (push text packets) (funcall queue text))))
-                  (should (equal (buffer-name private) (read-buffer "Review: " nil nil)))
+                  (should (equal (buffer-name chosen) (read-buffer "Review: " nil nil)))
                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                 (let ((wire (apply #'concat (nreverse packets))))
                   (should-not (string-search "ecret" wire))
-                  (should (string-search "Review: hidden password: Reader" wire)))
+                  (should-not (string-search "hidden completion" wire))
+                  (should (string-search "hidden password: Reader" wire))
+                  (should (string-search (if (eq chosen public)
+                                             "Review: YarrowSummary: Worker"
+                                           "Review: hidden password: Reader")
+                                         wire)))
                 (should emacsvox-aural-presentation-history)
                 (should-not (string-search "ecret"
                                            (format "%S" emacsvox-aural-presentation-history)))))))
