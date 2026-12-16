@@ -1423,7 +1423,6 @@ to ORIGINAL unchanged."
      describe-minor-mode-from-symbol
      describe-personal-keybindings describe-theme)
     "Speak help produced by an interactive description command."
-  (emacsvox-icon 'help)
   (emacsvox-speak-help))
 
 (emacsvox-advice--define-interactive-after-advice

@@ -162,15 +162,11 @@ Only INITIAL speech follows the prompt stop and includes the question cue."
     (with-current-buffer buffer (use-local-map map))
     (if (and (plist-get context :modal) (not (plist-get context :reviewing)))
         (save-window-excursion
-          (pop-to-buffer buffer)
-          (goto-char (point-min))
-          (emacsvox-speak-buffer)
+          (emacsvox-speak--help-page buffer)
           (setf (plist-get context :reviewing) t)
           (unwind-protect (recursive-edit)
             (setf (plist-get context :reviewing) nil)))
-      (pop-to-buffer buffer)
-      (goto-char (point-min))
-      (emacsvox-speak-buffer))))
+      (emacsvox-speak--help-page buffer))))
 
 (defun emacsvox--advice-read-multiple-choice-around
     (original prompt choices &optional help-string show-help long-form)

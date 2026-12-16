@@ -184,6 +184,52 @@
     (should emacsvox-speak-messages)
     (should-not inhibit-message)))
 
+(ert-deftest emacsvox-help-page-starts-with-a-single-cue-after-the-stop ()
+  "Open an actual Help page, read it, then return to the source."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (save-window-excursion
+    (let ((old-help (get-buffer "*Help*")))
+      (when old-help
+        (with-current-buffer old-help (rename-buffer " *previous help*" t)))
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Source line")
+            (let ((source (current-buffer)) (help-window-select nil)
+                  (emacsvox-speak-messages nil) (current-prefix-arg nil)
+                  (prefix-arg nil) (tts-quiet nil) (tts-stop-immediately t)
+                  (emacsvox-use-icons t) events)
+              (cl-letf (((symbol-function 'tts-stop)
+                         (lambda (&rest _) (push 'stop events)))
+                        ((symbol-function 'emacsvox-icon)
+                         (lambda (icon) (when (eq icon 'help) (push 'help events))))
+                        ((symbol-function 'tts-speak)
+                         (lambda (text)
+                           (when (and (derived-mode-p 'help-mode)
+                                      (string-search "next-line" text))
+                             (let* ((plan (emacsvox-aural-concrete-plan-at 0 text))
+                                    (before (emacsvox-aural-concrete-plan-before plan)))
+                               (dolist (action before)
+                                 (when (eq (emacsvox-aural-concrete-action-cue action) 'help)
+                                   (push 'help events)))
+                               (push 'page events))))))
+                (dolist (keys '("C-h k C-n" "C-e h" "C-h f next-line RET"))
+                  (setq events nil)
+                  (execute-kbd-macro (kbd keys))
+                  (should (derived-mode-p 'help-mode))
+                  (should (= (point) (point-min)))
+                  ;; Ignore any prompts before the page opens.
+                  (should (= (cl-count 'help events) 1))
+                  (should (= (cl-count 'page events) 1))
+                  (should (equal (seq-take events 3) '(page help stop)))
+                  (unless (equal keys "C-h k C-n")
+                    (execute-kbd-macro (kbd "q"))
+                    (should (eq (window-buffer) source)))))))
+        (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
+        (when old-help (with-current-buffer old-help (rename-buffer "*Help*")))))))
+
 (ert-deftest emacsvox-describe-key-speaks-help-for-nil-result ()
   "Interactive key description speaks Help when its original result is nil."
   (let ((ems--interactive-fn-name 'describe-key)
@@ -197,7 +243,7 @@
     (should
      (equal
       (nreverse events)
-      '((icon help) speak-help)))))
+      '(speak-help)))))
 
 (ert-deftest emacsvox-describe-keymap-preserves-non-nil-result ()
   "Interactive keymap description returns a non-nil result without speech."
@@ -230,7 +276,7 @@
     (should
      (equal
       (nreverse events)
-      '((icon help) speak-help)))))
+      '(speak-help)))))
 
 (ert-deftest emacsvox-apropos-feedback-is-target-aware ()
   "Only the matching Apropos command cues and announces its result window."

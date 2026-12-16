@@ -246,8 +246,7 @@ values separately.  Keep editing the real value through ORIGINAL."
   "Announce interactive key help and return RESULT unchanged.
 TARGET identifies the key-description command."
   (when (ems-interactive-p target)
-    (emacsvox-icon 'help)
-    (unless result
+    (if result (emacsvox-icon 'help)
       (emacsvox-speak-help)))
   result)
 

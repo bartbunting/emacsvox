@@ -327,8 +327,8 @@ Return nil for a region large enough to require windowful speech."
           (emacsvox-speak--mark-paragraphs start end text))
         text))))
 
-(defun emacsvox-speak--windowful-in-range (start end)
-  "Read at most one windowful from the beginning of START through END.
+(defun emacsvox-speak--windowful-in-range (start end &optional icon)
+  "Read one windowful from START through END, with ICON before the scroll cue.
 Point may be at the far end of the selection or partway along a line.
 Measure the text in place without recentering or changing the layout."
   (save-excursion
@@ -338,7 +338,8 @@ Measure the text in place without recentering or changing the layout."
       (let ((window (get-buffer-window (current-buffer))))
         (vertical-motion (max 1 (window-body-height window)) window))
       (emacsvox-aural--submit-passage
-       (emacsvox-aural-source-substring (point-min) (point)) 'scroll))))
+       (emacsvox-aural-source-substring (point-min) (point))
+       (if icon (list icon 'scroll) 'scroll)))))
 
 (defun emacsvox-speak-region (start end)
   "Speak region bounded by start and end. "
@@ -1114,6 +1115,10 @@ Negative prefix arg will read from start of current paragraph to point. "
 With prefix ARG, speaks the rest of the buffer from point.
 Negative prefix arg speaks from start of buffer to point. "
   (interactive "P")
+  (emacsvox-speak--buffer arg))
+
+(defun emacsvox-speak--buffer (arg &optional icon)
+  "Read the range selected by ARG, putting ICON on the first passage."
   (when arg (setq arg (prefix-numeric-value arg)))
   (tts-stop 'all)
   (let ((tts-stop-immediately nil) ; Both lanes have already stopped.
@@ -1129,14 +1134,14 @@ Negative prefix arg speaks from start of buffer to point. "
      (t (setq start (point-min)
               end (point))))
     (if-let* ((text (emacsvox-speak-region-content start end)))
-        (emacsvox-aural--submit-passage text)
+        (emacsvox-aural--submit-passage text icon)
       ;; A whole-buffer fallback starts on the current display line.
       ;; A background buffer has no selected line, so start at its point.
       (unless arg
         (setq start (save-excursion
                       (when (eq (current-buffer) (window-buffer)) (vertical-motion 0))
                       (point))))
-      (emacsvox-speak--windowful-in-range start end))))
+      (emacsvox-speak--windowful-in-range start end icon))))
 
 (defun emacsvox-speak-other-buffer (buffer)
   "Speak specified buffer.
@@ -1176,21 +1181,27 @@ or one screenful without moving point or rearranging windows."
 (declare-function emacsvox--choice-active-p "emacsvox-advice-input")
 (declare-function emacsvox--choice-help "emacsvox-advice-input")
 
+(defun emacsvox-speak--help-page (buffer)
+  "Select BUFFER and play one Help cue before reading its first page."
+  (pop-to-buffer buffer)
+  (goto-char (point-min))
+  (emacsvox-speak--buffer nil 'help))
+
 (defun emacsvox-speak-help ()
   "Select Help and read it from the beginning.
 While answering a multiple-choice question, review its explanation
 and choices.  In that Help buffer, q returns to the question and
 C-g cancels it."
   (interactive)
-  (emacsvox-icon 'help)
   (cond
    ((and (fboundp 'emacsvox--choice-active-p) (emacsvox--choice-active-p))
     (emacsvox--choice-help))
-   ((get-buffer "*Help*")
-    (pop-to-buffer "*Help*")
-    (goto-char (point-min))
-    (emacsvox-speak-buffer))
-   (t (tts-speak "First ask for help"))))
+   ((get-buffer "*Help*") (emacsvox-speak--help-page "*Help*"))
+   (t
+    (emacsvox-aural-submit
+     "First ask for help" :module 'core :occasion 'inspection
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'help))))))
 
 (voice-setup-add-map '((header-line voice-bolden)))
 
