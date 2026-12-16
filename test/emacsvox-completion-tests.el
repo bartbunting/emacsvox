@@ -1070,5 +1070,44 @@
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list left right)))))
 
+(ert-deftest emacsvox-completion-graphical-chosen-title-stays-private ()
+  "Review a buffer name inserted with a prefix argument before accepting it."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((private (generate-new-buffer "YarrowSecret: Reader"))
+         (public (generate-new-buffer "YarrowSummary: Worker"))
+         (tts-speaker-process (make-pipe-process :name "choice" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+         (read-buffer-function nil) (buffer-name-history nil)
+         (completion-auto-select nil) (completion-auto-help t)
+         (completion-cycle-threshold nil) (completion-styles '(basic))
+         (completions-format 'one-column) (minibuffer-completion-auto-choose nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer private
+            (setq-local header-line-format '((:propertize "YarrowSecret" secret t))))
+          (dolist (keys '("Y a r ? M-<down> C-u M-RET C-e l RET"
+                          "Y a r TAB TAB M-<down> C-u M-RET C-e l RET"))
+            (ert-info (keys)
+              (let ((unread-command-events (append (kbd keys) '(7)))
+                    (emacsvox-aural-presentation-history nil)
+                    (emacsvox-aural-presentation-history-limit 50)
+                    packets)
+                (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text) (push text packets) (funcall queue text))))
+                  (should (equal (buffer-name private) (read-buffer "Review: " nil nil)))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (let ((wire (apply #'concat (nreverse packets))))
+                  (should-not (string-search "ecret" wire))
+                  (should (string-search "Review: hidden password: Reader" wire)))
+                (should emacsvox-aural-presentation-history)
+                (should-not (string-search "ecret"
+                                           (format "%S" emacsvox-aural-presentation-history)))))))
+      (delete-process tts-speaker-process)
+      (mapc #'kill-buffer (list private public)))))
+
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

@@ -251,6 +251,9 @@ the range passed to Emacs without requesting completions a second time."
           ;; A completion callback can move point away from the insertion.
           (when (eq (marker-buffer start) (current-buffer))
             (when (minibufferp)
+              ;; Emacs normally strips the candidate's text properties.
+              ;; A prefix argument can leave this input open for review.
+              (emacsvox-advice-completion--protect-buffer-input)
               (setq emacsvox--minibuffer-choice (cons num-input-keys facts)))
             (setq emacsvox--completion-choice
                   (list (current-buffer) (marker-position start) (marker-position finish)
