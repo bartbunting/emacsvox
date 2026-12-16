@@ -484,12 +484,21 @@ Match the strings Emacs printed without reading or evaluating the input."
 (defvar-local emacsvox--protected-completion-default nil
   "Default with masks from the prompt, the value and matching input.")
 
-(defun emacsvox--remember-completion-default (value)
-  "Protect matching copies of VALUE and return their positions."
+(defun emacsvox--completion-table-item (name table)
+  "Find the original string for NAME in TABLE without querying a provider."
+  (when (and (stringp name) (consp table) (not (functionp table)))
+    (let* ((entry (assoc-string name table))
+           (key (if (consp entry) (car entry) entry)))
+      (and (stringp key) key))))
+
+(defun emacsvox--remember-completion-default (value &optional candidate)
+  "Protect copies of VALUE and any matching CANDIDATE, returning the positions."
   (when (and (stringp value) (not (string-empty-p value)))
     (let ((copies (emacsvox--prompt-default-copies value))
           (copy (substring-no-properties value)))
       (emacsvox--protect-default-copies value copies copy)
+      (when (and (equal value candidate) (not (eq value candidate)))
+        (emacsvox--protect-default-copies candidate nil copy))
       (when (text-property-not-all 0 (length copy) 'emacsvox-aural--password-source nil copy)
         (setq emacsvox--protected-completion-default copy)
         (emacsvox--protect-default-copies copy copies))
@@ -519,7 +528,8 @@ Match the strings Emacs printed without reading or evaluating the input."
          (value (if (and (stringp raw) (emacsvox--buffer-name-prompt-p))
                     (emacsvox--protect-buffer-name raw)
                   raw))
-         (copies (emacsvox--remember-completion-default value)))
+         (copies (emacsvox--remember-completion-default
+                  value (emacsvox--completion-table-item value minibuffer-completion-table))))
     (and (not copies) (stringp minibuffer-default) value)))
 
 (defun emacsvox--minibuffer-prompt-text ()

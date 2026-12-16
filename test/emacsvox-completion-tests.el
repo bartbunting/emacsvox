@@ -1247,8 +1247,12 @@ INITIAL inserts the default as editable input."
          (queue (symbol-function 'tts--protocol-queue-text))
          (name "PrivateText")
          (marked (concat (propertize "Private" 'secret t) "Text"))
-         (value (if (eq kind 'value) marked name))
-         (prompt (format-prompt "Pick" (if (eq kind 'prompt) marked name)))
+         (value (pcase kind ('value marked) ((or 'item 'hidden-item) nil) (_ name)))
+         (choice (pcase kind
+                   ((or 'item 'item-default) marked)
+                   ('hidden-item (concat (propertize "Private" 'invisible t) "Text"))
+                   (_ name)))
+         (prompt (format-prompt "Pick" (and value (if (eq kind 'prompt) marked name))))
          (minibuffer-history (list name))
          (unread-command-events (append (kbd keys) '(7 7)))
          result reviewed packets)
@@ -1266,7 +1270,7 @@ INITIAL inserts the default as editable input."
                                                     (emacsvox-aural-source-substring
                                                      (point-min) (point-max)))))
                                   nil t))
-                    (funcall reader prompt (list "Another" name) nil nil
+                    (funcall reader prompt (list "Another" choice) nil nil
                              (and initial name) 'minibuffer-history value)))
             (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
           (should reviewed)
@@ -1298,6 +1302,19 @@ INITIAL inserts the default as editable input."
                    (emacsvox-completion-test--default #'completing-read kind keys)))
         (should (equal actual answer))
         (when (equal answer "Another") (should (string-search answer spoken)))))))
+
+(ert-deftest emacsvox-completion-graphical-private-candidate ()
+  "Keep masks on a static choice even when its prompt and default are plain."
+  (pcase-dolist
+      (`(,kind ,keys)
+       '((item "P TAB C-e l RET")
+         (item "M-p C-e l RET")
+         (item "? M-<down> M-<down> C-u M-RET C-e l RET")
+         (hidden-item "P TAB C-e l RET")
+         (item-default "P TAB C-e l RET")))
+    (ert-info ((format "%s %s" kind keys))
+      (should (equal (car (emacsvox-completion-test--default #'completing-read kind keys))
+                     "PrivateText")))))
 
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

@@ -306,6 +306,16 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-input "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+(declare-function emacsvox--completion-table-item "emacsvox-advice-input")
+
+(defun emacsvox-advice-completion--restore-choice (text start)
+  "Restore protected spans of TEXT in a matching minibuffer copy at START."
+  (when (and (stringp text) (not (string-empty-p text))
+             (or (text-properties-at 0 text) (next-property-change 0 text))
+             (<= (minibuffer-prompt-end) start (+ start (length text)) (point-max))
+             (equal text (buffer-substring-no-properties start (+ start (length text)))))
+    (emacsvox--protect-default-copies text (list start))))
 
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
   "Keep the new part of a private minibuffer completion masked for review.
@@ -322,8 +332,10 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
           (when (< start (point))
             (emacsvox--protect-yanked-range start (point) mask))))
     (prog1 (funcall original beg end text)
-      (when (bound-and-true-p emacsvox--protected-completion-default)
-        (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending)))))))
+      (when (minibufferp)
+        (emacsvox-advice-completion--restore-choice text beg)
+        (when (bound-and-true-p emacsvox--protected-completion-default)
+          (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending))))))))
 
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
   "Restore title and default masks before rendering the choices in ARGUMENTS.
@@ -473,6 +485,11 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   (unless (emacsvox-aural--password-input-start)
     (emacsvox-advice-completion--protect-buffer-input)
     (emacsvox--protect-default-input)
+    (when (and (minibufferp) (consp minibuffer-completion-table))
+      (emacsvox-advice-completion--restore-choice
+       (emacsvox--completion-table-item
+        (minibuffer-contents-no-properties) minibuffer-completion-table)
+       (minibuffer-prompt-end)))
     (emacsvox--protect-command-buffer-names)
     (emacsvox-icon 'select-object)
     (tts-with-punctuations
