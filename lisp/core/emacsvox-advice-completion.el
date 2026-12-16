@@ -298,6 +298,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 
 (declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox--protect-command-buffer-names "emacsvox-advice-input")
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
@@ -445,6 +446,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   "Speak the history or completion element just inserted."
   (unless (emacsvox-aural--password-input-start)
     (emacsvox-advice-completion--protect-buffer-input)
+    (emacsvox--protect-command-buffer-names)
     (emacsvox-icon 'select-object)
     (tts-with-punctuations
      'all

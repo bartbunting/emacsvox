@@ -428,6 +428,29 @@ Pass ARGS and the original prompt through without changing the display."
       (when props (add-text-properties start end props name))))
   name)
 
+(defun emacsvox--protect-command-buffer-names ()
+  "Keep live buffer title masks in the editable command history.
+Match the strings Emacs printed without reading or evaluating the input."
+  (when (and (minibufferp) (eq minibuffer-history-variable 'command-history))
+    (let ((input (minibuffer-contents-no-properties))
+          (start (minibuffer-prompt-end)))
+      (dolist (buffer (buffer-list))
+        (when-let* ((name (buffer-name buffer))
+                    (literal (prin1-to-string name))
+                    (pos (string-search literal input))
+                    (source (emacsvox--protect-buffer-name name))
+                    ((not (eq name source))))
+          ;; A quote or backslash needs more space in the printed string.
+          ;; Count the opening quote, omitting the closing one on each prefix.
+          (while pos
+            (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+              (when-let* ((kind (plist-get props 'emacsvox-aural--password-source)))
+                (emacsvox--protect-yanked-range
+                 (+ start pos -1 (length (prin1-to-string (substring name 0 from))))
+                 (+ start pos -1 (length (prin1-to-string (substring name 0 to))))
+                 kind)))
+            (setq pos (string-search literal input (+ pos (length literal))))))))))
+
 (defun emacsvox--minibuffer-prompt-text ()
   "Read the prompt, editable input and any separate default once."
   (let* ((raw (if (consp minibuffer-default) (car minibuffer-default) minibuffer-default))
@@ -437,6 +460,7 @@ Pass ARGS and the original prompt through without changing the display."
          (copies (and (stringp value) (not (string-empty-p value))
                       (emacsvox--prompt-default-copies value))))
     (when copies (emacsvox--protect-default-copies value copies))
+    (emacsvox--protect-command-buffer-names)
     (let ((text (emacsvox-aural-source-substring (point-min) (point-max))))
       (if (and (not copies) (stringp minibuffer-default)
                (not (string-empty-p minibuffer-default))

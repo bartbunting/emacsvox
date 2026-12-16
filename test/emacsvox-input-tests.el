@@ -1847,5 +1847,49 @@ Return the reader's result and the speech and stop events in order."
                   (_ (should (string-prefix-p "Pick: Old, default New" wire))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-input-graphical-repeat-keeps-buffer-title-private ()
+  "Edit and repeat a command without speaking a protected argument."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let* ((private (generate-new-buffer "ZebraPrivate: Writer"))
+         (escaped (generate-new-buffer "Weird\"Name: Pages"))
+         (origin (generate-new-buffer "Revision"))
+         (tts-speaker-process (make-pipe-process :name "redo" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 50)
+         (queue (symbol-function 'tts--protocol-queue-text)))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (buffer (list private escaped))
+            (with-current-buffer buffer
+              (setq-local header-line-format
+                          (list (list :propertize (car (split-string (buffer-name) ":"))
+                                      'secret t)))))
+          (dolist (target (list private escaped origin))
+            (switch-to-buffer origin)
+            (let* ((history (eq target origin))
+                   (command-history (list (list 'switch-to-buffer (buffer-name target))
+                                          (list 'switch-to-buffer (buffer-name private))))
+                   (unread-command-events
+                    (append (kbd (if history "M-p C-e l RET" "C-e l RET")) '(7)))
+                   (emacsvox-aural-presentation-history nil)
+                   packets)
+              (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text packets) (funcall queue text))))
+                (call-interactively #'repeat-complex-command)
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (should (eq (current-buffer) (if history private target)))
+              (let ((wire (apply #'concat (nreverse packets))))
+                (should (string-search "switch-to-buffer" wire))
+                (should (string-search "hidden password" wire))
+                (should-not (string-match-p "ZebraPrivate\\|Weird" wire)))
+              (should emacsvox-aural-presentation-history)
+              (should-not (string-match-p "ZebraPrivate\\|Weird"
+                                          (format "%S" emacsvox-aural-presentation-history))))))
+      (delete-process tts-speaker-process)
+      (mapc #'kill-buffer (list origin private escaped)))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here
