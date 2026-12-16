@@ -86,13 +86,16 @@ and enabled diagnostic logs.
   navigation, and Bookshare’s download and retry cues.
 - A command history entry keeps the real name. The speech protection
   for a repeated command needs the live buffer to identify its title.
-- Listen for a single completion sound on Return in Vertico.
-  Review private fields in Ivy and Ido, EWW filters and chapter
-  boundaries in whole-book reading.
+- Listen for one completion sound on Return in Vertico. Check Ido’s
+  completion counts and confirmation messages on both speech routes.
+  Check Han, Kana and Hangul pronunciation with the target voices.
+- Review protected defaults in standard completion and Ido, Ido’s
+  sounds on rotation, EWW filters and chapter boundaries in whole-book
+  reading.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
-  EAT has a separate investigation. Some integrations in the inventory
-  still need interactive checks.
+  See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=.
+  Several integrations still need interactive checks.
 
 * Ivy and Proced
 
@@ -131,6 +134,20 @@ prefix stays separate from the name used for lookup.  (=ac0bbde41=)
 list. Reading the kill or the pasted text could expose protected
 titles. The copy now retains each title’s masks and the exact
 characters Ivy put on the kill ring.  (=3169089b4=)
+
+** Private input in Ivy
+
+Replacing the editable line could discard its mask. Moving to another
+choice, copying the list, completing a word or reviewing the answer
+could then expose it. Ivy keeps field protection for the life of the
+prompt, including rows outside the visible list.  (=c35213470=)
+
+** Defaults in Ivy
+
+A label, initial value and candidate can repeat the same default.
+Ivy stored its own copy, so a mask on one could disappear on the
+others. Speech, review and copying now preserve the protected spans
+on each matching copy. Other choices remain readable.  (=b3295c46a=)
 
 ** Proced jumps and boundaries
 
@@ -367,6 +384,36 @@ Closing a prompt stopped the completion sound and a second reading
 of the accepted text. The prompt now stops earlier speech first
 and gives one completion sound with the acceptance facts. The
 command announces its own result.  (=a98df1bfa=)
+
+** Buffer names in Ido
+
+The list and the text inserted by Tab could reveal a protected buffer
+title. A match beyond the display limit could supply the shared
+letters. Ido now keeps title masks on visible suggestions, the shared
+part, history and the separate completions window. Choosing a buffer
+still uses its real name.  (=4ecd2e23e=)
+
+** Private fields in Ido
+
+Ido appended suggestions to the input and read the result without
+its overlays. Tab and =C-a= could also replace the field and lose
+its protection. The mask now follows the input and matches through
+completion and refresh, ending with that prompt.  (=20095879b=)
+
+** Moving away from a private span
+
+With a private suffix, pressing Home and then =?= could make the
+whole entry readable in the completion list. Standard completion
+and Ido now check the entire input before showing the list.
+A fold in a newly chosen item still leaves the words around it
+readable.  (=0277c618b=)
+
+** Reviewing a private completion
+
+After Tab or =C-u= and Return, reading the line could reveal the
+ending Emacs had just inserted. Emacs strips properties while
+replacing the field. The new text now keeps the mask, and the public
+part of the existing prefix stays readable.  (=2f2216c9b=)
 
 ** Repeating a command
 
@@ -717,6 +764,15 @@ break feedback. Comment commands now check for an actual change and
 report it once, including signed counts, prefix arguments and delegated
 line edits.  (=8c4e9c20a=)
 
+** Reading Han, Kana and Hangul
+
+A voice could receive the same generic character description for
+different letters. On an Omnivox connection that supports
+=presentation_timeline_v8=, ordinary character reading now sends
+the letter when =tts-handle-unicode= is off. Explicit identification
+and older connections retain the descriptive path. Listening is
+still needed to judge pronunciation.  (=07af73bea=, =ff2a47454=)
+
 ** Characters at buffer boundaries
 
 An absent character could sound like a null character. The reader now
@@ -867,6 +923,30 @@ Preview could play the first of two voices whose identifiers differed
 only in case, even when the second was highlighted. A highlight or an
 exact name now selects the correct sample. With several matches, type
 more of the name or move to one of them.  (=90dd4ace9=)
+
+** Empty results in Ido
+
+Typing past the last match left the old choices in speech. Tab
+then submitted an empty value. Ido now says “No match” when the
+list becomes empty and on each explicit retry with Tab. Directory
+prompts that suppress this message keep their usual behaviour.
+(=754cc964a=)
+
+** What Ido inserted
+
+For “alpha” and “alpine”, typing “al” and pressing Tab inserted
+“alp”. Speech reported “alpha” and repeated the list. It now
+reads the completed input and the new choice count once. The
+presentation describes an edit with no accepted choice.
+(=34c382682=)
+
+** Return in Ido
+
+Two prompts could sound the same after Return. One needed another
+Return to accept the answer. The other required a match. Speech
+now distinguishes a confirmation request from a rejected answer.
+A successful Return leaves the prompt without either message.
+(=28b27b562=)
 
 ** Semantic completion
 
@@ -2691,6 +2771,13 @@ A scheme test registered an empty Chimes pack. A later preview could
 fail to find the bundled button sound. The test now keeps its temporary
 pack and caches separate from those used to preview sounds.
 (=c6393a9d7=)
+
+** Graphical coverage of Agent Shell line kills
+
+The batch suite selected a test of wrapped lines that requires a
+display. Registering it with the graphical suite lets the test
+exercise the rendered line. Both pinned suites completed without
+skips.  (=5b52b6927=)
 
 ** Checking notification delivery
 
