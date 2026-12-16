@@ -732,8 +732,15 @@ With separate speakers the sounds stay on the main speaker."
        :compatibility-actions (mapcar #'emacsvox-aural-compatibility-icon icons)))
     header))
 
+(defun emacsvox-speak--brief-buffer-status ()
+  "Return the protected buffer name and the configured short time."
+  (emacsvox-speak--join-status-fields
+   (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-smoothen)
+   (string-trim (format-time-string emacsvox-speak-time-brief-format))))
+
 (defun emacsvox-speak-header-line ()
-  "Speak header line if set."
+  "Read the header.
+When you check an empty header, report the buffer name and time."
   (interactive)
   (let ((emacsvox-aural-submission-module
          (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
@@ -750,11 +757,13 @@ With separate speakers the sounds stay on the main speaker."
           (if emacsvox-speak--destination-started
               (tts-speak destination)
             (emacsvox-speak--notify-header
-             header (delq nil (list emacsvox-speak--header-leading-icon 'item)))))
+             (if (and (called-interactively-p 'any)
+                      (string-blank-p (emacsvox-aural--feedback-copy header)))
+                 (emacsvox-speak--brief-buffer-status)
+               header)
+             (delq nil (list emacsvox-speak--header-leading-icon 'item)))))
       (emacsvox-speak--notify-header
-       (emacsvox-speak--join-status-fields
-        (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-smoothen)
-        (string-trim (format-time-string emacsvox-speak-time-brief-format)))
+       (emacsvox-speak--brief-buffer-status)
        (when emacsvox-speak--header-leading-icon
          (list emacsvox-speak--header-leading-icon))))))
 

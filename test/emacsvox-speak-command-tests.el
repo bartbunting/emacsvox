@@ -2342,5 +2342,41 @@
       (kill-buffer main)
       (kill-buffer target))))
 
+(ert-deftest emacsvox-speak-status-graphical-review-empty-header ()
+  "Only explicit review adds the time when the header has no visible text."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "empty-header" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-speak-messages nil)
+         (emacsvox-notifications-buffer (generate-new-buffer " *empty header notices*"))
+         (emacsvox-speak-time-brief-format "Noon"))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (rename-buffer "PrivateTitle: Writer")
+            (setq-local header-line-format '((:propertize "PrivateTitle" secret t))
+                        emacsvox-use-icons nil emacsvox-mail-alert nil)
+            (should (equal (emacsvox-aural--feedback-buffer-name) "hidden password: Writer"))
+            (dolist (field (list nil "" "  " '((:eval nil))
+                                 (propertize "Folded" 'invisible t)))
+              (setq-local header-line-format field)
+              (let ((emacsvox-last-message nil) packets)
+                (cl-letf (((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text &rest _) (push text packets))))
+                  (call-interactively #'emacsvox-speak-header-line)
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                  (should (equal "hidden password: Writer Noon" emacsvox-last-message))
+                  (should (equal emacsvox-last-message (apply #'concat (nreverse packets))))
+                  (when field
+                    (setq packets nil)
+                    (emacsvox-speak--destination 'close-object)
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                    (should (equal "hidden password: Writer"
+                                   (apply #'concat (nreverse packets))))))))))
+      (kill-buffer emacsvox-notifications-buffer)
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
