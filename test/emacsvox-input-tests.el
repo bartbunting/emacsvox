@@ -1707,5 +1707,71 @@ Return the reader's result and the speech and stop events in order."
           (should (string-search "Keep this" extra))
           (should-not (string-search "Value" extra)))))))
 
+(ert-deftest emacsvox-input-graphical-default-repeats-share-protection ()
+  "The prompt, editable text and default may carry different masks."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "default" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-use-icons nil)
+         (emacsvox-speak-messages nil) (emacsvox-aural-presentation-history-limit 40)
+         (plain "SampleValue") (private (propertize plain 'secret t)))
+    (unwind-protect
+        (dolist (case '(shown marked-prompt marked-default marked-input plain-input
+                        separate hidden short compact initial number))
+          (ert-info ((symbol-name case))
+            (let* ((minibuffer-default-prompt-format
+                    (if (eq case 'compact) " [%s]" " (default %s)"))
+                   (minibuffer-history nil)
+                   (emacsvox-aural-presentation-history nil)
+                   (default (pcase case
+                              ((or 'marked-default 'plain-input) private)
+                              ('hidden (propertize plain 'invisible t))
+                              ('short "a") (_ plain)))
+                   (initial (pcase case ('marked-input private)
+                              ((or 'plain-input 'initial) plain)))
+                   (prompt (pcase case
+                             ('short "Mark: ")
+                             ((or 'initial 'marked-input 'plain-input 'separate) "Choose: ")
+                             (_ (format-prompt "Choose" (if (eq case 'marked-prompt)
+                                                            private plain)))))
+                   (unread-command-events (list ?\r ?\C-g))
+                   packets)
+              (cl-letf (((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text &rest _) (push text packets))))
+                (if (eq case 'number)
+                    (should (= 22 (read-number "How many? " 22)))
+                  (should (equal default (read-string prompt initial nil default))))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (let ((wire (apply #'concat (nreverse packets))))
+                (pcase case
+                  ('short (should (equal wire "Mark: a")))
+                  ('number (should (= 2 (length (split-string wire "22")))))
+                  ((or 'shown 'initial 'separate 'compact)
+                   (should (= 2 (length (split-string wire plain)))))
+                  (_ (should-not (string-search plain wire))
+                     (should-not (string-search
+                                  plain (format "%S" emacsvox-aural-presentation-history)))
+                     (unless (eq case 'hidden)
+                       (should (= 2 (length (split-string wire "hidden password")))))))))))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-input-graphical-masked-default-keeps-review-private ()
+  "Review the initial value again and type past its original end."
+  (skip-unless (display-graphic-p))
+  (let ((tts-quiet t)
+        (minibuffer-history nil) reviewed
+        (unread-command-events (list ?\r ?\C-g)))
+    (minibuffer-with-setup-hook
+        (:append
+         (lambda ()
+           (goto-char (point-max))
+           (insert-and-inherit " New")
+           (setq reviewed (emacsvox-aural--feedback-copy
+                           (emacsvox-aural-source-substring (point-min) (point-max))))))
+      (should (equal "SampleValue New"
+                     (read-string "Pick: " "SampleValue" nil
+                                  (propertize "SampleValue" 'secret t)))))
+    (should (equal reviewed "Pick: hidden password New"))))
+
 (provide 'emacsvox-input-tests)
 ;;; emacsvox-input-tests.el ends here

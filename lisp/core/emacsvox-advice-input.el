@@ -370,6 +370,64 @@ Pass ARGS and the original prompt through without changing the display."
 (declare-function emacsvox-vertico--owns-minibuffer-content-p
                   "emacsvox-vertico" nil)
 
+(declare-function emacsvox--logged-message-mask "emacsvox-advice-messages")
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+
+(defun emacsvox--prompt-default-copies (value)
+  "Locate VALUE in the formatted prompt and any matching initial input."
+  (let* ((prompt (minibuffer-prompt))
+         ;; Mark the conversion to distinguish the value from a word in the
+         ;; prompt.  A custom format can omit the default altogether.
+         (field (ignore-errors
+                  (format (substitute-command-keys minibuffer-default-prompt-format)
+                          (propertize value 'emacsvox--default-value t))))
+         (offset (and field (text-property-any 0 (length field)
+                                               'emacsvox--default-value t field)))
+         (pos 0) copies)
+    (when (and offset (stringp prompt)
+               (or (not (equal field value))
+                   (string-suffix-p (concat field ": ") prompt)
+                   (string-suffix-p field prompt))
+               (<= (+ offset (length value)) (length field))
+               (equal (substring field offset (+ offset (length value))) value))
+      (while (setq pos (string-search field prompt pos))
+        (push (+ (point-min) pos offset) copies)
+        (cl-incf pos (length field))))
+    (when (equal value (minibuffer-contents-no-properties))
+      (push (minibuffer-prompt-end) copies))
+    copies))
+
+(defun emacsvox--protect-default-copies (value copies)
+  "Keep all masks from VALUE and its COPIES on each displayed copy."
+  (let ((size (length value)) (property 'emacsvox-aural--masked-password))
+    (dolist (source (cons nil copies))
+      (let ((mask (emacsvox--logged-message-mask
+                   (if source
+                       (emacsvox-aural-source-substring source (+ source size))
+                     value)))
+            (end 0) start)
+        (while (setq start (text-property-not-all end size property nil mask))
+          (setq end (next-single-property-change start property mask size))
+          (dolist (dest copies)
+            (emacsvox--protect-yanked-range
+             (+ dest start) (+ dest end) (get-text-property start property mask))))))))
+
+(defun emacsvox--minibuffer-prompt-text ()
+  "Read the prompt, editable input and any separate default once."
+  (let* ((value (if (consp minibuffer-default) (car minibuffer-default) minibuffer-default))
+         (copies (and (stringp value) (not (string-empty-p value))
+                      (emacsvox--prompt-default-copies value))))
+    (when copies (emacsvox--protect-default-copies value copies))
+    (let ((text (emacsvox-aural-source-substring (point-min) (point-max))))
+      (if (and (not copies) (stringp minibuffer-default)
+               (not (string-empty-p minibuffer-default))
+               (not (emacsvox-aural--protected-input-p)))
+          (concat text (unless (or (string-empty-p text)
+                                   (string-match-p "[[:space:]]\\'" text))
+                         " ")
+                  minibuffer-default)
+        text))))
+
 (defun emacsvox-minibuffer-setup-hook ()
   "Actions to take when entering the minibuffer with emacsvox running."
   (let ((question (emacsvox--begin-prompt (minibuffer-prompt) 'all))
@@ -396,13 +454,7 @@ Pass ARGS and the original prompt through without changing the display."
      ((not vertico-owns-content-p)
       (tts-with-punctuations
        'all
-       (emacsvox--speak-input-prompt
-        (concat
-         (emacsvox-aural-source-substring (point-min) (point-max))
-         (when (and (stringp minibuffer-default)
-                    (not (emacsvox-aural--protected-input-p)))
-           minibuffer-default))
-        question))))))
+       (emacsvox--speak-input-prompt (emacsvox--minibuffer-prompt-text) question))))))
 
 (defvar-local emacsvox--minibuffer-choice nil
   "Input count and acceptance facts from a choice that can exit the prompt.")
