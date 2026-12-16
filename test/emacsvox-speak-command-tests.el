@@ -685,6 +685,38 @@
             (should (eq (and (string-search "Alpha" wire) t)
                         (and readp (equal answer "["))))))))))
 
+(ert-deftest emacsvox-speak-block-graphical-word-prefix-is-local ()
+  "A word prefix survives a new scan without affecting ordinary prose elsewhere."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-hide)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((emacsvox-hide-prefix-token-table emacsvox-hide-prefix-token-table)
+             (use-dialog-box nil) (last-nonmenu-event ?j)
+             (y-or-n-p-use-read-key nil) (minibuffer-history nil)
+             (emacsvox-speak-messages nil) (tts-quiet t)
+             (this-command 'emacsvox-hide-or-expose-block)
+             (current-prefix-arg nil)
+             (input "From One\nFrom Two\nfrom Three\nfrom Four\n"))
+        (insert input)
+        (goto-char 1)
+        (let ((unread-command-events (append '(?y) (string-to-list "From ") '(13 7 7))))
+          (call-interactively this-command))
+        (should (invisible-p (line-beginning-position 2)))
+        (call-interactively this-command)
+        (should-not (invisible-p (line-beginning-position 2)))
+        (let ((current-prefix-arg '(4)))
+          (call-interactively this-command)
+          (should (invisible-p (line-beginning-position 2)))
+          (should-not (invisible-p (line-beginning-position 4)))
+          (with-temp-buffer
+            (insert input)
+            (goto-char 1)
+            (call-interactively this-command)
+            (should-not (invisible-p (line-beginning-position 2)))))
+        (should (= (point) 1))))))
+
 (ert-deftest emacsvox-speak-block-never-seeds-a-later-expansion ()
   "A silenced or failed review must not make quoted words available for insertion."
   (require 'emacsvox-hide)

@@ -120,6 +120,9 @@ doesn't try any of the regexps in emacsvox-hide-prefix-token-table.
 
 Regexp matching is done case-sensitively.")
 
+(defvar-local emacsvox-hide--word-prefixes nil
+  "Literal word prefixes explicitly chosen for this buffer.")
+
 ;;;   parse the prefix
 
 (defun emacsvox-hide-parse-prefix ()
@@ -137,6 +140,12 @@ STRING is the token's text."
     (save-excursion
       (forward-line 0)
       (catch 'done
+        ;; A local choice such as "From " takes precedence over the
+        ;; ordinary prose check.  Other buffers keep that protection.
+        (dolist (text emacsvox-hide--word-prefixes)
+          (when (looking-at (regexp-quote text))
+            (goto-char (match-end 0))
+            (throw 'done (list 'custom (current-column) text))))
         (setq not-token-table emacsvox-hide-prefix-not-token-table)
         (while not-token-table
           (if (looking-at (car not-token-table))
@@ -399,8 +408,10 @@ also be inside the body when an article is folded automatically."
              "Prefix does not match this line" '(:events (operation-failed)))
             nil)
            (t
-            (push (list (concat "^" (regexp-quote text)) 'custom)
-                  emacsvox-hide-prefix-token-table)
+            (if (string-match-p "\\`[ \t]*[[:word:]]+\\(?:[ \t]\\|\\'\\)" text)
+                (cl-pushnew text emacsvox-hide--word-prefixes :test #'equal)
+              (push (list (concat "^" (regexp-quote text)) 'custom)
+                    emacsvox-hide-prefix-token-table))
             prefix))))))
 ;;;###autoload
 (defun emacsvox-hide-or-expose-block (&optional prefix)
