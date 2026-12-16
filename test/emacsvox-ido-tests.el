@@ -30,8 +30,7 @@
     ido-find-file ido-find-file-other-frame ido-find-file-other-window
     ido-find-alternate-file ido-find-file-read-only
     ido-find-file-read-only-other-window ido-find-file-read-only-other-frame
-    ido-bury-buffer-at-head
-    ido-kill-buffer)
+    ido-bury-buffer-at-head)
   "IDO commands using direct native after advice.")
 
 (defconst emacsvox-test--ido-before-targets
@@ -42,6 +41,7 @@
   "Migrated IDO advice uses native advice directly."
   (should (advice-member-p #'emacsvox-ido--visit-buffer 'ido-visit-buffer))
   (should (advice-member-p #'emacsvox-ido--kill-at-head 'ido-kill-buffer-at-head))
+  (should (advice-member-p #'emacsvox-ido--kill-buffer 'ido-kill-buffer))
   (dolist (target emacsvox-test--ido-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -669,6 +669,49 @@ Call READER to use a custom prompt instead of the three sample choices."
       (when (buffer-live-p target)
         (with-current-buffer target (setq-local kill-buffer-query-functions nil))
         (kill-buffer target)))))
+
+(ert-deftest emacsvox-ido-graphical-kill-buffer ()
+  "Distinguish a refusal, a missing name, a normal kill and a fallback."
+  (skip-unless (display-graphic-p))
+  (dolist (action '(refused missing closed fallback))
+    (ert-info ((symbol-name action))
+      (let ((target (generate-new-buffer "Zvq Target")))
+        (unwind-protect
+            (progn
+              (when (eq action 'refused)
+                (with-current-buffer target
+                  (setq-local kill-buffer-query-functions (list #'ignore)
+                              buffer-read-only t)))
+              (let* ((keys (pcase action
+                             ('missing "q q q RET")
+                             ('fallback "C-x C-b Z v q TAB RET")
+                             (_ "z v RET")))
+                     (out (emacsvox-ido-test--buffer-command target keys #'ido-kill-buffer))
+                     (spoken (mapconcat #'cdr (nth 1 out)))
+                     (plan (car (last (nth 2 out))))
+                     (facts (nth 3 plan)))
+                (if (memq action '(closed fallback))
+                    (progn
+                      (should (car out))
+                      (should-not (buffer-live-p target))
+                      (should (string-match "Ido origin top" spoken))
+                      (should-not (string-search "Ido origin top" spoken (match-end 0)))
+                      (should (eq (plist-get (nth 2 plan) :module)
+                                  (if (eq action 'fallback) 'core 'ido))))
+                  (should (buffer-live-p target))
+                  (should-not (string-search "Ido origin top" spoken))
+                  (should (= 1 (cl-count 'close-object (nth 3 out))))
+                  (if (eq action 'refused)
+                      (progn
+                        (should-not (car out))
+                        (should (string-search "Buffer still open" spoken))
+                        (should (memq 'read-only (plist-get facts :states)))
+                        (should (equal (plist-get facts :events) '(operation-failed))))
+                    (should (string-search "No buffer matching" spoken))
+                    (should-not (string-search "Buffer still open" spoken))))))
+          (when (buffer-live-p target)
+            (with-current-buffer target (setq-local kill-buffer-query-functions nil))
+            (kill-buffer target)))))))
 
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

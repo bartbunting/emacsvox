@@ -122,6 +122,13 @@
 (defvar emacsvox-ido--default-candidate nil
   "Original choice before Ido moves its default to the front.")
 
+(defvar emacsvox-ido--kill-target nil
+  "Buffer, virtual entry or new name chosen by the interactive kill command.")
+
+(defvar ido-exit)
+(defvar ido-enable-virtual-buffers)
+(defvar ido-virtual-buffers)
+
 (defun emacsvox-ido--read (original &rest args)
   "Keep field and default protection while ORIGINAL refreshes its prompt.
 ARGS supplies the reader type and default.  Ido can replace an equal
@@ -131,7 +138,18 @@ choice with a plain copy before the minibuffer setup hooks run."
         (emacsvox-ido--default-candidate
          (and (eq (car args) 'list) (fboundp 'emacsvox--completion-table-item)
               (emacsvox--completion-table-item (nth 3 args) (bound-and-true-p ido-choice-list)))))
-    (apply original args)))
+    (let ((name (apply original args)))
+      ;; A refused kill and removing the last recent file can both
+      ;; return nil.  Keep the actual choice until the command returns.
+      (when (and (eq emacsvox-ido--kill-target 'reading)
+                 (eq (car args) 'buffer) (stringp name)
+                 (not (memq ido-exit '(fallback find-file insert-file))))
+        (setq emacsvox-ido--kill-target
+              (or (get-buffer name)
+                  (and (bound-and-true-p ido-enable-virtual-buffers)
+                       (assoc name ido-virtual-buffers))
+                  name)))
+      name)))
 
 (advice-add 'ido-read-internal :around #'emacsvox-ido--read)
 
@@ -481,9 +499,24 @@ and Ido starts a new prompt with the remaining choices."
 
 (advice-add 'ido-kill-buffer-at-head :around #'emacsvox-ido--kill-at-head)
 
-(emacsvox-ido--define-advice ido-kill-buffer :after
-  (emacsvox-icon 'close-object)
-  (emacsvox-speak-mode-line))
+(defun emacsvox-ido--kill-buffer (original &rest arguments)
+  "Report the outcome of ORIGINAL with ARGUMENTS for the chosen buffer.
+When Ido hands the request to another command, let that command report."
+  (let* ((emacsvox-ido--kill-target
+          (and ido-mode (ems-interactive-p 'ido-kill-buffer) 'reading))
+         (result (apply original arguments)))
+    (cond
+     ((buffer-live-p emacsvox-ido--kill-target)
+      (emacsvox-ido--buffer-still-open emacsvox-ido--kill-target))
+     ((or (bufferp emacsvox-ido--kill-target)
+          (consp emacsvox-ido--kill-target)
+          ;; Ido can create and kill a new name in one command.
+          (and (stringp emacsvox-ido--kill-target) (eq result t)))
+      (let ((emacsvox-aural-submission-module 'ido))
+        (emacsvox-speak--destination 'close-object 'all))))
+    result))
+
+(advice-add 'ido-kill-buffer :around #'emacsvox-ido--kill-buffer)
 
 (emacsvox-ido--define-advice ido-fallback-command :before
   (emacsvox-icon 'close-object)
