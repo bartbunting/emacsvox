@@ -732,10 +732,8 @@ the terminal still existed instead of consulting its deleted cursor."
       (setq emacsvox-eat--update-serial
             (1+ emacsvox-eat--update-serial)
             emacsvox-eat--screen-snapshot new)
-      (when (and emacsvox-eat--alternate-submission
-                 (or (not (plist-get new :alternate-screen))
-                     (not (equal (plist-get old :size) (plist-get new :size)))))
-        (setq emacsvox-eat--alternate-submission nil))
+      (when emacsvox-eat--alternate-submission
+        (emacsvox-eat--check-alternate-display old new))
       ;; Invalidate the old screen before deciding whether to announce
       ;; the transition.  A background terminal can change applications.
       (when (and old (not (eq (plist-get old :alternate-screen)

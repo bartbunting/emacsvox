@@ -1875,6 +1875,53 @@ Each string is a separately settled reply.  Other steps act in the terminal."
      (emacsvox-eat--advance-generation)
      (should-not emacsvox-eat--alternate-screen-output))))
 
+(defun emacsvox-eat-test--alternate-resize (height &optional width)
+  "Report a resize to HEIGHT and optional WIDTH before the next reply."
+  (let ((window-adjust-process-window-size-function
+         (lambda (_process _windows) (cons (or width 40) height))))
+    (eat--adjust-process-window-size nil (list (selected-window)))))
+
+(ert-deftest emacsvox-eat-alternate-output-matches-replies-after-height-changes ()
+  "An extra window can change the height between Return and a verified reply."
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ " 'return
+                  (lambda () (emacsvox-eat-test--alternate-resize 5))
+                  "\e[2;1Hhost$ ")
+                 '(cue)))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "earlier\r\nhost$ echo result" 'return
+                  (lambda () (emacsvox-eat-test--alternate-resize 8))
+                  "\e[3;1Hresult\r\nhost$ ")
+                 '("result" cue)))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ run" 'return "\r\nfirst"
+                  (lambda () (emacsvox-eat-test--alternate-resize 8)
+                    (emacsvox-eat-test--alternate-resize 6)
+                    (emacsvox-eat-test--finish-screen-burst))
+                  "\e[H\e[2Jhost$ run\r\nfirst\r\nsecond\r\nhost$ ")
+                 '("first\nsecond" cue))))
+
+(ert-deftest emacsvox-eat-alternate-output-rejects-uncertain-resizes ()
+  "Width changes, replaced rows and scrolling must still cancel the reply."
+  (dolist (reply '("\e[Hchanged\e[3;1Hresult\r\nhost$ "
+                   "\e[2;1Hhost$ different\e[3;1Hresult\r\nhost$ "
+                   "\e[2;1Hhost$ run more\e[3;1Hresult\r\nhost$ "
+                   "\e[3;1Hresult\r\nnew$ "))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "earlier\r\nhost$ run" 'return
+                 (lambda () (emacsvox-eat-test--alternate-resize 7))
+                 reply)))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ run" 'return
+               (lambda () (emacsvox-eat-test--alternate-resize 7 50))
+               "\r\nresult\r\nhost$ "))
+  ;; Restoring the original height must not make a scroll look safe.
+  (should-not (emacsvox-eat-test--alternate-output
+               "one\r\ntwo\r\nthree\r\nfour\r\n$ echo fresh" 'return
+               (lambda () (emacsvox-eat-test--alternate-resize 8)
+                 (emacsvox-eat-test--alternate-resize 6))
+               "\e[Hthree\r\nfour\e[K\r\n$ echo fresh\r\nfresh\e[K\r\n$ \e[K")))
+
 (ert-deftest emacsvox-eat-alternate-output-keeps-duplicates-and-bounds-long-replies ()
   "Use the usual output limit and keep identical lines in the reply."
   (should (equal (emacsvox-eat-test--alternate-output

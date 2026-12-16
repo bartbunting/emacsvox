@@ -881,18 +881,43 @@ The last row can be a status bar that changes independently."
                             (seq-take (nthcdr (1+ start) old) (- end start)))))
     row))
 
+(defun emacsvox-eat--check-alternate-display (old new)
+  "Keep the pending reply only across compatible OLD and NEW displays.
+An Emacs window can change the height while a shell is answering.
+After any resize, require the same width and the same rows through
+the command, even if the window closes before the prompt returns."
+  (let ((before emacsvox-eat--alternate-submission)
+        (previous (plist-get old :size))
+        (size (plist-get new :size)))
+    (cond
+     ((or (not (plist-get new :alternate-screen))
+          (not (equal (car previous) (car size))))
+      (setq emacsvox-eat--alternate-submission nil))
+     ((or (plist-get before :height-changed) (not (equal previous size)))
+      (let* ((count (1+ (plist-get before :cursor-row)))
+             (rows (seq-take (plist-get before :rows) count)))
+        ;; Keep the stricter condition local to the pending reply.
+        (setq emacsvox-eat--alternate-submission
+              (when (and (equal rows (seq-take (plist-get old :rows) count))
+                         (equal rows (seq-take (plist-get new :rows) count)))
+                (if (plist-get before :height-changed) before
+                  (append '(:height-changed t) before)))))))))
+
 (defun emacsvox-eat--alternate-reply (screen)
   "Return the matching prompt and newly exposed rows in SCREEN once.
 Keep waiting across partial replies while the command remains visible.
 The prompt must have preceded the input even when its echo arrived late."
   (when-let* ((before emacsvox-eat--alternate-submission))
     (let ((row (emacsvox-eat--alternate-command-row before screen))
-          (end (plist-get screen :cursor-row)))
+          (end (plist-get screen :cursor-row))
+          (prompt (emacsvox-eat--alternate-prompt screen)))
       (cond
+       ;; On shrink EAT can temporarily move the cursor to the status
+       ;; bar.  The command still matches, so wait for a visible prompt.
+       ((and (plist-get before :height-changed) (not prompt)) nil)
        ((null row) (setq emacsvox-eat--alternate-submission nil))
-       ((< row end)
-        (when-let* ((prompt (emacsvox-eat--alternate-prompt screen))
-                    (input (nth (plist-get before :cursor-row) (plist-get before :rows)))
+       ((and prompt (< row end))
+        (when-let* ((input (nth (plist-get before :cursor-row) (plist-get before :rows)))
                     ((string-prefix-p prompt input))
                     ;; A shell can paint the space after its sign separately.
                     ((not (and (not (string-suffix-p " " prompt))
