@@ -28,7 +28,7 @@
   "IDO commands using direct native after advice.")
 
 (defconst emacsvox-test--ido-before-targets
-  '(ido-set-current-directory ido-fallback-command)
+  '(ido-fallback-command)
   "IDO commands using direct native before advice.")
 
 (ert-deftest emacsvox-ido-advice-is-directly-registered ()
@@ -62,19 +62,8 @@
         (ido-visit-buffer (window-buffer) 'selected-window))
       (should (equal events '((open-object all)))))))
 
-(ert-deftest emacsvox-ido-directory-cache-is-unconditional ()
-  "Directory setup caches the old directory and produces its cue."
-  (let ((ido-current-directory "/old/")
-        (emacsvox-ido-cache nil)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-ido-set-current-directory-before "/new/"))
-    (should (equal emacsvox-ido-cache "/old/"))
-    (should (equal events '(item)))))
-
 (ert-deftest emacsvox-ido-exhibit-reports-current-choices ()
-  "IDO exhibit feedback reports matches and a changed directory."
+  "Routine Ido refreshes give choices without repeating the directory."
   (let ((ido-matches '("one" "two" "three"))
         (ido-max-prospects 2)
         (ido-current-directory "/tmp/work/")
@@ -82,8 +71,6 @@
         events)
     (cl-letf (((symbol-function 'emacsvox-aural-source-substring)
                (lambda (&rest _) "tw"))
-              ((symbol-function 'abbreviate-file-name)
-               (lambda (directory) directory))
               ((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'emacsvox-aural-submit-notification)
@@ -93,7 +80,7 @@
      (equal
       (nreverse events)
       '((icon ellipses)
-        (notify "tw 3 choices: In /tmp/work/"))))))
+        (notify "tw 3 choices"))))))
 
 (ert-deftest emacsvox-ido-toggle-feedback-is-target-aware ()
   "Only the matching IDO toggle produces feedback."
@@ -250,6 +237,83 @@ Call READER to use a custom prompt instead of the three sample choices."
           (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
           (list result (nreverse packets) (nreverse plans) (nreverse cues)))
       (delete-process tts-speaker-process))))
+
+(defun emacsvox-ido-test--files (keys &optional width)
+  "Run KEYS in a real file prompt limited to WIDTH and collect server writes."
+  (unless (display-graphic-p) (ert-skip "Ido needs a graphical minibuffer"))
+  (let* ((base (make-temp-file "ido-test-" t))
+         (default-directory (expand-file-name "Readable/Work/" base))
+         (ido-mode 'both) (ido-use-virtual-buffers nil)
+         (ido-use-filename-at-point nil) (ido-use-url-at-point nil)
+         (ido-file-history nil) (file-name-history nil) (ido-work-file-list nil)
+         (ido-work-directory-list nil) (ido-enable-last-directory-history nil)
+         (ido-max-file-prompt-width width) (ido-ignore-files '("Zinc"))
+         (ido-auto-merge-work-directories-length -1) (ido-case-fold t)
+         (ido-enable-regexp nil) (ido-enable-prefix nil)
+         (use-file-dialog nil) (use-dialog-box nil)
+         (minibuffer-setup-hook (cons #'ido-minibuffer-setup minibuffer-setup-hook))
+         (this-command 'ido-find-file)
+         sent
+         (emacsvox-ido-test--send
+          (lambda (_ packet) (push (cons this-command packet) sent))))
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "Folder") t)
+          (dolist (name '("Zebra.txt" "Zinc.txt" "Folder/Inside.txt"))
+            (with-temp-file (expand-file-name name) (insert "Sample")))
+          (append (emacsvox-ido-test--choose
+                   keys 8 nil (lambda () (call-interactively 'ido-find-file)))
+                  (list (nreverse sent))))
+      (delete-directory base t))))
+
+(ert-deftest emacsvox-ido-graphical-directory-feedback ()
+  "Read the path at entry, on change and on review, even in a short prompt."
+  (dolist (width '(nil 9))
+    (ert-info ((format "width %s" width))
+      (pcase-let* ((`(,result ,packets ,plans ,_ ,sent)
+                    (emacsvox-ido-test--files "f o RET i n C-e l C-g" width))
+                   (all (mapconcat #'cdr packets ""))
+                   (path "Readable/Work/")
+                   (review (mapconcat #'cdr
+                                      (seq-filter (lambda (p) (eq (car p) 'emacsvox-speak-line))
+                                                  packets) "")))
+        (should (eq result 'cancelled))
+        (should (= 3 (1- (length (split-string all path)))))
+        (should (string-search "Readable/Work/Folder/in" review))
+        (should-not (string-match-p "choices?: In" all))
+        (should (seq-some (lambda (plan)
+                            (and (eq (plist-get (nth 2 plan) :module) 'ido)
+                                 (eq (plist-get (nth 3 plan) :field-kind) 'directory)
+                                 (string-search path (or (nth 1 plan) ""))))
+                          plans))
+        (dolist (cmd '(ido-find-file ido-exit-minibuffer))
+          (let* ((writes (seq-filter (lambda (p) (eq (car p) cmd)) sent))
+                 (after (seq-drop-while (lambda (p) (not (string-search path (cdr p)))) writes)))
+            (should after)
+            (should-not (rassoc "s\n" after))
+            (when (eq cmd 'ido-exit-minibuffer)
+              (should (string-search "item.ogg" (cdar after))))))))))
+
+(ert-deftest emacsvox-ido-graphical-shortened-directory-protection ()
+  "Expanding the prompt must respect protected and folded ellipses."
+  (dolist (kind '(secret invisible personality))
+    (ert-info ((symbol-name kind))
+      (let* ((ido-minibuffer-setup-hook
+              (cons (lambda ()
+                      (when-let* ((at (string-search "..." (minibuffer-prompt))))
+                        (let ((inhibit-read-only t))
+                          (put-text-property (1+ at) (+ 4 at) kind
+                                             (if (eq kind 'personality) 'inaudible t)))))
+                    ido-minibuffer-setup-hook))
+             (emacsvox-aural-presentation-history nil)
+             (out (emacsvox-ido-test--files "z C-e l C-g" 9))
+             (speech (mapconcat #'cdr (nth 1 out) "")))
+        (should (eq (car out) 'cancelled))
+        (should (string-search "/Work/z" speech))
+        (should-not (string-search "Readable" speech))
+        (unless (eq kind 'personality)
+          (should-not (string-search "Readable"
+                                     (prin1-to-string emacsvox-aural-presentation-history))))))))
 
 (ert-deftest emacsvox-ido-graphical-no-match ()
   "Announce a newly empty list and each explicit retry exactly once."

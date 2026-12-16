@@ -64,17 +64,71 @@
 ;;;  speech-enable feedback routines
 
 (defvar emacsvox-ido-cache nil
-  "Cached value of ido-current-directory.")
+  "Last directory presented in this Ido reader.")
 
-(defun emacsvox--advice-ido-set-current-directory-before (&rest _)
-  "Cache previous value of ido-current-directory."
-  (emacsvox-icon 'item)
-  (setq emacsvox-ido-cache ido-current-directory))
+(defvar emacsvox-ido--prompt nil
+  "The current reader's prompt before Ido adds status and a directory.")
 
-(advice-add
- 'ido-set-current-directory :before
- #'emacsvox--advice-ido-set-current-directory-before
- '((name . emacsvox--advice-ido-set-current-directory-before)))
+(defvar-local emacsvox-ido--directory-prompt nil
+  "Whether this file prompt starts, changes or refreshes a directory.")
+
+(defvar-local emacsvox-ido--initial-display nil
+  "Non-nil while the first choices follow a directory prompt.")
+
+(defvar emacsvox-speak--reading-transform-function)
+
+(defun emacsvox-ido--full-directory (text start end unit)
+  "Restore a shortened directory in TEXT for a full reading of START to END.
+Only expand Ido's width limit.  Keep custom aliases and the visible
+part of the prompt, including any protection added by overlays."
+  (if (not (and (eq unit 'line) (= start (point-min))
+                (<= (minibuffer-prompt-end) end)
+                (>= (length text) (- (minibuffer-prompt-end) start))
+                (not ido-rewrite-file-prompt-rules)
+                (not ido-rewrite-file-prompt-functions)))
+      text
+    (save-match-data
+      (let* ((prompt (minibuffer-prompt))
+             (directory (abbreviate-file-name ido-current-directory))
+             (cut (string-match "\\.\\.\\.\\(/.*\\)\\'" prompt))
+             (tail (and cut (match-string 1 prompt))))
+        (if (not (and cut (not (string-suffix-p directory prompt))
+                      (string-suffix-p tail directory)
+                      (equal "..." (emacsvox-aural--feedback-copy
+                                    (substring text cut (+ cut 3))))))
+            text
+          (let ((prefix (substring directory 0 (- (length directory) (length tail)))))
+            ;; The ellipsis has the prompt voice.  Keep explicit source
+            ;; protection, including marks on the abbreviated directory.
+            (dolist (property (list 'face 'font-lock-face 'personality
+                                    emacsvox-aural-source-faces-property))
+              (when-let* ((value (get-text-property cut property text))
+                          ((not (text-property-not-all 0 (length prefix) property nil prefix))))
+                (put-text-property 0 (length prefix) property value prefix)))
+            (concat (substring text 0 cut)
+                    (emacsvox-aural--mask-passwords prefix)
+                    (substring text (+ cut 3)))))))))
+
+(defun emacsvox-ido--speak-directory-prompt (text)
+  "Announce TEXT once on entry and after a directory change."
+  (tts-with-punctuations 'all
+    (if (eq emacsvox-ido--directory-prompt 'refresh)
+        ;; Ido can change its opening instructions in the same directory.
+        (when (memq this-command '(ido-toggle-literal ido-toggle-vc))
+          (save-match-data
+            (when (string-match
+                   (concat "\\`" (regexp-quote emacsvox-ido--prompt)
+                           (rx (optional "(literal) ") (optional "[-VC] ")))
+                   (minibuffer-prompt))
+              (tts-speak (substring text 0 (match-end 0))))))
+      (emacsvox-aural-submit
+       (emacsvox-ido--full-directory text (point-min) (point-max) 'line)
+       :module 'ido :occasion 'navigation
+       :delivery-policy 'ordered :interruption-policy 'none
+       :facts '(:role field :field-kind directory :events (focus-entered))
+       :compatibility-actions
+       (when (eq emacsvox-ido--directory-prompt 'changed)
+         (list (emacsvox-aural-compatibility-icon 'item)))))))
 
 (defgroup emacsvox-ido nil
   "IDO Completions On The emacsvox Audio Desktop."
@@ -149,7 +203,9 @@
   "Keep field and default protection while ORIGINAL refreshes its prompt.
 ARGS supplies the reader type and default.  Ido can replace an equal
 choice with a plain copy before the minibuffer setup hooks run."
-  (let ((emacsvox-ido--field-mask nil)
+  (let ((emacsvox-ido-cache nil)
+        (emacsvox-ido--prompt (nth 1 args))
+        (emacsvox-ido--field-mask nil)
         (emacsvox-ido--choice-input nil)
         (emacsvox-ido--default-candidate
          (and (eq (car args) 'list) (fboundp 'emacsvox--completion-table-item)
@@ -178,6 +234,14 @@ choice with a plain copy before the minibuffer setup hooks run."
 (defun emacsvox-ido--prepare-prompt ()
   "Protect matching copies of Ido's default before reading the prompt."
   (emacsvox-ido--restore-field)
+  (when (and (memq ido-cur-item '(file dir)) ido-current-directory)
+    (setq-local emacsvox-ido--directory-prompt
+                (cond ((null emacsvox-ido-cache) 'entry)
+                      ((equal ido-current-directory emacsvox-ido-cache) 'refresh)
+                      (t 'changed))
+                emacsvox-ido--initial-display t
+                emacsvox-speak--reading-transform-function #'emacsvox-ido--full-directory)
+    (setq emacsvox-ido-cache ido-current-directory))
   (when (and (eq ido-cur-item 'list) (fboundp 'emacsvox--remember-completion-default))
     (setq-local emacsvox-advice-completion--history-table ido-cur-list)
     (when (and emacsvox-ido--choice-input
@@ -309,13 +373,15 @@ choice with a plain copy before the minibuffer setup hooks run."
 
 (defun emacsvox--advice-ido-exhibit-after (&rest _)
   "Announce Ido's current choices or the transition to no matches."
-  (let ((text (and ido-matches (emacsvox-ido--display-text))))
+  (let ((text (and ido-matches (emacsvox-ido--display-text)))
+        (initial emacsvox-ido--initial-display))
+    (setq emacsvox-ido--initial-display nil)
     (unless (emacsvox-ido--repeat-display-p text)
-      ;; On a shared speaker an urgent refresh would cancel the text
-      ;; just deleted by Control k before it reached the server.
+      ;; On a shared speaker, let the directory or the text just
+      ;; deleted by Control k reach the server before the choices.
       (let ((tts-stop-immediately
              (and tts-stop-immediately
-                  (not (and (eq this-command 'ido-kill-buffer-at-head)
+                  (not (and (or initial (eq this-command 'ido-kill-buffer-at-head))
                             (eq tts-speaker-process (tts-notify-process)))))))
         (emacsvox-ido--announce-display text)))))
 
@@ -360,14 +426,7 @@ choice with a plain copy before the minibuffer setup hooks run."
     (when (> (length ido-matches) (emacsvox-ido--prospect-limit))
       (emacsvox-icon 'ellipses))
     (emacsvox-aural-submit-notification
-     (concat text " " (emacsvox-ido--choices) ": "
-             (if
-                 (or (null ido-current-directory)
-                     (string-equal ido-current-directory
-                                   emacsvox-ido-cache))
-                 " "
-               (format "In %s"
-                       (abbreviate-file-name ido-current-directory))))
+     (concat text " " (emacsvox-ido--choices))
      :module 'ido :occasion 'navigation
      :delivery-policy (if tts-stop-immediately 'urgent 'ordered)))))
 

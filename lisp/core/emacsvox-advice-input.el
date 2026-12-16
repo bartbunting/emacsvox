@@ -554,11 +554,14 @@ Match the strings Emacs printed without reading or evaluating the input."
          (t (concat text " " value)))
       text)))
 
+(declare-function emacsvox-ido--speak-directory-prompt "emacsvox-ido" (text))
+
 (defun emacsvox-minibuffer-setup-hook ()
   "Actions to take when entering the minibuffer with emacsvox running."
   (let ((question (emacsvox--begin-prompt (minibuffer-prompt) 'all))
         (inhibit-field-text-motion t)
         (tts-stop-immediately nil)
+        (ido-directory (bound-and-true-p emacsvox-ido--directory-prompt))
         (vertico-owns-content-p
          (and
           (fboundp 'emacsvox-vertico--owns-minibuffer-content-p)
@@ -566,7 +569,7 @@ Match the strings Emacs printed without reading or evaluating the input."
     ;; A nested prompt can use the same directory.  Keep this temporary
     ;; abbreviation local even if the directory changes before exit.
     (setq emacsvox-pronounce-table (copy-hash-table emacsvox-minibuffer-dictionary))
-    (unless vertico-owns-content-p
+    (unless (or vertico-owns-content-p ido-directory)
       (puthash default-directory "" emacsvox-pronounce-table))
     (emacsvox-icon 'open-object)
     (when minibuffer-default (emacsvox-icon 'help))
@@ -581,6 +584,8 @@ Match the strings Emacs printed without reading or evaluating the input."
       (tts-speak (minibuffer-prompt)))
      (vertico-owns-content-p
       (emacsvox--prepare-minibuffer-default))
+     ((and ido-directory (not question))
+      (emacsvox-ido--speak-directory-prompt (emacsvox--minibuffer-prompt-text)))
      (t
       (tts-with-punctuations
        'all
