@@ -520,16 +520,20 @@ ARGUMENTS are passed to ORIGINAL unchanged."
                 (emacsvox-speak-completions-if-available))))))
       (set-marker start nil))))
 
+(defvar-local emacsvox-advice-completion--history-table nil
+  "Choices supplied by a reader that manages its own completion list.")
+
 (defun emacsvox-advice-completion--history ()
   "Speak the history or completion element just inserted."
   (unless (emacsvox-aural--password-input-start)
     (emacsvox-advice-completion--protect-buffer-input)
     (emacsvox--protect-default-input)
-    (when (and (minibufferp) (consp minibuffer-completion-table))
-      (emacsvox-advice-completion--restore-choice
-       (emacsvox--completion-table-item
-        (minibuffer-contents-no-properties) minibuffer-completion-table)
-       (minibuffer-prompt-end)))
+    (when-let* (((minibufferp))
+                (table (or minibuffer-completion-table
+                           emacsvox-advice-completion--history-table))
+                (choice (emacsvox--completion-table-item
+                         (minibuffer-contents-no-properties) table)))
+      (emacsvox-advice-completion--restore-choice choice (minibuffer-prompt-end)))
     (emacsvox--protect-command-buffer-names)
     (emacsvox-icon 'select-object)
     (tts-with-punctuations

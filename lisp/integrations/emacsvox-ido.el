@@ -54,6 +54,10 @@
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+(declare-function emacsvox--remember-completion-default "emacsvox-advice-input")
+(declare-function emacsvox--completion-table-item "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-input "emacsvox-advice-input")
 (declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
 
 ;;;  speech-enable feedback routines
@@ -85,7 +89,9 @@
 
 (defun emacsvox-ido--protect-match (name common)
   "Keep masks from NAME on the matching part of COMMON and return a safe copy."
-  (let ((source (emacsvox--protect-buffer-name name)))
+  (let ((source (if (emacsvox-ido--buffer-prompt-p)
+                    (emacsvox--protect-buffer-name name)
+                  (emacsvox--protect-default-choice name))))
     (when (and common (not (eq source name)))
       (save-match-data
         (let ((case-fold-search ido-case-fold))
@@ -96,9 +102,23 @@
 (defvar emacsvox-ido--field-mask nil
   "Protection on the editable field before Ido replaced its contents.")
 
+(defvar ido-cur-item)
+(defvar ido-default-item)
+(defvar ido-choice-list)
+(defvar ido-cur-list)
+(defvar emacsvox-advice-completion--history-table)
+
+(defvar emacsvox-ido--default-candidate nil
+  "Original choice before Ido moves its default to the front.")
+
 (defun emacsvox-ido--read (original &rest args)
-  "Keep field protection across refreshes in one call to ORIGINAL with ARGS."
-  (let ((emacsvox-ido--field-mask nil))
+  "Keep field and default protection while ORIGINAL refreshes its prompt.
+ARGS supplies the reader type and default.  Ido can replace an equal
+choice with a plain copy before the minibuffer setup hooks run."
+  (let ((emacsvox-ido--field-mask nil)
+        (emacsvox-ido--default-candidate
+         (and (eq (car args) 'list) (fboundp 'emacsvox--completion-table-item)
+              (emacsvox--completion-table-item (nth 3 args) (bound-and-true-p ido-choice-list)))))
     (apply original args)))
 
 (advice-add 'ido-read-internal :around #'emacsvox-ido--read)
@@ -109,20 +129,32 @@
     (emacsvox--protect-yanked-range (minibuffer-prompt-end) (point-max)
                                     emacsvox-ido--field-mask)))
 
-(add-hook 'ido-minibuffer-setup-hook #'emacsvox-ido--restore-field)
+(defun emacsvox-ido--prepare-prompt ()
+  "Protect matching copies of Ido's default before reading the prompt."
+  (emacsvox-ido--restore-field)
+  (when (and (eq ido-cur-item 'list) (fboundp 'emacsvox--remember-completion-default))
+    (setq-local emacsvox-advice-completion--history-table ido-cur-list)
+    (emacsvox--remember-completion-default ido-default-item emacsvox-ido--default-candidate)))
+
+(add-hook 'ido-minibuffer-setup-hook #'emacsvox-ido--prepare-prompt)
 
 (defun emacsvox-ido--protect-completions (original input)
   "Protect the editable field and suggestions when ORIGINAL formats INPUT."
   ;; The display follows the editable text.  Tab can replace that text
   ;; with a plain string, losing the only indication it was private.
   (when (and (minibufferp) (ido-active) (fboundp 'emacsvox--completion-field-mask))
-    (if-let* ((mask (emacsvox--completion-field-mask ido-eoinput)))
+    (when (bound-and-true-p emacsvox--protected-completion-default)
+      (emacsvox--protect-default-input))
+    (if-let* ((mask (emacsvox--completion-field-mask
+                     ido-eoinput (bound-and-true-p emacsvox--protected-completion-default))))
         (setq emacsvox-ido--field-mask mask)
       (emacsvox-ido--restore-field)))
   (cond
    ((and emacsvox-ido--field-mask ido-matches)
     (propertize (funcall original input) 'emacsvox-aural--password-source 'completion))
-   ((not (emacsvox-ido--buffer-prompt-p)) (funcall original input))
+   ((not (or (emacsvox-ido--buffer-prompt-p)
+             (bound-and-true-p emacsvox--protected-completion-default)))
+    (funcall original input))
    (t
     ;; Ido appends the shared substring separately and can insert it on Tab.
     ;; A match outside the visible list can still protect those letters.

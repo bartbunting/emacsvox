@@ -1369,5 +1369,30 @@ INITIAL inserts the default as editable input."
                     (should-not (string-search "PrivateText" spoken))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-completion-graphical-protected-ido-default ()
+  "Read Ido defaults, history, shared displays and ordinary choices safely."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-ido)
+  (let ((ido-confirm-unique-completion t)
+        (ido-enable-flex-matching nil)
+        (minibuffer-setup-hook minibuffer-setup-hook))
+    (pcase-dolist
+        (`(,kind ,keys ,expected ,initial)
+         '((value "RET" "PrivateText")
+           (prompt "P TAB C-e l RET" "PrivateText")
+           (prompt "M-p C-e b RET" "PrivateText")
+           (value "C-s C-e l RET" "Another")
+           (prompt "? C-s RET" "Another")
+           (prompt "C-e b RET" "PrivateText" t)
+           (item-default "P TAB C-e l RET" "PrivateText")
+           (item "M-p C-e l RET" "PrivateText")
+           (hidden-item "M-p C-e l RET" "PrivateText")
+           (plain "P TAB C-e l RET" "PrivateText")))
+      (ert-info ((format "%s %s" kind keys))
+        (pcase-let ((`(,result ,spoken)
+                     (emacsvox-completion-test--default #'ido-completing-read kind keys initial)))
+          (should (equal result expected))
+          (when (equal expected "Another") (should (string-search expected spoken))))))))
+
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here
