@@ -67,9 +67,8 @@ and enabled diagnostic logs.
   the start of automatic EWW reading by ear. Tests used local pages
   and synthetic service responses.
 - Check EWW movement sounds, nested lists and returning to reading
-  marks by ear. Synthetic EPUBs used a local stylesheet processor
-  and the chapter list available without one. Decide how to report
-  a saved contents-page position when that page cannot be rendered.
+  marks by ear. Synthetic EPUBs exercised the contents page with
+  a local processor and the chapter list available without one.
 - Verify the marked words after changing font size or window width.
   A mark stores a character position in rendered text. A different
   layout or revised book can change the text at that position.
@@ -87,7 +86,8 @@ and enabled diagnostic logs.
   navigation, and Bookshare’s download and retry cues.
 - A command history entry keeps the real name. The speech protection
   for a repeated command needs the live buffer to identify its title.
-- Check optional completion interfaces, EWW filters and chapter
+- Listen for a single completion sound on Return in Vertico.
+  Review private fields in Ivy and Ido, EWW filters and chapter
   boundaries in whole-book reading.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
@@ -116,6 +116,21 @@ Cancelling Ivy and accepting a candidate sounded much the same to a
 presentation rule. The existing close cue now carries the outcome,
 including the accepted position when known. A cancelled choice cannot be
 mistaken for an insertion.  (=9dcc3e349=)
+
+** Protected buffer names in Ivy
+
+Ivy could speak a private title when you switched buffers, cancelled
+or read the list with =C-e b=. It builds rows in the original buffer
+and rewrites the prompt in the minibuffer. Emacsvox now protects
+both copies, the selected candidate and the inserted name. A mark
+prefix stays separate from the name used for lookup.  (=ac0bbde41=)
+
+** Copying Ivy candidates
+
+=M-w= copies all matching names, including rows outside the visible
+list. Reading the kill or the pasted text could expose protected
+titles. The copy now retains each title’s masks and the exact
+characters Ivy put on the kill ring.  (=3169089b4=)
 
 ** Proced jumps and boundaries
 
@@ -303,6 +318,55 @@ Hearing “Old New” gave no indication of which value Return would
 take. The prompt now says “Old, default New” when the two values
 differ and the prompt has no default label. Return takes Old.
 Clearing the field first selects New.  (=9ca8cc0b0=)
+
+** Protected buffer names in Vertico
+
+The preview, Tab and Return could send a private title to speech and
+diagnostics. Vertico now checks the full name before shortening
+it for speech. The formatted default and the editable answer keep
+the same protection, including after history recall.  (=7c5056a01=)
+
+** Protected completion fields in Vertico
+
+A mask on the editable input could disappear when Vertico replaced
+it. A protected default could also reappear as a plain candidate.
+The preview and inserted text now retain protection through navigation,
+review and both ways of accepting input.  (=297cb5ff0=)
+
+** Confirming a Vertico choice
+
+The speech code ran the match check a second time. One confirmation
+could leave the prompt open after announcing success. Vertico now
+checks the answer once. A refusal keeps the original explanation
+and carries no acceptance.  (=edc66bd1c=)
+
+** Defaults in Vertico
+
+A formatted prompt could repeat its default in the first preview,
+while a distinct fallback could go unmentioned. The first announcement
+now reads a formatted default once and labels a separate default
+when the editable text is the current choice.  (=cfe0f0f05=)
+
+** Replacing text with Tab in Vertico
+
+Completing “Second” to “FirstSecond” read only “econd”. Tab now
+reads the full result when the prefix changes or the cursor was
+inside the input. A simple extension still reads just the added
+part. Inserting the first match from the prompt identifies its
+position.  (=1b5f1b7bb=)
+
+** Tab without a match in Vertico
+
+Tab played the item sound and reported an edit when there was no
+match. You now hear “No match”. The failed attempt leaves the input
+intact so you can correct it and try again.  (=d71a781d3=)
+
+** The completion sound in Vertico
+
+Closing a prompt stopped the completion sound and a second reading
+of the accepted text. The prompt now stops earlier speech first
+and gives one completion sound with the acceptance facts. The
+command announces its own result.  (=a98df1bfa=)
 
 ** Repeating a command
 
@@ -1919,6 +1983,14 @@ Emacsvox now opens the book’s list of chapter links and reads it as
 EPUB content. The list has its own mark location. With the processor
 available, the book still opens at its table of contents.
 (=341117926=)
+
+** Returning to an EPUB contents mark
+
+A saved contents position could reopen a blank page without
+=xsltproc=. The chapter list has different text at the same
+position. Emacsvox now explains what the mark needs and keeps
+your place. The mark still works when the processor is available.
+(=7047ef863=)
 
 ** Following a chapter link
 
