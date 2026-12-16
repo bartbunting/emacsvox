@@ -251,7 +251,9 @@ choice with a plain copy before the minibuffer setup hooks run."
      :facts '(:role candidate :events (completion-input-updated) :completion-index -1)))
    (t
     (setq emacsvox-ido--empty nil)
-    (when (> (length ido-matches) ido-max-prospects)
+    ;; With no configured limit, `ido-completions' still replaces the
+    ;; 999th prospect with an ellipsis in Emacs 30 and 31.
+    (when (> (length ido-matches) (if (> ido-max-prospects 0) ido-max-prospects 998))
       (emacsvox-icon 'ellipses))
     (tts-notify
      (concat (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))

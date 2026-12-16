@@ -466,5 +466,15 @@ Call READER to use a custom prompt instead of the three sample choices."
         (should (= (plist-get facts :completion-index) -1))
         (should-not (memq 'selected (plist-get facts :states)))))))
 
+(ert-deftest emacsvox-ido-graphical-prospect-limit ()
+  "Only cue a shortened list, including after rotating the first choice."
+  (pcase-dolist (`(,limit ,expected) '((0 0) (2 2) (3 0)))
+    (ert-info ((format "Limit %d" limit))
+      (pcase-let ((`(,answer ,packets ,_ ,cues)
+                   (emacsvox-ido-test--choose "C-s RET" limit)))
+        (should (equal answer "alpine"))
+        (should (string-search "beta" (mapconcat #'cdr packets)))
+        (should (= expected (cl-count 'ellipses cues)))))))
+
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here
