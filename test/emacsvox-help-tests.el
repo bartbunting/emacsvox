@@ -524,6 +524,69 @@
             (should (equal (buffer-substring-no-properties 1 6) "Kite4"))
             (should (equal (get-char-property 1 'display) "*****"))))))))
 
+(defvar emacsvox-test--help-value nil
+  "Public explanation of this option.")
+
+(ert-deftest emacsvox-help-variable-value-retains-protection ()
+  "Protect only the affected value when Help compares local and global settings."
+  (require 'help-fns)
+  (save-window-excursion
+    (let* ((variable 'emacsvox-test--help-value)
+           (original (default-value variable))
+           (properties (copy-sequence (symbol-plist variable)))
+           (old (get-buffer (help-buffer))))
+      (when old (with-current-buffer old (rename-buffer " *old help*" t)))
+      (unwind-protect
+          (dolist (kind '(current local global standard inactive hidden title public))
+            (ert-info ((symbol-name kind))
+              (with-temp-buffer
+                (let* ((source (current-buffer))
+                       (private (propertize "draft" 'secret ?*))
+                       (help-enable-variable-value-editing (memq kind '(local global)))
+                       (help-window-select nil)
+                       (emacsvox-speak-messages nil))
+                  (setq-local buffer-invisibility-spec '(fold))
+                  (when (eq kind 'title)
+                    (rename-buffer "draft title" t)
+                    (setq-local header-line-format (propertize "draft" 'secret t)))
+                  (put variable 'standard-value
+                       (when (eq kind 'standard) (list (list 'quote private))))
+                  (set-default variable
+                               (pcase kind
+                                 ('current (list 'nested (vector private)))
+                                 ('global private)
+                                 ('inactive (propertize "draft" 'invisible 'other))
+                                 ('hidden (propertize "draft" 'invisible 'fold))
+                                 ('public "draft")
+                                 (_ "GlobalSetting")))
+                  (when (memq kind '(local global title))
+                    (set (make-local-variable variable)
+                         (if (eq kind 'local) private "LocalSetting")))
+                  (let ((value (symbol-value variable)))
+                    (describe-variable variable source)
+                    (should (eq value (buffer-local-value variable source))))
+                  (with-current-buffer (help-buffer)
+                    (let ((review (emacsvox-aural--feedback-copy
+                                   (emacsvox-aural-source-substring (point-min) (point-max)))))
+                      (should (string-search "Public explanation" review))
+                      (when help-enable-variable-value-editing
+                        (goto-char (point-min))
+                        (search-forward "hidden password")
+                        (should (eq private (cadr (get-text-property
+                                                   (1- (point)) 'help-fns--edit-variable)))))
+                      (when (eq kind 'title) (should (string-search " title" review)))
+                      (when (memq kind '(global title)) (should (string-search "LocalSetting" review)))
+                      (when (memq kind '(local standard))
+                        (should (string-search "GlobalSetting" review)))
+                      (if (memq kind '(inactive public))
+                          (should (string-search "draft" review))
+                        (should-not (string-search "draft" (buffer-string)))
+                        (should-not (string-search "draft" review)))))))))
+        (set-default variable original)
+        (setplist variable properties)
+        (when-let* ((help (get-buffer (help-buffer)))) (kill-buffer help))
+        (when old (with-current-buffer old (rename-buffer "*Help*")))))))
+
 (ert-deftest emacsvox-help-protects-character-details-in-masked-fields ()
   "Cursor reports and automatic Help reading can reveal a masked character."
   (require 'eww)

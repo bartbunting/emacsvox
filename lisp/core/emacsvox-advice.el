@@ -1400,6 +1400,10 @@ to ORIGINAL unchanged."
  'describe-text-properties :around #'emacsvox--advice-describe-text-properties-around
  '((name . emacsvox)))
 
+(advice-add 'help-fns--editable-variable :around #'emacsvox--protect-variable-help-value
+            '((name . emacsvox)))
+(add-hook 'help-fns-describe-variable-functions #'emacsvox--protect-variable-help-title)
+
 (emacsvox-advice--define-interactive-after-advice
     (describe-function describe-variable describe-symbol
      describe-face describe-font

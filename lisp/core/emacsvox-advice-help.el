@@ -198,6 +198,33 @@ code point, nearby display text and even masked widget properties."
                   (emacsvox-aural--describe-passwords text)))))
     (emacsvox--character-report-around 'describe-text-properties original arguments)))
 
+(defun emacsvox--protect-variable-help-value (original start end variable value buffer)
+  "Use BUFFER's privacy rules for each printed VALUE of VARIABLE.
+Emacs supplies START and END for the current, global and original
+values separately.  Keep editing the real value through ORIGINAL."
+  (when-let* ((safe (with-current-buffer buffer
+                      (when (emacsvox-aural--private-printed-value-p value)
+                        (emacsvox-aural--feedback-argument value)))))
+    (goto-char start)
+    (skip-chars-forward " \n" end)
+    (delete-region (point) end)
+    (insert (prin1-to-string (if (string-empty-p safe) "hidden text" safe)))
+    (setq end (point)))
+  (funcall original start end variable value buffer))
+
+(defun emacsvox--protect-variable-help-title (variable)
+  "Protect the name of the buffer with a local binding of VARIABLE."
+  (when (and (local-variable-p variable) (buffer-live-p standard-output))
+    (let ((name (buffer-name))
+          (label (emacsvox-aural--feedback-buffer-name)))
+      (unless (equal name label)
+        (with-current-buffer standard-output
+          (save-excursion
+            (goto-char (point-min))
+            (let ((case-fold-search nil))
+              (when (search-forward (concat "\nLocal in buffer " name "; ") nil t)
+                (replace-match (concat "\nLocal in buffer " label "; ") t t)))))))))
+
 (defun emacsvox--describe-key-filter-return (target result)
   "Announce interactive key help and return RESULT unchanged.
 TARGET identifies the key-description command."
