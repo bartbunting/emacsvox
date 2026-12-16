@@ -89,14 +89,14 @@ and enabled diagnostic logs.
 - Listen for one completion sound on Return in Vertico. Check Ido’s
   completion counts and confirmation messages on both speech routes.
   Check Han, Kana and Hangul pronunciation with the target voices.
-- Decide how full quote review should treat independent folds, the
-  header voice and the initial fold confirmation. Choose feedback for
-  an invalid prefix and the first screen row of a folded header.
-- Help and printed evaluation results retain their visual text.
-  Decide whether Help should also replace private values on screen.
-  Check print limits, numeric detail and debugger feedback.
-- Choose the wording for Ido’s literal and case matching controls.
-  Listen for the directory on entry and on changes only.
+- Listen for the fold sound before a first quotation review and on the
+  first screen row. Compare header and body voices and try the same
+  custom word prefix in two buffers.
+- Printed evaluation results keep Emacs’s original text on screen.
+  Verify the pronunciation of ellipses, integer forms and blank string
+  counts. Check debugger feedback and the order of Help sounds.
+- Check the directory on entry and after changes in Ido. Listen to the
+  filter, case and literal settings before the new choices.
 - Check copied folds in completion, EWW filters and the boundaries
   between EPUB chapters.
 - Continue with file operations, voice overrides, structured documents,
@@ -276,8 +276,7 @@ settings.  (=bea38bf2f=)
 
 Character Help could spell out a password character even though typing
 echo had masked it. Automatic review now checks the character’s
-protection before describing it. The native Help buffer can still
-contain the original data.  (=a5393cf96=)
+protection before describing it.  (=a5393cf96=)
 
 ** Property Help and button labels
 
@@ -290,9 +289,27 @@ elsewhere on the button. The Help copy now carries the protection of
 those words. The original label and action still work.  (=0f27f434d=)
 
 Printing a property could turn protected text into ordinary words.
-Help now marks the printed value for speech. The protection also
-applies when Show sends the value to Messages or a separate buffer.
-The printed text stays visible.  (=15cd140a2=)
+Speech now protects values shown in Messages and separate buffers.
+Generated Help also masks the protected part of a button label and
+private property values on the page. This keeps later review safe.
+The original document and button actions remain intact. Character
+reports still give the position of a protected character.
+(=15cd140a2=, =8213974a8=)
+
+** Variable Help
+
+Variable Help could read a protected current, local, global or original
+value. It could also print a buffer name containing a protected part of
+its title. The generated page masks these values and names. A protected
+title in this test was a marked phrase in a header repeated in the
+buffer name. An ordinary file or buffer name remains readable.
+(=6b06f5777=)
+
+The Bookshare and Google API key options could read out the actual key
+and leave it in Recent Feedback and diagnostics. Help now reports
+“Configured” or “Unset” for explicitly sensitive options. The optional
+edit link still opens the real value as plain text when you choose it.
+(=6e0d65d79=)
 
 ** Spoken tooltips
 
@@ -547,6 +564,23 @@ where Emacs puts it. Edits made by the expression and text entered
 afterward remain readable. These marks apply in the buffer and do
 not persist in plain text files.  (=9adf01d52=)
 
+Speech could continue through an entire list after Emacs had displayed
+an ellipsis. =M-:= and =C-x C-e= now follow Emacs’s length and depth
+limits. A zero prefix requests the full result. Numbers stay brief
+unless a prefix requests the extra representations.  (=8a3abd6f7=)
+
+An empty string gave no result. A result consisting of spaces
+was also silent. You now hear “Empty string” or the number of
+whitespace characters. A masked value stays masked.
+(=551c50abe=)
+
+A protected member beyond a print limit could mask the whole public
+abbreviation. Emacsvox checks that replacing private members leaves
+exactly the same printed text. Only then does it read the public part
+and the ellipsis. Return can still expand and collapse an inserted
+result. An expanded private value stays masked during review.
+(=fe1f61d5e=)
+
 ** Protected values inside labels
 
 Printing a label could read a protected value in its help text or in
@@ -684,6 +718,31 @@ prefix length and looks up the text only while reading the block.
 Reading a folded header by line or screen row dropped the identity
 and folded state of the quote. Both now identify the block even when
 a narrow window wraps the header.  (=68267ec68=)
+
+Full review used the header voice throughout a quotation and read
+unrelated folded text inside it. =C-e C-j= now keeps the original
+voices and skips independent folds. The header voice still distinguishes
+ordinary words on a folded header.  (=1cfef4bf0=)
+
+Reading a visible quotation first announced how many lines had been
+hidden. The reading could cut that off. A single ellipsis sound now
+precedes the reading. The count stays in Messages. A deliberate fold
+still confirms its result.  (=51bf952c0=)
+
+Returning from the custom prefix prompt could interrupt block
+review. An empty prefix now cancels quietly. A
+mismatch explains why nothing folded. Characters such as =[= match
+literally.  (=fd6ffe212=)
+
+A prefix starting with a word, such as “From ”, could work once and
+then be forgotten. Such prefixes now work again in the same buffer
+without folding ordinary prose elsewhere. Punctuation prefixes remain
+shared.  (=79611f31b=)
+
+Reading by screen row lost the sound that identifies a folded block.
+The first row now gives the ellipsis sound once and keeps its position
+sound. Later rows retain the folded state without repeating the cue.
+(=a32859bee=)
 
 ** Paragraph openings
 
@@ -1159,6 +1218,16 @@ rebuilds the list twice.  (=e12d104e5=)
 The next list or prompt could interrupt the announcements for prefix
 and regular expression matching. These changes now carry the setting
 and its state and play before the refreshed choices.  (=f1955df8d=)
+
+=C-c= could say “Case off” when case had to match. =M-l= repeated
+the prompt without explaining a change to literal opening. The sound
+and words now agree on whether case sensitivity or literal opening
+is on, even when nothing matches.  (=cc6670700=)
+
+Some settings close and recreate the same prompt. Ido could play the
+close, open and setting sounds together. Only the setting sound now
+precedes the new choices. Real prompt entry, exit and directory changes
+keep their cues.  (=c479b92b9=)
 
 ** Displaying a buffer from Ido
 
@@ -3095,6 +3164,13 @@ cancellation test reused its number and missed the cancellation event.
 The test pipes now retire outstanding requests and the diagnostic tests
 use independent tables. Repeating the original pair in order now records
 one cancellation.  (=c457e003e=)
+
+** Window list prefix
+
+A graphical window list test left its prefix active. Three widget tests
+then ran different commands from the ones they were meant to verify.
+The prefix is now local to the window list test. All 156 tests passed
+together on both Emacs versions.  (=173ef2d6f=)
 
 ** Org test isolation
 
