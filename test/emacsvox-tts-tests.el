@@ -2072,6 +2072,42 @@
           (should-not (buffer-live-p assembly-buffer)))
       (kill-buffer outer))))
 
+(ert-deftest emacsvox-tts-completion-cannot-insert-the-last-utterance ()
+  "Speech preparation must not add words to later buffer searches."
+  (require 'dabbrev)
+  (require 'hippie-exp)
+  (let ((tts-stop-immediately nil) (emacsvox-speak-messages nil)
+        (emacsvox-pronounce-table nil) (voice-lock-mode nil)
+        (emacsvox-use-icons nil) (last-command nil)
+        (scratch " *tts-scratch-buffer* "))
+    (dolist (failed '(nil t))
+      (dolist (cmd '(dabbrev-expand hippie-expand))
+        (ert-info ((format "%s, dispatch failure %S" cmd failed))
+          (let (queued)
+            (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+                      ((symbol-function 'tts-voice-reset-code) (lambda () "reset"))
+                      ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text queued)))
+                      ((symbol-function 'tts--protocol-dispatch)
+                       (lambda () (when failed (error "Test dispatch failed")))))
+              (if failed
+                  (should-error (tts--speak-transaction "zvqheard"))
+                (tts--speak-transaction "zvqheard")))
+            (should (equal queued '("zvqheard")))
+            (with-temp-buffer
+              (rename-buffer "Expansion example" t)
+              (insert "zvqwritten")
+              (let* ((this-command cmd)
+                     (buffers (list scratch (buffer-name)))
+                     (dabbrev-search-these-buffers-only buffers)
+                     (hippie-expand-only-buffers (mapcar #'regexp-quote buffers))
+                     (hippie-expand-try-functions-list '(try-expand-dabbrev-all-buffers)))
+                (with-temp-buffer
+                  (insert "zvq")
+                  (funcall cmd nil)
+                  (should (equal (buffer-string) "zvqwritten")))))))))))
+
 (ert-deftest emacsvox-tts-reentrant-speech-preserves-outer-text ()
   "Nested speech cannot erase the enclosing TTS preparation buffer."
   (when-let* ((scratch (get-buffer " *tts-scratch-buffer* ")))

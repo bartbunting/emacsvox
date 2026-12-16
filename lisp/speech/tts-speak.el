@@ -2804,8 +2804,12 @@ by the audio device's buffering latency."
                 (tts--protocol-dispatch-tracked
                  tts--tracked-completion-function))
                (t (tts--protocol-dispatch)))))
-        (when (and nested-scratch-p (buffer-live-p tts-scratch-buffer))
-          (kill-buffer tts-scratch-buffer))))))
+        ;; Other buffers can supply words to Dabbrev and Hippie Expand.
+        ;; Leave the reusable buffer empty even if preparation fails.
+        (when (buffer-live-p tts-scratch-buffer)
+          (if nested-scratch-p
+              (kill-buffer tts-scratch-buffer)
+            (with-current-buffer tts-scratch-buffer (erase-buffer))))))))
 
 (defmacro ems-with-messages-silenced (&rest body)
   "Evaluate body  after temporarily silencing messages."
