@@ -193,7 +193,7 @@ without aborting other registrations or automatically retrying partial loads."
     ("cus-edit" emacsvox-custom)
     ("deadgrep" emacsvox-deadgrep)
     ("denote" emacsvox-denote)
-    ("debugger" emacsvox-debugger)
+    ("debug" emacsvox-debugger)
     ("desktop" emacsvox-desktop)
     ("devdocs" emacsvox-devdocs)
     ("dictionary" emacsvox-dictionary)

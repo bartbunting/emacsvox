@@ -25,6 +25,47 @@
 (defconst emacsvox-startup-tests--root
   (expand-file-name "../" (file-name-directory (or load-file-name buffer-file-name))))
 
+(ert-deftest emacsvox-startup-debugger-evaluation ()
+  "The debugger speaks whether it loads before or after package setup."
+  (let ((emacs (expand-file-name invocation-name invocation-directory))
+        (lisp (expand-file-name "lisp/" emacsvox-startup-tests--root))
+        (startup (symbol-file 'emacsvox--startup-thread)))
+    (dolist (preloaded '(nil t))
+      (with-temp-buffer
+        (let ((status
+               (call-process
+                emacs nil t nil "-Q" "--batch" "-L" lisp "--eval"
+                (prin1-to-string
+                 `(condition-case failure
+                      (progn
+                        (setq load-prefer-newer t)
+                        (load ,startup nil t t)
+                        (when ,preloaded (require 'debug))
+                        (let ((pair (cl-find 'emacsvox-debugger emacsvox-packages-to-prepare
+                                             :key #'cadr)))
+                          (unless pair (error "Missing debugger registration"))
+                          (emacsvox-package-setup pair)
+                          (require 'debug)
+                          (unless (and (featurep 'emacsvox-debugger)
+                                       (eq (plist-get
+                                            (gethash pair emacsvox--startup-adapters)
+                                            :state)
+                                           'completed))
+                            (error "Debugger feedback did not load")))
+                        (defvar debugger-outer-match-data nil)
+                        (defun evaluate-in-frame ()
+                          (let ((debugger-args '(:backtrace-base evaluate-in-frame))
+                                (debugger-outer-match-data (match-data)))
+                            (funcall-interactively #'debugger-eval-expression 65 0)))
+                        (let ((emacsvox-speak-messages nil) spoken)
+                          (cl-letf (((symbol-function 'tts-speak)
+                                     (lambda (text) (push text spoken))))
+                            (evaluate-in-frame))
+                          (unless (equal spoken '("65"))
+                            (error "Unexpected debugger result %S" spoken))))
+                    (error (princ (format "%S" failure)) (kill-emacs 1)))))))
+          (unless (eq status 0) (ert-fail (buffer-string))))))))
+
 (ert-deftest emacsvox-startup-shr-feedback-does-not-need-eww ()
   "HTML mail gets link feedback whether SHR loads before or after setup."
   (let ((emacs (expand-file-name invocation-name invocation-directory))
