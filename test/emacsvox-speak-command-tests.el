@@ -827,6 +827,48 @@
         (should-not (get-text-property 1 'emacsvox-hidden-block))
         (should (= (point) 1))))))
 
+(ert-deftest emacsvox-speak-block-graphical-reports-the-actual-visibility ()
+  "Identify a single quotation and summarize a whole scan without logging failures."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-hide)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "> Alpha\n> Beta\n| Gamma\n| Delta\nTail\n")
+      (goto-char 1)
+      (let ((emacsvox-speak-messages t) (inhibit-message nil)
+            (emacsvox-aural-module 'gnus) (emacsvox-last-message nil)
+            (this-command 'emacsvox-hide-or-expose-block)
+            (message-log-max t) first)
+        (dolist (current-prefix-arg '(nil (4)))
+          (dolist (visibility '(folded expanded))
+            (let* ((before (with-current-buffer "*Messages*" (point-max)))
+                   (output (emacsvox-test--block-output
+                            (lambda () (call-interactively this-command))))
+                   (plan (cadr output))
+                   (facts (emacsvox-aural-concrete-plan-facts plan))
+                   (context (emacsvox-aural-concrete-plan-context plan))
+                   (object (emacsvox-aural-concrete-plan-object-id plan)))
+              (should (= (length (cdr output)) 1))
+              (should (eq (plist-get context :module) 'gnus))
+              (should (eq (plist-get context :occasion) 'state-change))
+              (should (equal (plist-get facts :events) '(state-changed)))
+              (should (eq (plist-get facts :visibility) visibility))
+              (should (equal (plist-get facts :states)
+                             (and (eq visibility 'folded) '(folded))))
+              (if current-prefix-arg
+                  (progn
+                    (should (string-match-p (if (eq visibility 'folded)
+                                                "Hid 2 blocks" "Exposed 2 blocks")
+                                            (car output)))
+                    (should-not (equal first object))
+                    (should (= before (with-current-buffer "*Messages*" (point-max)))))
+                (should (eq (plist-get facts :role) 'message-part))
+                (should (eq (plist-get facts :message-part-kind) 'quotation))
+                (if (eq visibility 'folded)
+                    (setq first object)
+                  (should (equal first object)))))))))))
+
 (ert-deftest emacsvox-speak-message-repeat-copies-only-the-replayed-line ()
   "Logging, repetition counts and multiline messages must preserve a mask."
   (let ((message-log-max 300)

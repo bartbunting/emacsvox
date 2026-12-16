@@ -191,6 +191,34 @@ STRING is the token's text."
 
 (defvar emacsvox-last-message)
 
+(defvar emacsvox-hide--summarizing nil
+  "Non-nil when a single count will report the results for a whole buffer.")
+
+(defun emacsvox-hide--facts (visibility &optional kind)
+  "Describe the new VISIBILITY of a block of KIND or a set of blocks."
+  (append (list :events '(state-changed) :visibility visibility)
+          (when (eq visibility 'folded) '(:states (folded)))
+          (when (and (memq kind '(citation supercite))
+                     (memq emacsvox-aural-module '(message gnus notmuch)))
+            '(:role message-part :message-part-kind quotation))))
+
+(defun emacsvox-hide--count (count visibility)
+  "Report COUNT blocks that changed to VISIBILITY."
+  (unless tts-quiet
+    (let ((text (format "%s %d block%s"
+                        (if (eq visibility 'folded) "Hid" "Exposed")
+                        count (if (= count 1) "" "s"))))
+      ;; An article opening can supply the message role and its own event.
+      ;; Keep those facts and attach the fold result to the count itself.
+      (emacsvox-aural-submit
+       (propertize text
+                   emacsvox-aural-object-property 'blocks
+                   emacsvox-aural-facts-property
+                   (if (> count 0) (emacsvox-hide--facts visibility)
+                     '(:events (operation-completed))))
+       :module (or emacsvox-aural-module 'core) :occasion 'state-change
+       :interruption-policy (if tts-stop-immediately 'lane 'none)))))
+
 (defun emacsvox-hide--report (text facts)
   "Announce TEXT with FACTS once for each explicit block command."
   (cl-flet ((report ()
@@ -199,9 +227,10 @@ STRING is the token's text."
                (if (eq this-command 'emacsvox-hide-speak-block-sans-prefix)
                    'inspection
                  'state-change))))
-    (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
-        (let ((emacsvox-last-message nil)) (report))
-      (report))))
+    (unless emacsvox-hide--summarizing
+      (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+          (let ((emacsvox-last-message nil)) (report))
+        (report)))))
 
 (defun emacsvox-hide-current-block (prefix)
   "Hide block starting on current line identified by  PREFIX.
@@ -238,8 +267,10 @@ Returns t if a block was found and hidden."
              begin (point)
              (list 'emacsvox-hide-block-prefix (nth 2  prefix)
                    'emacsvox-hidden-block (cl-first prefix))))
-          (message "Hid %s  %s lines"
-                   count (cl-first prefix))
+          (emacsvox-hide--report
+           (propertize (format "Hid %s %s lines" count (car prefix))
+                       emacsvox-aural-object-property (list 'block begin (point)))
+           (emacsvox-hide--facts 'folded (car prefix)))
           t)
          (t
           (emacsvox-hide--report "Not on a block" '(:events (operation-failed)))
@@ -284,9 +315,11 @@ also be inside the body when an article is folded automatically."
             (unless (eq buffer-invisibility-spec t)
               (remove-from-invisibility-spec 'emacsvox-hidden-block))
             (setq emacsvox-hide--added-invisibility nil)))
-        (message "Exposed %s block containing %s lines"
-                 block-name
-                 (count-lines start end))
+        (emacsvox-hide--report
+         (propertize (format "Exposed %s block containing %s lines"
+                             block-name (count-lines start end))
+                     emacsvox-aural-object-property (list 'block start end))
+         (emacsvox-hide--facts 'expanded block-name))
         end)
        (t
         (emacsvox-hide--report "Not on a hidden block" '(:events (operation-failed)))
@@ -301,7 +334,8 @@ also be inside the body when an article is folded automatically."
 (defun emacsvox-hide--collapse-blocks (automatic)
   "Fold blocks and report their count, omitting zero when AUTOMATIC."
   (ems-with-messages-silenced
-   (let ((count 0)
+   (let ((emacsvox-hide--summarizing t)
+         (count 0)
          (prefix nil))
      (save-excursion
        (goto-char (point-min))
@@ -314,23 +348,25 @@ also be inside the body when an article is folded automatically."
            (goto-char (cdr (emacsvox-hide--block-bounds))))
           (t (forward-line 1)))))
      (unless (and automatic (zerop count))
-       (tts-speak (if (= count 1) "Hid 1 block" (format "Hid %d blocks" count)))))))
+       (emacsvox-hide--count count 'folded)))))
 
 (defun emacsvox-hide-expose-hidden-blocks-in-buffer ()
   "Expose any hidden blocks in current buffer."
   (ems-with-messages-silenced
-   (let ((count 0)
+   (let ((emacsvox-hide--summarizing t)
+         (count 0)
          (block-end nil))
      (save-excursion
        (goto-char (point-min))
        (while (not (eobp))
-         (setq block-end (emacsvox-hide-expose-block))
+         (setq block-end (and (get-text-property (point) 'emacsvox-hidden-block)
+                              (emacsvox-hide-expose-block)))
          (cond
           (block-end
            (goto-char block-end)
            (cl-incf count))
           (t (forward-line 1)))))
-     (tts-speak (if (= count 1) "Exposed 1 block" (format "Exposed %d blocks" count))))))
+     (emacsvox-hide--count count 'expanded))))
 
 ;;;  User interface
 ;; helper to get prefix
