@@ -441,10 +441,13 @@ Pass ARGS and the original prompt through without changing the display."
       (if (and (not copies) (stringp minibuffer-default)
                (not (string-empty-p minibuffer-default))
                (not (emacsvox-aural--protected-input-p)))
-          (concat text (unless (or (string-empty-p text)
-                                   (string-match-p "[[:space:]]\\'" text))
-                         " ")
-                  value)
+          (cond
+           ((string-blank-p (emacsvox-aural--feedback-copy value)) text)
+           ((< (minibuffer-prompt-end) (point-max))
+            (concat text ", default " value))
+           ((or (string-empty-p text) (string-match-p "[[:space:]]\\'" text))
+            (concat text value))
+           (t (concat text " " value)))
         text))))
 
 (defun emacsvox-minibuffer-setup-hook ()
