@@ -337,33 +337,29 @@ buffer to be hidden or exposed."
   (unless (get-text-property (point) 'emacsvox-hidden-block)
     (emacsvox-hide-current-block
      (emacsvox-hide-get-block-prefix)))
-  (let ((scratch-buffer (get-buffer-create " *tts-scratch-buffer* "))
-        (block nil)
-        (contents nil)
-        (start nil)
-        (end nil)
-        (block-prefix (get-text-property (point) 'emacsvox-hide-block-prefix)))
-    (save-excursion
-      (forward-line 0)
-      (cond
-       (block-prefix
-        (pcase-setq `(,start . ,end) (emacsvox-hide--block-bounds))
-        (setq contents (buffer-substring start end))
-        (setq block (concat "^"
-                            (regexp-quote block-prefix)))
-        (set-buffer scratch-buffer)
-        (setq buffer-undo-list  t)
-        (with-silent-modifications
-          (erase-buffer)
-          (insert contents)
-          (put-text-property (point-min)
-                             (point-max)
-                             'invisible nil)
-          (goto-char (point-min))
-          (while (re-search-forward block nil t)
-            (replace-match " ")))
-        (emacsvox-speak-region (point-min) (point-max)))
-       (t (message "Not on a hidden block"))))))
+  (if-let* ((prefix (get-text-property (point) 'emacsvox-hide-block-prefix)))
+      (pcase-let* ((`(,start . ,end) (emacsvox-hide--block-bounds))
+                   (copy (emacsvox-aural-source-substring start end))
+                   (text (replace-regexp-in-string
+                          (concat "^" (regexp-quote prefix)) " " copy t t))
+                   (icon nil))
+        ;; Finish preparing the copy before submitting it from the source.
+        ;; The reusable speech buffer is also searchable by word expansion.
+        (remove-list-of-text-properties
+         0 (length text) (list 'invisible 'intangible 'cursor-intangible
+                               'emacsvox-hide-block-prefix 'emacsvox-hidden-block
+                               emacsvox-aural-source-invisible-property) text)
+        (with-temp-buffer
+          (insert text)
+          (if (>= (length text) ems--large-text-size)
+              (progn
+                (goto-char (point-min))
+                (vertical-motion (max 1 (window-body-height)))
+                (setq icon 'scroll text (substring text 0 (1- (point)))))
+            (when emacsvox-speak-paragraph-personality
+              (emacsvox-speak--mark-paragraphs (point-min) (point-max) text))))
+        (emacsvox-aural--submit-passage text icon))
+    (message "Not on a hidden block")))
 
 (provide 'emacsvox-hide)
 
