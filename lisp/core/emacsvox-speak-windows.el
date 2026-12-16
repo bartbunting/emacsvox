@@ -258,22 +258,48 @@ displayed buffers."
     (emacsvox--sox-multiwindow)
     (tts-speak (concat description (string-join entries " ")))))
 
+(defun emacsvox-speak--window-labels ()
+  "Pair each safe label with a window, in a stable order for repeats."
+  (let* ((windows (window-list nil 'nomini (frame-first-window)))
+         (labels (mapcar (lambda (window)
+                           (let ((label (emacsvox-aural--feedback-buffer-name
+                                         (window-buffer window))))
+                             (if (string-blank-p label) "hidden text" label)))
+                         windows))
+         choices)
+    ;; Reserve even the ordinary names that already end in a number.
+    (cl-loop for window in windows for name in labels do
+             (let ((label name) (number 0))
+               (when (> (cl-count name labels :test #'equal) 1)
+                 (while (or (member label labels) (assoc label choices))
+                   (setq label (format "%s %d" name (cl-incf number)))))
+               (push (cons label window) choices)))
+    (nreverse choices)))
+
 (defun emacsvox-select-window-by-name (buffer-name)
-  "Select window by the name of the buffer it displays.
-This is useful when using modes like ECB or the new GDB UI where
-  you want to preserve the window layout
-but quickly switch to a window by name."
+  "Select the window displaying BUFFER-NAME and read its current line.
+Interactive completion masks protected names and numbers duplicate
+labels in window order, starting at the top left."
+  ;; A window object in command history prints the original buffer name.
+  ;; Give completion and the repeat command only the safe label.
   (interactive
-   (list
-    (completing-read
-     "Select window: "
-     (mapcar
-      #'(lambda (w)
-          (list (buffer-name (window-buffer w))))
-      (window-list))
-     nil 'must-match)))
-  (pop-to-buffer buffer-name)
-  (emacsvox-speak-line))
+   (let* ((choices (emacsvox-speak--window-labels))
+          (answer (completing-read "Select window: " (mapcar #'car choices) nil t))
+          (choice (or (assoc answer choices)
+                      (and completion-ignore-case (assoc-string answer choices t)))))
+     (unless choice (user-error "No window selected"))
+     (unless (window-live-p (cdr choice)) (user-error "Window closed"))
+     (list (car choice))))
+  (let ((origin (selected-window)))
+    (if (called-interactively-p 'any)
+        (select-window (or (cdr (assoc buffer-name (emacsvox-speak--window-labels)))
+                           (user-error "Window no longer available")))
+      (pop-to-buffer buffer-name))
+    (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+          (emacsvox-aural-submission-occasion 'navigation)
+          (emacsvox-aural-submission-facts
+           (unless (eq origin (selected-window)) '(:events (focus-entered)))))
+      (emacsvox-speak-line))))
 
 ;;;  Buffer Select:
 

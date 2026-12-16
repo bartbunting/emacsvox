@@ -2272,5 +2272,75 @@
                 (should-not commands)))))
       (delete-frame frame t))))
 
+(ert-deftest emacsvox-speak-windows-graphical-completes-protected-names ()
+  "Tab, the prompt history and the landing line all follow the safe choice."
+  (skip-unless (display-graphic-p))
+  (let* ((main (generate-new-buffer "Workspace"))
+         (target (generate-new-buffer "PrivateTitle: Writer"))
+         (tts-speaker-process (make-pipe-process :name "choose-window" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-use-icons nil)
+         (emacsvox-aural-presentation-history-limit 20)
+         (emacsvox-speak-messages nil) (minibuffer-history nil))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (switch-to-buffer main)
+          (with-current-buffer target
+            (insert "First\nSecond\n")
+            (setq-local header-line-format '((:propertize "PrivateTitle" secret t))))
+          (let ((first (split-window-below)) second)
+            (set-window-buffer first target)
+            (set-window-point first 1)
+            (dolist (duplicate '(nil t))
+              (select-window (get-buffer-window main))
+              (when duplicate
+                (setq second (split-window first nil 'right))
+                (set-window-buffer second target)
+                (set-window-point second 7))
+              (let* ((emacsvox-aural-presentation-history nil)
+                     (minibuffer-history nil) (command-history nil)
+                     (unread-command-events nil) choices packets
+                     (minibuffer-setup-hook
+                      (cons (lambda ()
+                              (setq choices (all-completions "" minibuffer-completion-table)
+                                    unread-command-events
+                                    (append (kbd (cond
+                                                  ((member "PrivateTitle: Writer" choices)
+                                                   "P TAB RET")
+                                                  (duplicate "h TAB 2 RET")
+                                                  (t "h TAB RET")))
+                                            '(7))))
+                            minibuffer-setup-hook)))
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text &rest _) (push text packets))))
+                  (call-interactively #'emacsvox-select-window-by-name)
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (let ((wire (apply #'concat (nreverse packets))))
+                  (should-not (string-search "rivateTitle" wire))
+                  (should (string-search "idden password" wire))
+                  (should (string-search (if duplicate "Second" "First") wire)))
+                (should (eq (selected-window) (if duplicate second first)))
+                (should (equal (car minibuffer-history)
+                               (if duplicate "hidden password: Writer 2"
+                                 "hidden password: Writer")))
+                (should-not (string-search
+                             "rivateTitle"
+                             (format "%S" (list choices command-history
+                                                emacsvox-aural-presentation-history))))
+                ;; The repeat command reads this form aloud and reuses the label.
+                (should (equal (car command-history)
+                               (list 'emacsvox-select-window-by-name
+                                     (car minibuffer-history))))
+                (let ((minibuffer-setup-hook (cdr minibuffer-setup-hook))
+                      (unread-command-events (list ?\r ?\C-g)))
+                  (repeat-complex-command 1))
+                (should (eq (selected-window) (if duplicate second first)))
+                (should (equal (buffer-name) "PrivateTitle: Writer"))))))
+      (delete-process tts-speaker-process)
+      (kill-buffer main)
+      (kill-buffer target))))
+
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here
