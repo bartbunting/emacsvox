@@ -515,5 +515,33 @@ Call READER to use a custom prompt instead of the three sample choices."
       (should (memq 'selected (plist-get (nth 3 choice) :states)))
       (should (= (plist-get (nth 3 choice) :completion-index) 0)))))
 
+(ert-deftest emacsvox-ido-graphical-input-review ()
+  "Do not replay the list over line or column feedback."
+  (pcase-dolist
+      (`(,keys ,review ,expected)
+       '(("a C-e l RET" "Pick: a" "alpha")
+         ("a l TAB C-e l RET" "Pick: alp" "alpha")
+         ("z DEL a l C-e l RET" "Pick: al" "alpha")
+         ("a <end> RET" nil "alpha")))
+    (ert-info (keys)
+      (pcase-let* ((`(,answer ,packets ,plans ,cues) (emacsvox-ido-test--choose keys 1))
+                   (command (if review 'emacsvox-speak-line 'move-end-of-line))
+                   (spoken (mapconcat #'cdr (seq-filter
+                                             (lambda (p) (eq (car p) command)) packets))))
+        (should (equal answer expected))
+        (should (string-search (or review "Column") spoken))
+        (should-not (seq-some (lambda (p) (and (eq (car p) command)
+                                              (eq (plist-get (nth 2 p) :module) 'ido)))
+                              plans))
+        (should-not (string-search "choices" spoken))
+        (when (equal keys "a C-e l RET")
+          (should (= 2 (cl-count 'ellipses cues)))))))
+  (pcase-let ((`(,answer ,packets ,_ ,_) (emacsvox-ido-test--choose "b C-s C-r RET")))
+    (should (equal answer "beta"))
+    (dolist (command '(ido-next-match ido-prev-match))
+      (let ((spoken (mapconcat #'cdr (seq-filter (lambda (p) (eq (car p) command)) packets))))
+        (should (string-search "beta" spoken))
+        (should (string-search "1 choice" spoken))))))
+
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

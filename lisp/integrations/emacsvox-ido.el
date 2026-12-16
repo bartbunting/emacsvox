@@ -256,8 +256,31 @@ choice with a plain copy before the minibuffer setup hooks run."
         (concat (emacsvox-ido--mark-choice (substring text 0 end) 0) (substring text end))
       text)))
 
+(defvar-local emacsvox-ido--last-display nil
+  "Visible choices and count from the last refresh of this prompt.")
+
+(defun emacsvox-ido--repeat-display-p (text)
+  "Remember TEXT and return non-nil for an unchanged automatic refresh."
+  (let* ((display (and text
+                       (list (length ido-matches)
+                             (substring-no-properties (emacsvox-aural--feedback-copy text)))))
+         (unchanged (and display (equal display emacsvox-ido--last-display))))
+    (setq emacsvox-ido--last-display display)
+    ;; A deliberate request to cycle or complete still confirms the only
+    ;; match.  Tab and Return can also repeat a regexp error.
+    (and unchanged (not emacsvox-ido--completed)
+         (not (memq this-command
+                    '(ido-next-match ido-prev-match ido-next-match-dir ido-prev-match-dir
+                      ido-complete ido-complete-space ido-completion-help ido-exit-minibuffer))))))
+
 (defun emacsvox--advice-ido-exhibit-after (&rest _)
   "Announce Ido's current choices or the transition to no matches."
+  (let ((text (and ido-matches (emacsvox-ido--display-text))))
+    (unless (emacsvox-ido--repeat-display-p text)
+      (emacsvox-ido--announce-display text))))
+
+(defun emacsvox-ido--announce-display (text)
+  "Announce a changed Ido display or an explicit request for TEXT."
   (cond
    ((not ido-matches)
     (setq emacsvox-ido--completed nil)
@@ -277,8 +300,7 @@ choice with a plain copy before the minibuffer setup hooks run."
     ;; Ido puts the regexp error in the first match for display.
     (setq emacsvox-ido--completed nil emacsvox-ido--empty nil)
     (emacsvox-aural-submit-notification
-     (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))
-     :module 'ido :occasion 'state-change
+     text :module 'ido :occasion 'state-change
      :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
      :facts '(:role candidate :events (operation-failed) :completion-index -1)))
    (emacsvox-ido--completed
@@ -294,8 +316,7 @@ choice with a plain copy before the minibuffer setup hooks run."
     (when (> (length ido-matches) (emacsvox-ido--prospect-limit))
       (emacsvox-icon 'ellipses))
     (emacsvox-aural-submit-notification
-     (concat (emacsvox-ido--display-text)
-             " " (emacsvox-ido--choices) ": "
+     (concat text " " (emacsvox-ido--choices) ": "
              (if
                  (or (null ido-current-directory)
                      (string-equal ido-current-directory
