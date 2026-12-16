@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-16
+#+date: 2026-12-17
 #+startup: overview
 
 * Scope and evidence
@@ -95,6 +95,11 @@ and enabled diagnostic logs.
 - Printed evaluation results keep Emacs’s original text on screen.
   Verify the pronunciation of ellipses, integer forms and blank string
   counts. Check debugger feedback and the order of Help sounds.
+  Check whether quitting or continuing from a paused debugger should
+  play a sound. Continue already reports “Continuing” through messages.
+- Try typing past the first unique Vertico match in Doom with
+  Orderless. Compare both settings and confirm the selection with
+  Down or Up. Automated checks used standard Emacs completion.
 - Check the directory on entry and after changes in Ido. Listen to the
   filter, case and literal settings before the new choices.
 - Check copied folds in completion, EWW filters and the boundaries
@@ -296,6 +301,18 @@ The original document and button actions remain intact. Character
 reports still give the position of a protected character.
 (=15cd140a2=, =8213974a8=)
 
+** Asking for Help
+
+A brief coding report opened the previous Help page and interrupted
+the new report. It now stays in the source buffer and repeats the
+current report on request, subject to the message settings.
+(=160e813ce=)
+
+Opening Help could play two sounds and then stop both. Key,
+function, variable and symbol Help, explicit review and the Help
+page for a question now stop previous speech first. One Help sound
+precedes the page. Long pages keep the scrolling cue.  (=e88a57d62=)
+
 ** Variable Help
 
 Variable Help could read a protected current, local, global or original
@@ -431,6 +448,27 @@ Closing a prompt stopped the completion sound and a second reading
 of the accepted text. The prompt now stops earlier speech first
 and gives one completion sound with the acceptance facts. The
 command announces its own result.  (=a98df1bfa=)
+
+** Checking the only Vertico match
+
+Down, Up, =C-n= and =C-p= could leave you guessing whether the list
+was empty. Vertico updates the display after the movement command
+finishes. Emacsvox now carries that request through the update. It
+reads a sole selected match again and says “No match” for an empty
+list. A move back to the editable input keeps the movement cue
+and clears the selection in the speech plan.
+(=533c6556e=)
+
+Repeated failed movement and Tab could queue stale feedback. With
+immediate interruption enabled, each attempt now stops the previous
+announcement once.  (=82f8c21d7=)
+
+Another letter could cut off the announcement just as a match became
+unique. By default, each edit that changes the displayed input now
+repeats the sole selected match. Moving the cursor or reviewing the
+line leaves it alone. Turn off =emacsvox-vertico-repeat-sole-match=
+for quieter typing. Explicit navigation works either way. Graphical
+checks used =M-x emacs-versi= in fresh Emacs with Vertico.  (=e7486ac95=)
 
 ** Buffer names in Ido
 
@@ -580,6 +618,34 @@ exactly the same printed text. Only then does it read the public part
 and the ellipsis. Return can still expand and collapse an inserted
 result. An expanded private value stays masked during review.
 (=fe1f61d5e=)
+
+** The Lisp debugger
+
+Pressing =e= could read just the closing parenthesis of a list.
+Speech now follows what the debugger prints, including its own
+length limits and custom formatting. It evaluates the expression
+once. A protected result stays masked during message replay and
+does not mask the next public message.  (=239657623=)
+
+A printed argument or local variable could expose a marked password
+in the stack, Recent Feedback and diagnostics. Speech now keeps its
+protection, including after you expand an ellipsis. A simple frame
+keeps the public arguments around a private value. If the boundaries
+cannot be verified, speech masks the printed argument list. The
+original values and display stay available to the debugger.
+(=e36f1d074=)
+
+The frame movement sound played separately from the reading. The
+new submission for =n= and =p= identifies debugger navigation and
+the change of focus. It carries the movement sound with the line.
+A failed move gives no success cue.  (=a1331b9e5=)
+
+Startup waited for the wrong library. Loading the debugger normally
+left the integration inactive. The registration now follows Emacs’s
+=debug= library, whether it loads before or after package setup.
+Checks entered the actual debugger and captured the speech for
+evaluation, frame movement and the list of debugged functions.
+(=a49ec622e=)
 
 ** Protected values inside labels
 
