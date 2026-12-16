@@ -852,6 +852,10 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (define-key minibuffer-local-completion-map "\C-o" 'switch-to-completions)
 
+;; Tab and explicit choice both replace the field before the prompt can close.
+(advice-add 'completion--replace :around
+            #'emacsvox-advice-completion--protect-replacement)
+
 ;; The order table must see the same string objects as the renderer.
 (advice-add
  'display-completion-list :filter-args

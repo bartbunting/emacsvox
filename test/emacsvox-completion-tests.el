@@ -1174,5 +1174,63 @@
                     (should-not (string-match-p "Field\\|Frost" trace))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-completion-graphical-private-replacement ()
+  "Keep the inserted part private when the prompt stays open for review."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let ((tts-speaker-process (make-pipe-process :name "private-edit" :noquery t))
+        (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+        (minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+        (completion-auto-select nil) (completion-styles '(basic))
+        (minibuffer-completion-auto-choose nil) (completion-cycle-threshold nil)
+        (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+        (queue (symbol-function 'tts--protocol-queue-text)))
+    (unwind-protect
+        (save-window-excursion
+          (define-key minibuffer-local-completion-map [f5] #'minibuffer-completion-help)
+          (define-key minibuffer-local-completion-map [f6] #'minibuffer-next-completion)
+          (define-key minibuffer-local-completion-map [f7] #'minibuffer-choose-completion)
+          (define-key minibuffer-local-completion-map [f9] #'exit-minibuffer)
+          (dolist (keys '("TAB C-e l <f9>" "<f5> <f6> C-u <f7> C-e l <f9>"))
+            (dolist (kind '(private partial plain))
+              (ert-info ((format "%s %s" keys kind))
+                (let ((emacsvox-aural-presentation-history nil)
+                      (minibuffer-history nil)
+                      (unread-command-events (append (kbd keys) '(7 7)))
+                      (choices (if (string-prefix-p "TAB" keys)
+                                   '("StartSampleField") '("StartSampleField" "StartSampleFrost")))
+                      result reviewed packets)
+                  (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                            ((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text) (push text packets) (funcall queue text))))
+                    (setq result
+                          (minibuffer-with-setup-hook
+                              (lambda ()
+                                (let ((start (minibuffer-prompt-end)))
+                                  (pcase kind
+                                    ('private (put-text-property start (point-max)
+                                                                 'emacsvox-aural--password-source t))
+                                    ('partial (overlay-put (make-overlay (+ start 5) (point-max))
+                                                           'secret t))))
+                                (add-hook 'minibuffer-exit-hook
+                                          (lambda ()
+                                            (setq reviewed (emacsvox-aural--feedback-copy
+                                                            (emacsvox-aural-source-substring
+                                                             (minibuffer-prompt-end) (point-max)))))
+                                          nil t))
+                            (completing-read "Pick: " choices nil nil "StartSample")))
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                  (should (equal result "StartSampleField"))
+                  (should reviewed)
+                  (if (eq kind 'plain)
+                      (should (equal reviewed result))
+                    (when (eq kind 'partial) (should (string-prefix-p "Start" reviewed)))
+                    (let ((case-fold-search nil))
+                      (should-not (string-match-p
+                                   "Sample\\|Field\\|Frost"
+                                   (format "%S" (list packets reviewed
+                                                      emacsvox-aural-presentation-history)))))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here

@@ -303,6 +303,24 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 (declare-function emacsvox--protect-command-buffer-names "emacsvox-advice-input")
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
+(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
+
+(defun emacsvox-advice-completion--protect-replacement (original beg end text)
+  "Keep the new part of a private minibuffer completion masked for review.
+ORIGINAL replaces BEG through END with TEXT and strips its properties."
+  (if-let* (((minibufferp))
+            ((fboundp 'emacsvox--completion-field-mask))
+            (mask (emacsvox--completion-field-mask (point-max))))
+      (let ((start beg))
+        ;; Emacs keeps the common prefix.  Its public text stays readable.
+        (while (and (< start end) (< (- start beg) (length text))
+                    (eq (char-after start) (aref text (- start beg))))
+          (setq start (1+ start)))
+        (prog1 (funcall original beg end text)
+          (when (< start (point))
+            (emacsvox--protect-yanked-range start (point) mask))))
+    (funcall original beg end text)))
+
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
   "Restore title masks before Emacs renders the choices in ARGUMENTS.
 Keep the full names for insertion, including rows added on scrolling."
