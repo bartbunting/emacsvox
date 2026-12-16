@@ -41,6 +41,7 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function emacsvox-speak-completion--protected-field-p "emacsvox-speak-completion")
+(declare-function emacsvox-speak-completion--private-source-p "emacsvox-speak-completion")
 (declare-function emacsvox-speak--password-edit "emacsvox-speak-characters"
                   (position &optional insertion-end))
 
@@ -240,7 +241,7 @@ the range passed to Emacs without requesting completions a second time."
                               ((eq (current-buffer)
                                    (buffer-local-value 'completion-reference-buffer list-buffer))))
                     list-buffer))
-         (private (or (emacsvox-speak-completion--protected-field-p)
+         (private (or (emacsvox-speak-completion--private-source-p)
                       (and choices (buffer-local-value 'emacsvox-aural--private-completions choices))))
          (order (and choices (buffer-local-value 'emacsvox-speak-completion--order choices)))
          (index (and order (gethash item order)))
@@ -380,7 +381,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   (if (ems-interactive-p target)
       (let* ((source (current-buffer))
              (at-end (eobp))
-             (protected (emacsvox-speak-completion--protected-field-p))
+             (protected (emacsvox-speak-completion--private-source-p))
              (before (unless protected (minibuffer-contents-no-properties)))
              (status (list source))
              (result (let ((emacsvox--minibuffer-completion-status status))

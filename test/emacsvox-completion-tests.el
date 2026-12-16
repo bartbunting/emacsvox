@@ -1117,5 +1117,62 @@
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list private public)))))
 
+(ert-deftest emacsvox-completion-graphical-private-list-away-from-point ()
+  "Keep the list private even with point at the public end of a field."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let ((tts-speaker-process (make-pipe-process :name "list-protection" :noquery t))
+        (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+        (minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+        (completion-auto-select nil) (completion-styles '(basic))
+        (minibuffer-completion-auto-choose nil) (completion-cycle-threshold nil)
+        (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+        (queue (symbol-function 'tts--protocol-queue-text)))
+    (unwind-protect
+        (save-window-excursion
+          (define-key minibuffer-local-completion-map [f5] #'minibuffer-completion-help)
+          (define-key minibuffer-local-completion-map [f6] #'minibuffer-next-completion)
+          (define-key minibuffer-local-completion-map [f7] #'minibuffer-choose-completion)
+          (dolist (kind '(suffix prefix plain))
+            (ert-info ((symbol-name kind))
+              (let ((emacsvox-aural-presentation-history nil)
+                    (minibuffer-history nil)
+                    (unread-command-events '(f5 f6 f7 7 7))
+                    result reviewed packets)
+                (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text) (push text packets) (funcall queue text))))
+                  (setq result
+                        (minibuffer-with-setup-hook
+                            (lambda ()
+                              (let ((start (minibuffer-prompt-end)))
+                                (pcase kind
+                                  ('prefix
+                                   (put-text-property start (+ start 5) 'secret t))
+                                  ('suffix
+                                   (overlay-put (make-overlay (+ start 5) (point-max)) 'secret t)
+                                   (goto-char start))))
+                              (add-hook 'post-command-hook
+                                        (lambda ()
+                                          (when (eq this-command 'minibuffer-completion-help)
+                                            (with-current-buffer "*Completions*"
+                                              (setq reviewed (emacsvox-aural--feedback-copy
+                                                              (emacsvox-aural-source-substring
+                                                               (point-min) (point-max)))))))
+                                        99 t))
+                          (completing-read "Pick: " '("StartSampleField" "StartSampleFrost")
+                                           nil nil "StartSample")))
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (should (equal result "StartSampleField"))
+                (should reviewed)
+                (let ((trace (format "%S" (list packets reviewed emacsvox-aural-presentation-history)))
+                      (case-fold-search nil))
+                  (if (eq kind 'plain)
+                      (should (string-search "StartSampleFrost" reviewed))
+                    (should (equal reviewed "hidden completion"))
+                    (should-not (string-search (if (eq kind 'prefix) "Start" "Sample") trace))
+                    (should-not (string-match-p "Field\\|Frost" trace))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here
