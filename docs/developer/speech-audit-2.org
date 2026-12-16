@@ -89,11 +89,12 @@ and enabled diagnostic logs.
 - Listen for one completion sound on Return in Vertico. Check Ido’s
   completion counts and confirmation messages on both speech routes.
   Check Han, Kana and Hangul pronunciation with the target voices.
-- Check Ido buffer actions, directory feedback, EWW filters and
-  chapter boundaries in whole-book reading.
+- Check protected words during expansion, Ido directory and filter
+  feedback, EWW filters and chapter boundaries in whole-book reading.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
-  See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=.
+  See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=
+  and =2ee936cc5=.
   Several integrations still need interactive checks.
 
 * Ivy and Proced
@@ -413,6 +414,13 @@ After Tab or =C-u= and Return, reading the line could reveal the
 ending Emacs had just inserted. Emacs strips properties while
 replacing the field. The new text now keeps the mask, and the public
 part of the existing prefix stays readable.  (=2f2216c9b=)
+
+** Directory names in prompts
+
+A nested prompt could change how the outer prompt pronounced a
+directory. Changing directories could leave a later prompt partly
+silent. Turning pronunciations off could cause an error on exit.
+Each prompt now uses its own copy of the dictionary.  (=5d95a62cd=)
 
 ** Defaults in standard completion
 
@@ -1015,6 +1023,55 @@ interrupt it. The same refresh repeated the choices over the column
 number at End. An unchanged list now stays quiet during review.
 =C-s= and =C-r= still confirm the name and count when there is only
 one choice.  (=c854febc8=)
+
+** Displaying a buffer from Ido
+
+Ido could name the original buffer when it opened a different one.
+It now announces the buffer in the window that opened, including
+a window in another frame. A blocked display gives the same
+explanation as =display-buffer=.  (=0e4f3c92e=)
+
+** Editing or closing from the Ido prompt
+
+In the middle of the input, =C-k= deletes text. It played a buffer
+close sound. The edit now uses the usual line deletion feedback.
+At the end, a buffer that refuses to close gives “Buffer still open”.
+Refreshing the choices leaves that feedback audible.  (=ae0a588f8=)
+
+** Closing a buffer by name
+
+The separate =ido-kill-buffer= command could also claim a buffer had
+closed after it refused. The command now checks what happened to
+the chosen buffer. A fallback command gives its own feedback once.
+(=01ec99bac=)
+
+** Empty lists and errors in Ido
+
+With no matches, attempts to kill or bury a buffer raised a type
+error. An invalid regular expression could even select a buffer named
+after the error. Both commands now leave the prompt open and repeat
+“No match” or the error.  (=b2202b505=)
+
+** Removing a recent file
+
+A recent file can appear in Ido without an open buffer. Removing it
+from the list used to sound like closing a buffer. Both commands now
+say “Removed from recent files” after removing the entry. The file
+itself stays on disk.  (=ccc303973=)
+
+** Following an Ido choice
+
+Some visits gave two announcements and others were silent. A visit
+now gives one destination. When replacing a file in an existing
+second window leaves focus in the first, you hear which file the
+second window displays.  (=460f5dd0c=)
+
+** Opening a URL from Ido
+
+A browser can take over without changing the current buffer. Ido
+announced the original buffer as a destination. It now checks for a
+changed selection or a returned window showing the result before
+announcing an Emacs destination.  (=294e96a4e=)
 
 ** Semantic completion
 
@@ -1708,6 +1765,13 @@ Separate buffers with identical protected labels still retrieve their
 own feedback. Emacs keeps the original buffer names.
 (=6ee1a95bb=, =a33b1428d=, =d02756913=)
 
+** Protected phrases in longer names
+
+A space after a protected phrase could reveal the phrase in a buffer
+name, even before you heard its header. Speech, Recent Feedback and
+diagnostics now keep the protection at word boundaries. A match inside
+a longer word stays readable.  (=f5cc9f6e4=)
+
 ** The first line in a protected buffer
 
 A program could open a buffer and read a line before announcing its
@@ -1776,6 +1840,13 @@ A display rule can prevent a window from opening. The interactive
 command still played the opening sound and said “Displayed”. It now
 checks the returned window and says “No window opened” on failure.
 Automatic display attempts stay quiet.  (=fa5063d41=)
+
+** Repeating a display command
+
+Displaying the same file twice could leave just the opening sound on
+the second attempt. Each deliberate display now confirms the result,
+including repeated failures. Automatic messages and speech filters
+still follow the configured settings.  (=1a3f7f16f=)
 
 ** Describing the windows
 
@@ -1909,6 +1980,14 @@ Mode-line formats could be spoken literally, values could run together
 and a restriction at the end alone could be missed. The reader now
 expands the fields, separates adjacent values and checks both bounds.
 (=cf7c0ef55=)
+
+** Reading the current frame title
+
+After switching or killing buffers the title could still name the
+previous buffer or reveal a protected name. The title now uses the
+current window and keeps the protection on each field. The mode line
+uses Lighten Extra on plain words and preserves emphasis, explicit
+voices and silence.  (=c3ca2932f=)
 
 ** Status without redisplay
 
@@ -2846,6 +2925,13 @@ The batch suite selected a test of wrapped lines that requires a
 display. Registering it with the graphical suite lets the test
 exercise the rendered line. Both pinned suites completed without
 skips.  (=5b52b6927=)
+
+** Dabbrev with the Magit backport
+
+On Emacs 30, Magit can install a version of Dabbrev completion that
+reports a failed search in the echo area. The test expected an error
+signal. It now checks the explanation, unchanged input and absence
+of success feedback with either version.  (=990fd848d=)
 
 ** Checking notification delivery
 
