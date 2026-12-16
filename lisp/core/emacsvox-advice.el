@@ -1479,15 +1479,28 @@ itself can edit the buffer, move point or switch to another buffer."
 (advice-add 'last-sexp-setup-props :after #'emacsvox--protect-last-sexp-display
             '((name . emacsvox)))
 
+(defun emacsvox--eval-result-text (result)
+  "Describe RESULT using the print limits for this evaluation."
+  (cond
+   ((stringp result) (emacsvox-aural--replay-copy result))
+   ;; Formatting a collection strips protection from its members.
+   ((emacsvox-aural--private-printed-value-p result t) "hidden text")
+   (t
+    (pcase-let* ((`(,_ ,full ,limit) (eval-expression-get-print-arguments current-prefix-arg))
+                 (print-length (unless full eval-expression-print-length))
+                 (print-level (unless full eval-expression-print-level))
+                 (eval-expression-print-maximum-character limit))
+      (concat (format "%s" result)
+              ;; Keep ordinary numbers brief.  A prefix can request the
+              ;; extra representations and raise the character limit.
+              (and current-prefix-arg limit (eval-expression-print-format result)))))))
+
 (defun emacsvox--eval-filter-return (target result)
   "Speak an interactive evaluation RESULT and return it unchanged.
 TARGET identifies the evaluation command."
   (when (ems-interactive-p target)
     (let ((tts-chunk-separator-syntax " .<>()$\"'")
-          ;; Formatting a collection strips protection from its members.
-          (text (cond ((stringp result) (emacsvox-aural--replay-copy result))
-                      ((emacsvox-aural--private-printed-value-p result t) "hidden text")
-                      (t (format "%s" result)))))
+          (text (emacsvox--eval-result-text result)))
       (unless (string-empty-p text)
         (tts-with-punctuations 'all
           (emacsvox-aural-submit
