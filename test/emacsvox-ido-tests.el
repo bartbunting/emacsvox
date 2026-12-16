@@ -29,8 +29,7 @@
     ido-switch-buffer-other-frame
     ido-find-file ido-find-file-other-frame ido-find-file-other-window
     ido-find-alternate-file ido-find-file-read-only
-    ido-find-file-read-only-other-window ido-find-file-read-only-other-frame
-    ido-bury-buffer-at-head)
+    ido-find-file-read-only-other-window ido-find-file-read-only-other-frame)
   "IDO commands using direct native after advice.")
 
 (defconst emacsvox-test--ido-before-targets
@@ -42,6 +41,7 @@
   (should (advice-member-p #'emacsvox-ido--visit-buffer 'ido-visit-buffer))
   (should (advice-member-p #'emacsvox-ido--kill-at-head 'ido-kill-buffer-at-head))
   (should (advice-member-p #'emacsvox-ido--kill-buffer 'ido-kill-buffer))
+  (should (advice-member-p #'emacsvox-ido--bury-at-head 'ido-bury-buffer-at-head))
   (dolist (target emacsvox-test--ido-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -712,6 +712,62 @@ Call READER to use a custom prompt instead of the three sample choices."
           (when (buffer-live-p target)
             (with-current-buffer target (setq-local kill-buffer-query-functions nil))
             (kill-buffer target)))))))
+
+(ert-deftest emacsvox-ido-graphical-empty-buffer-actions ()
+  "Retry an empty list, edit the filter, then choose a real buffer."
+  (skip-unless (display-graphic-p))
+  (let ((target (generate-new-buffer "Zvq Retry")))
+    (unwind-protect
+        (let* ((out (emacsvox-ido-test--buffer-command
+                     target "x q x C-k C-S-b <home> C-k z v RET"))
+               (events (mapcar #'car
+                               (cl-remove-if-not (lambda (item) (equal (cdr item) "No match"))
+                                                 (nth 1 out)))))
+          (should (eq (car out) target))
+          (should (buffer-live-p target))
+          (should (equal events '(self-insert-command ido-kill-buffer-at-head
+                                  ido-bury-buffer-at-head)))
+          (should (member '(ido-kill-buffer-at-head . "xqx") (nth 1 out)))
+          (should-not (string-search "Wrong type" (mapconcat #'cdr (nth 1 out))))
+          (should (= 1 (cl-count 'close-object (nth 3 out))))
+          (dolist (command '(ido-kill-buffer-at-head ido-bury-buffer-at-head))
+            (let ((facts (nth 3 (assq command (nth 2 out)))))
+              (should (equal (plist-get facts :events) '(operation-failed)))
+              (should (eq (plist-get facts :completion-index) -1)))))
+      (when (buffer-live-p target) (kill-buffer target)))))
+
+(ert-deftest emacsvox-ido-graphical-regexp-is-not-a-buffer ()
+  "An error with the same name as a live buffer must never select it."
+  (skip-unless (display-graphic-p))
+  (let ((name (condition-case err (string-match "[" "a") (invalid-regexp (cadr err))))
+        (ido-enable-regexp nil))
+    (skip-when (get-buffer name))
+    (dolist (key '("C-k" "C-S-b"))
+      (let ((target (generate-new-buffer name)))
+        (unwind-protect
+            (let* ((out (emacsvox-ido-test--buffer-command
+                         target (concat "C-t [ " key " " key " C-g")))
+                   (command (if (equal key "C-k") 'ido-kill-buffer-at-head
+                              'ido-bury-buffer-at-head))
+                   (errors (seq-filter
+                            (lambda (plan)
+                              (and (eq (car plan) command)
+                                   (string-search "Unmatched" (cadr plan))))
+                            (nth 2 out))))
+              (should (eq (car out) 'cancelled))
+              (should (buffer-live-p target))
+              (should (= 2 (length errors)))
+              (dolist (plan errors)
+                (should (eq (plist-get (nth 3 plan) :role) 'candidate))
+                (should (equal (plist-get (nth 3 plan) :events) '(operation-failed))))
+              (should (= 2 (cl-count-if
+                            (lambda (packet)
+                              (and (eq (car packet) command)
+                                   (string-search "Unmatched" (cdr packet))))
+                            (nth 1 out))))
+              ;; A successful kill or bury would restart the prompt.
+              (should (= 1 (cl-count 'close-object (nth 3 out)))))
+          (when (buffer-live-p target) (kill-buffer target)))))))
 
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

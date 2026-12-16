@@ -303,6 +303,14 @@ choice with a plain copy before the minibuffer setup hooks run."
                             (eq tts-speaker-process (tts-notify-process)))))))
         (emacsvox-ido--announce-display text)))))
 
+(defun emacsvox-ido--no-match ()
+  "Report that the prompt has no candidate for this action."
+  (setq emacsvox-ido--empty t)
+  (emacsvox-aural-submit-notification
+   "No match" :module 'ido :occasion 'state-change
+   :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+   :facts '(:role candidate :events (operation-failed) :completion-index -1)))
+
 (defun emacsvox-ido--announce-display (text)
   "Announce a changed Ido display or an explicit request for TEXT."
   (cond
@@ -315,11 +323,7 @@ choice with a plain copy before the minibuffer setup hooks run."
                (or (= ido-eoinput (point-max))
                    (equal (buffer-substring-no-properties ido-eoinput (point-max))
                           (nth 6 ido-decorations))))
-      (setq emacsvox-ido--empty t)
-      (emacsvox-aural-submit-notification
-       "No match" :module 'ido :occasion 'state-change
-       :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
-       :facts '(:role candidate :events (operation-failed) :completion-index -1))))
+      (emacsvox-ido--no-match)))
    (ido-incomplete-regexp
     ;; Ido puts the regexp error in the first match for display.
     (setq emacsvox-ido--completed nil emacsvox-ido--empty nil)
@@ -466,8 +470,26 @@ Ido delegates fallback commands to their own interactive feedback."
      (advice-add
       ',target :after #',function '((name . ,function))))))
 
-(emacsvox-ido--define-advice ido-bury-buffer-at-head :after
-  (emacsvox-icon 'close-object))
+(defun emacsvox-ido--missing-buffer-p ()
+  "Stop a buffer action on an empty list or a regexp error.
+Ido can put an error message at the head of the list even when a
+real buffer happens to have that name."
+  (when (and (minibufferp) (ido-active))
+    (cond
+     (ido-incomplete-regexp
+      ;; Let the next refresh repeat the error, just as Tab does.
+      (setq emacsvox-ido--last-display nil)
+      t)
+     ((null ido-matches) (emacsvox-ido--no-match) t))))
+
+(defun emacsvox-ido--bury-at-head (original &rest arguments)
+  "Call ORIGINAL with ARGUMENTS only on a valid Ido choice.
+Burying a buffer closes the prompt and starts another one."
+  (unless (and (ems-interactive-p 'ido-bury-buffer-at-head)
+               (emacsvox-ido--missing-buffer-p))
+    (apply original arguments)))
+
+(advice-add 'ido-bury-buffer-at-head :around #'emacsvox-ido--bury-at-head)
 
 (declare-function emacsvox--deletion-around "emacsvox-advice-editing")
 
@@ -489,6 +511,7 @@ and Ido starts a new prompt with the remaining choices."
       (emacsvox--deletion-around 'ido-kill-buffer-at-head original arguments)))
    ((not (ems-interactive-p 'ido-kill-buffer-at-head))
     (apply original arguments))
+   ((emacsvox-ido--missing-buffer-p) nil)
    (t
     (let* ((name (ido-name (car ido-matches)))
            (buffer (and name (get-buffer name))))
