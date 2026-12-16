@@ -137,17 +137,26 @@ Consume the interactive marker before cleanup can kill related buffers."
   (when (ems-interactive-p 'scratch-buffer)
     (emacsvox-speak--destination 'tick-tick)))
 
+(defvar emacsvox-last-message)
+
 (defun emacsvox--present-displayed-window (window module)
   "Report the actual WINDOW displayed by MODULE, including a suppressed display."
-  (if (window-live-p window)
-      (let ((buffer (window-buffer window)))
-        (emacsvox-speak--echo-result
-         module (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
-         (append (emacsvox-aural--buffer-entry-facts buffer)
-                 '(:events (operation-completed)))
-         'state-change 'open-object))
-    (emacsvox-speak--echo-result
-     module "No window opened" '(:events (operation-failed)) 'state-change)))
+  (let* ((buffer (and (window-live-p window) (window-buffer window)))
+         (text (if buffer
+                   (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
+                 "No window opened"))
+         (facts (if buffer
+                    (append (emacsvox-aural--buffer-entry-facts buffer)
+                            '(:events (operation-completed)))
+                  '(:events (operation-failed)))))
+    (cl-flet ((report ()
+                (emacsvox-speak--echo-result
+                 module text facts 'state-change (and buffer 'open-object))))
+      ;; Each explicit display deserves its result, even for the same
+      ;; window.  Keep the normal message filters and cache new results.
+      (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+          (let ((emacsvox-last-message nil)) (report))
+        (report)))))
 
 (defun emacsvox--advice-display-buffer-around (original &rest arguments)
   "Report the window returned by interactive calls to ORIGINAL with ARGUMENTS."

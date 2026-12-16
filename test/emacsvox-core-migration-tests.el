@@ -1313,6 +1313,7 @@
   (let* ((origin (generate-new-buffer "Window origin"))
          (target (generate-new-buffer "PrivateWindow: Reader"))
          (tts-speaker-process (make-pipe-process :name "display" :noquery t))
+         (emacsvox-last-message nil)
          (tts-notify-process tts-speaker-process)
          (tts-quiet nil) (tts-program "log-null") (emacsvox-play-program nil)
          (emacsvox-speak-messages t) (inhibit-message nil)
@@ -1324,10 +1325,10 @@
           (with-current-buffer target
             (setq-local header-line-format (propertize "PrivateWindow" 'secret t)
                         buffer-read-only t))
-          (dolist (form '(automatic suppressed buffer name))
+          (dolist (form '(automatic suppressed suppressed buffer name))
             (delete-other-windows)
             (setq-local emacsvox-use-icons t)
-            (let* ((emacsvox-last-message nil) (emacsvox-aural-presentation-history nil)
+            (let* ((emacsvox-aural-presentation-history nil)
                    result writes plans
                    (emacsvox-aural-plan-presented-hook
                     (list (lambda (plan) (push plan plans)))))
@@ -1361,6 +1362,7 @@
                   (should (string-match "open-object" wire))
                   (should-not (string-match-p "open-object\\|^s$" wire (match-end 0)))
                   (should (string-match "Displayed hidden password" wire (match-end 0)))
+                  (should-not (string-search "Displayed" wire (match-end 0)))
                   (should (string-match "Reader" wire (match-end 0)))
                   (let* ((entry (car plans))
                          (facts (emacsvox-aural-concrete-plan-facts entry))
