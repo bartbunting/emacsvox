@@ -418,7 +418,8 @@ whose protection can be replaced when the choice is known."
                   (+ dest start) (+ dest end)
                   (cond (partial (if (eq kind 'hidden) 'hidden-prefix 'completion-prefix))
                         ((eq kind t) 'completion-default)
-                        (t kind)))))))))))
+                        (t kind))
+                  (null source))))))))))
 
 (defun emacsvox--buffer-name-prompt-p ()
   "Return non-nil while a buffer reader owns this prompt."

@@ -450,17 +450,21 @@ the original properties and lower overlays before allowing explicit review."
          (apply-partially #'emacsvox--extract-kill filter-buffer-substring-function)))
     (apply original arguments)))
 
-(defun emacsvox--protect-yanked-range (start end kind)
-  "Retain only the speech protection KIND missing from START through END."
-  (let ((pos start))
-    (while (and (< pos end)
-                (or (emacsvox-aural--password-at-p pos) (get-char-property pos 'secret)))
-      (setq pos (next-char-property-change pos end)))
-    (when (< pos end)
-      ;; An overlay would disappear on undo and expose the text on redo.
-      (with-silent-modifications
-        (put-text-property start end 'emacsvox-aural--password-source kind)
-        (emacsvox--overlay-nonsticky start end '(emacsvox-aural--password-source))))))
+(defun emacsvox--protect-yanked-range (start end kind &optional incoming)
+  "Retain missing speech protection KIND from START through END.
+For INCOMING private text, the destination's temporary overlay cannot
+substitute for the source mask.  Only a mark on the text survives undo."
+  (with-silent-modifications
+    (while (< start end)
+      (let ((next (next-char-property-change start end)))
+        (unless (if incoming
+                    (or (get-text-property start 'emacsvox-aural--password-source)
+                        (get-text-property start 'secret))
+                  (or (emacsvox-aural--password-at-p start)
+                      (get-char-property start 'secret)))
+          (put-text-property start next 'emacsvox-aural--password-source kind)
+          (emacsvox--overlay-nonsticky start next '(emacsvox-aural--password-source)))
+        (setq start next)))))
 
 (defun emacsvox--restore-inserted-masks (start mask)
   "Apply protected ranges in MASK to matching text inserted at START."
@@ -471,7 +475,7 @@ the original properties and lower overlays before allowing explicit review."
                     from 'emacsvox-aural--masked-password mask limit))
       (emacsvox--protect-yanked-range
        (+ start from) (+ start offset)
-       (get-text-property from 'emacsvox-aural--masked-password mask)))))
+       (get-text-property from 'emacsvox-aural--masked-password mask) t))))
 
 (defvar emacsvox--yank-review nil
   "Destination buffer and folded source for one paste announcement.")
@@ -481,6 +485,8 @@ the original properties and lower overlays before allowing explicit review."
   (let ((emacsvox--yank-review (or emacsvox--yank-review (list (current-buffer)))))
     (apply original args)))
 
+(declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice")
+
 (defun emacsvox--advice-insert-for-yank-around (original string)
   "Keep protected parts of STRING private if ORIGINAL strips their properties."
   (let* ((buffer (current-buffer)) (start (point))
@@ -488,6 +494,7 @@ the original properties and lower overlays before allowing explicit review."
                     (or yank-transform-functions
                         (eq yank-excluded-properties t)
                         (memq 'secret yank-excluded-properties)
+                        (memq 'emacsvox--overlay-secret yank-excluded-properties)
                         (memq 'eww-form yank-excluded-properties)
                         (memq 'emacsvox-aural--password-source yank-excluded-properties)
                         (text-property-not-all 0 (length string) 'yank-handler nil string))
@@ -497,12 +504,15 @@ the original properties and lower overlays before allowing explicit review."
                                       emacsvox-aural-source-invisible-property nil string))
       (setcdr emacsvox--yank-review (copy-sequence string)))
     (prog1 (funcall original string)
-      (when (and mask (not (eq string mask)) (eq buffer (current-buffer))
-                 (<= (point-min) start) (< start (point)))
-        ;; A transform can move or expand the protected characters.
-        (if (not (equal string (buffer-substring-no-properties start (point))))
-            (emacsvox--protect-yanked-range start (point) 'hidden)
-          (emacsvox--restore-inserted-masks start mask))))))
+      (when (and mask (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
+        ;; Emacs can strip all properties after the insertion hook ran.
+        (when (bound-and-true-p emacsvox--secret-overlays)
+          (emacsvox--refresh-overlay-secrets start (point)))
+        (unless (eq string mask)
+          ;; A transform can move or expand the protected characters.
+          (if (not (equal string (buffer-substring-no-properties start (point))))
+              (emacsvox--protect-yanked-range start (point) 'hidden t)
+            (emacsvox--restore-inserted-masks start mask)))))))
 
 (defun emacsvox--advice-read-from-kill-ring-around (original prompt)
   "Keep protection on the result of ORIGINAL without importing formatting."

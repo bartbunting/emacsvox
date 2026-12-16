@@ -1003,6 +1003,43 @@ Return the reader's result and the speech and stop events in order."
                       (should (string-match-p "SamplePhrase" (apply #'concat packets))))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-input-protection-outlives-the-destination-overlay ()
+  "Keep the source's own protection after a temporary field mask goes away."
+  (dolist (cmd '(yank completion-at-point))
+    (dolist (private '(nil t))
+      (with-temp-buffer
+        (let* ((item (copy-sequence "xyMangoZed"))
+               (kill-ring (list item)) (kill-ring-yank-pointer kill-ring)
+               (interprogram-paste-function nil) (yank-excluded-properties t)
+               (select-enable-clipboard nil) (select-enable-primary nil)
+               (completion-in-region-function #'completion--in-region)
+               (completion-styles '(basic)) (completion-cycle-threshold nil)
+               (completion-auto-help nil) (emacsvox-speak-messages nil)
+               (this-command cmd) last-command
+               (review (if private "xy hidden password Zed." "xyMangoZed.")))
+          (when private (put-text-property 2 7 'secret ?* item))
+          (when (eq cmd 'completion-at-point)
+            (insert "xy")
+            (setq-local completion-at-point-functions
+                        (list (lambda () (list 1 (point) (list item))))))
+          (save-excursion (insert "."))
+          (let ((overlay (make-overlay 1 (point-max))))
+            (overlay-put overlay 'secret t)
+            (buffer-enable-undo)
+            (call-interactively cmd)
+            (undo-boundary)
+            (should (equal (buffer-string) "xyMangoZed."))
+            (should-not (string-search "Mango" (emacsvox-aural-source-substring 1 (point-max))))
+            (should (equal (emacsvox-aural--mask-passwords (buffer-string)) "***********"))
+            (delete-overlay overlay))
+          (cl-flet ((read-back ()
+                      (emacsvox-aural--feedback-copy
+                       (emacsvox-aural-source-substring 1 (point-max)))))
+            (should (equal (read-back) review))
+            (undo-only 1)
+            (undo-redo 1)
+            (should (equal (read-back) review))))))))
+
 (ert-deftest emacsvox-input-yank-retains-protection-after-removing-properties ()
   "A plain-text paste still protects passwords in speech and later review."
   (let* ((tts-speaker-process (make-pipe-process :name "clean-paste" :noquery t))
