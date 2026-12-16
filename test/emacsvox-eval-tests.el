@@ -214,6 +214,45 @@
               (should (string-search " after" spoken))
               (should-not (string-search "draft" spoken)))))))))
 
+(ert-deftest emacsvox-eval-read-only-a-verified-public-abbreviation ()
+  "Read the public part in speech and Messages, including nested lists."
+  (skip-unless (display-graphic-p))
+  (let ((private (propertize "draft" 'secret ?*)))
+    (dolist (command '(eval-expression eval-last-sexp))
+      (pcase-dolist
+          (`(,value ,limit ,expected)
+           (list (list (list 1 2 private) 2 "(1 2 ...)")
+                 (list (vector 1 2 private) 2 "[1 2 ...]")
+                 (list (cons 1 (cons 2 (cons 3 private))) 2 "(1 2 ...)")
+                 (list (list 1 (list 2 3 private)) 2 "(1 (2 3 ...))")
+                 (list (list 1 (list 2 (list private))) 2 "(1 (2 ...))")
+                 (list (list 1 private 3) 2 "hidden text")
+                 ;; Emacs can print the quoted argument even at length one.
+                 (list (list 'quote private) 1 "hidden text")))
+        (ert-info ((format "%s %S" command value))
+          (with-temp-buffer
+            (emacs-lisp-mode)
+            (insert "emacsvox-test--eval-value")
+            (let ((emacsvox-test--eval-value value)
+                  (eval-expression-print-length limit) (eval-expression-print-level 2)
+                  (print-quoted t) (message-log-max t) (values nil)
+                  (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+                  (current-prefix-arg nil) (this-command command) spoken)
+              (message "Check abbreviated %s" command)
+              (message nil)
+              (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
+                (should
+                 (eq value (if (eq command 'eval-last-sexp)
+                               (call-interactively command)
+                             (funcall-interactively command 'emacsvox-test--eval-value)))))
+              (should (equal spoken (list expected)))
+              (with-current-buffer (messages-buffer)
+                (save-excursion
+                  (goto-char (point-max))
+                  (let ((line (emacsvox-aural-source-substring
+                               (line-beginning-position) (point))))
+                    (should (equal expected (emacsvox-aural--replay-copy line)))))))))))))
+
 (ert-deftest emacsvox-eval-expanding-an-abbreviation-keeps-the-mask ()
   "Return can expose a protected member beyond the initial print limit."
   (with-temp-buffer
@@ -227,6 +266,8 @@
       (call-interactively this-command)
       (insert " after")
       (goto-char start)
+      (should (equal "(1 2 ...) after" (emacsvox-aural--replay-copy
+                                       (emacsvox-aural-source-substring start (point-max)))))
       (let ((current-prefix-arg nil)
             (this-command (key-binding (kbd "RET"))))
         (should (eq this-command 'elisp-last-sexp-toggle-display))
@@ -236,7 +277,7 @@
                 (review (emacsvox-aural--feedback-copy
                          (emacsvox-aural-source-substring start (point-max)))))
             (if (zerop i) (should (string-search "draft" raw))
-              (should-not (string-search "draft" raw)))
+              (should (equal review "(1 2 ...) after")))
             (should (string-suffix-p " after" review))
             (should-not (string-search "draft" review))))))))
 

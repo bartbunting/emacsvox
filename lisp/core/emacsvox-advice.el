@@ -1440,6 +1440,43 @@ to ORIGINAL unchanged."
 (dolist (command '(newline newline-and-indent electric-newline-and-maybe-indent))
   (advice-add command :around #'emacsvox--advice-newline-around '((name . emacsvox))))
 
+(defun emacsvox--eval-public-abbreviation (value &optional princ printed)
+  "Return a verifiable public abbreviation of VALUE, or nil.
+Use the current limits and PRINC syntax.  If supplied, PRINTED is the
+actual representation.  Require an exact match after replacing private
+members, with no replacement visible.
+For example, a quoted argument can print even at length one."
+  (when (and (or (natnump print-length) (natnump print-level))
+             (or (consp value) (vectorp value)))
+    (let ((seen (make-hash-table :test #'eq))
+          (omitted 'emacsvox--omitted))
+      (cl-labels
+          ((preview
+            (item depth)
+            (cond
+             ;; Never separate a sensitive option from its edit data.
+             ((and (symbolp item) (get item 'emacsvox-sensitive)) omitted)
+             ((gethash item seen) omitted)
+             ((or (consp item) (vectorp item))
+              (puthash item t seen)
+              (let ((short (and print-length (length> item print-length))))
+                (cond
+                 ((and print-level (>= depth print-level))
+                  (if (vectorp item) (vector omitted) (list omitted)))
+                 ((and (consp item) (not short) (not (proper-list-p item))) omitted)
+                 (t
+                  (let* ((prefix (if short (seq-take item print-length) item))
+                         (copy (mapcar (lambda (part) (preview part (1+ depth))) prefix)))
+                    (when short (setq copy (nconc copy (list omitted))))
+                    (if (vectorp item) (vconcat copy) copy))))))
+             ((emacsvox-aural--private-printed-value-p item princ) omitted)
+             (t item))))
+        (let ((text (prin1-to-string (preview value 0) princ)))
+          (and (string-search "..." text)
+               (not (string-search (symbol-name omitted) text))
+               (equal text (or printed (prin1-to-string value princ)))
+               text))))))
+
 (defun emacsvox--protect-eval-output (value output &optional no-truncate _char-limit)
   "Keep a private VALUE protected when Emacs prints it to OUTPUT.
 Match the exact printed result, respecting NO-TRUNCATE.  Evaluation
@@ -1448,13 +1485,14 @@ itself can edit the buffer, move point or switch to another buffer."
              (emacsvox-aural--private-printed-value-p value))
     (let* ((print-length (unless no-truncate eval-expression-print-length))
            (print-level (unless no-truncate eval-expression-print-level))
-           (text (prin1-to-string value)))
+           (text (prin1-to-string value))
+           (public (emacsvox--eval-public-abbreviation value nil text)))
       (with-current-buffer (if (eq output t) (messages-buffer) output)
         (save-restriction
           (widen)
           (let* ((end (if (eq output t) (point-max) (point)))
                  (start (- end (length text))))
-            (when (and (>= start (point-min))
+            (when (and (not public) (>= start (point-min))
                        (equal text (buffer-substring-no-properties start end)))
               (emacsvox--protect-yanked-range start end 'hidden t))))))))
 
@@ -1474,7 +1512,11 @@ itself can edit the buffer, move point or switch to another buffer."
 (defun emacsvox--protect-last-sexp-display (start end value &rest _)
   "Keep VALUE protected from START to END when Return replaces the output."
   (when (emacsvox-aural--private-printed-value-p value)
-    (emacsvox--protect-yanked-range start end 'hidden t)))
+    (let ((print-length eval-expression-print-length)
+          (print-level eval-expression-print-level))
+      (unless (emacsvox--eval-public-abbreviation
+               value nil (buffer-substring-no-properties start end))
+        (emacsvox--protect-yanked-range start end 'hidden t)))))
 
 (advice-add 'last-sexp-setup-props :after #'emacsvox--protect-last-sexp-display
             '((name . emacsvox)))
@@ -1496,17 +1538,18 @@ itself can edit the buffer, move point or switch to another buffer."
           (format "Whitespace, %d character%s"
                   (length text) (if (= 1 (length text)) "" "s"))
         text)))
-   ;; Formatting a collection strips protection from its members.
-   ((emacsvox-aural--private-printed-value-p result t) "hidden text")
    (t
     (pcase-let* ((`(,_ ,full ,limit) (eval-expression-get-print-arguments current-prefix-arg))
                  (print-length (unless full eval-expression-print-length))
                  (print-level (unless full eval-expression-print-level))
                  (eval-expression-print-maximum-character limit))
-      (concat (format "%s" result)
-              ;; Keep ordinary numbers brief.  A prefix can request the
-              ;; extra representations and raise the character limit.
-              (and current-prefix-arg limit (eval-expression-print-format result)))))))
+      ;; Formatting a collection strips protection from its members.
+      (if (emacsvox-aural--private-printed-value-p result t)
+          (or (emacsvox--eval-public-abbreviation result t) "hidden text")
+        (concat (format "%s" result)
+                ;; Keep ordinary numbers brief.  A prefix can request the
+                ;; extra representations and raise the character limit.
+                (and current-prefix-arg limit (eval-expression-print-format result))))))))
 
 (defun emacsvox--eval-filter-return (target result)
   "Speak an interactive evaluation RESULT and return it unchanged.
