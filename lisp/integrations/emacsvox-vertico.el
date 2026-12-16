@@ -273,11 +273,14 @@ currently highlighted candidate."
       (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
         (emacsvox-advice-completion--protect-buffer-input)))
     (when interactive-p
-      ;; Tab inserts the first match even when the prompt had focus.
-      (let ((vertico--index (if (> vertico--total 0) (max 0 vertico--index) vertico--index)))
-        (emacsvox-vertico--submit-candidate-feedback
-         (emacsvox-vertico-candidate-facts 'completion-input-updated)
-         'item (emacsvox-vertico--inserted-content before at-end)))
+      (if (zerop vertico--total)
+          (emacsvox-vertico--submit-candidate-feedback
+           (emacsvox-vertico-candidate-facts 'operation-failed t) nil "No match")
+        ;; Tab inserts the first match even when the prompt had focus.
+        (let ((vertico--index (max 0 vertico--index)))
+          (emacsvox-vertico--submit-candidate-feedback
+           (emacsvox-vertico-candidate-facts 'completion-input-updated)
+           'item (emacsvox-vertico--inserted-content before at-end))))
       (setq-local emacsvox-vertico--suppress-next-exhibit-p t))
     result))
 

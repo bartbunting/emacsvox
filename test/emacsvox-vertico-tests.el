@@ -29,6 +29,7 @@
   "Direct insertion is an input edit, not completion acceptance."
   (with-temp-buffer
     (let ((vertico--index 2)
+          (vertico--total 3)
           (ems--interactive-fn-name 'vertico-insert)
           (calls 0)
           captured)
@@ -86,6 +87,7 @@
   (with-temp-buffer
     (let ((vertico--index 2)
           (vertico--base "")
+          (vertico--total 3)
           (ems--interactive-fn-name 'vertico-insert)
           events)
       (setq-local
@@ -178,6 +180,7 @@
   "An unchanged direct insertion creates one native action transaction."
   (with-temp-buffer
     (let ((vertico--index 2)
+          (vertico--total 3)
           (ems--interactive-fn-name 'vertico-insert)
           captured)
       (cl-letf
@@ -203,6 +206,7 @@
   "Inserted content is not diverted to the legacy windowful reader."
   (with-temp-buffer
     (let ((vertico--index 2)
+          (vertico--total 3)
           (ems--interactive-fn-name 'vertico-insert)
           (ems--large-text-size 3)
           captured)
@@ -998,6 +1002,20 @@
                   plans)))
             (should (equal (plist-get facts :states) '(selected)))
             (should (equal (plist-get facts :completion-index) index))))))))
+
+(ert-deftest emacsvox-vertico-graphical-tab-no-match ()
+  "A failed Tab keeps the input intact and permits the next edit."
+  (dolist (retry '(nil t))
+    (pcase-let ((`(,value ,spoken ,plans)
+                 (emacsvox-test--vertico-read
+                  (if retry "TAB DEL TAB RET" "TAB M-RET")
+                  (lambda () (completing-read "Pick: " '("Star") nil nil "Stx")))))
+      (should (equal value (if retry "Star" "Stx")))
+      (should (= 1 (1- (length (split-string spoken "No match" nil)))))
+      (should (equal (emacsvox-test--vertico-event-text plans 'operation-failed)
+                     "No match"))
+      (should (equal (emacsvox-test--vertico-event-text plans 'completion-input-updated)
+                     (if retry "ar" ""))))))
 
 (provide 'emacsvox-vertico-tests)
 ;;; emacsvox-vertico-tests.el ends here
