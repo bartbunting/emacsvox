@@ -224,10 +224,13 @@ Stay on the current choice when the search fails."
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 
 (defun emacsvox-speak-completion--protected-field-p ()
-  "Check the field independently of masks on individual buffer names."
+  "Check the field independently of masks on individual choices."
   (emacsvox-aural--protected-input-p
-   (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p)
-        (emacsvox--buffer-name-prompt-p))))
+   (and (minibufferp)
+        (or (and (consp minibuffer-completion-table)
+                 (not (functionp minibuffer-completion-table)))
+            (and (fboundp 'emacsvox--buffer-name-prompt-p)
+                 (emacsvox--buffer-name-prompt-p))))))
 
 (defun emacsvox-speak-completion--private-source-p ()
   "Check both sides of point before generating matches or replacing input.

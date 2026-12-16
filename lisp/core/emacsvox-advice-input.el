@@ -397,9 +397,10 @@ Pass ARGS and the original prompt through without changing the display."
       (push (minibuffer-prompt-end) copies))
     copies))
 
-(defun emacsvox--protect-default-copies (value copies &optional choice)
+(defun emacsvox--protect-default-copies (value copies &optional choice partial)
   "Keep masks from VALUE and its COPIES on each copy or on CHOICE.
-When CHOICE is a separate speech string, mark only that string."
+Mark CHOICE alone when supplied.  PARTIAL marks a shared prefix
+whose protection can be replaced when the choice is known."
   (let ((size (length value)) (property 'emacsvox-aural--masked-password))
     (dolist (source (cons nil copies))
       (let ((mask (emacsvox--logged-message-mask
@@ -414,7 +415,10 @@ When CHOICE is a separate speech string, mark only that string."
                 (put-text-property start end 'emacsvox-aural--password-source kind choice)
               (dolist (dest copies)
                 (emacsvox--protect-yanked-range
-                  (+ dest start) (+ dest end) (if (eq kind t) 'completion-default kind))))))))))
+                  (+ dest start) (+ dest end)
+                  (cond (partial (if (eq kind 'hidden) 'hidden-prefix 'completion-prefix))
+                        ((eq kind t) 'completion-default)
+                        (t kind)))))))))))
 
 (defun emacsvox--buffer-name-prompt-p ()
   "Return non-nil while a buffer reader owns this prompt."
@@ -441,6 +445,7 @@ properties and overlays still protect the entire completion list."
                  ((get-char-property pos 'secret) t)
                  ((and restored (or (eq source 'completion-default)
                                     (and (eq source 'hidden) (eq restored 'hidden)))) nil)
+                 ((memq source '(completion-prefix hidden-prefix)) nil)
                  ((eq source 'hidden) 'hidden)
                  ;; Each buffer candidate has its own title masks.
                  ((and (not titles) source) t))
@@ -520,7 +525,8 @@ Match the strings Emacs printed without reading or evaluating the input."
               ((not (string-empty-p input)))
               ((if partial (string-prefix-p input source) (equal input source))))
     (emacsvox--protect-default-copies (substring source 0 (length input))
-                                       (list (minibuffer-prompt-end)))))
+                                       (list (minibuffer-prompt-end)) nil
+                                       (< (length input) (length source)))))
 
 (defun emacsvox--prepare-minibuffer-default ()
   "Protect existing copies of the default and return any separate value."

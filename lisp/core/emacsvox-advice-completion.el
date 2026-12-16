@@ -309,13 +309,53 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
 (declare-function emacsvox--completion-table-item "emacsvox-advice-input")
 
+(defun emacsvox-advice-completion--clear-prefix (start end)
+  "Remove only provisional choice masks between START and END."
+  (let ((property 'emacsvox-aural--password-source))
+    (with-silent-modifications
+      (dolist (kind '(completion-prefix hidden-prefix))
+        (let ((pos start))
+          (while (setq pos (text-property-any pos end property kind))
+            (remove-list-of-text-properties
+             pos (next-single-property-change pos property nil end) (list property))))))))
+
+(defun emacsvox-advice-completion--may-have-mask-p (text size)
+  "Check the first SIZE characters of TEXT for possible speech masks."
+  (and (or (text-properties-at 0 text) (next-property-change 0 text))
+       (or (text-property-not-all 0 size 'secret nil text)
+           (text-property-not-all 0 size 'emacsvox-aural--password-source nil text)
+           (text-property-not-all 0 size 'emacsvox-aural--masked-password nil text)
+           (text-property-not-all 0 size 'eww-form nil text)
+           (text-property-not-all 0 size 'invisible nil text)
+           (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text))))
+
 (defun emacsvox-advice-completion--restore-choice (text start)
   "Restore protected spans of TEXT in a matching minibuffer copy at START."
   (when (and (stringp text) (not (string-empty-p text))
-             (or (text-properties-at 0 text) (next-property-change 0 text))
              (<= (minibuffer-prompt-end) start (+ start (length text)) (point-max))
              (equal text (buffer-substring-no-properties start (+ start (length text)))))
-    (emacsvox--protect-default-copies text (list start))))
+    (let* ((items minibuffer-completion-table)
+           (static (and (consp items) (not (functionp items))))
+           (exact (and static (emacsvox--completion-table-item text items)))
+           (partial (and static (not exact)))
+           (size (length text))
+           (source (or exact text)))
+      (when exact
+        (emacsvox-advice-completion--clear-prefix start (+ start size)))
+      (when (emacsvox-advice-completion--may-have-mask-p source size)
+        (emacsvox--protect-default-copies source (list start) nil partial))
+      ;; Emacs can take the properties of a shared prefix from either item.
+      ;; Use the supplied list only.  Never call a provider a second time.
+      (when partial
+        (while (consp items)
+          (let* ((item (pop items)) (key (if (consp item) (car item) item)))
+            (when (and (stringp key) (<= size (length key))
+                       (emacsvox-advice-completion--may-have-mask-p key size)
+                       (string-prefix-p text key completion-ignore-case))
+              (emacsvox--protect-default-copies (substring key 0 size) (list start) nil t)
+              (unless (text-property-any
+                       start (+ start size) 'emacsvox-aural--password-source nil)
+                (setq items nil)))))))))
 
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
   "Keep the new part of a private minibuffer completion masked for review.

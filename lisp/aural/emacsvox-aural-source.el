@@ -201,9 +201,9 @@ the display, which may happen after the command has spoken."
                            (get-text-property position 'eww-form))))
              (equal (plist-get form :type) "password")))))
 
-(defun emacsvox-aural--protected-input-p (&optional buffer-names)
+(defun emacsvox-aural--protected-input-p (&optional separate-choices)
   "Return non-nil when feedback could quote masked or hidden input.
-For BUFFER-NAMES each candidate has its own title masks.  Ignore a
+For SEPARATE-CHOICES each candidate has its own masks.  Ignore a
 provisional mask on their common prefix when checking the field.
 Completion and error strings can lose source properties.  Inspect both
 sides of point because a completion can start or end at a field boundary."
@@ -211,7 +211,10 @@ sides of point because a completion can start or end at a field boundary."
       (cl-some (lambda (pos)
                  (and (<= (point-min) pos) (< pos (point-max))
                       (or (let ((mask (emacsvox-aural--password-at-p pos)))
-                            (and mask (not (and buffer-names (eq mask 'buffer-prefix)))))
+                            (and mask
+                                 (not (and separate-choices
+                                           (memq mask '(buffer-prefix completion-prefix
+                                                        hidden-prefix))))))
                           (get-char-property pos 'secret)
                           (invisible-p pos))))
                (list (point) (1- (point))))))
@@ -259,7 +262,7 @@ the original run.  With WORDS, separate spoken descriptions from words."
 Build fresh text because EWW also stores the value in form properties."
   (propertize (make-string length ?*) 'emacsvox-aural--masked-password
               (cond (emacsvox-aural--private-completions 'completion)
-                    ((eq source 'hidden) 'hidden)
+                    ((memq source '(hidden hidden-prefix)) 'hidden)
                     (t t))))
 
 (defun emacsvox-aural--mask-passwords (text &optional start)

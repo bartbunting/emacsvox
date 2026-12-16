@@ -1316,5 +1316,58 @@ INITIAL inserts the default as editable input."
       (should (equal (car (emacsvox-completion-test--default #'completing-read kind keys))
                      "PrivateText")))))
 
+(ert-deftest emacsvox-completion-graphical-shared-choice-privacy ()
+  "Mask a shared insertion in either order and restore public choices."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (let ((tts-speaker-process (make-pipe-process :name "mixed-choices" :noquery t))
+        (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+        (completion-styles '(basic)) (completion-cycle-threshold nil)
+        (completions-sort 'alphabetical)
+        (completion-auto-select nil) (minibuffer-completion-auto-choose nil)
+        (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+        (queue (symbol-function 'tts--protocol-queue-text)))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (order '(public-first private-first))
+            (pcase-dolist
+                (`(,keys ,expected ,public ,short)
+                 '(("P TAB C-e l RET" "Private" nil)
+                   ("P TAB T TAB C-e l RET" "PrivateText" nil)
+                   ("P TAB L TAB C-e l RET" "PrivateLink" t)
+                   ("P TAB ? M-<down> M-RET" "PrivateLink" t)
+                   ("P TAB C-e l RET" "Private" nil private)
+                   ("P TAB C-e l RET" "Private" t public)))
+              (ert-info ((format "%s %s %s" order keys short))
+                (let* ((private (propertize (if (eq short 'private) "Private" "PrivateText")
+                                            'secret t))
+                       (other (if (eq short 'public) "Private" "PrivateLink"))
+                       (values (if (eq order 'private-first)
+                                   (list private other) (list other private)))
+                       (unread-command-events (append (kbd keys) '(7 7)))
+                       (minibuffer-history nil)
+                       (emacsvox-aural-presentation-history nil)
+                       result packets)
+                  (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                            ((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text) (push (cons this-command text) packets)
+                               (funcall queue text))))
+                    (setq result (completing-read "Pick: " values))
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                  (should (equal result expected))
+                  (let* ((ordered (nreverse packets))
+                         (spoken (mapconcat #'cdr ordered))
+                         (readback (mapconcat
+                                    #'cdr (cl-remove-if-not
+                                           (lambda (e) (eq (car e) 'emacsvox-speak-line))
+                                           ordered))))
+                    (if public
+                        (should (string-search expected (if (string-search "C-e l" keys)
+                                                            readback spoken)))
+                      (should (string-search "hidden password" readback))
+                      (should-not (string-search "rivate" spoken)))
+                    (should-not (string-search "PrivateText" spoken))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here
