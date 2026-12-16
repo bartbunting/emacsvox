@@ -433,6 +433,19 @@ Use the first body line in case the visible header has been edited."
       (buffer-substring-no-properties
        (point) (min (line-end-position) end (+ (point) (car key)))))))
 
+(defun emacsvox-hide--review-copy (start end)
+  "Copy START through END as if only this block were open."
+  (let* ((body (cl-find-if (lambda (overlay) (overlay-get overlay 'emacsvox-hide--body))
+                           (overlays-in start end)))
+         (hidden (and body (overlay-get body 'invisible))))
+    ;; Let Emacs resolve overlapping folds using the current visibility rules.
+    ;; Restore the overlay before submitting speech, even if extraction fails.
+    (unwind-protect
+        (let ((inhibit-redisplay t))
+          (when hidden (overlay-put body 'invisible nil))
+          (emacsvox-aural-source-substring start end))
+      (when hidden (overlay-put body 'invisible hidden)))))
+
 (defun emacsvox-hide-speak-block-sans-prefix ()
   "Speaks current block after stripping its prefix. "
   (interactive)
@@ -442,16 +455,16 @@ Use the first body line in case the visible header has been edited."
   (when-let* ((key (get-text-property (point) 'emacsvox-hide-block-prefix)))
     (pcase-let* ((`(,start . ,end) (emacsvox-hide--block-bounds))
                  (prefix (emacsvox-hide--prefix-text key start end))
-                 (copy (emacsvox-aural-source-substring start end))
+                 (copy (emacsvox-hide--review-copy start end))
                  (text (replace-regexp-in-string
                         (concat "^" (regexp-quote prefix)) " " copy t t))
                  (icon nil))
       ;; Finish preparing the copy before submitting it from the source.
       ;; The reusable speech buffer is also searchable by word expansion.
+      (setq text (emacsvox-aural--feedback-copy text))
       (remove-list-of-text-properties
-       0 (length text) (list 'invisible 'intangible 'cursor-intangible
-                             'emacsvox-hide-block-prefix
-                             emacsvox-aural-source-invisible-property) text)
+       0 (length text) '(intangible cursor-intangible emacsvox-hidden-block
+                         emacsvox-hide-block-prefix) text)
       (with-temp-buffer
         (insert text)
         (if (>= (length text) ems--large-text-size)
