@@ -235,7 +235,7 @@ Unlike `emacsvox-eat--status-row', this never authorizes automatic speech."
 (defun emacsvox-eat--present-prompt-status (diff)
   "Present the conservative automatic shell prompt status represented by DIFF.
 Failures are always announced.  A success is announced only at verbose
-terminal verbosity and only after an observed running or failed state."
+terminal verbosity after observed command activity."
   (when (plist-get diff :prompt-status-changed)
     (let ((old (plist-get diff :old-prompt-status))
           (new (plist-get diff :new-prompt-status)))
@@ -247,7 +247,8 @@ terminal verbosity and only after an observed running or failed state."
          'notification 'warn-user))
        ((and (eq new 'success)
              (eq emacsvox-eat-verbosity 'verbose)
-             (memq old '(running failure)))
+             (or (plist-get diff :command-completed)
+                 (memq old '(running failure))))
         (emacsvox-eat--submit
          "Shell command succeeded"
          (emacsvox-eat--facts 'command-interaction 'operation-completed)

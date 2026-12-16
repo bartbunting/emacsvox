@@ -60,7 +60,23 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
      Cycle terse, normal, and verbose policy for this EAT terminal.
      The command also works from the terminal’s frozen review buffer.
 
-2.128.1.2 emacsvox-eat-toggle-autospeak
+2.128.1.2 emacsvox-eat-toggle-alternate-screen-editing
+......................................................
+
+ -- Command: emacsvox-eat-toggle-alternate-screen-editing (&optional
+          argument)
+
+     Toggle editing feedback on alternate screens for this EAT session.
+     Use this for a shell in tmux.  In the Terminal profile, hear verified
+     typing, horizontal movement and deletions.  Other applications using
+     the same screen can also trigger feedback.  Output speech and the Vim
+     profile are unaffected.  The switch starts off for each new process.
+     From frozen review it controls the source terminal.  With a positive
+     prefix ARGUMENT enable it, with zero or a negative prefix disable it.
+
+     (fn &optional ARGUMENT)
+
+2.128.1.3 emacsvox-eat-toggle-autospeak
 .......................................
 
  -- Command: emacsvox-eat-toggle-autospeak (&optional argument)
@@ -72,7 +88,7 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
 
      (fn &optional ARGUMENT)
 
-2.128.1.3 emacsvox-eat-toggle-background-monitoring
+2.128.1.4 emacsvox-eat-toggle-background-monitoring
 ...................................................
 
  -- Command: emacsvox-eat-toggle-background-monitoring (&optional
@@ -1477,7 +1493,7 @@ table of contents.
 
  -- Command: emacsvox-epub-url-executor (url)
 
-     Custom URL executor for use in EPub Mode.
+     Follow URL in the current EPUB or open a web link in the browser.
 
      (fn URL)
 
@@ -2443,9 +2459,7 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-add-mark (name)
 
-     Interactively add a mark with name title+‘name’ at current
-       position.  Also store it as an org link for later insertion
-     into ‘notes’.‘m
+     Save NAME at point and store its link for insertion in Org.
 
      (fn NAME)
 
@@ -2463,7 +2477,7 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-delete-mark (name)
 
-     Interactively delete a mark with name ‘name’ at current position.
+     Delete the saved EWW mark NAME.
 
      (fn NAME)
 
@@ -2538,43 +2552,40 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-next-dd (&optional speak)
 
-     Move forward to the next dd.
-     Optional interactive prefix arg speaks the dd.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The dd is automatically spoken if there is no user activity.
+     Move to the next dd.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.13 emacsvox-eww-next-dl
 ................................
 
  -- Command: emacsvox-eww-next-dl (&optional speak)
 
-     Move forward to the next dl.
-     Optional interactive prefix arg speaks the dl.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The dl is automatically spoken if there is no user activity.
+     Move to the next dl.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.14 emacsvox-eww-next-dt
 ................................
 
  -- Command: emacsvox-eww-next-dt (&optional speak)
 
-     Move forward to the next dt.
-     Optional interactive prefix arg speaks the dt.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The dt is automatically spoken if there is no user activity.
+     Move to the next dt.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.15 emacsvox-eww-next-element
 .....................................
 
  -- Command: emacsvox-eww-next-element (el &optional speak)
 
-     Move forward to the next specified element.
+     Move to the next specified HTML element.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
      (fn EL &optional SPEAK)
 
@@ -2583,15 +2594,19 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-next-element-from-history
 
-     Uses element navigation history to decide where we jump.
+     Move to the next element of the last type visited.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
 
 2.161.10.17 emacsvox-eww-next-element-like-this
 ...............................................
 
  -- Command: emacsvox-eww-next-element-like-this (element)
 
-     Moves to next element like current.
-     Prompts if content at point is enclosed by multiple elements.
+     Move to the next element of the type at point.
+     Choose a type if several elements enclose point.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
 
      (fn ELEMENT)
 
@@ -2600,144 +2615,120 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-next-h (&optional speak)
 
-     Move forward to the next h.
-     Optional interactive prefix arg speaks the h.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The h is automatically spoken if there is no user activity.
+     Move to the next h.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.19 emacsvox-eww-next-h1
 ................................
 
  -- Command: emacsvox-eww-next-h1 (&optional speak)
 
-     Move forward to the next h1.
-     Optional interactive prefix arg speaks the h1.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The h1 is automatically spoken if there is no user activity.
+     Move to the next h1.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.20 emacsvox-eww-next-h2
 ................................
 
  -- Command: emacsvox-eww-next-h2 (&optional speak)
 
-     Move forward to the next h2.
-     Optional interactive prefix arg speaks the h2.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The h2 is automatically spoken if there is no user activity.
+     Move to the next h2.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.21 emacsvox-eww-next-h3
 ................................
 
  -- Command: emacsvox-eww-next-h3 (&optional speak)
 
-     Move forward to the next h3.
-     Optional interactive prefix arg speaks the h3.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The h3 is automatically spoken if there is no user activity.
+     Move to the next h3.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.22 emacsvox-eww-next-h4
 ................................
 
  -- Command: emacsvox-eww-next-h4 (&optional speak)
 
-     Move forward to the next h4.
-     Optional interactive prefix arg speaks the h4.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The h4 is automatically spoken if there is no user activity.
+     Move to the next h4.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.23 emacsvox-eww-next-h5
 ................................
 
  -- Command: emacsvox-eww-next-h5 (&optional speak)
 
-     Move forward to the next h5.
-     Optional interactive prefix arg speaks the h5.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The h5 is automatically spoken if there is no user activity.
+     Move to the next h5.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.24 emacsvox-eww-next-h6
 ................................
 
  -- Command: emacsvox-eww-next-h6 (&optional speak)
 
-     Move forward to the next h6.
-     Optional interactive prefix arg speaks the h6.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The h6 is automatically spoken if there is no user activity.
+     Move to the next h6.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.25 emacsvox-eww-next-li
 ................................
 
  -- Command: emacsvox-eww-next-li (&optional speak)
 
-     Move forward to the next li.
-     Optional interactive prefix arg speaks the li.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The li is automatically spoken if there is no user activity.
+     Move to the next li.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.26 emacsvox-eww-next-ol
 ................................
 
  -- Command: emacsvox-eww-next-ol (&optional speak)
 
-     Move forward to the next ol.
-     Optional interactive prefix arg speaks the ol.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The ol is automatically spoken if there is no user activity.
+     Move to the next ol.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.27 emacsvox-eww-next-p
 ...............................
 
  -- Command: emacsvox-eww-next-p (&optional speak)
 
-     Move forward to the next p.
-     Optional interactive prefix arg speaks the p.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The p is automatically spoken if there is no user activity.
+     Move to the next p.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.28 emacsvox-eww-next-table
 ...................................
 
  -- Command: emacsvox-eww-next-table (&optional speak)
 
-     Move forward to the next table.
-     Optional interactive prefix arg speaks the table.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The table is automatically spoken if there is no user activity.
+     Move to the next table.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.29 emacsvox-eww-next-ul
 ................................
 
  -- Command: emacsvox-eww-next-ul (&optional speak)
 
-     Move forward to the next ul.
-     Optional interactive prefix arg speaks the ul.  Second
-     interactive prefix toggles this flag.  See user option
-     ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     Second interactive prefix arg toggles default value of this flag.
-     The ul is automatically spoken if there is no user activity.
+     Move to the next ul.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.30 emacsvox-eww-open-mark
 ..................................
@@ -2770,40 +2761,40 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-previous-dd (&optional speak)
 
-     Move backward to the next dd.
-     Optional interactive prefix arg speaks the dd.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The dd is automatically spoken if there is no user activity.
+     Move to the previous dd.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.33 emacsvox-eww-previous-dl
 ....................................
 
  -- Command: emacsvox-eww-previous-dl (&optional speak)
 
-     Move backward to the next dl.
-     Optional interactive prefix arg speaks the dl.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The dl is automatically spoken if there is no user activity.
+     Move to the previous dl.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.34 emacsvox-eww-previous-dt
 ....................................
 
  -- Command: emacsvox-eww-previous-dt (&optional speak)
 
-     Move backward to the next dt.
-     Optional interactive prefix arg speaks the dt.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The dt is automatically spoken if there is no user activity.
+     Move to the previous dt.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.35 emacsvox-eww-previous-element
 .........................................
 
  -- Command: emacsvox-eww-previous-element (el &optional speak)
 
-     Move backward  to the previous  specified element.
+     Move to the previous specified HTML element.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
      (fn EL &optional SPEAK)
 
@@ -2812,15 +2803,19 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-previous-element-from-history
 
-     Uses element navigation history to decide where we jump.
+     Move to the previous element of the last type visited.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
 
 2.161.10.37 emacsvox-eww-previous-element-like-this
 ...................................................
 
  -- Command: emacsvox-eww-previous-element-like-this (element)
 
-     Moves to next element like current.
-     Prompts if content at point is enclosed by multiple elements.
+     Move to the previous element of the type at point.
+     Choose a type if several elements enclose point.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
 
      (fn ELEMENT)
 
@@ -2829,132 +2824,120 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-previous-h (&optional speak)
 
-     Move backward to the next h.
-     Optional interactive prefix arg speaks the h.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The h is automatically spoken if there is no user activity.
+     Move to the previous h.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.39 emacsvox-eww-previous-h1
 ....................................
 
  -- Command: emacsvox-eww-previous-h1 (&optional speak)
 
-     Move backward to the next h1.
-     Optional interactive prefix arg speaks the h1.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The h1 is automatically spoken if there is no user activity.
+     Move to the previous h1.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.40 emacsvox-eww-previous-h2
 ....................................
 
  -- Command: emacsvox-eww-previous-h2 (&optional speak)
 
-     Move backward to the next h2.
-     Optional interactive prefix arg speaks the h2.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The h2 is automatically spoken if there is no user activity.
+     Move to the previous h2.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.41 emacsvox-eww-previous-h3
 ....................................
 
  -- Command: emacsvox-eww-previous-h3 (&optional speak)
 
-     Move backward to the next h3.
-     Optional interactive prefix arg speaks the h3.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The h3 is automatically spoken if there is no user activity.
+     Move to the previous h3.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.42 emacsvox-eww-previous-h4
 ....................................
 
  -- Command: emacsvox-eww-previous-h4 (&optional speak)
 
-     Move backward to the next h4.
-     Optional interactive prefix arg speaks the h4.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The h4 is automatically spoken if there is no user activity.
+     Move to the previous h4.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.43 emacsvox-eww-previous-h5
 ....................................
 
  -- Command: emacsvox-eww-previous-h5 (&optional speak)
 
-     Move backward to the next h5.
-     Optional interactive prefix arg speaks the h5.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The h5 is automatically spoken if there is no user activity.
+     Move to the previous h5.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.44 emacsvox-eww-previous-h6
 ....................................
 
  -- Command: emacsvox-eww-previous-h6 (&optional speak)
 
-     Move backward to the next h6.
-     Optional interactive prefix arg speaks the h6.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The h6 is automatically spoken if there is no user activity.
+     Move to the previous h6.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.45 emacsvox-eww-previous-li
 ....................................
 
  -- Command: emacsvox-eww-previous-li (&optional speak)
 
-     Move backward to the next li.
-     Optional interactive prefix arg speaks the li.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The li is automatically spoken if there is no user activity.
+     Move to the previous li.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.46 emacsvox-eww-previous-ol
 ....................................
 
  -- Command: emacsvox-eww-previous-ol (&optional speak)
 
-     Move backward to the next ol.
-     Optional interactive prefix arg speaks the ol.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The ol is automatically spoken if there is no user activity.
+     Move to the previous ol.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.47 emacsvox-eww-previous-p
 ...................................
 
  -- Command: emacsvox-eww-previous-p (&optional speak)
 
-     Move backward to the next p.
-     Optional interactive prefix arg speaks the p.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The p is automatically spoken if there is no user activity.
+     Move to the previous p.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.48 emacsvox-eww-previous-table
 .......................................
 
  -- Command: emacsvox-eww-previous-table (&optional speak)
 
-     Move backward to the next table.
-     Optional interactive prefix arg speaks the table.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The table is automatically spoken if there is no user activity.
+     Move to the previous table.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.49 emacsvox-eww-previous-ul
 ....................................
 
  -- Command: emacsvox-eww-previous-ul (&optional speak)
 
-     Move backward to the next ul.
-     Optional interactive prefix arg speaks the ul.
-     Second interactive prefix toggles this flag.
-     See user option ‘emacsvox-eww-autospeak’ on how to reverse this behavior.
-     The ul is automatically spoken if there is no user activity.
+     Move to the previous ul.
+     A prefix reverses ‘emacsvox-eww-autospeak’ for this jump.
+     A double universal prefix changes the setting on success.
+     From Lisp, pass t for SPEAK to request speech.
 
 2.161.10.50 emacsvox-eww-rdr-follow
 ...................................
@@ -3041,7 +3024,9 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-speak-this-element
 
-     Speak current .
+     Read the current HTML element without moving point.
+     Prefer the last navigation type when it encloses point.  Otherwise
+     read the smallest enclosing element.
 
 2.161.10.61 emacsvox-eww-table-data
 ...................................
@@ -3127,9 +3112,9 @@ success on various Web sites.
 -----------------------------
 
  -- Variable: User Option emacsvox-eww-autospeak
-     Turn this on to make section navigation autospeak.
-     This also reverses the meaning of the prefix-arg to section nav
-       commands.
+     Read the element reached by a successful structural jump.
+     A prefix reverses this setting for one jump.  A double universal
+     prefix changes the setting for this and subsequent jumps.
 
      Default Value:
 

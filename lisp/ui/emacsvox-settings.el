@@ -95,6 +95,8 @@
     ("EAT background cues and unread count" emacsvox-settings-integrations emacsvox-settings-integrations--eat "b")
     ("EAT prompt feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "p")
     ("EAT automatic feedback detail" emacsvox-settings-integrations emacsvox-settings-integrations--eat "d")
+    ("EAT application profile" emacsvox-settings-integrations emacsvox-settings-integrations--eat "a")
+    ("EAT editing on alternate screens (tmux)" emacsvox-settings-integrations emacsvox-settings-integrations--eat "t")
     ("Agent session speech level" emacsvox-settings-integrations emacsvox-settings-integrations--agent "s")
     ("Agent Shell input activation automatic or explicit" emacsvox-settings-integrations emacsvox-settings-integrations--agent "i")
     ("Agent Shell input state feedback speech earcon or both" emacsvox-settings-integrations emacsvox-settings-integrations--agent "e")
@@ -205,6 +207,7 @@
 (defconst emacsvox-settings--search-aliases
   '(("Capitalisation indication and camel case" "Capitalization indication and camel case")
     ("Agent processing start and finish cues" "Agent processing lifecycle cues")
+    ("EAT application profile" "EAT Vim profile" "EAT Terminal profile")
     ("Tree level change feedback" "tree tone" "tree tone editor" "tree pitch"
      "tree depth tone" "tree tone presets" "tree level voice")
     ("Line reading, visual wrapping, continuation and screen rows"

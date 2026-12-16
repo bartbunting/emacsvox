@@ -9975,7 +9975,10 @@ supplied by @code{bash-completion}. Emacsvox does not install them.
 
 In line mode the editable draft follows the terminal output. Switching
 modes leaves the scrollback limit unchanged. @code{eat-term-scrollback-size}
-counts characters. Set it to @code{nil} for unlimited scrollback.
+counts characters. Set it to @code{nil} for unlimited scrollback. In EAT 0.9.4
+from NonGNU ELPA@comma{} leave enough room for the visible screen as well as
+earlier output. A small limit can remove rows still on screen when the
+terminal scrolls. A limit of zero can leave review empty.
 
 @node EAT Automatic Feedback
 @section Automatic Terminal Feedback
@@ -10001,11 +10004,16 @@ suppresses foreground feedback. In terminal-only Emacs@comma{} or when keyboard
 focus cannot be reported@comma{} selection within Emacs is the available boundary.
 
 Turning autospeak off@comma{} leaving the live cursor or changing focus discards
-automatic feedback still waiting in Emacs. Speech already sent to Omnivox may
-finish. Returning or re-enabling speech starts with fresh output; it does not
-replay missed content. Use explicit
-review instead. This policy also applies to an embedded Eshell terminal@comma{}
-without changing ordinary Eshell output.
+automatic feedback still waiting in Emacs. Speech already sent to Omnivox
+may finish. When you return or turn speech back on@comma{} Emacsvox starts
+with fresh output. This also applies to an embedded EAT terminal in
+Eshell. Ordinary Eshell output keeps its own speech behaviour.
+
+If a program adds “20%” to a line it started while you were away@comma{} you
+hear “20%”. If it replaces the line with “Progress 20%”@comma{} you can hear
+the whole update. Press @kbd{C-e q l} to read the cursor row for context.
+A menu that finishes appearing after you return can still announce
+an earlier question along with the selected choice.
 
 @subsection Read output and follow progress
 
@@ -10030,9 +10038,10 @@ Wrapped output is joined and oversized bursts announce how much was omitted.
 Fresh text without a newline also speaks@comma{} keeping password requests and
 confirmation questions accessible. Carriage-return progress and status
 rewrites use rate-limited@comma{} replaceable speech. Unchanged repaints and
-resize-only updates remain silent. Bells@comma{} pastes@comma{} input-mode changes@comma{} entry
-to or exit from an application screen@comma{} and process exit have their own cues
-or announcements without reading screen content.
+resize-only updates remain silent. Bells@comma{} input-mode changes@comma{} entry to or
+exit from an application screen@comma{} and process exit have their own cues or
+announcements. Before pasting sensitive text@comma{} check
+@ref{EAT Passwords And Privacy,what Emacsvox reads aloud,,emacsvox,}.
 
 @subsection Recognise and inspect prompts
 
@@ -10077,17 +10086,50 @@ Line-mode history navigation speaks the recalled command once. EAT's
 history-item counter and input-restored message remain visible in the echo
 area without speaking over the command on the notification stream.
 
-An echoed Space is named without rereading the prompt or line. For Backspace@comma{}
-Delete@comma{} @kbd{M-d}@comma{} and @kbd{C-k}@comma{} Emacsvox compares the visible screen before
-and after the key. One unambiguous same-row removal is read as the actual
-character or text removed. Otherwise only a deletion tone is given; adjacent
-prompt or screen text is not guessed as deleted content. Padding and trailing
-input blanks do not prevent an otherwise unambiguous word deletion.
+In semi-character and character modes@comma{} the Terminal profile follows
+your @ref{Controlling Echo,typing preferences,,emacsvox,}. With word echo on@comma{} type @code{build} and press
+Space. When the terminal shows the word followed by a space@comma{} you hear
+“build”@comma{} even with character echo off. If there is no clear word@comma{} an
+echoed Space is named only with character echo on. Speech leaves out
+the prompt.
 
-When a program does not echo input@comma{} there is no visible deletion to announce.
-With the default Terminal profile@comma{} this editing feedback requires the
-selected window to follow the live cursor on the main screen. Entering a
-protected password@comma{} switching terminals or reviewing scrollback suppresses it.
+A word can span more than one row. Emacsvox keeps it together when EAT
+shows that the line wrapped and the start of the input is still on
+screen. If the word ends in the last column@comma{} Bash may already have
+drawn a blank at the start of the next row. On the main screen@comma{} you
+hear the word when you press Space and Bash moves the cursor over
+that blank.
+
+A slow terminal may show several keystrokes together or in stages.
+Emacsvox checks up to 32 rapid keystrokes against the visible text.
+With only word echo on@comma{} type @code{one two} quickly and press Space. You
+may hear “one two” together once the whole group appears. If the
+terminal takes too long to confirm the keys@comma{} use @kbd{C-e q l} to check
+the cursor row.
+
+At a Bash prompt@comma{} cancel an unfinished command with @kbd{C-c C-c} in
+semi-character mode or @kbd{C-c} in character mode. When the new prompt
+appears@comma{} type @code{build} and press Space. With word echo on@comma{} you hear
+“build” again.
+
+Emacsvox compares the screen before and after a deletion. It reads
+the removed character or text when the change is clear. A backward
+deletion can cross a line wrap if EAT showed that the rows belonged
+together. Padding and trailing blanks do not prevent word feedback.
+Backspace@comma{} Delete@comma{} @kbd{M-d} and @kbd{C-k} give only a deletion cue when the
+removal is uncertain@comma{} including when the program does not echo input.
+
+For @kbd{C-w}@comma{} Meta-Backspace@comma{} @kbd{C-u} and @kbd{C-d}@comma{} you get deletion feedback
+only when the terminal shows a removal. For example@comma{} in Bash@comma{} type
+@code{two words} and press @kbd{C-w} to hear the deletion cue and “words”.
+In semi-character mode@comma{} use @kbd{C-q C-u} to send @kbd{C-u} to the terminal.
+In character mode@comma{} press @kbd{C-u} directly. Take care with @kbd{C-d} on an
+empty line. It can end the session.
+
+Editing feedback requires the selected window to follow the live cursor.
+Entering a protected password@comma{} switching terminals or reviewing scrollback
+suppresses it. On an alternate screen@comma{} use the optional editing feedback
+described in @ref{EAT Full-screen Applications,Full-screen applications,,emacsvox,}.
 
 @subsection Bells and application-screen changes
 
@@ -10279,19 +10321,31 @@ shell integration and automatic delivery obeys foreground autospeak.
 @kbd{d} chooses terse@comma{} normal@comma{} or verbose feedback.
 @item
 @kbd{a} chooses the application profile for this terminal session.
+@item
+@kbd{t} toggles editing feedback on alternate screens@comma{} for example in a
+tmux shell. It starts off for each new process. Save defaults leaves
+this switch and the application profile unchanged.
 @end itemize
 
-Arrows announce values and @kbd{@key{RET}} activates a control. Choice lists start on
-the current value; browsing does not apply a choice@comma{} @kbd{@key{RET}} applies and returns@comma{}
-and @kbd{q} cancels. Confirmations interrupt older main speech. Changes belong to
-the captured terminal@comma{} including embedded Eshell EAT; from frozen review they
-belong to its source terminal.
+Arrows announce values and @kbd{@key{RET}} activates a control. Choice lists start
+on the current value. Browse without applying a change@comma{} then press @kbd{@key{RET}}
+to apply or @kbd{q} to cancel. Confirmations interrupt older main speech.
+The six controls above affect the terminal where you opened the menu@comma{}
+including a terminal inside Eshell. From frozen review they affect its
+source terminal.
 
-@kbd{q} returns to the originating menu entry. From direct @kbd{C-e S}@comma{} it closes
-the menu and announces the restored buffer and mode with a close cue. @kbd{w}
-saves the speech@comma{} monitoring@comma{} prompt and verbosity defaults through Customize.
-Terminals with local overrides keep them. Others inherit the new defaults.
-@kbd{A} opens advanced EAT settings and @kbd{q} there returns to the focused menu.
+Press @kbd{c} for @ref{Sounds And Space,Line and boundary cues,,emacsvox,}@comma{} including the cues for parts of a
+Vim word that are off screen. These settings apply across Emacsvox.
+Press @kbd{q} to return to the EAT menu.
+
+Use @kbd{w} to save the speech@comma{} monitoring@comma{} prompt and verbosity defaults
+through Customize. Terminals with local overrides keep them. Others
+inherit the new defaults. @kbd{A} opens advanced EAT settings and @kbd{q}
+there returns to the focused menu.
+
+In the EAT menu@comma{} @kbd{q} returns to the originating menu entry. If you
+opened it with @kbd{C-e S}@comma{} @kbd{q} closes the menu and announces the restored
+buffer and mode with a close cue. @kbd{C-q} closes all open settings menus.
 
 @node EAT Shell Integration
 @section Shell Integration And Command Status
@@ -10336,24 +10390,80 @@ still be accessible while individual exit status remains unavailable.
 
 Use @kbd{M-x eat-send-password @key{RET}} for a terminal password. In character mode@comma{}
 first press @kbd{M-@key{RET}} to return to semi-character mode so command entry reaches
-Emacs rather than the terminal program. Enter the secret only in the protected
-password prompt. EAT uses Emacs's password reader rather than recording those
-keystrokes in command lossage.
-Emacsvox suppresses observation and bell speech during the command@comma{} clears
-content-bearing retained state before and after it@comma{} and announces only whether
+Emacs. Enter the secret only in the protected password prompt. EAT uses
+Emacs's password reader@comma{} which keeps those keystrokes out of the recent
+key history.
+
+During the command@comma{} Emacsvox suspends terminal observation and bell
+speech. Before and after the command@comma{} it clears the saved screen@comma{}
+frozen review and pending terminal feedback. You hear only whether
 secure input was sent or cancelled.
+If the program echoes the input@comma{} automatic speech skips that row@comma{}
+including any part that wraps@comma{} even if you press another key. Feedback
+can resume on a new line@comma{} at a recognised prompt or when the program
+switches between the main and alternate screens.
+
+If a program visibly prints your password@comma{} the text can remain in
+scrollback. Once the reply arrives@comma{} reading the screen with @kbd{C-e q s}
+or opening frozen review with @kbd{C-e q r} can expose the password too.
+The program can also print it again later as ordinary spoken output.
 
 Ordinary no-echo input does not establish that boundary. EAT exposes no public
 echo-state signal@comma{} and a quiet repaint is not evidence of password entry.
-Typing a secret through normal terminal input can leave keystrokes in Emacs
-lossage. Backspace or Delete may give a content-free deletion tone@comma{} but speech
-names content only when one unambiguous visible removal is exposed.
+Typing a secret through normal terminal input can leave keystrokes in the
+recent key history@comma{} called lossage. Backspace or Delete can give a
+deletion cue. You hear the removed text only when a single visible
+change confirms the deletion.
 
-Selected foreground output can contain sensitive information and be spoken.
-Frozen review is a real in-memory copy until killed@comma{} although visually concealed
-cells are redacted when captured. Verbose title and directory announcements can
-disclose host/path metadata. Background monitoring@comma{} by contrast@comma{} never reads
-content or terminal identity.
+Emacsvox recognises concealed text when EAT displays it in the same
+colour as its background. @kbd{C-e c} says “dot” on a concealed character.
+@kbd{C-e w} and @kbd{C-e l} leave those characters blank@comma{} including when you
+spell a word or read scrollback. Frozen review blanks concealed cells
+in its copy@comma{} which stays in memory until you close it with @kbd{q}. Copying
+from the original terminal buffer can still reveal the text.
+
+Some programs combine concealment with reverse video@comma{} which swaps
+the text and background colours. With the default background@comma{} EAT
+0.9.4 can display that text as an ordinary highlight. Emacsvox can
+then read it aloud.
+
+Ordinary foreground output can contain sensitive information and be spoken.
+Verbose title and directory announcements can reveal host names and paths.
+Background monitoring never reads content or terminal identity.
+
+@subsection What you hear when you paste
+
+In semi-character mode@comma{} @kbd{C-y} and Shift-Insert run @code{eat-yank}. You hear
+up to eight lines or 1@comma{}000 characters of the text sent@comma{} whichever limit
+comes first. This happens even if the terminal hides your input. Use
+@code{eat-send-password} for passwords.
+
+With @kbd{M-y}@comma{} the kill-ring chooser can read entries as you browse. After
+you choose@comma{} you hear “Pasted selected kill-ring input”. In character
+mode@comma{} these keyboard shortcuts go to the terminal program.
+
+EAT’s mouse paste commands announce the source without reading the
+text. If your terminal sends Emacs an xterm paste event in semi-character
+or character mode@comma{} you hear “Pasted clipboard input”.
+
+On the main screen@comma{} Emacsvox leaves a complete@comma{} matching echo of a
+multiline paste out of automatic output speech. A tab matches the
+spaces Bash displays up to the next eight-column tab stop. Emacsvox
+can still recognise the echo if you switch buffers and return before
+it arrives. A program that changes the text@comma{} pauses partway through
+the echo or prints the text again can cause some or all of it to be
+read aloud.
+
+In Bash with bracketed paste enabled@comma{} pasted commands stay ready to
+edit. A final newline puts the cursor on an empty row. Try pasting
+@code{echo first} and @code{echo last} on separate lines with a blank line
+between them. Press @kbd{@key{RET}} to run both commands. With automatic output
+speech on@comma{} listen for “first” followed by “last”.
+
+In line mode@comma{} @kbd{C-y} uses Emacs’s ordinary yank command to edit the draft.
+The NonGNU ELPA release of EAT 0.9.4 ignores xterm paste events in this
+mode. Versions that bind the event to @code{xterm-paste} insert the text
+silently in the draft. Press @kbd{@key{RET}} to send it.
 
 @node EAT Clipboard Trust
 @section Terminal-Controlled Clipboard Trust
@@ -10387,21 +10497,43 @@ Evaluate this with @kbd{M-:} in that buffer before processing untrusted output.
 Reserve kill-ring read-back for programs and remote endpoints trusted with
 whatever the kill ring currently contains.
 
-Emacsvox changes neither option. A terminal-originated selection payload is not
-an accessibility command: its contents are neither spoken nor retained as
-terminal screen text. Content-free paste announcements apply to explicit user
-paste commands@comma{} not these terminal-originated sequences.
+Emacsvox leaves both options unchanged. It skips clipboard data in
+terminal selection sequences during speech and screen review. If you
+later paste that text with @kbd{C-y} in semi-character mode@comma{} you can hear
+it as described under @ref{EAT Passwords And Privacy,Passwords and sensitive content,,emacsvox,}.
 
 @node EAT Full-screen Applications
 @section Full-screen Applications And Limitations
 
 @cindex curses applications, EAT
 @cindex alternate screen, EAT
+@cindex tmux, EAT
+@findex emacsvox-eat-toggle-alternate-screen-editing
 
 Pagers@comma{} editors@comma{} menus and dashboards often rewrite cells on screen. The
 default Terminal profile follows arrow movement and clear changes in selection
 highlighting. Each application interprets printable keys. For editing
 commands and their spoken feedback@comma{} see @ref{Vim in EAT, , Vim in EAT}.
+
+If you can type at a shell prompt inside @code{tmux} but hear no editing
+feedback@comma{} press @kbd{C-e S t} and close the menu with @kbd{q}. You can also use
+@kbd{M-x emacsvox-eat-toggle-alternate-screen-editing}. In the Terminal
+profile@comma{} you now hear typing according to your echo settings@comma{} horizontal
+movement and deletions that the screen confirms. Type @code{echo hello} and
+press Left to hear “o”. Press Right to hear “End of terminal row”@comma{} then
+@kbd{C-w} to hear “hello”.
+
+An ordinary shell on the main screen needs no switch. Other programs on
+the same alternate screen can trigger editing feedback too. Use the
+same command to turn it off. The switch affects only this terminal.
+It leaves the Vim profile and automatic output speech alone. Use
+@kbd{C-e q d} to check a command's result inside @code{tmux}.
+
+In a pager such as @code{less}@comma{} the cursor often stays on the status line.
+Press Down to hear the new bottom line above it@comma{} or Up to hear the new
+top line. Emacsvox checks that the text scrolled by one row. A blank
+line gives your usual empty-line cue. Page jumps and redraws without
+a clear overlap get no scroll announcement.
 
 After a silent update@comma{} use @kbd{C-e q l} to read the cursor row@comma{} @kbd{C-e q d} to
 hear what changed or @kbd{C-e q h} to hear where Emacsvox thinks the focus is.
@@ -10416,6 +10548,31 @@ If ordinary output is unexpectedly silent@comma{} check the input mode@comma{} s
 buffer@comma{} live cursor position@comma{} foreground autospeak and verbosity. Frozen
 review holds the visible screen at the time you open it. For earlier
 output@comma{} consult the terminal's retained scrollback.
+
+With EAT 0.9.4 from NonGNU ELPA@comma{} some display problems also affect what
+you can hear and review.
+
+@itemize
+@item
+If you shrink a window while an application fills only part of the
+alternate screen@comma{} EAT can move the cursor to the last row of text.
+Check the cursor row with @kbd{C-e q l} before continuing.
+@item
+On Emacs 31@comma{} a program drawing a box with terminal graphics can lose
+the rest of that update@comma{} including a result after the box. If the
+program offers plain text output@comma{} try that option.
+@item
+When a program changes the shape of the cursor@comma{} the instruction
+can arrive in two parts. EAT can then lose the rest of the update.
+If a confirmation is missing from both speech and the screen@comma{} check
+whether the command succeeded before you repeat it.
+@item
+If a double-width character arrives when only one column remains on
+the row@comma{} Emacs can stop responding.
+@item
+EAT can drop accents sent as separate marks. For example@comma{} you may
+hear or copy a plain e where you expected é.
+@end itemize
 
 Remote programs also need compatible terminal information. Missing terminfo
 on the remote host can break cursor addressing and screen layout. If the

@@ -667,7 +667,8 @@ activation in its established order.
  -- Command: emacsvox-speak-header-line
      ‘C-e C-x’
 
-     Speak header line if set.
+     Read the header.
+     When you check an empty header, report the buffer name and time.
 
 2.291.1.3 emacsvox-speak-minor-mode-line
 ........................................
@@ -992,10 +993,9 @@ activation in its established order.
  -- Command: emacsvox-select-window-by-name (buffer-name)
      ‘C-e W’
 
-     Select window by the name of the buffer it displays.
-     This is useful when using modes like ECB or the new GDB UI where
-       you want to preserve the window layout
-     but quickly switch to a window by name.
+     Select the window displaying BUFFER-NAME and read its current line.
+     Interactive completion masks protected names and numbers duplicate
+     labels in window order, starting at the top left.
 
      (fn BUFFER-NAME)
 
@@ -1048,7 +1048,10 @@ activation in its established order.
  -- Command: emacsvox-speak-windowful
      ‘C-e SPC’
 
-     Delete other windows, Line to top, then Speak window contents.
+     Read one windowful from the current buffer.
+     If the selected window displays this buffer, delete the other windows
+     and put the current line at the top.  Otherwise read from point using
+     the selected window’s dimensions, leaving the display alone.
 
 2.293.2 emacsvox-speak-windows Options
 --------------------------------------
@@ -4084,8 +4087,8 @@ Contains various wizards for the Emacsvox desktop.
  -- Command: emacsvox-show-property-at-point (&optional property)
      ‘C-e M-p’
 
-     Show value of PROPERTY at point.
-     If optional arg property is not supplied, read it interactively.
+     Show and copy PROPERTY at point.  Prompt when several properties apply.
+     Leave the kill ring unchanged for protected values.
 
      (fn &optional PROPERTY)
 
@@ -7942,7 +7945,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-, p:                                 emacsvox-wizards.   (line  731)
 * C-, r:                                 emacsvox-feeds.     (line   92)
 * C-, s:                                 emacsvox-wizards.   (line  989)
-* C-, SPC:                               emacsvox-eww.       (line  924)
+* C-, SPC:                               emacsvox-eww.       (line  891)
 * C-, t:                                 emacsvox-wizards.   (line  977)
 * C-, u:                                 emacsvox-m-player.  (line  719)
 * C-; a:                                 emacsvox-amark.     (line   51)
@@ -8022,7 +8025,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e %:                                 emacsvox-speak-navigation.
                                                              (line   77)
 * C-e `:                                 emacsvox-speak-status.
-                                                             (line   63)
+                                                             (line   64)
 * C-e ^:                                 emacsvox-filtertext.
                                                              (line   24)
 * C-e <backspace>:                       emacsvox-speak-messages.
@@ -8042,9 +8045,9 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e |:                                 emacsvox-speak-filters.
                                                              (line   19)
 * C-e 1:                                 emacsvox-speak-windows.
-                                                             (line  152)
+                                                             (line  151)
 * C-e 2:                                 emacsvox-speak-windows.
-                                                             (line  133)
+                                                             (line  132)
 * C-e 3:                                 amixer.             (line   52)
 * C-e 4:                                 amixer.             (line   51)
 * C-e A:                                 emacsvox-calendar.  (line   18)
@@ -8131,7 +8134,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e C-t x:                             emacsvox-table-ui.  (line   24)
 * C-e C-u:                               emacsvox-feeds.     (line   45)
 * C-e C-w:                               emacsvox-speak-windows.
-                                                             (line  160)
+                                                             (line  159)
 * C-e C-x:                               emacsvox-speak-status.
                                                              (line   31)
 * C-e d -:                               tts-speak.          (line  103)
@@ -8207,10 +8210,10 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e l:                                 emacsvox-speak.     (line  145)
 * C-e L:                                 emacsvox-speak.     (line  173)
 * C-e M:                                 emacsvox-speak-status.
-                                                             (line   39)
+                                                             (line   40)
 * C-e m:                                 emacsvox-speak-status.
-                                                             (line   51)
-* C-e M-;:                               emacsvox-eww.       (line  674)
+                                                             (line   52)
+* C-e M-;:                               emacsvox-eww.       (line  649)
 * C-e M-%:                               emacsvox-speak-navigation.
                                                              (line   24)
 * C-e M-a:                               emacsvox-speak-messages.
@@ -8222,7 +8225,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e M-h:                               emacsvox-wizards.   (line  201)
 * C-e M-l:                               emacsvox-speak.     (line  208)
 * C-e M-m:                               emacsvox-speak-status.
-                                                             (line   87)
+                                                             (line   88)
 * C-e M-o:                               emacsvox-comint.    (line   26)
 * C-e M-p:                               emacsvox-wizards.   (line  150)
 * C-e M-r:                               emacsvox-speak.     (line  121)
@@ -8234,7 +8237,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e M-u:                               emacsvox-feeds.     (line   16)
 * C-e M-v:                               emacsvox-wizards.   (line  161)
 * C-e M-w:                               emacsvox-speak-status.
-                                                             (line   72)
+                                                             (line   73)
 * C-e n:                                 emacsvox-speak-windows.
                                                              (line   18)
 * C-e N:                                 emacsvox-wizards.   (line  280)
@@ -8253,7 +8256,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
                                                              (line  216)
 * C-e q l:                               emacsvox-eat-review.
                                                              (line  183)
-* C-e q m:                               emacsvox-eat-core.  (line   39)
+* C-e q m:                               emacsvox-eat-core.  (line   55)
 * C-e q p:                               emacsvox-eat-review.
                                                              (line  207)
 * C-e q r:                               emacsvox-eat-review.
@@ -8272,7 +8275,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
                                                              (line   16)
 * C-e s:                                 tts-speak.          (line  314)
 * C-e SPC:                               emacsvox-speak-windows.
-                                                             (line  168)
+                                                             (line  167)
 * C-e t:                                 emacsvox-speak-time.
                                                              (line   89)
 * C-e T:                                 emacsvox-wizards.   (line  288)
@@ -8375,7 +8378,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-x @ a p:                             emacsvox-wizards.   (line  732)
 * C-x @ a r:                             emacsvox-feeds.     (line   93)
 * C-x @ a s:                             emacsvox-wizards.   (line  990)
-* C-x @ a SPC:                           emacsvox-eww.       (line  925)
+* C-x @ a SPC:                           emacsvox-eww.       (line  892)
 * C-x @ a t:                             emacsvox-wizards.   (line  978)
 * C-x @ a u:                             emacsvox-m-player.  (line  720)
 * C-x @ h a:                             emacsvox-amark.     (line   52)
@@ -8403,8 +8406,8 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-x @ s s:                             soundscape.         (line   49)
 * C-x @ s t:                             soundscape.         (line  123)
 * C-x @ s u:                             soundscape.         (line  133)
-* C-x r C-e:                             emacsvox-eww.       (line  413)
-* C-x r e:                               emacsvox-eww.       (line  663)
+* C-x r C-e:                             emacsvox-eww.       (line  411)
+* C-x r e:                               emacsvox-eww.       (line  638)
 * C-z b:                                 emacsvox-wizards.   (line 1052)
 * C-z e:                                 emacsvox-wizards.   (line  492)
 * C-z l:                                 emacsvox-m-player.  (line  364)
@@ -10404,63 +10407,63 @@ Function Index
 * emacsvox-bookshare-expand-at-point:    emacsvox-bookshare. (line  198)
 * emacsvox-bookshare-expand-at-point <1>: emacsvox-bookshare.
                                                              (line  199)
-* emacsvox-bookshare-extract-and-view:   emacsvox-bookshare. (line  206)
+* emacsvox-bookshare-extract-and-view:   emacsvox-bookshare. (line  205)
 * emacsvox-bookshare-extract-and-view <1>: emacsvox-bookshare.
-                                                             (line  207)
-* emacsvox-bookshare-extract-xml:        emacsvox-bookshare. (line  215)
-* emacsvox-bookshare-extract-xml <1>:    emacsvox-bookshare. (line  216)
-* emacsvox-bookshare-flush-lines:        emacsvox-bookshare. (line  224)
-* emacsvox-bookshare-flush-lines <1>:    emacsvox-bookshare. (line  225)
-* emacsvox-bookshare-fulltext:           emacsvox-bookshare. (line  233)
-* emacsvox-bookshare-fulltext <1>:       emacsvox-bookshare. (line  234)
-* emacsvox-bookshare-fulltext-search:    emacsvox-bookshare. (line  243)
+                                                             (line  206)
+* emacsvox-bookshare-extract-xml:        emacsvox-bookshare. (line  214)
+* emacsvox-bookshare-extract-xml <1>:    emacsvox-bookshare. (line  215)
+* emacsvox-bookshare-flush-lines:        emacsvox-bookshare. (line  223)
+* emacsvox-bookshare-flush-lines <1>:    emacsvox-bookshare. (line  224)
+* emacsvox-bookshare-fulltext:           emacsvox-bookshare. (line  232)
+* emacsvox-bookshare-fulltext <1>:       emacsvox-bookshare. (line  233)
+* emacsvox-bookshare-fulltext-search:    emacsvox-bookshare. (line  242)
 * emacsvox-bookshare-fulltext-search <1>: emacsvox-bookshare.
-                                                             (line  244)
-* emacsvox-bookshare-get-more-results:   emacsvox-bookshare. (line  252)
+                                                             (line  243)
+* emacsvox-bookshare-get-more-results:   emacsvox-bookshare. (line  251)
 * emacsvox-bookshare-get-more-results <1>: emacsvox-bookshare.
-                                                             (line  253)
-* emacsvox-bookshare-id-search:          emacsvox-bookshare. (line  259)
-* emacsvox-bookshare-id-search <1>:      emacsvox-bookshare. (line  260)
-* emacsvox-bookshare-isbn-search:        emacsvox-bookshare. (line  268)
-* emacsvox-bookshare-isbn-search <1>:    emacsvox-bookshare. (line  269)
-* emacsvox-bookshare-list-preferences:   emacsvox-bookshare. (line  277)
+                                                             (line  252)
+* emacsvox-bookshare-id-search:          emacsvox-bookshare. (line  258)
+* emacsvox-bookshare-id-search <1>:      emacsvox-bookshare. (line  259)
+* emacsvox-bookshare-isbn-search:        emacsvox-bookshare. (line  267)
+* emacsvox-bookshare-isbn-search <1>:    emacsvox-bookshare. (line  268)
+* emacsvox-bookshare-list-preferences:   emacsvox-bookshare. (line  276)
 * emacsvox-bookshare-list-preferences <1>: emacsvox-bookshare.
-                                                             (line  278)
-* emacsvox-bookshare-mode:               emacsvox-bookshare. (line  284)
-* emacsvox-bookshare-mode <1>:           emacsvox-bookshare. (line  285)
-* emacsvox-bookshare-next-result:        emacsvox-bookshare. (line  354)
-* emacsvox-bookshare-next-result <1>:    emacsvox-bookshare. (line  355)
-* emacsvox-bookshare-periodical-list:    emacsvox-bookshare. (line  361)
+                                                             (line  277)
+* emacsvox-bookshare-mode:               emacsvox-bookshare. (line  283)
+* emacsvox-bookshare-mode <1>:           emacsvox-bookshare. (line  284)
+* emacsvox-bookshare-next-result:        emacsvox-bookshare. (line  353)
+* emacsvox-bookshare-next-result <1>:    emacsvox-bookshare. (line  354)
+* emacsvox-bookshare-periodical-list:    emacsvox-bookshare. (line  360)
 * emacsvox-bookshare-periodical-list <1>: emacsvox-bookshare.
-                                                             (line  362)
-* emacsvox-bookshare-previous-result:    emacsvox-bookshare. (line  368)
+                                                             (line  361)
+* emacsvox-bookshare-previous-result:    emacsvox-bookshare. (line  367)
 * emacsvox-bookshare-previous-result <1>: emacsvox-bookshare.
-                                                             (line  369)
-* emacsvox-bookshare-set-preference:     emacsvox-bookshare. (line  375)
-* emacsvox-bookshare-set-preference <1>: emacsvox-bookshare. (line  376)
-* emacsvox-bookshare-since-search:       emacsvox-bookshare. (line  384)
-* emacsvox-bookshare-since-search <1>:   emacsvox-bookshare. (line  385)
-* emacsvox-bookshare-title-search:       emacsvox-bookshare. (line  394)
-* emacsvox-bookshare-title-search <1>:   emacsvox-bookshare. (line  395)
-* emacsvox-bookshare-toc:                emacsvox-bookshare. (line  404)
-* emacsvox-bookshare-toc <1>:            emacsvox-bookshare. (line  405)
-* emacsvox-bookshare-toc-at-point:       emacsvox-bookshare. (line  413)
-* emacsvox-bookshare-toc-at-point <1>:   emacsvox-bookshare. (line  414)
-* emacsvox-bookshare-unpack-at-point:    emacsvox-bookshare. (line  421)
+                                                             (line  368)
+* emacsvox-bookshare-set-preference:     emacsvox-bookshare. (line  374)
+* emacsvox-bookshare-set-preference <1>: emacsvox-bookshare. (line  375)
+* emacsvox-bookshare-since-search:       emacsvox-bookshare. (line  383)
+* emacsvox-bookshare-since-search <1>:   emacsvox-bookshare. (line  384)
+* emacsvox-bookshare-title-search:       emacsvox-bookshare. (line  393)
+* emacsvox-bookshare-title-search <1>:   emacsvox-bookshare. (line  394)
+* emacsvox-bookshare-toc:                emacsvox-bookshare. (line  403)
+* emacsvox-bookshare-toc <1>:            emacsvox-bookshare. (line  404)
+* emacsvox-bookshare-toc-at-point:       emacsvox-bookshare. (line  412)
+* emacsvox-bookshare-toc-at-point <1>:   emacsvox-bookshare. (line  413)
+* emacsvox-bookshare-unpack-at-point:    emacsvox-bookshare. (line  420)
 * emacsvox-bookshare-unpack-at-point <1>: emacsvox-bookshare.
-                                                             (line  422)
-* emacsvox-bookshare-url-executor:       emacsvox-bookshare. (line  428)
-* emacsvox-bookshare-url-executor <1>:   emacsvox-bookshare. (line  429)
-* emacsvox-bookshare-version-handler:    emacsvox-bookshare. (line  437)
+                                                             (line  421)
+* emacsvox-bookshare-url-executor:       emacsvox-bookshare. (line  427)
+* emacsvox-bookshare-url-executor <1>:   emacsvox-bookshare. (line  428)
+* emacsvox-bookshare-version-handler:    emacsvox-bookshare. (line  436)
 * emacsvox-bookshare-version-handler <1>: emacsvox-bookshare.
-                                                             (line  438)
-* emacsvox-bookshare-view:               emacsvox-bookshare. (line  448)
-* emacsvox-bookshare-view <1>:           emacsvox-bookshare. (line  449)
-* emacsvox-bookshare-view-at-point:      emacsvox-bookshare. (line  457)
-* emacsvox-bookshare-view-at-point <1>:  emacsvox-bookshare. (line  458)
-* emacsvox-bookshare-view-page-range:    emacsvox-bookshare. (line  465)
+                                                             (line  437)
+* emacsvox-bookshare-view:               emacsvox-bookshare. (line  447)
+* emacsvox-bookshare-view <1>:           emacsvox-bookshare. (line  448)
+* emacsvox-bookshare-view-at-point:      emacsvox-bookshare. (line  456)
+* emacsvox-bookshare-view-at-point <1>:  emacsvox-bookshare. (line  457)
+* emacsvox-bookshare-view-page-range:    emacsvox-bookshare. (line  464)
 * emacsvox-bookshare-view-page-range <1>: emacsvox-bookshare.
-                                                             (line  466)
+                                                             (line  465)
 * emacsvox-brightness-alert-toggle:      emacsvox-wizards.   (line   14)
 * emacsvox-brightness-alert-toggle <1>:  emacsvox-wizards.   (line   15)
 * emacsvox-brightness-autoblack-toggle:  emacsvox-wizards.   (line   21)
@@ -10753,12 +10756,16 @@ Function Index
                                                              (line  238)
 * emacsvox-eat-speak-visible-screen <1>: emacsvox-eat-review.
                                                              (line  241)
-* emacsvox-eat-toggle-autospeak:         emacsvox-eat-core.  (line   24)
-* emacsvox-eat-toggle-autospeak <1>:     emacsvox-eat-core.  (line   25)
+* emacsvox-eat-toggle-alternate-screen-editing: emacsvox-eat-core.
+                                                             (line   24)
+* emacsvox-eat-toggle-alternate-screen-editing <1>: emacsvox-eat-core.
+                                                             (line   26)
+* emacsvox-eat-toggle-autospeak:         emacsvox-eat-core.  (line   40)
+* emacsvox-eat-toggle-autospeak <1>:     emacsvox-eat-core.  (line   41)
 * emacsvox-eat-toggle-background-monitoring: emacsvox-eat-core.
-                                                             (line   36)
+                                                             (line   52)
 * emacsvox-eat-toggle-background-monitoring <1>: emacsvox-eat-core.
-                                                             (line   40)
+                                                             (line   56)
 * emacsvox-ediff-speak-current-difference: emacsvox-ediff.   (line   25)
 * emacsvox-ediff-speak-current-difference <1>: emacsvox-ediff.
                                                              (line   26)
@@ -11012,145 +11019,145 @@ Function Index
 * emacsvox-evil-toggle-evil <1>:         emacsvox-evil.      (line   15)
 * emacsvox-eww-add-mark:                 emacsvox-eww.       (line  360)
 * emacsvox-eww-add-mark <1>:             emacsvox-eww.       (line  361)
-* emacsvox-eww-browse-chrome:            emacsvox-eww.       (line  371)
-* emacsvox-eww-browse-chrome <1>:        emacsvox-eww.       (line  372)
-* emacsvox-eww-delete-mark:              emacsvox-eww.       (line  380)
-* emacsvox-eww-delete-mark <1>:          emacsvox-eww.       (line  381)
-* emacsvox-eww-dive-into-div:            emacsvox-eww.       (line  389)
-* emacsvox-eww-dive-into-div <1>:        emacsvox-eww.       (line  390)
-* emacsvox-eww-fillin-field:             emacsvox-eww.       (line  396)
-* emacsvox-eww-fillin-field <1>:         emacsvox-eww.       (line  397)
-* emacsvox-eww-links-rel:                emacsvox-eww.       (line  403)
-* emacsvox-eww-links-rel <1>:            emacsvox-eww.       (line  404)
-* emacsvox-eww-marks-browse:             emacsvox-eww.       (line  411)
-* emacsvox-eww-marks-browse <1>:         emacsvox-eww.       (line  414)
-* emacsvox-eww-marks-load:               emacsvox-eww.       (line  419)
-* emacsvox-eww-marks-load <1>:           emacsvox-eww.       (line  420)
-* emacsvox-eww-marks-mode:               emacsvox-eww.       (line  426)
-* emacsvox-eww-marks-mode <1>:           emacsvox-eww.       (line  427)
-* emacsvox-eww-marks-save:               emacsvox-eww.       (line  441)
-* emacsvox-eww-marks-save <1>:           emacsvox-eww.       (line  442)
-* emacsvox-eww-masquerade:               emacsvox-eww.       (line  448)
-* emacsvox-eww-masquerade <1>:           emacsvox-eww.       (line  449)
-* emacsvox-eww-next-dd:                  emacsvox-eww.       (line  455)
-* emacsvox-eww-next-dd <1>:              emacsvox-eww.       (line  456)
-* emacsvox-eww-next-dl:                  emacsvox-eww.       (line  467)
-* emacsvox-eww-next-dl <1>:              emacsvox-eww.       (line  468)
-* emacsvox-eww-next-dt:                  emacsvox-eww.       (line  479)
-* emacsvox-eww-next-dt <1>:              emacsvox-eww.       (line  480)
-* emacsvox-eww-next-element:             emacsvox-eww.       (line  491)
-* emacsvox-eww-next-element <1>:         emacsvox-eww.       (line  492)
-* emacsvox-eww-next-element-from-history: emacsvox-eww.      (line  500)
-* emacsvox-eww-next-element-from-history <1>: emacsvox-eww.  (line  501)
-* emacsvox-eww-next-element-like-this:   emacsvox-eww.       (line  507)
-* emacsvox-eww-next-element-like-this <1>: emacsvox-eww.     (line  508)
-* emacsvox-eww-next-h:                   emacsvox-eww.       (line  517)
-* emacsvox-eww-next-h <1>:               emacsvox-eww.       (line  518)
-* emacsvox-eww-next-h1:                  emacsvox-eww.       (line  529)
-* emacsvox-eww-next-h1 <1>:              emacsvox-eww.       (line  530)
-* emacsvox-eww-next-h2:                  emacsvox-eww.       (line  541)
-* emacsvox-eww-next-h2 <1>:              emacsvox-eww.       (line  542)
-* emacsvox-eww-next-h3:                  emacsvox-eww.       (line  553)
-* emacsvox-eww-next-h3 <1>:              emacsvox-eww.       (line  554)
-* emacsvox-eww-next-h4:                  emacsvox-eww.       (line  565)
-* emacsvox-eww-next-h4 <1>:              emacsvox-eww.       (line  566)
-* emacsvox-eww-next-h5:                  emacsvox-eww.       (line  577)
-* emacsvox-eww-next-h5 <1>:              emacsvox-eww.       (line  578)
-* emacsvox-eww-next-h6:                  emacsvox-eww.       (line  589)
-* emacsvox-eww-next-h6 <1>:              emacsvox-eww.       (line  590)
-* emacsvox-eww-next-li:                  emacsvox-eww.       (line  601)
-* emacsvox-eww-next-li <1>:              emacsvox-eww.       (line  602)
-* emacsvox-eww-next-ol:                  emacsvox-eww.       (line  613)
-* emacsvox-eww-next-ol <1>:              emacsvox-eww.       (line  614)
-* emacsvox-eww-next-p:                   emacsvox-eww.       (line  625)
-* emacsvox-eww-next-p <1>:               emacsvox-eww.       (line  626)
-* emacsvox-eww-next-table:               emacsvox-eww.       (line  637)
-* emacsvox-eww-next-table <1>:           emacsvox-eww.       (line  638)
-* emacsvox-eww-next-ul:                  emacsvox-eww.       (line  649)
-* emacsvox-eww-next-ul <1>:              emacsvox-eww.       (line  650)
-* emacsvox-eww-open-mark:                emacsvox-eww.       (line  661)
-* emacsvox-eww-open-mark <1>:            emacsvox-eww.       (line  664)
-* emacsvox-eww-play-media-at-point:      emacsvox-eww.       (line  672)
-* emacsvox-eww-play-media-at-point <1>:  emacsvox-eww.       (line  675)
-* emacsvox-eww-previous-dd:              emacsvox-eww.       (line  687)
-* emacsvox-eww-previous-dd <1>:          emacsvox-eww.       (line  688)
-* emacsvox-eww-previous-dl:              emacsvox-eww.       (line  698)
-* emacsvox-eww-previous-dl <1>:          emacsvox-eww.       (line  699)
-* emacsvox-eww-previous-dt:              emacsvox-eww.       (line  709)
-* emacsvox-eww-previous-dt <1>:          emacsvox-eww.       (line  710)
-* emacsvox-eww-previous-element:         emacsvox-eww.       (line  720)
-* emacsvox-eww-previous-element <1>:     emacsvox-eww.       (line  721)
-* emacsvox-eww-previous-element-from-history: emacsvox-eww.  (line  729)
+* emacsvox-eww-browse-chrome:            emacsvox-eww.       (line  369)
+* emacsvox-eww-browse-chrome <1>:        emacsvox-eww.       (line  370)
+* emacsvox-eww-delete-mark:              emacsvox-eww.       (line  378)
+* emacsvox-eww-delete-mark <1>:          emacsvox-eww.       (line  379)
+* emacsvox-eww-dive-into-div:            emacsvox-eww.       (line  387)
+* emacsvox-eww-dive-into-div <1>:        emacsvox-eww.       (line  388)
+* emacsvox-eww-fillin-field:             emacsvox-eww.       (line  394)
+* emacsvox-eww-fillin-field <1>:         emacsvox-eww.       (line  395)
+* emacsvox-eww-links-rel:                emacsvox-eww.       (line  401)
+* emacsvox-eww-links-rel <1>:            emacsvox-eww.       (line  402)
+* emacsvox-eww-marks-browse:             emacsvox-eww.       (line  409)
+* emacsvox-eww-marks-browse <1>:         emacsvox-eww.       (line  412)
+* emacsvox-eww-marks-load:               emacsvox-eww.       (line  417)
+* emacsvox-eww-marks-load <1>:           emacsvox-eww.       (line  418)
+* emacsvox-eww-marks-mode:               emacsvox-eww.       (line  424)
+* emacsvox-eww-marks-mode <1>:           emacsvox-eww.       (line  425)
+* emacsvox-eww-marks-save:               emacsvox-eww.       (line  439)
+* emacsvox-eww-marks-save <1>:           emacsvox-eww.       (line  440)
+* emacsvox-eww-masquerade:               emacsvox-eww.       (line  446)
+* emacsvox-eww-masquerade <1>:           emacsvox-eww.       (line  447)
+* emacsvox-eww-next-dd:                  emacsvox-eww.       (line  453)
+* emacsvox-eww-next-dd <1>:              emacsvox-eww.       (line  454)
+* emacsvox-eww-next-dl:                  emacsvox-eww.       (line  463)
+* emacsvox-eww-next-dl <1>:              emacsvox-eww.       (line  464)
+* emacsvox-eww-next-dt:                  emacsvox-eww.       (line  473)
+* emacsvox-eww-next-dt <1>:              emacsvox-eww.       (line  474)
+* emacsvox-eww-next-element:             emacsvox-eww.       (line  483)
+* emacsvox-eww-next-element <1>:         emacsvox-eww.       (line  484)
+* emacsvox-eww-next-element-from-history: emacsvox-eww.      (line  495)
+* emacsvox-eww-next-element-from-history <1>: emacsvox-eww.  (line  496)
+* emacsvox-eww-next-element-like-this:   emacsvox-eww.       (line  504)
+* emacsvox-eww-next-element-like-this <1>: emacsvox-eww.     (line  505)
+* emacsvox-eww-next-h:                   emacsvox-eww.       (line  516)
+* emacsvox-eww-next-h <1>:               emacsvox-eww.       (line  517)
+* emacsvox-eww-next-h1:                  emacsvox-eww.       (line  526)
+* emacsvox-eww-next-h1 <1>:              emacsvox-eww.       (line  527)
+* emacsvox-eww-next-h2:                  emacsvox-eww.       (line  536)
+* emacsvox-eww-next-h2 <1>:              emacsvox-eww.       (line  537)
+* emacsvox-eww-next-h3:                  emacsvox-eww.       (line  546)
+* emacsvox-eww-next-h3 <1>:              emacsvox-eww.       (line  547)
+* emacsvox-eww-next-h4:                  emacsvox-eww.       (line  556)
+* emacsvox-eww-next-h4 <1>:              emacsvox-eww.       (line  557)
+* emacsvox-eww-next-h5:                  emacsvox-eww.       (line  566)
+* emacsvox-eww-next-h5 <1>:              emacsvox-eww.       (line  567)
+* emacsvox-eww-next-h6:                  emacsvox-eww.       (line  576)
+* emacsvox-eww-next-h6 <1>:              emacsvox-eww.       (line  577)
+* emacsvox-eww-next-li:                  emacsvox-eww.       (line  586)
+* emacsvox-eww-next-li <1>:              emacsvox-eww.       (line  587)
+* emacsvox-eww-next-ol:                  emacsvox-eww.       (line  596)
+* emacsvox-eww-next-ol <1>:              emacsvox-eww.       (line  597)
+* emacsvox-eww-next-p:                   emacsvox-eww.       (line  606)
+* emacsvox-eww-next-p <1>:               emacsvox-eww.       (line  607)
+* emacsvox-eww-next-table:               emacsvox-eww.       (line  616)
+* emacsvox-eww-next-table <1>:           emacsvox-eww.       (line  617)
+* emacsvox-eww-next-ul:                  emacsvox-eww.       (line  626)
+* emacsvox-eww-next-ul <1>:              emacsvox-eww.       (line  627)
+* emacsvox-eww-open-mark:                emacsvox-eww.       (line  636)
+* emacsvox-eww-open-mark <1>:            emacsvox-eww.       (line  639)
+* emacsvox-eww-play-media-at-point:      emacsvox-eww.       (line  647)
+* emacsvox-eww-play-media-at-point <1>:  emacsvox-eww.       (line  650)
+* emacsvox-eww-previous-dd:              emacsvox-eww.       (line  662)
+* emacsvox-eww-previous-dd <1>:          emacsvox-eww.       (line  663)
+* emacsvox-eww-previous-dl:              emacsvox-eww.       (line  672)
+* emacsvox-eww-previous-dl <1>:          emacsvox-eww.       (line  673)
+* emacsvox-eww-previous-dt:              emacsvox-eww.       (line  682)
+* emacsvox-eww-previous-dt <1>:          emacsvox-eww.       (line  683)
+* emacsvox-eww-previous-element:         emacsvox-eww.       (line  692)
+* emacsvox-eww-previous-element <1>:     emacsvox-eww.       (line  693)
+* emacsvox-eww-previous-element-from-history: emacsvox-eww.  (line  704)
 * emacsvox-eww-previous-element-from-history <1>: emacsvox-eww.
-                                                             (line  730)
-* emacsvox-eww-previous-element-like-this: emacsvox-eww.     (line  736)
-* emacsvox-eww-previous-element-like-this <1>: emacsvox-eww. (line  737)
-* emacsvox-eww-previous-h:               emacsvox-eww.       (line  746)
-* emacsvox-eww-previous-h <1>:           emacsvox-eww.       (line  747)
-* emacsvox-eww-previous-h1:              emacsvox-eww.       (line  757)
-* emacsvox-eww-previous-h1 <1>:          emacsvox-eww.       (line  758)
-* emacsvox-eww-previous-h2:              emacsvox-eww.       (line  768)
-* emacsvox-eww-previous-h2 <1>:          emacsvox-eww.       (line  769)
-* emacsvox-eww-previous-h3:              emacsvox-eww.       (line  779)
-* emacsvox-eww-previous-h3 <1>:          emacsvox-eww.       (line  780)
-* emacsvox-eww-previous-h4:              emacsvox-eww.       (line  790)
-* emacsvox-eww-previous-h4 <1>:          emacsvox-eww.       (line  791)
-* emacsvox-eww-previous-h5:              emacsvox-eww.       (line  801)
-* emacsvox-eww-previous-h5 <1>:          emacsvox-eww.       (line  802)
-* emacsvox-eww-previous-h6:              emacsvox-eww.       (line  812)
-* emacsvox-eww-previous-h6 <1>:          emacsvox-eww.       (line  813)
-* emacsvox-eww-previous-li:              emacsvox-eww.       (line  823)
-* emacsvox-eww-previous-li <1>:          emacsvox-eww.       (line  824)
-* emacsvox-eww-previous-ol:              emacsvox-eww.       (line  834)
-* emacsvox-eww-previous-ol <1>:          emacsvox-eww.       (line  835)
-* emacsvox-eww-previous-p:               emacsvox-eww.       (line  845)
-* emacsvox-eww-previous-p <1>:           emacsvox-eww.       (line  846)
-* emacsvox-eww-previous-table:           emacsvox-eww.       (line  856)
-* emacsvox-eww-previous-table <1>:       emacsvox-eww.       (line  857)
-* emacsvox-eww-previous-ul:              emacsvox-eww.       (line  867)
-* emacsvox-eww-previous-ul <1>:          emacsvox-eww.       (line  868)
-* emacsvox-eww-rdr-follow:               emacsvox-eww.       (line  878)
-* emacsvox-eww-rdr-follow <1>:           emacsvox-eww.       (line  879)
-* emacsvox-eww-rdr-reload:               emacsvox-eww.       (line  885)
-* emacsvox-eww-rdr-reload <1>:           emacsvox-eww.       (line  886)
-* emacsvox-eww-reading-settings:         emacsvox-eww.       (line  892)
-* emacsvox-eww-reading-settings <1>:     emacsvox-eww.       (line  893)
-* emacsvox-eww-restore:                  emacsvox-eww.       (line  899)
-* emacsvox-eww-restore <1>:              emacsvox-eww.       (line  900)
-* emacsvox-eww-shell-cmd-on-url-at-point: emacsvox-eww.      (line  906)
-* emacsvox-eww-shell-cmd-on-url-at-point <1>: emacsvox-eww.  (line  907)
-* emacsvox-eww-shr-outline-toggle:       emacsvox-eww.       (line  915)
-* emacsvox-eww-shr-outline-toggle <1>:   emacsvox-eww.       (line  916)
-* emacsvox-eww-smart-tabs:               emacsvox-eww.       (line  922)
-* emacsvox-eww-smart-tabs <1>:           emacsvox-eww.       (line  926)
-* emacsvox-eww-smart-tabs-add:           emacsvox-eww.       (line  935)
-* emacsvox-eww-smart-tabs-add <1>:       emacsvox-eww.       (line  936)
-* emacsvox-eww-smart-tabs-load:          emacsvox-eww.       (line  944)
-* emacsvox-eww-smart-tabs-load <1>:      emacsvox-eww.       (line  945)
-* emacsvox-eww-smart-tabs-save:          emacsvox-eww.       (line  951)
-* emacsvox-eww-smart-tabs-save <1>:      emacsvox-eww.       (line  952)
-* emacsvox-eww-speak-this-element:       emacsvox-eww.       (line  958)
-* emacsvox-eww-speak-this-element <1>:   emacsvox-eww.       (line  959)
-* emacsvox-eww-table-data:               emacsvox-eww.       (line  965)
-* emacsvox-eww-table-data <1>:           emacsvox-eww.       (line  966)
-* emacsvox-eww-table-next-cell:          emacsvox-eww.       (line  972)
-* emacsvox-eww-table-next-cell <1>:      emacsvox-eww.       (line  973)
-* emacsvox-eww-table-next-row:           emacsvox-eww.       (line  981)
-* emacsvox-eww-table-next-row <1>:       emacsvox-eww.       (line  982)
-* emacsvox-eww-table-previous-cell:      emacsvox-eww.       (line  990)
-* emacsvox-eww-table-previous-cell <1>:  emacsvox-eww.       (line  991)
-* emacsvox-eww-table-previous-row:       emacsvox-eww.       (line  999)
-* emacsvox-eww-table-previous-row <1>:   emacsvox-eww.       (line 1000)
-* emacsvox-eww-table-speak-cell:         emacsvox-eww.       (line 1008)
-* emacsvox-eww-table-speak-cell <1>:     emacsvox-eww.       (line 1009)
-* emacsvox-eww-table-speak-dimensions:   emacsvox-eww.       (line 1015)
-* emacsvox-eww-table-speak-dimensions <1>: emacsvox-eww.     (line 1016)
-* emacsvox-eww-tags-at-point:            emacsvox-eww.       (line 1022)
-* emacsvox-eww-tags-at-point <1>:        emacsvox-eww.       (line 1023)
-* emacsvox-eww-url-to-register:          emacsvox-eww.       (line 1029)
-* emacsvox-eww-url-to-register <1>:      emacsvox-eww.       (line 1030)
-* emacsvox-eww-yt-dl:                    emacsvox-eww.       (line 1036)
-* emacsvox-eww-yt-dl <1>:                emacsvox-eww.       (line 1037)
+                                                             (line  705)
+* emacsvox-eww-previous-element-like-this: emacsvox-eww.     (line  713)
+* emacsvox-eww-previous-element-like-this <1>: emacsvox-eww. (line  714)
+* emacsvox-eww-previous-h:               emacsvox-eww.       (line  725)
+* emacsvox-eww-previous-h <1>:           emacsvox-eww.       (line  726)
+* emacsvox-eww-previous-h1:              emacsvox-eww.       (line  735)
+* emacsvox-eww-previous-h1 <1>:          emacsvox-eww.       (line  736)
+* emacsvox-eww-previous-h2:              emacsvox-eww.       (line  745)
+* emacsvox-eww-previous-h2 <1>:          emacsvox-eww.       (line  746)
+* emacsvox-eww-previous-h3:              emacsvox-eww.       (line  755)
+* emacsvox-eww-previous-h3 <1>:          emacsvox-eww.       (line  756)
+* emacsvox-eww-previous-h4:              emacsvox-eww.       (line  765)
+* emacsvox-eww-previous-h4 <1>:          emacsvox-eww.       (line  766)
+* emacsvox-eww-previous-h5:              emacsvox-eww.       (line  775)
+* emacsvox-eww-previous-h5 <1>:          emacsvox-eww.       (line  776)
+* emacsvox-eww-previous-h6:              emacsvox-eww.       (line  785)
+* emacsvox-eww-previous-h6 <1>:          emacsvox-eww.       (line  786)
+* emacsvox-eww-previous-li:              emacsvox-eww.       (line  795)
+* emacsvox-eww-previous-li <1>:          emacsvox-eww.       (line  796)
+* emacsvox-eww-previous-ol:              emacsvox-eww.       (line  805)
+* emacsvox-eww-previous-ol <1>:          emacsvox-eww.       (line  806)
+* emacsvox-eww-previous-p:               emacsvox-eww.       (line  815)
+* emacsvox-eww-previous-p <1>:           emacsvox-eww.       (line  816)
+* emacsvox-eww-previous-table:           emacsvox-eww.       (line  825)
+* emacsvox-eww-previous-table <1>:       emacsvox-eww.       (line  826)
+* emacsvox-eww-previous-ul:              emacsvox-eww.       (line  835)
+* emacsvox-eww-previous-ul <1>:          emacsvox-eww.       (line  836)
+* emacsvox-eww-rdr-follow:               emacsvox-eww.       (line  845)
+* emacsvox-eww-rdr-follow <1>:           emacsvox-eww.       (line  846)
+* emacsvox-eww-rdr-reload:               emacsvox-eww.       (line  852)
+* emacsvox-eww-rdr-reload <1>:           emacsvox-eww.       (line  853)
+* emacsvox-eww-reading-settings:         emacsvox-eww.       (line  859)
+* emacsvox-eww-reading-settings <1>:     emacsvox-eww.       (line  860)
+* emacsvox-eww-restore:                  emacsvox-eww.       (line  866)
+* emacsvox-eww-restore <1>:              emacsvox-eww.       (line  867)
+* emacsvox-eww-shell-cmd-on-url-at-point: emacsvox-eww.      (line  873)
+* emacsvox-eww-shell-cmd-on-url-at-point <1>: emacsvox-eww.  (line  874)
+* emacsvox-eww-shr-outline-toggle:       emacsvox-eww.       (line  882)
+* emacsvox-eww-shr-outline-toggle <1>:   emacsvox-eww.       (line  883)
+* emacsvox-eww-smart-tabs:               emacsvox-eww.       (line  889)
+* emacsvox-eww-smart-tabs <1>:           emacsvox-eww.       (line  893)
+* emacsvox-eww-smart-tabs-add:           emacsvox-eww.       (line  902)
+* emacsvox-eww-smart-tabs-add <1>:       emacsvox-eww.       (line  903)
+* emacsvox-eww-smart-tabs-load:          emacsvox-eww.       (line  911)
+* emacsvox-eww-smart-tabs-load <1>:      emacsvox-eww.       (line  912)
+* emacsvox-eww-smart-tabs-save:          emacsvox-eww.       (line  918)
+* emacsvox-eww-smart-tabs-save <1>:      emacsvox-eww.       (line  919)
+* emacsvox-eww-speak-this-element:       emacsvox-eww.       (line  925)
+* emacsvox-eww-speak-this-element <1>:   emacsvox-eww.       (line  926)
+* emacsvox-eww-table-data:               emacsvox-eww.       (line  934)
+* emacsvox-eww-table-data <1>:           emacsvox-eww.       (line  935)
+* emacsvox-eww-table-next-cell:          emacsvox-eww.       (line  941)
+* emacsvox-eww-table-next-cell <1>:      emacsvox-eww.       (line  942)
+* emacsvox-eww-table-next-row:           emacsvox-eww.       (line  950)
+* emacsvox-eww-table-next-row <1>:       emacsvox-eww.       (line  951)
+* emacsvox-eww-table-previous-cell:      emacsvox-eww.       (line  959)
+* emacsvox-eww-table-previous-cell <1>:  emacsvox-eww.       (line  960)
+* emacsvox-eww-table-previous-row:       emacsvox-eww.       (line  968)
+* emacsvox-eww-table-previous-row <1>:   emacsvox-eww.       (line  969)
+* emacsvox-eww-table-speak-cell:         emacsvox-eww.       (line  977)
+* emacsvox-eww-table-speak-cell <1>:     emacsvox-eww.       (line  978)
+* emacsvox-eww-table-speak-dimensions:   emacsvox-eww.       (line  984)
+* emacsvox-eww-table-speak-dimensions <1>: emacsvox-eww.     (line  985)
+* emacsvox-eww-tags-at-point:            emacsvox-eww.       (line  991)
+* emacsvox-eww-tags-at-point <1>:        emacsvox-eww.       (line  992)
+* emacsvox-eww-url-to-register:          emacsvox-eww.       (line  998)
+* emacsvox-eww-url-to-register <1>:      emacsvox-eww.       (line  999)
+* emacsvox-eww-yt-dl:                    emacsvox-eww.       (line 1005)
+* emacsvox-eww-yt-dl <1>:                emacsvox-eww.       (line 1006)
 * emacsvox-explain-aural-presentation:   emacsvox-aural-explanation.
                                                              (line   70)
 * emacsvox-explain-aural-presentation <1>: emacsvox-aural-explanation.
@@ -12316,9 +12323,9 @@ Function Index
 * emacsvox-speak-current-percentage <1>: emacsvox-speak-navigation.
                                                              (line   78)
 * emacsvox-speak-current-window:         emacsvox-speak-windows.
-                                                             (line  123)
+                                                             (line  122)
 * emacsvox-speak-current-window <1>:     emacsvox-speak-windows.
-                                                             (line  124)
+                                                             (line  123)
 * emacsvox-speak-date-as-seconds:        emacsvox-speak-time.
                                                              (line   38)
 * emacsvox-speak-date-as-seconds <1>:    emacsvox-speak-time.
@@ -12381,17 +12388,17 @@ Function Index
 * emacsvox-speak-milliseconds-since-epoch <1>: emacsvox-speak-time.
                                                              (line   70)
 * emacsvox-speak-minor-mode-line:        emacsvox-speak-status.
-                                                             (line   37)
+                                                             (line   38)
 * emacsvox-speak-minor-mode-line <1>:    emacsvox-speak-status.
-                                                             (line   40)
+                                                             (line   41)
 * emacsvox-speak-mode-line:              emacsvox-speak-status.
-                                                             (line   49)
+                                                             (line   50)
 * emacsvox-speak-mode-line <1>:          emacsvox-speak-status.
-                                                             (line   52)
+                                                             (line   53)
 * emacsvox-speak-net-id:                 emacsvox-speak-status.
-                                                             (line   61)
+                                                             (line   62)
 * emacsvox-speak-net-id <1>:             emacsvox-speak-status.
-                                                             (line   64)
+                                                             (line   65)
 * emacsvox-speak-next-field:             emacsvox-speak-navigation.
                                                              (line  113)
 * emacsvox-speak-next-field <1>:         emacsvox-speak-navigation.
@@ -12399,9 +12406,9 @@ Function Index
 * emacsvox-speak-other-buffer:           emacsvox-speak.     (line  195)
 * emacsvox-speak-other-buffer <1>:       emacsvox-speak.     (line  198)
 * emacsvox-speak-other-window:           emacsvox-speak-windows.
-                                                             (line  131)
+                                                             (line  130)
 * emacsvox-speak-other-window <1>:       emacsvox-speak-windows.
-                                                             (line  134)
+                                                             (line  133)
 * emacsvox-speak-overlay-properties:     emacsvox-speak.     (line  206)
 * emacsvox-speak-overlay-properties <1>: emacsvox-speak.     (line  209)
 * emacsvox-speak-page:                   emacsvox-speak.     (line  214)
@@ -12424,9 +12431,9 @@ Function Index
 * emacsvox-speak-preceding-char <1>:     emacsvox-speak-characters.
                                                              (line   66)
 * emacsvox-speak-predefined-window:      emacsvox-speak-windows.
-                                                             (line  139)
+                                                             (line  138)
 * emacsvox-speak-predefined-window <1>:  emacsvox-speak-windows.
-                                                             (line  140)
+                                                             (line  139)
 * emacsvox-speak-previous-field:         emacsvox-speak-navigation.
                                                              (line  121)
 * emacsvox-speak-previous-field <1>:     emacsvox-speak-navigation.
@@ -12479,9 +12486,9 @@ Function Index
 * emacsvox-speak-this-buffer-previous-display <1>: emacsvox-wizards.
                                                              (line  257)
 * emacsvox-speak-this-window:            emacsvox-speak-windows.
-                                                             (line  150)
+                                                             (line  149)
 * emacsvox-speak-this-window <1>:        emacsvox-speak-windows.
-                                                             (line  153)
+                                                             (line  152)
 * emacsvox-speak-time:                   emacsvox-speak-time.
                                                              (line   87)
 * emacsvox-speak-time <1>:               emacsvox-speak-time.
@@ -12494,17 +12501,17 @@ Function Index
 * emacsvox-speak-voice-annotate-paragraphs <1>: emacsvox-speak.
                                                              (line  367)
 * emacsvox-speak-which-function:         emacsvox-speak-status.
-                                                             (line   70)
+                                                             (line   71)
 * emacsvox-speak-which-function <1>:     emacsvox-speak-status.
-                                                             (line   73)
+                                                             (line   74)
 * emacsvox-speak-window-information:     emacsvox-speak-windows.
-                                                             (line  158)
+                                                             (line  157)
 * emacsvox-speak-window-information <1>: emacsvox-speak-windows.
-                                                             (line  161)
+                                                             (line  160)
 * emacsvox-speak-windowful:              emacsvox-speak-windows.
-                                                             (line  166)
+                                                             (line  165)
 * emacsvox-speak-windowful <1>:          emacsvox-speak-windows.
-                                                             (line  169)
+                                                             (line  168)
 * emacsvox-speak-word:                   emacsvox-speak.     (line  375)
 * emacsvox-speak-word <1>:               emacsvox-speak.     (line  378)
 * emacsvox-speak-word-interactively:     emacsvox-speak.     (line  389)
@@ -12828,9 +12835,9 @@ Function Index
 * emacsvox-toggle-eterm-autospeak:       emacsvox-eterm.     (line  375)
 * emacsvox-toggle-eterm-autospeak <1>:   emacsvox-eterm.     (line  376)
 * emacsvox-toggle-header-line:           emacsvox-speak-status.
-                                                             (line   78)
-* emacsvox-toggle-header-line <1>:       emacsvox-speak-status.
                                                              (line   79)
+* emacsvox-toggle-header-line <1>:       emacsvox-speak-status.
+                                                             (line   80)
 * emacsvox-toggle-icons:                 emacsvox-sounds.    (line   83)
 * emacsvox-toggle-icons <1>:             emacsvox-sounds.    (line   86)
 * emacsvox-toggle-inaudible-or-comint-autospeak: emacsvox-comint.
@@ -12842,9 +12849,9 @@ Function Index
 * emacsvox-toggle-line-echo <1>:         emacsvox-speak-characters.
                                                              (line   85)
 * emacsvox-toggle-mail-alert:            emacsvox-speak-status.
-                                                             (line   85)
+                                                             (line   86)
 * emacsvox-toggle-mail-alert <1>:        emacsvox-speak-status.
-                                                             (line   88)
+                                                             (line   89)
 * emacsvox-toggle-show-point:            emacsvox-speak-presentation.
                                                              (line   72)
 * emacsvox-toggle-show-point <1>:        emacsvox-speak-presentation.

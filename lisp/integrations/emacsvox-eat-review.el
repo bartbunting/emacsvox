@@ -93,9 +93,13 @@
   (cond
    ((stringp value) (copy-sequence value))
    ((consp value)
-    (cons
-     (emacsvox-eat-review--copy-data (car value))
-     (emacsvox-eat-review--copy-data (cdr value))))
+    ;; Style lists can contain one entry per cell.  Recurse only into
+    ;; nested data and preserve dotted tails such as the screen size.
+    (let (items)
+      (while (consp value)
+        (push (emacsvox-eat-review--copy-data (car value)) items)
+        (setq value (cdr value)))
+      (nconc (nreverse items) (emacsvox-eat-review--copy-data value))))
    ((vectorp value)
     (apply
      #'vector
@@ -518,9 +522,13 @@ This explicit command works regardless of autospeak or prompt preference."
     (goto-char (point-min))
     (set-buffer-modified-p nil)))
 
+(defun emacsvox-eat-review--row-position ()
+  "Keep the end of the buffer on the last retained row's newline."
+  (if (and (eobp) (not (bobp))) (1- (point)) (point)))
+
 (defun emacsvox-eat-review--row-at-point ()
   "Return the zero-based frozen row represented at point, or nil."
-  (get-text-property (line-beginning-position) 'emacsvox-eat-review-row))
+  (get-text-property (emacsvox-eat-review--row-position) 'emacsvox-eat-review-row))
 
 (defun emacsvox-eat-review--goto-row (row)
   "Move point to frozen zero-based ROW in the current rendered view."
@@ -546,14 +554,16 @@ This explicit command works regardless of autospeak or prompt preference."
 
 (defun emacsvox-eat-review--current-line-description (&optional text-only)
   "Return the styled frozen row at point, omitting its position for TEXT-ONLY."
-  (when-let* ((row (emacsvox-eat-review--row-at-point)))
-    (let ((text (buffer-substring (line-beginning-position) (line-end-position)))
-          (label (unless text-only (emacsvox-eat-review--row-label row))))
-      (if (string-blank-p text)
-          (if label (concat label " is blank")
-            (propertize "Blank" 'emacsvox-aural-facts
-                        (list :line-condition (if (string-empty-p text) 'empty 'whitespace-only))))
-        (concat (when label (concat label ": ")) (emacsvox-eat--speech-row text))))))
+  (save-excursion
+    (goto-char (emacsvox-eat-review--row-position))
+    (when-let* ((row (emacsvox-eat-review--row-at-point)))
+      (let ((text (buffer-substring (line-beginning-position) (line-end-position)))
+            (label (unless text-only (emacsvox-eat-review--row-label row))))
+        (if (string-blank-p text)
+            (if label (concat label " is blank")
+              (propertize "Blank" 'emacsvox-aural-facts
+                          (list :line-condition (if (string-empty-p text) 'empty 'whitespace-only))))
+          (concat (when label (concat label ": ")) (emacsvox-eat--speech-row text)))))))
 
 (defun emacsvox-eat-review-speak-current-line
     (&optional introduction replaceable-p)

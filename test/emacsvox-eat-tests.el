@@ -99,6 +99,43 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
     (propertize
      " " 'display (list '(margin left-margin) indicator))))
 
+(ert-deftest emacsvox-eat-observers-compiled-before-eat-installation ()
+  "A build without optional EAT must still attach to a later terminal."
+  (let* ((directory (make-temp-file "eat-compile-" t))
+         (source (expand-file-name "emacsvox-eat-core.el" directory))
+         (lisp (file-name-directory (locate-library "emacsvox-preamble")))
+         (process-environment (copy-sequence process-environment)))
+    (unwind-protect
+        (with-temp-buffer
+          (copy-file (expand-file-name "integrations/emacsvox-eat-core.el" lisp) source)
+          (setenv "EMACSLOADPATH" nil)
+          (let ((status
+                 (call-process
+                  (expand-file-name invocation-name invocation-directory) nil t nil
+                  "-Q" "--batch" "-L" lisp "-l" "emacsvox-preamble"
+                  "--eval" (prin1-to-string
+                            `(progn
+                               (when (locate-library "eat") (error "EAT already present"))
+                               (byte-compile-file ,source)))
+                  "-L" (file-name-directory (locate-library "compat"))
+                  "-l" (symbol-file 'eat-term-make)
+                  "-l" (concat source "c")
+                  "--eval"
+                  (prin1-to-string
+                   '(with-temp-buffer
+                      (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+                        (unwind-protect
+                            (progn
+                              (emacsvox-eat--install-bell-observer)
+                              (unless (and (eq (eat-term-parameter eat-terminal 'ui-command-function)
+                                               #'emacsvox-eat--prompt-ui-command)
+                                           (eq (eat-term-parameter eat-terminal 'ring-bell-function)
+                                               #'emacsvox-eat--ring-bell))
+                                (error "Missing EAT observer")))
+                          (eat-term-delete eat-terminal))))))))
+            (unless (eq status 0) (ert-fail (buffer-string)))))
+      (delete-directory directory t))))
+
 (ert-deftest emacsvox-eat-advice-is-current-and-direct ()
   "Current Eat targets use native advice directly."
   (dolist (target emacsvox-eat--advice-targets)
@@ -244,16 +281,17 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                      (format "%S" submissions)))))
 
 (ert-deftest emacsvox-eat-keyboard-yank-speaks-yanked-content ()
-  "An interactive EAT keyboard yank presents the selected kill-ring text."
+  "An interactive EAT keyboard yank presents the text sent to EAT once."
   (let ((ems--interactive-fn-name 'eat-yank)
-        (kill-ring-yank-pointer
-         (list (propertize "echo first\necho second" 'face 'bold)))
+        (eat-terminal 'terminal)
         submission)
     (cl-letf (((symbol-function 'emacsvox-aural-compatibility-icon)
                (lambda (icon) (list 'icon icon)))
               ((symbol-function 'emacsvox-aural-submit)
                (lambda (content &rest arguments)
                  (setq submission (list content arguments)))))
+      (emacsvox--advice-eat-term-send-string-as-yank-after
+       eat-terminal (propertize "echo first\necho second" 'face 'bold))
       (emacsvox--advice-eat-yank-after))
     (should
      (equal
@@ -267,6 +305,36 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          :module eat
          :occasion edit
          :compatibility-actions ((icon yank-object))))))))
+
+(ert-deftest emacsvox-eat-keyboard-yank-presents-only-transported-text ()
+  "Match the text EAT sent after yank transformations, including bracketed paste."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((kill-ring (list "original clipboard"))
+            (interprogram-paste-function nil)
+            (yank-transform-functions (list (lambda (_) "public replacement")))
+            sent speech)
+        (unwind-protect
+            (let ((kill-ring-yank-pointer kill-ring))
+              (eat-term-set-parameter eat-terminal 'input-function
+                                      (lambda (_ text) (push text sent)))
+              (eat-term-process-output eat-terminal "\e[?2004h")
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text speech))))
+                (call-interactively #'eat-yank)
+                (should (equal sent '("\e[200~public replacement\e[201~")))
+                (should (equal speech '("public replacement")))
+                ;; Xterm paste can call eat-yank.  Only the outer command speaks.
+                (let ((xterm-store-paste-on-kill-ring t)
+                      (ems--interactive-fn-name 'eat-xterm-paste))
+                  (eat-xterm-paste '(xterm-paste "nested clipboard")))
+                (should (equal speech '("Pasted clipboard input" "public replacement")))))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-paste-feedback-covers-every-public-entry-point ()
   "Keyboard, kill-ring, xterm, and mouse paste paths have human labels."
@@ -282,14 +350,302 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          (intern (format "emacsvox--advice-%s-after" target))))
       (should (equal content expected)))))
 
+(defun emacsvox-eat-test--paste-output (paste updates &optional keyboard earlier)
+  "Send PASTE and return the speech from it and the rendered UPDATES.
+Each string is one settled update.  A list groups chunks in one update.
+A list starting with `away' delivers any following chunks in the
+background.  The symbol `mute' turns speech off and on.  Other symbols
+are keys sent to EAT.
+With KEYBOARD, use an ordinary keyboard yank instead of xterm paste.
+Leave any EARLIER output pending when the paste arrives."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let* ((kill-ring (list paste))
+             (kill-ring-yank-pointer kill-ring)
+             (interprogram-paste-function nil)
+             (interprogram-cut-function nil)
+             (yank-transform-functions nil)
+             (xterm-store-paste-on-kill-ring nil)
+             speech)
+        (unwind-protect
+            (progn
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (eat-term-resize eat-terminal 32 8)
+              (emacsvox-eat-test--deliver-queued-output "\e[?2004h$ ")
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text speech)))
+                        ((symbol-function 'tts-stop) #'ignore))
+                (when earlier
+                  (setq eat--pending-output-chunks (list earlier))
+                  (eat--process-output-queue (current-buffer)))
+                (if keyboard
+                    (call-interactively #'eat-yank)
+                  (funcall-interactively #'eat-xterm-paste (list 'xterm-paste paste)))
+                (dolist (event updates)
+                  (cond
+                   ((stringp event) (emacsvox-eat-test--deliver-queued-output event))
+                   ((eq event 'mute)
+                    (emacsvox-eat-toggle-autospeak 0)
+                    (emacsvox-eat-toggle-autospeak 1))
+                   ((eq (car-safe event) 'away)
+                    (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                               (lambda () nil)))
+                      (emacsvox-eat--check-foreground)
+                      (dolist (chunk (cdr event))
+                        (emacsvox-eat-test--deliver-queued-output chunk)))
+                    (emacsvox-eat--check-foreground))
+                   ((consp event)
+                    (setq eat--pending-output-chunks (reverse event))
+                    (eat--process-output-queue (current-buffer))
+                    (emacsvox-eat-test--finish-screen-burst))
+                   (t (eat-self-input 1 event))))
+                (nreverse speech)))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
+(ert-deftest emacsvox-eat-paste-echo-is-not-a-progress-update ()
+  "Status words in echoed input stay quiet while real progress still speaks."
+  (dolist (updates '(("sample 20%") ("sample" " failed")))
+    (let* ((text (apply #'concat updates))
+           (events (append updates '(return "\r\nProgress 40%" "\rProgress 100%"))))
+      (dolist (keyboard '(nil t))
+        (should (equal (emacsvox-eat-test--paste-output text events keyboard)
+                       (list (if keyboard text "Pasted clipboard input")
+                             "Progress 40%" "Progress 100%")))))))
+
+(ert-deftest emacsvox-eat-multiline-paste-echo-stays-out-of-output ()
+  "Only a visible match can exclude further pasted lines from output."
+  (dolist (keyboard '(nil t))
+    (dolist (text '("one\ntwo\nthree" "one\n\nthree" "界\ncafé\n語"
+                    "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten"
+                    "one\na long row that goes past the right edge\nthree"))
+      (let ((echo (string-replace "\n" "\r\n" text)))
+        (should (equal (emacsvox-eat-test--paste-output
+                        text (list echo 'return "\r\ntwo\r\nthree\r\n") keyboard)
+                       (list (if keyboard
+                                 (emacsvox-eat--bounded-output (split-string text "\n"))
+                               "Pasted clipboard input")
+                             "two\nthree"))))))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '(("one\r\n" "two\r\nthr" "ee")))
+                 '("Pasted clipboard input")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '("one\r\ntwo\r\nthree\r\nresult\r\n"))
+                 '("Pasted clipboard input" "result")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '("one\r\ntwo\r\nother\r\n"))
+                 '("Pasted clipboard input" "two\nother")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo" '(return "one\r\ntwo\r\nfirst\r\nsecond\r\n"))
+                 '("Pasted clipboard input" "first\nsecond")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '(("one\r\ntwo\r\n" "three\r\nresult\r\n"))
+                  nil "\r\nprevious\r\n")
+                 '("Pasted clipboard input" "previous\nresult")))
+  ;; A reply can begin with the exact last line of the paste.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo" '("one\r\ntwo commands remain\r\n"))
+                 '("Pasted clipboard input" "two commands remain")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo" '("\r\ntwo\r\n"))
+                 '("Pasted clipboard input" "two"))))
+
+(ert-deftest emacsvox-eat-paste-echo-with-tab-stops ()
+  "Recognise tabs expanded at the prompt and on subsequent rows."
+  (dolist (keyboard '(nil t))
+    (dolist (pair '(("\tone\ntwo\n" "      one\r\ntwo\r\n")
+                    ("one\n\ttwo\n" "one\r\n        two\r\n")
+                    ("echo\tone\necho\ttwo\n" "echo  one\r\necho    two\r\n")
+                    ("a\t\tb\n界\tc\n" "a             b\r\n界      c\r\n")))
+      (let* ((text (car pair))
+             (echo (cadr pair))
+             (expected (list (if keyboard
+                                 (string-replace "\t" " " text)
+                               "Pasted clipboard input")
+                             "first\nlast")))
+        (dolist (chunks (list echo (list (substring echo 0 -2) "\r\n")))
+          (should (equal (emacsvox-eat-test--paste-output
+                          text (list chunks 'return "first\r\nlast\r\n") keyboard)
+                         expected))))))
+  ;; Similar spacing alone does not prove this was an echo.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\n\ttwo\n" '("one\r\n       two\r\n"))
+                 '("Pasted clipboard input" "       two"))))
+
+(ert-deftest emacsvox-eat-paste-echo-after-an-interruption ()
+  "Keep only the verified paste out of speech when automatic feedback resumes."
+  (dolist (pause '((away) mute (away "one\r\ntw") (away "one\r\n" "tw")))
+    (let* ((echo (if (cdr-safe pause) "o\r\nthree" "one\r\ntwo\r\nthree"))
+           (events (list pause (concat echo "\r\nreply\r\n"))))
+      (ert-info ((format "Pause %S" pause))
+        (should (equal (emacsvox-eat-test--paste-output
+                        "one\ntwo\nthree" events)
+                       (append '("Pasted clipboard input")
+                               (when (eq pause 'mute)
+                                 '("Terminal automatic feedback disabled"
+                                   "Terminal automatic feedback enabled"))
+                               '("reply")))))))
+  ;; Do not restore a discarded line count when the paste matches.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '((away) "one\r\ntwo\r\nthree\r\nreply\r\n")
+                  nil "\r\nolder\r\n")
+                 '("Pasted clipboard input" "reply")))
+  ;; A different reply and background results must keep their usual treatment.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '((away) "one\r\ntwo\r\nother\r\n"))
+                 '("Pasted clipboard input" "two\nother")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo" '((away "one\r\ntwo\r\nolder\r\n") "reply\r\n"))
+                 '("Pasted clipboard input" "reply"))))
+
+(ert-deftest emacsvox-eat-paste-result-after-an-interruption ()
+  "Return can still start a reply on the empty row after switching terminals."
+  (dolist (echo '(("one\r\ntwo\r\n" (away)) ((away "one\r\ntwo\r\n"))
+                  ("one\r\ntwo\r\n" mute) ((away) "one\r\ntwo\r\n")))
+    (ert-info ((format "Sequence %S" echo))
+      (should (equal (car (last (emacsvox-eat-test--paste-output
+                                 "one\ntwo\n"
+                                 (append echo '(return "first\r\nlast\r\n")))))
+                     "first\nlast"))))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\n" '("one\r\ntwo\r\n" (away "new> ")
+                                 return "input\r\nreply\r\n"))
+                 '("Pasted clipboard input" "reply"))))
+
+(ert-deftest emacsvox-eat-paste-ending-in-newline-keeps-first-reply ()
+  "Return after the empty final row of a paste can start a result there."
+  (dolist (keyboard '(nil t))
+    (dolist (text '("echo ok\n" "echo first\necho next\n" "echo ok\n\n"))
+      (let ((result (if (string-match-p "next" text) "first\nnext" "ok")))
+        (should (equal
+                 (cdr (emacsvox-eat-test--paste-output
+                       text (list (string-replace "\n" "\r\n" text) 'return
+                                  (concat (string-replace "\n" "\r\n" result)
+                                          "\r\n$ "))
+                       keyboard))
+                 (list (concat result "\n$ ")))))))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\n" '("one\r\n" "\e]0;title\a" return "answer\r\n"))
+                 '("Pasted clipboard input" "answer")))
+  ;; New input on that row still belongs to the command.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\n" '("one\r\n" ?x return "x\r\nanswer\r\n"))
+                 '("Pasted clipboard input" "answer")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\n" '("one\r\n" "new prompt " return "input\r\nanswer\r\n"))
+                 '("Pasted clipboard input" "new prompt " "answer"))))
+
+(ert-deftest emacsvox-eat-paste-redraw-keeps-the-following-results ()
+  "Bash can repaint a submitted paste in pieces before printing results."
+  (dolist (text '("one\ntwo\nthree" "one\ntwo\n"))
+    (let* ((echo (string-replace "\n" "\r\n" text))
+           (redraw (concat "\e[2A\r$ " echo
+                           (unless (string-suffix-p "\n" text) "\r\n")
+                           "first\r\nlast\r\n$ ")))
+      (dolist (split '(4 8 12 14 17))
+        (ert-info ((format "Redraw of %S split at %d" text split))
+          (should (equal (emacsvox-eat-test--paste-output
+                          text (list echo 'return
+                                     (list (substring redraw 0 split)
+                                           (substring redraw split))))
+                         '("Pasted clipboard input" "first\nlast\n$ ")))))
+      ;; For a long paste Bash can clear the screen and move the prompt
+      ;; before drawing the command again. The first result is still new.
+      (should (equal (emacsvox-eat-test--paste-output
+                      text (list (list "\e[2J$ one\r\n" (substring echo 5))
+                                 'return (list (substring redraw 0 8)
+                                               (substring redraw 8)))
+                      nil "\r\nprevious\r\n$ ")
+                     '("Pasted clipboard input" "first\nlast\n$ ")))
+      ;; An unrelated replacement never proves that the input row is empty.
+      (should (equal (emacsvox-eat-test--paste-output
+                      text '("\e[2Jother\r\n" return "input\r\nanswer\r\n"))
+                     '("Pasted clipboard input" "answer")))
+      ;; Clearing or resetting the screen still loses the old boundary.
+      (dolist (clear '("\e[2J\e[H" "\ec"))
+        (should (equal (emacsvox-eat-test--paste-output
+                        text (list echo 'return
+                                   (list "\e[2A" clear "new\r\nmenu\r\n$ ")))
+                       '("Pasted clipboard input")))))))
+
+(ert-deftest emacsvox-eat-paste-redraw-pads-shorter-lines ()
+  "Bash can move up through a blank row before repainting a paste."
+  (dolist (example '(("one\n\nthree" "\e[A\e[A\r$ one\r\n\r\n\rthree\r\n")
+                     ("one\nverylonglast" "\e[A\r$ one\r\nverylonglast\r\n")))
+    (let* ((text (car example))
+           (echo (string-replace "\n" "\r\n" text))
+           (paint (concat (cadr example) "first\r\nlast\r\n$ ")))
+      (dolist (split '(0 3 6 10 14))
+        (ert-info ((format "Redraw of %S split at %d" text split))
+          (let ((chunks (if (zerop split) paint
+                          (list (substring paint 0 split) (substring paint split)))))
+            (should (equal (emacsvox-eat-test--paste-output
+                            text (list echo 'return chunks))
+                           '("Pasted clipboard input" "first\nlast\n$ "))))))))
+  ;; A new screen can also move the old boundary by inserting text.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\nverylonglast"
+                  '("one\r\nverylonglast" return
+                    "\e[A\r$ changed\r\nverylonglast\r\nmenu\r\n$ "))
+                 '("Pasted clipboard input"))))
+
+(ert-deftest emacsvox-eat-mouse-paste-protects-the-clicked-terminal ()
+  "Select the destination before excluding a mouse paste from output speech."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let* ((destination (current-buffer))
+             (event (list 'mouse-2 (list (selected-window) 1 '(1 . 1) 0)))
+             (other (split-window-below))
+             sent speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'gui-get-primary-selection)
+                       (lambda () "sample"))
+                      ((symbol-function 'gui-get-selection)
+                       (lambda (&rest _) "sample"))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech))))
+              (eat-term-set-parameter eat-terminal 'input-function
+                                      (lambda (_ text) (push text sent)))
+              (eat-semi-char-mode)
+              (emacsvox-eat-test--deliver-queued-output "$ ")
+              (dolist (target '(eat-mouse-yank-primary eat-mouse-yank-secondary))
+                (with-temp-buffer
+                  (set-window-buffer other (current-buffer))
+                  (select-window other)
+                  (let ((origin (current-buffer)))
+                    (setq sent nil speech nil)
+                    (funcall-interactively target event)
+                    (should (eq destination (current-buffer)))
+                    (should (equal sent '("sample")))
+                    (emacsvox-eat-test--deliver-queued-output "sample")
+                    (should (equal speech
+                                   (list (alist-get target emacsvox-eat--yank-labels))))
+                    (should-not (buffer-local-value
+                                 'emacsvox-eat--output-skip-row-p origin))
+                    (emacsvox-eat-test--deliver-queued-output "\r\nreply\r\n")
+                    (should (equal (car speech) "reply"))))))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
+
 (ert-deftest emacsvox-eat-paste-invalidates-completion-before-content-is-sent ()
   "Any terminal paste clears stale completion and character echo state."
   (with-temp-buffer
-    (let ((emacsvox-eat--completion-snapshot
+    (let ((eat-terminal 'terminal)
+          (emacsvox-eat--completion-snapshot
            '(:screen (:text "private candidate")))
           (emacsvox-eat--completion-timer (run-at-time 60 nil #'ignore))
           (emacsvox-eat--recent-input '(0 ?x 9999999999.0)))
-      (emacsvox-eat--before-terminal-paste "never speak this secret")
+      (emacsvox-eat--before-terminal-paste eat-terminal "never speak this secret")
       (should-not emacsvox-eat--completion-snapshot)
       (should-not emacsvox-eat--completion-timer)
       (should-not emacsvox-eat--recent-input))))
@@ -546,6 +902,110 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
             :compatibility-actions ((icon task-done)))))))
       (should-not (string-match-p secret (format "%S" submissions))))))
 
+(ert-deftest emacsvox-eat-password-resumes-with-fresh-output-once ()
+  "Only the reply below the protected input row is automatic output."
+  (dolist (case '((("\r\naccepted\r\nNext? ") ("accepted\nNext? "))
+                   (("\r\nAgain? ") ("Again? "))
+                   (("sample" "-input" "\r\ntry again\r\n") ("try again"))
+                   (("sample-input\r\naccepted\r\n") ("accepted"))
+                   (("sample-input" "\r\nnext\r\n") ("next"))
+                   (("1" " 2%" "\r\nreply\r\n") ("reply"))
+                   (("1" left " 2%" " 3%" "\r\nreply\r\n") ("reply") 40)
+                   (("1" tab " 2%" " 3%" "\r\nreply\r\n") ("reply"))
+                   (("sample" backspace "-input" "\r\nretry\r\n") ("retry"))
+                   (("1" away " 2%" back " 3%" "\r\nreply\r\n") ("reply"))
+                   ((away "sample\r\nreply\r\n" back) nil)
+                   (("\e]51;e;B\e\\home$ \e]51;e;C\e\\") ("home$ "))
+                   (("\r\n\e[8mhidden\e[0m\r\nanswer\r\n") ("      \nanswer"))))
+    (with-temp-buffer
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((ems--interactive-fn-name 'eat-send-password)
+            (foreground t)
+            speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () foreground))
+                      ((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
+                      ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech)))
+                      ((symbol-function 'read-passwd) (lambda (&rest _) "sample-input"))
+                      ((symbol-function 'eat-term-send-string) #'ignore)
+                      ((symbol-function 'tts-stop) #'ignore))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (setq-local emacsvox-eat-prompt-feedback 'text
+                          eat-enable-shell-prompt-annotation nil
+                          eat-enable-auto-line-mode nil
+                          eat-query-before-killing-running-terminal nil)
+              (setf (eat-term-parameter eat-terminal 'ui-command-function) #'eat--handle-uic)
+              (emacsvox-eat--install-prompt-observer)
+              (eat-term-resize eat-terminal (or (nth 2 case) 20) 5)
+              ;; Use the queue so EAT applies the terminal field between
+              ;; updates, including halfway through a wrapped echo.
+              (emacsvox-eat-test--deliver-queued-output "Secure input> ")
+              (setq speech nil)
+              (eat-send-password)
+              (should-not emacsvox-eat--screen-snapshot)
+              (should (equal speech '("Secure terminal input sent")))
+              (setq speech nil)
+              (dolist (chunk (car case))
+                (pcase chunk
+                  ('away (setq foreground nil) (emacsvox-eat--check-foreground))
+                  ('back (setq foreground t))
+                  ((or 'left 'tab 'backspace)
+                   (eat-self-input 1 chunk)
+                   (should-not emacsvox-eat--completion-snapshot)
+                   (should-not emacsvox-eat--deletion-intent))
+                  (_ (emacsvox-eat-test--deliver-queued-output chunk))))
+              (should (equal (nreverse speech) (cadr case)))
+              (setq speech nil)
+              (emacsvox-eat-test--deliver-queued-output "\r\nmore\r\n")
+              (should (equal speech '("more"))))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
+(ert-deftest emacsvox-eat-protect-unfinished-input-on-alternate-screen ()
+  "An editing key must not speak a protected echo inside a multiplexer."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min))
+                  emacsvox-eat--alternate-screen-editing t
+                  emacsvox-character-echo t)
+      (let (speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech)))
+                      ((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char speech)))
+                      ((symbol-function 'read-passwd) (lambda (&rest _) "sample"))
+                      ((symbol-function 'tts-stop) #'ignore))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (eat-term-resize eat-terminal 40 5)
+              (emacsvox-eat-test--deliver-queued-output "\e[?1049hEnter: ")
+              (call-interactively #'eat-send-password)
+              (setq speech nil)
+              (emacsvox-eat-test--deliver-queued-output "sample")
+              (eat-self-input 1 ?\C-w)
+              (emacsvox-eat-test--deliver-queued-output "\e[6D\e[K")
+              (should-not speech)
+              (should-not emacsvox-eat--screen-snapshot)
+              (emacsvox-eat-test--deliver-queued-output "\r\nnext> ")
+              (eat-self-input 1 ?a)
+              (emacsvox-eat-test--deliver-queued-output "a")
+              (should (equal speech '(?a)))
+              ;; Leaving the application is a boundary even without a newline.
+              (call-interactively #'eat-send-password)
+              (emacsvox-eat-test--deliver-queued-output "\e[?1049l")
+              (should emacsvox-eat--screen-snapshot)
+              (should-not (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-password-cancellation-clears-secure-state ()
   "A quit from protected input is re-signalled after content-free cleanup."
   (with-temp-buffer
@@ -786,44 +1246,318 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
       (should-not events)
       (emacsvox-eat--cancel-completion))))
 
+(defun emacsvox-eat-test--type (initial event reply &optional quiet reviewing)
+  "Return character feedback for EVENT and REPLY on a real INITIAL display.
+REPLY can be a list of separate updates.  The symbol expire advances
+past the echo deadline.  QUIET disables typing echo.  REVIEWING leaves
+point in scrollback."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min))
+                  emacsvox-character-echo (not quiet)
+                  emacsvox-word-echo nil)
+      (let (speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char speech)))
+                      ((symbol-function 'emacsvox-aural-submit) #'ignore))
+              (eat-term-resize eat-terminal 10 4)
+              (eat-term-process-output eat-terminal initial)
+              (eat-term-redisplay eat-terminal)
+              (goto-char (eat-term-display-cursor eat-terminal))
+              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+              (emacsvox--advice-eat-self-input-before 1 event)
+              (dolist (update (if (stringp reply) (list reply) reply))
+                (if (eq update 'expire)
+                    (when emacsvox-eat--recent-input
+                      (setf (nth 2 emacsvox-eat--recent-input) 0))
+                  (eat-term-process-output eat-terminal update)
+                  (eat-term-redisplay eat-terminal)
+                  (goto-char (if reviewing (point-min) (eat-term-display-cursor eat-terminal)))
+                  (emacsvox-eat-update-hook)
+                  (emacsvox-eat-test--finish-screen-burst)))
+              (emacsvox-eat-update-hook)
+              (should-not emacsvox-eat--recent-input)
+              (nreverse speech))
+          (emacsvox-eat--clear-transient-state)
+          (eat-term-delete eat-terminal))))))
+
 (ert-deftest emacsvox-eat-input-correlates-immediate-cursor-feedback ()
-  "Only a recent user input can trigger the legacy immediate cursor cue."
-  (with-temp-buffer
-    (insert "x")
-    (let ((eat-terminal 'terminal)
-          (emacsvox-eat--generation 2)
-          (emacsvox-eat--recent-input (list 2 ?x (+ (float-time) 1)))
-          (emacsvox-eat--pending-screen-diff '(:changes (text)))
-          events)
-      (cl-letf (((symbol-function 'emacsvox-eat--observe-screen) #'ignore)
-                ((symbol-function 'emacsvox-eat--selected-buffer-p)
-                 (lambda () t))
-                ((symbol-function 'eat-term-display-cursor)
-                 (lambda (_terminal) (point-marker)))
-                ((symbol-function 'emacsvox-speak-line)
-                 (lambda () (push '(line) events)))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (char) (push (list 'char char) events))))
-        (emacsvox-eat-update-hook)
-        (emacsvox-eat-update-hook))
-      (should (equal events '((char 120))))
-      (should-not emacsvox-eat--recent-input))))
+  "Read only visible matching echoes, once, including the last column."
+  (dolist (case '(("$ " ?x "x") ("$ " ?Z "Z") ("$ " ?界 "界")
+                  ("123456789" ?Z "Z") ("12345678" ?界 "界")
+                  ("1234567890" ?x "x") ("abc\e[D" ?b "\e[@b")))
+    (ert-info ((format "Echo %S" case))
+      (should (equal (apply #'emacsvox-eat-test--type case) (list (cadr case)))))))
+
+(ert-deftest emacsvox-eat-input-waits-through-nonprinting-updates ()
+  "A title, partial escape or cursor shape can arrive before the real echo."
+  (dolist (reply '(("\e]0;working\a" "x")
+                   ("\e]" "0;working\a" "x")
+                   ("\e[?25l" "\e[?25hx")))
+    (should (equal (emacsvox-eat-test--type "$ " ?x reply) '(?x))))
+  (dolist (reply '(("\e]0;working\a" expire "x")
+                   ("\e[D" "x")
+                   ("z" "x")
+                   ("\e[?1049h" "\e[?1049lx")))
+    (should-not (emacsvox-eat-test--type "$ " ?x reply))))
+
+(ert-deftest emacsvox-eat-input-skips-unrelated-changes ()
+  "A redraw, movement or different response is insufficient evidence of echo."
+  (dolist (case '(("$ x" ?x ("\e]0;title\a" expire)) ("$ xy" ?x "\e[D")
+                  ("$ x" ?x "\e7\e[2;1Hasync\e8")
+                  ("$ " ?x "Z") ("$ " f2 "menu")
+                  ("$ " ?x "x" nil t) ("\e[?1049hApp" ?x "x")))
+    (ert-info ((format "Unmatched %S" case))
+      (should-not (apply #'emacsvox-eat-test--type case)))))
+
+(ert-deftest emacsvox-eat-input-respects-disabled-character-echo ()
+  "Typing preferences apply independently of automatic output."
+  (should-not (emacsvox-eat-test--type "$ " ?x "x" t)))
 
 (ert-deftest emacsvox-eat-space-speaks-only-the-character ()
   "A correlated Space never falls back to speaking the prompt and line."
+  (cl-letf (((symbol-function 'emacsvox-speak-line)
+             (lambda () (ert-fail "Space spoke the whole line"))))
+    (should (equal (emacsvox-eat-test--type "$ a" ?\s " ") '(32)))
+    (should (equal (emacsvox-eat-test--type "prompt> a" ?\s " ") '(32)))))
+
+(defun emacsvox-eat-test--echo-space (prompt input chars words &optional reply keys)
+  "Capture feedback after INPUT following PROMPT in a ten-column terminal.
+INPUT is a rendered string or a sequence of (EVENT . RESPONSE) pairs.
+CHARS and WORDS select the independent echo preferences.  KEYS defaults
+to one Space.  REPLY overrides the rendered response to KEYS with
+one string or a list of separate updates.  Numbers in the list advance
+the simulated clock by that many seconds."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min))
+                  emacsvox-character-echo chars
+                  emacsvox-word-echo words)
+      ;; A busy test runner must not turn an immediate echo into a late reply.
+      (let ((clock (symbol-function 'float-time)) (now (float-time)) speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'float-time)
+                       (lambda (&optional time) (if time (funcall clock time) now)))
+                      ((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char speech)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech))))
+              (eat-term-resize eat-terminal 10 5)
+              (eat-term-process-output eat-terminal prompt)
+              (eat-term-redisplay eat-terminal)
+              (goto-char (eat-term-display-cursor eat-terminal))
+              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (dolist (step (cond ((listp input) input)
+                                  ((> (length input) 0)
+                                   (list (cons (aref input 0) input)))))
+                (eat-self-input 1 (car step))
+                (emacsvox-eat-test--deliver-queued-output (cdr step)))
+              (setq speech nil)
+              (mapc (lambda (key) (eat-self-input 1 key)) (or keys " "))
+              (dolist (update (if (consp reply) reply (list (or reply keys " "))))
+                (if (numberp update)
+                    (cl-incf now update)
+                  (emacsvox-eat-test--deliver-queued-output update)))
+              (nreverse speech))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
+(ert-deftest emacsvox-eat-input-tracks-wrapped-words-after-scrolling ()
+  "Keep the prompt out of word echo as typing scrolls earlier rows away."
+  (let ((prompt "1\r\n2\r\n3\r\n4\r\n$ "))
+    (dolist (eat-term-scrollback-size '(131072 28))
+      (dolist (case '(("xxxxxxxx build" "build")
+                      ("xxxx wrapped_word" "wrapped_word")
+                      ("xxxxxxxx build next" "next")
+                      ("xxxxxx界 build" "build")))
+        (ert-info ((format "Scrollback %S, input %s" eat-term-scrollback-size (car case)))
+          (should (equal
+                   (emacsvox-eat-test--echo-space prompt (car case) nil t)
+                   (cdr case)))))
+      (should (equal
+               (emacsvox-eat-test--echo-space prompt "xxxx " nil t nil "build ")
+               '("build")))
+      (should-not
+       (emacsvox-eat-test--echo-space prompt "xxxx " nil t "wrong " "build ")))
+    ;; Trimming the entire scrolled row preserves the old display position.
+    (let ((eat-term-scrollback-size 23))
+      (should (equal (emacsvox-eat-test--echo-space prompt "xxxxxxxx build" nil t)
+                     '("build"))))
+    ;; More text leaves than arrives in this single grouped echo.
+    (let ((eat-term-scrollback-size 20))
+      (should (equal (emacsvox-eat-test--echo-space
+                      "123456789\r\n2\r\n3\r\n4\r\n$ " "xxxx " nil t nil "build ")
+                     '("build"))))
+    ;; Insufficient retained text cannot confirm where input began.
+    (let ((eat-term-scrollback-size 5))
+      (should-not (emacsvox-eat-test--echo-space prompt "xxxxxxxx build" nil t)))))
+
+(ert-deftest emacsvox-eat-wrapped-word-echo-requires-a-timely-space ()
+  "Keep the last word through a scroll, but reject a late Space."
+  (let ((eat-term-scrollback-size 28)
+        (prompt "1\r\n2\r\n3\r\n4\r\n$ "))
+    (should (equal (emacsvox-eat-test--echo-space
+                    prompt "xxxxxxxx build next" nil t '(0.5 " "))
+                   '("next")))
+    (should-not (emacsvox-eat-test--echo-space
+                 prompt "xxxxxxxx build next" nil t '(0.51 " ")))))
+
+(ert-deftest emacsvox-eat-typing-recovers-after-interrupt ()
+  "An interrupted command can end without Return and leave a new prompt."
+  (dolist (prompt '("$ " "1\r\n2\r\n3\r\n4\r\n$ "))
+    (let ((steps '((?o . "old") (?\C-c . "^C\r\nnew> "))))
+      (should (equal (emacsvox-eat-test--echo-space
+                      prompt (append steps '((?g . "go"))) nil t)
+                     '("go")))
+      (should (equal (emacsvox-eat-test--echo-space prompt steps nil t nil "go ")
+                     '("go")))
+      (should (equal (emacsvox-eat-test--echo-space prompt steps t nil nil "abc")
+                     '("abc")))))
+  ;; Another program might ignore the interrupt and keep the same input.
+  (should (equal (emacsvox-eat-test--echo-space
+                  "$ " '((?g . "go") (?\C-c . "\e]0;title\a")) nil t)
+                 '("go"))))
+
+(ert-deftest emacsvox-eat-input-echo-at-an-immediate-wrap ()
+  "The last echoed cell can precede a wrap and a cursor at column zero."
+  (dolist (case '(("123456789" ?x "x \r") ("12345678" ?界 "界 \r")))
+    (should (equal (apply #'emacsvox-eat-test--type case) (list (cadr case)))))
+  (should (equal (emacsvox-eat-test--echo-space "$ " "command" nil t "  \r")
+                 '("command")))
+  (should (equal (emacsvox-eat-test--echo-space "$ " "com" nil t "mand  \r" "mand ")
+                 '("command")))
+  (should-not (emacsvox-eat-test--type "123456789" ?x "x\r\n"))
+  (should-not (emacsvox-eat-test--type "123456789" ?x "\e[8mx\e[0m \r"))
+  (should-not (emacsvox-eat-test--echo-space "$ " "command" nil t " \r\n")))
+
+(ert-deftest emacsvox-eat-space-completes-a-word-on-a-wrapped-blank ()
+  "Bash can prefill a blank and then move over it in response to Space."
+  (dolist (chars '(nil t))
+    (should (equal (emacsvox-eat-test--echo-space "$ " "go build \r" chars t)
+                   '("build"))))
+  ;; Neither a hard break nor a move through the middle of the row
+  ;; confirms a word, even when both forms of typing echo are enabled.
+  (dolist (case '(("go build\r\n \r" t t)
+                  ("build \e[D" t t)
+                  ("go build \r" t nil)
+                  ("go build  \r" t t "\e[2C")
+                  ("go build \r" t t "\e[C" "x")
+                  ("go build \r" t t "\e[C" "x ")
+                  ("go build\e[8m \e[0m\r" t t "\e[C")
+                  ("go build \r" t t "\e[C" "  ")))
+    (should-not (apply #'emacsvox-eat-test--echo-space "$ " case))))
+
+(ert-deftest emacsvox-eat-space-echoes-only-a-visible-input-word ()
+  "Word echo has precedence at a verified Space and works without key echo."
+  (dolist (case '(("$ " "build" t t ("build"))
+                  ("Name" "build" nil t ("build"))
+                  ("$ " "build" t nil (32))
+                  ("$ " "build" nil nil nil)
+                  ("$ " "café" t t ("café"))
+                  ("$ " "界" t t ("界"))
+                  ("$ " "file_id" t t ("file_id"))
+                  ("$ " "wrap_here" t t ("wrap_here"))
+                  ("$ " "12345678" t t ("12345678"))
+                  ("1234567890" "build" nil t ("build"))
+                  ("1234567890\r\n$ " "build" nil t ("build"))
+                  ("$ " "123456界" nil t ("123456界"))
+                  ("$ " "wrapped_word" nil t ("wrapped_word"))
+                  ("$ " "two words" t t ("words"))
+                  ("Name" "" t t (32))
+                  ("$ " "build " t t (32))
+                  ("$ " "build!" t t (32))
+                  ("$ " "\e[8mhidden\e[0m" nil t nil)
+                  ("$ " "a\e[8mb\e[0mc" t t (32))))
+    (pcase-let ((`(,prompt ,input ,chars ,words ,expected) case))
+      (ert-info ((format "Echo case %S" case))
+        (should (equal (emacsvox-eat-test--echo-space prompt input chars words)
+                       expected))))))
+
+(ert-deftest emacsvox-eat-space-never-echoes-an-unrelated-response ()
+  "An unrelated reply ending in a space is not a completed input word."
+  (should-not (emacsvox-eat-test--echo-space "Name" "" nil t "other "))
+  (should-not (emacsvox-eat-test--echo-space "$ " "12345678" nil t "\r\n "))
+  (should-not (emacsvox-eat-test--echo-space "$ " "build" nil t " response "))
+  (should-not (emacsvox-eat-test--echo-space "$ " "build" nil t "\r$ wrong ")))
+
+(ert-deftest emacsvox-eat-input-groups-only-matching-visible-echoes ()
+  "Combine rapid echoed keys once, with independent word and character echo."
+  (dolist (case '(("" "abc" t nil ("abc"))
+                  ("" "abc" nil t nil)
+                  ("" "abc" nil nil nil)
+                  ("" "   " t nil ("3 spaces"))
+                  ("" "build " nil t ("build"))
+                  ("" "bee dee " nil t ("bee dee"))
+                  ("" "bee dee " t t ("bee dee"))
+                  ("" "bee dee" nil t ("bee"))
+                  ("bu" "ild " nil t ("build"))
+                  ("bu" "ild go" t t ("build go"))
+                  ("bu" "ild go" t nil ("ild go"))
+                  ("" "two   words " nil t ("two words"))
+                  ("" "café 界 " nil t ("café 界"))
+                  ("" "wrapped_word " nil t ("wrapped_word"))
+                  ("" "abc " nil t nil "xyz ")
+                  ("" "abc " nil t nil "ab ")
+                  ("" "abc " nil t nil "\e[8mabc\e[0m ")
+                  ("" "abc" t nil nil "\e[8mabc\e[0m")
+                  ;; A real line break starts output of its own.
+                  ("" "abc " nil t ("c ") "ab\r\nc ")
+                  ("bu" "ild --flag " t t ("build --flag"))
+                  ("a" "-b " t t ("-b"))))
+    (pcase-let ((`(,prior ,keys ,chars ,words ,expected . ,reply) case))
+      (ert-info ((format "Echo group %S" case))
+        (should (equal
+                 (emacsvox-eat-test--echo-space "$ " prior chars words (car reply) keys)
+                 expected))))))
+
+(ert-deftest emacsvox-eat-grouped-input-survives-separate-screen-updates ()
+  "A split echo can confirm all pending keys without repeating a prefix."
+  (dolist (case '(("build " ("build" " ") nil t ("build"))
+                  ("bee dee " ("bee " "dee" " ") nil t ("bee dee"))
+                  ("abc" ("a" "b" "c") t nil ("abc"))
+                  ("aba" ("a" "ba") t nil ("aba"))
+                  ("café 界 " ("caf" "é 界" " ") nil t ("café 界"))
+                  ("wrapped_word " ("wrap" "ped_" "word ") nil t ("wrapped_word"))
+                  ("echo " ("ec" "\e]0;title\a" "ho ") nil t ("echo"))
+                  ("echo " ("ac" "ho ") nil t nil)
+                  ("echo " ("\e[8mec\e[0m" "ho ") nil t nil)))
+    (pcase-let ((`(,keys ,updates ,chars ,words ,expected) case))
+      (ert-info ((format "Echo updates %S" case))
+        (should (equal (emacsvox-eat-test--echo-space "$ " "" chars words updates keys)
+                       expected))))))
+
+(ert-deftest emacsvox-eat-input-concealed-echo-stays-silent ()
+  "Do not disclose a concealed echo or announce a redacted blank as input."
+  (should-not (emacsvox-eat-test--type "$ " ?Z "\e[8mZ\e[0m"))
+  (should-not (emacsvox-eat-test--type "$ " ?\s "\e[8m \e[0m")))
+
+(ert-deftest emacsvox-eat-prompt-navigation-reads-only-visible-text ()
+  "A prompt reached in scrollback cannot disclose concealed cells."
   (with-temp-buffer
-    (insert "prompt> command ")
-    (let ((emacsvox-eat--generation 2)
-          (emacsvox-eat--recent-input (list 2 ?\s (+ (float-time) 1)))
-          (emacsvox-eat--pending-screen-diff '(:changes (text)))
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-line)
-                 (lambda () (ert-fail "Space spoke the whole line")))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (character) (push (list 'char character) events))))
-        (emacsvox-eat--speak-input-correlated-update (point)))
-      (should (equal events '((char 32))))
-      (should-not emacsvox-eat--recent-input))))
+    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+          (ems--interactive-fn-name 'eat-previous-shell-prompt)
+          speech)
+      (unwind-protect
+          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
+                    ((symbol-function 'emacsvox-eat--submit)
+                     (lambda (text &rest _) (push text speech))))
+            (eat-term-resize eat-terminal 40 2)
+            (eat-term-process-output
+             eat-terminal "A界> \e[8mHIDDEN\e[0m end\r\none\r\ntwo\r\n")
+            (eat-term-redisplay eat-terminal)
+            (goto-char (point-min))
+            (should (< (point) (eat-term-display-beginning eat-terminal)))
+            (emacsvox--advice-eat-previous-shell-prompt-after)
+            (should (equal speech '("A界>        end"))))
+        (eat-term-delete eat-terminal)))))
 
 (ert-deftest emacsvox-eat-asynchronous-update-has-no-immediate-cursor-speech ()
   "Process output without recent input waits for semantic quiesced delivery."
@@ -865,8 +1599,11 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
   "Return and deletion events normalize without retaining their raw event."
   (dolist (event '(10 13 linefeed return))
     (should (eq (emacsvox-eat--raw-input-action event) 'submit)))
-  (dolist (event '(127 backspace C-backspace M-backspace))
+  (dolist (event '(127 backspace C-backspace))
     (should (eq (emacsvox-eat--raw-input-action event) 'backspace)))
+  (dolist (event '(?\C-w ?\C-u ?\M-\d M-backspace))
+    (should (eq (emacsvox-eat--raw-input-action event) 'backward-kill)))
+  (should (eq (emacsvox-eat--raw-input-action ?\C-d) 'delete-or-eof))
   (dolist (event '(delete deletechar C-delete M-deletechar))
     (should (eq (emacsvox-eat--raw-input-action event) 'delete)))
   (dolist (event `(11 ,(aref (kbd "C-k") 0) ,(aref (kbd "M-d") 0)))
@@ -894,7 +1631,7 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
                  (lambda () (push 'line events)))
                 ((symbol-function 'emacsvox-speak-this-char)
                  (lambda (character) (push character events))))
-        (emacsvox-eat--speak-input-correlated-update (point)))
+        (emacsvox-eat--speak-input-correlated-update (point) nil))
       (should-not emacsvox-eat--recent-input)
       (should-not events))))
 
@@ -939,6 +1676,71 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
       (should (= (plist-get emacsvox-eat--deletion-intent :serial) 4))
       (should-not submission)
       (emacsvox-eat--cancel-deletion))))
+
+(ert-deftest emacsvox-eat-alternate-editing-follows-verified-terminal-input ()
+  "Opt in for one shell inside an application display without enabling output."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min))
+                  emacsvox-character-echo t
+                  emacsvox-word-echo t)
+      (let (feedback)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char feedback)))
+                      ((symbol-function 'emacsvox-speak-edit-operation)
+                       (lambda (operation) (push operation feedback)))
+                      ((symbol-function 'emacsvox-aural-submit-actions)
+                       (lambda (&rest _) (push 'cue feedback)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text feedback))))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (eat-term-resize eat-terminal 40 5)
+              (cl-labels
+                  ((send (keys output)
+                     (setq feedback nil)
+                     (mapc (lambda (key) (eat-self-input 1 key)) keys)
+                     (when output (emacsvox-eat-test--deliver-queued-output output))
+                     (emacsvox-eat--expire-deletion
+                      (current-buffer) emacsvox-eat--generation emacsvox-eat--deletion-serial)
+                     (nreverse feedback)))
+                (send nil "\e[?1049h\e[5;1H[session]\e[H$ ")
+                (should-not (send "a" "a"))
+                (should-not (send [left] "\b"))
+                (should-not (send [delete] "\e[K"))
+                (should (emacsvox-eat-toggle-alternate-screen-editing))
+                (should (equal (send "bee" "bee") '("bee")))
+                (should (equal (send " " " ") '("bee")))
+                (should (equal (send "x" "x") '(?x)))
+                (should (equal (send [left] "\b") '("x")))
+                (should (equal (send [right] "\e[C") '("End of terminal row")))
+                (should (equal (send [left] "\b") '("x")))
+                (should (equal (send (kbd "M-b") "\e[4D") '("bee")))
+                (should (equal (send (kbd "M-f") "\e[3C") '("bee")))
+                (should (equal (send [right] "\e[C") '("x")))
+                (should (equal (send [delete] "\e[K") '(deletion ?x)))
+                (should (equal (send "\C-w" "\e[4D\e[K") '("bee ")))
+                (should-not (send [backspace] nil))
+                (should-not (send [delete] "\e[5;1HUpdated\e[1;3H"))
+                (should-not (send "x" "extra x"))
+                (should-not (send "y" "\e[8my\e[m"))
+                (should-not (send nil "\r\nquiet output\r\n$ "))
+                (eat-self-input 1 ?z)
+                (should-not (emacsvox-eat-toggle-alternate-screen-editing 0))
+                (should-not (send nil "z"))
+                (should (emacsvox-eat-toggle-alternate-screen-editing 1))
+                (let ((emacsvox-eat-application-profile 'vim))
+                  (should-not (emacsvox-eat--raw-input-feedback-eligible-p)))
+                (let ((emacsvox-eat--secure-input-active-p t))
+                  (should-not (emacsvox-eat--raw-input-feedback-eligible-p)))
+                (emacsvox-eat--advance-generation)
+                (should-not emacsvox-eat--alternate-screen-editing)))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-raw-input-feedback-requires-safe-main-screen ()
   "Raw key feedback requires selected live-follow, main, and nonsecure state."
@@ -1050,6 +1852,27 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
         :cursor-offset 2 :cursor-row 0 :cursor-column 2
         :alternate-screen nil)))))
 
+(ert-deftest emacsvox-eat-delete-before-repeated-characters ()
+  "Anchor a forward removal at the cursor even when the next cell matches."
+  (dolist (case '(("$ book" "$ bok" 3 "o")
+                  ("$ aabb" "$ abb " 2 "a")
+                  ("$ two  spaces" "$ two spaces" 5 " ")
+                  ("$ 本本a" "$ 本a" 2 "本")
+                  ("$ book" "$ bot" 3 nil)
+                  ("$ book" "$ bok" 2 nil)
+                  ("$  x" "$ x" 2 nil concealed)))
+    (pcase-let* ((`(,before ,after ,cursor ,expected . ,concealed) case)
+                 (old (emacsvox-eat-test--screen before))
+                 (new (emacsvox-eat-test--screen after)))
+      (dolist (screen (list old new))
+        (setf (plist-get screen :cursor-offset) cursor
+              (plist-get screen :cursor-column) cursor))
+      (when concealed
+        (setf (plist-get old :styles) '((2 3 (:traits (concealed))))))
+      (should (equal (emacsvox-eat--observed-deleted-text
+                      (list :action 'delete :count 1 :screen old) new)
+                     expected)))))
+
 (ert-deftest emacsvox-eat-observed-forward-kills-speak-only-removed-text ()
   "Observed M-d and C-k edits return their exact same-row removals."
   (let ((old
@@ -1143,6 +1966,110 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
       (when (and terminal (eat-term-live-p terminal))
         (let ((inhibit-read-only t)) (eat-term-delete terminal)))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(defun emacsvox-eat-test--shell-edit (input key response &optional quote)
+  "Send KEY through EAT after INPUT and return transport and RESPONSE feedback.
+With QUOTE, use the semi-character quoted input command."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let (sent feedback)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-speak-this-char)
+                       (lambda (char) (push char feedback)))
+                      ((symbol-function 'emacsvox-speak-edit-operation)
+                       (lambda (operation) (push operation feedback)))
+                      ((symbol-function 'emacsvox-aural-submit-actions)
+                       (lambda (&rest _) (push 'cue feedback)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args)
+                         (when-let* ((op (plist-get (plist-get args :facts) :edit-operation)))
+                           (push op feedback))
+                         (push text feedback))))
+              (eat-term-set-parameter eat-terminal 'input-function
+                                      (lambda (_term bytes) (push bytes sent)))
+              (if quote (eat-semi-char-mode) (eat-char-mode))
+              (eat-term-resize eat-terminal 80 6)
+              (eat-term-process-output eat-terminal input)
+              (eat-term-redisplay eat-terminal)
+              (goto-char (eat-term-display-cursor eat-terminal))
+              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen)
+                    feedback nil)
+              (if quote
+                  (progn
+                    (should (eq (key-binding (kbd "C-u")) 'universal-argument))
+                    (should (eq (key-binding (kbd "C-q")) 'eat-quoted-input))
+                    (cl-letf (((symbol-function 'read-event) (lambda (&rest _) key)))
+                      (call-interactively #'eat-quoted-input)))
+                (should (eq (key-binding (vector key)) 'eat-self-input))
+                (eat-self-input 1 key))
+              (should-not feedback)
+              (when response
+                (emacsvox-eat-test--deliver-queued-output response))
+              (emacsvox-eat--expire-deletion
+               (current-buffer) emacsvox-eat--generation emacsvox-eat--deletion-serial)
+              (list (apply #'concat (nreverse sent)) (nreverse feedback)))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
+(ert-deftest emacsvox-eat-shell-edit-confirms-visible-removals ()
+  "Use rendered removals for shell editing, preserving EAT transport."
+  (dolist (key '(?\C-w ?\M-\d M-backspace))
+    (should (equal (emacsvox-eat-test--shell-edit
+                    "$ two words" key "\e[5D\e[K")
+                   (list (if (eq key ?\C-w) "\C-w" "\e\177") '(deletion "words")))))
+  (dolist (quote '(nil t))
+    (should (equal (emacsvox-eat-test--shell-edit
+                    "$ left right\e[5D" ?\C-u "\e[5D\e[5P" quote)
+                   '("\C-u" (deletion "left ")))))
+  (should (equal (emacsvox-eat-test--shell-edit "$ book\e[3D" ?\C-d "\e[P")
+                 '("\C-d" (deletion ?o)))))
+
+(ert-deftest emacsvox-eat-deletions-include-the-last-cell-before-wrap ()
+  "At the right edge EAT can leave the visual cursor on the erased cell."
+  (let ((prefix (make-string 76 ?x)))
+    (dolist (erase '("\b \b" "\b\e[K"))
+      (should (equal (cadr (emacsvox-eat-test--shell-edit
+                            (concat prefix " las") 'backspace erase))
+                     '(deletion ?s))))
+    (should (equal (cadr (emacsvox-eat-test--shell-edit
+                          (concat prefix " las") ?\C-w "\r\e[77C\e[K"))
+                   '(deletion "las")))
+    (should (equal (cadr (emacsvox-eat-test--shell-edit
+                          (concat prefix "  界") 'backspace "\r\e[78C\e[K"))
+                   '(deletion ?界)))
+    (should (equal (cadr (emacsvox-eat-test--shell-edit
+                          (concat prefix " la\e[8ms\e[m") 'backspace "\b\e[K"))
+                   '(cue)))))
+
+(ert-deftest emacsvox-eat-deletions-cross-confirmed-wraps-only ()
+  "Bash can park the cursor on a continuation row just after the last cell."
+  (let ((prefix (concat (make-string 77 ?x) " "))
+        (erase "\r\e[K\e[A\e[78C\e[K"))
+    (should (equal (cadr (emacsvox-eat-test--shell-edit
+                          (concat prefix "la \r") 'backspace "\r\e[K\e[A\e[79C\e[K"))
+                   '(deletion ?a)))
+    (dolist (key '(?\C-w ?\M-\d))
+      (should (equal (cadr (emacsvox-eat-test--shell-edit (concat prefix "last") key erase))
+                     '(deletion "last"))))
+    ;; A full row followed by a real newline can look identical.
+    (dolist (text '("la\r\nst" "l\e[8ma\e[mst" "la\e[8ms\e[mt"))
+      (should-not (cadr (emacsvox-eat-test--shell-edit
+                         (concat prefix text) ?\C-w erase))))
+    (should-not (cadr (emacsvox-eat-test--shell-edit
+                       (concat prefix "last") ?\C-w (concat erase "\e[HX\e[1;79H"))))))
+
+(ert-deftest emacsvox-eat-shell-edit-needs-proof-of-deletion ()
+  "No deletion cue on silence or EOF.  An unrelated reply remains audible."
+  (dolist (key '(?\C-w ?\C-u ?\C-d ?\M-\d M-backspace))
+    (should-not (cadr (emacsvox-eat-test--shell-edit "$ " key nil))))
+  (should (equal (cadr (emacsvox-eat-test--shell-edit "$ " ?\C-d "\r\nfinished\r\n"))
+                 '("finished")))
+  (should-not (cadr (emacsvox-eat-test--shell-edit
+                     "$ \e[8mhidden\e[0m" ?\C-w "\e[6D\e[K"))))
 
 (ert-deftest emacsvox-eat-real-delete-speaks-rendered-deletion ()
   "Real EAT Delete speaks the cell removed at the rendered cursor."
@@ -1262,6 +2189,35 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
      (equal
       (emacsvox-eat--main-screen-navigation-text backward snapshot)
       "status"))))
+
+(ert-deftest emacsvox-eat-navigation-distinguishes-the-last-cell-from-row-end ()
+  "The logical cursor can move while EAT keeps it on the last visible cell."
+  (let ((prefix (concat (make-string 76 ?x) " ")))
+    (dolist (case '(("las" ?\M-b "\e[1;78H" "las")
+                    ("las\e[1;78H" ?\M-f "las" "las")
+                    ("las" left "\b" "s")
+                    ("las\b" right "s" "End of terminal row")
+                    ("las\b" right "\e[C" nil)
+                    ("a界" ?\M-b "\e[1;78H" "a界")))
+      (pcase-let ((`(,row ,key ,response ,speech) case))
+        (ert-info ((format "%S" case))
+          (should (equal (cadr (emacsvox-eat-test--shell-edit
+                                (concat prefix row) key response))
+                         (and speech (list speech)))))))))
+
+(ert-deftest emacsvox-eat-word-navigation-joins-only-soft-wraps ()
+  "Word movement should cross a visual wrap without splitting the word."
+  (let ((prefix (concat (make-string 75 ?x) "界 ")))
+    (dolist (case '(("last" "last") ("la\r\nst" "la\nst")
+                    ("l\e[8ma\e[mst" "l st")))
+      (let ((input (concat prefix (car case)))
+            (expected (list (cadr case))))
+        (should (equal (cadr (emacsvox-eat-test--shell-edit
+                              input ?\M-b "\e[1;79H"))
+                       expected))
+        (should (equal (cadr (emacsvox-eat-test--shell-edit
+                              (concat input "\e[1;79H") ?\M-f "\e[2;3H"))
+                       expected))))))
 
 (ert-deftest emacsvox-eat-meta-word-input-bypasses-legacy-line-speech ()
   "Meta-word keys record navigation instead of legacy character input."
@@ -2369,6 +3325,33 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
         (emacsvox-eat--present-completion-output completion))
       (should (equal submission "Same 2 candidates")))))
 
+(ert-deftest emacsvox-eat-completion-includes-the-last-column ()
+  "Read the whole rendered field even when a completion exactly fills a row."
+  (dolist (case '(("$ 12~/sr" "c/" "src/")
+                  ("$ git pul" "l" "pull")
+                  ("$ pick a" "界" "a界")
+                  ("$ 1234~/sr" "c/" "src/")))
+    (pcase-let ((`(,initial ,suffix ,expected) case))
+      (with-temp-buffer
+        (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+              spoken)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (eat-term-resize eat-terminal 10 4)
+                (eat-term-process-output eat-terminal initial)
+                (eat-term-redisplay eat-terminal)
+                (emacsvox-eat--capture-completion (eat-term-display-cursor eat-terminal))
+                (let ((old (plist-get emacsvox-eat--completion-snapshot :screen)))
+                  (eat-term-process-output eat-terminal suffix)
+                  (eat-term-redisplay eat-terminal)
+                  (let ((new (emacsvox-eat--capture-screen)))
+                    (emacsvox-eat--screen-quiesced (emacsvox-eat--screen-diff old new) new)))
+                (ert-info ((format "Completing %S with %S" initial suffix))
+                  (should (equal spoken (list expected)))))
+            (emacsvox-eat--cancel-completion)
+            (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-real-wrapped-inline-completion-is-one-result ()
   "Public EAT rows reconstruct a completion that crosses a visual wrap."
   (with-temp-buffer
@@ -2926,6 +3909,57 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
+(ert-deftest emacsvox-eat-background-screen-changes-retire-obsolete-review ()
+  "Review after a silent screen change must refer to the current application."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((term (current-buffer)) speech)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                       (lambda (text &rest _) (push text speech))))
+              (eat-term-resize eat-terminal 50 9)
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (cl-labels
+                  ((away (update)
+                     (setq speech nil)
+                     (with-temp-buffer
+                       (switch-to-buffer (current-buffer))
+                       (redisplay t)
+                       (with-current-buffer term
+                         (emacsvox-eat-test--deliver-queued-output update)))
+                     (switch-to-buffer term)
+                     (redisplay t)
+                     (should-not speech)))
+                (emacsvox-eat-test--deliver-queued-output "Step 1%")
+                (emacsvox-eat-test--deliver-queued-output "\rStep 5%")
+                (emacsvox-eat-test--deliver-queued-output "\r\n$ git pu")
+                (eat-self-input 1 ?\t)
+                (emacsvox-eat-test--deliver-queued-output "\r\npull    push\r\n$ git pu")
+                (should emacsvox-eat--last-completion-output)
+                (should emacsvox-eat--last-status-text)
+                (away "\e[?1049hChoice A\r\nChoice B\e[H")
+                (emacsvox-eat-speak-completion-output)
+                (emacsvox-eat-speak-retained-status)
+                (should (equal speech '("No terminal status is retained"
+                                        "No terminal completion output is retained")))
+                (dolist (update '("\e[H" "\e[?1049l"))
+                  (eat-self-input 1 'down)
+                  (emacsvox-eat-test--deliver-queued-output "\e[B")
+                  (should emacsvox-eat--last-likely-focus)
+                  (away "\e]0;Update\a")
+                  (should emacsvox-eat--last-likely-focus)
+                  (away update)
+                  (emacsvox-eat-speak-likely-focus)
+                  (should (equal speech '("No likely terminal focus is retained"))))
+                (should-not emacsvox-eat--last-changed-screen)))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-alternate-screen-focus-loss-discards-delivery ()
   "An application boundary that loses selection stays private."
   (with-temp-buffer
@@ -3156,6 +4190,49 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
       (should (= emacsvox-eat--generation 4))
       (should-not emacsvox-eat--quiescence-timer)
       (should-not emacsvox-eat--pending-screen-diff))))
+
+(ert-deftest emacsvox-eat-process-exit-preserves-live-position-before-final-output ()
+  "EAT can render a dying process's last bytes without moving window point."
+  (skip-unless (and (executable-find "sh") (executable-find "stty")))
+  (dolist (context '(live scrollback background quiet))
+    (ert-info ((symbol-name context))
+      (save-window-excursion
+        (let ((other (current-buffer))
+              (buffer (generate-new-buffer " *EAT final output*"))
+              process speech)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                         (lambda (text &rest _) (push text speech))))
+                (switch-to-buffer buffer)
+                (eat-mode)
+                (setq-local eat-enable-shell-prompt-annotation nil
+                            eat-enable-auto-line-mode nil)
+                (eat-exec buffer "EAT-final" (executable-find "sh") nil
+                          '("-c" "stty -echo; printf 'first\\n'; read reply; printf 'last\\ntail'; exit 7"))
+                (setq process (get-buffer-process buffer))
+                (set-process-query-on-exit-flag process nil)
+                (should (emacsvox-eat-test--wait-until
+                         process (lambda () (member "first" speech))))
+                (setq speech nil)
+                (pcase context
+                  ('scrollback (goto-char (point-min)))
+                  ('background (switch-to-buffer other))
+                  ('quiet (setq-local emacsvox-eat-autospeak nil)))
+                ;; Hold the output for the exit callback to drain.
+                (let ((eat-minimum-latency 1.0) (eat-maximum-latency 1.0))
+                  (process-send-string process "\n")
+                  (should (emacsvox-eat-test--wait-until
+                           nil (lambda () (not (buffer-local-value 'eat-terminal buffer))))))
+                (with-current-buffer buffer
+                  (should (string-match-p "last\ntail" (buffer-string)))
+                  (should-not emacsvox-eat--quiescence-timer))
+                (should (equal (nreverse speech)
+                               (pcase context
+                                 ('live '("last\ntail" "Terminal process exited with status 7"))
+                                 ('scrollback '("Terminal process exited with status 7"))
+                                 (_ nil)))))
+            (when (and process (process-live-p process)) (delete-process process))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
 
 (ert-deftest emacsvox-eat-process-exit-does-not-flush-scrollback-output ()
   "Exit cannot promote output observed while the selected window reviewed history."
@@ -4351,6 +5428,110 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
     (should-not (string-match-p "secret" redacted))
     (should (equal text "shown\nsecret\nend"))))
 
+(ert-deftest emacsvox-eat-mask-concealed-text-in-ordinary-reading ()
+  "Reading and spelling protect hidden cells even after they scroll away."
+  (with-temp-buffer
+    (eat-mode)
+    (setq-local eat-terminal (eat-term-make (current-buffer) (point-min))
+                buffer-read-only nil)
+    (let ((emacsvox-speak-last-spoken-word-position nil)
+          (emacsvox-show-point nil)
+          speech)
+      (unwind-protect
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _) (push text speech)))
+                    ((symbol-function 'tts-speak)
+                     (lambda (text &rest _) (push text speech)))
+                    ((symbol-function 'tts-letter)
+                     (lambda (text) (push text speech))))
+            (eat-term-resize eat-terminal 40 3)
+            (eat-term-process-output
+             eat-terminal "\e[1mshown\e[0m \e[8mMASK\e[0m and \e[41;8mHIDDEN\e[0m tail")
+            (eat-term-redisplay eat-terminal)
+            (goto-char (point-min))
+            (search-forward "MASK")
+            (let ((at (match-beginning 0)))
+              (goto-char at)
+              (emacsvox-speak-char)
+              (emacsvox-speak-char t)
+              (forward-char 1)
+              (emacsvox-speak-preceding-char)
+              (should (equal speech '("dot" "dot" "dot")))
+              (eat-term-process-output eat-terminal "\r\n2\r\n3\r\n4\r\n")
+              (eat-term-redisplay eat-terminal)
+              (should (< at (eat-term-display-beginning eat-terminal)))
+              (goto-char at)
+              (let ((original (buffer-string)))
+                (setq speech nil)
+                (emacsvox-speak-line)
+                (should (equal (car speech) "shown      and        tail"))
+                (should (get-text-property 0 'face (car speech)))
+                (emacsvox-speak-line 1)
+                (emacsvox-speak-word)
+                (should (equal (car speech) "    "))
+                (emacsvox-speak-spell-current-word)
+                (should (string-blank-p (car speech)))
+                (should-not (string-match-p "MASK\\|HIDDEN\\|M A S K"
+                                            (format "%S" speech)))
+                (should (equal-including-properties original (buffer-string)))
+                (let ((source (current-buffer)))
+                  (with-temp-buffer
+                    (should (equal (emacsvox-aural-source-substring at (+ at 4) source)
+                                   "    "))))))
+            (goto-char (point-min))
+            (emacsvox-speak-char t)
+            (should (equal (car speech) "s")))
+        (emacsvox-eat--clear-transient-state)
+        (eat-term-delete eat-terminal)))))
+
+(ert-deftest emacsvox-eat-mask-embedded-scrollback-after-exit ()
+  "An embedded terminal's concealed text stays protected after deletion."
+  (with-temp-buffer
+    (setq major-mode 'eshell-mode)
+    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+      (unwind-protect
+          (progn
+            (emacsvox-eat--setup-buffer-state)
+            (eat-term-process-output eat-terminal "\e[8mhidden\e[0m visible")
+            (eat-term-redisplay eat-terminal))
+        (eat-term-delete eat-terminal)
+        (setq eat-terminal nil))
+      (should (emacsvox-aural--password-at-p (point-min)))
+      (should (equal "       visible"
+                     (emacsvox-aural-source-substring (point-min) (point-max)))))))
+
+(ert-deftest emacsvox-eat-mask-leaves-ordinary-buffers-alone ()
+  "A matching colour pair in another mode retains ordinary reading behaviour."
+  (with-temp-buffer
+    (insert (propertize "visible" 'face '(:foreground "red" :background "red")))
+    (should-not (emacsvox-aural--password-at-p (point-min)))
+    (should (equal "visible" (emacsvox-aural-source-substring (point-min) (point-max))))))
+
+(ert-deftest emacsvox-eat-conceals-equivalent-terminal-colours ()
+  "Matching displayed colours protect text in snapshots and ordinary speech."
+  (with-temp-buffer
+    (eat-mode)
+    (setq-local eat-terminal (eat-term-make (current-buffer) (point-min))
+                buffer-read-only nil)
+    (unwind-protect
+        (cl-letf (((symbol-function 'face-foreground) (lambda (&rest _) "black"))
+                  ((symbol-function 'face-background) (lambda (&rest _) "white")))
+          (eat-term-resize eat-terminal 40 3)
+          (eat-term-process-output
+           eat-terminal
+           (concat "a\e[38;2;255;255;255mX\e[0mb\e[48;2;0;0;0mY\e[0mc"
+                   "\e[30;48;2;0;0;0mZ\e[0md\e[38;2;0;0;255mOK\e[0m"))
+          (eat-term-redisplay eat-terminal)
+          (should (equal (buffer-string) "aXbYcZdOK"))
+          (should (equal (plist-get (emacsvox-eat--capture-screen) :text)
+                         "a b c dOK"))
+          (should (equal (emacsvox-aural-source-substring (point-min) (point-max))
+                         "a b c dOK"))
+          (should (emacsvox-aural--password-at-p (1+ (point-min))))
+          (should-not (emacsvox-aural--password-at-p (1- (point-max)))))
+      (emacsvox-eat--clear-transient-state)
+      (eat-term-delete eat-terminal))))
+
 (ert-deftest emacsvox-eat-real-concealed-output-is-never-retained-or-spoken ()
   "A real EAT conceal sequence cannot disclose its underlying characters."
   (with-temp-buffer
@@ -4461,6 +5642,53 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
         (emacsvox-eat--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
+
+(ert-deftest emacsvox-eat-pager-arrows-read-only-a-confirmed-scroll ()
+  "Follow one exposed row above a pager prompt on either display."
+  (dolist (alternate '(t nil))
+    (with-temp-buffer
+      (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+            speech actions)
+        (unwind-protect
+            (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
+                      ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args) (push (cons text args) speech)))
+                      ((symbol-function 'emacsvox-aural-submit-actions)
+                       (lambda (&rest args) (push args actions))))
+              (eat-term-resize eat-terminal 32 5)
+              (cl-labels ((show (rows &optional key status)
+                            (setq speech nil actions nil)
+                            (emacsvox-eat-test--deliver-screen
+                             eat-terminal
+                             (concat "\e[H\e[2J" (string-join rows "\r\n")
+                                     "\r\n" (or status ":")) key)
+                            (mapcar #'car speech)))
+                (when alternate
+                  (emacsvox-eat-test--deliver-screen eat-terminal "\e[?1049h"))
+                (show '("One" "Two" "Three" "Four"))
+                (should (equal (show '("Two" "Three" "Four" "Five") 'down "(END)")
+                               '("Five")))
+                (should (eq (plist-get (cdar speech) :occasion) 'navigation))
+                (should (eq (plist-get (cdar speech) :delivery-policy) 'replaceable))
+                (should (equal (show '("One" "Two" "Three" "Four") 'up) '("One")))
+                (should (equal (show '("Two" "Three" "Four" "界\e[8mhidden\e[m") 'down)
+                               '("界")))
+                (should-not (show '("Three" "Four" "界\e[8mhidden\e[m" "") 'down))
+                (should (eq (plist-get (plist-get (car actions) :facts) :line-condition)
+                            'empty))
+                (dolist (key '(nil next up))
+                  (show '("One" "Two" "Three" "Four"))
+                  (should-not (show '("Two" "Three" "Four" "Five") key)))
+                (should-not (show '("Four" "Five" "Six" "Seven") 'down))
+                (should-not (show '("Five" "Other" "Seven" "Eight") 'down))
+                ;; The same shift could be either direction.
+                (show '("A" "B" "A" "B"))
+                (should-not (show '("B" "A" "B" "A") 'down))
+                (show '("A" "B" "B" "B"))
+                (should-not (show '("B" "B" "B" "C") 'down))))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-pager-fixture-bounds-repaint-and-retains-review ()
   "A less-shaped repaint stays quiet but remains explicitly reviewable."
@@ -4904,6 +6132,25 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
     (should (equal (send "\e[2J\e[Hhost$ vim file\e[2;1Hhost$ \e[4;1H[0] 0:vim*\e[2;7H" 'return)
                    '("Terminal profile")))
     (should (eq emacsvox-eat-application-profile 'terminal))))
+
+(ert-deftest emacsvox-eat-vim-quit-after-a-motion-without-redraw ()
+  "A silent repeat or boundary key must not swallow a subsequent Vim quit."
+  (dolist (motion '(?n ?N ?0 ?h ?b left))
+    (emacsvox-eat-test--with-vim
+      (key motion)
+      (mapc #'key (string-to-list ":q!"))
+      (should (equal (send "\e[2J\e[Hhost$ vim file\e[2;1Hhost$ \e[4;1H[0] 0:vim*\e[2;7H"
+                           'return)
+                     '("Terminal profile")))
+      (should (eq emacsvox-eat-application-profile 'terminal))))
+  (emacsvox-eat-test--with-vim
+    (mapc #'key (string-to-list "n:q"))
+    (send "\e[4;1HE37: No write since last change\e[K\e[H" 'return)
+    (should (eq emacsvox-eat-application-profile 'vim)))
+  (emacsvox-eat-test--with-vim
+    (send "\e[4;1H-- INSERT --\e[K\e[H" ?i)
+    (mapc #'key (string-to-list "n:"))
+    (should (equal (send "n:alpha one\e[1;3H") '("n:")))))
 
 (ert-deftest emacsvox-eat-vim-keep-profile-on-unconfirmed-quit ()
   "An ordinary file line ending like a shell prompt cannot confirm a quit."
@@ -5997,6 +7244,34 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
     (should (eq (plist-get focus :confidence) 'high))
     (should (>= (plist-get focus :score) 8))))
 
+(ert-deftest emacsvox-eat-focus-classifier-scans-dense-highlights-once ()
+  "Find the moved label in a dense display with linear comparison cost."
+  (let* ((selected '(:traits (inverse-like)))
+         (grid (apply #'concat (make-list 30 "x ")))
+         (text (concat "One\n" grid "\nTwo\n" grid "\n" grid "\n" grid))
+         (static (cl-loop for i below (length text)
+                          when (eq (aref text i) ?x)
+                          collect (list i (1+ i) selected)))
+         (old (list :generation 1 :text text :rows (split-string text "\n")
+                    :styles (cons (list 0 3 selected) static)
+                    :cursor-row 0 :cursor-column 0 :size '(60 . 6)))
+         (new (copy-sequence old))
+         (start (string-match "Two" text))
+         (compare (symbol-function 'emacsvox-eat--same-highlight-region-p))
+         (comparisons 0))
+    (setf (plist-get new :styles)
+          (append (seq-take static 30) (list (list start (+ start 3) selected))
+                  (nthcdr 30 static))
+          (plist-get new :cursor-row) 2)
+    (cl-letf (((symbol-function 'emacsvox-eat--same-highlight-region-p)
+               (lambda (a b) (cl-incf comparisons) (funcall compare a b))))
+      (let ((focus (emacsvox-eat--likely-focus-change
+                    old new (emacsvox-eat--screen-diff old new)
+                    '(:generation 1 :direction down))))
+        (should (equal (plist-get focus :text) "Two"))
+        (should (eq (plist-get focus :confidence) 'high))
+        (should (<= comparisons (* 2 (1+ (length static)))))))))
+
 (ert-deftest emacsvox-eat-focus-classifier-rejects-weak-style-evidence ()
   "Static headers, theme repaint, resize, and wrong direction fail closed."
   (let* ((text "Header\nOne\nTwo")
@@ -6421,6 +7696,34 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
       (when (buffer-live-p review) (kill-buffer review))
       (when (buffer-live-p source) (kill-buffer source)))))
 
+(ert-deftest emacsvox-eat-frozen-review-dense-colour-screen ()
+  "A screen full of individual styles can be copied at ordinary Lisp depth."
+  (save-window-excursion
+    (with-temp-buffer
+      (setq major-mode 'eat-mode)
+      (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+            review)
+        (unwind-protect
+            (progn
+              (eat-term-resize eat-terminal 80 24)
+              (eat-term-process-output
+               eat-terminal (apply #'concat (make-list 960 "\e[31ma\e[32mb")))
+              (eat-term-redisplay eat-terminal)
+              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+              (let ((max-lisp-eval-depth 1600)
+                    (styles (plist-get emacsvox-eat--screen-snapshot :styles)))
+                (should (= (length styles) 1920))
+                (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+                  (setq review (save-current-buffer (emacsvox-eat-review-screen))))
+                (setcar (car styles) 12)
+                (with-current-buffer review
+                  (should (equal (plist-get emacsvox-eat-review--snapshot :size) '(80 . 24)))
+                  (should (= (caar (plist-get emacsvox-eat-review--snapshot :styles)) 0))
+                  (should (get-text-property (- (point-max) 2) 'face))
+                  (should (= (emacsvox-eat-review--row-at-point) 23)))))
+          (when (buffer-live-p review) (kill-buffer review))
+          (eat-term-delete eat-terminal))))))
+
 (ert-deftest emacsvox-eat-frozen-review-navigation-is-row-bounded ()
   "Frozen navigation interrupts stale rows and reports explicit boundaries."
   (let ((source (generate-new-buffer " *emacsvox-eat-review-nav*"))
@@ -6470,6 +7773,32 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
               (should (equal (nth 5 submission) navigation-key)))))
       (when (buffer-live-p review) (kill-buffer review))
       (when (buffer-live-p source) (kill-buffer source)))))
+
+(ert-deftest emacsvox-eat-frozen-review-end-of-buffer ()
+  "The position after the final newline belongs to the last captured row."
+  (with-temp-buffer
+    (emacsvox-eat-review-mode)
+    (setq emacsvox-eat-review--snapshot
+          '(:rows ("Top" "Middle" "Last") :cursor-row 2)
+          emacsvox-eat-review--completion '(:rows ("one" "two" "")))
+    (let (spoken)
+      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                 (lambda (text &rest _) (push (substring-no-properties text) spoken))))
+        (emacsvox-eat-review--render 'screen)
+        (goto-char (point-max))
+        (emacsvox-eat-review-speak-current-line)
+        (should (eobp))
+        (emacsvox-eat-review-previous-line)
+        (goto-char (point-max))
+        (emacsvox-eat-review-next-line)
+        (emacsvox-eat-review--render 'completion)
+        (goto-char (point-max))
+        (emacsvox-eat-review-speak-current-line)
+        (emacsvox-eat-review-previous-line))
+      (should (equal (nreverse spoken)
+                     '("Terminal row 3 of 3, captured cursor: Last"
+                       "Middle" "Last retained row. Last"
+                       "Completion row 3 of 3 is blank" "two"))))))
 
 (ert-deftest emacsvox-eat-frozen-review-quit-announces-close-boundary ()
   "Quitting frozen review immediately cues and announces its closure."
@@ -7529,11 +8858,93 @@ A nil element in CHUNKS finishes the current burst before later output."
             (emacsvox-eat-test--rendered-burst
              (list (concat "\r\n" row) "\r\nnext\r\n$ "))))))
 
+(ert-deftest emacsvox-eat-wrap-before-a-wide-character-preserves-input-privacy ()
+  "When only one cell remains, a wide glyph can force an early wrap."
+  ;; Build the rendered rows separately. Sending this glyph directly
+  ;; into the final column can hang the stable EAT 0.9.4 renderer.
+  (dolist (case '(("123456789" "界tail" t protected "reply")
+                  ("123456789" "界tail" t nil "123456789界tail\nreply")
+                  ("123456789" "界tail" nil protected "界tail\nreply")
+                  ("12345678" "界tail" t protected "界tail\nreply")
+                  ("123456789" "tail" t protected "tail\nreply")))
+    (pcase-let ((`(,first ,second ,wrap ,skip ,expected) case))
+      (with-temp-buffer
+        (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) #'always))
+                (eat-term-resize eat-terminal 10 5)
+                (eat-term-process-output eat-terminal (concat first "\r\n" second))
+                (when wrap
+                  (let ((newline (+ (point-min) (length first))))
+                    (put-text-property newline (1+ newline) 'eat--t-wrap-line t)))
+                (setq-local emacsvox-eat--generation 1
+                            emacsvox-eat--output-frontier (copy-marker (point-min))
+                            emacsvox-eat--output-skip-row-p skip)
+                (eat-term-process-output eat-terminal "\r\nreply\r\n")
+                (should (equal (emacsvox-eat--collected-output-text) expected)))
+            (emacsvox-eat--clear-output-frontier)
+            (eat-term-delete eat-terminal)))))))
+
+(ert-deftest emacsvox-eat-rendered-output-removes-only-wide-padding ()
+  "Keep real spaces and redaction across chunks, wraps and character limits."
+  (let ((line (concat (make-string 38 ?a) "界")))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list (concat "\r\n" line) nil "next\r\n"))
+                   (list line "next"))))
+  (should (equal (emacsvox-eat-test--rendered-burst
+                  '("\r\nA 世" "界B \e[8m密\e[0m C\r\n"))
+                 '("A 世界B    C")))
+  (let ((emacsvox-eat--maximum-output-characters 4))
+    (should (equal (emacsvox-eat-test--rendered-burst '("\r\nA世界B\r\n"))
+                   '("A世界B")))
+    (should (equal (emacsvox-eat-test--rendered-burst '("\r\nA世界B!\r\n"))
+                   '("A世界B … output truncated")))))
+
+(ert-deftest emacsvox-eat-rendered-output-settles-at-right-margin ()
+  "An unfinished row can end exactly at the margin before a long pause."
+  (let ((row (concat (make-string 39 ?a) "?")))
+    (dolist (next '("\r\nnext\r\n" "next\r\n"))
+      (should (equal (emacsvox-eat-test--rendered-burst
+                      (list (concat "\r\n" row) nil next))
+                     (list row "next"))))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list (concat "\r\n" row))) (list row)))))
+
 (ert-deftest emacsvox-eat-rendered-output-split-carriage-return ()
   "A carriage return delivered separately cannot discard the following output."
   (should (equal (emacsvox-eat-test--rendered-burst
                   '("\r" "\none\r" "\ntwo\r" "\n$ "))
                  '("one\ntwo\n$ "))))
+
+(ert-deftest emacsvox-eat-queued-output-split-carriage-return ()
+  "A prompt field must not shorten a line extended during one redisplay."
+  (dolist (prompt '("READY> " "\e[5;40H \e[HREADY> "))
+    (dolist (chunks '(("echo ok\r" "\nok\r\nREADY> ")
+                      ("echo ok\r\nok\r" "\nREADY> ")
+                      ("echo ok" "\r" "\nok\r" "\nREADY> ")))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (eat-mode)
+          (setq-local buffer-read-only nil
+                      eat-terminal (eat-term-make (current-buffer) (point-min)))
+          (let (spoken)
+            (unwind-protect
+                (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                           (lambda (text &rest _) (push text spoken))))
+                  (eat-term-resize eat-terminal 40 5)
+                  (emacsvox-eat-test--deliver-queued-output prompt)
+                  (setq spoken nil)
+                  (emacsvox-eat--output-input-boundary)
+                  ;; EAT queues the newest chunk first. It marks the terminal
+                  ;; field only after processing every chunk in a batch.
+                  (setq eat--pending-output-chunks (reverse chunks))
+                  (eat--process-output-queue (current-buffer))
+                  (emacsvox-eat-test--finish-screen-burst)
+                  (ert-info ((format "Prompt %S, chunks %S" prompt chunks))
+                    (should (equal spoken '("ok\nREADY> ")))))
+              (emacsvox-eat--clear-transient-state)
+              (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))))
 
 (ert-deftest emacsvox-eat-rendered-output-wraps-preserve-logical-lines ()
   "Soft wraps join output words and never expose a wrapped command echo."
@@ -7644,7 +9055,10 @@ A nil element in CHUNKS finishes the current burst before later output."
                                                    (emacsvox-eat-test--screen-text))))))
                     (should (emacsvox-eat-test--wait-until
                              process (lambda () (null emacsvox-eat--quiescence-timer)))))
-                   ((equal command "margin") (should (string-match-p "next" text)))
+                   ((equal command "margin")
+                    (should (string-match-p
+                             (make-string (car (eat-term-size eat-terminal)) ?x) text))
+                    (should (string-match-p "next" text)))
                    ((equal command "split 20")
                     (should (string-match-p "row-01" text))
                     (should (string-match-p "row-20" text)))
@@ -7740,7 +9154,7 @@ A nil element in CHUNKS finishes the current burst before later output."
 
 (ert-deftest emacsvox-eat-autospeak-discards-a-burst-across-focus-or-toggle ()
   "Focus loss and off/on cannot replay output collected before the boundary."
-  (dolist (boundary '(toggle focus))
+  (dolist (boundary '(toggle focus toggle-immediate focus-immediate))
     (with-temp-buffer
       (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
             (major-mode 'eat-mode)
@@ -7762,7 +9176,7 @@ A nil element in CHUNKS finishes the current burst before later output."
               (emacsvox-eat--observe-screen)
               (should emacsvox-eat--pending-automatic-p)
               (setq emacsvox-eat--pending-prompt "stale ready prompt")
-              (if (eq boundary 'toggle)
+              (if (memq boundary '(toggle toggle-immediate))
                   (progn (emacsvox-eat-toggle-autospeak 0)
                          (emacsvox-eat-toggle-autospeak 1))
                 (setq foreground nil)
@@ -7770,22 +9184,157 @@ A nil element in CHUNKS finishes the current burst before later output."
                 (setq foreground t))
               (setq spoken nil)
               (should-not emacsvox-eat--pending-prompt)
-              (emacsvox-eat-test--finish-screen-burst)
+              ;; New output may beat the old timer after a quick return.
+              (when (memq boundary '(toggle focus))
+                (emacsvox-eat-test--finish-screen-burst))
               (should-not spoken)
               (eat-term-process-output eat-terminal "fresh\r\n")
               (eat-term-redisplay eat-terminal)
               (emacsvox-eat--observe-screen)
               (emacsvox-eat-test--finish-screen-burst)
-              (should (equal spoken '("fresh"))))
+              (ert-info ((format "Return after %s" boundary))
+                (should (equal spoken '("fresh")))))
           (emacsvox-eat--cancel-quiescence)
           (emacsvox-eat--clear-output-frontier)
           (eat-term-delete eat-terminal))))))
+
+(ert-deftest emacsvox-eat-autospeak-resumes-inside-an-unfinished-row ()
+  "Recognising status or a question cannot replay an earlier silent prefix."
+  (dolist (case '(("Earlier " "20%" "20%")
+                  ("? Earlier " "name: " "name: ")
+                  ("Earlier " "\r\e[KProgress 20%" "Progress 20%")
+                  ("Earlier " "\rProgress 20%" "Progress 20%")
+                  ("? Earlier " "\r\e[K? Fresh: " "Fresh:")
+                  ("Earlier " "\r\nQuestion? " "Question? ")))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eat-mode)
+        (setq-local buffer-read-only nil
+                    eat-terminal (eat-term-make (current-buffer) (point-min)))
+        (let (speech)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                         (lambda (text &rest _) (push text speech))))
+                (emacsvox-eat-test--deliver-queued-output "Ready\r\n")
+                (setq speech nil)
+                (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                           (lambda () nil)))
+                  (emacsvox-eat--check-foreground)
+                  (emacsvox-eat-test--deliver-queued-output (car case)))
+                (should-not speech)
+                (emacsvox-eat-test--deliver-queued-output (cadr case))
+                (ert-info ((format "Resume with %S" case))
+                  (should (equal speech (cddr case)))))
+            (emacsvox-eat--clear-transient-state)
+            (let ((inhibit-read-only t)) (eat-term-delete eat-terminal))))))))
+
+(ert-deftest emacsvox-eat-autospeak-keeps-delayed-input-out-of-output ()
+  "A focus or mute change can occur before a command echo arrives."
+  (dolist (boundary '(focus toggle))
+    (dolist (hidden '(nil "echo " "echo result\r\n"))
+      (with-temp-buffer
+        (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+              (major-mode 'eat-mode)
+              (foreground t)
+              spoken)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                         (lambda () foreground))
+                        ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+                        ((symbol-function 'emacsvox-eat--submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (eat-term-process-output eat-terminal "READY> ")
+                (eat-term-redisplay eat-terminal)
+                (setq-local emacsvox-eat--generation 1
+                            emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+                (emacsvox-eat--output-input-boundary)
+                (if (eq boundary 'toggle)
+                    (emacsvox-eat-toggle-autospeak 0)
+                  (setq foreground nil)
+                  (emacsvox-eat--check-foreground))
+                (when hidden
+                  (eat-term-process-output eat-terminal hidden)
+                  (eat-term-redisplay eat-terminal)
+                  (emacsvox-eat--observe-screen)
+                  (emacsvox-eat-test--finish-screen-burst))
+                (when (eq boundary 'toggle) (emacsvox-eat-toggle-autospeak 1))
+                (setq foreground t spoken nil)
+                (eat-term-process-output
+                 eat-terminal (substring "echo result\r\nresult\r\nREADY> " (length hidden)))
+                (eat-term-redisplay eat-terminal)
+                (emacsvox-eat--observe-screen)
+                (emacsvox-eat-test--finish-screen-burst)
+                (ert-info ((format "%s with %S already echoed" boundary hidden))
+                  (should (equal spoken '("result\nREADY> ")))))
+            (emacsvox-eat--clear-transient-state)
+            (eat-term-delete eat-terminal)))))))
 
 (defun emacsvox-eat-test--deliver-queued-output (output)
   "Render OUTPUT through EAT's real window synchronization and update hooks."
   (setq eat--pending-output-chunks (list output))
   (eat--process-output-queue (current-buffer))
   (emacsvox-eat-test--finish-screen-burst))
+
+(defun emacsvox-eat-test--switch-in-place (other)
+  "Check a selected window that alternates between the terminal and OTHER."
+  (let ((terminal (current-buffer))
+        (emacsvox-eat-monitor-background-output t)
+        speech)
+    (cl-letf (((symbol-function 'emacsvox-eat--submit)
+               (lambda (text &rest _) (push text speech)))
+              ((symbol-function 'emacsvox-icon) #'ignore))
+      (eat-semi-char-mode)
+      (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+      (redisplay t)
+      (setq speech nil
+            eat--pending-output-chunks '("\r\nold output\r\n"))
+      (eat--process-output-queue terminal)
+      (should emacsvox-eat--pending-automatic-p)
+      (cancel-timer emacsvox-eat--quiescence-timer)
+      (switch-to-buffer other)
+      (redisplay t)
+      ;; A quick return can make the old response eligible again.
+      (with-current-buffer terminal
+        (should-not emacsvox-eat--pending-automatic-p))
+      (switch-to-buffer terminal)
+      (redisplay t)
+      (emacsvox-eat-test--finish-screen-burst)
+      (should-not speech)
+      (switch-to-buffer other)
+      (redisplay t)
+      (with-current-buffer terminal
+        (emacsvox-eat-test--deliver-queued-output "private background output\r\n")
+        (emacsvox-eat--finish-background-output-burst
+         terminal emacsvox-eat--generation emacsvox-eat--background-output-serial))
+      (should-not speech)
+      (switch-to-buffer terminal)
+      (redisplay t)
+      (should (equal speech '("One unread terminal output burst")))
+      (goto-char (eat-term-display-cursor eat-terminal))
+      (emacsvox-eat-test--deliver-queued-output "fresh\r\n")
+      (should (equal speech '("fresh" "One unread terminal output burst")))
+      (setq-local emacsvox-eat-autospeak nil)
+      (dolist (key '(left tab delete))
+        (eat-self-input 1 key)
+        (emacsvox-eat--check-foreground)
+        (should (or emacsvox-eat--recent-navigation-intent
+                    emacsvox-eat--completion-timer emacsvox-eat--deletion-timer))
+        (switch-to-buffer other)
+        (redisplay t)
+        (with-current-buffer terminal
+          (should-not emacsvox-eat--recent-navigation-intent)
+          (should-not emacsvox-eat--completion-timer)
+          (should-not emacsvox-eat--deletion-timer))
+        (switch-to-buffer terminal)
+        (redisplay t))
+      (setq-local emacsvox-eat-autospeak t)
+      (eat-self-input 1 'tab)
+      (should emacsvox-eat--completion-timer)
+      (minibuffer-with-setup-hook
+          (lambda () (setq unread-command-events (list ?\r)))
+        (read-from-minibuffer "Switch focus: "))
+      (should-not emacsvox-eat--completion-timer))))
 
 (ert-deftest emacsvox-eat-graphical-foreground-and-line-draft ()
   "Real selection, external X focus and editable line input govern autospeak."
@@ -7812,6 +9361,7 @@ A nil element in CHUNKS finishes the current burst before later output."
             (goto-char (eat-term-display-cursor eat-terminal))
             (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
             (emacsvox-eat--clear-output-frontier)
+            (emacsvox-eat-test--switch-in-place other)
             (dolist (mode '(eat-semi-char-mode eat-line-mode eat-emacs-mode eat-char-mode))
               (funcall mode)
               (should (eq (key-binding (kbd "C-e C-q"))
@@ -7880,12 +9430,13 @@ A nil element in CHUNKS finishes the current burst before later output."
           (when (eat-term-live-p eat-terminal) (eat-term-delete eat-terminal))))
       (mapc #'kill-buffer (list buffer other foreign-output)))))
 
-(defun emacsvox-eat-test--prompt-output (chunks &optional preference autospeak-off)
+(defun emacsvox-eat-test--prompt-output
+    (chunks &optional preference autospeak-off annotations)
   "Return real rendered CHUNKS' output/prompt events and retained prompt.
-Each chunk settles separately, exercising prompts split across quiet periods."
+Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
   (with-temp-buffer
     (let ((eat-query-before-killing-running-terminal nil)
-          (eat-enable-shell-prompt-annotation nil)
+          (eat-enable-shell-prompt-annotation annotations)
           (eat-enable-auto-line-mode nil)
           events)
       (eat-mode)
@@ -7914,6 +9465,28 @@ Each chunk settles separately, exercising prompts split across quiet periods."
             (list :events (nreverse events) :prompt emacsvox-eat--last-prompt))
         (emacsvox-eat--clear-transient-state)
         (eat-term-delete eat-terminal)))))
+
+(ert-deftest emacsvox-eat-prompt-status-reports-each-settled-command-once ()
+  "Fast command results count even when the running state never settles."
+  (let* ((ready "\e]51;e;J\e\\\e]51;e;B\e\\host$ \e]51;e;C\e\\")
+         (start "\r\n\e]51;e;G\e\\")
+         (failed (concat start "\e]51;e;H;1\e\\" ready))
+         (ok (concat start "\e]51;e;H;0\e\\" ready))
+         ;; An empty Return and a prompt redraw carry no fresh exit status.
+         (chunks (list ready failed failed (concat "\r\n" ready)
+                       "\e]51;e;C\e\\" ok ok
+                       (concat start "\e]51;e;H;2\e\\") ready)))
+    (dolist (level '(terse normal verbose))
+      (let* ((emacsvox-eat-verbosity level)
+             (events (plist-get (emacsvox-eat-test--prompt-output
+                                 chunks 'silent nil t) :events)))
+        (should (equal (mapcar #'car events)
+                       (append '("Shell command failed" "Shell command failed")
+                               (when (eq level 'verbose)
+                                 '("Shell command succeeded" "Shell command succeeded"))
+                               '("Shell command failed"))))))
+    (should-not (plist-get (emacsvox-eat-test--prompt-output chunks 'silent) :events))
+    (should-not (plist-get (emacsvox-eat-test--prompt-output chunks 'silent t t) :events))))
 
 (ert-deftest emacsvox-eat-prompt-ready-default-is-semantic-cue-after-output ()
   "An identified prompt cues readiness after output without reading its text."
@@ -8062,6 +9635,16 @@ Each chunk settles separately, exercising prompts split across quiet periods."
               (should (equal (mapcar #'car ordered) '("result" actions))))))
       (emacsvox-eat-test--stop-process process)
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacsvox-eat-prompt-wide-text-preserves-real-newlines ()
+  "Keep intentional breaks when wide glyphs precede a soft wrap."
+  (let* ((first (concat "界" (make-string 38 ?a) "more"))
+         (result (emacsvox-eat-test--prompt-output
+                  (list (concat "\r\n\e]51;e;B\e\\" first "\r\n世")
+                        "界> \e]51;e;C\e\\") 'text))
+         (expected (concat first "\n世界> ")))
+    (should (equal (plist-get result :prompt) expected))
+    (should (equal (mapcar #'car (plist-get result :events)) (list expected)))))
 
 (ert-deftest emacsvox-eat-prompt-empty-ready-and-soft-wraps ()
   "An empty prompt can cue readiness; soft wraps do not split spoken words."

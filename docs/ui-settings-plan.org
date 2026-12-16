@@ -49,6 +49,12 @@ Use a fresh normal profile with current byte-code. Close each task after its
 observable result is confirmed. The accepted Agent Shell question-button
 check and tree sounds do not need another general acceptance pass.
 
+** EAT editing on alternate screens
+
+In a disposable tmux shell, check the ~C-e S t~ confirmation, then try
+the [[file:manual/chapters/eat.org::*Full-screen Applications And Limitations][editing example]]. Check the timing of word and deletion feedback.
+See the [[file:evidence/eat-audit.org][EAT audit]] for the other listening checks.
+
 ** Review the later voice-menu organisation and tutorial
 
 Status: deferred beyond the October merge, distinct from the accepted original

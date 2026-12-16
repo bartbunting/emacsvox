@@ -124,6 +124,14 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
   (when (or emacsvox-eat--vim-awaiting-match emacsvox-eat--vim-quitting
             (eq emacsvox-eat--vim-quiet-timer 'announced)
             (> (float-time) emacsvox-eat--vim-deadline)
+            ;; A search with just one match or a motion at a boundary can
+            ;; leave no repaint.  Start a new Ex command in Normal mode.
+            (and (eq event ?:)
+                 emacsvox-eat--vim-keys screen
+                 (equal (emacsvox-eat--vim-command-tail
+                         (append emacsvox-eat--vim-keys '(?:))) '(?:))
+                 (let ((state (emacsvox-eat--vim-status screen)))
+                   (not (or (plist-get state :mode) (plist-get state :prompt)))))
             ;; An earlier word may already be on screen awaiting speech.
             ;; Start the new key at the latest rendered cursor.
             (and (emacsvox-eat--vim-word-arrows-p emacsvox-eat--vim-keys)
@@ -977,7 +985,8 @@ Motions at a boundary can leave no repaint to consume their input."
   (while (and (cdr keys)
               (cond ((and (eq (car keys) ?g) (eq (cadr keys) ?g) (cddr keys))
                      (setq keys (cddr keys)))
-                    ((memq (car keys) '(?0 ?^ ?$ ?h ?j ?k ?l ?G home end left right up down))
+                    ((memq (car keys) '(?0 ?^ ?$ ?h ?j ?k ?l ?G ?n ?N ?* ?#
+                                        ?b ?B ?e ?E ?w ?W home end left right up down))
                      (setq keys (cdr keys))))))
   keys)
 

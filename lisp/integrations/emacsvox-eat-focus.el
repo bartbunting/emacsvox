@@ -38,6 +38,7 @@
 ;; Observation and presentation state is initialized and cleared by core.
 (defvar emacsvox-eat--update-serial)
 (defvar emacsvox-eat--last-focus-presentation-identity)
+(declare-function emacsvox-eat--alternate-editing-p "emacsvox-eat-core" ())
 (declare-function emacsvox-eat--facts "emacsvox-eat-presentation"
                   (role event &optional operation properties))
 (declare-function emacsvox-eat--submit "emacsvox-eat-presentation"
@@ -179,26 +180,24 @@ DIFF and content-free NAVIGATION provide causal evidence."
              (not (plist-get diff :alternate-screen-changed))
              (equal (plist-get old :generation)
                     (plist-get new :generation)))
-    (let* ((old-regions (emacsvox-eat--highlight-regions old))
-           (new-regions (emacsvox-eat--highlight-regions new))
-           (gained
-            (cl-remove-if
-             (lambda (region)
-               (cl-some
-                (lambda (old-region)
-                  (emacsvox-eat--same-highlight-region-p
-                   region old-region))
-                old-regions))
-             new-regions))
-           (lost
-            (cl-remove-if
-             (lambda (region)
-               (cl-some
-                (lambda (new-region)
-                  (emacsvox-eat--same-highlight-region-p
-                   region new-region))
-                new-regions))
-             old-regions)))
+    (let ((old-regions (emacsvox-eat--highlight-regions old))
+          (new-regions (emacsvox-eat--highlight-regions new))
+          gained lost)
+      ;; Each screen supplies non-overlapping regions in display order.
+      ;; Walk them together and stop as soon as a move is ambiguous.
+      (while (and (or old-regions new-regions) (not (cdr gained)) (not (cdr lost)))
+        (cond
+         ((and old-regions new-regions
+               (emacsvox-eat--same-highlight-region-p
+                (car old-regions) (car new-regions)))
+          (pop old-regions)
+          (pop new-regions))
+         ((or (null old-regions)
+              (and new-regions
+                   (< (plist-get (car new-regions) :start)
+                      (plist-get (car old-regions) :start))))
+          (push (pop new-regions) gained))
+         (t (push (pop old-regions) lost))))
       (when (and (= (length gained) 1) (= (length lost) 1))
         (let* ((new-region (car gained))
                (old-region (car lost))
@@ -277,6 +276,16 @@ DIFF and content-free NAVIGATION provide causal evidence."
               (plist-get new-region :column-start)
               signature text))))))))
 
+(defun emacsvox-eat--alternate-horizontal-p (navigation diff snapshot)
+  "Whether NAVIGATION is a verified horizontal edit movement on SNAPSHOT.
+Ignore Tab, a selection change or a text redraw in DIFF."
+  (and (emacsvox-eat--alternate-editing-p)
+       (or (memq (plist-get navigation :direction) '(left right))
+           (eq (plist-get navigation :unit) 'word))
+       (equal (plist-get navigation :cursor-row) (plist-get snapshot :cursor-row))
+       (not (plist-get diff :text-changed))
+       (not (plist-get diff :style-changed))))
+
 (defun emacsvox-eat--cursor-row-focus-change (old new diff navigation)
   "Return a conservative alternate-screen cursor-row change from OLD to NEW."
   (let ((direction (plist-get navigation :direction)))
@@ -288,6 +297,7 @@ DIFF and content-free NAVIGATION provide causal evidence."
                (not (plist-get diff :size-changed))
                (not (plist-get diff :alternate-screen-changed))
                (memq direction '(up down forward backward))
+               (not (emacsvox-eat--alternate-horizontal-p navigation diff new))
                (emacsvox-eat--coordinate-direction-p
                 direction
                 (plist-get old :cursor-row)
@@ -417,21 +427,78 @@ Read only an unanswered question ending in a colon, never input after it."
                 ((string-match "\\`? \\([^:]+:\\)\\'" prompt)))
       (emacsvox-eat--bounded-focus-text (match-string 1 prompt)))))
 
+(defun emacsvox-eat--arrow-scroll-row (diff snapshot)
+  "Return the row exposed by a single vertical arrow in DIFF and SNAPSHOT.
+A pager can leave its cursor on the final status row, even as the
+status text changes.  All overlapping rows above it must agree."
+  (when-let* ((navigation (plist-get diff :navigation))
+              ((eq (plist-get navigation :unit) 'arrow))
+              ((equal (plist-get navigation :count) 1))
+              ((not (plist-get navigation :ambiguous)))
+              ((plist-get diff :text-changed))
+              ((not (plist-get diff :size-changed)))
+              ((not (plist-get diff :alternate-screen-changed)))
+              (height (cdr (plist-get snapshot :size)))
+              ((>= height 4))
+              ((not (or (plist-get diff :prompt-output)
+                        (plist-get diff :command-completed))))
+              ((equal (1- height) (plist-get navigation :cursor-row)))
+              ((equal (1- height) (plist-get diff :old-cursor-row)))
+              ((equal (1- height) (plist-get snapshot :cursor-row)))
+              (old (plist-get diff :old-rows))
+              (new (plist-get snapshot :rows))
+              ((= height (length old) (length new)))
+              (direction (plist-get navigation :direction))
+              ((memq direction '(up down)))
+              (earlier (butlast (if (eq direction 'down) old new)))
+              (later (butlast (if (eq direction 'down) new old)))
+              (shared (cdr earlier))
+              ((equal shared (butlast later)))
+              ((not (equal (cdr later) (butlast earlier))))
+              ;; Repeated padding or a single repeated label is weak evidence.
+              (first (seq-find (lambda (row) (not (string-blank-p row))) shared))
+              ((seq-some (lambda (row) (and (not (string-blank-p row))
+                                            (not (equal first row))))
+                         shared)))
+    (if (eq direction 'down) (car (last later)) (car earlier))))
+
+(defun emacsvox-eat--present-arrow-scroll (diff snapshot)
+  "Present a confirmed single-row scroll in DIFF and SNAPSHOT."
+  (when-let* ((row (emacsvox-eat--arrow-scroll-row diff snapshot)))
+    (let ((key (emacsvox-eat--terminal-delivery-key 'focus)))
+      (if-let* ((text (emacsvox-eat--bounded-output (list (string-trim-right row)))))
+          (emacsvox-eat--submit
+           text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+           'navigation nil 'replaceable key)
+        (emacsvox-aural-submit-actions
+         :facts (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation
+                                     '(:line-condition empty))
+         :module 'eat :occasion 'navigation :lane 'main
+         :delivery-policy 'replaceable :replacement-key key)))
+    t))
+
+(defun emacsvox-eat--navigation-coordinate (position key)
+  "Return the logical column or offset KEY at terminal POSITION.
+EAT displays a cursor past the right margin on the last character."
+  (when-let* ((value (plist-get position key)))
+    (if (plist-get position :cursor-past-margin) (1+ value) value)))
+
 (defun emacsvox-eat--main-screen-navigation-text (diff snapshot)
-  "Return conservative main-screen navigation feedback for DIFF and SNAPSHOT.
+  "Return conservative terminal editing feedback for DIFF and SNAPSHOT.
 Left and right movement name the rendered character reached.  Word movement
 returns the exact rendered span crossed.  Up and down movement return the
 resulting rendered input or history row without its observed prompt prefix."
   (when-let* ((navigation (plist-get diff :navigation))
               ((not (plist-get navigation :ambiguous)))
-              ((not (plist-get snapshot :alternate-screen)))
+              ((or (not (plist-get snapshot :alternate-screen))
+                   (emacsvox-eat--alternate-horizontal-p navigation diff snapshot)))
               ((not (plist-get diff :size-changed)))
               ((not (plist-get diff :alternate-screen-changed)))
               (direction (plist-get navigation :direction))
               (old-row (plist-get navigation :cursor-row))
-              (old-column (plist-get navigation :cursor-column))
+              (old-column (emacsvox-eat--navigation-coordinate navigation :cursor-column))
               (new-row (plist-get snapshot :cursor-row))
-              (new-column (plist-get snapshot :cursor-column)))
+              (new-column (emacsvox-eat--navigation-coordinate snapshot :cursor-column)))
     (pcase direction
       ((or 'left 'right 'forward 'backward)
        (when (and
@@ -440,9 +507,10 @@ resulting rendered input or history row without its observed prompt prefix."
                (if (memq direction '(left backward)) 'backward 'forward)
                old-row old-column new-row new-column))
          (let* ((text (plist-get snapshot :text))
-                (offset (plist-get snapshot :cursor-offset))
-                (old-offset (plist-get navigation :cursor-offset))
+                (offset (emacsvox-eat--navigation-coordinate snapshot :cursor-offset))
+                (old-offset (emacsvox-eat--navigation-coordinate navigation :cursor-offset))
                 (word-movement-p (eq (plist-get navigation :unit) 'word))
+                (wrap-limit (plist-get navigation :wrap-limit))
                 (word
                  (and word-movement-p
                       (integerp old-offset)
@@ -460,13 +528,21 @@ resulting rendered input or history row without its observed prompt prefix."
            (cond
             ((and word (not (string-empty-p word)))
              (emacsvox-eat--bounded-output
-              (emacsvox-eat--split-screen-rows word)))
+              (if (and wrap-limit (/= old-row new-row)
+                       (not (plist-get diff :text-changed))
+                       (<= (min old-row wrap-limit) new-row (max old-row wrap-limit)))
+                  (list (string-replace "\n" "" word))
+                (emacsvox-eat--split-screen-rows word))))
             (word-movement-p nil)
+            ;; A tmux status line below the input adds a row separator
+            ;; even when the command ends at the cursor.
+            ((or (plist-get snapshot :cursor-past-margin)
+                 (and (integerp offset) (= offset (length text)))
+                 (and (plist-get snapshot :alternate-screen) (eq character ?\n)))
+             "End of terminal row")
             (character
              (or (tts-char-to-speech character)
-                 (char-to-string character)))
-            ((and (integerp offset) (= offset (length text)))
-             "End of terminal row")))))
+                 (char-to-string character)))))))
       ((or 'up 'down)
        (when-let* ((rows (plist-get snapshot :rows))
                    ((< -1 new-row (length rows)))
@@ -497,7 +573,7 @@ resulting rendered input or history row without its observed prompt prefix."
                "Empty terminal input")))))))
 
 (defun emacsvox-eat--present-main-screen-navigation (diff snapshot)
-  "Present observed main-screen navigation represented by DIFF and SNAPSHOT."
+  "Present observed terminal editing movement in DIFF and SNAPSHOT."
   (when-let* ((content
                (emacsvox-eat--main-screen-navigation-text diff snapshot)))
     (emacsvox-eat--submit

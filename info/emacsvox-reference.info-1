@@ -420,7 +420,7 @@ useful in understanding how emacsvox works with a given package; thus,
 when learning to use the Emacs Web Browser (EWW), read the *Note
 (emacs)EWW:: documentation, then *Note emacsvox-eww::.
 
-   This chapter documents a total of 1786 commands and 274 options.
+   This chapter documents a total of 1787 commands and 274 options.
 
 * Menu:
 
@@ -7339,7 +7339,7 @@ Assuming you have correctly setup your API key:
 
  -- Command: emacsvox-bookshare-action
 
-     Call action specified by  invoking key.
+     Run the action on the invoking key and read the first line of its reply.
 
 2.93.4.3 emacsvox-bookshare-author-search
 .........................................
@@ -7408,7 +7408,7 @@ Assuming you have correctly setup your API key:
 
  -- Command: emacsvox-bookshare-download-brf (id target)
 
-     Download Daisy format of specified book to target location.
+     Download the Braille version of book ID to TARGET.
 
      (fn ID TARGET)
 
@@ -7459,7 +7459,7 @@ Assuming you have correctly setup your API key:
 
  -- Command: emacsvox-bookshare-download-internal (url target)
 
-     Download content  to target location.
+     Download a Bookshare archive from URL.  Return zero if saved to TARGET.
 
      (fn URL TARGET)
 
@@ -7478,8 +7478,7 @@ Assuming you have correctly setup your API key:
 
  -- Command: emacsvox-bookshare-expand-at-point
 
-     Expand entry at point by retrieving metadata.
-     Once retrieved, memoize to avoid multiple retrievals.
+     Read details for the current result and keep them below its title.
 
 2.93.4.19 emacsvox-bookshare-extract-and-view
 .............................................
@@ -7634,7 +7633,7 @@ Assuming you have correctly setup your API key:
 
  -- Command: emacsvox-bookshare-next-result
 
-     Move to next result.
+     Move to the next Bookshare title.
 
 2.93.4.30 emacsvox-bookshare-periodical-list
 ............................................
@@ -7648,7 +7647,7 @@ Assuming you have correctly setup your API key:
 
  -- Command: emacsvox-bookshare-previous-result
 
-     Move to previous result.
+     Move to the previous Bookshare title.
 
 2.93.4.32 emacsvox-bookshare-set-preference
 ...........................................
@@ -7701,7 +7700,7 @@ Assuming you have correctly setup your API key:
 
  -- Command: emacsvox-bookshare-unpack-at-point
 
-     Unpack downloaded content if necessary.
+     Unpack the current book and mark the result available on success.
 
 2.93.4.38 emacsvox-bookshare-url-executor
 .........................................

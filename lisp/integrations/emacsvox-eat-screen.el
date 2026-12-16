@@ -62,6 +62,9 @@
     mouse-highlight interactive)
   "Stable order of semantic traits in normalized EAT style signatures.")
 
+(defvar-local emacsvox-eat--prompt-result-serial 0
+  "Number of shell results followed by a complete prompt in this session.")
+
 (defconst emacsvox-eat--prompt-status-faces
   '((eat-shell-prompt-annotation-running . running)
     (eat-shell-prompt-annotation-success . success)
@@ -95,6 +98,13 @@
       (append
        (when faces (list :faces faces))
        (when attributes (list :attributes attributes))))))
+
+(defun emacsvox-eat--same-color-p (first second)
+  "Return non-nil when FIRST and SECOND name the same displayed colour."
+  (and (stringp first) (stringp second)
+       (or (equal first second)
+           (when-let* ((rgb (color-values first)))
+             (equal rgb (color-values second))))))
 
 (defun emacsvox-eat--style-traits (face mouse-face interactive-p)
   "Return stable semantic traits for FACE, MOUSE-FACE, and INTERACTIVE-P."
@@ -138,11 +148,10 @@
                 (equal foreground default-background)
                 (equal background default-foreground)))
       (push 'inverse-like traits))
-    (when (and foreground-entry
-               (or
-                (and background-entry (equal foreground background))
-                (and (null background-entry)
-                     (equal foreground default-background))))
+    (when (and (or foreground-entry background-entry)
+               (emacsvox-eat--same-color-p
+                (or foreground default-foreground)
+                (or background default-background)))
       (push 'concealed traits))
     (when foreground-entry (push 'foreground-color traits))
     (when background-entry (push 'background-color traits))
@@ -203,18 +212,22 @@ Run bounds are offsets from BEGINNING."
   "Return a same-length copy of TEXT with concealed STYLE cells blanked.
 Newlines remain intact so row and cursor offsets continue to describe the
 rendered terminal screen."
-  (let ((length (length text)) redacted)
+  (let ((offset 0) pieces)
     (dolist (run styles)
       (when (memq 'concealed (plist-get (caddr run) :traits))
-        ;; A character vector permits replacing a multibyte glyph with a space.
-        (unless redacted (setq redacted (vconcat text)))
-        (let ((position (max 0 (car run)))
-              (end (min length (cadr run))))
-          (while (< position end)
-            (unless (= (aref redacted position) ?\n)
-              (aset redacted position ?\s))
-            (setq position (1+ position))))))
-    (if redacted (concat redacted) (copy-sequence text))))
+        ;; Keep presentation properties on visible cells.  Rebuild hidden
+        ;; spans without properties that might themselves carry content.
+        (let* ((start (max offset (car run)))
+               (end (min (length text) (cadr run)))
+               (blank (make-string (- end start) ?\s)))
+          (cl-loop for i from start below end
+                   when (eq (aref text i) ?\n) do (aset blank (- i start) ?\n))
+          (push (substring text offset start) pieces)
+          (push blank pieces)
+          (setq offset end))))
+    (if pieces
+        (apply #'concat (nreverse (cons (substring text offset) pieces)))
+      text)))
 
 (defun emacsvox-eat--split-screen-rows (text)
   "Split terminal TEXT into rows while preserving empty rows."
@@ -375,12 +388,14 @@ Only public EAT terminal accessors and rendered buffer properties are used."
        :rows (emacsvox-eat--split-screen-rows text)
        :styles (nth 1 content)
        :cursor-offset (nth 2 content)
+       :cursor-past-margin (integerp cursor-marker)
        :cursor-row (car coordinates)
        :cursor-column (cdr coordinates)
        :cursor-type (eat-term-cursor-type eat-terminal)
        :size (cons (car size) (cdr size))
        :alternate-screen alternate-screen
        :prompt-status prompt-status
+       :prompt-result-serial emacsvox-eat--prompt-result-serial
        :title (emacsvox-eat--sanitize-metadata-value title)
        :cwd (emacsvox-eat--sanitize-metadata-value default-directory)))))
 
@@ -469,9 +484,11 @@ Snapshots from different terminal generations are intentionally not compared."
                (not
                 (equal
                  (list (plist-get old :cursor-row)
-                       (plist-get old :cursor-column))
+                       (plist-get old :cursor-column)
+                       (plist-get old :cursor-past-margin))
                  (list (plist-get new :cursor-row)
-                       (plist-get new :cursor-column))))))
+                       (plist-get new :cursor-column)
+                       (plist-get new :cursor-past-margin))))))
          (cursor-type-changed
           (and comparable-p
                (not (equal (plist-get old :cursor-type)
@@ -484,10 +501,16 @@ Snapshots from different terminal generations are intentionally not compared."
           (and comparable-p
                (not (eq (plist-get old :alternate-screen)
                         (plist-get new :alternate-screen)))))
+         (command-completed
+          (and comparable-p
+               (memq (plist-get new :prompt-status) '(success failure))
+               (> (or (plist-get new :prompt-result-serial) 0)
+                  (or (plist-get old :prompt-result-serial) 0))))
          (prompt-status-changed
           (and comparable-p
-               (not (eq (plist-get old :prompt-status)
-                        (plist-get new :prompt-status)))))
+               (or command-completed
+                   (not (eq (plist-get old :prompt-status)
+                            (plist-get new :prompt-status))))))
          (title-changed
           (and comparable-p
                (not (equal (plist-get old :title)
@@ -537,6 +560,7 @@ Snapshots from different terminal generations are intentionally not compared."
      :cursor-type-changed cursor-type-changed
      :size-changed size-changed
      :alternate-screen-changed alternate-screen-changed
+     :command-completed command-completed
      :prompt-status-changed prompt-status-changed
      :old-prompt-status (and comparable-p (plist-get old :prompt-status))
      :new-prompt-status (and comparable-p (plist-get new :prompt-status))
