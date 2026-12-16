@@ -563,7 +563,9 @@ Match the strings Emacs printed without reading or evaluating the input."
          (and
           (fboundp 'emacsvox-vertico--owns-minibuffer-content-p)
           (emacsvox-vertico--owns-minibuffer-content-p))))
-    (setq emacsvox-pronounce-table emacsvox-minibuffer-dictionary)
+    ;; A nested prompt can use the same directory.  Keep this temporary
+    ;; abbreviation local even if the directory changes before exit.
+    (setq emacsvox-pronounce-table (copy-hash-table emacsvox-minibuffer-dictionary))
     (unless vertico-owns-content-p
       (puthash default-directory "" emacsvox-pronounce-table))
     (emacsvox-icon 'open-object)
@@ -596,7 +598,6 @@ Match the strings Emacs printed without reading or evaluating the input."
 (defun emacsvox-minibuffer-exit-hook ()
   "Actions performed when exiting the minibuffer with Emacsvox loaded."
   (tts-stop 'all)
-  (remhash  default-directory  emacsvox-pronounce-table)
   (let ((choice emacsvox--minibuffer-choice))
     (setq emacsvox--minibuffer-choice nil)
     (if (and choice (= (car choice) num-input-keys))
