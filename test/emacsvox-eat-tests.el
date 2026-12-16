@@ -1911,14 +1911,16 @@ Each string is a separately settled reply.  Other steps act in the terminal."
 
 (ert-deftest emacsvox-eat-alternate-output-line-return-at-empty-live-prompt ()
   "Submit exactly one newline at a live shell prompt before the status row."
-  (dolist (before '("\e[6;1H[demo] 0:bash*\e[Hhost$ "
-                    "\e[6;1H[demo] 0:tmux*\e[Hhost$ "
-                    "host$ echo earlier\r\nearlier\r\nhost$ "))
+  (pcase-dolist (`(,before ,prompt)
+                 '(("\e[6;1H[demo] 0:bash*\e[H" "host$ ")
+                   ("\e[6;1H[demo] 0:tmux*\e[H" "host$ ")
+                   ("\e[6;1H[demo] 0:bash*\e[HWelcome\r\n\r\n" "demo@host:~$ ")
+                   ("host$ echo earlier\r\nearlier\r\n" "host$ ")))
     (let (sent)
       (should
        (equal
         (emacsvox-eat-test--alternate-output
-         before
+         (concat before prompt)
          (lambda ()
            (eat-line-mode)
            (eat-term-set-parameter eat-terminal 'input-function
@@ -1926,20 +1928,28 @@ Each string is a separately settled reply.  Other steps act in the terminal."
            (should (= (point) (eat-term-display-cursor eat-terminal)))
            (should (< (point) (eat-term-end eat-terminal)))
            (execute-kbd-macro (kbd "RET")))
-         "\r\nhost$ ")
+         (concat "\r\n" prompt))
         '(cue)))
       (should (equal sent '("\n"))))))
 
 (ert-deftest emacsvox-eat-alternate-output-line-return-leaves-review-and-drafts-alone ()
   "Do not send input from a review position or an uncertain terminal."
   (dolist (case '(off review draft hidden foreign command protected prefix
-                      programmatic uncertain))
+                      programmatic uncertain question continuation repeated
+                      banner-question first-question other-content))
     (let (sent)
       (emacsvox-eat-test--alternate-output
        (concat "\e[6;1H[demo] 0:bash*\e[Hhost$ echo earlier\r\nearlier\r\n"
                (pcase case
                  ('hidden "\e[?25lhost$ ")
                  ('uncertain "\e[6;1H[demo] 0:editor*\e[3;1Hchoice> ")
+                 ;; A Bash builtin leaves the tmux status bar saying bash.
+                 ('question "Amount> ")
+                 ('continuation "> ")
+                 ('banner-question "\e[HWelcome\e[K\r\n\e[K\r\nAmount> ")
+                 ('repeated "> next\r\n> ")
+                 ('first-question "\e[H\e[KAmount> \e[2;1H\e[K\e[1;9H")
+                 ('other-content "\e[H\e[Khost# \e[1;7H")
                  ('foreign "Confirm? ")
                  ('command "host$ echo $ ")
                  (_ "host$ ")))

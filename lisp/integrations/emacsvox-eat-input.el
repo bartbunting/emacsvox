@@ -371,7 +371,7 @@ reaches this advice."
 (defun emacsvox-eat--empty-alternate-line-p ()
   "Whether an interactive Return is at a live shell prompt with no draft.
 Moving to the input area can send a newline.  Require a matching earlier
-prompt or a tmux status row identifying the shell."
+prompt or a recognisable shell prompt and corroborating tmux status."
   (and emacsvox-eat--alternate-screen-output
        (eq emacsvox-eat-application-profile 'terminal)
        (bound-and-true-p eat--line-mode)
@@ -394,14 +394,24 @@ prompt or a tmux status row identifying the shell."
          (and (string-match-p (rx string-start (* (not (any "$#%>❯")))
                                   (any "$#%>❯") (* blank) string-end)
                               prompt)
+              ;; A bare > can repeat on every Bash continuation line.
+              (not (string-equal (string-trim prompt) ">"))
               (or (seq-some (lambda (line) (string-prefix-p prompt line))
                             (seq-take rows row))
-                  (string-match-p
-                   (rx (+ digit) ":" (or "sh" "bash" "dash" "zsh" "ksh" "fish") "*")
-                   status)
-                  ;; A new pane can show tmux until the shell name arrives.
-                  (and (zerop row)
-                       (string-match-p (rx (+ digit) ":tmux*") status)))))
+                  ;; A Bash question still shows bash in the status bar.
+                  ;; Without history require a clear first screen or a
+                  ;; user@host:directory prompt below a login banner.
+                  (and (not (string-suffix-p ">" (string-trim-right prompt)))
+                       (or (zerop row)
+                           (string-match-p
+                            (rx string-start (+ (not (any blank "@"))) "@"
+                                (+ (not (any blank ":"))) ":" (or "/" "~"))
+                            prompt))
+                       (seq-every-p #'string-blank-p (butlast (nthcdr (1+ row) rows)))
+                       (string-match-p
+                        (rx (+ digit) ":"
+                            (or "sh" "bash" "dash" "zsh" "ksh" "fish" "tmux") "*")
+                        status)))))
        (ems-interactive-p 'eat-line-send-input)))
 
 (defun emacsvox--advice-eat-line-send-input-before (&optional no-newline)
