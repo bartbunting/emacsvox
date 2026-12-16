@@ -91,8 +91,8 @@
                (lambda (directory) directory))
               ((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-notify)
-               (lambda (text) (push (list 'notify text) events))))
+              ((symbol-function 'emacsvox-aural-submit-notification)
+               (lambda (text &rest _) (push (list 'notify text) events))))
       (emacsvox--advice-ido-exhibit-after))
     (should
      (equal
@@ -475,6 +475,45 @@ Call READER to use a custom prompt instead of the three sample choices."
         (should (equal answer "alpine"))
         (should (string-search "beta" (mapconcat #'cdr packets)))
         (should (= expected (cl-count 'ellipses cues)))))))
+
+(ert-deftest emacsvox-ido-graphical-candidate-focus ()
+  "Keep each displayed position distinct and select only Ido's first match."
+  (dolist (faces '(t nil))
+    (ert-info ((format "Faces %s" faces))
+      (let* ((names (list "alpha" "alpine" "beta"))
+             (out (emacsvox-ido-test--choose
+                   "C-s RET" 0 nil
+                   (lambda ()
+                     (let ((ido-use-faces faces))
+                       (ido-completing-read "Pick: " names)))))
+             (plans (seq-filter (lambda (p) (eq (car p) 'ido-next-match)) (nth 2 out)))
+             (choices (seq-filter (lambda (p) (eq (plist-get (nth 3 p) :role) 'candidate))
+                                  plans)))
+        (should (equal (car out) "alpine"))
+        (should (equal (mapcar #'cadr choices) '("alpine" "beta" "alpha")))
+        (should (= 3 (length (delete-dups (mapcar (lambda (p) (nth 4 p)) choices)))))
+        (cl-loop for (_ _ context facts _) in choices for index from 0 do
+                 (should (eq (plist-get context :module) 'ido))
+                 (should (eq (plist-get context :occasion) 'navigation))
+                 (should (= index (plist-get facts :completion-index)))
+                 (should (eq (zerop index) (and (memq 'selected (plist-get facts :states)) t)))
+                 (should (eq (zerop index)
+                             (and (memq 'focus-entered (plist-get facts :events)) t))))
+        (should (string-search "3 choices" (mapconcat #'cadr plans)))
+        (dolist (name names)
+          (should-not (text-properties-at 0 name)))))
+    ;; An exact match can be the input itself, with no separate preview.
+    (let* ((out (emacsvox-ido-test--choose
+                 "b e t a C-s RET" nil nil
+                 (lambda ()
+                   (let ((ido-use-faces faces))
+                     (ido-completing-read "Pick: " '("alpha" "beta"))))))
+           (choice (seq-find (lambda (p) (and (eq (car p) 'ido-next-match)
+                                              (equal (cadr p) "beta")))
+                             (nth 2 out))))
+      (should (equal (car out) "beta"))
+      (should (memq 'selected (plist-get (nth 3 choice) :states)))
+      (should (= (plist-get (nth 3 choice) :completion-index) 0)))))
 
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

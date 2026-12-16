@@ -177,6 +177,35 @@ choice with a plain copy before the minibuffer setup hooks run."
         (setq emacsvox-ido--choice-input (buffer-substring (minibuffer-prompt-end) ido-eoinput)))
        (t (setq emacsvox-ido--choice-input nil emacsvox-ido--field-mask mask))))))
 
+(defun emacsvox-ido--prospect-limit ()
+  "Return the number of choices Ido can display before its ellipsis."
+  ;; With no configured limit, `ido-completions' still replaces the
+  ;; 999th prospect with an ellipsis in Emacs 30 and 31.
+  (if (> ido-max-prospects 0) ido-max-prospects 998))
+
+(defun emacsvox-ido--mark-choice (text index)
+  "Label the displayed copy of TEXT at INDEX in Ido's rotated list."
+  (propertize text
+              emacsvox-aural-object-property (list 'ido-candidate index)
+              emacsvox-aural-facts-property
+              (append (list :role 'candidate :completion-index index)
+                      (when (zerop index) '(:states (selected) :events (focus-entered))))))
+
+(defun emacsvox-ido--format-choices (original input)
+  "Let ORIGINAL format INPUT with facts on the visible choices only."
+  (if (or (not (minibufferp)) ido-incomplete-regexp)
+      (funcall original input)
+    (let ((tail ido-matches) (limit (emacsvox-ido--prospect-limit)) (index 0)
+          display)
+      (while (and tail (< index limit))
+        (let* ((item (pop tail))
+               (name (emacsvox-ido--mark-choice (ido-name item) index)))
+          ;; Merged directories also carry the paths used by Ido.
+          (push (if (consp item) (cons name (cdr item)) name) display))
+        (cl-incf index))
+      (let ((ido-matches (nconc (nreverse display) tail)))
+        (funcall original input)))))
+
 (defun emacsvox-ido--protect-completions (original input)
   "Protect the editable field and suggestions when ORIGINAL formats INPUT."
   (emacsvox-ido--protect-input input)
@@ -190,9 +219,9 @@ choice with a plain copy before the minibuffer setup hooks run."
                      (emacsvox--completion-table-item ido-common-match-string ido-matches))))
     (cond
      ((and emacsvox-ido--field-mask ido-matches)
-      (propertize (funcall original input) 'emacsvox-aural--password-source 'completion))
+      (propertize (emacsvox-ido--format-choices original input) 'emacsvox-aural--password-source 'completion))
      ((not (or titles (and choices (or longer default))))
-      (funcall original input))
+      (emacsvox-ido--format-choices original input))
      (t
       ;; An exact choice carries its own masks.  For a shared substring,
       ;; even a match outside the displayed list can protect those letters.
@@ -204,7 +233,7 @@ choice with a plain copy before the minibuffer setup hooks run."
                                  (emacsvox-ido--protect-match name common)))))
         (cond (common (setq ido-common-match-string common))
               (exact (setq ido-common-match-string (emacsvox--protect-default-choice exact))))
-        (funcall original input))))))
+        (emacsvox-ido--format-choices original input))))))
 
 (advice-add 'ido-completions :around #'emacsvox-ido--protect-completions)
 
@@ -215,6 +244,17 @@ choice with a plain copy before the minibuffer setup hooks run."
   "Return Ido's current choice count with the correct singular or plural."
   (let ((count (length ido-matches)))
     (format "%d %s" count (if (= count 1) "choice" "choices"))))
+
+(defun emacsvox-ido--display-text ()
+  "Return Ido's display with the selected choice marked even for an exact match."
+  (let* ((start (minibuffer-prompt-end))
+         (text (emacsvox-aural-source-substring start (point-max)))
+         (end (and (minibufferp) (- ido-eoinput start))))
+    ;; Ido omits the preview when the only match fills the input.
+    (if (and end (null (cdr ido-matches)) (<= 1 end (length text))
+             (eq t (compare-strings text 0 end (ido-name (car ido-matches)) nil nil ido-case-fold)))
+        (concat (emacsvox-ido--mark-choice (substring text 0 end) 0) (substring text end))
+      text)))
 
 (defun emacsvox--advice-ido-exhibit-after (&rest _)
   "Announce Ido's current choices or the transition to no matches."
@@ -251,12 +291,10 @@ choice with a plain copy before the minibuffer setup hooks run."
      :facts '(:role candidate :events (completion-input-updated) :completion-index -1)))
    (t
     (setq emacsvox-ido--empty nil)
-    ;; With no configured limit, `ido-completions' still replaces the
-    ;; 999th prospect with an ellipsis in Emacs 30 and 31.
-    (when (> (length ido-matches) (if (> ido-max-prospects 0) ido-max-prospects 998))
+    (when (> (length ido-matches) (emacsvox-ido--prospect-limit))
       (emacsvox-icon 'ellipses))
-    (tts-notify
-     (concat (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))
+    (emacsvox-aural-submit-notification
+     (concat (emacsvox-ido--display-text)
              " " (emacsvox-ido--choices) ": "
              (if
                  (or (null ido-current-directory)
@@ -264,7 +302,9 @@ choice with a plain copy before the minibuffer setup hooks run."
                                    emacsvox-ido-cache))
                  " "
                (format "In %s"
-                       (abbreviate-file-name ido-current-directory))))))))
+                       (abbreviate-file-name ido-current-directory))))
+     :module 'ido :occasion 'navigation
+     :delivery-policy (if tts-stop-immediately 'urgent 'ordered)))))
 
 (advice-add
  'ido-exhibit :after
