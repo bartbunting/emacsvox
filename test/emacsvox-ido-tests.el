@@ -445,5 +445,26 @@ Call READER to use a custom prompt instead of the three sample choices."
     (should-not (string-search "PrivateText" (mapconcat #'cdr packets)))
     (should (string-search "Pick: Private" (mapconcat #'cdr packets)))))
 
+(ert-deftest emacsvox-ido-graphical-incomplete-regexp ()
+  "Read Ido's regexp error without presenting it as a choice."
+  (let ((ido-enable-regexp nil))
+    (pcase-let* ((`(,answer ,packets ,plans ,_)
+                  (emacsvox-ido-test--choose "C-t [ TAB RET a ] C-s RET"))
+                 (spoken (mapconcat #'cdr packets))
+                 (errors (seq-filter (lambda (plan)
+                                       (memq 'operation-failed (plist-get (nth 3 plan) :events)))
+                                     plans)))
+      (should (equal answer "alpine"))
+      (should (string-search "Unmatched" spoken))
+      (should-not (string-search "1 choice" spoken))
+      (should (string-search "3 choices" spoken))
+      (dolist (command '(ido-complete ido-exit-minibuffer))
+        (should (assq command errors)))
+      (pcase-dolist (`(,_ ,_ ,context ,facts ,_) errors)
+        (should (eq (plist-get context :module) 'ido))
+        (should (eq (plist-get context :occasion) 'state-change))
+        (should (= (plist-get facts :completion-index) -1))
+        (should-not (memq 'selected (plist-get facts :states)))))))
+
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

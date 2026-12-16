@@ -233,6 +233,14 @@ choice with a plain copy before the minibuffer setup hooks run."
        "No match" :module 'ido :occasion 'state-change
        :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
        :facts '(:role candidate :events (operation-failed) :completion-index -1))))
+   (ido-incomplete-regexp
+    ;; Ido puts the regexp error in the first match for display.
+    (setq emacsvox-ido--completed nil emacsvox-ido--empty nil)
+    (emacsvox-aural-submit-notification
+     (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))
+     :module 'ido :occasion 'state-change
+     :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+     :facts '(:role candidate :events (operation-failed) :completion-index -1)))
    (emacsvox-ido--completed
     (setq emacsvox-ido--completed nil emacsvox-ido--empty nil)
     (emacsvox-aural-submit-notification
