@@ -1482,7 +1482,20 @@ itself can edit the buffer, move point or switch to another buffer."
 (defun emacsvox--eval-result-text (result)
   "Describe RESULT using the print limits for this evaluation."
   (cond
-   ((stringp result) (emacsvox-aural--replay-copy result))
+   ((and (stringp result) (string-empty-p result)) "Empty string")
+   ((stringp result)
+    (let ((text (emacsvox-aural--replay-copy result)))
+      ;; Only count visible, audible whitespace.  A fold can leave
+      ;; an empty string or a few spaces around the omitted text.
+      (if (and (equal text result)
+               (string-match-p "\\`[[:blank:]\n\r\f\v]+\\'" text)
+               (cl-loop for pos = 0 then (next-property-change pos text)
+                        while pos
+                        never (emacsvox-aural-voice-inaudible-p
+                               (emacsvox-aural--string-style text pos))))
+          (format "Whitespace, %d character%s"
+                  (length text) (if (= 1 (length text)) "" "s"))
+        text)))
    ;; Formatting a collection strips protection from its members.
    ((emacsvox-aural--private-printed-value-p result t) "hidden text")
    (t
