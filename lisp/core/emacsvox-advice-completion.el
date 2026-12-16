@@ -304,6 +304,8 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-input "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
 
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
   "Keep the new part of a private minibuffer completion masked for review.
@@ -319,23 +321,27 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
         (prog1 (funcall original beg end text)
           (when (< start (point))
             (emacsvox--protect-yanked-range start (point) mask))))
-    (funcall original beg end text)))
+    (prog1 (funcall original beg end text)
+      (when (bound-and-true-p emacsvox--protected-completion-default)
+        (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending)))))))
 
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
-  "Restore title masks before Emacs renders the choices in ARGUMENTS.
+  "Restore title and default masks before rendering the choices in ARGUMENTS.
 Keep the full names for insertion, including rows added on scrolling."
-  (if (not (and (minibufferp) (emacsvox--buffer-name-prompt-p)))
-      arguments
-    (cons
-     (mapcar
-      (lambda (item)
-        (let* ((name (if (consp item) (car item) item))
-               (marked (if (stringp name) (emacsvox--protect-buffer-name name) name)))
-          (cond ((eq marked name) item)
-                ((consp item) (cons marked (cdr item)))
-                (t marked))))
-      (car arguments))
-     (cdr arguments))))
+  (let ((titles (and (minibufferp) (emacsvox--buffer-name-prompt-p))))
+    (if (not (or titles (bound-and-true-p emacsvox--protected-completion-default)))
+        arguments
+      (cons
+       (mapcar
+        (lambda (item)
+          (let* ((name (if (consp item) (car item) item))
+                 (source (if (and titles (stringp name)) (emacsvox--protect-buffer-name name) name))
+                 (marked (emacsvox--protect-default-choice source)))
+            (cond ((eq marked name) item)
+                  ((consp item) (cons marked (cdr item)))
+                  (t marked))))
+        (car arguments))
+       (cdr arguments)))))
 
 (defun emacsvox-advice-completion--protect-buffer-input (&optional partial)
   "Keep buffer title masks on a completed name or a history entry.
@@ -466,6 +472,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   "Speak the history or completion element just inserted."
   (unless (emacsvox-aural--password-input-start)
     (emacsvox-advice-completion--protect-buffer-input)
+    (emacsvox--protect-default-input)
     (emacsvox--protect-command-buffer-names)
     (emacsvox-icon 'select-object)
     (tts-with-punctuations

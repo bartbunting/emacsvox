@@ -481,15 +481,45 @@ Match the strings Emacs printed without reading or evaluating the input."
                  kind)))
             (setq pos (string-search literal input (+ pos (length literal))))))))))
 
+(defvar-local emacsvox--protected-completion-default nil
+  "Default with masks from the prompt, the value and matching input.")
+
+(defun emacsvox--remember-completion-default (value)
+  "Protect matching copies of VALUE and return their positions."
+  (when (and (stringp value) (not (string-empty-p value)))
+    (let ((copies (emacsvox--prompt-default-copies value))
+          (copy (substring-no-properties value)))
+      (emacsvox--protect-default-copies value copies copy)
+      (when (text-property-not-all 0 (length copy) 'emacsvox-aural--password-source nil copy)
+        (setq emacsvox--protected-completion-default copy)
+        (emacsvox--protect-default-copies copy copies))
+      copies)))
+
+(defun emacsvox--protect-default-choice (name)
+  "Return NAME with the default's masks when it is the same choice."
+  (when (and emacsvox--protected-completion-default
+             (equal name emacsvox--protected-completion-default))
+    (setq name (copy-sequence name))
+    (emacsvox--protect-default-copies emacsvox--protected-completion-default nil name))
+  name)
+
+(defun emacsvox--protect-default-input (&optional partial)
+  "Restore the default's masks on matching input, allowing a prefix if PARTIAL."
+  (when-let* (((minibufferp))
+              (source emacsvox--protected-completion-default)
+              (input (minibuffer-contents-no-properties))
+              ((not (string-empty-p input)))
+              ((if partial (string-prefix-p input source) (equal input source))))
+    (emacsvox--protect-default-copies (substring source 0 (length input))
+                                       (list (minibuffer-prompt-end)))))
+
 (defun emacsvox--prepare-minibuffer-default ()
   "Protect existing copies of the default and return any separate value."
   (let* ((raw (if (consp minibuffer-default) (car minibuffer-default) minibuffer-default))
          (value (if (and (stringp raw) (emacsvox--buffer-name-prompt-p))
                     (emacsvox--protect-buffer-name raw)
                   raw))
-         (copies (and (stringp value) (not (string-empty-p value))
-                      (emacsvox--prompt-default-copies value))))
-    (when copies (emacsvox--protect-default-copies value copies))
+         (copies (emacsvox--remember-completion-default value)))
     (and (not copies) (stringp minibuffer-default) value)))
 
 (defun emacsvox--minibuffer-prompt-text ()

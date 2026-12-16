@@ -1232,5 +1232,72 @@
                                                       emacsvox-aural-presentation-history)))))))))))
       (delete-process tts-speaker-process))))
 
+(defun emacsvox-completion-test--default (reader kind keys &optional initial)
+  "Run READER with a default protected by KIND and press KEYS.
+INITIAL inserts the default as editable input."
+  (unless (display-graphic-p) (ert-skip "This test needs a real minibuffer"))
+  (require 'emacsvox-keymap)
+  (let* ((tts-speaker-process (make-pipe-process :name "default-test" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (completion-auto-select nil) (completion-styles '(basic))
+         (minibuffer-completion-auto-choose nil) (completion-cycle-threshold nil)
+         (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-notifications-buffer (generate-new-buffer " *Test notifications*"))
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (name "PrivateText")
+         (marked (concat (propertize "Private" 'secret t) "Text"))
+         (value (if (eq kind 'value) marked name))
+         (prompt (format-prompt "Pick" (if (eq kind 'prompt) marked name)))
+         (minibuffer-history (list name))
+         (unread-command-events (append (kbd keys) '(7 7)))
+         result reviewed packets)
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text) (push text packets) (funcall queue text))))
+            (setq result
+                  (minibuffer-with-setup-hook
+                      (lambda ()
+                        (add-hook 'minibuffer-exit-hook
+                                  (lambda ()
+                                    (setq reviewed (emacsvox-aural--feedback-copy
+                                                    (emacsvox-aural-source-substring
+                                                     (point-min) (point-max)))))
+                                  nil t))
+                    (funcall reader prompt (list "Another" name) nil nil
+                             (and initial name) 'minibuffer-history value)))
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+          (should reviewed)
+          (let* ((spoken (apply #'concat (nreverse packets)))
+                 (trace (format "%S" (list spoken reviewed emacsvox-aural-presentation-history
+                                           (with-current-buffer emacsvox-notifications-buffer
+                                             (buffer-string))))))
+            (should (string-search "Text" spoken))
+            (if (eq kind 'plain)
+                (should (string-search name spoken))
+              (should-not (string-search "rivate" trace)))
+            (list result spoken)))
+      (delete-process tts-speaker-process)
+      (kill-buffer emacsvox-notifications-buffer))))
+
+(ert-deftest emacsvox-completion-graphical-protected-default ()
+  "Keep masks from the prompt or default on Tab, history and review."
+  (pcase-dolist (`(,kind ,keys ,answer)
+                 '((value "P TAB C-e l RET" "PrivateText")
+                   (prompt "P TAB C-e l RET" "PrivateText")
+                   (prompt "M-p C-e b RET" "PrivateText")
+                   (prompt "? M-<down> M-<down> M-RET" "PrivateText")
+                   (value "? M-<down> M-<down> M-RET" "PrivateText")
+                   (value "? M-<down> M-RET" "Another")
+                   (value "A TAB C-e l RET" "Another")
+                   (plain "P TAB C-e l RET" "PrivateText")))
+    (ert-info ((format "%s %s" kind keys))
+      (pcase-let ((`(,actual ,spoken)
+                   (emacsvox-completion-test--default #'completing-read kind keys)))
+        (should (equal actual answer))
+        (when (equal answer "Another") (should (string-search answer spoken)))))))
+
 (provide 'emacsvox-completion-tests)
 ;;; emacsvox-completion-tests.el ends here
