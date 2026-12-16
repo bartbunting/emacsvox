@@ -837,6 +837,39 @@
         (should-not (get-text-property 1 'emacsvox-hidden-block))
         (should (= (point) 1))))))
 
+(ert-deftest emacsvox-speak-block-graphical-review-reads-only-the-quotation ()
+  "Keep the fold confirmation in Messages and queue the cue with the reading."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-hide)
+  (save-window-excursion
+    (dolist (emacsvox-use-icons '(t nil))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "> Alpha\n> Beta\nTail\n")
+        (goto-char 3)
+        (let* ((emacsvox-speak-messages t) (inhibit-message nil)
+               (emacsvox-last-message nil) (message-log-max t)
+               (this-command 'emacsvox-hide-speak-block-sans-prefix)
+               (action (lambda () (call-interactively this-command))))
+          (dotimes (index 2)
+            (let* ((output (emacsvox-test--block-output action))
+                   (wire (car output))
+                   (plan (cadr output))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+              (should (invisible-p (line-beginning-position 2)))
+              (should-not (string-match-p "Hid\\|Tail" wire))
+              (should (string-match-p "Alpha.*Beta" wire))
+              (should (= (1- (length (split-string wire "ellipses")))
+                         (if (and emacsvox-use-icons (zerop index)) 1 0)))
+              (should (equal (emacsvox-aural-concrete-plan-object-id plan) '(block 1 16)))
+              (should (eq (plist-get facts :visibility) 'folded))
+              (should (eq (and (memq 'state-changed (plist-get facts :events)) t)
+                          (zerop index)))
+              (when (zerop index)
+                (with-current-buffer "*Messages*"
+                  (goto-char (point-max))
+                  (should (search-backward "Hid 2 citation lines" nil t)))))))))))
+
 (ert-deftest emacsvox-speak-block-graphical-reports-the-actual-visibility ()
   "Identify a single quotation and summarize a whole scan without logging failures."
   (skip-unless (display-graphic-p))

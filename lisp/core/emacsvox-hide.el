@@ -228,9 +228,14 @@ STRING is the token's text."
                    'inspection
                  'state-change))))
     (unless emacsvox-hide--summarizing
-      (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
-          (let ((emacsvox-last-message nil)) (report))
-        (report)))))
+      (cond
+       ((and (eq this-command 'emacsvox-hide-speak-block-sans-prefix)
+             (eq (plist-get facts :visibility) 'folded))
+        ;; Keep the confirmation in Messages without competing with the reading.
+        (let ((emacsvox-speak-messages nil)) (message "%s" text)))
+       ((equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+        (let ((emacsvox-last-message nil)) (report)))
+       (t (report))))))
 
 (defun emacsvox-hide-current-block (prefix)
   "Hide block starting on current line identified by  PREFIX.
@@ -449,10 +454,15 @@ Use the first body line in case the visible header has been edited."
 (defun emacsvox-hide-speak-block-sans-prefix ()
   "Speaks current block after stripping its prefix. "
   (interactive)
-  (unless (get-text-property (point) 'emacsvox-hidden-block)
-    (emacsvox-hide-current-block
-     (emacsvox-hide-get-block-prefix)))
-  (when-let* ((key (get-text-property (point) 'emacsvox-hide-block-prefix)))
+  (let* ((new (unless (get-text-property (point) 'emacsvox-hidden-block)
+                (emacsvox-hide-current-block (emacsvox-hide-get-block-prefix))))
+         (key (get-text-property (point) 'emacsvox-hide-block-prefix)))
+    (when key
+      (emacsvox-hide--read-block key new))))
+
+(defun emacsvox-hide--read-block (key new)
+  "Read the block with prefix KEY.  Signal a fold only if NEW."
+  (let ((kind (get-text-property (point) 'emacsvox-hidden-block)))
     (pcase-let* ((`(,start . ,end) (emacsvox-hide--block-bounds))
                  (prefix (emacsvox-hide--prefix-text key start end))
                  (copy (emacsvox-hide--review-copy start end))
@@ -474,7 +484,14 @@ Use the first body line in case the visible header has been edited."
               (setq icon 'scroll text (substring text 0 (1- (point)))))
           (when emacsvox-speak-paragraph-personality
             (emacsvox-speak--mark-paragraphs (point-min) (point-max) text))))
-      (emacsvox-aural--submit-passage text icon))))
+      (let ((emacsvox-aural-submission-facts
+             (emacsvox-aural-merge-facts
+              emacsvox-aural-submission-facts
+              (if new (emacsvox-hide--facts 'folded kind)
+                '(:states (folded) :visibility folded)))))
+        (emacsvox-aural--submit-passage
+         (emacsvox-speak--line-object text (list 'block start end))
+         (delq nil (list (when new 'ellipses) icon)))))))
 
 (provide 'emacsvox-hide)
 

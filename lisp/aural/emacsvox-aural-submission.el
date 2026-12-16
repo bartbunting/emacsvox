@@ -717,18 +717,21 @@ cue-specific adapter policy."
 
 (defun emacsvox-aural--submit-passage (text &optional icon)
   "Read source TEXT with optional ICON as one continuous presentation.
+ICON may also be a list of cues to play in order before the text.
 Preserve the source objects and voices within that reading."
   ;; A cue attaches to the first run.  Omit a folded prefix before
   ;; binding it so subsequent visibility filtering cannot drop the cue.
-  (when icon (setq text (emacsvox-aural--feedback-copy text)))
+  (when icon
+    (setq text (emacsvox-aural--feedback-copy text)
+          icon (ensure-list icon)))
   (if (or tts-quiet (string-empty-p text))
-      (when icon (emacsvox-aural-present-legacy-icon icon))
+      (mapc #'emacsvox-aural-present-legacy-icon icon)
     (let ((emacsvox-aural--source-passage text))
       (emacsvox-aural-submit
        text :module (or emacsvox-aural-module 'core) :occasion 'continuous
        :interruption-policy (if tts-stop-immediately 'lane 'none)
        :compatibility-actions
-       (when icon (list (emacsvox-aural-compatibility-icon icon)))))))
+       (mapcar #'emacsvox-aural-compatibility-icon icon)))))
 
 (cl-defun emacsvox-aural-submit-notification
     (content
