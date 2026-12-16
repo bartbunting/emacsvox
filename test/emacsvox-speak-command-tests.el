@@ -687,6 +687,51 @@
             (should (equal (buffer-string) "zvqwritten")))
           (should (zerop (buffer-size buffer))))))))
 
+(ert-deftest emacsvox-speak-block-preserves-voices-and-muted-words ()
+  "The fold voice must leave marked text alone during and after review."
+  (require 'emacsvox-hide)
+  (with-temp-buffer
+    (let ((emacsvox-speak-messages nil) (current-prefix-arg nil)
+          (this-command 'emacsvox-hide-or-expose-block) (voice-lock-mode t) review)
+      (insert "> Plain " (propertize "Strong" 'face 'bold) "\n> "
+              (propertize "Private" 'personality 'inaudible) " "
+              (propertize "Quiet" 'personality 'voice-smoothen) "\nTail\n")
+      (goto-char 1)
+      (set-buffer-modified-p nil)
+      (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                 (lambda (face) (and (eq face 'bold) 'voice-bolden))))
+        (call-interactively this-command)
+        (overlay-put (make-overlay 4 5) 'face 'bold)
+        (let* ((line (emacsvox-aural-source-substring 1 (line-end-position)))
+               (header (emacsvox-aural-annotate-source-text line)))
+          (should (eq (get-text-property 5 'personality header)
+                      emacsvox-hidden-header-line-personality))
+          (should-not (get-text-property 5 'personality line))
+          (should (eq (emacsvox-aural--string-style
+                       header 3 (emacsvox-aural--string-face-snapshot header 3))
+                      'voice-bolden))
+          (should-not (get-text-property (string-search "Strong" header)
+                                         'personality header)))
+        (goto-char 1)
+        (let ((this-command 'emacsvox-hide-speak-block-sans-prefix))
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest _)
+                       (setq review (emacsvox-aural-prepare-text text)))))
+            (call-interactively this-command)))
+        (pcase-dolist (`(,word ,voice)
+                       '(("Strong" bolden) ("Private" inaudible) ("Quiet" smoothen)))
+          (let ((plan (emacsvox-aural-concrete-plan-at (string-search word review) review)))
+            (should (eq (emacsvox-aural-concrete-content-voice-request
+                         (emacsvox-aural-concrete-plan-content plan))
+                        voice))))
+        (call-interactively this-command)
+        (should-not (get-text-property 3 'personality))
+        (should (eq (get-text-property (1- (search-forward "Private")) 'personality)
+                    'inaudible))
+        (should (eq (get-text-property (1- (search-forward "Quiet")) 'personality)
+                    'voice-smoothen))
+        (should-not (buffer-modified-p))))))
+
 (ert-deftest emacsvox-speak-message-repeat-copies-only-the-replayed-line ()
   "Logging, repetition counts and multiline messages must preserve a mask."
   (let ((message-log-max 300)

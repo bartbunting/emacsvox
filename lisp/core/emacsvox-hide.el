@@ -44,6 +44,26 @@
 (defvar emacsvox-hidden-header-line-personality 'voice-annotate
   "Personality used to identify header lines of blocks.")
 
+(defun emacsvox-hide--annotate (text)
+  "Apply the fold voice to plain text in a speech copy of TEXT.
+Resolve faces at reading time, including any added after folding."
+  (let ((start (and emacsvox-hidden-header-line-personality
+                    (text-property-not-all 0 (length text) 'emacsvox-hidden-block nil text))))
+    (when start
+      (setq text (copy-sequence text))
+      (while (< start (length text))
+        (let ((end (next-property-change start text (length text))))
+          (when (and (get-text-property start 'emacsvox-hidden-block text)
+                     (not (get-text-property start 'personality text))
+                     (not (emacsvox-aural--string-style
+                           text start (emacsvox-aural--string-face-snapshot text start))))
+            (put-text-property start end 'personality emacsvox-hidden-header-line-personality
+                               text))
+          (setq start end))))
+    text))
+
+(add-hook 'emacsvox-aural-source-annotation-functions #'emacsvox-hide--annotate)
+
 ;; forcibly set this to t to avoid a possible Emacs bug:
 (cl-declaim (special line-move-ignore-invisible))
 (setq line-move-ignore-invisible t)
@@ -188,8 +208,7 @@ Returns t if a block was found and hidden."
             (add-text-properties
              begin (point)
              (list 'emacsvox-hide-block-prefix (nth 2  prefix)
-                   'emacsvox-hidden-block (cl-first prefix)
-                   'personality emacsvox-hidden-header-line-personality)))
+                   'emacsvox-hidden-block (cl-first prefix))))
           (message "Hid %s  %s lines"
                    count (cl-first prefix))
           t)
@@ -230,8 +249,7 @@ also be inside the body when an article is folded automatically."
           (add-text-properties start end
                                (list 'invisible nil
                                      'intangible nil
-                                     'cursor-intangible nil
-                                     'personality nil)))
+                                     'cursor-intangible nil)))
         (message "Exposed %s block containing %s lines"
                  block-name
                  (count-lines start end))
@@ -347,7 +365,7 @@ buffer to be hidden or exposed."
         ;; The reusable speech buffer is also searchable by word expansion.
         (remove-list-of-text-properties
          0 (length text) (list 'invisible 'intangible 'cursor-intangible
-                               'emacsvox-hide-block-prefix 'emacsvox-hidden-block
+                               'emacsvox-hide-block-prefix
                                emacsvox-aural-source-invisible-property) text)
         (with-temp-buffer
           (insert text)
