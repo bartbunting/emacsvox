@@ -826,6 +826,9 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 ;;;  advice completion functions to speak:
 
+(advice-add 'dabbrev--abbrev-at-point :filter-return
+            #'emacsvox-advice-completion--abbreviation)
+
 (emacsvox-advice--define-interactive-after-advice
     (dabbrev-expand dabbrev-completion)
     "Speak the expanded dabbrev text."

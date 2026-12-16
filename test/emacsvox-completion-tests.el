@@ -352,6 +352,43 @@
           (speak "foobar"))))
       (should-not tts-stop-immediately))))
 
+(ert-deftest emacsvox-dabbrev-error-protects-middle-of-word ()
+  "An unmarked character on either side must not expose the whole word."
+  (dolist (cmd '(dabbrev-expand dabbrev-completion))
+    (dolist (kind '(plain secret overlay fold))
+      (ert-info ((format "%s %s" cmd kind))
+        (with-temp-buffer
+          (let ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+                (completion-in-region-function #'completion--in-region)
+                (completion-auto-help nil) (completion-cycle-threshold nil)
+                (minibuffer-message-timeout 0) (emacsvox-speak-messages nil)
+                (emacsvox-last-message nil) (this-command cmd) last-command
+                (word "xyMangoZed") failure spoken)
+            (insert "Try " word)
+            (save-excursion (insert ")"))
+            (pcase kind
+              ('secret (put-text-property 7 12 'secret t))
+              ('overlay (overlay-put (make-overlay 7 12) 'secret t))
+              ('fold (overlay-put (make-overlay 7 12) 'invisible t)))
+            (should-not (emacsvox-aural--protected-input-p))
+            (condition-case err
+                (should-not (call-interactively cmd))
+              (user-error (setq failure err)))
+            (should (equal (buffer-string) "Try xyMangoZed)"))
+            ;; Some providers display “No match” without quoting the word.
+            (if (not failure)
+                (should (eq cmd 'dabbrev-completion))
+              (should (string-search word (error-message-string failure)))
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest args)
+                           (setq spoken (list text (plist-get args :facts))))))
+                (emacsvox-error-handler failure nil cmd))
+              (should (equal spoken (list emacsvox-last-message '(:events (operation-failed)))))
+              (dolist (part '("No dynamic expansion" "xy" "Zed"))
+                (should (string-search part emacsvox-last-message)))
+              (should (eq (and (string-search "Mango" emacsvox-last-message) t)
+                          (eq kind 'plain))))))))))
+
 (ert-deftest emacsvox-dabbrev-expansion-survives-other-buffer-output ()
   "Pending output can expand an unrelated value before the command speaks."
   (dolist (kind '(other-buffer edit moved hidden newer))

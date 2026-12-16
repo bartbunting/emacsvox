@@ -120,6 +120,15 @@ masked edit feedback if the replacement is in a password field."
    :compatibility-actions
    (when icon (list (emacsvox-aural-compatibility-icon icon)))))
 
+(declare-function emacsvox--extract-kill "emacsvox-advice-editing")
+
+(defun emacsvox-advice-completion--abbreviation (word)
+  "Keep source protection on the WORD Dabbrev quotes or restores.
+Dabbrev has already found the start, including any skipped punctuation.
+Use the same speech-only properties as a copy, leaving the letters intact."
+  (save-match-data
+    (emacsvox--extract-kill (lambda (&rest _) word) (- (point) (length word)) (point))))
+
 (defun emacsvox-advice-completion--dabbrev-start ()
   "Return the start of the last Dabbrev expansion if it ends at point."
   (when-let* ((text (bound-and-true-p dabbrev--last-expansion))
