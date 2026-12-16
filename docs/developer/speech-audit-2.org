@@ -89,9 +89,8 @@ and enabled diagnostic logs.
 - Listen for one completion sound on Return in Vertico. Check Ido’s
   completion counts and confirmation messages on both speech routes.
   Check Han, Kana and Hangul pronunciation with the target voices.
-- Review protected defaults in standard completion and Ido, Ido’s
-  sounds on rotation, EWW filters and chapter boundaries in whole-book
-  reading.
+- Check Ido buffer actions, directory feedback, EWW filters and
+  chapter boundaries in whole-book reading.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=.
@@ -414,6 +413,45 @@ After Tab or =C-u= and Return, reading the line could reveal the
 ending Emacs had just inserted. Emacs strips properties while
 replacing the field. The new text now keeps the mask, and the public
 part of the existing prefix stays readable.  (=2f2216c9b=)
+
+** Defaults in standard completion
+
+A default can appear in the prompt, the editable input, history and the
+list of choices. Protecting one copy left the others readable. Emacsvox
+now carries the marked parts to matching copies, including the text
+inserted by Tab. Other choices stay readable.  (=229e872d0=)
+
+** The choice itself
+
+A list entry could carry its own protection, even when the prompt
+and default were plain. Inserting it or recalling it with =M-p=
+dropped the marks. Speech now uses the original entry to restore
+those marks without asking the completion provider to run again.
+(=47241986a=)
+
+** Shared letters in standard completion
+
+When two names began alike, their order could determine whether Tab
+spoke a private prefix. The shared part now keeps the protection
+from all matching names until an exact choice is known. An exact
+public name stays readable even if it starts a longer private name.
+(=c5dee7171=)
+
+** Defaults and history in Ido
+
+Ido moved the default to the front of its list and could discard a
+marked choice with the same name. The prompt, suggestions and history
+now retain the protection from the original entry and the default.
+The command still receives the name it selected.  (=12538b986=)
+
+** Replacing a private choice in Ido
+
+A private match beyond the visible list could leave shared letters
+readable. Deleting a private choice could make the next
+public choice sound like a password. Ido now protects shared letters
+even in the middle of a name. The protection follows the choice across
+refreshes and ends when you replace it. A private input field keeps
+its protection for the whole prompt.  (=825870701=)
 
 ** Repeating a command
 
@@ -947,6 +985,36 @@ Return to accept the answer. The other required a match. Speech
 now distinguishes a confirmation request from a rejected answer.
 A successful Return leaves the prompt without either message.
 (=28b27b562=)
+
+** Incomplete regular expressions in Ido
+
+Ido puts a regular expression error where the first match usually
+appears. Speech counted the error as one choice. It now reads the
+explanation in its existing voice and reports a failed match without
+a selection.  (=3f64a30f5=)
+
+** The sound for more choices in Ido
+
+With the display limit set to zero, Ido played the ellipsis sound even
+when you could review every choice. The sound now follows truncation.
+Emacs 30 and 31 still shorten a list at the 999th item when the limit
+is zero.  (=8734f3f48=)
+
+** Which Ido choice is selected
+
+Rotating a list spoke the right words but gave all the choices one
+generic identity. Each visible name now has its own position in the
+displayed list. The first has focus. When the input already matches
+the only choice, it carries the selection even without a separate
+preview.  (=ecbe10e24=)
+
+** Reviewing Ido input
+
+After =C-e l= read the prompt and input, the automatic list could
+interrupt it. The same refresh repeated the choices over the column
+number at End. An unchanged list now stays quiet during review.
+=C-s= and =C-r= still confirm the name and count when there is only
+one choice.  (=c854febc8=)
 
 ** Semantic completion
 
