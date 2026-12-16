@@ -606,6 +606,11 @@ Check shared or circular containers once without copying their contents."
                     (when-let* ((props (text-properties-at pos item)))
                       (push props pending))
                     (setq pos (next-property-change pos item end))))))
+             ;; Help's optional edit link keeps the real setting even when
+             ;; its label only says whether a key has been configured.
+             ((and (consp item) (symbolp (car item)) (get (car item) 'emacsvox-sensitive)
+                   (pcase item (`(,_ ,_ ,(pred bufferp) ,(pred bufferp)) t)))
+              (setq hidden t))
              ((consp item) (push (cdr item) pending) (push (car item) pending))
              ((hash-table-p item)
               (maphash (lambda (key val) (push key pending) (push val pending)) item))

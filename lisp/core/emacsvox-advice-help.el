@@ -202,13 +202,18 @@ code point, nearby display text and even masked widget properties."
   "Use BUFFER's privacy rules for each printed VALUE of VARIABLE.
 Emacs supplies START and END for the current, global and original
 values separately.  Keep editing the real value through ORIGINAL."
-  (when-let* ((safe (with-current-buffer buffer
-                      (when (emacsvox-aural--private-printed-value-p value)
-                        (emacsvox-aural--feedback-argument value)))))
+  (when-let* ((safe
+               (with-current-buffer buffer
+                 (cond
+                  ((get variable 'emacsvox-sensitive)
+                   (if (or (null value) (equal value "")) "Unset" "Configured"))
+                  ((emacsvox-aural--private-printed-value-p value)
+                   (let ((text (emacsvox-aural--feedback-argument value)))
+                     (prin1-to-string (if (string-empty-p text) "hidden text" text))))))))
     (goto-char start)
     (skip-chars-forward " \n" end)
     (delete-region (point) end)
-    (insert (prin1-to-string (if (string-empty-p safe) "hidden text" safe)))
+    (insert safe)
     (setq end (point)))
   (funcall original start end variable value buffer))
 

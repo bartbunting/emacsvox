@@ -527,6 +527,45 @@
 (defvar emacsvox-test--help-value nil
   "Public explanation of this option.")
 
+(ert-deftest emacsvox-help-sensitive-option-status-keeps-the-edit-link ()
+  "Show whether a key is set and reserve the value for the edit command."
+  (require 'help-fns)
+  (require 'emacsvox-bookshare)
+  (save-window-excursion
+    (let ((old (get-buffer (help-buffer)))
+          (variable 'emacsvox-bookshare-api-key)
+          (emacsvox-speak-messages nil) (help-window-select nil)
+          (help-enable-variable-value-editing t))
+      (when old (with-current-buffer old (rename-buffer " *old help*" t)))
+      (unwind-protect
+          (with-temp-buffer
+            (let ((source (current-buffer)))
+              (dolist (value '(nil "" "SyntheticBookKey"))
+                (cl-progv (list variable) (list value)
+                  (describe-variable variable source)
+                  (with-current-buffer (help-buffer)
+                    (goto-char (point-min))
+                    (should (search-forward (if (equal value "SyntheticBookKey")
+                                                "Configured" "Unset") nil t))
+                    (backward-char)
+                    (let* ((edit (get-text-property (point) 'help-fns--edit-variable))
+                           (line (emacsvox-aural-source-substring
+                                  (line-beginning-position) (line-end-position)))
+                           (report (with-output-to-string
+                                     (describe-text-properties (point) standard-output))))
+                      (should (eq (car edit) variable))
+                      (should (equal (cadr edit) value))
+                      (should (eq (nth 2 edit) source))
+                      (should (eq (key-binding "e") 'help-fns-edit-variable))
+                      (should-not (string-search "SyntheticBookKey" (buffer-string)))
+                      (should (string-search "help-fns--edit-variable" report))
+                      (should-not (string-search "SyntheticBookKey" (prin1-to-string report)))
+                      (should-not (string-search "SyntheticBookKey"
+                                                 (prin1-to-string
+                                                  (emacsvox-aural--replay-copy line))))))))))
+        (when-let* ((help (get-buffer (help-buffer)))) (kill-buffer help))
+        (when old (with-current-buffer old (rename-buffer "*Help*")))))))
+
 (ert-deftest emacsvox-help-variable-value-retains-protection ()
   "Protect only the affected value when Help compares local and global settings."
   (require 'help-fns)
