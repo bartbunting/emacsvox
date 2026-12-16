@@ -514,6 +514,36 @@
                         (should (string-match-p "End" text))
                         (should-not (string-match-p "Private" text))))))))))))))
 
+(ert-deftest emacsvox-expansion-folds-apply-to-the-announcement-only ()
+  "Automatic expansion respects source folds.  Review uses destination visibility."
+  (dolist (cmd '(dabbrev-expand dabbrev-completion hippie-expand))
+    (dolist (where '(input match mixed))
+      (ert-info ((format "%s %s" cmd where))
+        (with-temp-buffer
+          (let* ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+                 (dabbrev-case-replace nil) (dabbrev-case-fold-search t)
+                 (dabbrev-upcase-means-case-search nil) (case-fold-search t)
+                 (hippie-expand-try-functions-list '(try-expand-dabbrev))
+                 (completion-in-region-function #'completion--in-region)
+                 (completion-styles '(basic)) (completion-ignore-case t)
+                 (case-replace nil) (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+                 (this-command cmd) last-command output
+                 (start (progn (insert "xyMangoZedEnd (") (point)))
+                 (beg (+ (if (eq where 'match) (point-min) start) 2)))
+            (insert (pcase where ('input "xyMangoZed") ('mixed "XYMANGOZED") (_ "xy")))
+            (overlay-put (make-overlay beg (+ beg 5)) 'invisible t)
+            (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _)
+                         (push (emacsvox-aural--feedback-copy text) output))))
+              (call-interactively cmd))
+            (should (equal (downcase (buffer-substring-no-properties start (point)))
+                           "xymangozedend"))
+            (should (equal (mapcar #'downcase output) '("xyzedend")))
+            (should (equal (downcase (emacsvox-aural--feedback-copy
+                                      (emacsvox-aural-source-substring start (point))))
+                           (if (invisible-p (+ start 2))
+                               "xyzedend" "xymangozedend")))))))))
+
 (ert-deftest emacsvox-expansion-protection-follows-case-changes-in-length ()
   "A lengthening letter before a private suffix must not expose its end."
   (dolist (cmd '(dabbrev-expand dabbrev-completion))
