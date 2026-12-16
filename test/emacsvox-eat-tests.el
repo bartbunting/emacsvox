@@ -1793,6 +1793,25 @@ Each string is a separately settled reply.  Other steps act in the terminal."
   (should-not (emacsvox-eat-test--alternate-output
                "host$ vim" 'return "\r\nsome file\r\nother$ ")))
 
+(ert-deftest emacsvox-eat-alternate-output-distinguishes-questions-from-the-shell ()
+  "Answering a repeated question must not announce that the shell is ready."
+  (dolist (question '("Amount> " "Price$ " "> "))
+    (should-not (emacsvox-eat-test--alternate-output
+                 (concat "host$ ask\r\n" question "12") 'return
+                 (concat "\r\n" question))))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "100% complete\r\nAmount> 12\r\nhost$ echo done"
+                  'return "\r\ndone\r\nhost$ ")
+                 '("done" cue)))
+  (dolist (prompt '("host$ " "device> " "user@host:~/new$ "))
+    (let ((history (if (string-prefix-p "user@" prompt)
+                       "user@host:~$ cd new\r\n"
+                     (concat prompt "ask\r\nAmount> 12\r\n"))))
+      (should (equal (emacsvox-eat-test--alternate-output
+                      (concat history prompt "echo done") 'return
+                      (concat "\r\ndone\r\n" prompt))
+                     '("done" cue))))))
+
 (ert-deftest emacsvox-eat-alternate-output-respects-prompt-and-output-preferences ()
   "Use the ordinary foreground speech, prompt and verbosity controls."
   (let ((reply "\r\nhello\r\n$ "))
@@ -1983,7 +2002,8 @@ Each string is a separately settled reply.  Other steps act in the terminal."
   "Do not send input from a review position or an uncertain terminal."
   (dolist (case '(off review draft hidden foreign command protected prefix
                       programmatic uncertain question continuation repeated
-                      banner-question first-question other-content))
+                      banner-question first-question other-content
+                      repeated-question repeated-price))
     (let (sent)
       (emacsvox-eat-test--alternate-output
        (concat "\e[6;1H[demo] 0:bash*\e[Hhost$ echo earlier\r\nearlier\r\n"
@@ -1995,6 +2015,8 @@ Each string is a separately settled reply.  Other steps act in the terminal."
                  ('continuation "> ")
                  ('banner-question "\e[HWelcome\e[K\r\n\e[K\r\nAmount> ")
                  ('repeated "> next\r\n> ")
+                 ('repeated-question "Amount> 12\r\nAmount> ")
+                 ('repeated-price "Price$ 12\r\nPrice$ ")
                  ('first-question "\e[H\e[KAmount> \e[2;1H\e[K\e[1;9H")
                  ('other-content "\e[H\e[Khost# \e[1;7H")
                  ('foreign "Confirm? ")

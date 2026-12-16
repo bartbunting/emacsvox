@@ -394,8 +394,6 @@ prompt or a recognisable shell prompt and corroborating tmux status."
          (and (string-match-p (rx string-start (* (not (any "$#%>❯")))
                                   (any "$#%>❯") (* blank) string-end)
                               prompt)
-              ;; A bare > can repeat on every Bash continuation line.
-              (not (string-equal (string-trim prompt) ">"))
               (or (seq-some (lambda (line) (string-prefix-p prompt line))
                             (seq-take rows row))
                   ;; A Bash question still shows bash in the status bar.
@@ -403,10 +401,7 @@ prompt or a recognisable shell prompt and corroborating tmux status."
                   ;; user@host:directory prompt below a login banner.
                   (and (not (string-suffix-p ">" (string-trim-right prompt)))
                        (or (zerop row)
-                           (string-match-p
-                            (rx string-start (+ (not (any blank "@"))) "@"
-                                (+ (not (any blank ":"))) ":" (or "/" "~"))
-                            prompt))
+                           (emacsvox-eat--alternate-login-prompt-p prompt))
                        (seq-every-p #'string-blank-p (butlast (nthcdr (1+ row) rows)))
                        (string-match-p
                         (rx (+ digit) ":"

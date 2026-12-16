@@ -841,6 +841,33 @@ Screen replacements cannot establish a new output boundary."
             (setq emacsvox-eat--prompt-overflow-p nil)
             (emacsvox-eat--prune-prompt-ranges)))))))
 
+(defun emacsvox-eat--alternate-login-prompt-p (prompt)
+  "Whether PROMPT includes a login name, host and absolute or home directory."
+  (string-match-p (rx string-start (+ (not (any blank "@"))) "@"
+                      (+ (not (any blank ":"))) ":" (or "/" "~"))
+                  prompt))
+
+(defun emacsvox-eat--alternate-prompt-consistent-p (prompt history)
+  "Check PROMPT against the earliest visible command in HISTORY.
+A program can repeat a question after each answer.  Those answers
+must not outweigh a different shell prompt above the exchange."
+  (and (not (equal (string-trim prompt) ">"))
+       (or (emacsvox-eat--alternate-login-prompt-p prompt)
+           (let ((first
+                  (seq-find
+                   (lambda (line)
+                     (or (string-prefix-p prompt line)
+                         ;; A percentage or a continuation line alone
+                         ;; cannot identify the surrounding shell.
+                         (string-match-p
+                          (rx string-start
+                              (optional (not (any digit blank "$#%>❯"))
+                                        (* (not (any blank "$#%>❯"))))
+                              (any "$#%❯") blank)
+                          line)))
+                   history)))
+             (or (not first) (string-prefix-p prompt first))))))
+
 (defun emacsvox-eat--alternate-prompt (screen)
   "Return a shell-like prompt ending at the visible cursor in SCREEN.
 Require an unobstructed row.  A divider or text beyond the cursor
@@ -854,8 +881,11 @@ could belong to another pane."
               ((not (string-match-p "[│┃║|]" line)))
               (prefix (string-trim-right line))
               ((string-match-p (rx (any "$#%>❯") string-end) prefix))
-              ((<= (string-width prefix) column (string-width line))))
-    (substring line 0 (+ (length prefix) (- column (string-width prefix))))))
+              ((<= (string-width prefix) column (string-width line)))
+              (prompt (substring line 0 (+ (length prefix) (- column (string-width prefix))))))
+    (when (emacsvox-eat--alternate-prompt-consistent-p
+           prompt (seq-take (plist-get screen :rows) row))
+      prompt)))
 
 (defun emacsvox-eat--alternate-command-row (before after)
   "Find the submitted row from BEFORE on the new alternate screen AFTER.
