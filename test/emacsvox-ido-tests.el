@@ -85,8 +85,8 @@
         (ido-current-directory "/tmp/work/")
         (emacsvox-ido-cache "/tmp/old/")
         events)
-    (cl-letf (((symbol-function 'minibuffer-contents)
-               (lambda () "tw"))
+    (cl-letf (((symbol-function 'emacsvox-aural-source-substring)
+               (lambda (&rest _) "tw"))
               ((symbol-function 'abbreviate-file-name)
                (lambda (directory) directory))
               ((symbol-function 'emacsvox-icon)
@@ -208,9 +208,10 @@
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list origin first second single emacsvox-notifications-buffer)))))
 
-(defun emacsvox-ido-test--choose (keys &optional limit confirm)
+(defun emacsvox-ido-test--choose (keys &optional limit confirm reader)
   "Read a choice with KEYS, returning the result, packets, plans and cues.
-Use LIMIT for the number of visible matches.  CONFIRM keeps a unique match open."
+Use LIMIT for the number of visible matches.  CONFIRM keeps a unique match open.
+Call READER to use a custom prompt instead of the three sample choices."
   (unless (display-graphic-p) (ert-skip "Ido needs a graphical minibuffer"))
   (require 'emacsvox-advice)
   (require 'emacsvox-keymap)
@@ -245,7 +246,8 @@ Use LIMIT for the number of visible matches.  CONFIRM keeps a unique match open.
           (setq result
                 (condition-case nil
                     (with-timeout (5 (ert-fail (format "Ido did not return after %s" keys)))
-                      (ido-completing-read "Pick: " '("alpha" "alpine" "beta")))
+                      (if reader (funcall reader)
+                        (ido-completing-read "Pick: " '("alpha" "alpine" "beta"))))
                   (quit 'cancelled)))
           (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
           (list result (nreverse packets) (nreverse plans) (nreverse cues)))
@@ -299,6 +301,62 @@ Use LIMIT for the number of visible matches.  CONFIRM keeps a unique match open.
             (should (equal (plist-get facts :events) '(completion-input-updated)))
             (should (= (plist-get facts :completion-index) -1))
             (should-not (memq 'selected (plist-get facts :states)))))))))
+
+(ert-deftest emacsvox-ido-graphical-private-field ()
+  "Protect Ido matches, completed input, review and the secondary list."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (pcase-dolist
+      (`(,kind ,keys ,expected)
+       '((secret "C-s RET" "StartSampleFrost")
+         (property "TAB C-e l RET" "StartSampleField")
+         (invisible "TAB C-e b RET" "StartSampleField")
+         (suffix "C-a C-s RET" "StartSampleFrost")
+         (secret "? RET" "StartSampleField")
+         (plain "TAB C-e b RET" "StartSampleField")))
+    (ert-info ((format "%s %s" kind keys))
+      (let ((emacsvox-aural-presentation-history nil)
+            (emacsvox-aural-presentation-history-limit 40)
+            (emacsvox-notifications-buffer (generate-new-buffer " *Ido notifications*"))
+            (case-fold-search nil)
+            reviewed help)
+        (unwind-protect
+            (let* ((read
+                    (lambda ()
+                      (minibuffer-with-setup-hook
+                          (lambda ()
+                            (let ((start (minibuffer-prompt-end)))
+                              (pcase kind
+                                ('secret (overlay-put (make-overlay start (point-max)) 'secret t))
+                                ('suffix (overlay-put (make-overlay (+ start 5) (point-max)) 'secret t))
+                                ('invisible (put-text-property start (point-max) 'invisible t))
+                                ('property (put-text-property start (point-max)
+                                                              'emacsvox-aural--password-source t))))
+                            (add-hook 'minibuffer-exit-hook
+                                      (lambda ()
+                                        (setq reviewed (emacsvox-aural--feedback-copy
+                                                        (emacsvox-aural-source-substring
+                                                         (point-min) (point-max))))
+                                        (when-let* ((buffer (get-buffer ido-completion-buffer)))
+                                          (with-current-buffer buffer
+                                            (setq help (emacsvox-aural--feedback-copy
+                                                        (emacsvox-aural-source-substring
+                                                         (point-min) (point-max)))))))
+                                      nil t))
+                        (ido-completing-read "Pick: " '("StartSampleField" "StartSampleFrost")
+                                             nil nil "StartSample"))))
+                   (out (emacsvox-ido-test--choose keys nil t read))
+                   (trace (format "%S" (list (cdr out) reviewed help
+                                             emacsvox-aural-presentation-history
+                                             (with-current-buffer emacsvox-notifications-buffer
+                                               (buffer-string))))))
+              (should (equal (car out) expected))
+              (should reviewed)
+              (when (string-prefix-p "?" keys) (should help))
+              (if (eq kind 'plain)
+                  (should (string-search "StartSampleFrost" trace))
+                (should-not (string-match-p "Sample\\|Field\\|Frost" trace))))
+          (kill-buffer emacsvox-notifications-buffer))))))
 
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here
