@@ -276,5 +276,29 @@ Use LIMIT for the number of visible matches.  CONFIRM keeps a unique match open.
             (should (= -1 (plist-get facts :completion-index)))
             (should-not (memq 'selected (plist-get facts :states)))))))))
 
+(ert-deftest emacsvox-ido-graphical-tab-input ()
+  "Announce the actual completed input once, without accepting a candidate."
+  (pcase-dolist (`(,keys ,confirm ,answer ,feedback)
+                 '(("a l TAB RET" nil "alpha" "alp, 2 choices")
+                   ("l TAB C-s RET" nil "alpine" "lp, 2 choices")
+                   ("b TAB RET" t "beta" "beta, 1 choice")))
+    (ert-info (keys)
+      (pcase-let ((`(,actual ,packets ,plans ,_)
+                   (emacsvox-ido-test--choose keys nil confirm)))
+        (should (equal actual answer))
+        (should (equal (mapconcat #'cdr
+                                  (seq-filter (lambda (e) (eq (car e) 'ido-complete))
+                                              packets))
+                       feedback))
+        (let ((changes (seq-filter (lambda (p) (eq (car p) 'ido-complete)) plans)))
+          (should changes)
+          (pcase-dolist (`(,_ ,_ ,context ,facts ,_) changes)
+            (should (eq (plist-get context :module) 'ido))
+            (should (eq (plist-get context :occasion) 'state-change))
+            (should (eq (plist-get facts :role) 'candidate))
+            (should (equal (plist-get facts :events) '(completion-input-updated)))
+            (should (= (plist-get facts :completion-index) -1))
+            (should-not (memq 'selected (plist-get facts :states)))))))))
+
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here

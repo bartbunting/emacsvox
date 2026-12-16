@@ -46,6 +46,7 @@
 
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
 (require 'ido)
 
@@ -112,34 +113,53 @@
 (defvar-local emacsvox-ido--empty nil
   "Non-nil after reporting an empty list in this Ido prompt.")
 
+(defvar-local emacsvox-ido--completed nil
+  "Non-nil when completion changed the input before Ido refreshed its list.")
+
+(defun emacsvox-ido--choices ()
+  "Return Ido's current choice count with the correct singular or plural."
+  (let ((count (length ido-matches)))
+    (format "%d %s" count (if (= count 1) "choice" "choices"))))
+
 (defun emacsvox--advice-ido-exhibit-after (&rest _)
   "Announce Ido's current choices or the transition to no matches."
-  (if (not ido-matches)
-      ;; Ido can also leave the list empty to ask for confirmation or
-      ;; to report a directory error.  Keep those outcomes distinct.
-      (when (and (minibufferp) (ido-active) ido-report-no-match
-                 (not emacsvox-ido--empty)
-                 (or (= ido-eoinput (point-max))
-                     (equal (buffer-substring-no-properties ido-eoinput (point-max))
-                            (nth 6 ido-decorations))))
-        (setq emacsvox-ido--empty t)
-        (emacsvox-aural-submit-notification
-         "No match" :module 'ido :occasion 'state-change
-         :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
-         :facts '(:role candidate :events (operation-failed) :completion-index -1)))
+  (cond
+   ((not ido-matches)
+    (setq emacsvox-ido--completed nil)
+    ;; Ido can also leave the list empty to ask for confirmation or
+    ;; to report a directory error.  Keep those outcomes distinct.
+    (when (and (minibufferp) (ido-active) ido-report-no-match
+               (not emacsvox-ido--empty)
+               (or (= ido-eoinput (point-max))
+                   (equal (buffer-substring-no-properties ido-eoinput (point-max))
+                          (nth 6 ido-decorations))))
+      (setq emacsvox-ido--empty t)
+      (emacsvox-aural-submit-notification
+       "No match" :module 'ido :occasion 'state-change
+       :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+       :facts '(:role candidate :events (operation-failed) :completion-index -1))))
+   (emacsvox-ido--completed
+    (setq emacsvox-ido--completed nil emacsvox-ido--empty nil)
+    (emacsvox-aural-submit-notification
+     (concat (emacsvox-aural-source-substring (minibuffer-prompt-end) ido-eoinput)
+             ", " (emacsvox-ido--choices))
+     :module 'ido :occasion 'state-change
+     :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+     :facts '(:role candidate :events (completion-input-updated) :completion-index -1)))
+   (t
     (setq emacsvox-ido--empty nil)
     (when (> (length ido-matches) ido-max-prospects)
       (emacsvox-icon 'ellipses))
     (tts-notify
      (concat (minibuffer-contents)
-             (format " %d choices: " (length ido-matches))
+             " " (emacsvox-ido--choices) ": "
              (if
                  (or (null ido-current-directory)
                      (string-equal ido-current-directory
                                    emacsvox-ido-cache))
                  " "
                (format "In %s"
-                       (abbreviate-file-name ido-current-directory)))))))
+                       (abbreviate-file-name ido-current-directory))))))))
 
 (advice-add
  'ido-exhibit :after
@@ -192,13 +212,14 @@
    (format "File ignoring  %s" (if ido-ignore-files 'on 'off))))
 
 (emacsvox-ido--define-advice ido-complete :after
-  (cond
-   ;; Tab explicitly asks Ido to try again.  Report the next display.
-   ((not ido-matches) (setq emacsvox-ido--empty nil))
-   ((emacsvox-ido--buffer-prompt-p)
-    (emacsvox-advice-completion--protect-buffer-input)
-    (tts-speak (emacsvox--protect-buffer-name (car ido-matches))))
-   (t (tts-speak (car ido-matches)))))
+  ;; The first match need not be the text Ido inserted.  Wait for
+  ;; `ido-exhibit' to recalculate the matches before reporting the edit.
+  (if (not ido-matches)
+      (setq emacsvox-ido--empty nil)
+    (when (emacsvox-ido--buffer-prompt-p)
+      (emacsvox-advice-completion--protect-buffer-input))
+    (setq emacsvox-ido--completed
+          (not (equal ido-text (minibuffer-contents-no-properties))))))
 
 (cl-loop
  for target in
