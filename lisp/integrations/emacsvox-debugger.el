@@ -39,6 +39,69 @@
 
 ;;;  Interactive Commands:
 
+(defvar backtrace-print-function)
+
+(defun emacsvox-debugger--private-arguments (arguments printed)
+  "Locate protected spans in PRINTED for a simple list of ARGUMENTS.
+Check each public argument against its printed text.  A protected
+string or its properties may have been shortened independently."
+  (when (and (memq backtrace-print-function '(cl-prin1 prin1))
+             (consp arguments) (proper-list-p arguments)
+             (string-prefix-p "(" printed) (string-suffix-p ")" printed))
+    (with-temp-buffer
+      (set-syntax-table emacs-lisp-mode-syntax-table)
+      (insert (substring-no-properties printed))
+      (goto-char 2)
+      (condition-case nil
+          (catch 'unknown
+            (let (spans)
+              (dolist (arg arguments)
+                (skip-chars-forward " ")
+                (let* ((start (point))
+                       (end (scan-sexps start 1)))
+                  (unless (and end (< end (point-max))) (throw 'unknown nil))
+                  (cond
+                   ((and (stringp arg) (emacsvox-aural--private-printed-value-p arg))
+                    (push (cons (1- start) (1- end)) spans))
+                   ((and (or (numberp arg) (symbolp arg)
+                             (and (stringp arg) (<= (length arg) (- end start))
+                                  (not (text-properties-at 0 arg))
+                                  (not (next-property-change 0 arg))))
+                         (equal (prin1-to-string arg) (buffer-substring start end))))
+                   (t (throw 'unknown nil)))
+                  (goto-char end)))
+              (and (= (point) (1- (point-max))) spans)))
+        (scan-error nil)))))
+
+(defun emacsvox-debugger--protect-backtrace-value (original value &rest args)
+  "Preserve speech masks on VALUE as printed by ORIGINAL with ARGS.
+A custom printer or a shortened form can hide the argument boundaries.
+In that case, protect the printed value as a whole."
+  (let ((text (apply original value args)))
+    (when (and (derived-mode-p 'backtrace-mode)
+               (emacsvox-aural--private-printed-value-p value))
+      (dolist (span (or (emacsvox-debugger--private-arguments value text)
+                        (list (cons 0 (length text)))))
+        (put-text-property (car span) (cdr span)
+                           'emacsvox-aural--password-source 'hidden text)))
+    text))
+
+(advice-add 'backtrace--print-to-string :around
+            #'emacsvox-debugger--protect-backtrace-value '((name . emacsvox)))
+
+(defun emacsvox-debugger--protect-expansion (original expand begin end &rest args)
+  "Retain the speech mask when EXPAND replaces the ellipsis from BEGIN to END.
+Call ORIGINAL with ARGS once and use the actual end of the new text."
+  (let* ((mask (get-text-property begin 'emacsvox-aural--password-source))
+         (new-end (apply original expand begin end args)))
+    (when mask
+      (with-silent-modifications
+        (put-text-property begin new-end 'emacsvox-aural--password-source mask)))
+    new-end))
+
+(advice-add 'backtrace--expand-ellipsis :around
+            #'emacsvox-debugger--protect-expansion '((name . emacsvox)))
+
 (defun emacsvox--advice-debugger-continue-after (&rest _)
   "Cue completion after an interactive debugger continue command."
   (when (ems-interactive-p 'debugger-continue)

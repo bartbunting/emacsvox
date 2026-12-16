@@ -18,6 +18,8 @@
 
 (defconst emacsvox-test--debugger-advice
   '((debugger-continue :after emacsvox--advice-debugger-continue-after)
+    (backtrace--print-to-string :around emacsvox-debugger--protect-backtrace-value)
+    (backtrace--expand-ellipsis :around emacsvox-debugger--protect-expansion)
     (backtrace-forward-frame
      :after emacsvox--advice-backtrace-forward-frame-after)
     (backtrace-backward-frame
@@ -51,6 +53,100 @@
      (equal
       (nreverse events)
       '((icon large-movement) speak-line)))))
+
+(defvar tts-default-voice)
+
+(ert-deftest emacsvox-debugger-private-frame-and-local ()
+  "Read public arguments and locals without exposing a marked value."
+  (require 'debug)
+  (require 'emacsvox-advice)
+  (require 'emacsvox-aural-history)
+  (with-temp-buffer
+    (backtrace-mode)
+    (let* ((secret (propertize "PrivateSample" 'secret ?*))
+           (backtrace-line-length 150)
+           (backtrace-frames
+            (list (backtrace-make-frame :evald t :fun 'previous :args '(one))
+                  (backtrace-make-frame
+                   :evald t :fun 'example :args (list "Visible" secret 672)
+                   :locals (list (cons 'label "ordinary") (cons 'token secret)))))
+           (backtrace-view '(:show-locals t))
+           (tts-speaker-process (make-pipe-process :name "debugger-test" :noquery t))
+           (tts-program "log-null") (tts-notify-process nil) (tts-quiet nil)
+           (tts-default-voice 'neutral)
+           (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+           (emacsvox-aural-presentation-history-limit 20)
+           (emacsvox-aural-presentation-history nil)
+           (queue (symbol-function 'tts--protocol-queue-text)) packets)
+      (unwind-protect
+          (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text) (push text packets) (funcall queue text))))
+            (backtrace-print)
+            (should (string-search "PrivateSample" (buffer-string)))
+            (should (eq secret (nth 1 (backtrace-frame-args (cadr backtrace-frames)))))
+            (call-interactively (key-binding "n"))
+            (should (equal (backtrace-get-index) 1))
+            (while (< (point) (point-max))
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (forward-line)
+              (when (< (point) (point-max)) (emacsvox-speak-line)))
+            (let ((spoken (apply #'concat (nreverse packets))))
+              (dolist (word '("example" "Visible" "672" "label" "ordinary" "token"))
+                (should (string-search word spoken)))
+              (should-not (string-search "PrivateSample" spoken))
+              (should-not (string-search "PrivateSample"
+                                         (prin1-to-string emacsvox-aural-presentation-history)))))
+        (delete-process tts-speaker-process)))))
+
+(ert-deftest emacsvox-debugger-private-frame-with-shortened-argument ()
+  "A short display limit can omit the properties of just one argument."
+  (require 'debug)
+  (require 'emacsvox-advice)
+  (with-temp-buffer
+    (backtrace-mode)
+    (let* ((secret (propertize "PrivateSample" 'secret ?*))
+           (backtrace-line-length 32)
+           (backtrace-frames
+            (list (backtrace-make-frame
+                   :evald t :fun 'example :args (list "Visible" secret 672)))))
+      (backtrace-print)
+      (should (text-property-not-all (point-min) (point-max) 'cl-print-ellipsis nil))
+      (let ((review (emacsvox-aural--feedback-copy
+                     (emacsvox-aural-source-substring (point-min) (point-max)))))
+        (should (string-search "Visible" review))
+        (should (string-search "672" review))
+        (should-not (string-search "Private" review)))
+      (backtrace-expand-ellipses t)
+      (let ((review (emacsvox-aural--feedback-copy
+                     (emacsvox-aural-source-substring (point-min) (point-max)))))
+        (should (string-search "Visible" review))
+        (should (string-search "672" review))
+        (should-not (string-search "Private" review))))))
+
+(ert-deftest emacsvox-debugger-private-frame-after-expansion ()
+  "Expanding a shortened argument must keep the rest of its value protected."
+  (require 'debug)
+  (require 'emacsvox-advice)
+  (with-temp-buffer
+    (backtrace-mode)
+    (let* ((secret (propertize (concat (make-string 84 ?x) "PrivateTail") 'secret ?*))
+           (backtrace-line-length 45)
+           (plain (concat (make-string 84 ?y) "PublicTail"))
+           (backtrace-frames
+            (list (backtrace-make-frame :evald t :fun 'example :args (list secret))
+                  (backtrace-make-frame :evald t :fun 'second :args (list plain)))))
+      (backtrace-print)
+      (should-not (string-search "PrivateTail" (buffer-string)))
+      (backtrace-expand-ellipses t)
+      (should (string-search "PrivateTail" (buffer-string)))
+      (backtrace-forward-frame)
+      (backtrace-expand-ellipses t)
+      (let ((review (emacsvox-aural--feedback-copy
+                     (emacsvox-aural-source-substring (point-min) (point-max)))))
+        (should (string-search "example" review))
+        (should (string-search "PublicTail" review))
+        (should-not (string-search "PrivateTail" review))))))
 
 (defvar debugger-outer-match-data)
 (defvar cl-print-readably)
