@@ -431,6 +431,41 @@
                   (when (and (equal prefix "xyMangoZed") (not (equal suffix "")))
                     (should (string-match-p suffix (format "%S" output)))))))))))))
 
+(ert-deftest emacsvox-dabbrev-source-name-keeps-title-protection ()
+  "The match can be public even if its source buffer has a private name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-speak)
+  (dolist (private '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (rename-buffer "ExpansionSource notes" t)
+        (insert "xyMangoExample")
+        (when private
+          (setq-local header-line-format (propertize "ExpansionSource" 'secret t)))
+        (let ((name (buffer-name)))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "xyMango")
+            (let* ((dabbrev-search-these-buffers-only (list name))
+                   (emacsvox-speak-messages t) (emacsvox-last-message nil)
+                   (this-command 'dabbrev-expand) last-command
+                   (start (with-current-buffer (messages-buffer) (point-max)))
+                   spoken)
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (call-interactively this-command))
+              (should (equal (buffer-string) "xyMangoExample"))
+              (should (member "xyMangoExample" spoken))
+              (dolist (report
+                       (list emacsvox-last-message (format "%S" spoken)
+                             (with-current-buffer (messages-buffer)
+                               (emacsvox-aural--feedback-copy
+                                (emacsvox-aural-source-substring start (point-max))))))
+                (should (string-search "Expansion found" report))
+                (should (string-search "notes" report))
+                (should (eq (and (string-search "ExpansionSource" report) t)
+                            (not private)))))))))))
+
 (ert-deftest emacsvox-dabbrev-expansion-survives-other-buffer-output ()
   "Pending output can expand an unrelated value before the command speaks."
   (dolist (kind '(other-buffer edit moved hidden newer))

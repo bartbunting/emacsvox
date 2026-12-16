@@ -272,8 +272,16 @@ both conversions discard protection on strings inside containers."
 (defvar emacsvox--replacement-status nil
   "While replacing, `pending' or the count and final message from Emacs.")
 
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+
 (defun emacsvox--advice-message-around (original &rest arguments)
   "Call ORIGINAL and speak a new message."
+  ;; Dabbrev names the buffer it searched.  The new word has its own masks.
+  (when (and (equal (car arguments) "Expansion found in `%s'")
+             (stringp (cadr arguments)))
+    (setq arguments (cons (car arguments)
+                          (cons (emacsvox--protect-buffer-name (cadr arguments))
+                                (cddr arguments)))))
   (when (and (cdr arguments) (stringp (car arguments)))
     (setq arguments (cons (emacsvox--protect-message-format
                            (car arguments) (cdr arguments))
