@@ -9959,7 +9959,9 @@ motion and inspection. Enter with @kbd{C-c C-e}.
 Edit the pending line locally and send it with @kbd{@key{RET}}. @kbd{@key{TAB}} invokes
 Emacs's @code{completion-at-point}@comma{} whose result may be displayed by a front
 end such as Corfu. Enter from semi-character or Emacs mode with @kbd{C-c C-l}.
-Line mode is not available in EAT's embedded Eshell terminal.
+If @kbd{@key{RET}} at an empty prompt gives a read-only error inside @code{tmux}@comma{}
+see @ref{EAT Full-screen Applications,using a shell inside tmux,,emacsvox,}. Line mode is unavailable in EAT's
+embedded Eshell terminal.
 @end table
 
 For an SSH session or a network device@comma{} start in semi-character mode.
@@ -10059,12 +10061,15 @@ Split and multiline prompts are collected until ready. Redisplay and typing
 do not repeat them. If several prompts arrive in one burst@comma{} feedback describes
 the final ready prompt.
 
-@kbd{C-e q p} explicitly reads the last identified prompt@comma{} even with autospeak off.
-Recognition does not require margin annotations@comma{} but it does require shell
-integration. An unintegrated remote prompt or question is ordinary output@comma{}
-read as text; the prompt preference does not silence it. The last identified
-prompt may still belong to the local shell. Use @kbd{C-e q l} for the current
-retained cursor row in that situation.
+On the main screen without shell integration@comma{} a prompt or question is
+ordinary output. You can hear it even with prompt feedback set to silent.
+Inside @code{tmux} you can use the same prompt preference with
+@ref{EAT Full-screen Applications,output on alternate screens,,emacsvox,}.
+
+@kbd{C-e q p} reads the last prompt identified by shell integration@comma{} even with
+autospeak off or margin annotations disabled. It can still be the outer
+shell's prompt when you are in @code{tmux} or a remote session. Press @kbd{C-e q l}
+to read the current cursor row.
 
 @subsection Hear input and deletion results
 
@@ -10315,24 +10320,27 @@ the integration chooser@comma{} and @kbd{C-e H /} finds individual controls.
 @item
 @kbd{b} toggles background cues and unread counts independently.
 @item
-@kbd{p} chooses ready-prompt cue@comma{} text@comma{} or silence; recognition still requires
-shell integration and automatic delivery obeys foreground autospeak.
+@kbd{p} chooses a ready cue@comma{} prompt text or silence for shell integration
+and for recognised prompts with @kbd{o} on. Automatic prompt feedback
+needs foreground speech.
 @item
 @kbd{d} chooses terse@comma{} normal@comma{} or verbose feedback.
 @item
 @kbd{a} chooses the application profile for this terminal session.
 @item
-@kbd{t} toggles editing feedback on alternate screens@comma{} for example in a
-tmux shell. It starts off for each new process. Save defaults leaves
-this switch and the application profile unchanged.
+@kbd{t} toggles typing@comma{} horizontal movement and deletion feedback on
+alternate screens.
+@item
+@kbd{o} toggles feedback after @kbd{@key{RET}} on alternate screens. See
+@ref{EAT Full-screen Applications,using a shell inside tmux,,emacsvox,} for the effect on empty input in line mode.
 @end itemize
 
 Arrows announce values and @kbd{@key{RET}} activates a control. Choice lists start
 on the current value. Browse without applying a change@comma{} then press @kbd{@key{RET}}
 to apply or @kbd{q} to cancel. Confirmations interrupt older main speech.
-The six controls above affect the terminal where you opened the menu@comma{}
-including a terminal inside Eshell. From frozen review they affect its
-source terminal.
+These controls affect the terminal where you opened the menu@comma{} including
+a terminal inside Eshell. From frozen review they affect its source
+terminal.
 
 Press @kbd{c} for @ref{Sounds And Space,Line and boundary cues,,emacsvox,}@comma{} including the cues for parts of a
 Vim word that are off screen. These settings apply across Emacsvox.
@@ -10340,8 +10348,9 @@ Press @kbd{q} to return to the EAT menu.
 
 Use @kbd{w} to save the speech@comma{} monitoring@comma{} prompt and verbosity defaults
 through Customize. Terminals with local overrides keep them. Others
-inherit the new defaults. @kbd{A} opens advanced EAT settings and @kbd{q}
-there returns to the focused menu.
+inherit the new defaults. Save defaults leaves out the application
+profile and both alternate-screen switches. @kbd{A} opens advanced EAT
+settings and @kbd{q} there returns to the focused menu.
 
 In the EAT menu@comma{} @kbd{q} returns to the originating menu entry. If you
 opened it with @kbd{C-e S}@comma{} @kbd{q} closes the menu and announces the restored
@@ -10507,27 +10516,91 @@ it as described under @ref{EAT Passwords And Privacy,Passwords and sensitive con
 
 @cindex curses applications, EAT
 @cindex alternate screen, EAT
-@cindex tmux, EAT
-@findex emacsvox-eat-toggle-alternate-screen-editing
 
 Pagers@comma{} editors@comma{} menus and dashboards often rewrite cells on screen. The
 default Terminal profile follows arrow movement and clear changes in selection
 highlighting. Each application interprets printable keys. For editing
 commands and their spoken feedback@comma{} see @ref{Vim in EAT, , Vim in EAT}.
 
-If you can type at a shell prompt inside @code{tmux} but hear no editing
-feedback@comma{} press @kbd{C-e S t} and close the menu with @kbd{q}. You can also use
-@kbd{M-x emacsvox-eat-toggle-alternate-screen-editing}. In the Terminal
-profile@comma{} you now hear typing according to your echo settings@comma{} horizontal
+@subsection Hear a shell inside tmux
+
+@cindex tmux, EAT
+@findex emacsvox-eat-toggle-alternate-screen-editing
+@findex emacsvox-eat-toggle-alternate-screen-output
+@kindex C-e S t (EAT)
+@kindex C-e S o (EAT)
+
+A shell inside @code{tmux} shares an application screen with the status bar
+and any other panes. Emacsvox normally leaves those redraws quiet. In
+the Terminal profile@comma{} you can choose separately what to hear while
+editing and after you press @kbd{@key{RET}}. Try a single pane first. An ordinary
+shell on the main screen needs neither switch.
+
+To hear results@comma{} press @kbd{C-e S o}. Wait for “Output on alternate screens
+on”@comma{} then press @kbd{q} to close the menu. You can also use
+@kbd{M-x emacsvox-eat-toggle-alternate-screen-output @key{RET}}. With automatic
+foreground speech on and the usual settings@comma{} type @code{echo hello} and
+press @kbd{@key{RET}}. You hear “hello” and then the ready cue. Press @kbd{@key{RET}} again
+at the empty prompt to hear just the cue.
+
+Emacsvox waits for the same single-line prompt to return. When it can
+still identify the command row@comma{} it reads the intervening output@comma{} up to
+eight rows and 1@comma{}000 characters. Terse feedback leaves the result for
+review. The cue means the shell appears ready. For automatic reports
+of success or failure@comma{} see @ref{EAT Shell Integration,shell integration and command status,,emacsvox,}.
+
+If auditory icons are off@comma{} the ready cue is silent. To hear the
+prompt instead@comma{} press @kbd{C-e S p 2} for Read prompt and close the menu
+with @kbd{q}. This choice also applies to shell integration in this
+terminal. The other choices under @kbd{C-e S p} are Ready cue and Silent.
+
+In line mode@comma{} the status bar can leave the live cursor in read-only
+text. With @kbd{o} on and no draft@comma{} @kbd{@key{RET}} at a recognised shell prompt
+sends one newline through EAT's input area. Emacsvox looks for an
+earlier matching prompt or a recognisable opening prompt with the
+tmux status bar visible.
+
+If you hear “Text is read-only”@comma{} check the cursor row with @kbd{C-e q l}.
+If you have no draft and want to send an empty line@comma{} press @kbd{M->} to
+move to the end of the buffer and then @kbd{@key{RET}}. To work directly with
+the shell@comma{} switch to semi-character mode with @kbd{C-c C-j} when the
+draft is empty.
+
+For editing feedback@comma{} press @kbd{C-e S t}@comma{} wait for “Editing on alternate
+screens on” and press @kbd{q}. You can also use
+@kbd{M-x emacsvox-eat-toggle-alternate-screen-editing @key{RET}}. In semi-character
+mode@comma{} you hear typing according to your echo settings@comma{} horizontal
 movement and deletions that the screen confirms. Type @code{echo hello} and
 press Left to hear “o”. Press Right to hear “End of terminal row”@comma{} then
-@kbd{C-w} to hear “hello”.
+@kbd{C-w} to hear “hello”. Press @kbd{C-c C-c} to cancel the unfinished line.
 
-An ordinary shell on the main screen needs no switch. Other programs on
-the same alternate screen can trigger editing feedback too. Use the
-same command to turn it off. The switch affects only this terminal.
-It leaves the Vim profile and automatic output speech alone. Use
-@kbd{C-e q d} to check a command's result inside @code{tmux}.
+Turning on editing alone leaves command results quiet. Both switches
+start off for each new terminal process and leave the Vim profile
+unchanged. Repeat either command to turn that switch off.
+
+If a question repeats below a different shell prompt@comma{} Emacsvox can
+withhold the ready cue and leave @kbd{@key{RET}} to EAT@. The screen alone cannot
+always distinguish a question from a shell prompt. If you are unsure@comma{}
+check the cursor row before pressing @kbd{@key{RET}}. A program that imitates a
+shell could receive a blank answer.
+
+Wait for the reply before typing again. Sending more input or changing
+the window width discards a pending reply. If only the height changes@comma{}
+Emacsvox can still read the reply when the command and all earlier
+rows remain in place.
+
+A result can stay silent if the prompt changes@comma{} the command wraps or
+scrolls off screen@comma{} or several panes redraw together. For a multiline
+paste or draft@comma{} the switch skips the reply because echoed input can
+look like a result.
+
+Check before repeating a command. Press @kbd{C-e q l} to hear whether a
+program is asking for input. If the prompt is back@comma{} press @kbd{C-e q r}
+and then @kbd{p} to read the row above it. Press @kbd{q} to return. This is
+useful when a status bar update has replaced the last change you hear
+with @kbd{C-e q d}.
+
+@subsection Review a full-screen application
 
 In a pager such as @code{less}@comma{} the cursor often stays on the status line.
 Press Down to hear the new bottom line above it@comma{} or Up to hear the new

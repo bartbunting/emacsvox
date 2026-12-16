@@ -1742,6 +1742,310 @@ the simulated clock by that many seconds."
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
+(defun emacsvox-eat-test--alternate-output (before &rest steps)
+  "Render BEFORE in EAT and return speech from input and output STEPS.
+Each string is a separately settled reply.  Other steps act in the terminal."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min))
+                  emacsvox-eat--alternate-screen-output t)
+      (let (events)
+        (unwind-protect
+            (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                      ((symbol-function 'emacsvox-aural-submit-actions)
+                       (lambda (&rest args)
+                         (when (eq (plist-get args :module) 'eat)
+                           (push 'cue events))))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args)
+                         (when (eq (plist-get args :module) 'eat)
+                           (push text events)))))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (eat-term-resize eat-terminal 40 6)
+              (emacsvox-eat-test--deliver-queued-output
+               (concat "\e[?1049h\e[6;1H[session]\e[H" before))
+              (setq events nil)
+              (dolist (step steps)
+                (cond ((stringp step) (emacsvox-eat-test--deliver-queued-output step))
+                      ((eq step 'return) (eat-self-input 1 ?\r))
+                      (t (funcall step))))
+              (nreverse events))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
+(ert-deftest emacsvox-eat-alternate-output-needs-enter-and-the-returning-prompt ()
+  "Read only the reply and give one ready cue, even on a split redraw."
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ echo hello" 'return "\r\nhello\r\nhost$ ")
+                 '("hello" cue)))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ " 'return "\r\nhost$ ")
+                 '(cue)))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ " 'return "echo fast\r\nfirst" "\r\nsecond\r\nho" "st$ "
+                  "\e[6;1H[updated]\e[4;7H" "\r\nunrelated\r\nhost$ ")
+                 '("first\nsecond" cue)))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ echo hello" "\r\nhello\r\nhost$ "))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ cat" 'return "\r\nwaiting for input\r\n"))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ vim" 'return "\r\nsome file\r\nother$ ")))
+
+(ert-deftest emacsvox-eat-alternate-output-distinguishes-questions-from-the-shell ()
+  "Answering a repeated question must not announce that the shell is ready."
+  (dolist (question '("Amount> " "Price$ " "> "))
+    (should-not (emacsvox-eat-test--alternate-output
+                 (concat "host$ ask\r\n" question "12") 'return
+                 (concat "\r\n" question))))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "100% complete\r\nAmount> 12\r\nhost$ echo done"
+                  'return "\r\ndone\r\nhost$ ")
+                 '("done" cue)))
+  (dolist (prompt '("host$ " "device> " "user@host:~/new$ "))
+    (let ((history (if (string-prefix-p "user@" prompt)
+                       "user@host:~$ cd new\r\n"
+                     (concat prompt "ask\r\nAmount> 12\r\n"))))
+      (should (equal (emacsvox-eat-test--alternate-output
+                      (concat history prompt "echo done") 'return
+                      (concat "\r\ndone\r\n" prompt))
+                     '("done" cue))))))
+
+(ert-deftest emacsvox-eat-alternate-output-respects-prompt-and-output-preferences ()
+  "Use the ordinary foreground speech, prompt and verbosity controls."
+  (let ((reply "\r\nhello\r\n$ "))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "$ echo hello" (lambda () (setq emacsvox-eat-prompt-feedback 'text))
+                    'return reply)
+                   '("hello" "$ ")))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "$ echo hello" (lambda () (setq emacsvox-eat-prompt-feedback 'silent))
+                    'return reply)
+                   '("hello")))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "$ echo hello" (lambda () (setq emacsvox-eat-verbosity 'terse))
+                    'return reply)
+                   '(cue)))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "$ echo hello" (lambda () (setq emacsvox-eat-autospeak nil))
+                 'return reply))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "$ echo hello" (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+                 'return reply))))
+
+(ert-deftest emacsvox-eat-alternate-output-follows-one-scrolling-shell ()
+  "A scrolled command still separates fresh results from visible history."
+  (let ((before "one\r\ntwo\r\nthree\r\nfour\r\n$ echo fresh"))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    before 'return "\e[Hthree\r\nfour\e[K\r\n$ echo fresh\r\nfresh\e[K\r\n$ \e[K")
+                   '("fresh" cue)))
+    (should-not (emacsvox-eat-test--alternate-output
+                 before 'return "\e[Helsewhere\r\nfour\r\n$ echo fresh\r\nwrong\r\n$ \e[K"))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "one\r\ntwo\r\nthree\r\nfour\r\n$ " 'return
+                    "\e[Htwo\r\nthree\r\nfour\e[K\r\n$ \e[K\r\n$ ")
+                   '(cue)))))
+
+(ert-deftest emacsvox-eat-alternate-output-excludes-repainted-and-private-rows ()
+  "Ignore other panes, overwritten rows, concealed cells and password echoes."
+  (should-not (emacsvox-eat-test--alternate-output
+               "$ run     │right" 'return "\r\nanswer    │private\r\n$         │right\e[3;3H"))
+  (should-not (emacsvox-eat-test--alternate-output
+               "left│$ run" 'return "\r\nprivate│answer\r\nleft│$ "))
+  (should-not (emacsvox-eat-test--alternate-output
+               "\e[2;1Hold value\e[H$ run" 'return "\r\nnew value\r\n$ "))
+  (should-not (emacsvox-eat-test--alternate-output
+               "$ run" 'return "\e[?25l\r\nhidden cursor\r\n$ "))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "$ run" 'return "\r\nshown\e[8msecret\e[28m!\r\n$ ")
+                 '("shown      !" cue)))
+  (should (equal
+           (emacsvox-eat-test--alternate-output
+            "$ run" 'return
+            (lambda ()
+              (cl-letf (((symbol-function 'read-passwd) (lambda (&rest _) "sample")))
+                (call-interactively #'eat-send-password)))
+            "\r\nsample\r\n$ ")
+           '("Secure terminal input sent"))))
+
+(ert-deftest emacsvox-eat-alternate-output-cancels-stale-submissions ()
+  "A new key, focus change, resize, profile switch or restart cancels the reply."
+  (dolist (cancel
+           (list (lambda () (eat-self-input 1 ?x))
+                 (lambda () (eat-term-send-string-as-yank eat-terminal "next"))
+                 (lambda () (let ((emacsvox-eat-autospeak nil))
+                              (emacsvox-eat--check-foreground)))
+                 (lambda () (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                                      (lambda () nil)))
+                              (emacsvox-eat--check-foreground)))
+                 (lambda () (eat-term-resize eat-terminal 50 6))
+                 (lambda () (emacsvox-eat--set-application-profile 'vim)
+                   (emacsvox-eat--set-application-profile 'terminal))))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "$ run" 'return cancel "\r\nlate\r\n$ ")))
+  (emacsvox-eat-test--alternate-output
+   "$ run" 'return
+   (lambda ()
+     (should (emacsvox-eat-toggle-alternate-screen-output 1))
+     (should-not (emacsvox-eat-toggle-alternate-screen-output 0))
+     (should-not emacsvox-eat--alternate-submission)
+     (should (emacsvox-eat-toggle-alternate-screen-output))
+     (emacsvox-eat--advance-generation)
+     (should-not emacsvox-eat--alternate-screen-output))))
+
+(defun emacsvox-eat-test--alternate-resize (height &optional width)
+  "Report a resize to HEIGHT and optional WIDTH before the next reply."
+  (let ((window-adjust-process-window-size-function
+         (lambda (_process _windows) (cons (or width 40) height))))
+    (eat--adjust-process-window-size nil (list (selected-window)))))
+
+(ert-deftest emacsvox-eat-alternate-output-matches-replies-after-height-changes ()
+  "An extra window can change the height between Return and a verified reply."
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ " 'return
+                  (lambda () (emacsvox-eat-test--alternate-resize 5))
+                  "\e[2;1Hhost$ ")
+                 '(cue)))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "earlier\r\nhost$ echo result" 'return
+                  (lambda () (emacsvox-eat-test--alternate-resize 8))
+                  "\e[3;1Hresult\r\nhost$ ")
+                 '("result" cue)))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ run" 'return "\r\nfirst"
+                  (lambda () (emacsvox-eat-test--alternate-resize 8)
+                    (emacsvox-eat-test--alternate-resize 6)
+                    (emacsvox-eat-test--finish-screen-burst))
+                  "\e[H\e[2Jhost$ run\r\nfirst\r\nsecond\r\nhost$ ")
+                 '("first\nsecond" cue))))
+
+(ert-deftest emacsvox-eat-alternate-output-rejects-uncertain-resizes ()
+  "Width changes, replaced rows and scrolling must still cancel the reply."
+  (dolist (reply '("\e[Hchanged\e[3;1Hresult\r\nhost$ "
+                   "\e[2;1Hhost$ different\e[3;1Hresult\r\nhost$ "
+                   "\e[2;1Hhost$ run more\e[3;1Hresult\r\nhost$ "
+                   "\e[3;1Hresult\r\nnew$ "))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "earlier\r\nhost$ run" 'return
+                 (lambda () (emacsvox-eat-test--alternate-resize 7))
+                 reply)))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ run" 'return
+               (lambda () (emacsvox-eat-test--alternate-resize 7 50))
+               "\r\nresult\r\nhost$ "))
+  ;; Restoring the original height must not make a scroll look safe.
+  (should-not (emacsvox-eat-test--alternate-output
+               "one\r\ntwo\r\nthree\r\nfour\r\n$ echo fresh" 'return
+               (lambda () (emacsvox-eat-test--alternate-resize 8)
+                 (emacsvox-eat-test--alternate-resize 6))
+               "\e[Hthree\r\nfour\e[K\r\n$ echo fresh\r\nfresh\e[K\r\n$ \e[K")))
+
+(ert-deftest emacsvox-eat-alternate-output-keeps-duplicates-and-bounds-long-replies ()
+  "Use the usual output limit and keep identical lines in the reply."
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "desk$ run" 'return "\r\nsame\r\nsame\r\ndesk$ ")
+                 '("same\nsame" cue)))
+  (let ((emacsvox-eat--maximum-output-lines 1))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "$ run" 'return "\r\nfirst\r\nsecond\r\nthird\r\n$ ")
+                   '("first\n2 additional lines not spoken" cue)))))
+
+(ert-deftest emacsvox-eat-alternate-output-does-not-speak-continued-input ()
+  "A late multiline echo or two submissions can include another input row."
+  (let ((draft "echo start\necho more")
+        (reply "echo start\r\necho more\r\nresult\r\n$ "))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "$ " (lambda () (eat-term-send-string-as-yank eat-terminal draft))
+                 'return reply))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "$ " (lambda ()
+                        (eat-line-mode)
+                        (goto-char (point-max))
+                        (insert draft)
+                        (eat-line-send-input))
+                 reply)))
+  (should-not (emacsvox-eat-test--alternate-output
+               "$ " 'return 'return "first\r\none\r\n$ second\r\ntwo\r\n$ ")))
+
+(ert-deftest emacsvox-eat-alternate-output-waits-for-the-whole-prompt ()
+  "A split redraw can pause at the prompt sign before the final space."
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "$ run" (lambda () (setq emacsvox-eat-prompt-feedback 'text))
+                  'return "\r\nresult\r\n$" " ")
+                 '("result" "$ "))))
+
+(ert-deftest emacsvox-eat-alternate-output-line-return-at-empty-live-prompt ()
+  "Submit exactly one newline at a live shell prompt before the status row."
+  (pcase-dolist (`(,before ,prompt)
+                 '(("\e[6;1H[demo] 0:bash*\e[H" "host$ ")
+                   ("\e[6;1H[demo] 0:tmux*\e[H" "host$ ")
+                   ("\e[6;1H[demo] 0:bash*\e[HWelcome\r\n\r\n" "demo@host:~$ ")
+                   ("host$ echo earlier\r\nearlier\r\n" "host$ ")))
+    (let (sent)
+      (should
+       (equal
+        (emacsvox-eat-test--alternate-output
+         (concat before prompt)
+         (lambda ()
+           (eat-line-mode)
+           (eat-term-set-parameter eat-terminal 'input-function
+                                   (lambda (_ text) (push text sent)))
+           (should (= (point) (eat-term-display-cursor eat-terminal)))
+           (should (< (point) (eat-term-end eat-terminal)))
+           (execute-kbd-macro (kbd "RET")))
+         (concat "\r\n" prompt))
+        '(cue)))
+      (should (equal sent '("\n"))))))
+
+(ert-deftest emacsvox-eat-alternate-output-line-return-leaves-review-and-drafts-alone ()
+  "Do not send input from a review position or an uncertain terminal."
+  (dolist (case '(off review draft hidden foreign command protected prefix
+                      programmatic uncertain question continuation repeated
+                      banner-question first-question other-content
+                      repeated-question repeated-price))
+    (let (sent)
+      (emacsvox-eat-test--alternate-output
+       (concat "\e[6;1H[demo] 0:bash*\e[Hhost$ echo earlier\r\nearlier\r\n"
+               (pcase case
+                 ('hidden "\e[?25lhost$ ")
+                 ('uncertain "\e[6;1H[demo] 0:editor*\e[3;1Hchoice> ")
+                 ;; A Bash builtin leaves the tmux status bar saying bash.
+                 ('question "Amount> ")
+                 ('continuation "> ")
+                 ('banner-question "\e[HWelcome\e[K\r\n\e[K\r\nAmount> ")
+                 ('repeated "> next\r\n> ")
+                 ('repeated-question "Amount> 12\r\nAmount> ")
+                 ('repeated-price "Price$ 12\r\nPrice$ ")
+                 ('first-question "\e[H\e[KAmount> \e[2;1H\e[K\e[1;9H")
+                 ('other-content "\e[H\e[Khost# \e[1;7H")
+                 ('foreign "Confirm? ")
+                 ('command "host$ echo $ ")
+                 (_ "host$ ")))
+       (lambda ()
+         (eat-line-mode)
+         (eat-term-set-parameter eat-terminal 'input-function
+                                 (lambda (_ text) (push text sent)))
+         (pcase case
+           ('off (setq emacsvox-eat--alternate-screen-output nil))
+           ('review (goto-char (point-min)))
+           ('draft (save-excursion (goto-char (point-max)) (insert "draft")))
+           ('protected (setq emacsvox-eat--output-skip-row-p 'protected)))
+         (let ((start (point)))
+           (condition-case nil
+               (pcase case
+                 ('prefix (execute-kbd-macro (kbd "C-u RET")))
+                 ('programmatic (eat-line-send-input))
+                 (_ (execute-kbd-macro (kbd "RET"))))
+             (text-read-only nil))
+           (should (= (point) start)))
+         (when (eq case 'draft)
+           (should (equal (emacsvox-eat--line-input-content) "draft")))))
+      (should-not sent))))
+
 (ert-deftest emacsvox-eat-raw-input-feedback-requires-safe-main-screen ()
   "Raw key feedback requires selected live-follow, main, and nonsecure state."
   (with-temp-buffer

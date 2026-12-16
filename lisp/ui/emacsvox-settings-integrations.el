@@ -274,6 +274,14 @@ The switch does not affect the Vim profile or read command output.
 A new process starts with it off.  Save defaults leaves it out."
   (interactive)
   (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-alternate-screen-editing))
+(defun emacsvox-settings-integrations--eat-output ()
+  "Hear command results and the returning prompt in a tmux shell.
+Use the Terminal profile with automatic foreground speech.  Ambiguous
+redraws stay quiet.  At a recognised empty prompt, Enter in line mode
+can send a newline.  The switch affects this terminal only and starts
+off for each new process.  Save defaults leaves it out."
+  (interactive)
+  (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-alternate-screen-output))
 (defconst emacsvox-settings-integrations--eat-choices
   '((profile emacsvox-eat-application-profile "Application profile"
              emacsvox-settings-integrations--eat-profile
@@ -335,7 +343,9 @@ A new process starts with it off.  Save defaults leaves it out."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'detail))
 (defun emacsvox-settings-integrations--eat-prompt ()
-  "Choose ready cue, prompt text or silence."
+  "Choose a cue, text or silence for ready prompts in this terminal.
+With foreground speech on, this applies to shell integration and to
+recognised prompts when output on alternate screens is enabled."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'prompt))
 (defun emacsvox-settings-integrations--eat-choice-back ()
@@ -423,7 +433,7 @@ A new process starts with it off.  Save defaults leaves it out."
     emacsvox-settings-integrations--eat-monitor
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
    ("p" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-prompt-feedback "Prompt feedback (shell integration)"))
+                    'emacsvox-eat-prompt-feedback "Prompt feedback"))
     emacsvox-settings-integrations--eat-prompt
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("d" (lambda () (emacsvox-settings-integrations--eat-label
@@ -437,6 +447,10 @@ A new process starts with it off.  Save defaults leaves it out."
    ("t" (lambda () (emacsvox-settings-integrations--eat-label
                     'emacsvox-eat--alternate-screen-editing "Editing on alternate screens"))
     emacsvox-settings-integrations--eat-editing
+    :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
+   ("o" (lambda () (emacsvox-settings-integrations--eat-label
+                    'emacsvox-eat--alternate-screen-output "Output on alternate screens"))
+    emacsvox-settings-integrations--eat-output
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)]
   ["Defaults and advanced settings"
    ("c" "Line and boundary cues, including Vim words (global)" emacsvox-aural-menu-line-cues

@@ -4364,8 +4364,10 @@ Line mode
      Edit the pending line locally and send it with ‘<RET>’.  ‘<TAB>’
      invokes Emacs's ‘completion-at-point’, whose result may be
      displayed by a front end such as Corfu.  Enter from semi-character
-     or Emacs mode with ‘C-c C-l’.  Line mode is not available in EAT's
-     embedded Eshell terminal.
+     or Emacs mode with ‘C-c C-l’.  If ‘<RET>’ at an empty prompt gives
+     a read-only error inside ‘tmux’, see *note using a shell inside
+     tmux: (emacsvox)EAT Full-screen Applications.  Line mode is
+     unavailable in EAT's embedded Eshell terminal.
 
    For an SSH session or a network device, start in semi-character mode.
 When you press ‘<TAB>’, the remote shell or device handles completion.
@@ -4466,13 +4468,15 @@ feedback still obeys foreground autospeak eligibility.
 typing do not repeat them.  If several prompts arrive in one burst,
 feedback describes the final ready prompt.
 
-   ‘C-e q p’ explicitly reads the last identified prompt, even with
-autospeak off.  Recognition does not require margin annotations, but it
-does require shell integration.  An unintegrated remote prompt or
-question is ordinary output, read as text; the prompt preference does
-not silence it.  The last identified prompt may still belong to the
-local shell.  Use ‘C-e q l’ for the current retained cursor row in that
-situation.
+   On the main screen without shell integration, a prompt or question is
+ordinary output.  You can hear it even with prompt feedback set to
+silent.  Inside ‘tmux’ you can use the same prompt preference with *note
+output on alternate screens: (emacsvox)EAT Full-screen Applications.
+
+   ‘C-e q p’ reads the last prompt identified by shell integration, even
+with autospeak off or margin annotations disabled.  It can still be the
+outer shell's prompt when you are in ‘tmux’ or a remote session.  Press
+‘C-e q l’ to read the current cursor row.
 
 12.2.3 Hear input and deletion results
 --------------------------------------
@@ -4708,21 +4712,23 @@ opens the integration chooser, and ‘C-e H /’ finds individual controls.
 
    • ‘s’ toggles automatic foreground speech.
    • ‘b’ toggles background cues and unread counts independently.
-   • ‘p’ chooses ready-prompt cue, text, or silence; recognition still
-     requires shell integration and automatic delivery obeys foreground
-     autospeak.
+   • ‘p’ chooses a ready cue, prompt text or silence for shell
+     integration and for recognised prompts with ‘o’ on.  Automatic
+     prompt feedback needs foreground speech.
    • ‘d’ chooses terse, normal, or verbose feedback.
    • ‘a’ chooses the application profile for this terminal session.
-   • ‘t’ toggles editing feedback on alternate screens, for example in a
-     tmux shell.  It starts off for each new process.  Save defaults
-     leaves this switch and the application profile unchanged.
+   • ‘t’ toggles typing, horizontal movement and deletion feedback on
+     alternate screens.
+   • ‘o’ toggles feedback after ‘<RET>’ on alternate screens.  See *note
+     using a shell inside tmux: (emacsvox)EAT Full-screen Applications.
+     for the effect on empty input in line mode.
 
    Arrows announce values and ‘<RET>’ activates a control.  Choice lists
 start on the current value.  Browse without applying a change, then
 press ‘<RET>’ to apply or ‘q’ to cancel.  Confirmations interrupt older
-main speech.  The six controls above affect the terminal where you
-opened the menu, including a terminal inside Eshell.  From frozen review
-they affect its source terminal.
+main speech.  These controls affect the terminal where you opened the
+menu, including a terminal inside Eshell.  From frozen review they
+affect its source terminal.
 
    Press ‘c’ for *note Line and boundary cues: (emacsvox)Sounds And
 Space., including the cues for parts of a Vim word that are off screen.
@@ -4731,8 +4737,9 @@ menu.
 
    Use ‘w’ to save the speech, monitoring, prompt and verbosity defaults
 through Customize.  Terminals with local overrides keep them.  Others
-inherit the new defaults.  ‘A’ opens advanced EAT settings and ‘q’ there
-returns to the focused menu.
+inherit the new defaults.  Save defaults leaves out the application
+profile and both alternate-screen switches.  ‘A’ opens advanced EAT
+settings and ‘q’ there returns to the focused menu.
 
    In the EAT menu, ‘q’ returns to the originating menu entry.  If you
 opened it with ‘C-e S’, ‘q’ closes the menu and announces the restored
@@ -4901,21 +4908,84 @@ selection highlighting.  Each application interprets printable keys.
 For editing commands and their spoken feedback, see *note Vim in EAT:
 Vim in EAT.
 
-   If you can type at a shell prompt inside ‘tmux’ but hear no editing
-feedback, press ‘C-e S t’ and close the menu with ‘q’.  You can also use
-‘M-x emacsvox-eat-toggle-alternate-screen-editing’.  In the Terminal
-profile, you now hear typing according to your echo settings, horizontal
+12.9.1 Hear a shell inside tmux
+-------------------------------
+
+A shell inside ‘tmux’ shares an application screen with the status bar
+and any other panes.  Emacsvox normally leaves those redraws quiet.  In
+the Terminal profile, you can choose separately what to hear while
+editing and after you press ‘<RET>’.  Try a single pane first.  An
+ordinary shell on the main screen needs neither switch.
+
+   To hear results, press ‘C-e S o’.  Wait for “Output on alternate
+screens on”, then press ‘q’ to close the menu.  You can also use ‘M-x
+emacsvox-eat-toggle-alternate-screen-output <RET>’.  With automatic
+foreground speech on and the usual settings, type ‘echo hello’ and press
+‘<RET>’.  You hear “hello” and then the ready cue.  Press ‘<RET>’ again
+at the empty prompt to hear just the cue.
+
+   Emacsvox waits for the same single-line prompt to return.  When it
+can still identify the command row, it reads the intervening output, up
+to eight rows and 1,000 characters.  Terse feedback leaves the result
+for review.  The cue means the shell appears ready.  For automatic
+reports of success or failure, see *note shell integration and command
+status: (emacsvox)EAT Shell Integration.
+
+   If auditory icons are off, the ready cue is silent.  To hear the
+prompt instead, press ‘C-e S p 2’ for Read prompt and close the menu
+with ‘q’.  This choice also applies to shell integration in this
+terminal.  The other choices under ‘C-e S p’ are Ready cue and Silent.
+
+   In line mode, the status bar can leave the live cursor in read-only
+text.  With ‘o’ on and no draft, ‘<RET>’ at a recognised shell prompt
+sends one newline through EAT's input area.  Emacsvox looks for an
+earlier matching prompt or a recognisable opening prompt with the tmux
+status bar visible.
+
+   If you hear “Text is read-only”, check the cursor row with ‘C-e q l’.
+If you have no draft and want to send an empty line, press ‘M->’ to move
+to the end of the buffer and then ‘<RET>’.  To work directly with the
+shell, switch to semi-character mode with ‘C-c C-j’ when the draft is
+empty.
+
+   For editing feedback, press ‘C-e S t’, wait for “Editing on alternate
+screens on” and press ‘q’.  You can also use ‘M-x
+emacsvox-eat-toggle-alternate-screen-editing <RET>’.  In semi-character
+mode, you hear typing according to your echo settings, horizontal
 movement and deletions that the screen confirms.  Type ‘echo hello’ and
 press Left to hear “o”.  Press Right to hear “End of terminal row”, then
-‘C-w’ to hear “hello”.
+‘C-w’ to hear “hello”.  Press ‘C-c C-c’ to cancel the unfinished line.
 
-   An ordinary shell on the main screen needs no switch.  Other programs
-on the same alternate screen can trigger editing feedback too.  Use the
-same command to turn it off.  The switch affects only this terminal.  It
-leaves the Vim profile and automatic output speech alone.  Use ‘C-e q d’
-to check a command's result inside ‘tmux’.
+   Turning on editing alone leaves command results quiet.  Both switches
+start off for each new terminal process and leave the Vim profile
+unchanged.  Repeat either command to turn that switch off.
 
-   In a pager such as ‘less’, the cursor often stays on the status line.
+   If a question repeats below a different shell prompt, Emacsvox can
+withhold the ready cue and leave ‘<RET>’ to EAT.  The screen alone
+cannot always distinguish a question from a shell prompt.  If you are
+unsure, check the cursor row before pressing ‘<RET>’.  A program that
+imitates a shell could receive a blank answer.
+
+   Wait for the reply before typing again.  Sending more input or
+changing the window width discards a pending reply.  If only the height
+changes, Emacsvox can still read the reply when the command and all
+earlier rows remain in place.
+
+   A result can stay silent if the prompt changes, the command wraps or
+scrolls off screen, or several panes redraw together.  For a multiline
+paste or draft, the switch skips the reply because echoed input can look
+like a result.
+
+   Check before repeating a command.  Press ‘C-e q l’ to hear whether a
+program is asking for input.  If the prompt is back, press ‘C-e q r’ and
+then ‘p’ to read the row above it.  Press ‘q’ to return.  This is useful
+when a status bar update has replaced the last change you hear with ‘C-e
+q d’.
+
+12.9.2 Review a full-screen application
+---------------------------------------
+
+In a pager such as ‘less’, the cursor often stays on the status line.
 Press Down to hear the new bottom line above it, or Up to hear the new
 top line.  Emacsvox checks that the text scrolled by one row.  A blank
 line gives your usual empty-line cue.  Page jumps and redraws without a

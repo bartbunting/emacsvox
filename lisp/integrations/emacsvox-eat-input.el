@@ -349,6 +349,18 @@ reaches this advice."
           '(eat))
   "Current Eat targets that receive native after advice.")
 
+(defun emacsvox-eat--remember-alternate-submit ()
+  "Remember the visible display for a single eligible Return in a shell."
+  (when (and emacsvox-eat--alternate-screen-output
+             (not emacsvox-eat--alternate-multiline-input-p)
+             (eq emacsvox-eat-application-profile 'terminal)
+             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+             (not (eq emacsvox-eat--output-skip-row-p 'protected))
+             (not emacsvox-eat--secure-input-active-p)
+             (emacsvox-eat--automatic-eligible-p))
+    (setq emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot))
+  (setq emacsvox-eat--alternate-multiline-input-p nil))
+
 (defun emacsvox-eat--interrupt-for-submit ()
   "Stop main speech before submitting foreground terminal input."
   (when (and eat-terminal (emacsvox-eat--foreground-p))
@@ -356,13 +368,66 @@ reaches this advice."
     ;; arriving chunk, makes the preceding response obsolete.
     (tts-stop)))
 
+(defun emacsvox-eat--empty-alternate-line-p ()
+  "Whether an interactive Return is at a live shell prompt with no draft.
+Moving to the input area can send a newline.  Require a matching earlier
+prompt or a recognisable shell prompt and corroborating tmux status."
+  (and emacsvox-eat--alternate-screen-output
+       (eq emacsvox-eat-application-profile 'terminal)
+       (bound-and-true-p eat--line-mode)
+       (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+       (not emacsvox-eat--secure-input-active-p)
+       (not (eq emacsvox-eat--output-skip-row-p 'protected))
+       (not emacsvox-eat--alternate-multiline-input-p)
+       (not (or (buffer-narrowed-p) (region-active-p)))
+       (= (point-max) (eat-term-end eat-terminal))
+       (< (point) (point-max))
+       (= (point) (eat-term-display-cursor eat-terminal))
+       (get-pos-property (point) 'read-only)
+       (emacsvox-eat--foreground-p)
+       (when-let* ((screen (emacsvox-eat--capture-screen))
+                   (prompt (emacsvox-eat--alternate-prompt screen))
+                   (rows (plist-get screen :rows))
+                   (row (plist-get screen :cursor-row))
+                   (status (car (last rows))))
+         ;; Exclude pending input that itself ends in a prompt sign.
+         (and (string-match-p (rx string-start (* (not (any "$#%>❯")))
+                                  (any "$#%>❯") (* blank) string-end)
+                              prompt)
+              (or (seq-some (lambda (line) (string-prefix-p prompt line))
+                            (seq-take rows row))
+                  ;; A Bash question still shows bash in the status bar.
+                  ;; Without history require a clear first screen or a
+                  ;; user@host:directory prompt below a login banner.
+                  (and (not (string-suffix-p ">" (string-trim-right prompt)))
+                       (or (zerop row)
+                           (emacsvox-eat--alternate-login-prompt-p prompt))
+                       (seq-every-p #'string-blank-p (butlast (nthcdr (1+ row) rows)))
+                       (string-match-p
+                        (rx (+ digit) ":"
+                            (or "sh" "bash" "dash" "zsh" "ksh" "fish" "tmux") "*")
+                        status)))))
+       (ems-interactive-p 'eat-line-send-input)))
+
 (defun emacsvox--advice-eat-line-send-input-before (&optional no-newline)
   "Prepare line input, interrupting speech only when sending a newline.
 NO-NEWLINE and edits before the terminal end leave speech running."
+  ;; The terminal's read-only display can extend below the shell prompt.
+  ;; Let EAT send the empty line through its normal editable input path.
+  (when (and (not no-newline) eat-terminal (emacsvox-eat--empty-alternate-line-p))
+    (goto-char (point-max)))
   (emacsvox-eat--output-input-boundary)
+  (when (and eat-terminal (bound-and-true-p eat--line-mode)
+             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+             (<= (eat-term-end eat-terminal) (point))
+             (save-excursion
+               (goto-char (eat-term-end eat-terminal))
+               (re-search-forward "[\r\n]" nil t)))
+    (setq emacsvox-eat--alternate-multiline-input-p t))
   (when (and (not no-newline) eat-terminal
              (<= (eat-term-end eat-terminal) (point)))
-    (emacsvox-eat--interrupt-for-submit)))
+    (emacsvox-eat--interrupt-for-submit)
+    (emacsvox-eat--remember-alternate-submit)))
 
 (defconst emacsvox-eat--before-advice
   '((eat-reset . emacsvox--advice-eat-reset-before)
@@ -1035,6 +1100,7 @@ padding, but require all unrelated rows to remain equal."
       (when (eq action 'submit)
         (when (> (or count 1) 0)
           (emacsvox-eat--interrupt-for-submit)
+          (when (= (or count 1) 1) (emacsvox-eat--remember-alternate-submit))
           (emacsvox-eat--remember-menu-submit))
         (setq emacsvox-eat--input-row-offset nil
               emacsvox-eat--input-start-row nil
@@ -1066,6 +1132,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
           (progn
             (emacsvox-eat--commit-deletion serial)
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
+        (setq emacsvox-eat--alternate-submission nil)
         (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
         (when (and serial emacsvox-eat--deletion-intent
                    (= serial

@@ -88,7 +88,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1787 commands and 274 options.
+This chapter documents a total of 1788 commands and 274 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -9955,6 +9955,24 @@ prefix ARGUMENT enable it, with zero or a negative prefix disable it.
 @end format
 @end deffn
 
+@subsubsection emacsvox-eat-toggle-alternate-screen-output
+@deffn {Command} emacsvox-eat-toggle-alternate-screen-output  (&optional argument)
+@findex emacsvox-eat-toggle-alternate-screen-output
+
+@format
+Toggle automatic shell replies on alternate screens for this EAT session.
+In the Terminal profile with foreground speech on, hear new output after
+Return when the same prompt comes back.  In line mode, Return with no
+draft at a recognised live shell prompt can send a newline even before
+the editable input area.  Other programs can imitate a shell.
+The switch starts off for each new process.  From frozen review it
+controls the source terminal.  A positive prefix ARGUMENT enables the
+switch and zero or a negative prefix disables it.
+
+(fn &optional ARGUMENT)
+@end format
+@end deffn
+
 @subsubsection emacsvox-eat-toggle-autospeak
 @deffn {Command} emacsvox-eat-toggle-autospeak  (&optional argument)
 @findex emacsvox-eat-toggle-autospeak
@@ -10026,11 +10044,13 @@ nil
 
 @defvar {User Option} emacsvox-eat-prompt-feedback
 @verbatim
-Automatic feedback for a prompt identified by EAT shell integration.
+Automatic feedback for ready shell prompts in this EAT terminal.
 Use ‘earcon’ for a ready cue, ‘text’ to read the prompt, or ‘silent’ for no
 prompt feedback.  This is independent of verbosity and obeys foreground
-autospeak.  Without shell integration, new unfinished text remains ordinary
-output, including password requests and confirmation questions.
+autospeak.  It applies to EAT shell integration and to matching prompts
+when output on alternate screens is enabled.  On the main screen without
+shell integration, unfinished text such as password requests and
+confirmation questions remains ordinary output.
 @end verbatim
 
 Default Value:

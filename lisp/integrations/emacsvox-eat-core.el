@@ -128,11 +128,13 @@ feedback, verbosity, and background monitoring remain independent."
 (make-variable-buffer-local 'emacsvox-eat-autospeak)
 
 (defcustom emacsvox-eat-prompt-feedback 'earcon
-  "Automatic feedback for a prompt identified by EAT shell integration.
+  "Automatic feedback for ready shell prompts in this EAT terminal.
 Use `earcon' for a ready cue, `text' to read the prompt, or `silent' for no
 prompt feedback.  This is independent of verbosity and obeys foreground
-autospeak.  Without shell integration, new unfinished text remains ordinary
-output, including password requests and confirmation questions."
+autospeak.  It applies to EAT shell integration and to matching prompts
+when output on alternate screens is enabled.  On the main screen without
+shell integration, unfinished text such as password requests and
+confirmation questions remains ordinary output."
   :type '(choice (const :tag "Ready cue" earcon)
                  (const :tag "Read prompt" text)
                  (const :tag "Silent" silent))
@@ -630,6 +632,12 @@ the terminal still existed instead of consulting its deleted cursor."
                    baseline snapshot diff
                    (and live emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p))))
                (live
+                (when-let* ((emacsvox-eat--automatic-feedback-allowed-p)
+                            (emacsvox-eat-autospeak)
+                            (reply (emacsvox-eat--alternate-reply snapshot)))
+                  (setq prompt (car reply))
+                  (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
+                    (setq diff (plist-put diff :collected-output output))))
                 (emacsvox-eat--screen-quiesced diff snapshot)
                 (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
                   (emacsvox-eat--present-ready-prompt prompt)))
@@ -724,11 +732,14 @@ the terminal still existed instead of consulting its deleted cursor."
       (setq emacsvox-eat--update-serial
             (1+ emacsvox-eat--update-serial)
             emacsvox-eat--screen-snapshot new)
+      (when emacsvox-eat--alternate-submission
+        (emacsvox-eat--check-alternate-display old new))
       ;; Invalidate the old screen before deciding whether to announce
       ;; the transition.  A background terminal can change applications.
       (when (and old (not (eq (plist-get old :alternate-screen)
                               (plist-get new :alternate-screen))))
         (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
+        (setq emacsvox-eat--alternate-multiline-input-p nil)
         (push (not (null (plist-get new :alternate-screen)))
               emacsvox-eat--pending-alternate-screen-transitions)
         (emacsvox-eat--cancel-completion)
@@ -908,6 +919,8 @@ the terminal still existed instead of consulting its deleted cursor."
   (emacsvox-eat--clear-sensitive-screen-state)
   (setq emacsvox-eat-application-profile 'terminal
         emacsvox-eat--alternate-screen-editing nil
+        emacsvox-eat--alternate-screen-output nil
+        emacsvox-eat--alternate-multiline-input-p nil
         emacsvox-eat--secure-input-active-p nil
         emacsvox-eat--visual-command-origin-p nil
         emacsvox-eat--last-bell-at nil
@@ -1151,6 +1164,7 @@ use the same protected text, including when inspecting scrollback."
     (emacsvox-eat--cancel-deletion)
     (setq emacsvox-eat--last-status-text nil
           emacsvox-eat-application-profile profile
+          emacsvox-eat--alternate-submission nil
           emacsvox-eat--recent-input nil
           emacsvox-eat--recent-navigation-intent nil
           emacsvox-eat--pending-navigation-intent nil
@@ -1204,6 +1218,29 @@ prefix ARGUMENT enable it, with zero or a negative prefix disable it."
         (setq emacsvox-eat--alternate-screen-editing enabled)))
     (emacsvox-eat--submit
      (format "Editing on alternate screens %s" (if enabled "on" "off"))
+     (emacsvox-eat--facts 'command-interaction 'state-changed)
+     'state-change 'button)
+    enabled))
+
+(defun emacsvox-eat-toggle-alternate-screen-output (&optional argument)
+  "Toggle automatic shell replies on alternate screens for this EAT session.
+In the Terminal profile with foreground speech on, hear new output after
+Return when the same prompt comes back.  In line mode, Return with no
+draft at a recognised live shell prompt can send a newline even before
+the editable input area.  Other programs can imitate a shell.
+The switch starts off for each new process.  From frozen review it
+controls the source terminal.  A positive prefix ARGUMENT enables the
+switch and zero or a negative prefix disables it."
+  (interactive "P")
+  (let (enabled)
+    (with-current-buffer (emacsvox-eat--control-buffer)
+      (setq enabled (if argument (> (prefix-numeric-value argument) 0)
+                      (not emacsvox-eat--alternate-screen-output)))
+      (unless (eq enabled emacsvox-eat--alternate-screen-output)
+        (setq emacsvox-eat--alternate-submission nil
+              emacsvox-eat--alternate-screen-output enabled)))
+    (emacsvox-eat--submit
+     (format "Output on alternate screens %s" (if enabled "on" "off"))
      (emacsvox-eat--facts 'command-interaction 'state-changed)
      'state-change 'button)
     enabled))
