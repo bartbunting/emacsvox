@@ -2742,7 +2742,6 @@ by the audio device's buffering latency."
                   (tts-org-fold)))
               ;; inherit environment
               (setq                           ; mirror snapshot
-               yank-excluded-properties tts-yank-excluded-properties
                char-property-alias-alist  char-alias
                emacsvox-pronounce-table pron-table
                emacsvox-pronounce-personality pron-personality
@@ -2760,7 +2759,15 @@ by the audio device's buffering latency."
                capitalization-presentation)
               (set-syntax-table syntax-table)
               (tts--protocol-sync)
-              (insert-for-yank text)          ; insert and pre-process text
+              ;; Preserve the standard face and category conversions.
+              ;; Running a paste here can rewrite the text, reveal folds
+              ;; and replace the undo action of the last real paste.
+              (insert text)
+              (let ((yank-excluded-properties tts-yank-excluded-properties)
+                    (yank-handled-properties
+                     '((font-lock-face . yank-handle-font-lock-face-property)
+                       (category . yank-handle-category-property))))
+                (remove-yank-excluded-properties (point-min) (point-max)))
               (tts--delete-invisible-text)
               (tts-handle-repeating-patterns mode)
               (when pron-table (tts-apply-pronunciations pron-table))

@@ -2072,6 +2072,65 @@
           (should-not (buffer-live-p assembly-buffer)))
       (kill-buffer outer))))
 
+(ert-deftest emacsvox-tts-reading-preserves-paste-settings-and-undo ()
+  "Reading text cannot change the next paste or disable a paste's undo action."
+  (let* ((tts-stop-immediately nil) (emacsvox-speak-messages nil)
+         (emacsvox-pronounce-table nil) (voice-lock-mode nil)
+         (emacsvox-use-icons nil) (last-command nil) (this-command 'yank)
+         (select-enable-clipboard nil) (select-enable-primary nil)
+         (interprogram-paste-function nil) (interprogram-cut-function nil)
+         (settings '(invisible intangible)) (yank-excluded-properties settings)
+         (yank-undo-function nil) (calls 0)
+         (cancel (lambda (start end) (cl-incf calls) (delete-region start end)))
+         (kill-ring (list (propertize "First" 'yank-handler (list nil nil nil cancel))
+                          (propertize "Second" 'invisible t 'intangible t)))
+         (kill-ring-yank-pointer kill-ring) queued)
+    (with-temp-buffer
+      (yank)
+      (should (eq yank-undo-function cancel))
+      (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+                ((symbol-function 'tts-voice-reset-code) (lambda () "reset"))
+                ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                ((symbol-function 'tts--protocol-queue-text) (lambda (s) (push s queued)))
+                ((symbol-function 'tts--protocol-dispatch) #'ignore))
+        (tts--speak-transaction "Reading"))
+      (should (equal queued '("Reading")))
+      (setq last-command 'yank this-command 'yank-pop)
+      (yank-pop 1)
+      (should (= calls 1))
+      (should (eq yank-excluded-properties settings))
+      (should (equal (buffer-string) "Second"))
+      (should-not (invisible-p 1))
+      (should-not (get-text-property 1 'intangible)))))
+
+(ert-deftest emacsvox-tts-reading-ignores-paste-handlers ()
+  "A paste filter must not rewrite speech or uncover invisible words."
+  (dolist (kind '(transform handler property))
+    (let* ((tts-stop-immediately nil) (voice-lock-mode nil)
+           (emacsvox-pronounce-table nil) (emacsvox-use-icons nil)
+           (text (concat "Left " (propertize "Middle" 'invisible t) " Right"))
+           (calls 0) queued
+           (yank-transform-functions
+            (when (eq kind 'transform)
+              (list (lambda (s) (cl-incf calls) (substring-no-properties s)))))
+           (yank-handled-properties
+            (cons (cons 'sample
+                        (lambda (value _start _end) (when value (cl-incf calls))))
+                  yank-handled-properties)))
+      (pcase kind
+        ('handler
+         (put-text-property 0 (length text) 'yank-handler
+                            (list (lambda (_) (cl-incf calls) (insert "Replacement"))) text))
+        ('property (put-text-property 0 (length text) 'sample t text)))
+      (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+                ((symbol-function 'tts-voice-reset-code) (lambda () "reset"))
+                ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                ((symbol-function 'tts--protocol-queue-text) (lambda (s) (push s queued)))
+                ((symbol-function 'tts--protocol-dispatch) #'ignore))
+        (tts--speak-transaction text))
+      (should (= calls 0))
+      (should (equal (split-string (apply #'concat (nreverse queued))) '("Left" "Right"))))))
+
 (ert-deftest emacsvox-tts-completion-cannot-insert-the-last-utterance ()
   "Speech preparation must not add words to later buffer searches."
   (require 'dabbrev)
