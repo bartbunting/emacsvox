@@ -279,6 +279,7 @@
     (with-temp-buffer
       (let ((vertico--index 2)
             (vertico--base "pre")
+            (vertico--total 3)
             (ems--interactive-fn-name (nth 0 case))
             captured)
         (setq-local
@@ -528,6 +529,7 @@
   (with-temp-buffer
     (let ((vertico--index 2)
           (vertico--base "pre")
+          (vertico--total 3)
           (ems--interactive-fn-name 'vertico-next)
           captured)
       (setq-local
@@ -770,8 +772,9 @@
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list book source)))))
 
-(defun emacsvox-test--vertico-read (keys reader &optional setup)
-  "Send KEYS to READER with real Vertico, optionally running SETUP first."
+(defun emacsvox-test--vertico-read (keys reader &optional setup stepwise)
+  "Send KEYS to READER with real Vertico, optionally running SETUP first.
+With STEPWISE, let Vertico refresh after each event before sending the next."
   (unless (display-graphic-p) (ert-skip "Needs a graphical minibuffer"))
   (require 'emacsvox-keymap)
   (let* ((was-active vertico-mode)
@@ -797,7 +800,15 @@
                           (lambda ()
                             (add-hook 'post-command-hook #'emacsvox-test--vertico-flush 90 t)
                             (when setup (funcall setup (minibuffer-prompt-end)))
-                            (setq unread-command-events (append (kbd keys) '(7 7))))
+                            (let ((events (append (kbd keys) '(7 7))))
+                              (if stepwise
+                                  ;; Vertico can skip updates while more input is pending.
+                                  (add-hook 'post-command-hook
+                                            (lambda ()
+                                              (setq unread-command-events
+                                                    (list (or (pop events) 7))))
+                                            95 t)
+                                (setq unread-command-events events))))
                         (funcall reader))
                     (quit 'cancelled)))
             (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
@@ -962,6 +973,83 @@
                   plans)))
             (should (equal (plist-get facts :states) '(selected)))
             (should (equal (plist-get facts :completion-index) index))))))))
+
+(ert-deftest emacsvox-vertico-graphical-navigation-sole-match ()
+  "Every deliberate step confirms the only choice, even with cycling."
+  (dolist (vertico-cycle '(nil t))
+    (pcase-let ((`(,value ,spoken ,plans)
+                 (emacsvox-test--vertico-read
+                  "<down> C-n C-p <up> RET"
+                  (lambda () (completing-read "Pick: " '("Star" "Sun") nil t "St"))
+                  nil t)))
+      (should (equal value "Star"))
+      (should (= 5 (1- (length (split-string spoken "Star" nil)))))
+      (should (equal (emacsvox-test--vertico-event-text plans 'focus-entered)
+                     "Pick: StarStarStarStarStar"))
+      (dolist (plan plans)
+        (let ((facts (emacsvox-aural-concrete-plan-facts plan))
+              (context (emacsvox-aural-concrete-plan-context plan)))
+          (when (and (eq (plist-get context :module) 'vertico)
+                     (memq 'focus-entered (plist-get facts :events)))
+            (should (eq (plist-get context :occasion) 'navigation))
+            (should (equal (plist-get facts :states) '(selected)))
+            (should (equal (plist-get facts :completion-index) 0))))))))
+
+(ert-deftest emacsvox-vertico-graphical-navigation-input ()
+  "A move to editable input must clear selection in speech."
+  (let ((vertico-cycle nil))
+    (pcase-let ((`(,value ,_ ,plans)
+                 (emacsvox-test--vertico-read
+                  "C-p C-n RET"
+                  (lambda () (completing-read "Pick: " '("Star") nil nil "St"))
+                  nil t)))
+      (should (equal value "Star"))
+      (should (equal (emacsvox-test--vertico-event-text plans 'focus-entered)
+                     "Pick: StarStStar"))
+      (let (choices)
+        (dolist (plan plans)
+          (let ((facts (emacsvox-aural-concrete-plan-facts plan))
+                (context (emacsvox-aural-concrete-plan-context plan)))
+            (when (and (eq (plist-get context :module) 'vertico)
+                       (memq 'focus-entered (plist-get facts :events)))
+              (push (cons (plist-get facts :completion-index)
+                          (plist-get facts :states))
+                    choices))))
+        ;; The prompt and the choice can have separate voice runs.
+        (should (equal (delete-consecutive-dups (nreverse choices))
+                       '((0 selected) (-1) (0 selected))))))))
+
+(ert-deftest emacsvox-vertico-graphical-navigation-boundary ()
+  "At the end of a longer list, retain the cue without repeating the name."
+  (let ((vertico-cycle nil) cues)
+    (cl-letf (((symbol-function 'emacsvox-queue-resource)
+               (lambda (resource) (push (file-name-base resource) cues))))
+      (pcase-let ((`(,value ,_ ,plans)
+                   (emacsvox-test--vertico-read
+                    "C-n C-n RET"
+                    (lambda () (completing-read "Pick: " '("Sun" "Star") nil t "S"))
+                    (lambda (_) (setq-local emacsvox-use-icons t)) t)))
+        (should (equal value "Star"))
+        (should (equal (emacsvox-test--vertico-event-text plans 'focus-entered)
+                       "Pick: SunStar"))
+        (should (= 2 (cl-count "select-object" cues :test #'equal)))))))
+
+(ert-deftest emacsvox-vertico-graphical-navigation-no-match ()
+  "Navigation with no results explains the failure and preserves the input."
+  (pcase-let ((`(,value ,spoken ,plans)
+               (emacsvox-test--vertico-read
+                "<down> C-n C-p <up> M-RET"
+                (lambda () (completing-read "Pick: " '("Star") nil nil "Stx"))
+                nil t)))
+    (should (equal value "Stx"))
+    (should (= 4 (1- (length (split-string spoken "No match" nil)))))
+    (should (equal (emacsvox-test--vertico-event-text plans 'operation-failed)
+                   "No matchNo matchNo matchNo match"))
+    (dolist (plan plans)
+      (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+        (when (memq 'operation-failed (plist-get facts :events))
+          (should-not (plist-get facts :states))
+          (should (equal (plist-get facts :completion-index) -1)))))))
 
 (ert-deftest emacsvox-vertico-graphical-tab-no-match ()
   "A failed Tab keeps the input intact and permits the next edit."

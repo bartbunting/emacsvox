@@ -313,11 +313,22 @@ Vertico should perform that check."
       (when (ems-interactive-p (car entry))
         (throw 'icon (cdr entry))))))
 
+(defvar-local emacsvox-vertico--pending-navigation-icon nil
+  "Cue for the next display after an interactive Vertico movement.")
+
+(defun emacsvox-vertico--remember-navigation (&rest _)
+  "Remember a deliberate movement until Vertico displays its result.
+The interactive command marker expires before `post-command-hook' runs."
+  (when-let* ((icon (emacsvox-vertico--interactive-navigation-icon)))
+    (setq-local emacsvox-vertico--pending-navigation-icon icon)))
+
 (defun emacsvox--advice-vertico--exhibit-after (&rest _)
   "Present the current candidate after Vertico updates its display."
   (let* ((initial-p (null emacsvox-vertico--prev-index))
          (navigation-icon
-          (emacsvox-vertico--interactive-navigation-icon))
+          (or emacsvox-vertico--pending-navigation-icon
+              (emacsvox-vertico--interactive-navigation-icon)))
+         (no-match-p (and navigation-icon (zerop vertico--total)))
          (new-cand
           (substring
            (emacsvox-vertico--protect-choice (vertico--candidate))
@@ -330,7 +341,8 @@ Vertico should perform that check."
          (present-text-p
           (or (not (equal emacsvox-vertico--prev-candidate new-cand))
               (and single-match-p (>= vertico--index 0)
-                   (not emacsvox-vertico--prev-single-match-p))))
+                   (or navigation-icon
+                       (not emacsvox-vertico--prev-single-match-p)))))
          (suppress-p emacsvox-vertico--suppress-next-exhibit-p)
          (content
           (cond
@@ -345,26 +357,29 @@ Vertico should perform that check."
                       (and (not (equal vertico--index -1))
                            (equal emacsvox-vertico--prev-index -1)))
                 'select-object))))
-    (setq-local emacsvox-vertico--suppress-next-exhibit-p nil)
-    (when
-        (and
-         (not suppress-p)
-         (or initial-p
-             navigation-icon
-             (and present-text-p (>= vertico--index 0))))
-      (emacsvox-vertico--submit-candidate-feedback
-       (emacsvox-vertico-candidate-facts)
-       icon
-       content))
+    (setq-local emacsvox-vertico--suppress-next-exhibit-p nil
+                emacsvox-vertico--pending-navigation-icon nil)
+    (unless suppress-p
+      (cond
+       (no-match-p
+        (emacsvox-vertico--submit-candidate-feedback
+         (emacsvox-vertico-candidate-facts 'operation-failed t) nil "No match"))
+       ((or initial-p navigation-icon (and present-text-p (>= vertico--index 0)))
+        (emacsvox-vertico--submit-candidate-feedback
+         (emacsvox-vertico-candidate-facts) icon content))))
     (setq-local emacsvox-vertico--prev-candidate new-cand
                 emacsvox-vertico--prev-index vertico--index
                 emacsvox-vertico--prev-single-match-p single-match-p)))
 
 (defconst emacsvox-vertico--advice
-  '((vertico-insert :around emacsvox--advice-vertico-insert-around)
-    (vertico-exit :around emacsvox--advice-vertico-exit-around)
-    (vertico--match-p :filter-return emacsvox-vertico--report-match)
-    (vertico--exhibit :after emacsvox--advice-vertico--exhibit-after))
+  (append
+   '((vertico-insert :around emacsvox--advice-vertico-insert-around)
+     (vertico-exit :around emacsvox--advice-vertico-exit-around)
+     (vertico--match-p :filter-return emacsvox-vertico--report-match)
+     (vertico--exhibit :after emacsvox--advice-vertico--exhibit-after))
+   (mapcar (lambda (entry)
+             (list (car entry) :after 'emacsvox-vertico--remember-navigation))
+           emacsvox-vertico--navigation-icons))
   "Current Vertico targets and their native advice functions.")
 
 (defun emacsvox-vertico--install-advice ()
