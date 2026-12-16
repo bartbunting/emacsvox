@@ -76,7 +76,24 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
 
      (fn &optional ARGUMENT)
 
-2.128.1.3 emacsvox-eat-toggle-autospeak
+2.128.1.3 emacsvox-eat-toggle-alternate-screen-output
+.....................................................
+
+ -- Command: emacsvox-eat-toggle-alternate-screen-output (&optional
+          argument)
+
+     Toggle automatic shell replies on alternate screens for this EAT session.
+     In the Terminal profile with foreground speech on, hear new output after
+     Return when the same prompt comes back.  In line mode, Return with no
+     draft at a recognised live shell prompt can send a newline even before
+     the editable input area.  Other programs can imitate a shell.
+     The switch starts off for each new process.  From frozen review it
+     controls the source terminal.  A positive prefix ARGUMENT enables the
+     switch and zero or a negative prefix disables it.
+
+     (fn &optional ARGUMENT)
+
+2.128.1.4 emacsvox-eat-toggle-autospeak
 .......................................
 
  -- Command: emacsvox-eat-toggle-autospeak (&optional argument)
@@ -88,7 +105,7 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
 
      (fn &optional ARGUMENT)
 
-2.128.1.4 emacsvox-eat-toggle-background-monitoring
+2.128.1.5 emacsvox-eat-toggle-background-monitoring
 ...................................................
 
  -- Command: emacsvox-eat-toggle-background-monitoring (&optional
@@ -128,11 +145,13 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
 
 
  -- Variable: User Option emacsvox-eat-prompt-feedback
-     Automatic feedback for a prompt identified by EAT shell integration.
+     Automatic feedback for ready shell prompts in this EAT terminal.
      Use ‘earcon’ for a ready cue, ‘text’ to read the prompt, or ‘silent’ for no
      prompt feedback.  This is independent of verbosity and obeys foreground
-     autospeak.  Without shell integration, new unfinished text remains ordinary
-     output, including password requests and confirmation questions.
+     autospeak.  It applies to EAT shell integration and to matching prompts
+     when output on alternate screens is enabled.  On the main screen without
+     shell integration, unfinished text such as password requests and
+     confirmation questions remains ordinary output.
 
      Default Value:
 

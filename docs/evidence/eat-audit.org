@@ -34,10 +34,11 @@ Loading the same advice as the integration gate resolved that setup error.
 
 * Confirmed and corrected
 
-51 Emacsvox issues were corrected, including problems uncovered while
-testing new features. There were 27 high, 23 medium and one low severity
-issue. None was critical. One low severity test issue and seven EAT
-package limitations are counted separately.
+The initial audit corrected 51 Emacsvox issues, including problems
+uncovered while testing new features. There were 27 high, 23 medium
+and one low severity issue. None was critical. One low severity test
+issue and seven EAT package limitations are counted separately.
+The follow-up on Enter inside tmux has its own findings below.
 
 ** EAT-01. High. Concealed characters reached speech. Fixed in 52c14db6c.
 
@@ -773,7 +774,7 @@ graphical rehearsals of the listening steps below confirmed the speech
 requests in real shells with both packages. Null audio cannot establish
 intelligibility, audible timing or physical playback.
 
-* Final checks
+* Final checks for the initial audit
 
 The branch adds 55 EAT tests and two settings tests. Counts below
 overlap. Emacs 31.0.90 was the local build. Emacs 30.2 and 31.1 ran
@@ -802,8 +803,14 @@ in separate checkouts.
 
 * Listening acceptance still open
 
-From the built audit checkout, start a fresh profile using
-~./bin/emacsvox -- -L .test-deps/compat -L .test-deps/eat -l eat~.
+Start a fresh profile from the built checkout. For the default test
+dependencies, use the following command from its root.
+
+#+begin_src sh
+EMACSVOX_DIR="$PWD" ./bin/emacsvox -- -L .test-deps/compat -L .test-deps/eat -l eat
+#+end_src
+
+Replace =.test-deps= with your configured =TEST_DEPS_DIR= if different.
 If the matching Windows speech data is staged in another checkout,
 set =TTS_PROGRAM= to the absolute path of its =servers/omnivox=
 launcher for this command. Use normal audio for listening. After
@@ -822,11 +829,17 @@ in semi-character mode with automatic speech on.
    successive bottom rows, then the new top row. A 34-row terminal
    gave “34”, “35” and “2”. Press q to exit.
 4. Run =tmux -L eat-audit-$$ -f /dev/null new-session=. At the inner
-   prompt, press ~C-e S t q~. Listen for “Editing on alternate screens
-   on”. Type =echo hello= and press Left, Right and Control-W. Expect
-   “o”, “End of terminal row” and the deletion cue with “hello”.
-   Check for overlap. Press ~C-c C-c~ and run =exit= to leave tmux.
-5. In the outer disposable shell run =echo done && exit 7=. Check
+   prompt, press ~C-e S t~. Wait for “Editing on alternate screens on”
+   and press ~q~. Type =echo hello= and press Left, Right and Control-W.
+   Expect “o”, “End of terminal row” and the deletion cue with “hello”.
+   Check for overlap and press ~C-c C-c~ to cancel the unfinished line.
+5. With normal feedback and the ready cue selected, press ~C-e S o~.
+   Wait for “Output on alternate screens on” and press ~q~. Run
+   =echo hello=. Listen for “hello” once followed by the ready cue.
+   Press ~C-e q r~ and then ~p~ to hear “hello” again. Press ~q~.
+   With no draft, press ~C-c C-l~ and then Return. Expect one ready cue.
+   Press ~C-c C-j~ and run =exit= to leave tmux.
+6. In the outer disposable shell run =echo done && exit 7=. Check
    whether “done” and the notice of status seven are both clear.
    Bash may also print “exit”.
 
@@ -839,8 +852,97 @@ interruption. The original trigger is unknown. After EAT-35 a separate
 600-case check varied chunk boundaries and refresh grouping without
 another discrepancy.
 
-The local branch is ready for review. Before merging, check audible
-timing, especially the last result before exit and rapid editing
-inside tmux. The two paste decisions and the question about choice
-menus remain open. Only the tests use the combined package by default.
-Existing stable installations retain the limitations listed above.
+The initial audit was merged locally. The two paste decisions and
+the question about choice menus remain open. Only the tests use the
+combined package by default. Existing stable installations retain
+the limitations listed above.
+
+* Follow-up on Enter inside tmux
+
+On 2026-12-16, =feat/eat-tmux-feedback= started at =07af73bea=.
+The baseline passed 907 batch tests, including 345 EAT cases.
+The follow-up covers one upstream limitation and three Emacsvox issues
+found while developing the new control. Two were high and one was medium.
+
+** Decision and scope
+
+Editing on alternate screens intentionally covers typing, movement
+and deletion. It leaves results silent because an application can
+redraw unrelated panes or its status bar. The independent output switch
+in =ffbd95cc1= starts off for each new process. The menu in =7ce10460e=
+leaves it out of Save defaults. Use ~C-e S o~ or
+~M-x emacsvox-eat-toggle-alternate-screen-output~. See the
+[[file:../manual/chapters/eat.org::*Hear a shell inside tmux][tmux guide]] for limits and safe ways to review a quiet reply.
+
+** U-08. Medium. Empty Return in line mode. Workaround in 39a1edbc4.
+
+At an empty prompt above the tmux status bar, Return could say
+“Text is read-only” or leave you waiting for a reply. EAT tried to
+insert a newline in the display, so Bash received nothing. Plain
+Emacs reproduced the error with both EAT packages. With output on,
+Emacsvox now moves to EAT's input area for an empty Return at a
+recognised live prompt. Tests counted one newline and one ready cue.
+Drafts, scrollback and protected input kept EAT's normal handling.
+
+** EAT-52. High. A question could receive a blank answer. Fixed in c302c11da.
+
+With the first version of the workaround, pressing Return at a Bash
+question ending in a greater-than sign could submit an unintended
+answer. You could hear the next step without realising the question
+had been answered. The status bar still named Bash while it was
+asking for input. The shortcut now requires supporting prompt history
+or a recognisable opening screen. Tests and a real Bash question
+confirmed that the unanswered question stayed open.
+
+** EAT-53. Medium. Changing window height lost a reply. Fixed in 5f7d04bc9.
+
+If a warnings window opened after Return, Bash could finish without
+any result or ready cue. This made it easy to repeat the command.
+The first version discarded every pending reply on resize. It now
+keeps replies only when the width, command and earlier rows stay
+unchanged throughout the resize and the prompt matches. Tests covered
+delayed redraws and rejected scrolling or changed rows. Both packages
+gave a single cue after a forced height change in graphical Emacs.
+
+** EAT-54. High. Repeated questions looked like a shell. Fixed in b07746798.
+
+When Bash asked for an amount twice, answering the first question
+could trigger a false ready cue. Empty Return in line mode then
+accepted a blank second answer. Emacsvox mistook the first answer
+for a command at the same prompt. It now checks for an earlier,
+different shell prompt above the exchange. Regression tests and
+disposable tmux sessions with both packages verified that the second
+question stayed open without a cue. Empty Return worked again after
+cancelling the question.
+
+** Verification and remaining limits
+
+- Emacs 31.0.90 passed 920 batch integration tests and 31 graphical
+  tests with EAT integration source and byte-code. The pinned package
+  used =c10a9b8d6=. All 358 EAT batch cases also passed both ways
+  with installed EAT 0.9.4 and from source on Emacs 30.2 with the pin.
+- All 301 graphical menu tests passed. Two earlier runs timed out.
+  A source run used a higher garbage collection threshold in the test
+  process. The standard compiled runner passed unchanged.
+- The final batch suite passed 4,855 with 275 skipped and no failures.
+  The graphical EAT and menu skips ran separately. Compiled Notmuch
+  passed 158 with five skipped. All 27 speech traces matched.
+- In fresh graphical profiles, each package passed 14 tmux interaction
+  checks and a resize during Return. Tests covered rapid and delayed
+  replies, scrolling, a split pane, all three input modes that send
+  text, and recovery through frozen review. On one opening redraw the
+  status bar was absent and EAT retained its read-only error. Both
+  packages accepted the first empty Return once the bar was visible.
+- In each profile, switch confirmations and seven results reached
+  Omnivox, produced eSpeak audio and completed on a null device.
+  The 14 ready cues were written to the server. Cue batches have no
+  individual playback identifier. Separate checks found one readable
+  sound file for empty Return and no cue with auditory icons disabled.
+  Selecting Read prompt with ~C-e S p 2~ gave the spoken prompt on
+  both packages. Actual listening is still open.
+
+Screen matching cannot prove a shell is waiting. A program that
+imitates a prompt might receive a blank answer. Changed or conflicting
+prompts, wrapped commands, multiline input and ambiguous redraws can
+leave a reply silent. Check the cursor row before repeating input.
+Steps 4 and 5 above cover listening for editing, results and cues.

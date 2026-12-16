@@ -14,6 +14,339 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Optional Omnivox Engine Modules,  Up: Installing An Omnivox Windows Release Under WSL2
+
+14.3.2 Optional Omnivox Engines
+-------------------------------
+
+The ordinary WSL2 archive supplies the core speech engines.  Companion
+archives add larger, experimental or architecture-specific engines.
+Some also need a separately installed runtime or downloaded voice data
+before they can speak.
+
+  1. Inspect running engines
+
+     Open ‘C-e H v b’ to browse engines.  The equivalent command is:
+
+          M-x emacsvox-omnivox-manage-components RET
+
+     Opening uses the current speech inventory without waiting for file
+     checks or fresh discovery.  Optional engines missing from that
+     inventory stay visible as _not reported_ so management controls
+     remain reachable.  ‘v’ browses voices; ‘<RET>’ opens details.
+
+     Details begin with a short status and voice actions, with _Browse
+     voices_ selected.  When main and notification speech report the
+     same result, it is shown once; differences and problems appear near
+     the top.  _Startup settings_ and _Diagnostics_ start folded.  Press
+     ‘<RET>’ to open or close a section.  The browser remembers your
+     selection and folds for each engine.
+
+     _Available_ means the current speech worker found the engine; the
+     result does not expire merely because the check is old.
+     _Previously available_ refers to a worker that has stopped or been
+     replaced.  Opening details announces the engine first, then
+     requests a background refresh if the result is over five minutes
+     old or came from another worker.  Requested file checks also run in
+     the background, leaving navigation available.
+
+     _Streams differ_ means main and notification speech disagree about
+     engine availability, policy, health or voice identity.  _Not
+     checked_ means no check result is available, rather than that files
+     are missing.  An installed bridge may still need a separate
+     runtime.  Diagnostics shows each worker's paths, check time,
+     runtime discovery and health.
+
+     _Required runtime_ appears near the top when native libraries are
+     needed.  Successful DECtalk discovery, for example, confirms DLL
+     and dictionary loading.  Matching worker evidence is combined,
+     differences shown separately, and failures retain their reasons.
+     Disabled does not mean missing, and retired-worker evidence does
+     not establish current status.  Opening/refreshing details uses
+     worker discovery without invoking the separate release installer.
+
+  2. Browse voices and variants
+
+     Choose _Browse voices_ to hear the voices the engine reports and
+     check which downloads you have installed, including disabled ones.
+     The library loads in the background without repeated announcements.
+     Browsing here leaves your Workbench filters and pending edits in
+     place.
+
+     Each language heading gives a count.  Press ‘<RET>’ to expand or
+     collapse it.  A list with only one language opens expanded.  The
+     browser remembers your selection and which groups you opened.
+
+     On a voice, press ‘<RET>’ or ‘P’ to hear a sample of that voice,
+     ‘x’ for details or ‘t’ to try changes without saving.  Samples use
+     main speech.  To hear an inactive download, enable it and choose
+     _Apply_ first.  Browsing and previewing leave your palettes
+     unchanged.  If you save an experiment, you choose its destination
+     palette.  Press ‘q’ to return to the selected engine's details.
+
+     The status fields distinguish what you have installed from what you
+     can use now.
+
+        • _Installed_ identifies voices in the managed library, as
+          distinct from voices supplied with the engine.
+        • _Enabled_ shows your choice for the next _Apply_.
+        • _Active_ tells you whether the voice is available to main
+          speech, notifications, both or neither.  It gives no measure
+          of memory use or audible output.
+        • _Unknown_ means the information is missing or inconsistent.
+          Press ‘R’ to refresh it.
+
+     In eSpeak details, _Voice variants_ lists the variants bundled with
+     the running worker, alphabetically by name regardless of case.  You
+     can try them without downloading, enabling or saving anything, and
+     speech keeps running.  An older worker without this support asks
+     for an update.
+
+     For example, to try Max as your ordinary reading voice, start in
+     _Voice variants_.
+
+       1. Press ‘b’ and choose an English base voice.  Find ‘Max’ with
+          the arrows, ‘C-n’ or ‘C-p’.  Press ‘P’ or ‘<RET>’ to hear the
+          combination.  Lower-case ‘p’ also previews it.
+       2. Press ‘u’ for _Use in palette_.  Choose a palette and its
+          ‘default’ entry, listed alongside ‘indent’ and the other named
+          voices.  The editor puts the variant first and keeps the
+          existing fallbacks and tuning.
+       3. Press ‘P’ to hear it with that tuning.  Press ‘w’ for _Save
+          and apply_ or save to the collection without selecting the
+          palette.  Editing a built-in palette creates a personal copy.
+          To start future sessions with it, choose _Use at Startup_
+          separately.
+
+     To try the same base and variant throughout a palette or just for
+     headings, press ‘V’ in the variants list.  Choose a new or existing
+     personal palette, compare the result and decide whether to save.
+     Shared adjustments and fallback tuning carry over.  See *note
+     Change a palette's physical voice: (emacsvox)Changing A Palette
+     Physical Voice. for the review and *note Editing named voices:
+     (emacsvox)Editing Named Voices. for individual changes and
+     recovery.
+
+     When you return to the variants list with ‘q’, it remembers your
+     selection.  Press ‘v’ there to browse base voices.  Saved
+     references to variants remain valid.
+
+  3. Install and activate voice packages
+
+     Installing files, enabling a voice, and activating it are separate
+     steps.  _Get more voices_ in Piper, Flite, MBROLA, or RHVoice
+     details opens the reviewed catalogue.  Piper groups language, voice
+     name, and quality; Flite offers AWB/RMS.  Single-quality voices
+     appear directly under their language, with another group only for
+     multiple qualities.  ‘<RET>’ opens a group/model and ‘q’ returns.
+     ‘/’ searches all models by name or language beyond the current
+     group.  Details show size, source, terms, and storage.  ‘s’
+     shows/hides speakers sharing a model; it downloads once while
+     individual speakers can be enabled separately.
+
+     ‘i’ installs asynchronously without speaking each progress update.
+     Omnivox checks files and validates the voice before adding it
+     disabled.  In the catalogue, ‘e’ toggles enablement, asking which
+     speaker for a shared model, and ‘a’ reviews Apply to both streams.
+     Enablement alone does not restart.  Model details also show these
+     actions near installed/enabled status.
+
+     Installation/Apply confirmations offer ‘yes’ and ‘no’ through
+     completion: ‘y <TAB> <RET>’ confirms, empty ‘<RET>’ declines, and
+     ‘C-g’ cancels.  ‘c’ requests cancellation; wait for cleanup.  The
+     shipped catalogue contains reviewed, pinned, natively validated
+     models.  Unresolved terms or unsupported configurations are
+     withheld; it is not a live catalogue of every upstream download.
+
+     MBROLA offers US1, US2, and US3, with British English en1 included.
+     Downloads need the updated separately configured development
+     companion on Linux/Windows.  Older hosts keep Piper/Flite
+     catalogues and report missing MBROLA support.  Each database
+     carries its licence and README.  Initial installation retains en1
+     enabled unless explicitly disabled.  Multiple enabled databases can
+     serve different entries/streams; each request opens its selected
+     database rather than keeping all enabled databases resident.
+
+     RHVoice offers Alan (Scottish English), BDL/CLB (American English),
+     and Ksp (Indian English), requiring an updated host and separately
+     installed compatible RHVoice runtime selected in engine settings.
+     Each package contains its English data and upstream notices.
+     Enable and Apply combines managed voices with external ones,
+     including SLT.  A conflicting external copy is reported, not
+     replaced.  Removal affects the managed package, not external voices
+     or the runtime.
+
+     In _Browse voices_, ‘+’ changes desired enablement, and ‘a’ reviews
+     Apply.  The operation checks both replacement workers, restarts
+     main and notification speech, and verifies them before committing.
+     Failure restores both previous configurations.  Disabling preserves
+     files and palette references.  _Enabled_ changes immediately but
+     _Active_ awaits Apply.
+
+     After installation, ‘l’ browses, ‘+’ enables, and ‘a’ reviews
+     managed engines and both streams.  Installation alone neither loads
+     a voice nor changes speech.  Downloads belong to you in Omnivox's
+     per-user storage across executable upgrades.  Failed/interrupted
+     operations retain files for inspection; automatic resume and
+     package updates are not provided.  Uninstall cleanup has its
+     separate explicit resume action below.
+
+  4. Remove or import managed voices
+
+     Disable every speaker in a downloaded Piper, Flite, MBROLA, or
+     RHVoice package and Apply before ‘C-c u’ in its voice browser.
+     Review voices, size, and retained palette references before
+     confirming.  Files still needed by other sessions remain.  Built-in
+     SLT/en1, imported originals, and engine runtimes cannot be removed
+     here.  ‘C-c U’ reviews incomplete cleanup for explicit resumption.
+
+     The voice browser's ‘d’ opens downloads and ‘b’ includes built-in
+     Flite SLT.  ‘i’ imports a completed native-validation operation by
+     ID, initially disabled.  Imported files remain at their validated
+     paths and must stay there.  This is an advanced import, not the
+     catalogue installation or a file-selection wizard.  ‘C-c r’ shows
+     the last Apply result, ‘R’ refreshes, and ‘q’ returns.
+
+     Apply needs separate main/notification streams from the updated
+     local host.  Clear explicit Piper/Flite file overrides before
+     applying those engines' library voices.  Uncertain native cleanup
+     or commit blocks another Apply and stays visible in its result.
+
+  5. Configure and check an engine
+
+     Under _Startup settings_, _Edit file settings_ opens the bundled
+     local launcher's engine option in Customize.  Piper accepts one
+     ONNX model and matching JSON; Eloquence/DECtalk accept runtime
+     DLLs; Flite accepts external ‘.flitevox’ files with individual
+     _Load file_ switches.  Use absolute paths as seen by Emacs; WSL
+     converts them for the selected Windows executable.  Keep companion
+     files beside their runtime/model.  Remote settings must be changed
+     on the speech host.
+
+     These are explicit overrides, not the complete installed-voice
+     inventory.  An empty file selection does not mean that no voices
+     are available: the library or launcher defaults may still supply
+     them.  A manual Flite file list overrides its installed library.
+
+     _Check configured engine_ runs independent discovery using the
+     local launcher's current configuration, limited to 30 seconds.  It
+     retains target, voices, and diagnostics but neither speaks a sample
+     nor replaces live workers.  A failed Flite file can leave built-in
+     SLT usable; incomplete discovery reports fewer than the selected
+     files plus SLT.  Duplicate external voice names are unsupported.
+
+     File settings affect newly started workers.  Save in Customize,
+     then explicitly choose _Restart local speech_ to interrupt this
+     session's two streams when ready.  Refresh live voices afterward.
+     Disabling a Flite file preserves data/references; new helpers omit
+     it, while existing helpers keep it until restart.  Built-in SLT
+     stays loaded and each worker loads its own enabled external voices.
+     These switches are not a general per-voice policy or memory
+     measurement.
+
+     Engine details identify environment variables that override file
+     settings.  These include ‘OMNIVOX_PIPER_MODEL’,
+     ‘OMNIVOX_FLITE_VOICES’, runtime settings and the older
+     ‘EMACSVOX_ECI_DLL’ and ‘EMACSVOX_DECTALK_DLL’.  Clearing a file
+     option restores discovery or the default.  Starting a native
+     executable directly bypasses the bundled launcher's options.
+
+  6. Manage the installed Omnivox release
+
+     This manager changes versioned release files, not the running
+     workers or a voice library's active configuration.  On WSL, choose
+     _Manage installed release_ and check _Installation being managed_
+     and _Location_.  That target can differ from a development build or
+     remote speech server.  _Installed engine files_ reports presence;
+     _Check release engine_ tests runtime initialisation and voice
+     discovery for that release.
+
+     Release installation and removal keep current speech running and do
+     not select another speech server.  They do not automatically
+     restart workers.  A helper in use causes removal to fail visibly;
+     close sessions using that release before retrying.  This differs
+     from the library's explicit Apply and the file editor's _Restart
+     local speech_.  Legacy direct-operation restart preferences do not
+     change the boundary of this explicit installed-release view.
+
+     Use _Install engine_ and confirm to verify and install a
+     version-matched component.  Progress belongs to the release view
+     while current-worker status stays separate.  _Refresh release
+     files_ runs a bounded asynchronous file check; _Check release
+     engine_ discovers voices without auditioning.  Refresh after a
+     changed target before retrying.  Completion gives a short notice
+     without selecting another buffer; _Read last result_ opens retained
+     complete output.
+
+     In details, press ‘<TAB>’ for the next action or section and
+     ‘S-<TAB>’ for the previous one.  Press ‘<RET>’ to run an action or
+     toggle a section.  The arrows read visible fields.  Use ‘q’ to
+     return to the selected engine, ‘h’ for Emacsvox settings and ‘?’
+     for Help.
+
+     A background refresh preserves your selection and open sections.
+     In the running worker's details, ‘g’ or _Refresh status_ asks both
+     speech workers for their current inventories.  To check files on
+     disk, use _Refresh release files_ in the installed release view.
+
+     _Uninstall engine_ under _Engine installation_ removes only
+     manager-installed Flite, RuTTS, Piper, or TGSpeechBox components.
+     It does not remove the core, built-in engines, or runtime bridges.
+     The whole managed component directory is removed: move any personal
+     files elsewhere before confirming.  External runtimes/models
+     outside it are untouched and retain their supplier's removal
+     procedure.  Verified downloads remain cached; _Install engine_
+     reuses a valid cache for reinstallation.
+
+     Operations are asynchronous.  The view shows _uninstalling_ or
+     _testing_ and refreshes on completion or failure.  A failed listing
+     retains its last records and the error while live discovery remains
+     independently available.  If a helper is locked, close the sessions
+     using it and invoke the removal action again.  An interrupted
+     removal with only the expected helper left can resume; directories
+     containing unrecognised files remain protected.
+
+     ‘etc/omnivox-components.conf’ pins names, sizes, and SHA-256 hashes
+     to the installed core version.  The WSL installer rejects
+     mismatched cores, unsafe archive layout, missing source provenance,
+     and helpers that fail staged discovery.  Components are installed
+     under the same versioned Windows ‘LocalAppData’ release.  It does
+     not invoke ‘sudo’ or edit shell startup.
+
+     Component and data boundaries differ:
+
+        • Flite includes compact English SLT without an external
+          runtime.
+        • RuTTS includes compact Russian voices without an external
+          runtime.
+        • Piper installs engine support; a usable voice also needs a
+          reviewed ONNX model and model card, configured separately or
+          through supported library management.
+        • TGSpeechBox is in the Windows x64/ARM64 core with multilingual
+          formant voices, calibrated rate, and exact anchors for
+          capitalisation/timed presentation.  Matching standalone
+          components allow reinstallation.
+        • RHVoice, Eloquence, and DECtalk bridges do not acquire their
+          external runtimes.  Supply compatible runtimes under their
+          distribution/licensing terms.  RHVoice's reviewed catalogue
+          can separately download voice and language packages on a
+          supporting local host, as described above.  This is distinct
+          from runtime acquisition and preserves external installations.
+          Eloquence and DECtalk runtime, dictionary, and licence
+          material remain user-supplied.
+
+     For terminal management, use ‘./bin/emacsvox-omnivox-components
+     --list’, then, for example, ‘./bin/emacsvox-omnivox-components
+     --install flite’.  Multiple engines can follow ‘--install’ or
+     ‘--uninstall’.  ‘./bin/emacsvox-omnivox-components --uninstall
+     flite’ removes the managed directory while retaining its archive.
+     Restart deliberately when the running session needs newly installed
+     configuration, and use ‘--test ENGINE’ or the release view's _Check
+     release engine_ to check that target.  Direct release assets remain
+     available for maintenance/recovery, but the manager is the ordinary
+     component-selection route.
+
+
 File: emacsvox.info,  Node: Trying Native Windows Emacsvox,  Next: Installing Omnivox From Source,  Prev: Installing An Omnivox Windows Release Under WSL2,  Up: Speech Backends
 
 14.4 Installing Native Windows Emacsvox
@@ -4463,7 +4796,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * timeout, did anything change:          Finding Problem Tasks.
                                                               (line   6)
 * tmux, EAT:                             EAT Full-screen Applications.
-                                                              (line   6)
+                                                              (line  15)
 * tone envelope, ADSR:                   Reading Scope And Punctuation.
                                                               (line 456)
 * tone presets:                          Reading Scope And Punctuation.
