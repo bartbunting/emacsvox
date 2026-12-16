@@ -258,16 +258,44 @@ Pass PATTERN and the search OPTION through unchanged."
             (puthash form form emacsvox-advice-completion--word-masks)))
         copy))))
 
+(defvar dabbrev--last-buffer)
+(defvar dabbrev--last-expansion-location)
+(defvar dabbrev-eliminate-newlines)
+
+(defun emacsvox-advice-completion--following-word (word)
+  "Capture the source of WORD copied after a space in Dabbrev.
+Dabbrev skips the normal search and records the end of the next word
+before replacing the space, including any intervening punctuation."
+  (let* ((source (if (buffer-live-p dabbrev--last-buffer)
+                     dabbrev--last-buffer (current-buffer)))
+         (end dabbrev--last-expansion-location)
+         (copy
+          (with-current-buffer source
+            (save-restriction
+              (widen)
+              (when-let* (((number-or-marker-p end))
+                          (beg (- end (length word)))
+                          ((<= (point-min) beg end (point-max)))
+                          ((equal word (buffer-substring-no-properties beg end))))
+                (emacsvox--extract-kill (lambda (&rest _) word) beg end))))))
+    ;; Align the private copy with the spaces Dabbrev inserts.
+    (cond ((or (not copy) (eq word copy)) word)
+          (dabbrev-eliminate-newlines (replace-regexp-in-string "[ \t\n]+" " " copy t t))
+          (t copy))))
+
 (defun emacsvox-advice-completion--dabbrev-replace (original old abbrev word &rest args)
   "Protect ABBREV and WORD when ORIGINAL replaces the OLD text using ARGS."
   (let ((start (- (point) (length (or old abbrev))))
-        (tail (- (point-max) (point))))
+        (tail (- (point-max) (point)))
+        (following (when (equal abbrev " ")
+                     (save-match-data (emacsvox-advice-completion--following-word word)))))
     (prog1 (apply original old abbrev word args)
       ;; After an expanding case conversion point can be inside the word.
       (let ((end (- (point-max) tail)))
         (emacsvox-advice-completion--note-folds abbrev)
         (emacsvox-advice-completion--protect-prefix abbrev start end)
-        (emacsvox-advice-completion--protect-prefix word start end)
+        (when following (emacsvox-advice-completion--note-folds following))
+        (emacsvox-advice-completion--protect-prefix (or following word) start end)
         (when (eq (car emacsvox-advice-completion--dabbrev-edit) (current-buffer))
           (setq emacsvox-advice-completion--dabbrev-edit
                 (list (current-buffer) (cons start end) (point)

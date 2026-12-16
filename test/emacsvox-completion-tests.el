@@ -566,6 +566,50 @@
                         (emacsvox-aural-source-substring start (point-max)))
                        "XYSS hidden password) tail"))))))
 
+(ert-deftest emacsvox-dabbrev-protects-the-word-after-a-space ()
+  "Expanding after Space copies the next word without running a new search."
+  (pcase-dolist (`(,separator ,property ,other)
+                 '((" " secret nil) (", " invisible t) (" \n\t " secret t)))
+    (ert-info ((format "%S %s" separator property))
+      (with-temp-buffer
+        (rename-buffer "Following word" t)
+        (let ((example (current-buffer)))
+          (with-temp-buffer
+            (let* ((source (if other example (current-buffer)))
+                   (dabbrev-search-these-buffers-only (list source))
+                   (dabbrev-check-other-buffers other) (dabbrev-check-all-buffers other)
+                   (dabbrev-eliminate-newlines t) (dabbrev-case-replace nil)
+                   (this-command 'dabbrev-expand) last-command
+                   (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+                   (last-command-event 32) spoken)
+              (with-current-buffer source
+                (insert "xyMango" separator "One")
+                (let ((beg (point)))
+                  (insert "Private")
+                  (overlay-put (make-overlay beg (point)) property t))
+                (insert "End\n"))
+              (let ((start (point))
+                    (prefix (if (equal separator ", ") "xyMango, " "xyMango ")))
+                (insert "xy")
+                (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                           (lambda (text &rest _)
+                             (push (emacsvox-aural--feedback-copy text) spoken))))
+                  (call-interactively this-command)
+                  (setq last-command this-command this-command 'self-insert-command)
+                  (call-interactively this-command)
+                  (setq last-command this-command this-command 'dabbrev-expand spoken nil)
+                  (call-interactively this-command))
+                (should (equal (buffer-substring-no-properties start (point))
+                               (concat prefix "OnePrivateEnd")))
+                (should (= (length spoken) 1))
+                (should (string-match-p "One.*End" (car spoken)))
+                (should-not (string-search "Private" (car spoken)))
+                (should (equal (emacsvox-aural--feedback-copy
+                                (emacsvox-aural-source-substring start (point)))
+                               (concat prefix (if (eq property 'secret)
+                                                  "One hidden password End"
+                                                "OnePrivateEnd"))))))))))))
+
 (ert-deftest emacsvox-dabbrev-reports-the-case-actually-inserted ()
   "Dabbrev can remember a lowercase match and put more letters in the buffer."
   (pcase-dolist (`(,prefix ,match ,expected)
