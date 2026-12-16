@@ -1662,22 +1662,32 @@ can prevent COMMAND from exposing the whole buffer."
   :type 'boolean
   :group 'emacsvox)
 
-(defun emacsvox--tooltip-show-around
-    (original help &rest arguments)
-  "Call ORIGINAL quietly, then optionally speak HELP.
-ARGUMENTS are the remaining arguments passed to ORIGINAL."
-  (let (result)
-    (ems-with-messages-silenced
-      (setq result (apply original help arguments)))
-    (when (and emacsvox-speak-tooltips help)
-      (tts-speak help))
-    result))
+(defun emacsvox--tooltip-show-after (help &optional popup)
+  "Speak nonblank HELP once.  Play the final Help cue unless POPUP is set."
+  (when (and emacsvox-speak-tooltips (stringp help))
+    (let ((text (emacsvox-aural--feedback-copy help)))
+      (unless (string-blank-p text)
+        (emacsvox-aural-submit
+         text :module 'core :occasion 'inspection
+         :delivery-policy (if tts-stop-immediately 'replaceable 'ordered)
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions
+         (unless popup (list (emacsvox-aural-compatibility-icon 'help 'after))))))))
+
+(declare-function tooltip-help-tips "tooltip" (event))
+(defvar tooltip-functions)
 
 (defun emacsvox--advice-tooltip-show-help-around
     (original help &rest arguments)
-  "Call `tooltip-show-help' quietly and optionally speak HELP."
-  (apply
-   #'emacsvox--tooltip-show-around original help arguments))
+  "Call `tooltip-show-help' quietly and speak a new popup tip."
+  (let ((result (ems-with-messages-silenced (apply original help arguments))))
+    ;; A new popup schedules a timer.  On a text display the echo area
+    ;; handles the tip directly in Emacs 30 or via the timer in Emacs 31.
+    (when (and (timerp result)
+               (or (display-graphic-p)
+                   (not (memq #'tooltip-help-tips (bound-and-true-p tooltip-functions)))))
+      (emacsvox--tooltip-show-after help t))
+    result))
 
 (advice-add
  'tooltip-show-help :around
@@ -1686,20 +1696,13 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 (defun emacsvox--advice-tooltip-show-help-non-mode-around
     (original help &rest arguments)
-  "Call `tooltip-show-help-non-mode' quietly and optionally speak HELP."
-  (apply
-   #'emacsvox--tooltip-show-around original help arguments))
+  "Silence the echo message.  The after advice presents HELP and its cue."
+  (ems-with-messages-silenced (apply original help arguments)))
 
 (advice-add
  'tooltip-show-help-non-mode :around
  #'emacsvox--advice-tooltip-show-help-non-mode-around
  '((name . emacsvox-tooltip-around)))
-
-(defun emacsvox--tooltip-show-after (help)
-  "Speak HELP and play its icon when tooltip speech is enabled."
-  (when emacsvox-speak-tooltips
-    (tts-speak help)
-    (emacsvox-icon 'help)))
 
 (defun emacsvox--advice-tooltip-show-help-non-mode-after
     (help &rest _)
