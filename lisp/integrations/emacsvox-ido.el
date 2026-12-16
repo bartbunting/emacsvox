@@ -484,7 +484,8 @@ Ido can display a choice without selecting it, even for a switch command."
   "Report visits ORIGINAL completes without calling `ido-visit-buffer'.
 METHOD and ARGUMENTS can lead to Dired, an alternate or read-only
 file, or a fallback whose command already announces its own destination."
-  (let* ((other (and (eq method 'alt-file-other-window)
+  (let* ((origin (window-buffer))
+         (other (and (eq method 'alt-file-other-window)
                      (not (one-window-p)) (next-window)))
          (result (apply original method arguments)))
     (when (and (or (bufferp result) (eq result t) (eq ido-exit 'ffap))
@@ -498,11 +499,17 @@ file, or a fallback whose command already announces its own destination."
                  ((or 'dired 'ffap) t)
                  (_ (memq method '(alt-file alt-file-other-window read-only))))
                (emacsvox-ido--open-command-p))
-      ;; Replacing a file in an existing second window leaves focus here.
-      (if (and (window-live-p other) (not (eq other (selected-window)))
-               (or (null ido-exit) (eq this-command 'find-alternate-file-other-window)))
-          (emacsvox--present-displayed-window other 'ido)
-        (emacsvox-ido--destination)))
+      (cond
+       ;; A URL handler can hand off to a browser without changing Emacs.
+       ((eq ido-exit 'ffap)
+        (cond ((not (eq origin (window-buffer))) (emacsvox-ido--destination))
+              ((and (window-live-p result) (not (eq result (selected-window))))
+               (emacsvox--present-displayed-window result 'ido))))
+       ;; Replacing a file in an existing second window leaves focus here.
+       ((and (window-live-p other) (not (eq other (selected-window)))
+             (or (null ido-exit) (eq this-command 'find-alternate-file-other-window)))
+        (emacsvox--present-displayed-window other 'ido))
+       (t (emacsvox-ido--destination))))
     result))
 
 (advice-add 'ido-file-internal :around #'emacsvox-ido--visit-file)

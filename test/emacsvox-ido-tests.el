@@ -936,5 +936,52 @@ Call READER to use a custom prompt instead of the three sample choices."
                   (when (buffer-live-p origin) (kill-buffer origin)))))))
       (delete-directory directory t))))
 
+(defvar ffap-url-fetcher)
+
+(ert-deftest emacsvox-ido-graphical-file-at-url ()
+  "A URL handler can leave the original buffer selected or open another one."
+  (skip-unless (display-graphic-p))
+  (require 'ffap)
+  (let ((origin (generate-new-buffer "Original page"))
+        (target (generate-new-buffer "Zvq Reader"))
+        (ido-mode 'both) (ido-use-url-at-point t) (ido-use-filename-at-point nil)
+        (use-dialog-box nil) (use-file-dialog nil)
+        (url "https://example.invalid/page"))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer origin)
+          (insert url)
+          (goto-char 10)
+          (dolist (method '(external display switch))
+            (ert-info ((symbol-name method))
+              (delete-other-windows)
+              (let* (requested
+                     (ffap-url-fetcher
+                      (lambda (address)
+                        (setq requested address)
+                        (pcase method
+                          ('external (message "Handed to browser") t)
+                          ('display (display-buffer target))
+                          ('switch (switch-to-buffer target) nil))))
+                     (out (emacsvox-ido-test--choose
+                           "RET" nil nil (lambda () (call-interactively #'ido-find-file))))
+                     (spoken (mapconcat #'cdr (nth 1 out))))
+                (should (equal requested url))
+                (should-not (string-search "Original page" spoken))
+                (pcase method
+                  ('external
+                   (should (eq (current-buffer) origin))
+                   (should (string-search "Handed to browser" spoken))
+                   (should (= 1 (cl-count 'open-object (nth 3 out)))))
+                  ('display
+                   (should (eq (current-buffer) origin))
+                   (should (eq target (window-buffer (car out))))
+                   (should (string-search "Displayed Zvq Reader" spoken)))
+                  ('switch
+                   (should (eq (current-buffer) target))
+                   (should (string-search "Zvq Reader top" spoken))))))))
+      (kill-buffer origin)
+      (kill-buffer target))))
+
 (provide 'emacsvox-ido-tests)
 ;;; emacsvox-ido-tests.el ends here
