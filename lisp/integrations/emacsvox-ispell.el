@@ -195,6 +195,20 @@ other occurrences in a query replacement keep their original strings."
     (advice-add 'ispell--maybe-save-correction-abbrev :around
                 #'emacsvox-ispell--save-abbrev)))
 
+(declare-function ispell-highlight-spelling-error-overlay
+                  "ispell" (start end &optional highlight))
+
+(defun emacsvox--advice-ispell-highlight-around (original start end &optional highlight refresh)
+  "Keep Ispell highlighting from replacing text on a monochrome terminal.
+Use Ispell's overlay for START to END.  HIGHLIGHT selects or clears
+the word.  Pass REFRESH through to ORIGINAL on colour displays."
+  (if (display-color-p)
+      (funcall original start end highlight refresh)
+    (ispell-highlight-spelling-error-overlay start end highlight)))
+
+(advice-add 'ispell-highlight-spelling-error :around
+            #'emacsvox--advice-ispell-highlight-around '((name . emacsvox)))
+
 (defvar emacsvox-ispell--outcome nil
   "Outcome of the interactive check that owns the current choices.")
 
