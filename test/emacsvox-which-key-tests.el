@@ -24,7 +24,7 @@
     (which-key--hide-popup
      :after emacsvox--advice-which-key--hide-popup-after)
     (which-key-abort
-     :after emacsvox--advice-which-key-abort-after)
+     :around emacsvox--advice-which-key-abort-around)
     (which-key-undo-key
      :after emacsvox--advice-which-key-undo-key-after)
     (which-key-show-standard-help
@@ -53,22 +53,6 @@
         (should-not events)
         (emacsvox-which-key-speak)
         (should (equal events '("Last successful list")))))))
-
-(ert-deftest emacsvox-which-key-popup-feedback-is-target-aware ()
-  "Only the matching interactive popup-closing command gives feedback."
-  (let ((ems--interactive-fn-name 'which-key-abort)
-        events)
-    (cl-letf (((symbol-function 'tts-stop)
-               (lambda (&rest arguments)
-                 (push (cons 'stop arguments) events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-which-key--hide-popup-after)
-      (emacsvox--advice-which-key-abort-after))
-    (should
-     (equal
-      (nreverse events)
-      '((stop all) (icon close-object))))))
 
 (ert-deftest emacsvox-which-key-reads-visible-page-and-replays-after-dismissal ()
   "The first page has number one and its content survives dismissal."
@@ -130,7 +114,7 @@
   "Run COMMAND with ARGUMENTS and collect its prepared text and speech packets."
   (let ((this-command command) (real-this-command command)
         (speak (symbol-function 'tts-speak)) (read-key-fn (symbol-function 'read-key))
-        spoken packets)
+        spoken packets outcome)
     (cl-letf (((symbol-function 'read-key)
                (lambda (&rest args)
                  ;; Start capture after answering the C-h dispatch prompt.
@@ -144,10 +128,12 @@
               ((symbol-function 'process-send-string)
                (lambda (process packet)
                  (when (eq process tts-speaker-process) (push packet packets)))))
-      (if arguments (apply #'funcall-interactively command arguments)
-        (call-interactively command))
+      (condition-case nil
+          (if arguments (apply #'funcall-interactively command arguments)
+            (call-interactively command))
+        (quit (setq outcome 'quit)))
       (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
-      (list (nreverse spoken) (apply #'concat (nreverse packets))))))
+      (list (nreverse spoken) (apply #'concat (nreverse packets)) outcome))))
 
 (defun emacsvox-test--which-key-display (key command)
   "Display a single KEY for COMMAND and return speech and packets."
@@ -316,6 +302,29 @@
                    'which-key-show-keymap 'emacsvox-test--which-keys t)))
       (should-not (string-search "/open-object." (cadr result)))
       (should-not (car result)))))
+
+(ert-deftest emacsvox-which-key-abort-stops-the-reading-before-closing ()
+  "Abort directly and through C-h.  A quit still propagates to the caller."
+  (skip-unless (display-graphic-p))
+  (dolist (command '(which-key-abort which-key-C-h-dispatch))
+    (emacsvox-test--with-which-key
+      (dolist (icons '(t nil))
+        (emacsvox-test--which-key-pages)
+        (should (which-key--popup-showing-p))
+        (let* ((emacsvox-use-icons icons)
+               (unread-command-events (and (eq command 'which-key-C-h-dispatch) (list ?a)))
+               (result (emacsvox-test--which-key-output command))
+               (wire (cadr result)))
+          (should (eq 'quit (nth 2 result)))
+          (should-not (which-key--popup-showing-p))
+          (should-not (car result))
+          (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+          (if icons
+              (progn
+                (should (string-match "^s$" wire))
+                (should (string-match "/close-object[.]" wire (match-end 0)))
+                (should-not (string-match "/close-object[.]" wire (match-end 0))))
+            (should-not (string-search "/close-object." wire))))))))
 
 (provide 'emacsvox-which-key-tests)
 ;;; emacsvox-which-key-tests.el ends here

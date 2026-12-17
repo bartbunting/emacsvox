@@ -245,16 +245,21 @@ Which-Key's Help dispatcher turns pages without an interactive paging command."
  #'emacsvox--advice-which-key--hide-popup-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-which-key-abort-after (&rest _)
-  "Speak abort feedback."
-  (when (ems-interactive-p 'which-key-abort)
-    (tts-stop 'all)
-    (emacsvox-icon 'close-object)))
+(defun emacsvox--advice-which-key-abort-around (original &rest args)
+  "Stop a dismissed popup's reading when ORIGINAL quits with ARGS."
+  (if (not (and which-key--pages-obj
+                (or (which-key--popup-showing-p) (eq which-key-popup-type 'minibuffer))
+                (seq-find #'ems-interactive-p
+                          '(which-key-abort which-key-C-h-dispatch which-key-show-keymap))))
+      (apply original args)
+    ;; Which-Key hides the popup and calls `keyboard-quit' without returning.
+    (unwind-protect (apply original args)
+      (unless (which-key--popup-showing-p)
+        (tts-stop 'all)
+        (emacsvox-which-key--present nil 'state-change 'close-object)))))
 
-(advice-add
- 'which-key-abort :after
- #'emacsvox--advice-which-key-abort-after
- '((name . emacsvox)))
+(advice-add 'which-key-abort :around #'emacsvox--advice-which-key-abort-around
+            '((name . emacsvox)))
 
 (defun emacsvox--advice-which-key-undo-key-after (&rest _)
   "Speak undo feedback."
