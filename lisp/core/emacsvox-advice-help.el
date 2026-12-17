@@ -319,6 +319,10 @@ Keep LITERAL-PUNCTUATION in character choice prompts."
      :facts '(:role field :field-kind key-binding)
      :interruption-policy (if tts-stop-immediately 'lane 'none))))
 
+(defun emacsvox--spoken-help-keys (keys)
+  "Apply the Help key face to the complete spoken names of KEYS."
+  (propertize (ems-canonicalize-key-description keys) 'face 'help-key-binding))
+
 (defun emacsvox--brief-key-description (text)
   "Expand the keys in TEXT without changing the command name.
 Emacs marks both the effective and the untranslated sequences."
@@ -327,8 +331,7 @@ Emacs marks both the effective and the untranslated sequences."
       (let* ((end (next-single-property-change start 'face text limit))
              (part (substring text start end)))
         (push (if (eq 'help-key-binding (get-text-property start 'face text))
-                  (propertize (ems-canonicalize-key-description part)
-                              'face 'help-key-binding)
+                  (emacsvox--spoken-help-keys part)
                 part)
               parts)
         (setq start end)))
@@ -366,11 +369,14 @@ With INSERT, keys appear in parentheses or in an extended command.
         ((string-match (if insert " (\\(.+\\))\\'" " is on \\(.+\\)\\'") line)
          (replace-match
           (save-match-data
-            (mapconcat #'ems-canonicalize-key-description
+            (mapconcat #'emacsvox--spoken-help-keys
                        (split-string (match-string 1 line) ", ") ", "))
           t t line 1))
         ((and insert (string-match "\\(?:\\`\\| \\)\\(M-x \\(.+\\) RET\\)\\'" line))
-         (replace-match (concat "meta x " (match-string 2 line) " return") t t line 1))
+         (replace-match (concat (emacsvox--spoken-help-keys "M-x") " "
+                                (match-string 2 line) " "
+                                (emacsvox--spoken-help-keys "RET"))
+                        t t line 1))
         (t line)))
      (split-string answer ";\n") ";\n")))
 

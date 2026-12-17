@@ -241,6 +241,13 @@
                  (hyper-first (string-search "H-s, " answer)))
             (should (equal answer (format template (if hyper-first "H-s, C-S-<left>"
                                                    "C-S-<left>, H-s"))))
+            (let ((speech (car spoken)))
+              (should-not (get-text-property 0 'face speech))
+              (dolist (name '("hyper s" "control shift left"))
+                (let ((start (string-search name speech)))
+                  (should start)
+                  (should-not (text-property-not-all
+                               start (+ start (length name)) 'face 'help-key-binding speech)))))
             (should (equal spoken
                            (list (format template
                                          (if hyper-first
