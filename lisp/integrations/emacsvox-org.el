@@ -1709,20 +1709,66 @@ FALLBACK is used when neither provides useful content."
              (list :org-checkbox-state state))
      (if changed 'state-change 'inspection) (and changed 'button))))
 
+(defun emacsvox-org--checkbox-selection ()
+  "Return the items targeted by a region or heading checkbox command."
+  (save-match-data
+    (save-excursion
+      (let* ((region (org-region-active-p))
+             (end (if region (region-end) (save-excursion (outline-next-heading) (point))))
+             items)
+        (if region (goto-char (region-beginning)) (org-end-of-meta-data t))
+        ;; Like `org-toggle-checkbox', start with the first complete bullet,
+        ;; then include siblings starting exactly at the region's end.
+        (while (and (< (point) end)
+                    (org-list-search-forward (org-item-beginning-re) end t))
+          (let ((first (line-beginning-position))
+                (struct (org-list-struct)))
+            (dolist (row struct)
+              (when (<= first (car row) end) (push (car row) items)))
+            (goto-char (org-list-get-bottom-point struct))))
+        (nreverse items)))))
+
+(defun emacsvox-org--checkbox-snapshot (items)
+  "Remember the state at each of ITEMS as edits shift later lines."
+  (save-excursion
+    (mapcar (lambda (position)
+              (goto-char position)
+              (cons (point-marker) (emacsvox-org--checkbox-state)))
+            items)))
+
+(defun emacsvox-org--present-checkbox-group (snapshot)
+  "Report the resulting checkbox states compared with SNAPSHOT."
+  (let ((unchanged 0) states)
+    (save-excursion
+      (pcase-dolist (`(,marker . ,before) snapshot)
+        (goto-char marker)
+        (set-marker marker nil)
+        (let ((after (emacsvox-org--checkbox-state)))
+          (cond
+           ((not (eq before after))
+            (push (if (eq after 'absent) "removed" (symbol-name after)) states))
+           ((not (eq after 'absent)) (cl-incf unchanged))))))
+    (emacsvox-org--submit-text
+     (if (or states (> unchanged 0))
+         (emacsvox-org--state-totals (nreverse states) unchanged)
+       "No checkbox")
+     (emacsvox-org--feedback-facts
+      'org-content (and states 'state-changed) (and states 'checkbox-toggled))
+     (if states 'state-change 'inspection) (and states 'button))))
+
 (defun emacsvox--advice-org-toggle-checkbox-around (original &rest arguments)
   "Describe the resulting item after an interactive checkbox command."
   (if (not (ems-interactive-p 'org-toggle-checkbox))
       (apply original arguments)
     (let* ((radio (org-at-radio-list-p))
-           (before (when (or radio (not (or (org-region-active-p) (org-at-heading-p))))
+           (group (and (not radio) (or (org-region-active-p) (org-at-heading-p))))
+           (before (if group
+                       (emacsvox-org--checkbox-snapshot (emacsvox-org--checkbox-selection))
                      (emacsvox-org--checkbox-state))))
       (prog1 (apply original arguments)
-        (if before
-            (emacsvox-org--present-checkbox before (emacsvox-org--checkbox-state) radio)
-          (emacsvox-org--submit-text
-           (emacsvox-org--line-content)
-           (emacsvox-org--feedback-facts 'org-item 'state-changed 'checkbox-toggled)
-           'state-change 'button))))))
+        (if group
+            (emacsvox-org--present-checkbox-group before)
+          (emacsvox-org--present-checkbox before (emacsvox-org--checkbox-state) radio))))))
 
 (advice-add
  'org-toggle-checkbox :around
@@ -2532,12 +2578,22 @@ Only use the change cue when CHANGED is non-nil."
            (before (and item (emacsvox-org--checkbox-state)))
            (radio (and item (or (bound-and-true-p org-list-checkbox-radio-mode)
                                 (org-at-radio-list-p))))
+           (siblings
+            (when (and item (not radio) (car arguments))
+              (let ((context (org-element-context)))
+                (when (org-element-type-p context 'plain-list)
+                  (let* ((struct (org-element-property :structure context))
+                         (items (org-list-get-all-items
+                                 (org-element-contents-begin context) struct
+                                 (org-list-prevs-alist struct))))
+                    (when (cdr items) (emacsvox-org--checkbox-snapshot items)))))))
            (emacsvox-speak-messages nil))
       (prog1 (apply original arguments)
         (let ((state (and before (emacsvox-org--checkbox-state))))
           (cond
            ((eq finish 'org-table-finish-edit-field)
             (emacsvox-org--present-table-change 'table-editor-closed 'close-object))
+           (siblings (emacsvox-org--present-checkbox-group siblings))
            ((and state
                  (or (not (eq before state))
                      (and (eq state 'partial) (equal (car arguments) '(16))

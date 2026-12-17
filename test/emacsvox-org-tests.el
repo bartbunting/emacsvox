@@ -1030,6 +1030,82 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
                     'inspection))))))
 
+(ert-deftest emacsvox-org-checkbox-group-heading ()
+  "Count final states under a heading, leaving the next heading alone."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Plan [/]\n- [-] Fruit\n  - [X] Apple\n  - [ ] Pear\n- Notes\n"
+            "* Later\n- [ ] Review\n")
+    (goto-char 1)
+    (let ((tts-punctuation-mode 'none))
+      (pcase-let* ((`(,wire ,plans ,history)
+                    (emacsvox-test--org-command-output (key-binding (kbd "C-c C-x C-b")) nil t))
+                   (plan (car plans))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (equal (buffer-string)
+                       (concat "* Plan [1/1]\n- [X] Fruit\n  - [X] Apple\n  - [X] Pear\n"
+                               "- Notes\n* Later\n- [ ] Review\n")))
+        (should (equal (emacsvox-test--org-queued-words wire) '("2" "checked," "1" "unchanged")))
+        (should (= 1 (cl-count-if (lambda (line) (string-search "/button." line))
+                                  (split-string wire "\n"))))
+        (should (= 1 (length plans)))
+        (should (= 1 (length history)))
+        (should (eq (plist-get facts :role) 'org-content))
+        (should (eq (plist-get facts :org-action) 'checkbox-toggled))
+        (should (equal (plist-get facts :events) '(state-changed)))
+        (should-not (plist-get facts :org-checkbox-state))))))
+
+(ert-deftest emacsvox-org-checkbox-group-region ()
+  "Use Org's item bounds, including a last sibling at the end of the region."
+  (dolist (reverse '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "- [ ] Read\n- [X] Send\n- [ ] Phone\n- [X] Later\n")
+      (goto-char 1)
+      (search-forward "Read")
+      (let ((transient-mark-mode t) (tts-punctuation-mode 'none))
+        (set-mark (line-beginning-position 3))
+        (activate-mark)
+        (when reverse (exchange-point-and-mark))
+        (let ((output (emacsvox-test--org-command-output 'org-toggle-checkbox)))
+          (should (equal (buffer-string) "- [ ] Read\n- [ ] Send\n- [ ] Phone\n- [X] Later\n"))
+          (should (equal (emacsvox-test--org-queued-words (car output))
+                         '("1" "unchecked," "1" "unchanged"))))))))
+
+(ert-deftest emacsvox-org-checkbox-group-prefix ()
+  "At list start, C-c C-c can affect all siblings, leaving children alone."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "- Read\n  - Note\n- Send\n")
+    (dolist (step '(((4) "2 unchecked" "- [ ] Read\n  - Note\n- [ ] Send\n")
+                    ((16) "2 partial" "- [-] Read\n  - Note\n- [-] Send\n")
+                    ((4) "2 removed" "- Read\n  - Note\n- Send\n")))
+      (goto-char 1)
+      (let ((output (emacsvox-test--org-command-output (key-binding (kbd "C-c C-c")) (car step))))
+        (should (equal (buffer-string) (nth 2 step)))
+        (should (equal (emacsvox-test--org-queued-words (car output))
+                       (split-string (cadr step))))
+        (should (string-search "/button." (car output)))))))
+
+(ert-deftest emacsvox-org-checkbox-group-unchanged ()
+  "Distinguish intact boxes from plain items, without claiming a change."
+  (dolist (sample '(("- [-] Read\n- [-] Send\n" ("2" "unchanged"))
+                    ("- Read\n- Send\n" ("No" "checkbox"))))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Plan\n" (car sample))
+      (goto-char 1)
+      (pcase-let* ((`(,wire ,plans) (emacsvox-test--org-command-output 'org-toggle-checkbox '(16)))
+                   (plan (car plans))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (equal (buffer-string) (concat "* Plan\n" (car sample))))
+        (should (equal (emacsvox-test--org-queued-words wire) (cadr sample)))
+        (should-not (string-search "/button." wire))
+        (should-not (plist-get facts :org-action))
+        (should-not (plist-get facts :events))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
+                    'inspection))))))
+
 (ert-deftest emacsvox-org-checkbox-radio-choice ()
   "The command and the two radio list shortcuts report the selected item."
   (dolist (key '("C-c C-c" "C-c C-x C-b" "C-c C-x C-r"))
