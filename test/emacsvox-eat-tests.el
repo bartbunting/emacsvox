@@ -459,6 +459,80 @@ Leave any EARLIER output pending when the paste arrives."
                   "one\ntwo" '("\r\ntwo\r\n"))
                  '("Pasted clipboard input" "two"))))
 
+(ert-deftest emacsvox-eat-paste-partial-echo-stays-quiet-across-bursts ()
+  "A pause at any cell of a matching multiline echo does not disclose input."
+  (dolist (data '(("one\ntwo\nthree" "one\ntwo\nthree")
+                  ("one\n\nthree\n" "one\n\nthree\n")
+                  ("界\ncafé\n語" "界\ncafé\n語")
+                  ("one\n\ttwo\n" "one\n        two\n")
+                  ("one\na line that will wrap at the right margin\nlast"
+                   "one\na line that will wrap at the right margin\nlast")))
+    (let* ((input (car data))
+           (echo (cadr data))
+           (chunks (mapcar (lambda (ch) (if (eq ch ?\n) "\r\n" (string ch))) echo)))
+      (dolist (keyboard '(nil t))
+        (let ((confirmation (if keyboard (string-replace "\t" " " input)
+                              "Pasted clipboard input")))
+          (should (equal (emacsvox-eat-test--paste-output
+                          input (append chunks '(return "\r\nanswer\r\n")) keyboard)
+                         (list confirmation "answer")))))
+      (dotimes (index (1- (length chunks)))
+        (let ((cut (1+ index)))
+          (ert-info ((format "Split at %d of %d" cut (length chunks)))
+            (should
+             (equal (emacsvox-eat-test--paste-output
+                     input (list (apply #'concat (seq-take chunks cut))
+                                 (concat (apply #'concat (nthcdr cut chunks)) "\r\nanswer\r\n")))
+                    '("Pasted clipboard input" "answer")))))))))
+
+(ert-deftest emacsvox-eat-paste-partial-echo-preserves-independent-output ()
+  "Keep earlier replies, prompts, errors and confirmed results in order."
+  (dolist (entry '((("one\r\ntw" "o\r\nthree\r\nresult\r\n") "result")
+                   (("one\r\nt" "imeout: ") "timeout: ")
+                   (("one\r\n" "Which? ") "Which? ")
+                   (("one\r\ntw" "o\r\nother\r\n") "two\nother")
+                   (("one\r\ntwo\r\n" "three" return "\r\nreply\r\n") "reply")
+                   (("one\r\ntw" (away) "o\r\nthree\r\nreply\r\n") "reply")))
+    (should (equal (emacsvox-eat-test--paste-output "one\ntwo\nthree" (car entry)
+                                          nil "\r\nprevious\r\n")
+                   (list "Pasted clipboard input" "previous" (cadr entry)))))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\nthree" '((away "one\r\nt") "w" "o\r\nthree\r\nreply\r\n"))
+                 '("Pasted clipboard input" "reply"))))
+
+(ert-deftest emacsvox-eat-paste-echo-is-not-a-question-or-menu ()
+  "Never treat echoed prompts as questions, even across separate updates."
+  (dolist (content '("? Private:" "Reading 44%"
+                     "? Private › - Use arrow-keys. Return to submit.\n❯   First\n    Second\n"))
+    (let* ((paste (concat "one\n" content))
+           (echo (string-replace "\n" "\r\n" paste)))
+      (should (equal (emacsvox-eat-test--paste-output paste (list echo))
+                     '("Pasted clipboard input")))
+      (should (equal (emacsvox-eat-test--paste-output
+                      (concat paste "more")
+                      (list echo "more" 'return "\r\n? Real question: "))
+                     '("Pasted clipboard input" "Real question:"))))))
+
+(ert-deftest emacsvox-eat-paste-echo-with-an-early-key ()
+  "A key arriving during the paste must not expose its continuation."
+  (dolist (updates '(("one\r\ntw" return "o\r\nthree\r\nanswer")
+                     ("one\r\ntw" ?x "o\r\nth" "reex\r\nanswer")
+                     ("one\r\ntw" ?\C-c "^C\r\nanswer")))
+    (should (equal (emacsvox-eat-test--paste-output "one\ntwo\nthree" updates)
+                   '("Pasted clipboard input" "answer")))))
+
+(ert-deftest emacsvox-eat-paste-echo-survives-scrollback-trimming ()
+  "Do not replay trimmed paste fragments or lose the following result."
+  (let ((eat-term-scrollback-size 16))
+    (dolist (last '("" "\n"))
+      (let* ((line "wide 界 text that wraps in a narrow terminal")
+             (paste (concat (string-join (make-list 15 line) "\n") last))
+             (echo (mapcar (lambda (s) (string-replace "\n" "\r\n" s))
+                           (seq-partition paste 17)))
+             (reply (if (string-empty-p last) "\r\nresult\r\n" "result\r\n")))
+        (should (equal (emacsvox-eat-test--paste-output paste (append echo (list 'return reply)))
+                       '("Pasted clipboard input" "result")))))))
+
 (ert-deftest emacsvox-eat-paste-echo-with-tab-stops ()
   "Recognise tabs expanded at the prompt and on subsequent rows."
   (dolist (keyboard '(nil t))

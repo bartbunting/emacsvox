@@ -522,7 +522,8 @@ orientation cue until confirmation, cancellation or the original timeout."
           t))
        ;; A question or status can include text drawn while away. Use only
        ;; the collected continuation until the program replaces that row.
-       ((when-let* ((question (or (emacsvox-eat--question-menu-feedback diff snapshot)
+       ((when-let* (((not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at)))
+                    (question (or (emacsvox-eat--question-menu-feedback diff snapshot)
                                   (and (not emacsvox-eat--interrupted-row)
                                        (emacsvox-eat--question-input-feedback diff snapshot)))))
           (emacsvox-eat--retain-screen-change diff snapshot)
@@ -997,6 +998,7 @@ Other commands can interrupt speech internally while sending a key."
                   ;; Paste and delayed echoes can resemble status updates
                   ;; even after the individual key request is gone.
                   emacsvox-eat--output-skip-row-p
+                  emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at
                   emacsvox-eat--recent-input
                   (and (eq emacsvox-eat-application-profile 'vim) emacsvox-eat--vim-keys)
                   navigation
