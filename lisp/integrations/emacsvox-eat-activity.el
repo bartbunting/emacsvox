@@ -40,6 +40,7 @@
 (defvar emacsvox-eat--alternate-screen-output)
 (defvar emacsvox-eat--alternate-screen-editing)
 (defvar emacsvox-eat-verbosity)
+(declare-function emacsvox-eat--diagnose-output "emacsvox-eat-output" (decision reason))
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
@@ -57,6 +58,8 @@
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (when (eq action emacsvox-eat--activity-action)
+        (unless (eq (plist-get action :operation) 'launch)
+          (emacsvox-eat--diagnose-output 'retained 'activity-unconfirmed))
         (emacsvox-eat--cancel-activity-action)))))
 
 (defun emacsvox-eat--begin-activity-action (activity operation &optional edit count)

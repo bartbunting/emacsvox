@@ -597,6 +597,47 @@ back through an unidentified boundary into the file or shell history."
   (when-let* ((line (and (natnump row) (nth row (plist-get screen :rows)))))
     (if window (truncate-string-to-width line (cdr window) (car window)) line)))
 
+(defun emacsvox-eat--vim-review-rows (screen)
+  "Return visible rows in the active Vim window or question on SCREEN.
+Stop at styled status rows and changes of vertical split.  Only inspect
+other rows on an explicit review request."
+  (let* ((rows (plist-get screen :rows))
+         (row (plist-get screen :cursor-row))
+         (status (emacsvox-eat--vim-status screen))
+         (command (emacsvox-eat--vim-status-index screen))
+         (window (emacsvox-eat--vim-window screen))
+         (top (plist-get (emacsvox-eat--application-area screen) :top))
+         (bottom (min command (length rows))))
+    (cond
+     ((or (plist-get status :blocking) (plist-get status :confirmation))
+      (list (plist-get status :message)))
+     ((= row command) (list (plist-get status :text)))
+     ((<= top row (1- bottom))
+      (cl-labels
+          ((boundary (n)
+             (let* ((line (nth n rows))
+                    (start (emacsvox-eat--snapshot-row-start screen n)))
+               (or (not (equal window (emacsvox-eat--vim-window (append (list :cursor-row n) screen))))
+                   (and start (not (string-empty-p line))
+                        (or (emacsvox-eat--vim-read-ruler line)
+                            (= (string-width line) (car (plist-get screen :size))))
+                        (emacsvox-eat--inverse-range-p screen start (+ start (length line))))))))
+        (let ((first row) (last row))
+          (while (and (> first top) (not (boundary (1- first)))) (cl-decf first))
+          (while (and (< (1+ last) bottom) (not (boundary (1+ last)))) (cl-incf last))
+          (cl-loop for n from first to last
+                   for line = (string-trim-right (emacsvox-eat--vim-line screen n window))
+                   ;; Vim pads the view below the end of the file with styled tildes.
+                   until (and (> n row) (equal line "~")
+                              (let ((at (+ (emacsvox-eat--snapshot-row-start screen n)
+                                           (length (truncate-string-to-width
+                                                    (nth n rows) (or (car window) 0))))))
+                                (cl-some (lambda (run)
+                                           (and (<= (car run) at) (< at (cadr run))
+                                                (memq 'foreground-color (plist-get (caddr run) :traits))))
+                                         (plist-get screen :styles))))
+                   collect line)))))))
+
 (defun emacsvox-eat--vim-number-margin (screen row pane line column status)
   "Identify the line-number margin in LINE at ROW and COLUMN within PANE.
 Use the file column in STATUS or the styling Vim gives its number cells."
@@ -650,6 +691,7 @@ STATUS supplies an already parsed ruler when available."
 
 (defun emacsvox-eat--vim-say (content kind &optional icon)
   "Present CONTENT for KIND using the usual edit tone or optional auditory ICON."
+  (emacsvox-eat--diagnose-output 'presentation-selected 'editor)
   (pcase kind
     ((or 'navigation 'starts-offscreen 'continues-offscreen)
      (emacsvox-eat--submit content (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation

@@ -378,7 +378,7 @@ The terminal's original bell callback has already run."
           ;; A bell can be the terminal's complete response to deletion at an
           ;; input boundary.  Do not add a later ambiguous-deletion cue.
           (emacsvox-eat--cancel-deletion)
-          (when (and (not emacsvox-eat--secure-input-active-p)
+          (when (and (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--interpretation-paused)
                      (emacsvox-eat--selected-buffer-p)
                      (emacsvox-eat--following-live-p)
                      (or (null emacsvox-eat--last-bell-spoken-at)

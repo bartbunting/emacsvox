@@ -108,6 +108,15 @@ After a screen replacement only the size and digest remain for Return.")
 (defvar-local emacsvox-eat--alternate-screen-output nil
   "Whether to announce confirmed shell replies on this alternate screen.")
 
+(defvar-local emacsvox-eat--interpretation-paused nil
+  "Whether automatic screen and raw input feedback are paused for this process.")
+
+(defvar-local emacsvox-eat--interaction-interrupted nil
+  "Withhold delayed application feedback until the next terminal input.")
+
+(defvar-local emacsvox-eat--last-decision nil
+  "Fixed reason for the latest EAT speech decision, without terminal text.")
+
 (defvar-local emacsvox-eat--alternate-multiline-input-p nil
   "Whether the next reply may contain a multiline input echo.")
 
@@ -255,6 +264,7 @@ before a row separator."
 (defun emacsvox-eat--output-input-boundary (&optional submit)
   "Exclude the current input row from output collection.
 A SUBMIT can arrive before the terminal echoes a preceding paste."
+  (setq emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--cancel-submission)
   (emacsvox-eat--clear-unfinished-output)
@@ -393,7 +403,8 @@ escape parsing or shell-prompt guessing is performed here."
        (push (cons (point-marker) nil) emacsvox-eat--prompt-ranges)
        (setq emacsvox-eat--last-prompt nil
              emacsvox-eat--prompt-eligible-p
-             (and emacsvox-eat-autospeak (emacsvox-eat--foreground-p))))
+             (and emacsvox-eat-autospeak (not emacsvox-eat--interpretation-paused)
+                  (emacsvox-eat--foreground-p))))
       ("e;C"
        (when-let* ((range (car emacsvox-eat--prompt-ranges))
                    ((null (cdr range)))
@@ -423,7 +434,8 @@ escape parsing or shell-prompt guessing is performed here."
              (setq emacsvox-eat--prompt-identity
                    (cons (copy-marker begin) emacsvox-eat--last-prompt))
              (when (and (not repeated) emacsvox-eat--prompt-eligible-p
-                        emacsvox-eat-autospeak (emacsvox-eat--foreground-p))
+                        emacsvox-eat-autospeak (not emacsvox-eat--interpretation-paused)
+                        (emacsvox-eat--foreground-p))
                (setq emacsvox-eat--pending-prompt
                      (or emacsvox-eat--last-prompt ""))))))))))
 
@@ -564,6 +576,10 @@ before redisplay joins scrollback lines, without parsing terminal escapes."
 (defun emacsvox-eat--diagnose-output (decision reason)
   "Record content-free output DECISION and REASON when diagnostics are enabled.
 These adapter decisions establish neither successful transport nor playback."
+  ;; Collection can be ineligible on every alternate-screen refresh.
+  ;; Preserve the last meaningful result across those routine checks.
+  (unless (memq reason '(collection-ineligible no-ordinary-output))
+    (setq emacsvox-eat--last-decision reason))
   (emacsvox-aural-diagnostic-log-event
    'eat-output-decision :decision decision :reason reason
    :terminal-id emacsvox-eat--terminal-id
@@ -727,7 +743,8 @@ Screen replacements cannot establish a new output boundary."
              (display (eat-term-display-beginning terminal))
              (size (eat-term-size terminal))
              (alternate (eat-term-in-alternative-display-p terminal))
-             (collect (and emacsvox-eat-autospeak (emacsvox-eat--foreground-p)))
+             (collect (and emacsvox-eat-autospeak (not emacsvox-eat--interpretation-paused)
+                           (emacsvox-eat--foreground-p)))
              ;; A paste can echo while the terminal is muted or in the
              ;; background. Verify its boundary without collecting output.
              (eligible (and (or collect emacsvox-eat--paste-echo
@@ -1033,8 +1050,8 @@ padding and reject shifts that could go either way."
     (with-current-buffer buffer
       (when (eq action (plist-get emacsvox-eat--alternate-submission :pager-action))
         (emacsvox-eat--cancel-submission)
-        (unless (plist-get action :direction)
-          (emacsvox-eat--diagnose-output 'retained 'page-incomplete))))))
+        (emacsvox-eat--diagnose-output
+         'retained (if (plist-get action :direction) 'scroll-unconfirmed 'page-incomplete))))))
 
 (defun emacsvox-eat--begin-pager-action (screen area timeout &optional filename direction)
   "Wait up to TIMEOUT seconds for a change to SCREEN in AREA.
@@ -1045,6 +1062,7 @@ With neither, expect a page turn."
                        :deadline (+ (float-time) timeout)))
          (timer (run-at-time timeout nil #'emacsvox-eat--expire-pager-action
                              (current-buffer) action)))
+    (emacsvox-eat--diagnose-output 'waiting (if direction 'waiting-for-scroll 'waiting-for-pager))
     (setq emacsvox-eat--alternate-submission
           (append (list :pager-action action :timer timer) screen))))
 

@@ -351,6 +351,12 @@ reaches this advice."
 
 (defun emacsvox-eat--remember-alternate-submit ()
   "Remember eligible alternate replies and commands that replace the display."
+  (when (and (eq emacsvox-eat-application-profile 'terminal)
+             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+             (not emacsvox-eat--alternate-screen-output)
+             (not (plist-get (plist-get emacsvox-eat--screen-snapshot :pager) :direct))
+             (emacsvox-eat--automatic-eligible-p))
+    (emacsvox-eat--diagnose-output 'retained 'alternate-output-off))
   (when (and (not emacsvox-eat--alternate-multiline-input-p)
              (eq emacsvox-eat-application-profile 'terminal)
              (not (plist-get emacsvox-eat--screen-snapshot :pager))
@@ -387,7 +393,7 @@ reaches this advice."
 
 (defun emacsvox-eat--interrupt-for-submit ()
   "Stop main speech before submitting foreground terminal input."
-  (when (and eat-terminal (emacsvox-eat--foreground-p))
+  (when (and eat-terminal (not emacsvox-eat--interpretation-paused) (emacsvox-eat--foreground-p))
     ;; Output chunks remain ordered.  The input boundary, rather than every
     ;; arriving chunk, makes the preceding response obsolete.
     (tts-stop)))
@@ -581,6 +587,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 (defun emacsvox-eat--raw-input-feedback-eligible-p ()
   "Return non-nil when raw input feedback is safe and useful."
   (and eat-terminal
+       (not emacsvox-eat--interpretation-paused)
        (not emacsvox-eat--secure-input-active-p)
        (not (eq emacsvox-eat--output-skip-row-p 'protected))
        (emacsvox-eat--selected-buffer-p)
@@ -1100,6 +1107,7 @@ padding and a known outer status row.  Require other rows to match."
     (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
     (cond
+     (emacsvox-eat--interpretation-paused)
      ;; Tab and navigation can capture the screen even without a baseline.
      ;; Keep passing keys through without observing the protected row.
      ((eq emacsvox-eat--output-skip-row-p 'protected)
@@ -1743,6 +1751,7 @@ The surrounding list and preview may have changed independently."
           (setq emacsvox-eat--recent-input input)
           nil)
          (feedback
+          (emacsvox-eat--diagnose-output 'presentation-selected 'typing)
           (emacsvox-eat--submit
            feedback (emacsvox-eat--facts 'command-input 'object-changed nil
                                          '(:command-input-origin current))
@@ -1750,6 +1759,7 @@ The surrounding list and preview may have changed independently."
           t)
          ((and changed emacsvox-character-echo (eq (aref text index) (cadr input))
                (or (not alternate) visible))
+          (emacsvox-eat--diagnose-output 'presentation-selected 'typing)
           (emacsvox-speak-this-char (aref text index))
           t))))))
 
