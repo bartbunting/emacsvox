@@ -2956,6 +2956,89 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-org-agenda-planning-date-and-removal ()
+  "Read the new date or its removal even when the TODO list omits it."
+  (dolist (command '(org-agenda-schedule org-agenda-deadline))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let* ((schedule (eq command 'org-agenda-schedule))
+              (field (if schedule "SCHEDULED" "DEADLINE"))
+              (label (if schedule "Scheduled" "Deadline"))
+              (org-log-reschedule nil) (org-log-redeadline nil)
+              (emacsvox-speak-messages nil))
+         (dolist (action '(set repeat remove missing))
+           (let* ((remove (memq action '(remove missing)))
+                  (changed (memq action '(set remove)))
+                  (org-time-was-given nil)
+                  (output
+                   (cl-letf (((symbol-function 'org-read-date)
+                              (lambda (&rest _) (encode-time 0 0 0 18 12 2026))))
+                     (emacsvox-test--org-command-output command (and remove '(4)) t)))
+                  (words (emacsvox-test--org-queued-words (car output)))
+                  (facts (emacsvox-aural-concrete-plan-facts (car (cadr output)))))
+             (with-current-buffer source
+               (goto-char 1)
+               (should (equal (org-entry-get nil field)
+                              (unless remove "<2026-12-18 Fri>"))))
+             (should (= 1 (length (nth 2 output))))
+             (should (eq (not changed) (not (string-search "/button." (car output)))))
+             (should (eq (plist-get facts :org-action) (and changed 'planning-changed)))
+             (should (eq (plist-get facts :role) 'org-agenda-entry))
+             (should (equal (car (last words)) "Apples"))
+             (cond
+              ((eq action 'missing) (should-not (member "removed" words)))
+              (remove (should (equal words (list (if schedule "Schedule" "Deadline")
+                                                 "removed" "Apples"))))
+              (t (should (equal words (list label "2026-12-18" "Fri" "Apples"))))))))))))
+
+(ert-deftest emacsvox-org-agenda-planning-folded-source ()
+  "Give the actual date, including its repeater, when changing a folded task."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (with-current-buffer source
+       (goto-char 1)
+       (org-fold-hide-subtree))
+     (let ((org-log-reschedule nil) (org-time-was-given nil))
+       (cl-letf (((symbol-function 'org-read-date)
+                  (lambda (&rest _) (encode-time 0 0 0 18 12 2026))))
+         (let ((wire (car (emacsvox-test--org-command-output 'org-agenda-schedule))))
+           (with-current-buffer source
+             (goto-char 1)
+             (should (invisible-p (line-end-position)))
+             (should (equal (org-entry-get nil "SCHEDULED") "<2026-12-18 Fri +1w>")))
+           (should (string-search "2026-12-18" wire))
+           (should (string-search "1w" wire))))))
+   "* TODO Apples\nSCHEDULED: <2026-12-11 Fri +1w> DEADLINE: <2026-12-21 Mon>\n* TODO Bananas\n"))
+
+(ert-deftest emacsvox-org-agenda-planning-total-counts-selected-tasks ()
+  "Count only the dates actually removed in the selection."
+  (dolist (command '(org-agenda-schedule org-agenda-deadline))
+    (let* ((schedule (eq command 'org-agenda-schedule))
+           (stamp (concat (if schedule "SCHEDULED" "DEADLINE") ": <2026-12-18 Fri>\n")))
+      (emacsvox-test--org-with-tasks
+       t
+       (lambda (source)
+         (let ((org-agenda-loop-over-headlines-in-active-region t)
+               (transient-mark-mode t)
+               (org-log-reschedule nil) (org-log-redeadline nil))
+           (set-mark (point-max))
+           (activate-mark)
+           (pcase-let ((`(,wire ,plans ,history)
+                        (emacsvox-test--org-command-output command '(4) t)))
+             (with-current-buffer source
+               (should (equal (buffer-string) "* TODO Apples\n* TODO Bananas\n* TODO Cherries\n")))
+             (should (equal (emacsvox-test--org-queued-words wire)
+                            (list "2" (if schedule "schedules" "deadlines") "removed,"
+                                  "1" "unchanged")))
+             (should (= 1 (length history)))
+             (should (= 1 (cl-count-if (lambda (packet) (string-search "/button." packet))
+                                       (split-string wire "\n"))))
+             (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                    :role) 'org-content)))))
+       (concat "* TODO Apples\n" stamp "* TODO Bananas\n* TODO Cherries\n" stamp)))))
+
 (ert-deftest emacsvox-org-agenda-priority-changes-and-removal ()
   "Check the edited heading, priority voice, action and cue against the command."
   (emacsvox-test--org-with-tasks

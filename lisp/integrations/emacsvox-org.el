@@ -1431,6 +1431,25 @@ selection includes its newline.  The loop saves and restores point."
 
 (declare-function emacsvox--org-copy-fold-p "emacsvox-advice-editing" (pos))
 
+(defun emacsvox-org--agenda-source-text (start end)
+  "Copy START through END for a field explicitly reported in the agenda.
+The source can be folded.  Keep independent hiding and password masks."
+  (let ((text (emacsvox-aural-source-substring start end))
+        (pos start))
+    ;; A heading's level and visibility belong to the source file.
+    (remove-list-of-text-properties
+     0 (length text) (list emacsvox-aural-facts-property emacsvox-aural-module-property) text)
+    (while (< pos end)
+      (let ((next (next-char-property-change pos end)))
+        (when (and (invisible-p pos)
+                   (fboundp 'emacsvox--org-copy-fold-p)
+                   (emacsvox--org-copy-fold-p pos))
+          (remove-list-of-text-properties
+           (- pos start) (- next start)
+           (list 'invisible emacsvox-aural-source-invisible-property) text))
+        (setq pos next)))
+    text))
+
 (defun emacsvox-org--agenda-source-title ()
   "Return the title of the task at point without its state or tags."
   (when-let* ((entry (org-get-at-bol 'org-hd-marker))
@@ -1439,27 +1458,7 @@ selection includes its newline.  The loop saves and restores point."
       (beginning-of-line)
       (let ((case-fold-search nil))
         (when (and (looking-at org-complex-heading-regexp) (match-beginning 4))
-          (let* ((start (match-beginning 4))
-                 (end (match-end 4))
-                 (title (emacsvox-aural-source-substring start end))
-                 (pos start))
-            ;; A heading's level and visibility belong to the source file.
-            (remove-list-of-text-properties
-             0 (length title)
-             (list emacsvox-aural-facts-property emacsvox-aural-module-property)
-             title)
-            ;; The agenda shows the title even inside a collapsed subtree.
-            ;; Keep independent hiding and password masks on the copy.
-            (while (< pos end)
-              (let ((next (next-char-property-change pos end)))
-                (when (and (invisible-p pos)
-                           (fboundp 'emacsvox--org-copy-fold-p)
-                           (emacsvox--org-copy-fold-p pos))
-                  (remove-list-of-text-properties
-                   (- pos start) (- next start)
-                   (list 'invisible emacsvox-aural-source-invisible-property) title))
-                (setq pos next)))
-            title))))))
+          (emacsvox-org--agenda-source-text (match-beginning 4) (match-end 4)))))))
 
 (defun emacsvox-org--agenda-task-title ()
   "Use the agenda row's voice beneath explicit voices in the task title."
@@ -1628,6 +1627,89 @@ ACTION names the change, or is nil for an inspection."
                org-agenda-loop-over-headlines-in-active-region (org-region-active-p)))))
      (advice-add ',target :around #',function '((name . emacsvox))))))
 
+(defvar emacsvox-org--agenda-edit-entry nil
+  "Command and function observing the entries Org processes in a selection.")
+
+(defun emacsvox-org--agenda-edit (command original arguments read-value report)
+  "Observe COMMAND as it applies ORIGINAL to ARGUMENTS.
+READ-VALUE gets the source marker before and after each edit.  REPORT
+receives the selection flag, change count, unchanged count and the last
+two values.  Org decides which entries to process."
+  (let ((emacsvox-speak-messages nil)
+        (group (and org-agenda-loop-over-headlines-in-active-region (org-region-active-p)))
+        (changed 0) (unchanged 0) before after)
+    (cl-labels
+        ((edit (fn args)
+           (let ((marker (org-get-at-bol 'org-hd-marker))
+                 (emacsvox-org--agenda-edit-entry nil))
+             (setq before (funcall read-value marker))
+             (prog1 (apply fn args)
+               (setq after (funcall read-value marker))
+               (if (equal before after) (cl-incf unchanged) (cl-incf changed))))))
+      (prog1
+          (if group
+              (let ((emacsvox-org--agenda-edit-entry (cons command #'edit)))
+                (apply #'funcall-interactively original arguments))
+            (edit original arguments))
+        (funcall report group changed unchanged before after)))))
+
+(defun emacsvox-org--agenda-edit-total (text changed unchanged action)
+  "Report TEXT for CHANGED entries and count the UNCHANGED entries separately."
+  (emacsvox-org--submit-text
+   (concat text (when (> unchanged 0) (format ", %d unchanged" unchanged)))
+   (emacsvox-org--feedback-facts
+    'org-content (and (> changed 0) 'state-changed) (and (> changed 0) action))
+   (if (> changed 0) 'state-change 'inspection) (and (> changed 0) 'button)))
+
+(defun emacsvox-org--agenda-planning-date (marker deadline)
+  "Read the scheduled date or DEADLINE in the task at MARKER."
+  (when (and marker (marker-buffer marker))
+    (org-with-point-at marker
+      (org-back-to-heading t)
+      (forward-line 1)
+      (when (and (org-at-planning-p)
+                 (re-search-forward
+                  (if deadline org-deadline-time-regexp org-scheduled-time-regexp)
+                  (line-end-position) t))
+        (emacsvox-org--agenda-source-text (match-beginning 1) (match-end 1))))))
+
+(defun emacsvox-org--agenda-plan (command original arguments)
+  "Read the date changed by COMMAND or the number changed in a selection."
+  (let ((deadline (eq command 'org-agenda-deadline))
+        (remove (equal (car arguments) '(4))))
+    (emacsvox-org--agenda-edit
+     command original arguments
+     (lambda (marker) (emacsvox-org--agenda-planning-date marker deadline))
+     (lambda (group changed unchanged before after)
+       (if group
+           (emacsvox-org--agenda-edit-total
+            (if (or deadline remove)
+                (format "%d %s%s %s" changed (if deadline "deadline" "schedule")
+                        (if (= changed 1) "" "s") (if remove "removed" "set"))
+              (format "%d scheduled" changed))
+            changed unchanged 'planning-changed)
+         (emacsvox-org--present-agenda-task
+          (cond (after (concat (if deadline "Deadline " "Scheduled ") after))
+                (before (if deadline "Deadline removed" "Schedule removed"))
+                (t (if deadline "No deadline" "Not scheduled")))
+          (and (> changed 0) 'planning-changed)))))))
+
+(cl-loop
+ for target in '(org-agenda-schedule org-agenda-deadline)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Announce an agenda edit once, after Org finishes the selection."
+       (cond
+        ((eq (car emacsvox-org--agenda-edit-entry) ',target)
+         (funcall (cdr emacsvox-org--agenda-edit-entry) original arguments))
+        ((ems-interactive-p ',target)
+         (emacsvox-org--agenda-plan ',target original arguments))
+        (t (apply original arguments))))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
 (defun emacsvox-org--present-agenda-result
     (action icon prior-message prefer-message &optional fallback)
   "Present one agenda ACTION with ICON after an interactive command.
@@ -1655,8 +1737,6 @@ FALLBACK is used when neither provides useful content."
  for (target action icon) in
  '((org-agenda-do-date-earlier planning-changed button)
    (org-agenda-do-date-later planning-changed button)
-   (org-agenda-schedule planning-changed button)
-   (org-agenda-deadline planning-changed button)
    (org-agenda-set-tags tags-changed button)
    (org-agenda-set-effort effort-changed button)
    (org-agenda-set-property property-changed button)
