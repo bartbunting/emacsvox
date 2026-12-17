@@ -27,6 +27,10 @@
      :around emacsvox--advice-which-key-abort-around)
     (which-key-undo-key
      :after emacsvox--advice-which-key-undo-key-after)
+    (which-key-show-next-page-no-cycle
+     :around emacsvox--advice-which-key-show-next-page-no-cycle-around)
+    (which-key-show-previous-page-no-cycle
+     :around emacsvox--advice-which-key-show-previous-page-no-cycle-around)
     (which-key-show-standard-help
      :before emacsvox--advice-which-key-show-standard-help-before))
   "Current Which-Key commands and their direct advice.")
@@ -325,6 +329,29 @@
                 (should (string-match "/close-object[.]" wire (match-end 0)))
                 (should-not (string-match "/close-object[.]" wire (match-end 0))))
             (should-not (string-search "/close-object." wire))))))))
+
+(ert-deftest emacsvox-which-key-non-wrapping-commands-use-the-current-page ()
+  "Stop before the first page and show standard Help after the last page."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (let* ((called 0) (which-key--prefix-help-cmd-backup (lambda () (cl-incf called)))
+           (next 'which-key-show-next-page-no-cycle)
+           (previous 'which-key-show-previous-page-no-cycle))
+      (emacsvox-test--which-key-pages)
+      (let ((start (emacsvox-test--which-key-output previous)))
+        (should (eq 1 (car (which-key--pages-page-nums which-key--pages-obj))))
+        (should-not (string-search "/scroll." (cadr start))))
+      (emacsvox-test--which-key-check-page
+       (emacsvox-test--which-key-output next) 'scroll 2 "backward-word" 'navigation)
+      (emacsvox-test--which-key-check-page
+       (emacsvox-test--which-key-output previous) 'scroll 1 "forward-word" 'navigation)
+      (emacsvox-test--which-key-output next)
+      (should (zerop called))
+      (let ((end (emacsvox-test--which-key-output next)))
+        (should (= called 1))
+        (should-not (which-key--popup-showing-p))
+        (should-not (string-search "/scroll." (cadr end)))
+        (should-not (string-search "backward-word" (cadr end)))))))
 
 (provide 'emacsvox-which-key-tests)
 ;;; emacsvox-which-key-tests.el ends here

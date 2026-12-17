@@ -42,6 +42,7 @@
 (defvar which-key--buffer)
 (defvar which-key--pages-obj)
 (defvar which-key--automatic-display)
+(defvar which-key-inhibit)
 
 ;;;  Forward declarations:
 
@@ -233,6 +234,39 @@ Which-Key's Help dispatcher turns pages without an interactive paging command."
            (cond (emacsvox-which-key--auto-speak emacsvox-which-key--page-cache)
                  (turn (emacsvox-which-key--page-info)))
            occasion icon))))))
+
+(defun emacsvox-which-key--without-wrap (original step)
+  "Let ORIGINAL page by STEP, handling a page list used as a number."
+  (condition-case err
+      (funcall original)
+    (wrong-type-argument
+     ;; Emacs 30 and 31 compare the entire rotated list to the boundary.
+     ;; Leave other type errors and working Which-Key versions alone.
+     (if (not (and which-key--pages-obj (eq (cadr err) 'number-or-marker-p)
+                   (consp (caddr err))
+                   (eq (caddr err) (which-key--pages-page-nums which-key--pages-obj))))
+         (signal (car err) (cdr err))
+       (let ((which-key-inhibit t) (page (emacsvox-which-key--number)))
+         (cond
+          ((< step 0) (when (> page 1) (which-key-turn-page step)))
+          ((< page (which-key--pages-num-pages which-key--pages-obj))
+           (which-key-turn-page step))
+          (t (which-key-show-standard-help))))))))
+
+(defun emacsvox--advice-which-key-show-next-page-no-cycle-around (original)
+  "Move forward with ORIGINAL, opening standard Help at the end."
+  (emacsvox-which-key--without-wrap original 1))
+
+(defun emacsvox--advice-which-key-show-previous-page-no-cycle-around (original)
+  "Move back with ORIGINAL unless already on the first page."
+  (emacsvox-which-key--without-wrap original -1))
+
+(advice-add 'which-key-show-next-page-no-cycle :around
+            #'emacsvox--advice-which-key-show-next-page-no-cycle-around
+            '((name . emacsvox)))
+(advice-add 'which-key-show-previous-page-no-cycle :around
+            #'emacsvox--advice-which-key-show-previous-page-no-cycle-around
+            '((name . emacsvox)))
 
 (defun emacsvox--advice-which-key--hide-popup-after (&rest _)
   "Announce popup hidden."
