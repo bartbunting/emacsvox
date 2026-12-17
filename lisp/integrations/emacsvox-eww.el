@@ -1458,9 +1458,9 @@ For a TRANSIENT buffer release its generated HTML file after use."
           (delq nil
                 (mapcar #'(lambda (node) (eww-dom-remove-if  node predicate))
                         (dom-children dom)))))
-      (when filtered
-        (push (dom-attributes dom) filtered)
-        (push (dom-tag dom) filtered) filtered)))))
+      ;; Elements such as br, img and input have no children to keep.
+      (when (or filtered (null (dom-children dom)))
+        (cons (dom-tag dom) (cons (dom-attributes dom) filtered)))))))
 
 (defun eww-attribute-list-tester (attr-list)
   "Return predicate that tests for attr=value from members of

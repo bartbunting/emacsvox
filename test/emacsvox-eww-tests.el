@@ -2170,6 +2170,33 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                (should-not played)
                (should-not (string-match-p "button" wire))))))))))
 
+(ert-deftest emacsvox-eww-exclusions-keep-unrelated-controls-and-line-breaks ()
+  "Removing a paragraph keeps other content, including empty HTML elements."
+  (let ((shr-inhibit-images t) (shr-use-fonts nil))
+    (emacsvox-test--eww-filter-page
+     (concat "<p id='extra'>Discard</p><p>Before<br>After</p>"
+             "<img alt='Picture' src='small.png'><audio src='clip.ogg'></audio>"
+             "<form><input type='text' value='Editable'>"
+             "<input type='password' value='MaskedValue'></form><p>End</p>")
+     (lambda ()
+       (let* ((result (emacsvox-test--eww-filter "M-i" '("extra")))
+              (dom (emacsvox-eww-current-dom)))
+         (should-not (string-search "Discard" (buffer-string)))
+         (should (string-search "Before\nAfter" (buffer-string)))
+         (should (equal (mapcar (lambda (tag) (length (dom-by-tag dom tag)))
+                                '(br img audio input))
+                        '(1 1 1 2)))
+         (save-excursion
+           (should (search-forward "Editable" nil t))
+           (should (get-text-property (1- (point)) 'eww-form)))
+         (when (display-graphic-p)
+           (dolist (word '("Picture" "Editable" "hidden password"))
+             (should (string-search word (car result))))
+           (should-not (string-match-p "Discard\\|MaskedValue" (car result))))
+         (emacsvox-test--eww-filter "M-e" '("img"))
+         (should-not (dom-by-tag (emacsvox-eww-current-dom) 'img))
+         (should (string-search "Editable" (buffer-string))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))
