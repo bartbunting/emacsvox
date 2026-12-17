@@ -9544,6 +9544,57 @@ With QUOTE, use the semi-character quoted input command."
                      '(:decision :reason :terminal-id :generation :update-serial))))
     (should-not (string-match-p "PRIVATE\\|FIVE\\|hidden\\|notes.org\\|host" (format "%S" records)))))
 
+(ert-deftest emacsvox-eat-explain-ready-prompt ()
+  "After clear, identify the chosen prompt feedback without naming the prompt."
+  (dolist (mode '(earcon text silent))
+    (let ((emacsvox-eat-prompt-feedback mode))
+      (emacsvox-eat-test--replay
+       40 6
+       (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ clear" '(:wait 100) '(:speech)
+             '(:key ?\r) "\e[Hhost$ \e[K" '(:wait 125)
+             (pcase mode ('earcon '(:speech ready)) ('text '(:speech "host$ ")) (_ '(:speech)))
+             #'emacsvox-eat-explain-speech
+             (list :speech (concat "Terminal profile. tmux. Shell. "
+                                   (pcase mode
+                                     ('earcon "Ready cue selected")
+                                     ('text "Prompt text selected for speech")
+                                     (_ "Prompt feedback is silent"))))
+             '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-explain-new-input ()
+  "Keep the result through a clock refresh but never attribute it to a new key."
+  (let ((emacsvox-character-echo t))
+    (emacsvox-eat-test--replay
+     40 6
+     (list "\e[?1049h\e[6;1H[0] 0:bash* 12:00\e[Hhost$ " '(:wait 100) '(:speech)
+           '(:key ?x) "x" '(:wait 100) '(:speech ?x)
+           "\e[6;1H[0] 0:bash* 12:01\e[1;8H" '(:wait 100) '(:speech)
+           #'emacsvox-eat-explain-speech '(:speech "Terminal profile. tmux. Shell. Typing echo selected")
+           '(:key left) "\b" '(:wait 100) '(:speech "x")
+           #'emacsvox-eat-explain-speech
+           '(:speech "Terminal profile. tmux. Shell. Input movement selected for speech")
+           '(:key ?\r) "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\n:" '(:wait 150) '(:speech)
+           '(:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
+           '(:wait 150) '(:speech)
+           #'emacsvox-eat-explain-speech
+           '(:speech "Terminal profile. tmux. Interaction uncertain. No confirmed result to report")
+           '(:sent "x\e[D\r ")))))
+
+(ert-deftest emacsvox-eat-explain-silent-tab ()
+  "Explain the editing choice that prevented completion independently of output."
+  (dolist (with-window '(nil t))
+    (emacsvox-eat-test--replay
+     40 6
+     (list (lambda () (when with-window (emacsvox-eat--set-alternate-policy 'editing nil)))
+           (concat "\e[?1049h" (when with-window "\e[6;1H[0] 0:bash*\e[H") "host$ cd sr")
+           '(:wait 100) '(:speech) '(:key ?\t) "c/" '(:wait 100) '(:speech)
+           #'emacsvox-eat-explain-speech
+           (list :speech
+                 (if with-window "Terminal profile. tmux. Shell. Alternate editing is off"
+                   (concat "Terminal profile. Unidentified alternate screen. Shell. "
+                           "Automatic editing needs a recognised window")))
+           '(:sent "\t")))))
+
 (ert-deftest emacsvox-eat-explain-current-interaction-and-pause ()
   "Keep layout and decision explanations local to the current display."
   (emacsvox-eat-test--replay

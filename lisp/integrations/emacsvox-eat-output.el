@@ -267,7 +267,10 @@ before a row separator."
 (defun emacsvox-eat--output-input-boundary (&optional submit)
   "Exclude the current input row from output collection.
 A SUBMIT can arrive before the terminal echoes a preceding paste."
-  (setq emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
+  ;; A status refresh can leave the last decision relevant. A new
+  ;; input cannot inherit a result from an earlier key.
+  (setq emacsvox-eat--last-decision nil
+        emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
   ;; A fresh key can replace the document before its resize completes.
   (when (plist-get emacsvox-eat--screen-snapshot :pager-resize)
     (setf (plist-get emacsvox-eat--screen-snapshot :pager-resize) nil))

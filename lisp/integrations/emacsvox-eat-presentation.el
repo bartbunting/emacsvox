@@ -123,9 +123,12 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
   "Present identified prompt TEXT according to the buffer's prompt preference."
   (let ((facts (emacsvox-eat--facts 'command-prompt 'command-prompt-ready)))
     (pcase emacsvox-eat-prompt-feedback
+      ('silent (emacsvox-eat--diagnose-output 'retained 'prompt-silent))
       ('text (unless (string-empty-p text)
+               (emacsvox-eat--diagnose-output 'presentation-selected 'prompt-text)
                (emacsvox-eat--submit text facts 'continuous)))
       ('earcon
+       (emacsvox-eat--diagnose-output 'presentation-selected 'prompt-cue)
        (emacsvox-aural-submit-actions
         :facts facts :module 'eat :occasion 'continuous :lane 'main
         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'item)))))))

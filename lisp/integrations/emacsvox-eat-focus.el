@@ -583,6 +583,7 @@ resulting rendered input or history row without its observed prompt prefix."
   "Present observed terminal editing movement in DIFF and SNAPSHOT."
   (when-let* ((content
                (emacsvox-eat--main-screen-navigation-text diff snapshot)))
+    (emacsvox-eat--diagnose-output 'presentation-selected 'input-movement)
     (emacsvox-eat--submit
      content
      (emacsvox-eat--facts
@@ -606,6 +607,7 @@ resulting rendered input or history row without its observed prompt prefix."
                (not
                 (equal identity
                        emacsvox-eat--last-focus-presentation-identity)))
+      (emacsvox-eat--diagnose-output 'presentation-selected 'focus)
       (emacsvox-eat--submit
        (format
         (if (eq (plist-get focus :kind) 'highlight)

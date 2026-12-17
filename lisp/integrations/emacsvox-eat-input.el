@@ -1173,6 +1173,12 @@ padding and a known outer status row.  Require other rows to match."
        nil (if (eq action 'submit) 'down direction)))
      (direction
       (emacsvox-eat--cancel-completion)
+      (when (and tab-p alternate-screen-p
+                 (not (emacsvox-eat--alternate-editing-p))
+                 (emacsvox-eat--alternate-shell-input emacsvox-eat--screen-snapshot))
+        (emacsvox-eat--diagnose-output
+         'retained (if (eq emacsvox-eat--alternate-screen-editing 'automatic)
+                       'editing-window-unconfirmed 'alternate-editing-off)))
       (when (and (memq direction '(up down))
                  (not alternate-screen-p))
         (emacsvox-eat--remember-input-row-offset))
