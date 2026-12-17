@@ -107,11 +107,13 @@
    (t value)))
 
 (defun emacsvox-eat--ensure-review-context ()
-  "Require a reviewable EAT terminal as the current buffer."
+  "Require a reviewable EAT terminal and give inspection priority."
   (unless (emacsvox-eat--terminal-buffer-p)
     (user-error "This is not an EAT terminal buffer"))
   (when emacsvox-eat--secure-input-active-p
-    (user-error "Terminal review is unavailable during secure input")))
+    (user-error "Terminal review is unavailable during secure input"))
+  (when (eq emacsvox-eat-application-profile 'terminal)
+    (emacsvox-eat--cancel-terminal-action)))
 
 (defun emacsvox-eat--review-facts (&optional operation)
   "Return semantic facts for explicit terminal review of OPERATION."
@@ -347,9 +349,11 @@ This explicit command works regardless of autospeak or prompt preference."
   (if (and emacsvox-eat--last-screen-diff
            emacsvox-eat--last-changed-screen)
       (emacsvox-eat--submit-review
-       (emacsvox-eat--last-change-description
-        emacsvox-eat--last-screen-diff
-        emacsvox-eat--last-changed-screen)
+       (concat (when (plist-get emacsvox-eat--last-screen-diff :page-incomplete)
+                 "No complete page was confirmed. ")
+               (emacsvox-eat--last-change-description
+                emacsvox-eat--last-screen-diff
+                emacsvox-eat--last-changed-screen))
        'output-navigation)
     (emacsvox-eat--submit-review
      "No terminal screen change is retained" 'output-navigation)))

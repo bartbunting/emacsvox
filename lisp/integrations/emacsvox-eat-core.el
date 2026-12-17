@@ -452,7 +452,7 @@ Do nothing when an input start is already known for the current prompt."
                      emacsvox-eat--automatic-feedback-allowed-p)
             (emacsvox-eat--present-alternate-screen-transitions states))
           t))
-       ((plist-get diff :less-page)
+       ((or (plist-get diff :less-page) (plist-get diff :page-incomplete))
         (emacsvox-eat--retain-screen-change diff snapshot))
        ((when-let* ((deletion (plist-get diff :deletion)))
           (emacsvox-eat--present-observed-deletion deletion snapshot))
@@ -660,6 +660,9 @@ the terminal still existed instead of consulting its deleted cursor."
                       (setq prompt (or prompt (car reply)))
                       (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
                         (setq diff (plist-put diff :collected-output output))))))
+                (when (and (plist-get emacsvox-eat--alternate-submission :pager-action)
+                           (plist-get snapshot :alternate-screen))
+                  (setq diff (plist-put diff :page-incomplete t)))
                 (emacsvox-eat--screen-quiesced diff snapshot)
                 (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
                   (emacsvox-eat--present-ready-prompt prompt)))
@@ -702,6 +705,21 @@ the terminal still existed instead of consulting its deleted cursor."
                       '(:cursor-offset :size :text :styles :display-beginning)))
     (setq emacsvox-eat--last-likely-focus nil
           emacsvox-eat--last-focus-presentation-identity nil)))
+
+(defun emacsvox-eat--cancel-terminal-action ()
+  "Forget local input awaiting a result, preserving independent output."
+  (emacsvox-eat--cancel-submission)
+  (emacsvox-eat--cancel-completion)
+  (emacsvox-eat--cancel-deletion)
+  (setq emacsvox-eat--recent-input nil
+        emacsvox-eat--recent-navigation-intent nil
+        emacsvox-eat--pending-navigation-intent nil))
+
+(defun emacsvox-eat--before-command ()
+  "Cancel pending feedback on an explicit Stop in this terminal.
+Other commands can interrupt speech internally while sending a key."
+  (when (eq this-command 'tts-stop)
+    (emacsvox-eat--cancel-terminal-action)))
 
 (defun emacsvox-eat--observe-screen ()
   "Capture and aggregate the current EAT screen without producing speech."
@@ -746,11 +764,8 @@ the terminal still existed instead of consulting its deleted cursor."
                      emacsvox-eat--deletion-intent emacsvox-eat--pending-navigation-intent
                      navigation)
                  (emacsvox-eat--window-changed-p old new))
-        (emacsvox-eat--cancel-submission)
-        (emacsvox-eat--cancel-completion)
-        (emacsvox-eat--cancel-deletion)
-        (setq navigation nil
-              emacsvox-eat--pending-navigation-intent nil))
+        (emacsvox-eat--cancel-terminal-action)
+        (setq navigation nil))
       (when-let* ((area (emacsvox-eat--continuing-pager old new)))
         (setq new (plist-put new :pager area)))
       ;; A menu style or status bar can refresh before the application
@@ -1159,6 +1174,7 @@ use the same protected text, including when inspecting scrollback."
             #'emacsvox-eat--window-selection-changed nil t)
   (add-hook 'window-buffer-change-functions
             #'emacsvox-eat--window-selection-changed nil t)
+  (add-hook 'pre-command-hook #'emacsvox-eat--before-command nil t)
   (add-hook 'post-command-hook #'emacsvox-eat--check-foreground nil t)
   (add-hook 'kill-buffer-hook #'emacsvox-eat--kill-review-buffer nil t)
   (add-hook 'change-major-mode-hook #'emacsvox-eat--kill-review-buffer nil t)
@@ -1199,14 +1215,9 @@ use the same protected text, including when inspecting scrollback."
   (unless (eq profile emacsvox-eat-application-profile)
     (when (eq profile 'vim) (emacsvox-eat--vim-install-input-keys))
     (emacsvox-eat--vim-reset)
-    (emacsvox-eat--cancel-completion)
-    (emacsvox-eat--cancel-deletion)
-    (emacsvox-eat--cancel-submission)
+    (emacsvox-eat--cancel-terminal-action)
     (setq emacsvox-eat--last-status-text nil
           emacsvox-eat-application-profile profile
-          emacsvox-eat--recent-input nil
-          emacsvox-eat--recent-navigation-intent nil
-          emacsvox-eat--pending-navigation-intent nil
           emacsvox-eat--last-likely-focus nil
           emacsvox-eat--last-focus-presentation-identity nil))
   (when (and (eq profile 'vim) (not emacsvox-eat--secure-input-active-p))
@@ -1381,11 +1392,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
     (unless live
       (emacsvox-eat--discard-stale-focus)
       (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
-      (emacsvox-eat--cancel-completion)
-      (emacsvox-eat--cancel-deletion)
-      (setq emacsvox-eat--recent-input nil
-            emacsvox-eat--recent-navigation-intent nil
-            emacsvox-eat--pending-navigation-intent nil))
+      (emacsvox-eat--cancel-terminal-action))
     (unless (and live emacsvox-eat-autospeak)
       (emacsvox-eat--discard-automatic-feedback))))
 

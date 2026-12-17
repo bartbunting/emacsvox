@@ -2112,11 +2112,44 @@ the status above the shell."
    (append
     (emacsvox-eat-test--pager-start "[0] 0:less*")
     '((:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\e[5;2H"
-      (:wait 3000) (:speech) "\e[3;1Hseven\e[K\r\neight\e[K\e[5;2H"
+      (:wait 3000) (:speech))
+    (list #'emacsvox-eat-speak-last-change)
+    '((:speech "No complete page was confirmed. Last terminal text change, rows 1 through 2:\nfive\nsix")
+      "\e[3;1Hseven\e[K\r\neight\e[K\e[5;2H"
       (:wait 100) (:speech) (:sent "\r "))
     (list (lambda ()
             (should (equal (seq-take (plist-get emacsvox-eat--screen-snapshot :rows) 4)
                            '("five" "six" "seven" "eight"))))))))
+
+(ert-deftest emacsvox-eat-pager-replay-interrupt ()
+  "Explicit inspection and Stop take priority over a pending page.
+Pausing or leaving the terminal also discards the pending action.
+The next deliberate page turn must still work."
+  (dolist (interrupt '(stop review pause focus))
+    (ert-info ((format "Interruption %s" interrupt))
+      (emacsvox-eat-test--replay
+       40 6
+       (append
+        (emacsvox-eat-test--pager-start "0 bash")
+        '((:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\e[5;2H" (:wait 100) (:speech))
+        (list
+         (pcase interrupt
+           ('stop (lambda ()
+                    (let ((overriding-local-map (make-sparse-keymap)))
+                      (define-key overriding-local-map [f12] #'tts-stop)
+                      (execute-kbd-macro [f12]))))
+           ('review #'emacsvox-eat-speak-current-row)
+           ('pause (lambda ()
+                     (let ((emacsvox-eat-autospeak nil))
+                       (emacsvox-eat--check-foreground))))
+           ('focus (lambda ()
+                     (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                                (lambda () nil)))
+                       (emacsvox-eat--check-foreground)))))
+         (if (eq interrupt 'review) '(:speech "Current terminal row 5 of 6: :") '(:speech)))
+        '("\e[3;1Hseven\e[K\r\neight\e[K\e[5;2H" (:wait 100) (:speech)
+          (:key ?\s) "\e[Hnine\e[K\r\nten\e[K\r\neleven\e[K\r\ntwelve\e[K\r\n:"
+          (:wait 100) (:speech "nine\nten\neleven\ntwelve") (:sent "\r  ")))))))
 
 (ert-deftest emacsvox-eat-alternate-output-less-pages ()
   "Read the document once on entering less and once for each page advance."
