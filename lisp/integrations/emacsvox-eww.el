@@ -2471,16 +2471,24 @@ Keep the working set intact if writing the file fails."
 (declare-function emacsvox-bookshare--open-eww "emacsvox-bookshare" (directory position))
 
 (defun emacsvox-eww--read-mark (position)
-  "Restore POSITION and read its line after the movement sound."
-  (goto-char position)
-  (emacsvox-aural-call-with-submission
-   #'emacsvox-speak--present-physical-line
-   :module (cond ((bound-and-true-p emacsvox-epub-this-epub) 'epub)
-                 ((bound-and-true-p emacsvox-bookshare-this-book) 'bookshare)
-                 (t 'eww))
-   :occasion 'navigation :facts '(:events (focus-entered))
-   :interruption-policy (if tts-stop-immediately 'lane 'none)
-   :arguments (list nil (list (emacsvox-aural-compatibility-icon 'large-movement)))))
+  "Read the destination at POSITION if the current text still contains it."
+  (let ((module (cond ((bound-and-true-p emacsvox-epub-this-epub) 'epub)
+                      ((bound-and-true-p emacsvox-bookshare-this-book) 'bookshare)
+                      (t 'eww)))
+        (interruption (if tts-stop-immediately 'lane 'none)))
+    ;; A revised document can end before a saved mark.  Going straight
+    ;; to that position would silently move to the end of the buffer.
+    (if (not (<= (point-min) position (point-max)))
+        (emacsvox-aural-submit
+         "Mark outside this text" :module module :occasion 'navigation
+         :facts '(:events (operation-failed)) :interruption-policy interruption)
+      (goto-char position)
+      (emacsvox-aural-call-with-submission
+       #'emacsvox-speak--present-physical-line
+       :module module :occasion 'navigation :facts '(:events (focus-entered))
+       :interruption-policy interruption
+       :arguments (list nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+                        (list module 'position (point)))))))
 
 ;;;###autoload
 (defun emacsvox-eww-open-mark (name &optional delete)

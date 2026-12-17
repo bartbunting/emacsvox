@@ -510,7 +510,11 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                                     (funcall-interactively #'emacsvox-eww-open-mark "Place")
                                     (setq output (current-buffer)))))
                          (wire (car result)))
-                    (with-current-buffer output (should (looking-at "apter")))
+                    (with-current-buffer output
+                      (should (looking-at "apter"))
+                      (dolist (plan (cadr result))
+                        (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                                       (list 'epub 'position (point))))))
                     (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
                     (should (string-match "large-movement" wire))
                     (should (string-match "Fixture chapter" wire (match-end 0)))
@@ -527,6 +531,52 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                                                        :events)))))
                              (cadr result)))
                     (should-not emacsvox-eww-post-hook))))))
+        (when (buffer-live-p output) (kill-buffer output))))))
+
+(ert-deftest emacsvox-epub-mark-outside-a-revised-book ()
+  "Leave point and the saved mark alone after a chapter disappears."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (require 'ol)
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (file (emacsvox-test--epub-create directory "revised.epub"))
+           (emacsvox-eww-marks (make-hash-table :test #'equal))
+           (emacsvox-eww-marks-file (expand-file-name "marks"))
+           (emacsvox-eww-post-hook nil) (eww-mode-hook nil)
+           (emacsvox-speak-messages nil) (tts-quiet t)
+           (shr-use-fonts nil) (org-stored-links nil) output saved)
+      (with-temp-file "OPS/last.xhtml"
+        (insert "<html><body><p>Final chapter.</p></body></html>"))
+      (should (zerop (call-process "zip" nil nil nil "-q" file "OPS/last.xhtml")))
+      (unwind-protect
+          (save-window-excursion
+            (emacsvox-epub-eww file)
+            (setq output (current-buffer))
+            (search-forward "Final chapter.")
+            (setq saved (point))
+            (funcall-interactively #'emacsvox-eww-add-mark "Place")
+            (kill-buffer output)
+            (should (zerop (call-process "zip" nil nil nil "-qd" file "OPS/last.xhtml")))
+            (dolist (start '(1 4))
+              (let* ((result
+                      (emacsvox-test--bookshare-output
+                       (lambda ()
+                         (when (buffer-live-p output)
+                           (switch-to-buffer output)
+                           (goto-char start))
+                         (funcall-interactively #'emacsvox-eww-open-mark "Place")
+                         (setq output (current-buffer)))))
+                     (wire (car result)))
+                (with-current-buffer output
+                  (should (> saved (point-max)))
+                  (should (= start (point))))
+                (should (= saved (emacsvox-eww-mark-point (gethash "Place" emacsvox-eww-marks))))
+                (should (string-search "Mark outside this text" wire))
+                (should-not (string-search "large-movement" wire))
+                (should (memq 'operation-failed
+                              (plist-get (emacsvox-aural-concrete-plan-facts (caadr result))
+                                         :events))))))
         (when (buffer-live-p output) (kill-buffer output))))))
 
 (ert-deftest emacsvox-epub-full-book-mark-failure-leaves-no-page-action ()
@@ -758,6 +808,9 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                       (if moved
                           (progn
                             (should (looking-at (regexp-quote text)))
+                            (dolist (plan (cadr result))
+                              (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                                             (list 'epub 'position (point)))))
                             (should (string-match "large-movement" wire))
                             (should (string-search text wire (match-end 0))))
                         (should (= (point) start))
