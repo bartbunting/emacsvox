@@ -1630,11 +1630,23 @@ ACTION names the change, or is nil for an inspection."
 (defvar emacsvox-org--agenda-edit-entry nil
   "Command and function observing the entries Org processes in a selection.")
 
-(defun emacsvox-org--agenda-edit (command original arguments read-value report)
+(defun emacsvox-org--agenda-resignal (err progress)
+  "Keep ERR and include PROGRESS when a selection was partly changed."
+  (let ((data (cdr err)))
+    (signal (car err)
+            (cond ((not progress) data)
+                  ((and (null data) (memq 'quit (get (car err) 'error-conditions)))
+                   (list progress))
+                  ((and (memq (car err) '(error user-error)) (stringp (car data)))
+                   (cons (concat (car data) ", " progress) (cdr data)))
+                  (t data)))))
+
+(defun emacsvox-org--agenda-edit
+    (command original arguments read-value action summarize report)
   "Observe COMMAND as it applies ORIGINAL to ARGUMENTS.
-READ-VALUE gets the source marker before and after each edit.  REPORT
-receives the selection flag, change count, unchanged count and the last
-two values.  Org decides which entries to process."
+READ-VALUE gets the source marker before and after each edit.  For a
+selection, SUMMARIZE takes the change count for ACTION.  For one entry,
+REPORT receives the change count and the old and new values."
   (let ((emacsvox-speak-messages nil)
         (group (and org-agenda-loop-over-headlines-in-active-region (org-region-active-p)))
         (changed 0) (unchanged 0) before after)
@@ -1646,12 +1658,18 @@ two values.  Org decides which entries to process."
              (prog1 (apply fn args)
                (setq after (funcall read-value marker))
                (if (equal before after) (cl-incf unchanged) (cl-incf changed))))))
-      (prog1
-          (if group
-              (let ((emacsvox-org--agenda-edit-entry (cons command #'edit)))
-                (apply #'funcall-interactively original arguments))
-            (edit original arguments))
-        (funcall report group changed unchanged before after)))))
+      (if group
+          (let ((emacsvox-org--agenda-edit-entry (cons command #'edit)))
+            (prog1
+                (condition-case err
+                    (apply #'funcall-interactively original arguments)
+                  ((quit error)
+                   (emacsvox-org--agenda-resignal
+                    err (and (> changed 0) (funcall summarize changed)))))
+              (emacsvox-org--agenda-edit-total
+               (funcall summarize changed) changed unchanged action)))
+        (prog1 (edit original arguments)
+          (funcall report changed before after))))))
 
 (defun emacsvox-org--agenda-edit-total (text changed unchanged action)
   "Report TEXT for CHANGED entries and count the UNCHANGED entries separately."
@@ -1680,19 +1698,18 @@ two values.  Org decides which entries to process."
     (emacsvox-org--agenda-edit
      command original arguments
      (lambda (marker) (emacsvox-org--agenda-planning-date marker deadline))
-     (lambda (group changed unchanged before after)
-       (if group
-           (emacsvox-org--agenda-edit-total
-            (if (or deadline remove)
-                (format "%d %s%s %s" changed (if deadline "deadline" "schedule")
-                        (if (= changed 1) "" "s") (if remove "removed" "set"))
-              (format "%d scheduled" changed))
-            changed unchanged 'planning-changed)
-         (emacsvox-org--present-agenda-task
-          (cond (after (concat (if deadline "Deadline " "Scheduled ") after))
-                (before (if deadline "Deadline removed" "Schedule removed"))
-                (t (if deadline "No deadline" "Not scheduled")))
-          (and (> changed 0) 'planning-changed)))))))
+     'planning-changed
+     (lambda (changed)
+       (if (or deadline remove)
+           (format "%d %s%s %s" changed (if deadline "deadline" "schedule")
+                   (if (= changed 1) "" "s") (if remove "removed" "set"))
+         (format "%d scheduled" changed)))
+     (lambda (changed before after)
+       (emacsvox-org--present-agenda-task
+        (cond (after (concat (if deadline "Deadline " "Scheduled ") after))
+              (before (if deadline "Deadline removed" "Schedule removed"))
+              (t (if deadline "No deadline" "Not scheduled")))
+        (and (> changed 0) 'planning-changed))))))
 
 (cl-loop
  for target in '(org-agenda-schedule org-agenda-deadline)

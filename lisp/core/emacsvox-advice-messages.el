@@ -357,6 +357,12 @@ both conversions discard protection on strings inside containers."
 
 (defun emacsvox--command-error-text (data)
   "Return safe text for command error DATA before displaying or caching it."
+  ;; A quit can include a progress report.  Read it as text, without
+  ;; making the punctuation reader announce Lisp string delimiters.
+  (when (and (stringp (cadr data)) (null (cddr data))
+             (memq 'quit (get (car data) 'error-conditions)))
+    (setq data (list 'user-error
+                     (concat (error-message-string (list (car data))) ", " (cadr data)))))
   (emacsvox-aural--feedback-error-text data "Command failed in hidden input"))
 
 (defvar-local emacsvox--last-navigation-boundary nil

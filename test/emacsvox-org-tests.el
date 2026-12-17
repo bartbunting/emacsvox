@@ -2992,6 +2992,42 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                                  "removed" "Apples"))))
               (t (should (equal words (list label "2026-12-18" "Fri" "Apples"))))))))))))
 
+(ert-deftest emacsvox-org-agenda-interrupted-dates ()
+  "An interrupted selection keeps its edits and reports them with the original quit."
+  (dolist (command '(org-agenda-schedule org-agenda-deadline))
+    (dolist (completed '(0 1))
+      (emacsvox-test--org-with-tasks
+       t
+       (lambda (source)
+         (let* ((org-agenda-loop-over-headlines-in-active-region t)
+                (transient-mark-mode t) (org-time-was-given nil)
+                (org-log-reschedule nil) (org-log-redeadline nil)
+                (schedule (eq command 'org-agenda-schedule))
+                (field (if schedule "SCHEDULED" "DEADLINE"))
+                (this-command command) (current-prefix-arg nil)
+                (emacsvox-speak-messages nil) (asked 0))
+           (set-mark (point-max))
+           (activate-mark)
+           (cl-letf (((symbol-function 'org-read-date)
+                      (lambda (&rest _)
+                        (if (> (cl-incf asked) completed)
+                            (signal 'minibuffer-quit nil)
+                          (encode-time 0 0 0 18 12 2026)))))
+             (let ((failure (condition-case err (call-interactively command)
+                              (quit err))))
+               (should (eq (car failure) 'minibuffer-quit))
+               (should (= asked (1+ completed)))
+               (with-current-buffer source
+                 (goto-char 1)
+                 (should (equal (org-entry-get nil field)
+                                (and (= completed 1) "<2026-12-18 Fri>")))
+                 (outline-next-heading)
+                 (should-not (org-entry-get nil field)))
+               (should (equal (emacsvox--command-error-text failure)
+                              (cond ((zerop completed) "Quit")
+                                    (schedule "Quit, 1 scheduled")
+                                    (t "Quit, 1 deadline set"))))))))))))
+
 (ert-deftest emacsvox-org-agenda-planning-folded-source ()
   "Give the actual date, including its repeater, when changing a folded task."
   (emacsvox-test--org-with-tasks
