@@ -191,6 +191,87 @@
               (should (equal (gethash key saved) metadata)))))
       (delete-directory directory t))))
 
+(defun emacsvox-test--shelf-command (key &optional prefix)
+  "Run KEY with PREFIX in the shelf and collect speech, plans and history."
+  (let ((shelf (current-buffer)))
+    (emacsvox-test--bookshare-output
+     (lambda ()
+       (with-current-buffer shelf
+         (let* ((current-prefix-arg prefix)
+                (this-command (key-binding (kbd key)))
+                (real-this-command this-command))
+           (call-interactively this-command)))))))
+
+(defun emacsvox-test--shelf-rows ()
+  "Display three book records whose row lengths and author order differ."
+  (use-local-map emacsvox-epub-mode-map)
+  (dolist (row '(("A" "Alpha" "Young")
+                 ("B" "Bravo" "Brown")
+                 ("C" "Charlie" "Adams")))
+    (puthash (car row)
+             (make-emacsvox-epub-metadata :title (cadr row) :author (caddr row))
+             emacsvox-epub-db))
+  (emacsvox-epub-bookshelf-redraw))
+
+(ert-deftest emacsvox-epub-bookshelf-moves-by-book-and-reports-the-boundaries ()
+  "Follow the actual n and p bindings, including overshoot and zero."
+  (with-temp-buffer
+    (let ((emacsvox-epub-db (make-hash-table :test #'equal)))
+      (emacsvox-test--shelf-rows)
+      (forward-char 3)
+      (dolist (example '(("p" nil "A" "First book" nil)
+                         ("n" 2 "C" "Charlie" t)
+                         ("n" nil "C" "Last book" nil)
+                         ("n" nil "C" "Last book" nil)
+                         ("p" 0 "C" "Charlie" nil)
+                         ("n" -1 "B" "Bravo" t)
+                         ("p" -1 "C" "Charlie" t)
+                         ("p" (4) "A" "First book" nil)
+                         ("n" 9999 "C" "Last book" nil)))
+        (pcase-let* ((`(,key ,prefix ,book ,expected ,move) example)
+                     (result (emacsvox-test--shelf-command key prefix))
+                     (wire (car result))
+                     (plan (car (cadr result)))
+                     (facts (emacsvox-aural-concrete-plan-facts plan))
+                     (context (emacsvox-aural-concrete-plan-context plan)))
+          (should (equal book (get-text-property (point) 'epub)))
+          (should (string-search expected wire))
+          (should (eq (if (equal prefix 0) 'inspection 'navigation)
+                      (plist-get context :occasion)))
+          (should (eq 'epub (plist-get context :module)))
+          (should (equal (list 'epub-book (line-beginning-position))
+                         (emacsvox-aural-concrete-plan-object-id plan)))
+          (cond
+           (move
+            (should (memq 'focus-entered (plist-get facts :events)))
+            (should (string-match "/select-object[.]" wire))
+            (should (string-match expected wire (match-end 0))))
+           (t
+            (should-not (string-search "/select-object." wire))
+            (unless (equal prefix 0)
+              (should (memq 'operation-failed (plist-get facts :events))))))))
+      (goto-char (point-max))
+      (should (string-search "Charlie" (car (emacsvox-test--shelf-command "p"))))
+      (should (equal "C" (get-text-property (point) 'epub))))))
+
+(ert-deftest emacsvox-epub-empty-bookshelf-and-single-book ()
+  "An empty bookshelf has no selection and a single entry is both boundaries."
+  (with-temp-buffer
+    (let ((emacsvox-epub-db (make-hash-table :test #'equal)))
+      (use-local-map emacsvox-epub-mode-map)
+      (dolist (key '("n" "p"))
+        (let* ((result (emacsvox-test--shelf-command key))
+               (facts (emacsvox-aural-concrete-plan-facts (caadr result))))
+          (should (string-search "No books" (car result)))
+          (should-not (string-search "/select-object." (car result)))
+          (should (memq 'empty (plist-get facts :states)))))
+      (puthash "only" (make-emacsvox-epub-metadata :title "One" :author "Poet")
+               emacsvox-epub-db)
+      (emacsvox-epub-bookshelf-redraw)
+      (should (string-search "Last book" (car (emacsvox-test--shelf-command "n"))))
+      (should (string-search "First book" (car (emacsvox-test--shelf-command "p"))))
+      (should (= (point) (point-min))))))
+
 (ert-deftest emacsvox-epub-shelf-distinguishes-books-with-the-same-title ()
   "Both a and C-o select the requested file after the shelf has been sorted."
   (skip-unless (and (libxml-available-p) (executable-find "zip")

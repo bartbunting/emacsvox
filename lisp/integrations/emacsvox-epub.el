@@ -756,9 +756,9 @@ Letters do not insert themselves; instead, they are commands.
    ("f" emacsvox-epub-browse-files)
    ("g" emacsvox-epub-gutenberg-download)
    ("l" emacsvox-epub-locate-epubs)
-   ("n" next-line)
+   ("n" emacsvox-epub-next)
    ("o" emacsvox-epub-open)
-   ("p" previous-line)
+   ("p" emacsvox-epub-previous)
    ("r" emacsvox-epub-bookshelf-rename)
    ("RET" emacsvox-epub-eww)
    )
@@ -876,16 +876,24 @@ Interactive prefix arg searches recursively in directory."
       (goto-char (+ (prop-match-beginning row) (length title))))
     book))
 
+(defun emacsvox-epub--read-book (occasion &optional icon)
+  "Read the selected book on OCCASION with its optional ICON."
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak--present-physical-line
+   :module 'epub :occasion occasion
+   :facts (append '(:role field :field-kind summary)
+                  (pcase occasion
+                    ('navigation '(:events (focus-entered)))
+                    ('state-change '(:events (operation-completed)))))
+   :interruption-policy (if tts-stop-immediately 'lane 'none)
+   :arguments (list nil (when icon (list (emacsvox-aural-compatibility-icon icon)))
+                    (list 'epub-book (line-beginning-position)))))
+
 (defun emacsvox-epub-bookshelf-add-epub (epub-file)
   "Add epub file to current bookshelf."
   (interactive "fAdd Book: ")
   (emacsvox-epub--add-to-shelf epub-file)
-  (emacsvox-aural-call-with-submission
-   #'emacsvox-speak--present-physical-line
-   :module 'epub :occasion 'state-change
-   :facts '(:role field :field-kind summary :events (operation-completed))
-   :interruption-policy (if tts-stop-immediately 'lane 'none)
-   :arguments (list nil nil (list 'epub-book (line-beginning-position)))))
+  (emacsvox-epub--read-book 'state-change))
 
 (defun emacsvox-epub-bookshelf-open-epub (epub-file)
   "Open epub file and add it to current bookshelf."
@@ -1180,23 +1188,56 @@ to find Epubs  having full viewability.")
    (format emacsvox-epub-google-search-template
            (url-hexify-string query))))
 
+(defun emacsvox-epub--adjacent-book (backward)
+  "Find the next book, or the previous one if BACKWARD, without moving."
+  (save-excursion
+    (if backward
+        (text-property-search-backward 'epub nil nil t)
+      (text-property-search-forward 'epub nil nil t))))
+
+(defun emacsvox-epub--move-book (count)
+  "Move COUNT books, or review the current book if COUNT is zero."
+  (let ((remaining (abs count)) (backward (< count 0)) match)
+    (while (and (> remaining 0)
+                (setq match (emacsvox-epub--adjacent-book backward)))
+      (goto-char (prop-match-beginning match))
+      (cl-decf remaining))
+    (cond
+     ((and (zerop remaining) (get-text-property (point) 'epub))
+      (if (zerop count)
+          (emacsvox-epub--read-book 'inspection)
+        (emacsvox-epub--read-book 'navigation 'select-object)))
+     (t
+      ;; End of buffer is one line below the last entry.
+      (when (and (eobp) (setq match (emacsvox-epub--adjacent-book t)))
+        (goto-char (prop-match-beginning match)))
+      (let ((book (get-text-property (point) 'epub)))
+        (emacsvox-aural-submit
+         (if book
+             (propertize (if backward "First book" "Last book")
+                         emacsvox-aural-object-property
+                         (list 'epub-book (line-beginning-position)))
+           "No books")
+         :module 'epub :occasion 'navigation
+         :facts (append '(:role field :field-kind summary :events (operation-failed))
+                        (unless book '(:states (empty))))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)))))))
+
 (defun emacsvox-epub-next ()
-  "Move to next book."
+  "Move to the next book and read its entry.
+A prefix gives the number of books to move.  Zero reviews the current book."
   (interactive)
-  (end-of-line)
-  (goto-char (next-single-property-change (point) 'epub))
-  (beginning-of-line)
-  (emacsvox-speak-line)
-  (emacsvox-icon 'select-object))
+  (emacsvox-epub--move-book
+   (if (ems-interactive-p 'emacsvox-epub-next) (prefix-numeric-value current-prefix-arg) 1)))
 
 (defun emacsvox-epub-previous ()
-  "Move to previous book."
+  "Move to the previous book and read its entry.
+A prefix gives the number of books to move.  Zero reviews the current book."
   (interactive)
-  (beginning-of-line)
-  (goto-char (previous-single-property-change (point) 'epub))
-  (beginning-of-line)
-  (emacsvox-speak-line)
-  (emacsvox-icon 'select-object))
+  (emacsvox-epub--move-book
+   (if (ems-interactive-p 'emacsvox-epub-previous)
+       (- (prefix-numeric-value current-prefix-arg))
+     -1)))
 
 (defun emacsvox-epub-delete ()
   "Delete EPub under point."
