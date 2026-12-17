@@ -411,6 +411,46 @@
                   (emacsvox-aural-concrete-content-voice-request
                    (emacsvox-aural-concrete-plan-content (caadr output))))))))
 
+(ert-deftest emacsvox-markdown-divider-does-not-turn-a-task-or-blank-into-a-heading ()
+  "Reading a task above a divider must not attach its checked state to a heading."
+  (dolist (line '("- [x] Send" "* [x] Send" "+ [x] Send" "" "  "))
+    (with-temp-buffer
+      (insert "Before\n\n" line "\n---\n\nAfter\n")
+      (markdown-mode)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (forward-line 2)
+      (dolist (emacsvox-markdown-reading-mode '(nil t))
+        (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-markdown-test--command 'emacsvox-speak-line))
+                     (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+          (should-not (string-search "heading level" wire))
+          (should-not (string-search "/section." wire))
+          (if (string-blank-p line)
+              (should (eq (plist-get facts :role) 'markdown-content))
+            (should (string-search "Send" wire))
+            (should (eq (plist-get facts :role) 'markdown-task))
+            (should (eq (plist-get facts :markdown-task-state) 'checked)))))
+      (forward-line)
+      (let* ((output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+             (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+        (should (eq (plist-get facts :role) 'markdown-separator))))))
+
+(ert-deftest emacsvox-markdown-heading-hash-can-be-part-of-the-title ()
+  "Keep attached hash marks and remove a separate closing sequence."
+  (dolist (title '("## C#" "## C# ###" "## C# ##   "))
+    (with-temp-buffer
+      (insert "Intro\n\n" title "\n")
+      (markdown-mode)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (let* ((tts-punctuation-mode 'all)
+             (output (emacsvox-markdown-test--command 'markdown-next-visible-heading)))
+        (should (= 3 (line-number-at-pos)))
+        (should (equal (emacsvox-markdown--get-heading-info) "heading level 2: C#"))
+        (should (string-search "C pound" (car output)))
+        (should (string-search "C#" (nth 3 output)))
+        (should-not (string-search "C# ##" (nth 3 output)))))))
+
 (ert-deftest emacsvox-markdown-headings-cover-atx-and-setext ()
   "ATX and Setext headings expose the same heading-level contract."
   (with-temp-buffer

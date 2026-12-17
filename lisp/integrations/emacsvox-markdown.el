@@ -128,12 +128,22 @@
   (save-match-data
     (string-trim (emacsvox-aural-source-substring start end))))
 
+(defun emacsvox-markdown--setext-title-p (start)
+  "Check whether the line at START can supply an underlined heading title."
+  (save-match-data
+    (save-excursion
+      (goto-char start)
+      (not (or (looking-at-p "[ \t]*$")
+               (emacsvox-markdown--at-list-item-p)
+               (emacsvox-markdown--at-code-fence-p)
+               (emacsvox-markdown--at-horizontal-rule-p))))))
+
 (defun emacsvox-markdown--heading-data ()
   "Return heading level and text at point, or nil outside a heading."
   (save-excursion
     (beginning-of-line)
     (cond
-     ((looking-at "^\\(#+\\)[ \t]+\\(.*?\\)[ \t]*#*[ \t]*$")
+     ((looking-at "^\\(#+\\)[ \t]+\\(.*?\\)\\(?:[ \t]+#+\\)?[ \t]*$")
       (list
        :level (length (match-string 1))
        :text (emacsvox-markdown--heading-text (match-beginning 2) (match-end 2))))
@@ -141,7 +151,8 @@
        (< (line-end-position) (point-max))
        (save-excursion
          (forward-line 1)
-         (looking-at "^[ \t]*\\([=-]+\\)[ \t]*$")))
+         (looking-at "^[ \t]*\\(=+\\|-+\\)[ \t]*$"))
+       (emacsvox-markdown--setext-title-p (point)))
       (let ((text
              (emacsvox-markdown--heading-text
               (line-beginning-position) (line-end-position))))
@@ -152,7 +163,9 @@
            :text text))))
      ((and (fboundp 'markdown-heading-at-point)
            (fboundp 'markdown-outline-level))
-      (when (markdown-heading-at-point)
+      (when (and (markdown-heading-at-point)
+                 (or (not (match-beginning 1))
+                     (emacsvox-markdown--setext-title-p (match-beginning 1))))
         ;; The predicate sets header match data; its return value is boolean.
         ;; Group 1 is Setext text, including when point is on its underline.
         (let* ((group (if (match-beginning 1) 1 5))
