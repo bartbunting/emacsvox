@@ -2062,7 +2062,7 @@ With MULTI, supply a universal prefix.  Return speech and plans."
 
 (ert-deftest emacsvox-eww-filter-abort-preserves-page-and-history ()
   "A renderer failure or quit must not replace the page with a partial result."
-  (dolist (abort '(error quit))
+  (dolist (attempt '((error) (error "Filtering failed.") (quit)))
     (emacsvox-test--eww-filter-page
      (concat "<p id='one'>First</p><p id='two'>Second</p>"
              "<p><a href='next.html'>Last</a></p>")
@@ -2071,7 +2071,8 @@ With MULTI, supply a universal prefix.  Return speech and plans."
        (emacsvox-test--eww-output
         (lambda () (call-interactively #'emacsvox-eww-restore)))
        (search-forward "Sec")
-       (let* ((here (point)) (text (buffer-string)) (title header-line-format)
+       (let* ((abort (car attempt))
+              (here (point)) (text (buffer-string)) (title header-line-format)
               (page (copy-tree eww-data)) (history (copy-tree eww-history))
               (position eww-history-position)
               (modified (buffer-modified-p))
@@ -2083,12 +2084,32 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                                       (signal abort '("Example renderer failure")))
                                   (shr-tag-p node))))
                      emacsvox-eww-filter-renderers))
-              (result (condition-case nil (emacsvox-test--eww-filter "E" '("p"))
-                        (quit 'quit))))
+              (result
+               (condition-case nil
+                   (emacsvox-test--eww-output
+                    (lambda ()
+                      (let ((emacsvox-speak-messages t)
+                            (inhibit-message nil)
+                            (emacsvox-last-message (cadr attempt))
+                            (tts-notify-process tts-speaker-process))
+                        (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "p")))
+                          (call-interactively (key-binding "E"))
+                          (when (display-graphic-p)
+                            (should (equal emacsvox-last-message "Filtering failed.")))))))
+                 (quit 'quit))))
          (if (eq abort 'quit)
              (should (eq 'quit result))
            (should-not (string-match-p "Partial\\|open-object\\|renderer failure"
-                                       (car result))))
+                                       (car result)))
+           ;; Batch Emacs has no echo area for message speech.
+           (when (display-graphic-p)
+             (should (string-match "Filtering failed" (car result)))
+             (should-not (string-match-p "Filtering failed" (car result) (match-end 0)))
+             (let* ((plan (car (cadr result)))
+                    (context (emacsvox-aural-concrete-plan-context plan)))
+               (should (eq 'eww (plist-get context :module)))
+               (should (memq 'operation-failed
+                             (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))
          (should (= here (point)))
          (should (equal-including-properties text (buffer-string)))
          (should (equal title header-line-format))
