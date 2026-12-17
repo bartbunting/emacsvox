@@ -10945,6 +10945,60 @@ A nil element in CHUNKS finishes the current burst before later output."
         (list (substring output 0 split) (substring output split))
         nil "\e[5;40H \e[H$ printf")))))
 
+(ert-deftest emacsvox-eat-question-menu-after-interruption ()
+  "Speak only freshly drawn parts of Survey and Expo menus after returning."
+  (dolist (expo '(nil t))
+    (let* ((question
+            (concat "? Earlier question"
+                    (if expo " › - Use arrow-keys. Return to submit."
+                      "  [Use arrows to move, type to filter]")))
+           (first (if expo "❯   First" "> First"))
+           (start (concat question "\r\n"))
+           (finish (if expo "\r\n    Second\r\n" "\r\n  Second\r\n\e[2A\r"))
+           (menu (concat start first finish)))
+      (dolist (width '(96 36))
+        (dolist (cut (list 0 11 (length question) (length start)
+                           (+ (length start) (1- (length first)))
+                           (+ (length start) (length first))))
+          (ert-info ((format "Expo %S, width %s, split %d" expo width cut))
+            (emacsvox-eat-test--replay
+             width 12
+             (list
+              "$ setup\r\n" '(:wait 100) '(:speech "$ setup")
+              (lambda ()
+                (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
+                  (emacsvox-eat--check-foreground)
+                  (when (> cut 0)
+                    (emacsvox-eat-test--deliver-queued-output (substring menu 0 cut))))
+                (emacsvox-eat--check-foreground))
+              '(:speech) (substring menu cut) '(:wait 100)
+              (cond ((zerop cut) '(:speech "Earlier question First"))
+                    ((<= cut (length start)) '(:speech "First"))
+                    (t '(:speech)))
+              '(:key down)
+              (concat "\e[H\e[J" start
+                      (if expo "    First\r\n❯   Second\r\n" "  First\r\n> Second\r\n\e[A\r"))
+              '(:wait 100) '(:speech "Second") '(:sent "\e[B")))))))))
+
+(ert-deftest emacsvox-eat-question-menu-after-muted-heading ()
+  "Keep an old heading quiet across several updates and read a fresh menu fully."
+  (dolist (mode '(mute pause))
+    (emacsvox-eat-test--replay
+     88 12
+     (list
+      (if (eq mode 'mute) #'emacsvox-eat-toggle-autospeak #'emacsvox-eat-toggle-interpretation-pause)
+      (if (eq mode 'mute) '(:speech "Terminal automatic feedback disabled")
+        '(:speech "Terminal speech paused"))
+      "? Earlier question  [Use arrows to move, type to filter]\r\n"
+      '(:wait 100) '(:speech)
+      (if (eq mode 'mute) #'emacsvox-eat-toggle-autospeak #'emacsvox-eat-toggle-interpretation-pause)
+      (if (eq mode 'mute) '(:speech "Terminal automatic feedback enabled")
+        '(:speech "Terminal speech resumed"))
+      "> Fi" '(:wait 15) "rst\r\n  Second\r\n\e[2A\r"
+      '(:wait 100) '(:speech "First")
+      "\e[H\e[J? New question  [Use arrows to move, type to filter]\r\n> Third\r\n  Last\r\n\e[2A\r"
+      '(:wait 100) '(:speech "New question Third")))))
+
 (ert-deftest emacsvox-eat-question-menu-entry-and-arrows ()
   "The glab 1.53 Survey menu speaks its question and changed selection."
   ;; Captured from a disposable configuration, without starting authentication.
@@ -11631,6 +11685,18 @@ A nil element in CHUNKS finishes the current burst before later output."
       (goto-char (eat-term-display-cursor eat-terminal))
       (emacsvox-eat-test--deliver-queued-output "fresh\r\n")
       (should (equal speech '("fresh" "One unread terminal output burst")))
+      (let ((emacsvox-eat-monitor-background-output nil))
+        (switch-to-buffer other)
+        (redisplay t)
+        (with-current-buffer terminal
+          (emacsvox-eat-test--deliver-queued-output
+           "? Earlier question › - Use arrow-keys. Return to submit.\r\n"))
+        (switch-to-buffer terminal)
+        (goto-char (eat-term-display-cursor eat-terminal))
+        (redisplay t)
+        (setq speech nil)
+        (emacsvox-eat-test--deliver-queued-output "❯   First\r\n    Second\r\n")
+        (should (equal speech '("First"))))
       (setq-local emacsvox-eat-autospeak nil)
       (dolist (key '(left tab delete))
         (eat-self-input 1 key)

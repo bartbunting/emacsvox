@@ -381,8 +381,22 @@ Use WIDTH to join wrapped rows.  Require the navigation hint and one marker."
       (setq rows (cdr rows) row (1+ row)))
     menu))
 
+(defun emacsvox-eat--earlier-menu-row-p (snapshot row)
+  "Check whether ROW in SNAPSHOT started before foreground speech resumed."
+  (when-let* ((boundary emacsvox-eat--foreground-start)
+              (begin (plist-get snapshot :display-beginning))
+              ((< begin boundary)))
+    (save-restriction
+      (widen)
+      (save-excursion
+        (goto-char begin)
+        (forward-line row)
+        (< (point) boundary)))))
+
 (defun emacsvox-eat--question-menu-feedback (diff snapshot)
-  "Return entry or selection feedback for a proven question menu change."
+  "Return feedback for a menu change in DIFF and SNAPSHOT.
+Return `earlier-menu' to suppress an entry whose selection was already
+visible before automatic speech resumed.  Arrows still read the new choice."
   (when (and (not (plist-get snapshot :alternate-screen))
              (not (plist-get diff :alternate-screen-changed)))
     (when-let* ((menu (emacsvox-eat--question-menu
@@ -401,8 +415,11 @@ Use WIDTH to join wrapped rows.  Require the navigation hint and one marker."
         (cond
          ((not (equal (plist-get old :question) (plist-get menu :question)))
           (unless (plist-get diff :size-changed)
-            (concat (emacsvox-eat--bounded-focus-text (plist-get menu :question))
-                    " " choice)))
+            (cond
+             ((emacsvox-eat--earlier-menu-row-p snapshot (plist-get menu :row)) 'earlier-menu)
+             ((emacsvox-eat--earlier-menu-row-p snapshot (plist-get menu :question-row)) choice)
+             (t (concat (emacsvox-eat--bounded-focus-text (plist-get menu :question))
+                        " " choice)))))
          ;; Expo may resize while redrawing. The same question and choices
          ;; with a new marker still identify the destination of the arrow.
          ((and (or (not (plist-get diff :size-changed)) (plist-get menu :expo))

@@ -67,6 +67,9 @@
 (defvar-local emacsvox-eat--interrupted-row nil
   "Marker at the first cell of a row partly drawn before speech resumed.")
 
+(defvar-local emacsvox-eat--foreground-start nil
+  "Marker separating earlier terminal content from new foreground output.")
+
 (defvar-local emacsvox-eat--output-skip-row-p nil
   "Non-nil when the unfinished rendered row belongs to terminal input.
 The value `protected' also excludes delayed echo from screen observation.")
@@ -198,6 +201,9 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
   (emacsvox-eat--forget-submitted-menu)
   (when (markerp emacsvox-eat--output-frontier)
     (set-marker emacsvox-eat--output-frontier nil))
+  (when emacsvox-eat--foreground-start
+    (set-marker emacsvox-eat--foreground-start nil)
+    (setq emacsvox-eat--foreground-start nil))
   (when emacsvox-eat--interrupted-row
     (set-marker emacsvox-eat--interrupted-row nil)
     (setq emacsvox-eat--interrupted-row nil))
@@ -773,6 +779,11 @@ Screen replacements cannot establish a new output boundary."
           ;; cell advances this marker, distinguishing a redraw from an append.
           (when (and collect (not alternate))
             (save-excursion
+              ;; Menu choices can finish several bursts after the question.
+              ;; Keep the boundary even after the interrupted row ends.
+              (goto-char end)
+              (skip-chars-backward " \t\n" cursor)
+              (setq emacsvox-eat--foreground-start (copy-marker (point)))
               (goto-char cursor)
               (let ((start (max (pos-bol) (marker-position display))))
                 (when (< start cursor)

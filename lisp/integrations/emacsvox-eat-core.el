@@ -528,12 +528,14 @@ orientation cue until confirmation, cancellation or the original timeout."
           (emacsvox-eat--retain-screen-change diff snapshot)
           (when (and emacsvox-eat-autospeak
                      emacsvox-eat--automatic-feedback-allowed-p)
-            (emacsvox-eat--diagnose-output 'presentation-selected 'question)
-            (emacsvox-eat--submit
-             question (emacsvox-eat--facts
-                   'command-output 'focus-entered 'output-navigation)
-             'navigation nil 'replaceable
-             (emacsvox-eat--terminal-delivery-key 'focus)))
+            (if (eq question 'earlier-menu)
+                (emacsvox-eat--diagnose-output 'retained 'automatic-feedback-boundary)
+              (emacsvox-eat--diagnose-output 'presentation-selected 'question)
+              (emacsvox-eat--submit
+               question (emacsvox-eat--facts
+                         'command-output 'focus-entered 'output-navigation)
+               'navigation nil 'replaceable
+               (emacsvox-eat--terminal-delivery-key 'focus))))
           t))
        ((when-let* ((focus (plist-get diff :likely-focus)))
           (emacsvox-eat--retain-screen-change diff snapshot)
