@@ -621,13 +621,17 @@ the terminal still existed instead of consulting its deleted cursor."
                      alternate-screen-transitions)))
             (when (and (emacsvox-eat--navigation-intent-current-p navigation)
                        (not (plist-get navigation :ambiguous)))
+              (when (and (emacsvox-eat--alternate-editing-p)
+                         (emacsvox-eat--status-refresh-p baseline snapshot 'allow-motion))
+                (setq diff (plist-put diff :status-refresh t)))
               (when-let* ((focus
                            (emacsvox-eat--likely-focus-change
                             baseline snapshot diff navigation)))
                 (setq diff (plist-put diff :likely-focus focus)))
               (setq diff (plist-put diff :navigation navigation)))
             (when (and (emacsvox-eat--deletion-intent-current-p deletion)
-                       (plist-get deletion :transported))
+                       (plist-get deletion :transported)
+                       (not (emacsvox-eat--status-refresh-p (plist-get deletion :screen) snapshot)))
               (setq diff (plist-put diff :deletion deletion)))
             (let ((live (if terminal-exiting-p followed-live-p (emacsvox-eat--following-live-p))))
               (cond
@@ -764,22 +768,27 @@ Other commands can interrupt speech internally while sending a key."
       (when (and (eq emacsvox-eat-application-profile 'terminal)
                  (or emacsvox-eat--alternate-submission emacsvox-eat--completion-snapshot
                      emacsvox-eat--deletion-intent emacsvox-eat--pending-navigation-intent
-                     navigation)
+                     emacsvox-eat--input-start-row emacsvox-eat--recent-input navigation)
                  (emacsvox-eat--window-changed-p old new))
         (emacsvox-eat--cancel-terminal-action)
-        (setq navigation nil))
+        (setq navigation nil
+              emacsvox-eat--input-start-row nil
+              emacsvox-eat--input-row-offset nil
+              emacsvox-eat--input-row-anchor nil))
       (when-let* ((area (emacsvox-eat--continuing-pager old new)))
         (setq new (plist-put new :pager area)))
-      ;; A menu style can refresh before the application moves.
+      ;; A status row or menu style can refresh before the application moves.
       ;; Reserve the arrow until that move or its original deadline.
-      (if (and (memq (plist-get navigation :direction) '(up down))
-               (emacsvox-eat--automatic-eligible-p)
-               (not (plist-get new :alternate-screen))
-               (equal (car (plist-get old :size)) (car (plist-get new :size)))
-               (equal (plist-get old :text) (plist-get new :text))
-               (emacsvox-eat--question-menu (plist-get new :rows)
-                                            (plist-get new :cursor-row)
-                                            (car (plist-get new :size))))
+      (if (or (and navigation (emacsvox-eat--alternate-editing-p)
+                   (emacsvox-eat--status-refresh-p old new))
+              (and (memq (plist-get navigation :direction) '(up down))
+                   (emacsvox-eat--automatic-eligible-p)
+                   (not (plist-get new :alternate-screen))
+                   (equal (car (plist-get old :size)) (car (plist-get new :size)))
+                   (equal (plist-get old :text) (plist-get new :text))
+                   (emacsvox-eat--question-menu (plist-get new :rows)
+                                                (plist-get new :cursor-row)
+                                                (car (plist-get new :size)))))
           (setq navigation nil)
         (setq emacsvox-eat--recent-navigation-intent nil))
       (setq emacsvox-eat--update-serial

@@ -746,14 +746,16 @@ Return its serial, or nil when rendered feedback would be unsafe."
     ;; A pending wrap leaves the displayed cursor on the last character.
     (+ (- offset start) (if (plist-get snapshot :cursor-past-margin) 1 0))))
 
-(defun emacsvox-eat--rows-equal-except-p (old-rows new-rows first last)
-  "Return non-nil when OLD-ROWS and NEW-ROWS agree outside FIRST to LAST."
+(defun emacsvox-eat--rows-equal-except-p (old-rows new-rows first last &optional area)
+  "Check OLD-ROWS against NEW-ROWS outside FIRST to LAST within AREA."
   (and (= (length old-rows) (length new-rows))
        (cl-loop
         for old in old-rows
         for new in new-rows
         for index from 0
-        always (or (<= first index last) (equal old new)))))
+        always (or (<= first index last) (equal old new)
+                   (and area (or (< index (plist-get area :top))
+                                 (>= index (plist-get area :bottom))))))))
 
 (defun emacsvox-eat--edit-rows (rows first last)
   "Keep screen offsets intact in ROWS from FIRST through LAST."
@@ -772,7 +774,7 @@ Return its serial, or nil when rendered feedback would be unsafe."
 (defun emacsvox-eat--observed-deleted-text (intent snapshot)
   "Return text unambiguously deleted between INTENT and rendered SNAPSHOT.
 A backward edit may span confirmed wraps.  Ignore right-side blank
-padding, but require all unrelated rows to remain equal."
+padding and a known outer status row.  Require other rows to match."
   (when-let* ((old (plist-get intent :screen))
               ((equal (plist-get old :generation)
                       (plist-get snapshot :generation)))
@@ -793,7 +795,8 @@ padding, but require all unrelated rows to remain equal."
               (old-rows (plist-get old :rows))
               (new-rows (plist-get snapshot :rows))
               ((<= 0 row last (1- (length old-rows))))
-              ((emacsvox-eat--rows-equal-except-p old-rows new-rows row last))
+              ((emacsvox-eat--rows-equal-except-p
+                old-rows new-rows row last (emacsvox-eat--shared-edit-area old snapshot)))
               (old-row (emacsvox-eat--edit-rows old-rows row last))
               (new-row (emacsvox-eat--edit-rows new-rows row last))
               ((not (equal old-row new-row)))
@@ -1530,15 +1533,21 @@ prompt no longer occupies that row in SNAPSHOT."
   "Return visible text and its echo start for INPUT through INDEX at CURSOR.
 For an incomplete group return only the number of characters seen so far.
 Require the prefix FROM the surviving part of PREVIOUS through its cursor
-to match SNAPSHOT.  Join only real wraps, since a full-width row can also
-end in a hard newline."
+to match SNAPSHOT, apart from a confirmed outer status row.  Join only
+real wraps, since a full-width row can also end in a hard newline."
   (when-let* ((before (plist-get previous :text))
               (after (plist-get snapshot :text))
               (from)
               (old-end (+ (- (plist-get previous :cursor-offset) from)
                           (if (plist-get previous :cursor-past-margin) 1 0)))
               ((<= 0 old-end index))
-              ((eq t (compare-strings before from (+ from old-end) after 0 old-end)))
+              ((or (eq t (compare-strings before from (+ from old-end) after 0 old-end))
+                   (when-let* (((zerop from))
+                               (area (emacsvox-eat--shared-edit-area previous snapshot))
+                               ((= (plist-get area :top) 1))
+                               (start (1+ (length (car (plist-get previous :rows)))))
+                               ((<= start old-end)))
+                     (eq t (compare-strings before start old-end after start old-end)))))
               ((or (> from 0)
                    (equal (plist-get previous :display-beginning)
                           (plist-get snapshot :display-beginning))))
@@ -1613,15 +1622,16 @@ Leave an isolated character to the standard character reader."
                            (and emacsvox-word-echo
                                 (or (nth 3 input) (eq (cadr input) ?\s))))
                        (emacsvox-eat--raw-input-feedback-eligible-p))))
-    ;; One escape can span several updates.  Wait through metadata or
-    ;; cursor visibility changes without extending the original deadline.
+    ;; Wait through a clock or cursor visibility update without
+    ;; extending the deadline for a terminal echo.
     (setq emacsvox-eat--recent-input
           (and current
                (emacsvox-eat--foreground-p)
-               (cl-every (lambda (key)
-                           (equal (plist-get previous key) (plist-get snapshot key)))
-                         '(:text :cursor-offset :cursor-past-margin :display-beginning
-                           :size :styles :prompt-status :prompt-result-serial))
+               (or (cl-every (lambda (key)
+                               (equal (plist-get previous key) (plist-get snapshot key)))
+                             '(:text :cursor-offset :cursor-past-margin :display-beginning
+                               :size :styles :prompt-status :prompt-result-serial))
+                   (emacsvox-eat--status-refresh-p previous snapshot))
                input))
     (when-let* ((current)
                 (emacsvox-eat--pending-screen-diff)

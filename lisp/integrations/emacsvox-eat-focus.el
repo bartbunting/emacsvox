@@ -283,7 +283,7 @@ Ignore Tab, a selection change or a text redraw in DIFF."
        (or (memq (plist-get navigation :direction) '(left right))
            (eq (plist-get navigation :unit) 'word))
        (equal (plist-get navigation :cursor-row) (plist-get snapshot :cursor-row))
-       (not (plist-get diff :text-changed))
+       (or (not (plist-get diff :text-changed)) (plist-get diff :status-refresh))
        (not (plist-get diff :style-changed))))
 
 (defun emacsvox-eat--cursor-row-focus-change (old new diff navigation)

@@ -1880,6 +1880,10 @@ expectation.  Functions can change the environment between updates."
                          (setq timers (assq-delete-all timer timers))
                        (funcall cancel timer))))
                   ((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'emacsvox-speak-this-char)
+                   (lambda (char) (push char speech)))
+                  ((symbol-function 'emacsvox-speak-edit-operation)
+                   (lambda (operation) (push operation speech)))
                   ((symbol-function 'emacsvox-aural-submit)
                    (lambda (text &rest args)
                      (when (eq (plist-get args :module) 'eat)
@@ -1954,6 +1958,45 @@ the status above the shell."
     (list (lambda () (setq emacsvox-eat--alternate-screen-editing t)))
     '((:key ?\t) "\e[H[0] 0:bash* 12:02\e[2;12Hc/"
       (:wait 100) (:speech "src/") (:sent "\r\r\t")))))
+
+(ert-deftest emacsvox-eat-alternate-shell-edit-refresh ()
+  "A status refresh can arrive with the edit or ahead of it."
+  (dolist (top '(t nil))
+    (dolist (separate '(nil t))
+      (ert-info ((format "Top %s, separate %s" top separate))
+        (cl-labels
+            ((edit (key time column reply expected)
+               (let ((refresh (format "\e[%d;1H[0] 0:bash* %s\e[K\e[%d;%dH"
+                                      (if top 1 6) time (if top 2 1) column)))
+                 (append (list (list :key key))
+                         (if separate (list refresh '(:wait 100) '(:speech) reply)
+                           (list (concat refresh reply)))
+                         (list '(:wait 100) expected)))))
+          (emacsvox-eat-test--replay
+           40 6
+           (append
+            (emacsvox-eat-test--shell-start "" "[0] 0:bash* 12:00" top)
+            (list (lambda ()
+                    (setq-local emacsvox-eat--alternate-screen-editing t
+                                emacsvox-character-echo t)))
+            (edit ?x "12:01" 7 "x" '(:speech ?x))
+            (edit 'left "12:02" 8 "\b" '(:speech "x"))
+            (edit 'delete "12:03" 7 "\e[K" '(:speech deletion ?x))
+            '((:sent "x\e[D\e[3~")))))))))
+
+(ert-deftest emacsvox-eat-alternate-shell-edit-switch ()
+  "Never treat the same character on a different window as a typing echo."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "" "[0] 0:bash*")
+    (list (lambda ()
+            (setq-local emacsvox-eat--alternate-screen-editing t
+                        emacsvox-character-echo t)))
+    '((:key ?x) "\e[6;1H[0] 1:bash*\e[1;7Hx" (:wait 100) (:speech)
+      (:key ?y) "y" (:wait 100) (:speech ?y)
+      "\e[6;1H[0] 2:bash*\e[H$ \e[K" (:wait 100) (:speech)
+      (:key ?z) "z" (:wait 100) (:speech ?z) (:sent "xyz")))))
 
 (ert-deftest emacsvox-eat-alternate-shell-window-change ()
   "A different window cannot answer Return or Tab, even at the same prompt."

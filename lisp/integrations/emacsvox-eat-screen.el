@@ -483,6 +483,43 @@ titles on the same inverse row.  Its vertical border can be a space."
        (= (plist-get before :bottom) (plist-get after :bottom))
        (emacsvox-eat--same-window-p before after)))
 
+(defun emacsvox-eat--shared-edit-area (old new)
+  "Return the area where an edit can ignore a confirmed outer status row.
+Keep both cursors inside the same window.  A change to the number of
+characters above the input would invalidate saved text offsets."
+  (when-let* (((plist-get old :alternate-screen))
+              ((plist-get new :alternate-screen))
+              ((equal (plist-get old :size) (plist-get new :size)))
+              ((equal (plist-get old :generation) (plist-get new :generation)))
+              (area (emacsvox-eat--application-area old))
+              ((plist-get area :window))
+              ((emacsvox-eat--same-area-p area (emacsvox-eat--application-area new)))
+              (top (plist-get area :top))
+              (last (1- (plist-get area :bottom)))
+              (before (plist-get old :cursor-row))
+              (after (plist-get new :cursor-row))
+              ((and (<= top before last) (<= top after last)))
+              ((or (zerop top)
+                   (= (length (car (plist-get old :rows)))
+                      (length (car (plist-get new :rows)))))))
+    area))
+
+(defun emacsvox-eat--status-refresh-p (old new &optional allow-motion)
+  "Whether a status refresh leaves the application in OLD and NEW unchanged.
+With ALLOW-MOTION, the cursor can move within the application."
+  (when-let* (((plist-get old :alternate-screen))
+              ((not (equal (plist-get old :text) (plist-get new :text))))
+              ((or allow-motion
+                   (and (equal (plist-get old :cursor-offset) (plist-get new :cursor-offset))
+                        (eq (plist-get old :cursor-past-margin)
+                            (plist-get new :cursor-past-margin)))))
+              ((equal (plist-get old :styles) (plist-get new :styles)))
+              (area (emacsvox-eat--shared-edit-area old new))
+              (top (plist-get area :top))
+              (bottom (plist-get area :bottom)))
+    (equal (emacsvox-eat--list-slice (plist-get old :rows) top bottom)
+           (emacsvox-eat--list-slice (plist-get new :rows) top bottom))))
+
 (defun emacsvox-eat--window-changed-p (old new)
   "Whether a previously identified window in OLD has changed in NEW."
   (and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
