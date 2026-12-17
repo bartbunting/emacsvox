@@ -18,7 +18,7 @@
   (load module nil nil))
 
 (defconst emacsvox-test--package-after-targets
-  '(package-menu-mark-delete package-menu-mark-install package-show-package-list
+  '(package-menu-mark-delete package-menu-mark-install
     package-menu-mark-unmark package-menu-backup-unmark)
   "Package commands using generated native after advice.")
 
@@ -33,7 +33,9 @@
       (should (advice-member-p function target))))
   (dolist
       (entry
-       '((package-menu-describe-package
+       '((package-show-package-list
+          :after emacsvox--advice-package-show-package-list-after)
+         (package-menu-describe-package
           :after emacsvox--advice-package-menu-describe-package-after)
          (package-menu-execute
           :around emacsvox--advice-package-menu-execute-around)
@@ -465,6 +467,95 @@
               (should (equal (seq-take events 2) '("Cancelled" n-answer)))
               (should (equal emacsvox-last-message "Cancelled")))
           (delete-process tts-speaker-process))))))
+
+(defun emacsvox-test--package-output (command &rest arguments)
+  "Run COMMAND with ARGUMENTS and return its presentations and server events."
+  (let ((tts-speaker-process (make-pipe-process :name "package-output" :noquery t))
+        (tts-notify-process nil) (tts-default-voice 'neutral) (tts-quiet nil)
+        (tts-program "log-null") (emacsvox-play-program nil)
+        (emacsvox-speak-messages nil) (speak (symbol-function 'tts-speak))
+        presentations events)
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'tts-speak)
+                   (lambda (text)
+                     (push (list text emacsvox-aural-submission-module
+                                 emacsvox-aural-submission-occasion
+                                 emacsvox-aural-submission-facts)
+                           presentations)
+                     (funcall speak text)))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process packet)
+                     (when (eq process tts-speaker-process)
+                       (dolist (line (split-string packet "\n"))
+                         (cond ((equal line "s") (push 'stop events))
+                               ((string-prefix-p "q " line) (push 'speech events))
+                               ((string-search "/mark-object." line) (push 'mark events))
+                               ((string-search "/deselect-object." line) (push 'unmark events))
+                               ((string-search "/open-object." line) (push 'open events))))))))
+          (if arguments
+              (apply #'funcall-interactively command arguments)
+            (call-interactively command))
+          (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+          (list (nreverse presentations) (nreverse events)))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-package-opening-follows-the-displayed-list ()
+  "Read the initial package with the opening cue, including a real empty filter."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'finder-inf nil t)
+  (save-window-excursion
+    (let* ((old (get-buffer "*Packages*")) (source (current-buffer))
+           (package--initialized t) (package-archives nil) (package-alist nil)
+           (package--downloads-in-progress nil)
+           (package--builtins nil) (package--post-download-archives-hook nil)
+           (package-user-dir (make-temp-file "example-archive-" t))
+           (package-directory-list nil)
+           (package-selected-packages '(exampleplain))
+           (package--old-archive-priorities package-archive-priorities)
+           (package-menu-async t)
+           (item (package-desc-create :name 'exampleplain :version '(1 2)
+                                      :kind 'single :summary "Public description"))
+           (package-archive-contents (list (list 'exampleplain item)))
+           (header t)
+           (package-menu-mode-hook
+            (cons (lambda ()
+                    (setq-local emacsvox-use-icons t)
+                    (setq-local tabulated-list-use-header-line header)
+                    (tabulated-list-init-header))
+                  package-menu-mode-hook)))
+      (when old (with-current-buffer old (rename-buffer " *old packages*" t)))
+      (unwind-protect
+          (cl-letf (((symbol-function 'package-refresh-contents)
+                     (lambda (&rest _) (ert-fail "Unexpected download")))
+                    ((symbol-function 'package--builtin-alist) (lambda () nil)))
+            (dolist (use-header '(t nil))
+              (setq header use-header)
+              (switch-to-buffer source)
+              (let ((current-prefix-arg nil))
+                (pcase-let* ((`(,spoken ,events)
+                              (emacsvox-test--package-output 'package-show-package-list))
+                             (`(,text ,module ,occasion ,facts) (car spoken)))
+                  (should (eq (tabulated-list-get-id) item))
+                  (should (equal (seq-take events 3) '(stop open speech)))
+                  (should (= 1 (cl-count 'open events)))
+                  (should-not (memq 'mark events))
+                  (should (length= spoken 1))
+                  (should (eq module 'package))
+                  (should (eq occasion 'navigation))
+                  (should (memq 'focus-entered (plist-get facts :events)))
+                  (should (string-search "exampleplain" text))
+                  (should (string-search "Public description" text)))))
+            (pcase-let ((`(,spoken ,events)
+                         (emacsvox-test--package-output 'package-show-package-list '(missing))))
+              (should-not (tabulated-list-get-entry))
+              (should (equal events '(stop open speech)))
+              (should (equal (caar spoken) "No packages"))
+              (should (memq 'empty (plist-get (nth 3 (car spoken)) :states)))))
+        (delete-directory package-user-dir)
+        (when-let* ((new (get-buffer "*Packages*"))) (kill-buffer new))
+        (when old (with-current-buffer old (rename-buffer "*Packages*")))))))
 
 (provide 'emacsvox-package-tests)
 ;;; emacsvox-package-tests.el ends here

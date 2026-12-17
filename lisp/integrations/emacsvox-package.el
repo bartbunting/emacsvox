@@ -161,6 +161,28 @@ A prefix gives the number of rows to move.  Zero reviews the current row."
 (advice-add 'package-menu-describe-package :after
             #'emacsvox--advice-package-menu-describe-package-after)
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox--advice-package-show-package-list-after (&rest _)
+  "Read the package at point on opening the menu, including an empty list."
+  (when (and (ems-interactive-p 'package-show-package-list)
+             (derived-mode-p 'package-menu-mode))
+    (let ((actions (list (emacsvox-aural-compatibility-icon 'open-object))))
+      ;; A header printed inside the buffer can precede the first package.
+      (unless (tabulated-list-get-entry)
+        (when-let* ((row (text-property-not-all
+                          (point-min) (point-max) 'tabulated-list-entry nil)))
+          (goto-char row)))
+      (if (tabulated-list-get-entry)
+          (let ((emacsvox-aural-submission-facts '(:events (focus-entered))))
+            (emacsvox-speak--present-physical-line nil actions))
+        (emacsvox-aural-submit
+         "No packages" :module 'package :occasion 'navigation
+         :facts '(:role field :field-kind summary :states (empty))
+         :compatibility-actions actions)))))
+
+(advice-add 'package-show-package-list :after #'emacsvox--advice-package-show-package-list-after)
+
 (defvar emacsvox--message-presenter)
 
 (defvar emacsvox-package--transaction-answer nil
@@ -228,7 +250,7 @@ that Package Menu reports while progress messages are silent."
 (cl-loop
  for target in
  '(
-   package-menu-mark-delete package-menu-mark-install package-show-package-list
+   package-menu-mark-delete package-menu-mark-install
    package-menu-mark-unmark package-menu-backup-unmark)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
