@@ -2449,6 +2449,100 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (emacsvox-aural-compatibility-action-phase action)
         'before)))))
 
+(ert-deftest emacsvox-org-agenda-todo-reports-the-task-once ()
+  "Keep a single task's result distinct from an unchanged state."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (let ((org-log-done nil) (org-use-fast-todo-selection nil)
+           (start (line-beginning-position)))
+       (dolist (step '((1 "TODO" nil) (nil "DONE" t) (2 "DONE" nil) (1 "TODO" t)))
+         (pcase-let* ((`(,prefix ,state ,changed) step)
+                      (`(,wire ,plans ,history)
+                       (emacsvox-test--org-command-output (key-binding (kbd "t")) prefix t)))
+           (with-current-buffer source
+             (goto-char (point-min))
+             (should (equal (org-get-todo-state) state)))
+           (should (equal (emacsvox-test--org-queued-words wire) (list state "Apples")))
+           (should (= (length history) 1))
+           (should (= (if changed 1 0)
+                      (cl-count-if (lambda (packet) (string-search "/button." packet))
+                                   (split-string wire "\n"))))
+           (dolist (plan plans)
+             (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+               (should (eq (plist-get facts :role) 'org-agenda-entry))
+               (should (eq (plist-get facts :org-action) (and changed 'todo-changed)))
+               (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                              (list 'org-agenda-entry start)))))))))))
+
+(ert-deftest emacsvox-org-agenda-todo-after-source-review ()
+  "A fontified source heading must not turn an agenda entry into a heading."
+  (dolist (key '("m" "t"))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (with-current-buffer source
+         (goto-char 1)
+         (emacsvox-org-enable-aural-annotations)
+         (font-lock-ensure)
+         (should (emacsvox-org-refresh-aural-heading)))
+       (let* ((org-use-fast-todo-selection nil) (org-log-done nil)
+              (result (emacsvox-test--org-command-output (key-binding (kbd key)))))
+         (should (string-search "Apples" (car result)))
+         (dolist (plan (cadr result))
+           (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+             (should (eq (plist-get facts :role) 'org-agenda-entry))
+             (should-not (plist-get facts :level)))))))))
+
+(ert-deftest emacsvox-org-agenda-todo-repeating-task ()
+  "Announce the actual new date without duplicating the task or its cue."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let* ((org-use-fast-todo-selection nil) (org-log-repeat nil) (org-log-done nil)
+              (output (emacsvox-test--org-command-output 'org-agenda-todo 2 t))
+              (wire (car output))
+              (words (emacsvox-test--org-queued-words wire)))
+         (with-current-buffer source
+           (goto-char (point-min))
+           (should (equal (org-get-todo-state) "TODO"))
+           (should (search-forward "2026-12-12" nil t)))
+         (should (= 1 (length (nth 2 output))))
+         (should (= 1 (cl-count "TODO" words :test #'equal)))
+         (should-not (member "DONE" words))
+         (should (string-search "/button." wire))
+         (if emacsvox-speak-messages
+             (progn
+               (should (string-prefix-p "TODO Apples" (string-join words " ")))
+               (should (string-search "2026-12-12" wire)))
+           (should (equal words '("TODO" "Apples"))))))
+     "* TODO Apples\nSCHEDULED: <2026-12-11 Fri +1d>\n* TODO Bananas\n")))
+
+(ert-deftest emacsvox-org-agenda-todo-respects-region-setting ()
+  "Change exactly the tasks Org would process and report their final states."
+  (dolist (org-agenda-loop-over-headlines-in-active-region '(t nil))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let ((org-use-fast-todo-selection nil) (org-log-done nil)
+             (transient-mark-mode t))
+         (set-mark (line-beginning-position 3))
+         (activate-mark)
+         (should (org-region-active-p))
+         (pcase-let ((`(,wire ,_ ,history)
+                      (emacsvox-test--org-command-output 'org-agenda-todo 2 t)))
+           (with-current-buffer source
+             (should (equal (buffer-string)
+                            (if org-agenda-loop-over-headlines-in-active-region
+                                "* DONE Apples\n* DONE Bananas\n* TODO Cherries\n"
+                              "* DONE Apples\n* TODO Bananas\n* TODO Cherries\n"))))
+           (should (equal (emacsvox-test--org-queued-words wire)
+                          (if org-agenda-loop-over-headlines-in-active-region
+                              '("2" "DONE") '("DONE" "Apples"))))
+           (should (= 1 (length history))))))
+     "* TODO Apples\n* TODO Bananas\n* TODO Cherries\n")))
+
 (ert-deftest emacsvox-org-agenda-mark-and-unmark-identify-both-rows ()
   "Change Apples and arrive at Bananas without attributing the change to it."
   (emacsvox-test--org-with-tasks

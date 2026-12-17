@@ -1414,6 +1414,11 @@ legacy Org completion feedback did."
                  (end (match-end 4))
                  (title (emacsvox-aural-source-substring start end))
                  (pos start))
+            ;; A heading's level and visibility belong to the source file.
+            (remove-list-of-text-properties
+             0 (length title)
+             (list emacsvox-aural-facts-property emacsvox-aural-module-property)
+             title)
             ;; The agenda shows the title even inside a collapsed subtree.
             ;; Keep independent hiding and password masks on the copy.
             (while (< pos end)
@@ -1505,6 +1510,66 @@ legacy Org completion feedback did."
          (emacsvox-org--change-agenda-marks ',target original arguments)))
      (advice-add ',target :around #',function '((name . emacsvox))))))
 
+(defun emacsvox-org--present-agenda-task (result action &optional detail)
+  "Read RESULT and the task title, followed by optional DETAIL.
+ACTION names the change, or is nil for an inspection."
+  (let* ((start (line-beginning-position))
+         (facts (append (emacsvox-org--feedback-facts
+                         'org-agenda-entry (and action 'state-changed) action)
+                        (when (emacsvox-org--agenda-mark start) '(:states (marked)))))
+         (title (emacsvox-org--agenda-task-title))
+         (text (concat result
+                       (when (and title (not (string-empty-p title))) (concat " " title))
+                       (when detail
+                         (propertize (concat ", " detail)
+                                     emacsvox-aural-facts-property '(:role org-content))))))
+    (emacsvox-org--submit-text
+     (propertize text emacsvox-aural-object-property (list 'org-agenda-entry start))
+     facts (if action 'state-change 'inspection) (and action 'button))))
+
+(defvar emacsvox-org--agenda-todo-result nil
+  "Function collecting final task states in an interactive agenda command.")
+
+(defun emacsvox-org--agenda-todo (original arguments region)
+  "Call ORIGINAL with ARGUMENTS, collecting each task processed in REGION."
+  (let* ((messages emacsvox-speak-messages)
+         (emacsvox-speak-messages nil)
+         (unchanged 0) states state repeat
+         (emacsvox-org--agenda-todo-result
+          (lambda (changed date)
+            (if changed (push (emacsvox-org--todo-label) states) (cl-incf unchanged))
+            (unless region
+              (setq state (if-let* ((keyword (org-get-todo-state)))
+                              (propertize (emacsvox-org--todo-label) 'face (org-get-todo-face keyword))
+                            "State unset")
+                    repeat date)))))
+    ;; Org checks interactivity before looping over a selection.  Its
+    ;; recursive calls must retain their noninteractive arguments.
+    (prog1 (apply #'funcall-interactively original arguments)
+      (if region
+          (emacsvox-org--present-todo-totals states unchanged)
+        (when state
+          (emacsvox-org--present-agenda-task
+           state (and states 'todo-changed) (and messages repeat)))))))
+
+(defvar org-agenda-loop-over-headlines-in-active-region)
+
+(cl-loop
+ for target in '(org-agenda-todo org-agenda-todo-nextset org-agenda-todo-previousset)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Read the result after Org has updated the agenda."
+       (if (not (ems-interactive-p ',target))
+           (apply original arguments)
+         (emacsvox-org--agenda-todo
+          original arguments
+          (and (eq ',target 'org-agenda-todo)
+               org-agenda-loop-over-headlines-in-active-region (org-region-active-p)))))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
 (defun emacsvox-org--present-agenda-result
     (action icon prior-message prefer-message &optional fallback)
   "Present one agenda ACTION with ICON after an interactive command.
@@ -1530,10 +1595,7 @@ FALLBACK is used when neither provides useful content."
 
 (cl-loop
  for (target action icon) in
- '((org-agenda-todo todo-changed button)
-   (org-agenda-todo-nextset todo-changed button)
-   (org-agenda-todo-previousset todo-changed button)
-   (org-agenda-priority priority-changed button)
+ '((org-agenda-priority priority-changed button)
    (org-agenda-priority-up priority-changed button)
    (org-agenda-priority-down priority-changed button)
    (org-agenda-do-date-earlier planning-changed button)
@@ -2508,6 +2570,14 @@ execution."
                    (nreverse counts) ", ")
       "0 changed")))
 
+(defun emacsvox-org--present-todo-totals (states unchanged)
+  "Report STATES in task order and the number of UNCHANGED tasks."
+  (emacsvox-org--submit-text
+   (emacsvox-org--state-totals (nreverse states) unchanged)
+   (emacsvox-org--feedback-facts
+    'org-content (and states 'state-changed) (and states 'todo-changed))
+   (if states 'state-change 'inspection) (and states 'button)))
+
 (defun emacsvox-org--todo-label ()
   "Return the current keyword without the individual heading's presentation."
   (let ((label (save-match-data (org-get-todo-state))))
@@ -2582,13 +2652,11 @@ Only use the change cue when CHANGED is non-nil."
       ;; Its own recursive calls over a region must remain noninteractive.
       (prog1 (apply #'funcall-interactively original arguments)
         (setq emacsvox-org--context-feedback-pending nil)
-        (if group
-            (emacsvox-org--submit-text
-             (emacsvox-org--state-totals (nreverse states) unchanged)
-             (emacsvox-org--feedback-facts
-              'org-content (and states 'state-changed) (and states 'todo-changed))
-             (if states 'state-change 'inspection) (and states 'button))
-          (emacsvox-org--present-todo states already repeat))))))
+        (cond
+         (emacsvox-org--agenda-todo-result
+          (funcall emacsvox-org--agenda-todo-result states repeat))
+         (group (emacsvox-org--present-todo-totals states unchanged))
+         (t (emacsvox-org--present-todo states already repeat)))))))
 
 (advice-add
  'org-todo :around #'emacsvox--advice-org-todo-around
