@@ -111,18 +111,26 @@ For a negative count read the affected span.  Cue OPERATION only on change."
              (not (emacsvox-speak--protected-insertion)))
     (emacsvox-speak-char-name character)))
 
+(defun emacsvox--protected-deletion-p (text)
+  "Return non-nil if the removal includes protected characters in TEXT."
+  (or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+      (text-property-not-all 0 (length text) 'secret nil text)))
+
+(defun emacsvox--hidden-deletion-p (text)
+  "Return non-nil if the whole of TEXT was folded before deletion."
+  (and (> (length text) 0)
+       (not (text-property-not-all
+             0 (length text) emacsvox-aural-source-invisible-property t text))))
+
 (defun emacsvox--present-deletion (target text)
   "Announce TEXT removed by TARGET, using the character reader for one key."
   (cond
-   ((or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
-        (text-property-not-all 0 (length text) 'secret nil text))
+   ((emacsvox--protected-deletion-p text)
     (tts-speak "dot")
     (when (memq target '(evil-delete-char evil-delete-backward-char
                          evil-delete evil-delete-line))
       (emacsvox-speak-edit-operation 'deletion)))
-   ((and (> (length text) 0)
-         (not (text-property-not-all
-               0 (length text) emacsvox-aural-source-invisible-property t text)))
+   ((emacsvox--hidden-deletion-p text)
     (emacsvox-aural-submit
      "Deleted hidden text"
      :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
@@ -154,11 +162,12 @@ For a negative count read the affected span.  Cue OPERATION only on change."
        (when (or line-kill (memq target '(kill-sexp kill-sentence evil-delete)))
          (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
 
-(defun emacsvox--deletion-around (target original arguments &optional separator)
+(defun emacsvox--deletion-around (target original arguments &optional separator present)
   "Call ORIGINAL with ARGUMENTS and report the deletion made by TARGET.
 Capture the range Emacs chooses, including a selection or a negative count.
 Use SEPARATOR between disjoint pieces such as rows in a block selection.
-Wait until the edit succeeds.  The password prompt owns its own feedback."
+After a successful deletion, call PRESENT with the removed text if given.
+The password prompt owns its own feedback."
   (if (or (not (ems-interactive-p target))
           (emacsvox-aural--password-input-start))
       (apply original arguments)
@@ -185,7 +194,8 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
                      (apply original arguments))))
       (when (eq source (current-buffer))
         (cond
-         (removed (emacsvox--present-deletion target removed))
+         (removed (if present (funcall present removed)
+                    (emacsvox--present-deletion target removed)))
          ((eq target 'delete-blank-lines)
           (emacsvox--speak-region-result "No blank lines deleted"))
          ((and (eq target 'evil-delete-char) (eobp))

@@ -45,6 +45,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-table-reader)
 (require 'emacsvox-text-tree)
 (require 'emacsvox-aural-submission)
@@ -897,49 +898,57 @@ FORWARD is non-nil for the next link."
 
 ;;;  Advice editing/movement commands:
 
-(cl-loop
- for target in
- '(markdown-outdent-or-delete)
- for advice-function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
- `(defun ,advice-function (original &rest arguments)
-     "Present a successful Markdown deletion or outdent."
-     (if (not (ems-interactive-p ',target))
-         (apply original arguments)
-       (let* ((region (use-region-p))
-              (indentation (current-indentation))
-              (at-indentation
-               (and (not region) (> indentation 0)
-                    (= (current-column) indentation)))
-              (character
-               (and
-                (not region)
-                (> (point) (point-min))
-                (preceding-char)))
-              (modified-tick (buffer-chars-modified-tick))
-              (result (apply original arguments)))
-         (when (/= modified-tick (buffer-chars-modified-tick))
-           (let ((outdented
-                  (and at-indentation (< (current-indentation) indentation)))
-                 (emacsvox-aural-submission-lane 'main)
-                 (emacsvox-aural-submission-delivery-policy 'replaceable)
-                 (emacsvox-aural-submission-replacement-key 'markdown-backspace)
-                 (emacsvox-aural-submission-interruption-policy 'lane))
-             (emacsvox-markdown--submit-text
-              (cond
-               (region "Deleted selection")
-               (outdented "Outdented")
-               ((memq character '(?\s ?\t)) (tts-char-to-speech character))
-               (character (char-to-string character))
-               (t "Deleted text"))
-              (emacsvox-markdown--merge-facts
-               (emacsvox-markdown-facts-at-point
-                (and outdented 'object-changed))
-               '(:edit-operation deletion))
-              'edit)))
-         result))))
- (push (list target :around advice-function) emacsvox-markdown--advice))
+(defun emacsvox-markdown--deletion-text (text count)
+  "Describe TEXT removed by Backspace with COUNT, keeping source voices."
+  ;; Untabifying removes the tab and then some replacement spaces.
+  (when (and (= count 1) (string-match-p "\\` +\t\\'" text))
+    (setq text (substring text -1)))
+  (cond
+   ((emacsvox--protected-deletion-p text) "dot")
+   ((emacsvox--hidden-deletion-p text) "Deleted hidden text")
+   ((= 1 (length text))
+    (let* ((char (aref text 0))
+           (voice (emacsvox-aural--string-style
+                   text 0 (emacsvox-aural--string-face-snapshot text 0)))
+           (name (if (or (emacsvox-is-alpha-p char) (emacsvox--route-script-letter-p char))
+                     (char-to-string char)
+                   (tts-char-to-speech char))))
+      (unless (emacsvox-aural-voice-inaudible-p voice)
+        (if voice (propertize name 'personality voice) name))))
+   (t
+    (remove-text-properties 0 (length text) '(auditory-icon nil) text)
+    text)))
+
+(defun emacsvox--advice-markdown-outdent-or-delete-around (original &rest arguments)
+  "Present the deletion or outdent made by ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name 'markdown-outdent-or-delete))
+      (apply original arguments)
+    (let* ((count (prefix-numeric-value (car arguments)))
+           (region (use-region-p))
+           (selection (and region delete-active-region (= count 1)))
+           (indentation (current-indentation))
+           (at-indent (and (not region) (> indentation 0)
+                           (= (current-column) indentation))))
+      (emacsvox--deletion-around
+       'markdown-outdent-or-delete original arguments nil
+       (lambda (removed)
+         (let* ((outdent (and at-indent (< (current-indentation) indentation)))
+                (text (cond (selection "Deleted selection")
+                            (outdent "Outdented")
+                            (t (emacsvox-markdown--deletion-text removed count))))
+                (facts (emacsvox-markdown--merge-facts
+                        (emacsvox-markdown-facts-at-point (and outdent 'object-changed))
+                        '(:edit-operation deletion)))
+                (emacsvox-aural-submission-lane 'main)
+                (emacsvox-aural-submission-delivery-policy 'replaceable)
+                (emacsvox-aural-submission-replacement-key 'markdown-backspace)
+                (emacsvox-aural-submission-interruption-policy 'lane))
+           (if text
+               (emacsvox-markdown--submit-text text facts 'edit)
+             (emacsvox-markdown--submit-actions facts 'edit))))))))
+
+(push '(markdown-outdent-or-delete :around emacsvox--advice-markdown-outdent-or-delete-around)
+      emacsvox-markdown--advice)
 
 (defun emacsvox-markdown--command-presentation (command)
   "Return the event and occasion for Markdown COMMAND."
