@@ -1887,7 +1887,12 @@ expectation.  Functions can change the environment between updates."
                   ((symbol-function 'emacsvox-aural-submit-actions)
                    (lambda (&rest args)
                      (when (eq (plist-get args :module) 'eat)
-                       (push 'cue speech)))))
+                       (push (pcase (plist-get args :occasion)
+                               ('continuous 'ready)
+                               ('navigation 'blank)
+                               ('notification 'bell)
+                               (other other))
+                             speech)))))
           (unwind-protect
               (dolist (step steps)
                 (ert-info ((format "Replay step %S" step))
@@ -1943,9 +1948,9 @@ the status above the shell."
    (append
     (emacsvox-eat-test--shell-start "echo done" "[0] 0:bash* 12:00" t)
     '((:key ?\r) "\e[H[0] 0:bash* 12:01\e[3;1Hdone\r\nhost$ "
-      (:wait 100) (:speech "done" cue)
+      (:wait 100) (:speech "done" ready)
       "clear" (:wait 100) (:key ?\r) "\e[2;1H\e[Jhost$" (:wait 100) (:speech)
-      " " (:wait 100) (:speech cue) "cd sr" (:wait 100))
+      " " (:wait 100) (:speech ready) "cd sr" (:wait 100))
     (list (lambda () (setq emacsvox-eat--alternate-screen-editing t)))
     '((:key ?\t) "\e[H[0] 0:bash* 12:02\e[2;12Hc/"
       (:wait 100) (:speech "src/") (:sent "\r\r\t")))))
@@ -1982,7 +1987,7 @@ the status above the shell."
      (append
       (emacsvox-eat-test--shell-start "clear" nil)
       (list '(:key ?\r) (concat "\r\n\e[H\e[J" prompt)
-            '(:wait 100) '(:speech cue) '(:sent "\r"))))))
+            '(:wait 100) '(:speech ready) '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-direct-shell-clear-waits-for-marker ()
   "If shell integration starts a prompt, wait for its end marker."
@@ -1991,7 +1996,7 @@ the status above the shell."
    (append
     (emacsvox-eat-test--shell-start "clear" nil)
     '((:key ?\r) "\r\n\e[H\e[J\e]51;e;B\e\\host$ "
-      (:wait 120) (:speech) "\e]51;e;C\e\\" (:wait 100) (:speech cue)
+      (:wait 120) (:speech) "\e]51;e;C\e\\" (:wait 100) (:speech ready)
       (:sent "\r")))))
 
 (defun emacsvox-eat-test--pager-start (status &optional top)
@@ -2036,7 +2041,7 @@ the status above the shell."
    (append
     (emacsvox-eat-test--shell-start "less missing" "[0] 0:bash*")
     '((:key ?\r) "\r\nmissing: No such file\r\nhost$ "
-      (:wait 100) (:speech "missing: No such file" cue)
+      (:wait 100) (:speech "missing: No such file" ready)
       "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\r\n:" (:wait 100) (:speech)
       (:sent "\r")))))
 
@@ -2055,6 +2060,82 @@ the status above the shell."
           (:key up) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
           (:wait 100) (:speech "five")
           (:sent "\r \e[B\e[A")))))))
+
+(ert-deftest emacsvox-eat-pager-replay-enter ()
+  "Enter in less reads the one line exposed, just like the Down arrow."
+  (dolist (status '(nil "" "[0] 0:less*" "   0 bash"))
+    (ert-info ((format "Status %S" status))
+      (emacsvox-eat-test--replay
+       40 (if (or (null status) (string-empty-p status)) 5 6)
+       (append
+        (emacsvox-eat-test--pager-start status)
+        '((:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
+          (:wait 100) (:speech "five")
+          (:key return) "\e[Hthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n\e[K\r\n:"
+          (:wait 100) (:speech blank)
+          (:key ?\r) "\e[Hred\e[K\r\ngreen\e[K\r\nblue\e[K\r\nwhite\e[K\r\n:"
+          (:wait 100) (:speech)
+          (:key ?\r) (:wait 1200) "\e[Hgreen\e[K\r\nblue\e[K\r\nwhite\e[K\r\ngold\e[K\r\n:"
+          (:wait 100) (:speech) (:sent "\r\r\r\r\r")))))))
+
+(ert-deftest emacsvox-eat-pager-replay-end ()
+  "Enter reads the last line once and preserves the bell at end of file."
+  (emacsvox-eat-test--replay
+   40 5
+   (append
+    (emacsvox-eat-test--pager-start nil)
+    '((:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n(END)"
+      (:wait 100) (:speech "five")
+      (:key ?\r) "\a\r(END)" (:wait 1200) (:speech bell)
+      (:key up) "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\e[K\r\n:\e[K"
+      (:wait 100) (:speech "one") (:sent "\r\r\r\e[A")))))
+
+(ert-deftest emacsvox-eat-pager-replay-search ()
+  "Search input owns Space and Enter until the navigation prompt returns.
+Even a one-line search result is not a request to read the bottom line."
+  (dolist (status '(nil "" "[0] 0:less*" "   0 bash"))
+    (ert-info ((format "Status %S" status))
+      (emacsvox-eat-test--replay
+       40 (if (or (null status) (string-empty-p status)) 5 6)
+       (append
+        (emacsvox-eat-test--pager-start status)
+        '((:key ?/) "\r/\e[K" (:wait 100) (:key ?\s) " " (:wait 100) (:speech)
+          (:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:\e[K"
+          (:wait 100) (:speech)
+          (:key ?\r) "\e[Hthree\e[K\r\nfour\e[K\r\nfive\e[K\r\nsix\e[K\r\n:"
+          (:wait 100) (:speech "six")
+          (:key ??) "\r?\e[K" (:wait 100) (:key ?x) "x" (:wait 100)
+          (:key ?\r) "\rPattern not found  (press RETURN)" (:wait 100) (:speech)
+          (:key ?\r) "\r:\e[K" (:wait 100) (:speech)
+          (:key ?\s) "\e[Hseven\e[K\r\neight\e[K\r\nnine\e[K\r\nten\e[K\r\n:"
+          (:wait 100) (:speech "seven\neight\nnine\nten") (:sent "\r/ \r\r?x\r\r ")))))))
+
+(ert-deftest emacsvox-eat-pager-replay-search-before-echo ()
+  "A quick search can complete before its field is drawn."
+  (emacsvox-eat-test--replay
+   40 5
+   (append
+    (emacsvox-eat-test--pager-start nil)
+    '((:key ?/) (:key ?x) (:key ?\r)
+      "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
+      (:wait 100) (:speech) (:sent "\r/x\r")))))
+
+(ert-deftest emacsvox-eat-pager-replay-split-line ()
+  "A delayed second part of a one-line scroll must finish the original action."
+  (dolist (delay '(10 120))
+    (dolist (key '(?\r down))
+      (dolist (erase '(t nil))
+        (ert-info ((format "Delay %s, key %S, erase %s" delay key erase))
+          (emacsvox-eat-test--replay
+           40 5
+           (append
+            (emacsvox-eat-test--pager-start nil)
+            (list (list :key key)
+                  (concat (when erase "\r\e[K") "\e[Htwo\e[K\r\nthree\e[K\e[5;2H")
+                  (list :wait delay) '(:speech)
+                  "\e[3;1Hfour\e[K\r\nfive\e[K\r\n:"
+                  '(:wait 100) '(:speech "five")
+                  (list :sent (if (eq key 'down) "\r\e[B" "\r\r"))))))))))
 
 (ert-deftest emacsvox-eat-pager-replay-numbered-rows ()
   "Only a styled caption can displace a numbered document row."
@@ -2163,19 +2244,23 @@ Keep the full redacted display for review without reading the other region."
         (:wait 100) (:speech) (:sent "\r "))))))
 
 (ert-deftest emacsvox-eat-pager-replay-clock-and-window-change ()
-  "Only the original window can complete a pending page turn."
-  (dolist (switch '(nil t))
-    (emacsvox-eat-test--replay
-     40 6
-     (append
-      (emacsvox-eat-test--pager-start "[0] 0:less* 12:00")
-      (list '(:key ?\s)
-            (if switch "\e[6;1H[0] 1:tool* 12:01\e[5;2H"
-              "\e[6;1H[0] 0:less* 12:01\e[5;2H")
-            '(:wait 120) '(:speech)
-            "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
-            '(:wait 100) (if switch '(:speech) '(:speech "five\nsix\nseven\neight"))
-            '(:sent "\r "))))))
+  "A clock refresh leaves Enter or Space pending.  A window switch cancels it."
+  (dolist (key '(?\r ?\s))
+    (dolist (switch '(nil t))
+      (emacsvox-eat-test--replay
+       40 6
+       (append
+        (emacsvox-eat-test--pager-start "[0] 0:less* 12:00")
+        (list (list :key key)
+              (if switch "\e[6;1H[0] 1:tool* 12:01\e[5;2H"
+                "\e[6;1H[0] 0:less* 12:01\e[5;2H")
+              '(:wait 120) '(:speech)
+              (if (eq key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
+                "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:")
+              '(:wait 100)
+              (cond (switch '(:speech)) ((eq key ?\r) '(:speech "five"))
+                    (t '(:speech "five\nsix\nseven\neight")))
+              (list :sent (string ?\r key))))))))
 
 (ert-deftest emacsvox-eat-pager-replay-incomplete-page ()
   "Leave an unfinished page for review, including after a late redraw."
@@ -2206,10 +2291,7 @@ The next deliberate page turn must still work."
         '((:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\e[5;2H" (:wait 100) (:speech))
         (list
          (pcase interrupt
-           ('stop (lambda ()
-                    (let ((overriding-local-map (make-sparse-keymap)))
-                      (define-key overriding-local-map [f12] #'tts-stop)
-                      (execute-kbd-macro [f12]))))
+           ('stop (lambda () (execute-kbd-macro (vconcat emacsvox-prefix (kbd "s")))))
            ('review #'emacsvox-eat-speak-current-row)
            ('pause (lambda ()
                      (let ((emacsvox-eat-autospeak nil))

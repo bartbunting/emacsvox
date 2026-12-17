@@ -451,22 +451,15 @@ programs require a stationary cursor on the last terminal row."
               (new (plist-get snapshot :rows))
               ((= height (length old) (length new)))
               (direction (plist-get navigation :direction))
-              ((memq direction '(up down)))
-              (earlier (emacsvox-eat--document-rows area (if (eq direction 'down) old new)))
-              (later (emacsvox-eat--document-rows area (if (eq direction 'down) new old)))
-              (shared (cdr earlier))
-              ((equal shared (butlast later)))
-              ((not (equal (cdr later) (butlast earlier))))
-              ;; Repeated padding or a single repeated label is weak evidence.
-              (first (seq-find (lambda (row) (not (string-blank-p row))) shared))
-              ((seq-some (lambda (row) (and (not (string-blank-p row))
-                                            (not (equal first row))))
-                         shared)))
-    (if (eq direction 'down) (car (last later)) (car earlier))))
+              ((memq direction '(up down))))
+    (emacsvox-eat--exposed-row (emacsvox-eat--document-rows area old)
+                               (emacsvox-eat--document-rows area new)
+                               direction)))
 
 (defun emacsvox-eat--present-arrow-scroll (diff snapshot)
   "Present a confirmed single-row scroll in DIFF and SNAPSHOT."
-  (when-let* ((row (emacsvox-eat--arrow-scroll-row diff snapshot)))
+  (when-let* ((row (or (plist-get diff :pager-line)
+                       (emacsvox-eat--arrow-scroll-row diff snapshot))))
     (let ((key (emacsvox-eat--terminal-delivery-key 'focus)))
       (if-let* ((text (emacsvox-eat--bounded-output (list (string-trim-right row)))))
           (emacsvox-eat--submit

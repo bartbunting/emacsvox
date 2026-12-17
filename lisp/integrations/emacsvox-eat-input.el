@@ -353,6 +353,7 @@ reaches this advice."
   "Remember eligible alternate replies and commands that replace the display."
   (when (and (not emacsvox-eat--alternate-multiline-input-p)
              (eq emacsvox-eat-application-profile 'terminal)
+             (not (plist-get emacsvox-eat--screen-snapshot :pager))
              (not (eq emacsvox-eat--output-skip-row-p 'protected))
              (not emacsvox-eat--secure-input-active-p)
              (emacsvox-eat--automatic-eligible-p)
@@ -1082,7 +1083,7 @@ padding, but require all unrelated rows to remain equal."
                   (+ (float-time) emacsvox-eat--navigation-timeout))))))
 
 (defun emacsvox--advice-eat-self-input-before (count &optional event)
-  "Capture terminal completion context before EAT sends Tab EVENT."
+  "Record the context for COUNT copies of EVENT before EAT sends them."
   (let* ((event (or event last-command-event))
          (tab-p (emacsvox-eat--tab-event-p event))
          (direction (emacsvox-eat--navigation-direction event))
@@ -1115,17 +1116,24 @@ padding, but require all unrelated rows to remain equal."
       (emacsvox-eat--remember-input-row-offset)
       (emacsvox-eat--capture-completion
        (eat-term-display-cursor eat-terminal)))
-     ((and (eq event ?\s) (equal count 1)
-           alternate-screen-p
+     ((and (equal count 1) alternate-screen-p
+           (or (eq event ?\s) (eq action 'submit) (memq event '(up down)))
            (emacsvox-eat--automatic-eligible-p)
+           ;; A search can be submitted before its first echo arrives.
+           (not (and emacsvox-eat--recent-input
+                     (<= (float-time) (caddr emacsvox-eat--recent-input))))
            (setq pager (emacsvox-eat--pager-at-prompt emacsvox-eat--screen-snapshot))
            (or emacsvox-eat--alternate-screen-output (plist-get pager :direct)))
       (emacsvox-eat--cancel-completion)
       (setq emacsvox-eat--recent-input nil
             emacsvox-eat--recent-navigation-intent nil
             emacsvox-eat--pending-navigation-intent nil)
+      ;; Keep sending Return.  At the navigation prompt it asks less
+      ;; for the same one-line scroll as Down.
+      (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
       (emacsvox-eat--begin-pager-action
-       emacsvox-eat--screen-snapshot pager emacsvox-eat--navigation-timeout))
+       emacsvox-eat--screen-snapshot pager emacsvox-eat--navigation-timeout
+       nil (if (eq action 'submit) 'down direction)))
      (direction
       (emacsvox-eat--cancel-completion)
       (when (and (memq direction '(up down))
