@@ -88,7 +88,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1788 commands and 276 options.
+This chapter documents a total of 1788 commands and 277 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -937,6 +937,26 @@ established order.  Generated interactive wrappers delegate feedback here.
 
 Core editing feedback.
 Load through `emacsvox-advice'.  The facade owns activation.
+
+@subsection emacsvox-advice-editing Options
+
+@defvar {User Option} emacsvox-whitespace-deletion-feedback
+@verbatim
+What to hear when Backspace or forward deletion removes several spaces or tabs.
+‘column’ says the column you reached.  ‘count’ says how many characters
+you deleted, counting each tab once.  ‘cue-only’ leaves just the configured
+edit cue.  Single characters and mode-specific indentation reports keep
+their usual feedback.
+@end verbatim
+
+Default Value:
+@verbatim
+
+column
+
+@end verbatim
+
+@end defvar
 
 @node emacsvox-advice-help
 @section emacsvox-advice-help
@@ -29679,6 +29699,7 @@ This function has :after advice: ‘emacsvox--advice-sox-open-file-after’.
 (fn SND-FILE)
 @end format
 @end deffn
+
 @subsubsection sox-play
 @deffn {Command} sox-play
 @findex sox-play

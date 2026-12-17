@@ -89,6 +89,19 @@
                          5 (+ 5 (length spaces))))
           (emacsvox-test--check-deletion 'c command nil "abcdABCD" "Column 4"))))))
 
+(ert-deftest emacsvox-c-deletion-hungry-feedback-choice ()
+  "C uses the same choice for both directions of hungry deletion."
+  (dolist (choice '((column "Column 4") (count "3 characters") (cue-only muted)))
+    (dolist (key '("DEL" "C-d"))
+      (with-temp-buffer
+        (c-mode)
+        (setq-local c-hungry-delete-key t)
+        (insert "abcd \t Y")
+        (goto-char (if (equal key "DEL") 8 5))
+        (let ((emacsvox-whitespace-deletion-feedback (car choice)))
+          (emacsvox-test--check-deletion
+           'c (key-binding (kbd key)) nil "abcdY" (cadr choice)))))))
+
 (ert-deftest emacsvox-c-deletion-distinguishes-untabifying ()
   "Distinguish untabifying one tab from consuming whitespace ending in a tab."
   (dolist (kind '(single hungry protected folded))

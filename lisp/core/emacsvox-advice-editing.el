@@ -128,6 +128,21 @@ For a negative count read the affected span.  Cue OPERATION only on change."
     (emacsvox-aural--string-style
      text 0 (emacsvox-aural--string-face-snapshot text 0))))
 
+(defcustom emacsvox-whitespace-deletion-feedback 'column
+  "What to hear when Backspace or forward deletion removes several spaces or tabs.
+`column' says the column you reached.  `count' says how many characters
+you deleted, counting each tab once.  `cue-only' leaves just the configured
+edit cue.  Single characters and mode-specific indentation reports keep
+their usual feedback."
+  :type '(choice (const :tag "Say the new column" column)
+                 (const :tag "Count deleted characters" count)
+                 (const :tag "Play only the edit cue" cue-only))
+  :group 'emacsvox-aural)
+
+(defun emacsvox--horizontal-deletion-p (text)
+  "Return non-nil when TEXT consists of several spaces or tabs."
+  (and (> (length text) 1) (string-match-p "\\`[ \t]+\\'" text)))
+
 (defun emacsvox--deletion-text (text &optional description)
   "Describe removed TEXT, keeping source voices.
 Use DESCRIPTION for an edit such as a change in indentation."
@@ -135,6 +150,11 @@ Use DESCRIPTION for an edit such as a change in indentation."
    ((emacsvox--protected-deletion-p text) "dot")
    ((emacsvox--hidden-deletion-p text) "Deleted hidden text")
    (description)
+   ((emacsvox--horizontal-deletion-p text)
+    (pcase emacsvox-whitespace-deletion-feedback
+      ('count (format "%d characters" (length text)))
+      ('cue-only nil)
+      (_ (format "Column %d" (current-column)))))
    ((= 1 (length text))
     (let* ((char (aref text 0))
            (voice (emacsvox--deleted-character-voice text))
@@ -146,6 +166,14 @@ Use DESCRIPTION for an edit such as a change in indentation."
    (t
     (remove-text-properties 0 (length text) '(auditory-icon nil) text)
     text)))
+
+(defun emacsvox--present-whitespace-deletion (removed)
+  "Present a character command that deleted the spaces and tabs in REMOVED."
+  (let ((module (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
+        (facts '(:edit-operation deletion)))
+    (if-let* ((text (emacsvox--deletion-text removed)))
+        (emacsvox-aural-submit text :module module :occasion 'edit :facts facts)
+      (emacsvox-aural-submit-actions :module module :occasion 'edit :facts facts))))
 
 (defun emacsvox--speak-deleted-character (text)
   "Use the character reader for TEXT unless its voice is muted."
@@ -216,7 +244,7 @@ The password prompt owns its own feedback."
                                             backward-delete-char-untabify))
                              (cdr emacsvox--character-deletion-presenter))))
            (size (buffer-size))
-           pending removed first
+           pending removed first final-length
            (capture
             (lambda (start end)
               (when (and (eq (current-buffer) source) (< start end)
@@ -230,7 +258,7 @@ The password prompt owns its own feedback."
                   (setq removed (if (and first (< start first))
                                     (concat pending separator removed)
                                   (concat removed (and removed separator) pending))
-                        first start))
+                        first start final-length old-length))
                 (setq pending nil))))
            (result (let ((before-change-functions
                           (cons capture before-change-functions))
@@ -238,16 +266,26 @@ The password prompt owns its own feedback."
                           (cons record after-change-functions)))
                      (apply original arguments))))
       (when (eq source (current-buffer))
+        (when (and removed (emacsvox--horizontal-deletion-p removed)
+                   (or present
+                       (memq target '(delete-char delete-forward-char delete-backward-char
+                                      backward-delete-char backward-delete-char-untabify
+                                      evil-delete-char evil-delete-backward-char))))
+          ;; Untabifying expands a tab, deletes it and then deletes spaces.
+          ;; Count the final edit once.  Keep the tab for a single Backspace.
+          (when (and (< final-length (length removed))
+                     (< (- size (buffer-size)) (length removed))
+                     (string-match-p "\\` +\t+\\'" removed)
+                     (not (emacsvox--protected-deletion-p removed)))
+            (setq removed (substring removed (- final-length))))
+          (when (and (not present) (> (length removed) 1))
+            (setq present #'emacsvox--present-whitespace-deletion)))
         (cond
          ((and removed present)
           (let ((emacsvox-aural-submission-lane 'main)
                 (emacsvox-aural-submission-delivery-policy 'replaceable)
                 (emacsvox-aural-submission-replacement-key target)
                 (emacsvox-aural-submission-interruption-policy 'lane))
-            ;; Untabifying replaces one tab and then deletes a newly
-            ;; inserted space.  A real space and tab shrink the buffer by two.
-            (when (and (equal removed " \t") (< (- size (buffer-size)) 2))
-              (setq removed (substring removed -1)))
             (funcall present removed)))
          (removed (emacsvox--present-deletion target removed))
          ((eq target 'delete-blank-lines)
@@ -259,7 +297,7 @@ The password prompt owns its own feedback."
 (defun emacsvox--code-deletion-around (module target original arguments &optional column)
   "Present a character or selection removed by TARGET in MODULE.
 Pass ARGUMENTS unchanged to ORIGINAL.  When COLUMN is non-nil, report
-the new column for a run of whitespace, including a hungry deletion."
+the new column for a whitespace run that crosses a line boundary."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
     (let* ((count (prefix-numeric-value (car arguments)))
@@ -272,6 +310,7 @@ the new column for a run of whitespace, including a hungry deletion."
          (let* ((selection (and region (= (point) (car region))
                                 (= (+ (point) (length removed)) (cdr region))))
                 (run (and column (> (length removed) 1)
+                          (string-match-p "[\n\r\f]" removed)
                           (string-match-p "\\`[ \t\n\r\f]+\\'" removed)))
                 (text (if selection "Deleted selection"
                         (emacsvox--deletion-text

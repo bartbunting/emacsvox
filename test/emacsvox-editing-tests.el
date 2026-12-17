@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--editing-after-targets
   '(blink-matching-open zap-to-char exchange-point-and-mark
@@ -171,6 +172,42 @@
               (should (= (point) 4))
               (should (= (buffer-chars-modified-tick) tick))
               (should (equal kill-ring '("Previous"))))))))))
+
+(ert-deftest emacsvox-editing-whitespace-deletion-uses-the-command-result ()
+  "Report the new column, character count or only the configured deletion cue."
+  (dolist (choice '((column "Column 5") (count "3 characters") (cue-only muted)))
+    (dolist (command '(delete-char delete-forward-char delete-backward-char
+                      backward-delete-char backward-delete-char-untabify))
+      (dolist (prefix '(3 -3))
+        (ert-info ((format "%s %s %s" command choice prefix))
+          (with-temp-buffer
+            (insert "\tx \t Y")
+            (setq-local tab-width 4 backward-delete-char-untabify-method nil)
+            (let* ((emacsvox-whitespace-deletion-feedback (car choice))
+                   (forward (memq command '(delete-char delete-forward-char)))
+                   (kill-ring nil) (interprogram-cut-function nil))
+              (goto-char (if (if forward (> prefix 0) (< prefix 0)) 3 6))
+              (emacsvox-test--check-deletion
+               'core command prefix "\txY" (cadr choice))
+              (should (= 3 (point))))))))))
+
+(ert-deftest emacsvox-editing-untabifying-reports-one-logical-deletion ()
+  "Avoid counting the expansion of a tab as another deleted character."
+  (dolist (case '((untabify nil "abc    Y" "tab")
+                  (untabify 2 "abc   Y" "2 characters")
+                  (hungry nil "abcY" "2 characters")))
+    (with-temp-buffer
+      (insert "abc \tY")
+      (goto-char 6)
+      (let* ((backward-delete-char-untabify-method (car case))
+             (tab-width 8) (kill-ring nil) (interprogram-cut-function nil)
+             (emacsvox-whitespace-deletion-feedback 'count)
+             (out (emacsvox-test--command-output
+                   'backward-delete-char-untabify (cadr case))))
+        (should (equal (buffer-string) (nth 2 case)))
+        (should (string-search (concat "q {" (nth 3 case) " ") (car out)))
+        (should (= 1 (cl-count-if (lambda (line) (string-prefix-p "t " line))
+                                 (split-string (car out) "\n"))))))))
 
 (ert-deftest emacsvox-editing-single-deletion-respects-muted-voices ()
   "Forward and backward deletion keep the edit tone on silent characters."
