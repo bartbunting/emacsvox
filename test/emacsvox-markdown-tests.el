@@ -9,33 +9,8 @@
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
 
-(defun emacsvox-markdown-test--command (command &optional prefix)
-  "Return protocol output, delivered plans, history and diagnostics for COMMAND."
-  (let* ((speaker (make-pipe-process :name "markdown-test" :noquery t))
-         (tts-speaker-process speaker) (tts-notify-process nil)
-         (tts-program "log-null") (tts-quiet nil) (tts-stopped-hook nil)
-         (tts-stop-immediately t) (tts-handle-unicode nil)
-         (tts-get-voice-command (lambda (_voice) ""))
-         (emacsvox-play-program nil) (emacsvox-use-icons t)
-         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
-         (emacsvox-aural-presentation-history nil)
-         (emacsvox-aural-diagnostic-log-file (make-temp-file "markdown-command"))
-         (current-prefix-arg prefix) (this-command command) (real-this-command command)
-         writes plans
-         (emacsvox-aural-plan-presented-hook (list (lambda (plan) (push plan plans)))))
-    (unwind-protect
-        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
-                  ((symbol-function 'process-send-string)
-                   (lambda (process text) (when (eq process speaker) (push text writes)))))
-          (call-interactively command)
-          (emacsvox-aural-flush-pending-deliveries speaker)
-          (list (apply #'concat (nreverse writes)) (nreverse plans)
-                (prin1-to-string emacsvox-aural-presentation-history)
-                (with-temp-buffer
-                  (insert-file-contents emacsvox-aural-diagnostic-log-file)
-                  (buffer-string))))
-      (delete-process speaker)
-      (delete-file emacsvox-aural-diagnostic-log-file))))
+(require 'emacsvox-test-speech)
+(defalias 'emacsvox-markdown-test--command #'emacsvox-test--command-output)
 
 (defun emacsvox-markdown-test--protect (word kind)
   "Mark WORD with a secret property or overlay of KIND."

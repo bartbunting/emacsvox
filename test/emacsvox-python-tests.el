@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'python)
 
 (let ((module
@@ -65,6 +66,31 @@
     #'emacsvox--advice-python-indent-dedent-line-around
     'python-indent-dedent-line))
   (should-not (commandp 'python-shell-send-string-no-output)))
+
+(ert-deftest emacsvox-python-backspace-reports-actual-edit ()
+  "Python's Backspace command presents the actual removal and protects the source."
+  ;; The optional python-mode package can redefine python-mode in the suite.
+  (let ((python-indent-guess-indent-offset nil))
+    (emacsvox-test--backspace-cases
+     #'python-base-mode 'python #'python-indent-dedent-line-backspace)))
+
+(ert-deftest emacsvox-python-backspace-distinguishes-indent-from-space ()
+  "Only an actual change to leading whitespace should announce indentation."
+  (let ((python-indent-guess-indent-offset nil))
+    (dolist (case '(("ab XYZ" 4 nil "abXYZ" "space" character)
+                    ("Hi\nHello" 4 nil "HiHello" "newline" character)
+                    ("    Bar" 5 0 "Bar" "Indent 0" indentation)
+                    ("if x:\n        print()" 15 nil "if x:\n    print()"
+                     "Indent 4" indentation)))
+      (ert-info ((format "%S" case))
+        (with-temp-buffer
+          (python-base-mode)
+          (insert (car case))
+          (goto-char (nth 1 case))
+          (let ((facts (emacsvox-test--check-deletion
+                        'python #'python-indent-dedent-line-backspace
+                        (nth 2 case) (nth 3 case) (nth 4 case))))
+            (should (eq (nth 5 case) (plist-get facts :syntax-role)))))))))
 
 (ert-deftest emacsvox-python-backspace-calls-original-once ()
   "Python backspace performs one deletion and submits the deleted character."

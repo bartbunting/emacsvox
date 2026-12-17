@@ -128,6 +128,28 @@ For a negative count read the affected span.  Cue OPERATION only on change."
     (emacsvox-aural--string-style
      text 0 (emacsvox-aural--string-face-snapshot text 0))))
 
+(defun emacsvox--deletion-text (text count &optional description)
+  "Describe TEXT removed by a deletion with COUNT, keeping source voices.
+Use DESCRIPTION for an edit such as a change in indentation."
+  ;; Untabifying removes the tab and then some replacement spaces.
+  (when (and (= count 1) (string-match-p "\\` +\t\\'" text))
+    (setq text (substring text -1)))
+  (cond
+   ((emacsvox--protected-deletion-p text) "dot")
+   ((emacsvox--hidden-deletion-p text) "Deleted hidden text")
+   (description)
+   ((= 1 (length text))
+    (let* ((char (aref text 0))
+           (voice (emacsvox--deleted-character-voice text))
+           (name (if (or (emacsvox-is-alpha-p char) (emacsvox--route-script-letter-p char))
+                     (char-to-string char)
+                   (tts-char-to-speech char))))
+      (unless (emacsvox-aural-voice-inaudible-p voice)
+        (if voice (propertize name 'personality voice) name))))
+   (t
+    (remove-text-properties 0 (length text) '(auditory-icon nil) text)
+    text)))
+
 (defun emacsvox--speak-deleted-character (text)
   "Use the character reader for TEXT unless its voice is muted."
   (unless (emacsvox-aural-voice-inaudible-p (emacsvox--deleted-character-voice text))
