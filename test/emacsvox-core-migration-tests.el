@@ -966,6 +966,36 @@
           (should (equal (plist-get (cdr entry) :facts)
                          '(:role field :field-kind key-binding))))))))
 
+(ert-deftest emacsvox-describe-key-names-events-and-modifiers ()
+  "Speak the effective and original keys without changing the command."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (let ((this-command 'describe-key-briefly) spoken)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text spoken))))
+        (dolist (sample '(("H-s" "hyper s") ("s-x" "super x") ("A-g" "alt g")
+                          ("C-S-<left>" "control shift left")
+                          ("C-M-S-<end>" "control meta shift end")
+                          ("C-SPC" "control space") ("TAB" "tab")
+                          ("DEL" "delete") ("<deletechar>" "delete char")
+                          ("<backtab>" "back tab") ("<return>" "return")
+                          ("M-Z" "meta cap z") ("<f9>" "f9")
+                          ("C-x @ h s" "hyper s")))
+          (pcase-let ((`(,key ,name) sample))
+            (local-set-key (kbd key) 'test-M-RET)
+            (setq spoken nil)
+            (let* ((keys (list (cons (kbd key) (kbd "<f7>"))))
+                   (answer (funcall-interactively
+                            'describe-key-briefly keys nil (current-buffer))))
+              (should (equal answer (concat key " (translated from <f7>)"
+                                            " runs the command test-M-RET")))
+              (should-not (text-property-not-all
+                           0 (length name) 'face 'help-key-binding (car spoken)))
+              (should-not (get-text-property (length name) 'face (car spoken)))
+              (should (equal spoken
+                             (list (concat name " (translated from f7)"
+                                           " runs the command test-M-RET")))))))))))
+
 (ert-deftest emacsvox-describe-key-inserts-with-prefix ()
   "Keep the native insertion and read just the new words once."
   (with-temp-buffer

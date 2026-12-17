@@ -268,53 +268,43 @@ TARGET identifies the key-description command."
       (goto-char (point-min))
       (emacsvox-speak-buffer))))
 
+(defun emacsvox--key-event-description (key)
+  "Name a single printed KEY, including each modifier in order."
+  (let (parts)
+    (while (and (> (length key) 2) (string-match-p "\\`[ACHMSs]-" key))
+      (push (pcase (aref key 0)
+              (?A "alt") (?C "control") (?H "hyper") (?M "meta")
+              (?S "shift") (?s "super"))
+            parts)
+      (setq key (substring key 2)))
+    (push
+     (cond
+      ((equal key "RET") "return")
+      ((equal key "SPC") "space")
+      ((equal key "ESC") "escape")
+      ((equal key "TAB") "tab")
+      ((equal key "DEL") "delete")
+      ((equal key "<deletechar>") "delete char")
+      ((equal key "<backtab>") "back tab")
+      ((string-match-p "\\`<.+>\\'" key)
+       (replace-regexp-in-string "-" " " (substring key 1 -1) t t))
+      ((string-match-p "\\`[A-Z]\\'" key) (string-trim (tts-char-to-speech (aref key 0))))
+      (t key))
+     parts)
+    (string-join (nreverse parts) " ")))
+
 (defun ems-canonicalize-key-description (desc)
   "Change key description to a speech-friendly form."
-  (let ((shift-regexp "S-\\(.\\)")
-        (ctrl-regexp "C-\\(.\\)")
-        (meta-regexp "M-\\(.\\)")
-        (caps-regexp "\\b[A-Z]\\b")
-        (hyper-regexp "C-x @ h")
-        (alt-regexp "C-x @ a")
-        (super-regexp "C-x @ s")
-        (buffer-undo-list t))
-    (with-temp-buffer
-
-      (setq case-fold-search nil)
-      (erase-buffer)
-      (insert desc)
-      (goto-char (point-min))
-      (while (search-forward "SPC" nil t)
-        (replace-match "space"))
-      (goto-char (point-min))
-      (while (search-forward "ESC" nil t)
-        (replace-match "escape"))
-      (goto-char (point-min))
-      (while (search-forward "RET" nil t)
-        (replace-match "return"))
-      (goto-char (point-min))
-      (while (re-search-forward hyper-regexp nil t)
-        (replace-match "hyper "))
-      (goto-char (point-min))
-      (while (re-search-forward alt-regexp nil t)
-        (replace-match "alt "))
-      (goto-char (point-min))
-      (while (re-search-forward super-regexp nil t)
-        (replace-match "super "))
-      (goto-char (point-min))
-      (while (re-search-forward shift-regexp nil t)
-        (replace-match "shift \\1"))
-      (goto-char (point-min))
-      (while (re-search-forward ctrl-regexp nil t)
-        (replace-match "control \\1"))
-      (goto-char (point-min))
-      (while (re-search-forward meta-regexp nil t)
-        (replace-match "meta \\1"))
-      (goto-char (point-min))
-      (goto-char (point-min))
-      (while (re-search-forward caps-regexp nil t)
-        (replace-match " cap \\& " t))
-      (buffer-string))))
+  (let ((case-fold-search nil))
+    ;; Terminals can spell modifiers with the C-x @ prefix.
+    (setq desc
+          (replace-regexp-in-string
+           "\\bC-x @ [has]\\b"
+           (lambda (prefix)
+             (pcase prefix
+               ("C-x @ h" "hyper") ("C-x @ a" "alt") ("C-x @ s" "super")))
+           desc t t))
+    (mapconcat #'emacsvox--key-event-description (split-string desc) " ")))
 
 (defun emacsvox--speak-key-binding (text)
   "Present TEXT as one explicit inspection of a key binding."
@@ -332,7 +322,8 @@ Emacs marks both the effective and the untranslated sequences."
       (let* ((end (next-single-property-change start 'face text limit))
              (part (substring text start end)))
         (push (if (eq 'help-key-binding (get-text-property start 'face text))
-                  (ems-canonicalize-key-description part)
+                  (propertize (ems-canonicalize-key-description part)
+                              'face 'help-key-binding)
                 part)
               parts)
         (setq start end)))
@@ -370,7 +361,8 @@ With INSERT, keys appear in parentheses or in an extended command.
         ((string-match (if insert " (\\(.+\\))\\'" " is on \\(.+\\)\\'") line)
          (replace-match
           (save-match-data
-            (ems-canonicalize-key-description (match-string 1 line)))
+            (mapconcat #'ems-canonicalize-key-description
+                       (split-string (match-string 1 line) ", ") ", "))
           t t line 1))
         ((and insert (string-match "\\(?:\\`\\| \\)\\(M-x \\(.+\\) RET\\)\\'" line))
          (replace-match (concat "meta x " (match-string 2 line) " return") t t line 1))

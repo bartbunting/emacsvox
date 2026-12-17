@@ -222,6 +222,31 @@
       (when (buffer-live-p working-buffer)
         (kill-buffer working-buffer)))))
 
+(ert-deftest emacsvox-where-is-speaks-each-named-key ()
+  "Read each key in a list of bindings and preserve command names."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (let ((this-command 'where-is) spoken)
+      (cl-letf (((symbol-function 'test-M-RET) (lambda () (interactive) 5))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text spoken))))
+        (local-set-key (kbd "H-s") 'test-M-RET)
+        (local-set-key (kbd "C-S-<left>") 'test-M-RET)
+        (dolist (insert '(nil (4)))
+          (setq spoken nil)
+          (let* ((stream (with-output-to-string
+                           (funcall-interactively 'where-is 'test-M-RET insert)))
+                 (answer (if insert (buffer-string) stream))
+                 (template (if insert "test-M-RET (%s)" "test-M-RET is on %s"))
+                 (hyper-first (string-search "H-s, " answer)))
+            (should (equal answer (format template (if hyper-first "H-s, C-S-<left>"
+                                                   "C-S-<left>, H-s"))))
+            (should (equal spoken
+                           (list (format template
+                                         (if hyper-first
+                                             "hyper s, control shift left"
+                                           "control shift left, hyper s")))))))))))
+
 (ert-deftest emacsvox-where-is-follows-remapping-and-aliases ()
   "Speech and the printed answer agree, including with a prefix."
   (with-temp-buffer
