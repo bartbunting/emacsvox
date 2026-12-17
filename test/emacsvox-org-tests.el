@@ -2470,13 +2470,34 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
              "** [[https://example.org/][Instructions]] [1/3]\n"
              "*** Mango Muted " (make-string 99 ?a) " Tail\n**** TODO Bananas\n"))))
 
+(ert-deftest emacsvox-org-agenda-preview-selected-window ()
+  "Use the entry at point even when the source reuses the selected window."
+  (skip-unless (display-graphic-p))
+  (dolist (command '(org-agenda-show-and-scroll-up org-agenda-show))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let* ((display-buffer-overriding-action
+               '((display-buffer-same-window) (inhibit-same-window . nil)))
+              (last-command nil) (org-agenda-show-window nil)
+              (window (selected-window))
+              (wire (car (emacsvox-test--org-command-output command))))
+         (should (eq window (selected-window)))
+         (should (eq (window-buffer window) source))
+         (should (looking-at "Apples"))
+         (should (string-search "Apples" wire))
+         (should (string-search "Paragraph" wire))
+         (should-not (string-search "Bananas" wire))))
+     "* TODO Apples\nParagraph\n* TODO Bananas\n")))
+
 (ert-deftest emacsvox-org-agenda-preview-entry ()
   "Describe the revealed entry without reading unrelated headings or folded drawers."
   (skip-unless (display-graphic-p))
   (emacsvox-test--org-with-tasks
    t
    (lambda (source)
-     (let ((agenda (selected-window))
+     (let ((split-height-threshold 0)
+           (agenda (selected-window))
            (org-agenda-show-window nil)
            (last-command nil))
        (with-current-buffer source
@@ -2496,6 +2517,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                       (plan (car plans))
                       (context (emacsvox-aural-concrete-plan-context plan)))
            (should (eq (selected-window) agenda))
+           (should (derived-mode-p 'org-agenda-mode))
            (should (get-buffer-window source))
            (should (string-search (if (eq command 'org-agenda-show)
                                       "/open-object." "/select-object.") wire))
@@ -2527,7 +2549,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     (emacsvox-test--org-with-tasks
      t
      (lambda (source)
-       (let ((org-agenda-show-window nil)
+       (let ((split-height-threshold 0)
+             (org-agenda-show-window nil)
              (up (key-binding (kbd "SPC")))
              (last-command nil))
          (with-current-buffer source
@@ -2558,7 +2581,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   (emacsvox-test--org-with-tasks
    t
    (lambda (source)
-     (let ((agenda (selected-window))
+     (let ((split-height-threshold 0)
+           (agenda (selected-window))
            (org-agenda-show-window nil)
            (last-command nil)
            (up (key-binding (kbd "SPC")))
@@ -2615,7 +2639,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   (emacsvox-test--org-with-tasks
    t
    (lambda (_source)
-     (let* ((org-agenda-show-window nil)
+     (let* ((split-height-threshold 0)
+            (org-agenda-show-window nil)
             (overriding-terminal-local-map
              (let ((map (make-sparse-keymap)))
                (define-key map [f12] #'exit-recursive-edit)
@@ -2628,6 +2653,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (wire (car (emacsvox-test--org-command-output
                         (lambda () (interactive) (recursive-edit)))))
             (words (emacsvox-test--org-queued-words wire)))
+       (should (derived-mode-p 'org-agenda-mode))
        (should (= 1 (cl-count "Apples" words :test #'equal)))
        (should (equal (member "End" words)
                       '("End" "of" "buffer" "Beginning" "of" "buffer")))

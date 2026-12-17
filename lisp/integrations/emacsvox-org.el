@@ -1496,15 +1496,18 @@ Keep the buffer and its revision for comparing consecutive pages."
   (when (window-live-p window)
     (with-current-buffer (window-buffer window)
       (save-excursion
-        (let ((start (max (window-start window) (point-min)))
+        ;; When Org reuses the selected window, its point follows the
+        ;; temporary movement used to find complete words on this page.
+        (let ((entry-point (and entry (window-point window)))
+              (start (max (window-start window) (point-min)))
               (end (window-end window t)))
           ;; Complete a word split across pages before subtracting their overlap.
           (goto-char start)
           (when (looking-at-p "\\B\\w") (skip-syntax-backward "w") (setq start (point)))
           (goto-char end)
           (when (looking-at-p "\\B\\w") (skip-syntax-forward "w") (setq end (point)))
-          (when entry
-            (goto-char (window-point window))
+          (when entry-point
+            (goto-char entry-point)
             (if (and (derived-mode-p 'org-mode) (not (org-before-first-heading-p)))
                 (setq start (max start (org-entry-beginning-position))
                       end (min end (org-entry-end-position)))
