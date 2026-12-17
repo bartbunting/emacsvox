@@ -54,6 +54,7 @@
 ;;;  Silence byte-compiler:
 
 (defvar markdown-mode-map)
+(defvar markdown-regex-list)
 (defvar markdown-regex-gfm-code-block-open)
 (defvar markdown-regex-tilde-fence-begin)
 (declare-function markdown-code-block-at-point-p "markdown-mode")
@@ -195,11 +196,30 @@ For LINE reading, identify a Setext underline without repeating its title."
       (setq result (plist-put result (pop additions) (pop additions))))
     result))
 
-(defun emacsvox-markdown--submit-text (text facts occasion)
-  "Submit Markdown TEXT under FACTS and OCCASION."
+(defun emacsvox-markdown--submit-text (text facts occasion &optional context icons)
+  "Submit TEXT under FACTS and OCCASION with optional line CONTEXT and ICONS."
+  ;; An inline icon starts a new presentation object.  Only the first
+  ;; object enters the line, but the entire task retains its state.
+  (when (and (eq (plist-get facts :role) 'markdown-task)
+             (eq (plist-get facts :markdown-navigation-kind) 'line)
+             (> (length text) 1))
+    (when-let* ((end (text-property-not-all 1 (length text) 'auditory-icon nil text)))
+      (setq facts (copy-sequence facts) text (copy-sequence text))
+      (cl-remf facts :markdown-navigation-kind)
+      (let ((start 0))
+        (while (< start end)
+          (let ((next (next-single-property-change start emacsvox-aural-facts-property text end)))
+            (put-text-property
+             start next emacsvox-aural-facts-property
+             (emacsvox-aural-merge-facts
+              (get-text-property start emacsvox-aural-facts-property text)
+              '(:markdown-navigation-kind line))
+             text)
+            (setq start next))))))
   (let ((emacsvox-aural-submission-facts facts))
     (emacsvox-aural-submit
-     text :facts facts :module 'markdown :occasion occasion)))
+     text :facts facts :module 'markdown :occasion occasion :context context
+     :compatibility-actions (mapcar #'emacsvox-aural-compatibility-icon icons))))
 
 (defun emacsvox-markdown--submit-actions (facts occasion)
   "Submit action-only Markdown FACTS under OCCASION."
@@ -263,6 +283,9 @@ as the optional argument to `emacsvox-speak-line'."
           (if (and normalized-arg (< normalized-arg 0))
               (point)
             (line-end-position)))
+         (box (and (eq (plist-get facts :role) 'markdown-task)
+                   (eq (plist-get facts :markdown-navigation-kind) 'line)
+                   (emacsvox-markdown--task-start)))
          (source-icon (get-char-property (point) 'auditory-icon))
          (source-offset (- (point) source-start))
          (source-length (- source-end source-start))
@@ -295,19 +318,22 @@ as the optional argument to `emacsvox-speak-line'."
                      source-start source-end))))
         (setq line-facts (list :line-condition condition))))
     (setq facts (emacsvox-markdown--merge-facts facts line-facts))
+    ;; Markdown Mode also makes the box a button.  Its task cue replaces
+    ;; that button alone, whether or not the cursor was on the box.
+    (when (and box (eq (get-char-property box 'type) 'markdown-gfm-checkbox-button))
+      (when (and (<= box (point)) (< (point) (+ box 3)) (eq source-icon 'button))
+        (setq icons (remq 'button icons)))
+      (when (and content (< source-start (+ box 3)) (< box source-end))
+        (setq content (emacsvox-markdown--remove-captured-source-icon
+                       content 'button (max 0 (- box source-start)) source-length))))
     ;; Navigation binds generic facts.  Keep the completed Markdown facts
     ;; authoritative when the submission inherits its dynamic context.
     (let ((emacsvox-aural-submission-facts facts))
       (if content
-          (emacsvox-aural-submit
+          (emacsvox-markdown--submit-text
            (emacsvox-markdown--remove-captured-source-icon
             content source-icon source-offset source-length)
-           :facts facts
-           :context context
-           :module 'markdown
-           :occasion occasion
-           :compatibility-actions
-           (mapcar #'emacsvox-aural-compatibility-icon icons))
+           facts occasion context icons)
         (emacsvox-aural-submit-actions
          :facts facts
          :context context
@@ -331,18 +357,24 @@ as the optional argument to `emacsvox-speak-line'."
 ;;;  Structure detection:
 
 (defun emacsvox-markdown--at-list-item-p ()
-  "Return non-nil if point is at a list item."
-  (save-excursion
-    (beginning-of-line)
-    (looking-at-p "^[ \t]*[-*+][ \t]+\\|^[ \t]*[0-9]+\\.[ \t]+")))
+  "Return the list kind at the beginning of the current line."
+  (save-match-data
+    (save-excursion
+      (beginning-of-line)
+      (when (looking-at markdown-regex-list)
+        (if (eq (char-before (match-end 2)) ?.) 'ordered 'unordered)))))
+
+(defun emacsvox-markdown--task-start ()
+  "Return the opening bracket of the current line's task, if any."
+  (save-match-data
+    (save-excursion
+      (beginning-of-line)
+      (when (looking-at markdown-regex-list) (match-beginning 4)))))
 
 (defun emacsvox-markdown--at-task-list-p ()
-  "Return `checked' or `unchecked' when point is at a task list item."
-  (save-excursion
-    (beginning-of-line)
-    (cond
-     ((looking-at "^[ \t]*[-*+][ \t]+\\[\\([xX]\\)\\]") 'checked)
-     ((looking-at "^[ \t]*[-*+][ \t]+\\[ \\]") 'unchecked))))
+  "Return the state of the current line's task, if any."
+  (when-let* ((start (emacsvox-markdown--task-start)))
+    (if (eq (char-after (1+ start)) ?\s) 'unchecked 'checked)))
 
 (defun emacsvox-markdown--at-horizontal-rule-p ()
   "Return non-nil if point is at a horizontal rule."
@@ -452,14 +484,7 @@ when the distinction is relevant to compatibility presentation."
   (let* ((heading (emacsvox-markdown--heading-data))
          (task (emacsvox-markdown--at-task-list-p))
          (footnote (emacsvox-markdown--at-footnote-def-p))
-         (list-kind
-          (and
-           (emacsvox-markdown--at-list-item-p)
-           (save-excursion
-             (beginning-of-line)
-             (if (looking-at-p "^[ \t]*[0-9]+\\.[ \t]+")
-                 'ordered
-               'unordered))))
+         (list-kind (emacsvox-markdown--at-list-item-p))
          (role
           (cond
            (heading 'heading)
@@ -496,6 +521,12 @@ when the distinction is relevant to compatibility presentation."
   "Remove markdown markup from TEXT for clean speech."
   (when text
     (let ((result text))
+      ;; Read the list marker before stripping emphasis or heading markup.
+      (when (and (string-match markdown-regex-list text) (zerop (match-beginning 0)))
+        (setq result
+              (concat (when-let* ((box (match-beginning 4)))
+                        (if (eq (aref text (1+ box)) ?\s) "unchecked: " "checked: "))
+                      (substring text (match-end 0)))))
       (setq result (replace-regexp-in-string "^#+\\s-*" "" result))
       (setq result (replace-regexp-in-string "^[=-]+$" "" result))
       (setq result (replace-regexp-in-string "\\*\\*\\([^*]+\\)\\*\\*" "\\1" result))
@@ -510,10 +541,6 @@ when the distinction is relevant to compatibility presentation."
       (setq result (replace-regexp-in-string "\\[\\([^]]+\\)\\]\\[[^]]*\\]" "\\1 link" result))
       (setq result (replace-regexp-in-string "<\\([^>]+\\)>" "\\1" result))
       (setq result (replace-regexp-in-string "\\[\\^\\([^]]+\\)\\]" "footnote \\1" result))
-      (setq result (replace-regexp-in-string "^\\s-*[-*+]\\s-+\\[\\([xX]\\)\\]\\s-+" "checked: " result))
-      (setq result (replace-regexp-in-string "^\\s-*[-*+]\\s-+\\[ \\]\\s-+" "unchecked: " result))
-      (setq result (replace-regexp-in-string "^\\s-*[-*+]\\s-+" "" result))
-      (setq result (replace-regexp-in-string "^\\s-*[0-9]+\\.\\s-+" "" result))
       (setq result (replace-regexp-in-string "^>+\\s-*" "" result))
       (setq result (replace-regexp-in-string "^    " "" result))
       (setq result (replace-regexp-in-string "^\\s-*|\\s-*" "" result))
