@@ -3589,15 +3589,19 @@ and the prompt is empty.
 command output to a live draft while the agent works, even while
 browsing with _Explicit_ activation.  These actions leave the draft
 unsent and keep you in your current mode.  If the agent is busy and
-there is no live prompt, Agent Shell offers its queue editor.  To
-interrupt the request, press ‘C-c C-c’.  Agent Shell's usual
-confirmation setting applies.
+there is no live prompt, Agent Shell offers its queue editor.  To stop
+the turn from the prompt, see *note Recover from interruption or
+failure: Agent Shell Recovery.
 
    To work in a separate editor, run ‘M-x agent-shell-prompt-compose
 <RET>’.  It transfers your draft to the viewport prompt editor, which
-always opens ready for typing.  To continue a bulleted or numbered list,
-press ‘<RET>’ there or ‘C-j’ in an editable inline prompt.  You hear the
-new bullet or number and its indentation.  Use ‘<TAB>’ and ‘S-<TAB>’ to
+always opens ready for typing.  If you then start another draft in the
+idle shell, sending from the viewport leaves both drafts in place.  Send
+or clear the inline draft before trying again in the viewport.
+
+   To continue a bulleted or numbered list, press ‘<RET>’ in the
+viewport editor or ‘C-j’ in an editable inline prompt.  You hear the new
+bullet or number and its indentation.  Use ‘<TAB>’ and ‘S-<TAB>’ to
 change the indentation.  Continuing an empty item ends the list.  When
 you browse a protected draft, ‘<TAB>’ and ‘S-<TAB>’ still navigate.
 
@@ -3619,18 +3623,24 @@ including queueing when the provider does not support steering.
 “Steering sent” confirms dispatch; the agent's acceptance or refusal
 follows separately.
 
-   When you use ‘M-x agent-shell-prompt-steer’, Emacsvox confirms
-whether the agent accepted the steer, declined it, or started a separate
-turn.  A separate turn is announced as still in progress; it is not
-reported as complete until Agent Shell supplies a completion boundary.
-Server-pushed turns, when supported by the provider, follow the same
-completed-response speech policy.
+   Use ‘M-x agent-shell-prompt-steer’ to give the agent a separate
+instruction while it works.  Emacsvox tells you whether the agent
+accepted the steer, declined it or started a separate turn.  A separate
+turn stays in progress until Agent Shell reports completion.  The same
+rule applies to turns the server starts.
 
 11.1.3 Work with queued prompts
 -------------------------------
 
-You can redirect the most recently queued prompt into the running turn.
-Leave the live prompt empty and press ‘M-<RET>’
+Use ‘M-x agent-shell-prompt-queue’ to give the agent an instruction for
+the next turn.  When the agent is idle, both this command and ‘M-x
+agent-shell-prompt-steer’ try to start a turn immediately.  If you have
+an inline draft, Emacsvox leaves it in place and stops the send.  Send
+or clear the draft, then try the separate instruction again.  This also
+applies if a steer needs a new turn after the agent finishes work.
+
+   To redirect the most recently queued prompt into the running turn,
+leave the live prompt empty and press ‘M-<RET>’
 (‘agent-shell-submit-override’).  With the default queue and steering
 routes, Agent Shell asks before steering that prompt; earlier prompts
 stay queued.  Declining leaves the queue unchanged, and a failed send
@@ -3643,18 +3653,21 @@ you in browse mode.  An unsent draft still requires entering edit mode
 before sending; ‘M-<RET>’ does not redirect queued input when the live
 prompt contains a draft.
 
-   Queued prompts announce when they start and how many remain.  Recent
-Agent Shell versions merge queued prompts into one turn by default;
-Emacsvox announces how many prompts started together.  Set
+   When queued prompts start, you hear how many started together and how
+many remain.  Agent Shell merges waiting prompts by default.  Set
 ‘agent-shell-prompt-queue-merge’ to nil to send them one turn at a time.
-After cancellation, Agent Shell asks whether to continue with the queue.
-If you decline, or a failed turn leaves prompts waiting, the queue
-announcement gives its count and the command ‘M-x
-agent-shell-prompt-queue-resume’.  Queue-start feedback follows the
-session's speech level; paused-queue warnings follow
-‘emacsvox-agent-shell-signal-processing’.  Agent Shell also asks before
-killing a shell or exiting Emacs when queued prompts would be lost.
-Declining that question keeps the prompts available.
+With a persistent prompt, you can keep a draft while the queue runs.
+Without one, a draft pauses the queue.  Send or clear the draft before
+resuming.
+
+   After cancellation, Agent Shell asks whether to continue with the
+queue.  If you decline, or a failed turn leaves prompts waiting, you
+hear how many remain.  Use ‘M-x agent-shell-prompt-queue-resume’ to
+continue.  The session's speech level controls start announcements.  The
+option ‘emacsvox-agent-shell-signal-processing’ controls pause warnings
+after cancellation or failure.  Agent Shell also asks before killing a
+shell or exiting Emacs when queued prompts would be lost.  Declining
+that question keeps the prompts available.
 
 11.1.4 Check session settings and status
 ----------------------------------------
@@ -3664,11 +3677,11 @@ their confirmed values.  Background setting announcements identify the
 session.  When grouped choices share a name, confirmation includes the
 group shown by Agent Shell's completion menu.
 
-   When you switch to a shell buffer, the brief announcement identifies
-the agent and project, followed by a short version of the session title
-when available.  If Emacs numbered the original shell buffer, you also
-hear its session number, even after the buffer takes the conversation's
-title.
+   Use ‘M-x agent-shell-switch-buffer’ to choose an open session by
+name.  When you visit a session, you hear the agent and project,
+followed by a short version of the title when available.  If Emacs
+numbered the original shell buffer, you also hear its session number,
+even after the buffer takes the conversation's title.
 
    Use ‘M-x emacsvox-agent-shell-speak-header’ for the full session
 header and title.  If the agent reports its sign-in state, the header
@@ -3701,9 +3714,12 @@ all marks and ‘t’ reverses them.  Each reports the total marked.
 
    Check the marks before pressing ‘k’.  Agent Shell asks to close all
 marked shells, or just the shell at point if none are marked.  Emacsvox
-reports how many closed.  From 1.0.8, ‘R’ renames the single marked
-session or, with no marks, the session at point.  The agent must support
-renaming.
+reports how many closed.
+
+   From 1.0.8, ‘R’ renames the single marked session or, with no marks,
+the session at point.  You can also run ‘M-x agent-shell-rename-session’
+in the shell or viewport.  The agent must support renaming.  Once it
+responds, you hear the accepted title or the reason the rename failed.
 
 
 File: emacsvox.info,  Node: Answering Agent Questions,  Next: Agent Shell Speech And Privacy,  Prev: Starting An Agent Shell Session,  Up: Agent Shell
@@ -3750,14 +3766,18 @@ question text open with ‘<RET>’.  Inline previews display their contents
 as source text.
 
    Choose _Submit_ to send the answers.  If a required answer is
-missing, you hear what to complete.  From Agent Shell 1.0.6, answering a
-form or permission request moves point to the latest remaining request,
-or to the end if none remain.  Choosing _Decline_ on a form also
-interrupts the turn in these versions.  ‘C-c C-c’ interrupts the running
-request, including any pending form.  Use ‘M-x
-agent-shell-elicitation-jump-to-latest-form’ to reach the latest form.
-The next-field and previous-field commands are also available through
-‘M-x’.
+missing, you hear what to complete.  From Agent Shell 1.0.6, submitting
+a form or granting permission moves point to the latest remaining
+request, or to the end if none remain.  When you land on another
+request, you hear its question or operation and the control at point.
+Check that control before pressing ‘<RET>’ again.
+
+   On 1.0.6 and later, choosing _Decline_ stops the turn and cancels
+other pending requests.  On 1.0.4 and 1.0.5, it declines only the
+current form.  Use ‘C-c C-c’ to interrupt the running request, including
+any pending form.  Use ‘M-x agent-shell-elicitation-jump-to-latest-form’
+to reach the latest form.  The next-field and previous-field commands
+are also available through ‘M-x’.
 
    If controls remain visible after their form expires, ‘<TAB>’ and
 ‘S-<TAB>’ read the displayed option and identify the question as
@@ -3772,11 +3792,12 @@ File: emacsvox.info,  Node: Agent Shell Speech And Privacy,  Next: Agent Shell P
 11.3 Choose automatic speech and privacy
 ========================================
 
-The focused session defaults to ‘response’: completed answers and
-routine completion feedback are presented, while thought, plan, and tool
-chatter is suppressed.  An unfocused session defaults to ‘notify’: its
-notification names the session but does not disclose response or tool
-content.
+The focused session defaults to ‘response’.  You hear completed answers
+and completion feedback.  Routine thoughts, plans and tool activity stay
+quiet.  In the background, the default ‘notify’ announces completion
+using the original session name, including its number.  This keeps the
+response, tool output and any title taken from your first prompt out of
+the completion announcement.
 
 ‘full’
      Speak responses plus configured thought, plan, and tool detail.
@@ -3807,8 +3828,10 @@ emacsvox-agent-shell-subscribe-frame’ in each.  Both frames now receive
 new replies according to their own focus.  With the defaults, a frame
 showing the conversation reads the answer and a frame showing another
 buffer announces completion.  Both receive permission requests.  Answer
-once in either frame to clear the request for both.  Typing, navigation
-and steering feedback follow the frame where you acted.  Use ‘M-x
+once in either frame to clear the request for both.  If two subscribed
+frames share a speaker, you hear a single announcement.  A frame with
+the conversation selected takes precedence.  Typing, navigation and
+steering feedback follow the frame where you acted.  Use ‘M-x
 emacsvox-agent-shell-unsubscribe-frame’ in the conversation to stop
 following it from that frame.  Closing the frame also ends its
 subscription.
@@ -3881,9 +3904,11 @@ leaving navigation speech independent.
 By default, Emacsvox reads up to 2,000 characters in an automatic
 announcement, including responses, tool output, errors and permissions.
 The option ‘emacsvox-agent-shell-automatic-content-max-characters’ sets
-this limit.  If Emacsvox shortens an announcement, you hear how many
-characters and lines it omitted and where to read the rest.  The text in
-the buffer stays intact.
+this limit.  A shortened announcement normally tells you how many
+characters and lines were omitted and where to read the rest.  If a
+question or permission request cannot fit with that notice, you hear a
+short reminder to review it.  The reminder can exceed a very small limit
+and omits the provider's text.  The buffer keeps the full request.
 
    Agent Shell itself shortens individual tool output lines longer than
 32,768 characters.  It keeps the beginning and end and shows how many
@@ -3896,26 +3921,30 @@ File: emacsvox.info,  Node: Agent Shell Permissions,  Next: Reading Agent Respon
 11.4 Respond to urgent permissions
 ==================================
 
-Permission requests are separate from routine speech levels because they
-can block the agent and require a decision.  With
-‘emacsvox-agent-shell-speak-permissions’ enabled, a request interrupts
-the appropriate speech stream, identifies the session and requested
-operation, and announces its choices.  Provider-controlled descriptions
-and choice labels are bounded, but the actual permission controls remain
-in Agent Shell.
+With ‘emacsvox-agent-shell-speak-permissions’ enabled, a permission
+request interrupts speech even at ‘quiet’.  In the focused session you
+hear the operation and choices.  For example, if two requests both say
+“Bash”, Emacsvox reads the command when the provider supplies it.  You
+may also hear a file path or web address.  Long descriptions and choice
+labels are shortened.  Check the full operation before deciding.
 
-   If the provider supplies new operation details after asking
-permission, Emacsvox announces the changed description or input.
-Identical updates and routine output do not repeat the warning.  The
-permission controls remain the place to inspect and decide the request.
+   In the background you hear which session needs permission.  Operation
+details and choice labels stay private.  If the provider changes the
+operation, you hear the change in the focused session or a reminder to
+review it in the background.  Identical updates stay quiet.
 
-   If the request belongs to another session, switch to the named
-buffer.  Use ‘M-x agent-shell-jump-to-latest-permission-button-row’ to
-find its latest permission row, or use Agent Shell's ‘<TAB>’ and
-‘S-<TAB>’ item navigation.  Move among the buttons and press ‘<RET>’, or
-use a direct choice key displayed by Agent Shell.  Choice keys are
-supplied by Agent Shell and the provider, so the visible permission row
-is authoritative.
+   Switch to the named shell and run ‘M-x
+agent-shell-jump-to-latest-permission-button-row’.  You hear the
+operation and the first control, or “No pending permission.” Use ‘<TAB>’
+and ‘S-<TAB>’ to move between controls.  Press ‘<RET>’ to activate the
+selected button.  You can also use the choice keys Agent Shell displays
+for approval.  Listen for another pending request before pressing
+‘<RET>’ again.
+
+   On _Reject_, ‘<RET>’ sends the rejection.  Even if the button shows
+‘C-c C-c’, that key cancels the request without recording a rejection or
+asking for confirmation.  Both actions stop the turn and cancel other
+pending requests.
 
    Error blocks remain exceptional feedback rather than routine
 transcript chatter.  Lifecycle error announcements follow
@@ -4311,11 +4340,17 @@ File: emacsvox.info,  Node: Agent Shell Recovery,  Prev: Agent Shell Tables,  Up
 11.9 Recover from interruption or failure
 =========================================
 
-If a request is taking the wrong path, press ‘C-c C-c’ and confirm the
-Agent Shell interrupt.  A failed or interrupted partial response is not
-cached as complete.  Press ‘C-c r’ for the preceding completed response,
-or ‘C-c R’ for its overview.  Read the error block in the transcript for
-the provider's details and edit the live prompt before resubmitting.
+To stop a running turn from the prompt, press ‘C-c C-c’ and confirm if
+asked.  If you decline, work continues.  “Interrupt requested” means
+Agent Shell sent the cancellation.  The turn's outcome follows
+separately.  On a permission button, *note cancellation skips
+confirmation: Agent Shell Permissions.
+
+   Press ‘C-c r’ for the last completed answer or ‘C-c R’ for its
+overview.  A partial reply from an interrupted or failed turn stays out
+of both readings, even if the next turn finishes with only a tool call.
+Read the error block in the transcript for the provider's details and
+edit the live prompt before resubmitting.
 
    If Agent Shell cannot start or restore a session, the transcript
 becomes read-only.  Processing feedback announces the reason and the
@@ -5679,85 +5714,3 @@ and the protocols supported by each release, see the Omnivox repository
 * Selecting And Checking Omnivox:: Prove speech before starting Emacsvox.
 * Compatibility Speech Servers:: Understand the retained direct adapters.
 * Backend Diagnostics And Responsibilities: Backend Diagnostics And Ownership.  Locate failures and authoritative detail.
-
-
-File: emacsvox.info,  Node: Supported Platform Routes,  Next: Installing An Omnivox Release Binary,  Up: Speech Backends
-
-14.1 Supported Platform Routes
-==============================
-
-The following table describes Emacsvox's supported installation routes.
-After installing Omnivox, run ‘omnivox --check’ on the machine that will
-play speech and confirm that you hear both its tone and spoken message.
-
-Emacs         Recommended route      Requirements and limits
-platform
----------------------------------------------------------------------------
-GNU/Linux     Omnivox 1.19.0         Requires compatible glibc,
-x86-64 with   release archive        libstdc++, libgcc, and ALSA runtime
-an Ubuntu     using eSpeak NG        libraries.
-24.04-compatible
-runtime
-Other         Source-built Omnivox   Use the source route for Linux
-GNU/Linux     using eSpeak NG        ARM64, an older distribution ABI,
-systems                              or a host that cannot run the
-                                     published x86-64 archive.
-macOS on      Omnivox through the    Homebrew selects the ARM64 archive;
-Apple         official Homebrew      install Emacs separately.
-silicon       tap, using
-              AVSpeechSynthesizer
-macOS on      Omnivox through the    Homebrew selects the Intel archive;
-Intel         official Homebrew      install Emacs separately.
-              tap, using
-              AVSpeechSynthesizer
-Emacs in      Omnivox 1.19.0         Keep its eSpeak data and notices
-WSL2 on       Windows x64 release    beside the executable; the guided
-x86-64        archive using WinRT    installer preserves this layout.
-Windows
-Emacs in      Omnivox 1.19.0         The guided installer selects ARM64
-WSL2 on       Windows ARM64          automatically.  Speech plays
-Windows on    release archive        through Windows.
-ARM           using WinRT
-Native        Guided PowerShell      Install on a local Windows drive.
-Windows x64   installation with      Native Windows ARM64 is not
-Emacs 30.2    Omnivox 1.19.0 using   supported.
-or newer      WinRT
-
-   Use Homebrew on macOS, the guided installer under WSL2, or the
-matching release archive on GNU/Linux.  Manual Mac archive installation
-remains available.  A bare executable, repository tag, or unpackaged CI
-artifact is not a complete installation: keep the release's runtime data
-and notices beside the executable.  Homebrew preserves that layout for
-you.
-
-   Do not set ‘OMNIVOX_ENGINE’ during initial setup.  Its empty value
-selects the normal platform engine above.  Engine routing and optional
-Piper, Eloquence, or DECtalk support are later customisations, not
-prerequisites for first speech.
-
-   If Emacs runs on another machine, choose where you will hear it.  Use
-*note remote workstation speech: Remote workstation speech setup. for a
-desktop running Omnivox.  To use a keyboard and VoiceOver on a phone,
-see *note the iPhone prototype: iphone-speech-preview.
-
-14.1.1 Version and capability requirements
-------------------------------------------
-
-Omnivox 1.18.0 is the minimum supported release.  It supplies named
-punctuation profiles, palette-aware character speech and editable engine
-configuration, alongside managed voice libraries, eSpeak variants,
-engine-specific voice controls, individual fallback tuning and complete
-voice previews.  A newer compatible release may be used.  The manual
-archive examples and guided installers pin the 1.19.0 core and matching
-optional engines exactly; the macOS Homebrew tap follows its maintained
-stable formula.
-
-   Updating Emacsvox source alone does not upgrade Omnivox.  Rerunning a
-guided installer can install its pinned Omnivox release; Homebrew and
-manual installations use their own update procedures.  Check which route
-owns the selected installation before changing it.  Voice-library
-management uses the bundled local management route.  Remote and
-direct-native launches do not acquire the WSL launcher's file or
-release-management capabilities merely by connecting to an Omnivox
-worker.  The individual procedures identify their required host and
-capabilities.

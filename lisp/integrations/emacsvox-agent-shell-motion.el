@@ -260,6 +260,34 @@ From the transcript, move to the end of the live draft.  In Explicit mode,
              '(emacsvox-agent-shell--input-active
                (:eval (if emacsvox-agent-shell--input-editing " Agent edit" " Agent browse"))))
 
+(define-error 'emacsvox-agent-shell--draft-conflict
+  "Prompt not sent. Send or clear the inline draft first" 'user-error)
+
+(defun emacsvox-agent-shell--check-inline-draft ()
+  "Refuse to append and submit a separate instruction over a live draft."
+  (when-let* (((derived-mode-p 'agent-shell-mode))
+              (start (agent-shell--prompt-input-start))
+              ((< start (point-max))))
+    (signal 'emacsvox-agent-shell--draft-conflict nil)))
+
+(defun emacsvox-agent-shell--guard-separate-prompt (&rest args)
+  "Prevent a separate prompt in ARGS from submitting a live draft.
+Idle queue and steer commands append at the end of the resolved shell
+and submit all input there.  Check after reading the minibuffer, when
+the busy state and the draft may have changed."
+  (when (and (plist-get args :submit) (plist-get args :no-focus))
+    (with-current-buffer (or (plist-get args :shell-buffer) (current-buffer))
+      (emacsvox-agent-shell--check-inline-draft))))
+
+(defun emacsvox-agent-shell--guard-viewport-send ()
+  "Check for a second draft before the viewport closes or switches to viewing.
+A busy shell routes the composed prompt without submitting the inline draft."
+  (when-let* (((derived-mode-p 'agent-shell-viewport-edit-mode))
+              (shell (emacsvox-agent-shell--viewport-session-buffer (current-buffer))))
+    (with-current-buffer shell
+      (unless (shell-maker-busy)
+        (emacsvox-agent-shell--check-inline-draft)))))
+
 (defun emacsvox-agent-shell--input-submit-override-around (original &rest args)
   "Preserve interactive intent while ORIGINAL delegates submission with ARGS."
   (let ((emacsvox-agent-shell--input-interactive-submit

@@ -112,7 +112,9 @@
   (let* ((name (get-text-property (point) 'tabulated-list-column-name))
          (first (cl-position name tabulated-list-format :test #'equal :key #'car)))
     (cond
-     ((null first) (if (eolp) (1- (length tabulated-list-format)) 0))
+     ;; After a mark advances past the last row, point is in column zero.
+     ;; An empty final field on a populated row still belongs to that row.
+     ((null first) (if (and (eolp) (not (bolp))) (1- (length tabulated-list-format)) 0))
      ((not (cl-position name tabulated-list-format :start (1+ first)
                         :test #'equal :key #'car))
       first)

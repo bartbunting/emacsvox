@@ -14,6 +14,88 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Supported Platform Routes,  Next: Installing An Omnivox Release Binary,  Up: Speech Backends
+
+14.1 Supported Platform Routes
+==============================
+
+The following table describes Emacsvox's supported installation routes.
+After installing Omnivox, run ‘omnivox --check’ on the machine that will
+play speech and confirm that you hear both its tone and spoken message.
+
+Emacs         Recommended route      Requirements and limits
+platform
+---------------------------------------------------------------------------
+GNU/Linux     Omnivox 1.19.0         Requires compatible glibc,
+x86-64 with   release archive        libstdc++, libgcc, and ALSA runtime
+an Ubuntu     using eSpeak NG        libraries.
+24.04-compatible
+runtime
+Other         Source-built Omnivox   Use the source route for Linux
+GNU/Linux     using eSpeak NG        ARM64, an older distribution ABI,
+systems                              or a host that cannot run the
+                                     published x86-64 archive.
+macOS on      Omnivox through the    Homebrew selects the ARM64 archive;
+Apple         official Homebrew      install Emacs separately.
+silicon       tap, using
+              AVSpeechSynthesizer
+macOS on      Omnivox through the    Homebrew selects the Intel archive;
+Intel         official Homebrew      install Emacs separately.
+              tap, using
+              AVSpeechSynthesizer
+Emacs in      Omnivox 1.19.0         Keep its eSpeak data and notices
+WSL2 on       Windows x64 release    beside the executable; the guided
+x86-64        archive using WinRT    installer preserves this layout.
+Windows
+Emacs in      Omnivox 1.19.0         The guided installer selects ARM64
+WSL2 on       Windows ARM64          automatically.  Speech plays
+Windows on    release archive        through Windows.
+ARM           using WinRT
+Native        Guided PowerShell      Install on a local Windows drive.
+Windows x64   installation with      Native Windows ARM64 is not
+Emacs 30.2    Omnivox 1.19.0 using   supported.
+or newer      WinRT
+
+   Use Homebrew on macOS, the guided installer under WSL2, or the
+matching release archive on GNU/Linux.  Manual Mac archive installation
+remains available.  A bare executable, repository tag, or unpackaged CI
+artifact is not a complete installation: keep the release's runtime data
+and notices beside the executable.  Homebrew preserves that layout for
+you.
+
+   Do not set ‘OMNIVOX_ENGINE’ during initial setup.  Its empty value
+selects the normal platform engine above.  Engine routing and optional
+Piper, Eloquence, or DECtalk support are later customisations, not
+prerequisites for first speech.
+
+   If Emacs runs on another machine, choose where you will hear it.  Use
+*note remote workstation speech: Remote workstation speech setup. for a
+desktop running Omnivox.  To use a keyboard and VoiceOver on a phone,
+see *note the iPhone prototype: iphone-speech-preview.
+
+14.1.1 Version and capability requirements
+------------------------------------------
+
+Omnivox 1.18.0 is the minimum supported release.  It supplies named
+punctuation profiles, palette-aware character speech and editable engine
+configuration, alongside managed voice libraries, eSpeak variants,
+engine-specific voice controls, individual fallback tuning and complete
+voice previews.  A newer compatible release may be used.  The manual
+archive examples and guided installers pin the 1.19.0 core and matching
+optional engines exactly; the macOS Homebrew tap follows its maintained
+stable formula.
+
+   Updating Emacsvox source alone does not upgrade Omnivox.  Rerunning a
+guided installer can install its pinned Omnivox release; Homebrew and
+manual installations use their own update procedures.  Check which route
+owns the selected installation before changing it.  Voice-library
+management uses the bundled local management route.  Remote and
+direct-native launches do not acquire the WSL launcher's file or
+release-management capabilities merely by connecting to an Omnivox
+worker.  The individual procedures identify their required host and
+capabilities.
+
+
 File: emacsvox.info,  Node: Installing An Omnivox Release Binary,  Next: Installing An Omnivox Windows Release Under WSL2,  Prev: Supported Platform Routes,  Up: Speech Backends
 
 14.2 Install Omnivox From A Release Binary
@@ -4572,7 +4654,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * Agent Shell:                           Agent Shell.         (line   6)
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
-                                                              (line  35)
+                                                              (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
                                                               (line 162)
 * alternate screen, EAT:                 EAT Full-screen Applications.

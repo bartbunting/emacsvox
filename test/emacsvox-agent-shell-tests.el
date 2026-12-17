@@ -29,6 +29,7 @@
                    ("integrations/emacsvox-agent-shell-tables" . emacsvox-agent-shell--table-snapshot)
                    ("integrations/emacsvox-agent-shell-navigation" . emacsvox-agent-shell-next-block-at-point)
                    ("integrations/emacsvox-agent-shell-events" . emacsvox-agent-shell--handle-lifecycle-event)
+                   ("integrations/emacsvox-agent-shell-frames" . emacsvox-agent-shell--each-destination)
                    ("integrations/emacsvox-agent-shell-interaction" . emacsvox-agent-shell--question-feedback)
                    ("integrations/emacsvox-agent-shell-presentation" . emacsvox-agent-shell--effective-speech-level)
                    ("integrations/emacsvox-agent-shell-motion" . emacsvox-agent-shell--vertical-motion-around)
@@ -74,6 +75,7 @@
 (defvar emacsvox-agent-shell-line-speech-max-characters)
 (defvar emacsvox-agent-shell-block-navigation-max-characters)
 (defvar emacsvox-agent-shell-automatic-content-max-characters)
+(defvar emacsvox-agent-shell-frame-permission-functions)
 (defvar emacsvox-agent-shell-foreground-speech-level)
 (defvar emacsvox-agent-shell--table-navigation-active)
 (defvar emacsvox-agent-shell--table-navigation-map)
@@ -167,7 +169,7 @@
 (declare-function emacsvox-agent-shell--markdown-table-region-at-point
                   "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--permission-button-feedback
-                  "emacsvox-agent-shell" ())
+                  "emacsvox-agent-shell" (&optional entry-occasion))
 (declare-function emacsvox-agent-shell--permission-event-cleanup
                   "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--permission-event-setup
@@ -2228,11 +2230,12 @@ Return speech events plus the target character.  DIRECTION is `forward' or
              (agent-shell-toggle
               . emacsvox-agent-shell--agent-shell-toggle-after)
              (agent-shell-other-buffer
-              . emacsvox-agent-shell--agent-shell-other-buffer-after)
-             (agent-shell-interrupt
-              . emacsvox-agent-shell--agent-shell-interrupt-after)))
+              . emacsvox-agent-shell--agent-shell-other-buffer-after)))
         (let ((ems--interactive-fn-name (car entry)))
-          (funcall (cdr entry)))))
+          (funcall (cdr entry))))
+      (let ((ems--interactive-fn-name 'agent-shell-interrupt))
+        (emacsvox-agent-shell--agent-shell-interrupt-after
+         :notification '((:method . "session/cancel")))))
     (should-not direct-output)
     (setq captured (nreverse captured))
     (should
@@ -2243,7 +2246,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         "New agent shell"
         "Codex agent, emacsvox."
         "Codex agent, emacsvox."
-        "Agent interrupted")))
+        "Interrupt requested.")))
     (should
      (equal
       (mapcar
@@ -4905,6 +4908,24 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         '((speak "Useful response")
           (icon task-done)))))))
 
+(ert-deftest emacsvox-agent-shell-background-label-keeps-prompt-private ()
+  "Distinguish same-project sessions without speaking their titles."
+  (dolist (base '("Claude @ demo" "Claude @ demo<2>"))
+    (with-temp-buffer
+      (rename-buffer (concat base ": Confidential prompt"))
+      (setq major-mode 'agent-shell-mode)
+      (setq-local agent-shell--state (list (cons :base-buffer-name base))
+                  emacsvox-agent-shell-speech-level 'notify)
+      (let ((events
+             (emacsvox-agent-shell-test--capture-events
+               (cl-letf (((symbol-function 'emacsvox-agent-shell--session-focused-p) #'ignore))
+                 (emacsvox-agent-shell--speak-turn-completion
+                  '((:event . turn-complete) (:data (:stop-reason . "end_turn"))))
+                 (emacsvox-agent-shell--notify-event "Queue paused." '(:role agent-session))))))
+        (should (equal (mapcar #'cadr (seq-filter (lambda (e) (eq (car e) 'notify)) events))
+                       (list (concat base " finished.") (concat base ". Queue paused.")))))
+      (should (string-match-p "Confidential prompt" (emacsvox-agent-shell--session-label))))))
+
 (ert-deftest emacsvox-agent-shell-background-notifies-without-content ()
   "Background sessions should drop pending content and identify completion."
   (let ((buffer (generate-new-buffer "Codex Agent @ background-test"))
@@ -4974,7 +4995,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             '((notify-icon warn-user)
               (notify "Codex Agent @ quiet-test. Agent error: Connection lost")
               (notify-icon warn-user)
-              (notify "Codex Agent @ quiet-test. Permission request. Run command. Choice 1: Allow.")))))
+              (notify "Codex Agent @ quiet-test. Permission request. Review the operation in Agent Shell.")))))
       (when (buffer-live-p buffer)
         (kill-buffer buffer)))))
 
@@ -11379,10 +11400,20 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (should (eq (nth 3 presentation) 'agent-shell))
         (should (eq (nth 4 presentation) (nth 2 case)))))))
 
+(defmacro emacsvox-agent-shell-test--with-session-buffer (&rest body)
+  "Run BODY in a disposable shell buffer with normal cleanup hooks.
+`with-temp-buffer' inhibits the kill hook that removes frame subscriptions."
+  (declare (indent 0) (debug t))
+  (let ((buffer (make-symbol "session")))
+    `(let ((,buffer (generate-new-buffer " *Agent Shell test*")))
+       (unwind-protect
+           (with-current-buffer ,buffer ,@body)
+         (when (buffer-live-p ,buffer) (kill-buffer ,buffer))))))
+
 (defmacro emacsvox-agent-shell-test--with-current-session (&rest body)
   "Run BODY with current upstream rendering and event dispatch, without IO."
   (declare (indent 0) (debug t))
-  `(with-temp-buffer
+  `(emacsvox-agent-shell-test--with-session-buffer
      (setq major-mode 'agent-shell-mode)
      (setq-local agent-shell--state
                  (agent-shell--make-state
@@ -11415,6 +11446,50 @@ Return speech events plus the target character.  DIRECTION is `forward' or
        (unwind-protect (progn ,@body)
          (delete-process process)
          (emacsvox-agent-shell--buffer-cleanup))))))
+
+(ert-deftest emacsvox-agent-shell-tool-only-turn-after-cancellation ()
+  "A successful tool call cannot turn earlier partial text into an answer."
+  (dolist (previous '(nil "Previous answer"))
+    (emacsvox-agent-shell-test--with-current-session
+      (setq-local emacsvox-agent-shell--last-completed-answer previous)
+      (cl-letf (((symbol-function 'shell-maker-history)
+                 (lambda () '(("Cancelled" . "Partial reply") ("Tool" . "")))))
+        (emacsvox-agent-shell-test--capture-events
+          (agent-shell--emit-event :event 'input-submitted)
+          (emacsvox-agent-shell-test--render-response-section
+           :namespace-id "cancelled" :block-id "1-agent_message_chunk"
+           :body "Partial reply")
+          (agent-shell--emit-event :event 'turn-complete :data '((:stop-reason . "cancelled")))
+          (agent-shell--emit-event :event 'input-submitted)
+          (emacsvox-agent-shell-test--render-response-section
+           :namespace-id "tool" :block-id "tool-call" :body "Read document")
+          (agent-shell--emit-event :event 'turn-complete :data '((:stop-reason . "end_turn"))))
+        (dolist (command '(emacsvox-agent-shell-speak-last-response
+                           emacsvox-agent-shell-speak-response-overview))
+          (let ((speech (emacsvox-agent-shell-test--capture-events (funcall command))))
+            (should (string-match-p (or previous "No agent response available")
+                                    (cadr (assq 'speak speech))))))))))
+
+(ert-deftest emacsvox-agent-shell-interrupt-confirms-only-dispatch ()
+  "A declined or failed interrupt must never confirm a cancellation."
+  (dolist (choice '(no yes error))
+    (emacsvox-agent-shell-test--with-current-session
+      (let ((agent-shell-confirm-interrupt t) sent)
+        (map-put! agent-shell--state :client
+                  (list (cons :process (get-buffer-process (current-buffer)))
+                        (cons :notification-sender
+                              (lambda (&rest args)
+                                (when (eq choice 'error) (error "Send failed"))
+                                (setq sent (map-elt (plist-get args :notification) :method))
+                                nil))))
+        (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) (not (eq choice 'no)))))
+          (let ((events
+                 (emacsvox-agent-shell-test--capture-events
+                   (if (eq choice 'error)
+                       (should-error (call-interactively #'agent-shell-interrupt))
+                     (call-interactively #'agent-shell-interrupt)))))
+            (should (equal sent (and (eq choice 'yes) "session/cancel")))
+            (should (equal (cadr (assq 'speak events)) (and sent "Interrupt requested.")))))))))
 
 (ert-deftest emacsvox-agent-shell-restored-responses-and-tool-speech ()
   "Read the newest saved answer and announce only newly arriving tools."
@@ -11621,6 +11696,77 @@ Return speech events plus the target character.  DIRECTION is `forward' or
        (emacsvox-agent-shell--table-navigation-setup)
        (emacsvox-agent-shell--input-setup)
        ,@body)))
+
+(ert-deftest emacsvox-agent-shell-idle-commands-protect-inline-draft ()
+  "An independent minibuffer prompt must never include the inline draft."
+  (dolist (command '(agent-shell-prompt-steer agent-shell-prompt-queue))
+    (dolist (editing '(nil t))
+      (emacsvox-agent-shell-test--with-explicit-input
+        (when editing
+          (emacsvox-agent-shell-test--capture-events (emacsvox-agent-shell-edit-input)))
+        (let ((contents (buffer-string)) (origin (point)) sent)
+          (cl-letf (((symbol-function 'shell-maker-busy) #'ignore)
+                    ((symbol-function 'agent-shell--prompt-queue-read)
+                     (lambda (&rest _) "Independent instruction"))
+                    ((symbol-function 'shell-maker-submit)
+                     (lambda () (setq sent (agent-shell--prompt-input)))))
+            (should-error (call-interactively command) :type 'user-error)
+            (should-not sent)
+            (should (equal-including-properties contents (buffer-string)))
+            (should (= origin (point)))
+            (should (eq editing emacsvox-agent-shell--input-editing))
+            (should (eq buffer-read-only (not editing)))
+            ;; Agent Shell trims the prompt reader's result, but submission
+            ;; would still include indentation left at the live prompt.
+            (let ((inhibit-read-only t))
+              (agent-shell--clear-prompt-input)
+              (goto-char (point-max))
+              (insert "   \n"))
+            (should-error (call-interactively command) :type 'user-error)
+            (should-not sent)
+            (should (equal (buffer-substring-no-properties
+                            (agent-shell--prompt-input-start) (point-max)) "   \n"))
+            (let ((inhibit-read-only t)) (agent-shell--clear-prompt-input))
+            (call-interactively command)
+            (should (equal sent "Independent instruction"))))))))
+
+(ert-deftest emacsvox-agent-shell-viewport-submit-preserves-both-drafts ()
+  "A separate viewport cannot submit an idle shell's live draft along with its own."
+  (dolist (route '(close wait dismiss keep busy))
+    (ert-info ((format "Viewport route %s" route))
+      (emacsvox-agent-shell-test--with-explicit-input
+        (let ((shell (current-buffer))
+              (contents (buffer-string))
+              (agent-shell-viewport-dismiss-on-send (eq route 'dismiss))
+              (agent-shell-prefer-viewport-interaction (eq route 'wait))
+              (agent-shell-busy-submit-default-function #'agent-shell-busy-submit-queue)
+              (current-prefix-arg (and (memq route '(keep busy)) '(4))))
+          (setq-local shell-maker--busy (eq route 'busy))
+          (setf (alist-get :buffer-name (alist-get :agent-config agent-shell--state)) "Test")
+          (with-temp-buffer
+            (rename-buffer (concat (buffer-name shell) agent-shell-viewport--suffix))
+            (setq major-mode 'agent-shell-viewport-edit-mode)
+            (switch-to-buffer (current-buffer))
+            (insert "Separate instruction")
+            (goto-char 4)
+            (cl-letf (((symbol-function 'shell-maker-submit)
+                       (lambda () (ert-fail "Submitted an unrelated draft")))
+                      ((symbol-function 'agent-shell--prompt-queue-echo) #'ignore))
+              (if (eq route 'busy)
+                  (progn
+                    (emacsvox-agent-shell-test--capture-events
+                      (call-interactively #'agent-shell-viewport-compose-send))
+                    (should (string-blank-p (buffer-string)))
+                    (should (equal (map-elt (buffer-local-value 'agent-shell--state shell)
+                                            :pending-prompts)
+                                   '("Separate instruction"))))
+                (should-error (call-interactively #'agent-shell-viewport-compose-send)
+                              :type 'emacsvox-agent-shell--draft-conflict)
+                (should (eq major-mode 'agent-shell-viewport-edit-mode))
+                (should (equal (buffer-string) "Separate instruction"))
+                (should (= (point) 4)))))
+          (should (equal-including-properties contents (buffer-string)))
+          (should buffer-read-only))))))
 
 (ert-deftest emacsvox-agent-shell-empty-prompt-reroute-preserves-input ()
   "Reroute queued input without opening a draft or bypassing upstream checks."
@@ -12284,6 +12430,95 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should (equal draft (agent-shell--prompt-input)))
       (should buffer-read-only)
       (should-not emacsvox-agent-shell--input-editing))))
+
+(ert-deftest emacsvox-agent-shell-queue-keeps-editing-position ()
+  "Starting queued input preserves indentation, properties and the edit position."
+  (emacsvox-agent-shell-test--with-explicit-input
+    (emacsvox-agent-shell-test--capture-events (emacsvox-agent-shell-edit-input))
+    (goto-char (agent-shell--prompt-input-start))
+    (insert "   ")
+    (goto-char (point-max))
+    (insert (propertize " attachment" 'agent-shell-region-id 3) "  \n")
+    (backward-char 7)
+    (let ((agent-shell-persistent-prompt-enabled t)
+          (draft (buffer-substring (agent-shell--prompt-input-start) (point-max))))
+      (map-put! agent-shell--state :pending-prompts '("Queued prompt"))
+      (cl-letf (((symbol-function 'shell-maker-busy) #'ignore)
+                ((symbol-function 'shell-maker-submit)
+                 (lambda ()
+                   (should (equal (agent-shell--take-prompt-input) "Queued prompt"))
+                   (agent-shell--emit-event :event 'input-submitted))))
+        (emacsvox-agent-shell-test--capture-events
+          (agent-shell--prompt-queue-process-next)))
+      (should (equal-including-properties
+               draft (buffer-substring (agent-shell--prompt-input-start) (point-max))))
+      (should (= (point) (- (point-max) 7)))
+      (should emacsvox-agent-shell--input-editing)
+      (should-not buffer-read-only))))
+
+(ert-deftest emacsvox-agent-shell-queue-resume-protects-drafts ()
+  "Keep both the queue and draft if a prompt cannot start."
+  (dolist (persistent '(nil t))
+    (emacsvox-agent-shell-test--with-explicit-input
+      (let ((agent-shell-persistent-prompt-enabled persistent)
+            (agent-shell-prompt-queue-merge t)
+            (draft (buffer-string))
+            (origin (point))
+            (pending '("Queued prompt" "Another"))
+            submitted)
+        (map-put! agent-shell--state :pending-prompts pending)
+        (cl-letf (((symbol-function 'shell-maker-busy) #'ignore)
+                  ((symbol-function 'shell-maker-submit)
+                   (lambda ()
+                     (setq submitted (agent-shell--prompt-input))
+                     (user-error "Submission rejected"))))
+          (if persistent
+              (should-error (call-interactively #'agent-shell-prompt-queue-resume) :type 'user-error)
+            (let ((events (emacsvox-agent-shell-test--capture-events
+                            (call-interactively #'agent-shell-prompt-queue-resume))))
+              (should (string-match-p "Queue paused.*inline draft" (cadr (assq 'notify events)))))))
+        (should (equal submitted (and persistent "Queued prompt\n\nAnother")))
+        (should (equal (map-elt agent-shell--state :pending-prompts) pending))
+        (should (equal-including-properties draft (buffer-string)))
+        (should (= (point) origin))
+        (should buffer-read-only)))))
+
+(ert-deftest emacsvox-agent-shell-queue-error-after-submission ()
+  "Recover a draft after a late error without requeuing submitted input."
+  (emacsvox-agent-shell-test--with-explicit-input
+    (let ((agent-shell-persistent-prompt-enabled t)
+          (agent-shell-prompt-queue-merge nil)
+          (draft (agent-shell--prompt-input)))
+      (map-put! agent-shell--state :pending-prompts '("First" "Second"))
+      (cl-letf (((symbol-function 'shell-maker-busy) #'ignore)
+                ((symbol-function 'shell-maker-submit)
+                 (lambda ()
+                   (should (equal (agent-shell--take-prompt-input) "First"))
+                   (agent-shell--emit-event :event 'input-submitted)
+                   (user-error "Error after submission"))))
+        (emacsvox-agent-shell-test--capture-events
+          (should-error (call-interactively #'agent-shell-prompt-queue-resume)
+                        :type 'user-error)))
+      (should (equal (map-elt agent-shell--state :pending-prompts) '("Second")))
+      (should (equal (agent-shell--prompt-input) draft))
+      (should buffer-read-only))))
+
+(ert-deftest emacsvox-agent-shell-steering-fallback-protects-draft ()
+  "A steer that needs a later idle submission cannot consume live input."
+  (emacsvox-agent-shell-test--with-explicit-input
+    (let ((draft (buffer-string)) callback)
+      (cl-letf (((symbol-function 'acp-send-request)
+                 (lambda (&rest args) (setq callback (plist-get args :on-success))))
+                ((symbol-function 'agent-shell--prompt-content-blocks) (lambda (_) []))
+                ((symbol-function 'shell-maker-busy) #'ignore)
+                ((symbol-function 'shell-maker-submit)
+                 (lambda () (ert-fail "Submitted an unrelated draft"))))
+        (emacsvox-agent-shell-test--capture-events
+          (agent-shell-experimental--send-steering :state agent-shell--state :prompt "Separate"))
+        (let ((events (emacsvox-agent-shell-test--capture-events
+                        (funcall callback '((outcome . "promptRequired"))))))
+          (should (string-match-p "not sent.*inline draft" (cadr (assq 'notify events))))
+          (should (equal-including-properties draft (buffer-string))))))))
 
 (ert-deftest emacsvox-agent-shell-explicit-input-arrow-exit-cue ()
   "Arrowing out cues browsing once without replacing destination speech."
@@ -13499,6 +13734,19 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                    ((symbol-function 'acp-send-response) #'ignore))
            ,@body)))))
 
+(defun emacsvox-agent-shell-test--request-permission (id title input)
+  "Render a real permission with request ID, TITLE and structured INPUT."
+  (let ((agent-shell-permission-responder-function nil))
+    (agent-shell--on-request
+     :state agent-shell--state
+     :acp-request
+     `((id . ,id) (method . "session/request_permission")
+       (params (sessionId . "test-session")
+               (toolCall (toolCallId . ,(format "call-%d" id)) (title . ,title)
+                         (status . "pending") (kind . "execute") (rawInput . ,input))
+               (options . [((optionId . "allow") (kind . "allow_once") (name . "Allow"))
+                           ((optionId . "reject") (kind . "reject_once") (name . "Reject"))]))))))
+
 (defun emacsvox-agent-shell-test--question-goto (action &optional key value)
   "Find a rendered question ACTION, optionally matching KEY and VALUE."
   (goto-char (point-min))
@@ -13517,6 +13765,155 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   "Return only spoken strings from captured EVENTS."
   (mapcar (lambda (event) (substring-no-properties (cadr event)))
           (seq-filter (lambda (event) (memq (car event) '(speak notify))) events)))
+
+(ert-deftest emacsvox-agent-shell-permission-initial-input ()
+  "Distinguish focused requests without reading arbitrary input or repeating it."
+  (emacsvox-agent-shell-test--with-question
+    (pcase-dolist
+        (`(,id ,title ,input ,expected)
+         '((1 "Bash" ((command . "echo alpha")) "echo alpha")
+           (2 "Bash" ((command . ["echo" "beta"])) "echo beta")
+           (3 "Read" ((path . "src/sample.el") (token . "hidden")) "src/sample.el")
+           (4 "Run echo gamma" ((command_line . "echo gamma")) "echo gamma")
+           (5 "Edit" ((other . "hidden")) "Inspect")
+           (6 "Bash" nil "Inspect")
+           (7 "Fetch" ((url . "https://example.org/sample")) "https://example.org/sample")))
+      (let* ((speech (emacsvox-agent-shell-test--question-speech
+                      (emacsvox-agent-shell-test--capture-events
+                        (emacsvox-agent-shell-test--request-permission id title input))))
+             (words (car speech)))
+        (should (length= speech 1))
+        (should (string-match-p (regexp-quote expected) words))
+        (should-not (string-match-p (regexp-quote expected) words
+                                    (+ (string-match-p (regexp-quote expected) words)
+                                       (length expected))))
+        (should (string-match-p "Choice 1: Allow" words))
+        (should-not (string-match-p "hidden" words))))))
+
+(defun emacsvox-agent-shell-test--permission-update (type id fields)
+  "Send a tool notification of TYPE with ID and FIELDS and return its speech."
+  (emacsvox-agent-shell-test--question-speech
+   (emacsvox-agent-shell-test--capture-events
+     (agent-shell--on-notification
+      :state agent-shell--state :acp-notification
+      `((method . "session/update")
+        (params (sessionId . "test-session")
+                (update (sessionUpdate . ,type) (toolCallId . ,(format "call-%d" id))
+                        (status . "pending") ,@fields)))))))
+
+(ert-deftest emacsvox-agent-shell-permission-prefers-request-input ()
+  "Read the operation in the permission even when the original tool differed."
+  (emacsvox-agent-shell-test--with-question
+    (setq-local emacsvox-agent-shell-speech-level 'response)
+    (pcase-dolist
+        (`(,id ,title ,earlier ,input ,expected)
+         '((1 "Bash" ((rawInput (command . "echo old"))) ((command . "echo current")) "echo current")
+           (2 "Read" ((locations . [((path . "old.el"))])) ((path . "current.el")) "current.el")))
+      (emacsvox-agent-shell-test--permission-update
+       "tool_call" id `((title . ,title) (kind . "execute") ,@earlier))
+      (let ((speech (emacsvox-agent-shell-test--question-speech
+                     (emacsvox-agent-shell-test--capture-events
+                       (emacsvox-agent-shell-test--request-permission id title input)
+                       (call-interactively #'agent-shell-jump-to-latest-permission-button-row)))))
+        (should (length= speech 2))
+        (dolist (words speech)
+          (should (string-match-p (regexp-quote expected) words))
+          (should-not (string-match-p "old" words))))
+      (should-not (emacsvox-agent-shell-test--permission-update
+                   "tool_call_update" id `((rawInput . ,input)))))))
+
+(ert-deftest emacsvox-agent-shell-permission-diff-updates ()
+  "Warn once per change to a pending diff without reading the file contents."
+  (emacsvox-agent-shell-test--with-question
+    (setq-local emacsvox-agent-shell-speech-level 'response)
+    (emacsvox-agent-shell-test--capture-events
+      (emacsvox-agent-shell-test--request-permission 3 "Edit" nil))
+    (pcase-dolist (`(,path ,change ,warn)
+                   '(("sample.el" "private A" t) ("sample.el" "private A" nil)
+                     ("other.el" "private A" t) ("other.el" "private B" t)))
+      (let ((speech (emacsvox-agent-shell-test--permission-update
+                     "tool_call_update" 3
+                     `((content . [((type . "diff") (path . ,path)
+                                    (oldText . "private") (newText . ,change))])))))
+        (if (not warn)
+            (should-not speech)
+          (should (length= speech 1))
+          (should (string-prefix-p "Permission details changed." (car speech)))
+          (should (string-match-p (regexp-quote path) (car speech)))
+          (should-not (string-match-p "private" (car speech))))))))
+
+(ert-deftest emacsvox-agent-shell-permission-background-input ()
+  "Keep structured arguments out of initial and updated background alerts."
+  (emacsvox-agent-shell-test--with-question
+    (let ((speech
+           (emacsvox-agent-shell-test--question-speech
+            (emacsvox-agent-shell-test--capture-events
+              (cl-letf (((symbol-function 'emacsvox-agent-shell--session-focused-p) #'ignore))
+                (emacsvox-agent-shell-test--request-permission
+                 1 "Bash echo alpha" '((command . "echo alpha")))
+                (agent-shell--emit-event
+                 :event 'tool-call-update
+                 :data '((:tool-call-id . "call-1")
+                         (:tool-call (:title . "Bash") (:command . "echo beta")))))))))
+      (should (length= speech 2))
+      (should (string-match-p "Permission request" (car speech)))
+      (should (string-match-p "Permission details changed" (cadr speech)))
+      (should-not (string-match-p "echo" (string-join speech))))))
+
+(ert-deftest emacsvox-agent-shell-permission-background-labels ()
+  "A command in a provider title or choice stays private on another frame."
+  (emacsvox-agent-shell-test--with-question
+    (let ((speech
+           (emacsvox-agent-shell-test--question-speech
+            (emacsvox-agent-shell-test--capture-events
+              (cl-letf (((symbol-function 'emacsvox-agent-shell--session-focused-p) #'ignore))
+                (agent-shell--emit-event
+                 :event 'permission-request
+                 :data '((:request-id . 17)
+                         (:tool-call (:title . "Run echo alpha")
+                                     (:permission-actions ((:kind . "allow_once") (:option-id . "y")
+                                                           (:option . "Allow echo alpha"))))))
+                (agent-shell--emit-event :event 'permission-response
+                                         :data '((:request-id . 17) (:option-id . "y"))))))))
+      (should (length= speech 2))
+      (should (string-match-p "Permission request" (car speech)))
+      (should (string-match-p "Permission granted" (cadr speech)))
+      (should-not (string-match-p "echo alpha" (string-join speech))))))
+
+(ert-deftest emacsvox-agent-shell-permission-transport-small-budget ()
+  "Send the local cue to a frame and release its subscription on exit."
+  (let* ((frame (selected-frame))
+         (before (copy-sequence (frame-parameter frame 'emacsvox-agent-shell-buffers)))
+         (protected (advice-member-p #'emacsvox-agent-shell--protected-frame-stop 'tts-stop)))
+    (emacsvox-agent-shell-test--with-question
+      (emacsvox-agent-shell-subscribe-frame (current-buffer) frame)
+      (let* ((emacsvox-agent-shell-automatic-content-max-characters 1)
+             captured
+             (emacsvox-agent-shell-frame-permission-functions
+              (list (lambda (_frame _key text) (push text captured)))))
+        (emacsvox-agent-shell-test--request-permission 1 "Bash" '((command . "echo alpha")))
+        (should (length= captured 1))
+        (should (string-match-p "Permission request.*[Rr]eview" (car captured)))
+        (should-not (string-match-p "echo" (car captured)))))
+    (should (equal before (frame-parameter frame 'emacsvox-agent-shell-buffers)))
+    (should (eq (not protected)
+                (not (advice-member-p #'emacsvox-agent-shell--protected-frame-stop 'tts-stop))))))
+
+(ert-deftest emacsvox-agent-shell-urgent-small-budget ()
+  "Small limits retain a local cue to inspect the pending decision."
+  (dolist (limit '(1 50 100))
+    (emacsvox-agent-shell-test--with-question
+      (let* ((emacsvox-agent-shell-automatic-content-max-characters limit)
+             (speech (emacsvox-agent-shell-test--question-speech
+                      (emacsvox-agent-shell-test--capture-events
+                        (emacsvox-agent-shell-test--request-permission
+                         1 "Bash" (list (cons 'command (make-string 200 ?a))))
+                        (agent-shell--on-request
+                         :state agent-shell--state
+                         :acp-request (emacsvox-agent-shell-test--question-request))))))
+        (should (string-match-p "Permission request.*[Rr]eview" (car speech)))
+        (should (string-match-p "Answer needed.*C-c q" (cadr speech)))
+        (should-not (string-match-p "aaaaa" (car speech)))))))
 
 (ert-deftest emacsvox-agent-shell-jump-to-pending-question ()
   "Skip settled forms, preserve the draft, and speak once for each jump."
@@ -13637,13 +14034,105 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                      (execute-kbd-macro (kbd "RET"))))))
       (should (equal speech '("Answers sent."))))))
 
+(ert-deftest emacsvox-agent-shell-permission-next-pending-control ()
+  "Identify the next request and choice only when Agent Shell moves there."
+  (dolist (pair '((permission permission) (permission form) (form permission)))
+    (emacsvox-agent-shell-test--with-question
+      (emacsvox-agent-shell--table-navigation-setup)
+      (emacsvox-agent-shell-test--capture-events
+        (cl-loop for kind in pair for id from 1 do
+                 (if (eq kind 'permission)
+                     (emacsvox-agent-shell-test--request-permission
+                      id "Bash" (list (cons 'command (format "echo sample-%d" id))))
+                   (agent-shell--on-request
+                    :state agent-shell--state
+                    :acp-request (emacsvox-agent-shell-test--question-request)))))
+      (if (eq (cadr pair) 'form)
+          (emacsvox-agent-shell-test--question-goto 'submit)
+        (agent-shell-jump-to-latest-permission-button-row))
+      (let* ((submissions
+              (seq-filter (lambda (item) (eq (car item) 'submit))
+                          (emacsvox-agent-shell-test--capture-presentations
+                            (execute-kbd-macro (kbd "RET")))))
+             (speech (mapcar #'cadr submissions)))
+        (should (equal (car speech) (if (eq (cadr pair) 'form)
+                                        "Answers sent." "Permission granted: Allow.")))
+        (if (or (equal pair '(permission permission))
+                (fboundp 'agent-shell--jump-to-latest-pending-prompt-in-all-buffers))
+            (progn
+              (should (length= speech 2))
+              ;; Navigation would stop the confirmation immediately.
+              (dolist (item submissions)
+                (should (eq (emacsvox-aural-interruption-policy-for 'main (nth 4 item)) 'none)))
+              (if (eq (car pair) 'permission)
+                  (progn
+                    (should (get-text-property (point) 'agent-shell-permission-button))
+                    (should (string-match-p "echo sample-1.*Allow, choice 1" (cadr speech)))
+                    (let ((next (emacsvox-agent-shell-test--capture-presentations
+                                  (execute-kbd-macro (kbd "TAB")))))
+                      (should (eq (emacsvox-aural-interruption-policy-for
+                                   'main (nth 4 (assq 'submit next))) 'lane))))
+                (should (get-text-property (point) 'agent-shell-elicitation-control))
+                (should (string-match-p "Choose a destination.*Destination, required" (cadr speech)))))
+          (should (length= speech 1)))))))
+
+(ert-deftest emacsvox-agent-shell-permission-reject-and-cancel ()
+  "Return rejects a request. The interrupt binding cancels it instead."
+  (dolist (key '("RET" "C-c C-c"))
+    (emacsvox-agent-shell-test--with-question
+      (emacsvox-agent-shell--table-navigation-setup)
+      (emacsvox-agent-shell-test--capture-events
+        (dotimes (i 2)
+          (emacsvox-agent-shell-test--request-permission (1+ i) "Read" '((path . "sample")))))
+      (let ((hint (emacsvox-agent-shell-test--question-speech
+                   (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "TAB")))))
+            sent cancelled)
+        (should (string-match-p "Return to reject.*C-c C-c cancels.*stop the turn" (car hint)))
+        (cl-letf (((symbol-function 'acp-send-response)
+                   (lambda (&rest args)
+                     (let ((outcome (map-nested-elt (plist-get args :response) '(:result outcome))))
+                       (push (or (map-elt outcome 'optionId) (map-elt outcome 'outcome)) sent))))
+                  ((symbol-function 'acp-send-notification)
+                   (lambda (&rest args) (push (map-elt (plist-get args :notification) :method) cancelled))))
+          (let ((speech (emacsvox-agent-shell-test--question-speech
+                         (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd key))))))
+            (should-not (string-match-p "Allow" (string-join speech)))))
+        (should (equal sent (list "cancelled" (if (equal key "RET") "reject" "cancelled"))))
+        (should (equal cancelled '("session/cancel")))
+        (should (equal '("No pending permission.")
+                       (emacsvox-agent-shell-test--question-speech
+                        (emacsvox-agent-shell-test--capture-events
+                          (call-interactively #'agent-shell-jump-to-latest-permission-button-row)))))))))
+
+(ert-deftest emacsvox-agent-shell-question-decline-consequences ()
+  "Describe whether declining interrupts other pending questions."
+  (emacsvox-agent-shell-test--with-question
+    (dolist (id '(100 101))
+      (let ((request (emacsvox-agent-shell-test--question-request)))
+        (setf (map-elt request 'id) id)
+        (emacsvox-agent-shell-test--capture-events
+          (agent-shell--on-request :state agent-shell--state :acp-request request))))
+    (emacsvox-agent-shell-test--question-goto 'decline)
+    (let ((hint (car (emacsvox-agent-shell-test--question-speech
+                      (emacsvox-agent-shell-test--capture-events
+                        (emacsvox-agent-shell--question-feedback)))))
+          (stops (version<= "1.0.6" agent-shell--version)) sent)
+      (should (eq (and (string-match-p "stop the turn" hint) t) stops))
+      (cl-letf (((symbol-function 'acp-send-notification)
+                 (lambda (&rest args) (push (map-elt (plist-get args :notification) :method) sent))))
+        (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "RET"))))
+      (should (equal sent (and stops '("session/cancel"))))
+      (should (eq (map-nested-elt agent-shell--state '(:elicitations 101 :status))
+                  (if stops 'cancelled 'pending))))))
+
 (when (fboundp 'agent-shell--jump-to-latest-pending-prompt-in-all-buffers)
   (ert-deftest emacsvox-agent-shell-question-next-pending-form ()
     "Submitting a form announces the answer and the next pending control."
     (emacsvox-agent-shell-test--with-question
       (dolist (id '(100 101))
         (let ((request (emacsvox-agent-shell-test--question-request)))
-          (setf (map-elt request 'id) id)
+          (setf (map-elt request 'id) id
+                (map-elt (map-elt request 'params) 'message) (format "Where to copy file %d?" id))
           (emacsvox-agent-shell-test--capture-events
             (agent-shell--on-request :state agent-shell--state :acp-request request))))
       (emacsvox-agent-shell-test--question-goto 'submit)
@@ -13652,7 +14141,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                        (execute-kbd-macro (kbd "RET"))))))
         (should (equal (car speech) "Answers sent."))
         (should (= (length speech) 2))
-        (should (string-prefix-p "Destination, required." (cadr speech)))
+        (should (string-match-p "Where to copy file 101.*Destination, required" (cadr speech)))
         (should (equal 101 (map-elt (get-text-property
                                      (point) 'agent-shell-elicitation-control) :id)))))))
 
@@ -13999,7 +14488,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
          (back-process (make-pipe-process :name "back speech" :noquery t)))
     (unwind-protect
         (save-window-excursion
-          (with-temp-buffer
+          (emacsvox-agent-shell-test--with-session-buffer
             (let ((shell (current-buffer)) destinations)
               (setq major-mode 'agent-shell-mode)
               (setq-local agent-shell--state (agent-shell--make-state :buffer shell)
@@ -14025,6 +14514,64 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (delete-frame back)
       (delete-process front-process)
       (delete-process back-process))))
+
+(ert-deftest emacsvox-agent-shell-graphical-shared-speaker-focus ()
+  "A focused reply wins once per speaker regardless of subscription order."
+  (skip-unless (display-graphic-p))
+  (let* ((front (selected-frame)) (back (make-frame))
+         (left (make-pipe-process :name "left speech" :noquery t))
+         (right (make-pipe-process :name "right speech" :noquery t))
+         (emacsvox-agent-shell-foreground-speech-level 'response)
+         (emacsvox-agent-shell-background-speech-level 'notify)
+         (emacsvox-agent-shell-signal-processing t))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (separate '(nil t))
+            (when separate
+              (emacsvox-frame-speech-attach front left)
+              (emacsvox-frame-speech-attach back right))
+            (dolist (order (list (list front back) (list back front)))
+              (emacsvox-agent-shell-test--with-session-buffer
+                (let ((shell (current-buffer)) replies notifications)
+                  (setq major-mode 'agent-shell-mode)
+                  (setq-local agent-shell--state (agent-shell--make-state :buffer shell)
+                              emacsvox-agent-shell-speech-level 'auto
+                              emacsvox-comint-autospeak t
+                              agent-shell-section-functions '(emacsvox-agent-shell--record-response-section))
+                  (set-window-buffer (frame-selected-window front) shell)
+                  (set-window-buffer (frame-selected-window back) (get-buffer-create "*scratch*"))
+                  (dolist (frame order) (emacsvox-agent-shell-subscribe-frame shell frame))
+                  (emacsvox-agent-shell--lifecycle-event-setup)
+                  (emacsvox-agent-shell--permission-event-setup)
+                  (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                             (lambda (text &rest _) (push (cons (selected-frame) text) replies)))
+                            ((symbol-function 'emacsvox-aural-submit-actions) #'ignore)
+                            ((symbol-function 'tts-notify)
+                             (lambda (text &rest _) (push (cons (selected-frame) text) notifications)))
+                            ((symbol-function 'tts-stop) #'ignore)
+                            ((symbol-function 'tts-notify-icon) #'ignore))
+                    (agent-shell--emit-event :event 'input-submitted)
+                    (emacsvox-agent-shell-test--render-response-section
+                     :namespace-id "turn" :block-id "1-agent_message_chunk" :body "Answer")
+                    (agent-shell--emit-event :event 'turn-complete :data '((:stop-reason . "end_turn")))
+                    (should (equal replies (list (cons front "Answer"))))
+                    (should (equal (mapcar #'car notifications) (and separate (list back))))
+                    (setq replies nil notifications nil)
+                    (agent-shell--emit-event
+                     :event 'permission-request
+                     :data '((:request-id . 42) (:tool-call-id . "run")
+                             (:tool-call (:title . "Bash") (:raw-input (command . "echo alpha")))))
+                    (should (equal (mapcar #'car replies) (list front)))
+                    (should (string-match-p "echo alpha" (cdar replies)))
+                    (should (equal (mapcar #'car notifications) (and separate (list back))))
+                    (when separate
+                      (should (string-match-p "Permission request" (cdar notifications)))
+                      (should-not (string-match-p "echo alpha" (cdar notifications))))))))))
+      (emacsvox-frame-speech-detach front)
+      (emacsvox-frame-speech-detach back)
+      (delete-frame back t)
+      (delete-process left)
+      (delete-process right))))
 
 (ert-deftest emacsvox-agent-shell-graphical-pending-shared-speech ()
   "A pending update still reaches a subscriber sharing the desktop speaker."
@@ -14183,6 +14730,59 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (should (= (length speech) 1))
             (should (string-match-p "region.*copied" (car speech)))))))))
 
+(ert-deftest emacsvox-agent-shell-switch-buffer-speaks-destination ()
+  "The picker announces an actual selection once and stays quiet on quit."
+  (save-window-excursion
+    (emacsvox-agent-shell-test--with-current-session
+      (let ((shell (current-buffer)) (agent-shell-prefer-viewport-interaction nil))
+        (map-put! agent-shell--state :agent-config '((:buffer-name . "Claude")))
+        (setf (map-elt (map-elt agent-shell--state :session) :title) "Selected session")
+        (switch-to-buffer "*scratch*")
+        (cl-letf (((symbol-function 'agent-shell--read-shell-buffer)
+                   (lambda (&rest _) (signal 'quit nil))))
+          (should-not (emacsvox-agent-shell-test--question-speech
+                       (emacsvox-agent-shell-test--capture-events
+                         (condition-case nil (call-interactively #'agent-shell-switch-buffer)
+                           (quit nil))))))
+        (cl-letf (((symbol-function 'agent-shell--read-shell-buffer) (lambda (&rest _) shell)))
+          (let ((speech (emacsvox-agent-shell-test--question-speech
+                         (emacsvox-agent-shell-test--capture-events
+                           (call-interactively #'agent-shell-switch-buffer)))))
+            (should (eq shell (current-buffer)))
+            (should (length= speech 1))
+            (should (string-match-p "Selected session" (car speech)))))))))
+
+(ert-deftest emacsvox-agent-shell-rename-confirms-actual-session ()
+  "Confirm the marked shell and accepted title only after a successful rename."
+  (dolist (result '(success failure expired))
+    (emacsvox-agent-shell-test--with-current-session
+      (let ((shell (current-buffer)) request)
+        (map-put! agent-shell--state :base-buffer-name "Claude @ demo<2>")
+        (map-put! agent-shell--state :supports-session-set-title t)
+        (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "Proposed"))
+                  ((symbol-function 'acp-send-request) (lambda (&rest args) (setq request args))))
+          (should-not
+           (emacsvox-agent-shell-test--question-speech
+            (emacsvox-agent-shell-test--capture-events
+              (if (fboundp 'agent-shell-buffer-list-rename)
+                  (with-temp-buffer
+                    (setq-local agent-shell-buffer-list--marked (list shell))
+                    (call-interactively #'agent-shell-buffer-list-rename))
+                (call-interactively #'agent-shell-rename-session))))))
+        (should (equal (map-elt (plist-get request :request) :method) "session/set_title"))
+        (when (eq result 'expired) (emacsvox-agent-shell--interaction-cleanup))
+        (let ((speech (emacsvox-agent-shell-test--question-speech
+                       (emacsvox-agent-shell-test--capture-events
+                         (cl-letf (((symbol-function 'emacsvox-agent-shell--session-focused-p) #'ignore))
+                           (if (eq result 'failure)
+                               (funcall (plist-get request :on-failure) '((message . "Refused")) nil)
+                             (funcall (plist-get request :on-success) '((title . "Accepted")))))))))
+          (should (equal speech
+                         (pcase result
+                           ('success '("Claude @ demo<2>. Session renamed to Accepted."))
+                           ('failure '("Claude @ demo<2>. Could not rename session. Refused"))
+                           ('expired nil)))))))))
+
 (when (fboundp 'agent-shell-list-buffers)
   (ert-deftest emacsvox-agent-shell-buffer-list-actions ()
     "Read the affected session and preserve native actions across refreshes."
@@ -14226,6 +14826,14 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                     (goto-char (point-min))
                     (should (equal (press ".") '("alpha, First task, ready")))))
                 (press "g")
+                (press "<down>")
+                (should (equal (press "m") '("Marked beta, Second task, ready")))
+                (should (eobp))
+                (should (equal (press "<up>") '("Marked, beta, Second task, ready")))
+                (should (equal (press ".") '("Marked, beta, Second task, ready")))
+                (press "u")
+                (should (equal (press "<up>") '("beta, Second task, ready")))
+                (press "<up>")
                 (should (equal (press "m") '("Marked alpha, First task, ready")))
                 (should (eq second (tabulated-list-get-id)))
                 (when (version<= "1.0.8" agent-shell--version)

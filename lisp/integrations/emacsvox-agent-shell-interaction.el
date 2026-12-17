@@ -54,10 +54,16 @@
 (declare-function emacsvox-agent-shell--session-buffer
                   "emacsvox-agent-shell-presentation" (&optional buffer))
 (declare-function emacsvox-agent-shell--nonempty-text "emacsvox-agent-shell-presentation" (value))
+(declare-function emacsvox-agent-shell--permission-field-text "emacsvox-agent-shell-presentation" (text label))
+(declare-function emacsvox-agent-shell--permission-button-feedback "emacsvox-agent-shell" (&optional entry-occasion))
 (declare-function emacsvox-agent-shell--submit-text-feedback
                   "emacsvox-agent-shell-presentation" (text facts occasion &optional icon delivery-policy replacement-key))
 (declare-function agent-shell-markdown-open-link-at-point "agent-shell-markdown" (&optional pos))
 (defvar agent-shell--state)
+(defvar agent-shell--version)
+(defvar agent-shell-persistent-prompt-enabled)
+(defvar comint-last-prompt)
+(declare-function agent-shell--prompt-input-start "agent-shell-prompt" ())
 
 (declare-function emacsvox-agent-shell--header-state
                   "emacsvox-agent-shell-presentation" (&optional buffer))
@@ -262,7 +268,10 @@ and leave point and any unsent draft in place."
          (speech
           (pcase action
             ('submit "Submit answers. Press Return to submit.")
-            ('decline "Decline question. Press Return to decline.")
+            ('decline
+             (if (version<= "1.0.6" agent-shell--version)
+                 "Decline question. Return will stop the turn and cancel other pending requests."
+               "Decline question. Press Return to decline."))
             (_ (format "%s%s. %s%s"
                        (if same-field "" (format "%s, %s. " label requirement))
                        (pcase action
@@ -333,6 +342,20 @@ Omit the field heading when moving between controls in the same question."
          (ems--this-line) '(:role agent-question) 'navigation 'item)))
     result))
 
+(defun emacsvox-agent-shell--pending-control-feedback ()
+  "Identify the pending request and control where Agent Shell left point."
+  (if-let* ((data (emacsvox-agent-shell--question-at-point))
+            (form (cadr data))
+            ((eq (map-elt form :status) 'pending))
+            (presentation (apply #'emacsvox-agent-shell--question-presentation data)))
+      (emacsvox-agent-shell--submit-text-feedback
+       (concat (or (emacsvox-agent-shell--permission-field-text
+                    (map-elt form :message) "question")
+                   "Next question")
+               " " (car presentation))
+       (cadr presentation) 'state-change 'item)
+    (emacsvox-agent-shell--permission-button-feedback 'state-change)))
+
 (defun emacsvox-agent-shell--question-action-around (original &rest arguments)
   "Run ORIGINAL with ARGUMENTS and speak its confirmed question change.
 On a linked control, a prefixed action opens the link without changing answers."
@@ -353,9 +376,11 @@ On a linked control, a prefixed action opens the link without changing answers."
              (ems--message-filter
               (concat "\\(?:" ems--message-filter "\\|\\`\\(?:Answer sent\\|Declined\\)\\'\\)")))
         (prog1 (apply original arguments)
-          (when-let* ((after (emacsvox-agent-shell--question-at-point))
-                      ((eq (map-elt (cadr after) :status) 'pending)))
-            (emacsvox-agent-shell--question-feedback 'state-change))))))))
+          (if (eq (map-elt control :action) 'submit)
+              (emacsvox-agent-shell--pending-control-feedback)
+            (when-let* ((after (emacsvox-agent-shell--question-at-point))
+                        ((eq (map-elt (cadr after) :status) 'pending)))
+              (emacsvox-agent-shell--question-feedback 'state-change)))))))))
 
 (defun emacsvox-agent-shell--question-event (event)
   "Present question EVENT with session speech policy and semantic facts."
@@ -486,14 +511,43 @@ Newly advertised options establish a baseline; they are not value changes."
       (list :agent-steering-result result))
      (if (memq result '(declined detached)) 'warn-user 'select-object))))
 
+(defun emacsvox-agent-shell--rename-callback (buffer callback success)
+  "Run CALLBACK and report the confirmed rename or failure for BUFFER.
+SUCCESS selects the accepted title after Agent Shell updates its state."
+  (let ((generation (buffer-local-value 'emacsvox-agent-shell--callback-generation buffer)))
+    (lambda (&rest response)
+      (let ((ems--message-filter
+             (concat "\\(?:" ems--message-filter
+                     "\\|\\`\\(?:Renamed session\\|Could not rename session\\): \\)")))
+        (prog1 (apply callback response)
+          (when (emacsvox-agent-shell--callback-current-p buffer generation)
+            (with-current-buffer buffer
+              (emacsvox-agent-shell--notify-event
+               (if success
+                   (format "Session renamed to %s." (map-nested-elt agent-shell--state '(:session :title)))
+                 (string-trim-right
+                  (concat "Could not rename session. "
+                          (emacsvox-agent-shell--nonempty-text (map-elt (car response) 'message)))))
+               (emacsvox-agent-shell--presentation-facts
+                'agent-session (if success 'state-changed 'operation-failed))
+               (if success 'select-object 'warn-user) 'state-change))))))))
+
 (defun emacsvox-agent-shell--send-request-around (original &rest arguments)
-  "Present steering outcomes and setting confirmations around ORIGINAL.
+  "Present steering, rename and settings outcomes around ORIGINAL.
 Only structured request methods establish authority.  Preserve the original
 callbacks, arguments, return values, and transport behavior."
   (let* ((method (map-nested-elt (plist-get arguments :request) '(:method)))
          (steering (equal method "_session/steering"))
          (setting (equal method "session/set_config_option"))
          (buffer (map-elt (plist-get arguments :state) :buffer)))
+    (when (and (equal method "session/set_title") (buffer-live-p buffer)
+               (ems-interactive-p 'agent-shell-rename-session))
+      (setq arguments (copy-sequence arguments))
+      (dolist (key '(:on-success :on-failure))
+        (when-let* ((callback (plist-get arguments key)))
+          (setq arguments (plist-put arguments key
+                                     (emacsvox-agent-shell--rename-callback
+                                      buffer callback (eq key :on-success)))))))
     (if (not (and (or steering setting) (buffer-live-p buffer)))
         (apply original arguments)
       (let* ((generation (buffer-local-value 'emacsvox-agent-shell--callback-generation buffer))
@@ -531,10 +585,20 @@ callbacks, arguments, return values, and transport behavior."
                              (concat "\\(?:" ems--message-filter "\\|"
                                      setting-message-regexp "\\)")
                            ems--message-filter)))
-                   (when success (apply success response))
+                   (when success
+                     (if (not steering)
+                         (apply success response)
+                       (condition-case nil
+                           (apply success response)
+                         (emacsvox-agent-shell--draft-conflict
+                          (setq steering-outcome 'draft-conflict)))))
                    (when (and steering (emacsvox-agent-shell--callback-current-p buffer generation))
                      (with-current-buffer buffer
-                       (emacsvox-agent-shell--steering-feedback steering-outcome)))))))
+                       (if (eq steering-outcome 'draft-conflict)
+                           (emacsvox-agent-shell--notify-event
+                            "Steered prompt not sent. Send or clear the inline draft and try again."
+                            '(:role agent-session :events (operation-failed)) 'warn-user)
+                         (emacsvox-agent-shell--steering-feedback steering-outcome))))))))
         (when steering
           (setq arguments
                 (plist-put
@@ -601,8 +665,8 @@ callbacks, arguments, return values, and transport behavior."
   "Return the current queue length."
   (length (map-elt agent-shell--state :pending-prompts)))
 
-(defun emacsvox-agent-shell--queue-feedback (state)
-  "Announce queue STATE and its remaining prompt count."
+(defun emacsvox-agent-shell--queue-feedback (state &optional reason)
+  "Announce queue STATE, remaining prompt count and optional pause REASON."
   (let ((count (emacsvox-agent-shell--pending-prompt-count)))
     (emacsvox-agent-shell--notify-event
      (if (eq state 'started)
@@ -612,8 +676,8 @@ callbacks, arguments, return values, and transport behavior."
                (format "%d queued prompts started together. %d remaining."
                        submitted count)
              (format "Queued prompt started. %d remaining." count)))
-       (format "Queue paused. %d %s waiting. Resume with M-x agent-shell-prompt-queue-resume."
-               count (if (= count 1) "prompt" "prompts")))
+       (format "Queue paused. %d %s waiting. %sResume with M-x agent-shell-prompt-queue-resume."
+               count (if (= count 1) "prompt" "prompts") (or reason "")))
      (emacsvox-agent-shell--presentation-facts
       'agent-session 'agent-queue-changed nil
       (list :agent-queue-state state :agent-queue-count count))
@@ -622,11 +686,51 @@ callbacks, arguments, return values, and transport behavior."
 (declare-function emacsvox-agent-shell--input-write-around
                   "emacsvox-agent-shell-motion" (original args))
 
+(defun emacsvox-agent-shell--queue-with-draft (original arguments pending start)
+  "Run ORIGINAL on ARGUMENTS with the live draft from START set aside.
+Restore PENDING only on a local failure before Agent Shell takes the input."
+  (let ((prompt comint-last-prompt)
+        (origin (point))
+        (draft (buffer-substring start (point-max)))
+        (group (prepare-change-group))
+        completed)
+    (unwind-protect
+        (progn
+          (activate-change-group group)
+          ;; Agent Shell normally saves a trimmed copy and moves to the end.
+          ;; Keep indentation, attachment properties and the editing position.
+          (delete-region start (point-max))
+          (prog1 (apply original arguments)
+            (setq completed t)))
+      (if (and (not completed) emacsvox-agent-shell--queue-start-count
+               (eq prompt comint-last-prompt))
+          (progn
+            (cancel-change-group group)
+            (map-put! agent-shell--state :pending-prompts pending)
+            (goto-char origin))
+        (accept-change-group group)
+        ;; Never requeue accepted input, even if a later callback fails.
+        (when-let* ((new-start (agent-shell--prompt-input-start))
+                    ((= new-start (point-max))))
+          (goto-char new-start)
+          (insert draft)
+          (when (>= origin start)
+            (goto-char (+ new-start (- origin start)))))))))
+
 (defun emacsvox-agent-shell--queue-process-around (original &rest arguments)
-  "Capture ORIGINAL's queue size so public input events describe actual draining."
-  (let ((emacsvox-agent-shell--queue-start-count
-         (emacsvox-agent-shell--pending-prompt-count)))
-    (emacsvox-agent-shell--input-write-around original arguments)))
+  "Protect an inline draft while ORIGINAL processes queued ARGUMENTS."
+  (let* ((pending (map-elt agent-shell--state :pending-prompts))
+         (start (and pending (agent-shell--prompt-input-start)))
+         (emacsvox-agent-shell--queue-start-count (length pending)))
+    (cond
+     ((not (and start (< start (point-max))))
+      (emacsvox-agent-shell--input-write-around original arguments))
+     ((not agent-shell-persistent-prompt-enabled)
+      ;; Without a persistent prompt there is nowhere to restore a draft.
+      (emacsvox-agent-shell--queue-feedback 'paused "Send or clear the inline draft. "))
+     (t
+      (emacsvox-agent-shell--input-write-around
+       #'emacsvox-agent-shell--queue-with-draft (list original arguments pending start))))))
 
 (defun emacsvox-agent-shell--queue-display-after (&rest _)
   "Announce the pending queue that Agent Shell has paused."

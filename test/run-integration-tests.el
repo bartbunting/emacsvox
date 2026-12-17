@@ -25,6 +25,7 @@
     emacsvox-agent-shell-document-preview-graphical-feedback
     emacsvox-agent-shell-pending-question-graphical-frames
     emacsvox-agent-shell-graphical-frame-processing-cues
+    emacsvox-agent-shell-graphical-shared-speaker-focus
     emacsvox-agent-shell-graphical-pending-shared-speech
     emacsvox-agent-shell-streamed-output-graphical-reading
     emacsvox-agent-shell-live-input-graphical-visual-speech

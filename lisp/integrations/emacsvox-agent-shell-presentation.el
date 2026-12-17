@@ -87,11 +87,9 @@
                    (derived-mode-p 'agent-shell-mode)))
         shell-buffer))))
 
-(defun emacsvox-agent-shell--session-focused-p (&optional buffer)
-  "Return non-nil when BUFFER's agent-shell session has keyboard focus.
-A selected viewport counts as focus for its associated shell buffer."
-  (let* ((shell-buffer (or buffer (current-buffer)))
-         (selected-buffer (window-buffer (selected-window))))
+(defun emacsvox-agent-shell--session-in-window-p (shell-buffer window)
+  "Return non-nil if WINDOW shows SHELL-BUFFER or its viewport."
+  (let ((selected-buffer (window-buffer window)))
     (and (buffer-live-p shell-buffer)
          (or (eq shell-buffer selected-buffer)
              (and (buffer-live-p selected-buffer)
@@ -103,6 +101,10 @@ A selected viewport counts as focus for its associated shell buffer."
                          (emacsvox-agent-shell--viewport-session-buffer
                           selected-buffer)))))))))
 
+(defun emacsvox-agent-shell--session-focused-p (&optional buffer)
+  "Return non-nil when BUFFER's shell or its viewport has keyboard focus."
+  (emacsvox-agent-shell--session-in-window-p (or buffer (current-buffer)) (selected-window)))
+
 (defun emacsvox-agent-shell--session-label (&optional buffer)
   "Return a concise spoken label for agent-shell BUFFER."
   (let* ((name (buffer-name (or buffer (current-buffer))))
@@ -113,6 +115,13 @@ A selected viewport counts as focus for its associated shell buffer."
     (if (and trimmed (not (string-empty-p trimmed)))
         trimmed
       "Agent shell")))
+
+(defun emacsvox-agent-shell--notification-label ()
+  "Identify the shell without reading a title seeded from the first prompt."
+  (let ((state (bound-and-true-p agent-shell--state)))
+    (or (emacsvox-agent-shell--nonempty-text (map-elt state :base-buffer-name))
+        (and (map-nested-elt state '(:session :title)) "Agent shell")
+        (emacsvox-agent-shell--session-label))))
 
 (defun emacsvox-agent-shell--effective-speech-level (&optional buffer)
   "Return the automatic speech level currently effective for BUFFER."
@@ -149,9 +158,10 @@ ATTRIBUTES is a property list of registered semantic attributes."
         (1+ (cl-count ?\n text :start cut))))
 
 (defun emacsvox-agent-shell--bounded-text-with-notice
-    (text limit notice-function)
+    (text limit notice-function &optional fallback)
   "Bound TEXT to LIMIT, appending NOTICE-FUNCTION's omission description.
 
+Use the local FALLBACK when the notice leaves too little room for a cue.
 NOTICE-FUNCTION receives omitted character and affected-line counts.  Keep a
 word boundary when one is available without discarding the entire opening."
   (if (or (not (integerp limit))
@@ -163,8 +173,10 @@ word boundary when one is available without discarding the entire opening."
            (initial-notice
             (funcall notice-function
                      (car initial-counts) (cdr initial-counts))))
-      (if (>= (length initial-notice) limit)
-          (substring initial-notice 0 limit)
+      (cond
+       ((and fallback (< limit (+ (length initial-notice) (length fallback)))) fallback)
+       ((>= (length initial-notice) limit) (substring initial-notice 0 limit))
+       (t
         (let* ((available (- limit (length initial-notice)))
                (prefix (substring text 0 available))
                (next-character (aref text available))
@@ -182,7 +194,7 @@ word boundary when one is available without discarding the entire opening."
                 (emacsvox-agent-shell--omitted-span-counts text cut))
                (notice
                 (funcall notice-function (car counts) (cdr counts))))
-          (concat preview notice))))))
+          (concat preview notice)))))))
 
 (defun emacsvox-agent-shell--automatic-inspection-hint (facts)
   "Return an explicit inspection hint appropriate for semantic FACTS."
@@ -193,6 +205,15 @@ word boundary when one is available without discarding the entire opening."
     ('permission-request
      "Review the permission prompt for complete details.")
     (_ "Inspect the Agent Shell buffer for complete content.")))
+
+(defun emacsvox-agent-shell--request-cue (facts)
+  "Return a local inspection cue for a blocking request in FACTS."
+  (when-let* ((cue (pcase (car (plist-get facts :events))
+                     ('agent-question-requested "Answer needed. Press C-c q to review.")
+                     ('agent-permission-requested "Permission request. Review it in Agent Shell.")
+                     ('agent-permission-details-updated "Permission changed. Review it in Agent Shell."))))
+    (if (emacsvox-agent-shell--session-focused-p) cue
+      (concat (emacsvox-agent-shell--notification-label) ". " cue))))
 
 (defun emacsvox-agent-shell--limit-automatic-content
     (text facts &optional inspection-hint)
@@ -207,7 +228,10 @@ INSPECTION-HINT overrides the role-sensitive route to complete content."
       characters (if (= characters 1) "character" "characters")
       lines (if (= lines 1) "line" "lines")
       (or inspection-hint
-          (emacsvox-agent-shell--automatic-inspection-hint facts))))))
+          (emacsvox-agent-shell--automatic-inspection-hint facts))))
+   (and (integerp emacsvox-agent-shell-automatic-content-max-characters)
+        (> (length text) emacsvox-agent-shell-automatic-content-max-characters)
+        (emacsvox-agent-shell--request-cue facts))))
 
 (defconst emacsvox-agent-shell--permission-field-max-characters 160
   "Maximum untrusted characters retained in one permission speech field.")
@@ -234,7 +258,7 @@ SEPARATOR defaults to a sentence boundary between the session label and TEXT."
   (let ((speech
          (emacsvox-agent-shell--limit-automatic-content
           (format "%s%s%s"
-                  (emacsvox-agent-shell--session-label)
+                  (emacsvox-agent-shell--notification-label)
                   (or separator ". ")
                   text)
           facts)))
@@ -249,9 +273,11 @@ SEPARATOR defaults to a sentence boundary between the session label and TEXT."
 (defun emacsvox-agent-shell--deliver-announcement
     (facts occasion icon text &optional delivery-policy)
   "Deliver ICON and TEXT under FACTS and OCCASION for the current session.
+Functional TEXT receives the destination's focus state before delivery.
 When DELIVERY-POLICY is non-nil, it governs the complete foreground or
 background transaction."
   (let* ((focused (emacsvox-agent-shell--session-focused-p))
+         (text (if (functionp text) (funcall text focused) text))
          (deliver
           (lambda ()
             (if focused
@@ -779,13 +805,16 @@ and REPLACEMENT-KEY control interruption of the complete bounded submission."
 
 (defun emacsvox-agent-shell--notify-event (text facts &optional icon occasion)
   "Submit bounded asynchronous TEXT and FACTS on the notification lane.
+Functional TEXT receives the destination's focus state before delivery.
 ICON belongs to the same transaction.  Background text identifies its shell."
-  (let ((speech
-         (when text
-           (emacsvox-agent-shell--limit-automatic-content
-            (if (emacsvox-agent-shell--session-focused-p) text
-              (concat (emacsvox-agent-shell--session-label) ". " text))
-            facts))))
+  (let* ((focused (and text (emacsvox-agent-shell--session-focused-p)))
+         (text (if (functionp text) (funcall text focused) text))
+         (speech
+          (when text
+            (emacsvox-agent-shell--limit-automatic-content
+             (if focused text
+               (concat (emacsvox-agent-shell--notification-label) ". " text))
+             facts))))
     (apply (if speech #'emacsvox-aural-submit #'emacsvox-aural-submit-actions)
            (append
             (when speech (list speech))

@@ -72,6 +72,9 @@
 (declare-function emacsvox-agent-shell--interaction-cleanup
                   "emacsvox-agent-shell-interaction" ())
 (declare-function agent-shell-initialized-p "agent-shell" t)
+(declare-function agent-shell--raw-input-command "agent-shell" (acp-raw-input))
+(declare-function agent-shell--raw-input-file-path "agent-shell" (raw-input))
+(declare-function agent-shell--tool-call-file-paths "agent-shell" (tool-call))
 (declare-function emacsvox-agent-shell--config-options
                   "emacsvox-agent-shell-interaction" ())
 (declare-function emacsvox-agent-shell--observe-config-options
@@ -602,32 +605,49 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
   "Speak collected rendered turn content once and finish the current turn."
   (setq emacsvox-agent-shell--response-turn-active-p nil
         emacsvox-agent-shell--latest-turn-outcome 'completed)
-  (when-let* ((answer
-               (or
-                (emacsvox-agent-shell--deliver-pending-blocks
-                 (current-buffer)
-                 (copy-sequence
-                  emacsvox-agent-shell--pending-speech-qualified-ids))
-                (emacsvox-agent-shell--rendered-latest-agent-answer))))
+  ;; A tool-only turn has no new answer.  Searching the transcript here
+  ;; could promote text from an earlier cancelled turn.
+  (when-let* ((answer (emacsvox-agent-shell--deliver-pending-blocks
+                       (current-buffer)
+                       (copy-sequence emacsvox-agent-shell--pending-speech-qualified-ids))))
     (setq emacsvox-agent-shell--last-completed-answer answer)))
 
+(defun emacsvox-agent-shell--permission-input (tool)
+  "Return the operation requested by TOOL without arbitrary input or file contents.
+Agent Shell merges requests into earlier tool calls. The request can
+replace raw input while leaving an older command or location in place."
+  (let ((raw (map-elt tool :raw-input)))
+    (or (ignore-errors (agent-shell--raw-input-command raw))
+        (ignore-errors (agent-shell--raw-input-file-path raw))
+        (and (listp raw) (map-elt raw 'url))
+        (and (not raw) (map-elt tool :command))
+        (ignore-errors (car (agent-shell--tool-call-file-paths tool)))
+        (if raw (and (listp raw) (map-elt raw 'description))
+          (map-elt tool :description)))))
+
+(defun emacsvox-agent-shell--permission-operation (tool id)
+  "Describe the operation of TOOL identified by ID for focused inspection."
+  (let* ((raw (map-elt tool :raw-input))
+         (title (or (emacsvox-agent-shell--permission-field-text
+                     (map-elt tool :title) "permission description")
+                    (when-let* ((name (emacsvox-agent-shell--permission-field-text
+                                       id "tool identifier")))
+                      (concat "Tool " name))
+                    "Unknown tool"))
+         (detail (emacsvox-agent-shell--permission-field-text
+                  (emacsvox-agent-shell--permission-input tool) "tool input")))
+    (cond
+     (detail (if (string-search detail title) title (concat title ". " detail)))
+     ((or raw (map-elt tool :kind) (not (map-elt tool :title)))
+      (concat title ". Inspect the operation before deciding"))
+     (t title))))
+
 (defun emacsvox-agent-shell--permission-announcement (event)
-  "Return a semantic announcement for permission request EVENT."
+  "Describe the operation and choices of permission EVENT for a focused session."
   (let* ((data (map-elt event :data))
          (tool-call (map-elt data :tool-call))
          (tool-call-id (map-elt data :tool-call-id))
-         (title (map-elt tool-call :title))
-         (spoken-title
-          (emacsvox-agent-shell--permission-field-text
-           title "permission description"))
-         (spoken-tool-call-id
-          (emacsvox-agent-shell--permission-field-text
-           tool-call-id "tool identifier"))
-         (description
-          (cond
-           (spoken-title)
-           (spoken-tool-call-id (format "Tool %s" spoken-tool-call-id))
-           (t "Unknown tool")))
+         (description (emacsvox-agent-shell--permission-operation tool-call tool-call-id))
          (choices
           (cl-loop
            for action in (append (map-elt tool-call :permission-actions) nil)
@@ -679,7 +699,10 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
      (emacsvox-agent-shell--presentation-facts
       'permission-request 'agent-permission-requested)
      'notification 'warn-user
-     (emacsvox-agent-shell--permission-announcement event)
+     ;; The command can be part of the title or any choice label.
+     (lambda (focused)
+       (if focused (emacsvox-agent-shell--permission-announcement event)
+         "Permission request. Review the operation in Agent Shell."))
      'urgent)))
 
 (defun emacsvox-agent-shell--handle-permission-response (event)
@@ -698,7 +721,8 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
                   (lambda (candidate)
                     (equal option-id (map-elt candidate :option-id)))
                   actions))
-         (option (map-elt action :option))
+         (option (emacsvox-agent-shell--permission-field-text
+                  (map-elt action :option) "permission choice"))
          (kind (map-elt action :kind)))
     (when (and key
                (hash-table-p emacsvox-agent-shell--permission-action-cache))
@@ -729,11 +753,15 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
           ('denied
            (emacsvox-agent-shell--deliver-announcement
             facts 'state-change 'close-object
-            (format "Permission denied: %s." (or option "Reject"))))
+            (lambda (focused)
+              (if focused (format "Permission denied: %s." (or option "Reject"))
+                "Permission denied."))))
           ('allowed
            (emacsvox-agent-shell--deliver-announcement
             facts 'state-change 'select-object
-            (format "Permission granted: %s." (or option "Allow"))))
+            (lambda (focused)
+              (if focused (format "Permission granted: %s." (or option "Allow"))
+                "Permission granted."))))
           (_
            (emacsvox-agent-shell--deliver-announcement
             facts 'state-change
@@ -942,9 +970,11 @@ status and terminal-output history so late updates remain deduplicated."
                   'completed)))
       ('input-submitted
        (emacsvox-agent-shell--begin-response-turn)
-       (when (and emacsvox-agent-shell--queue-start-count
-                  (emacsvox-agent-shell--speech-level-at-least-p 'notify))
-         (emacsvox-agent-shell--queue-feedback 'started)))
+       (when emacsvox-agent-shell--queue-start-count
+         (unwind-protect
+             (when (emacsvox-agent-shell--speech-level-at-least-p 'notify)
+               (emacsvox-agent-shell--queue-feedback 'started))
+           (setq emacsvox-agent-shell--queue-start-count nil))))
       ('config-option-update
        (emacsvox-agent-shell--observe-config-options
         (map-nested-elt event '(:data :config-options))
@@ -1130,8 +1160,11 @@ Returns one of: \\='agent-message, \\='user-message, \\='thought,
 
 (defun emacsvox-agent-shell--permission-details (tool)
   "Snapshot TOOL's requested operation, excluding output and progress."
-  (copy-tree (mapcar (lambda (key) (map-elt tool key))
-                     '(:title :description :command :raw-input))))
+  ;; A later notification may fill the derived command from unchanged input.
+  ;; A changed diff matters even if the displayed file name stays the same.
+  (copy-tree (cons (emacsvox-agent-shell--permission-input tool)
+                   (mapcar (lambda (key) (map-elt tool key))
+                           '(:title :raw-input :locations :diffs)))))
 
 (defun emacsvox-agent-shell--observe-permission-details (event)
   "Announce changed operation details for an already pending permission EVENT."
@@ -1146,19 +1179,14 @@ Returns one of: \\='agent-message, \\='user-message, \\='thought,
           (puthash id (cons (car previous) details)
                    emacsvox-agent-shell--permission-detail-cache)
           (when emacsvox-agent-shell-speak-permissions
-            (let* ((print-length 8) (print-level 3)
-                   (input (or (map-elt tool :command)
-                              (when (map-elt tool :raw-input)
-                                (prin1-to-string (map-elt tool :raw-input)))))
-                   (detail (emacsvox-agent-shell--permission-field-text
-                            input "tool input")))
-              (emacsvox-agent-shell--notify-event
+            (emacsvox-agent-shell--notify-event
+             (lambda (focused)
                (concat "Permission details changed. "
-                       (emacsvox-agent-shell--tool-call-description tool id)
-                       (when detail (concat ". Input: " detail)))
-               (emacsvox-agent-shell--presentation-facts
-                'permission-request 'agent-permission-details-updated)
-               'warn-user))))))))
+                       (if focused (emacsvox-agent-shell--permission-operation tool id)
+                         "Review the operation in Agent Shell.")))
+             (emacsvox-agent-shell--presentation-facts
+              'permission-request 'agent-permission-details-updated)
+             'warn-user)))))))
 
 (defun emacsvox-agent-shell--tool-call-announcement (status description)
   "Return a semantic announcement for tool STATUS and DESCRIPTION."
