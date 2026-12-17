@@ -7,6 +7,7 @@
 (package-initialize)
 (require 'flyspell)
 (require 'message)
+(defvar vertico-mode)
 (load
  (expand-file-name "../lisp/integrations/emacsvox-flyspell.el"
                    (file-name-directory (or load-file-name buffer-file-name)))
@@ -19,6 +20,25 @@
   (should
    (eq flyspell-correct-interface
        #'emacsvox-flyspell-correct-completing-read)))
+
+(ert-deftest emacsvox-flyspell-disabled-keeps-native-keys ()
+  "Keep native and user bindings when optional correction is disabled."
+  (let ((flyspell-mode-map (make-sparse-keymap))
+        (emacsvox-flyspell-correct nil))
+    (define-key flyspell-mode-map (kbd "C-;") #'flyspell-auto-correct-previous-word)
+    (define-key flyspell-mode-map (kbd "C-'") #'flyspell-goto-next-error)
+    (let ((original (copy-keymap flyspell-mode-map)))
+      (emacsvox-flyspell--setup-correction)
+      (should (equal flyspell-mode-map original)))))
+
+(ert-deftest emacsvox-flyspell-missing-interface-keeps-native-keys ()
+  "Report a missing interface before replacing a working command."
+  (let ((flyspell-mode-map (make-sparse-keymap))
+        (emacsvox-flyspell-correct 'emacsvox-test-missing-correction))
+    (define-key flyspell-mode-map (kbd "C-;") #'flyspell-auto-correct-previous-word)
+    (let ((original (copy-keymap flyspell-mode-map)))
+      (should-error (emacsvox-flyspell--setup-correction) :type 'file-missing)
+      (should (equal flyspell-mode-map original)))))
 
 (ert-deftest emacsvox-flyspell-native-interface-publishes-suggestion-count ()
   "The native correction interface exposes its bounded candidate context."

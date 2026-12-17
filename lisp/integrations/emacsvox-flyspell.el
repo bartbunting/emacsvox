@@ -385,18 +385,24 @@ remain available for explicit selection."
 
 ;; flyspell-correct is available on melpa:
 (cl-declaim (special flyspell-mode-map))
+
+(defun emacsvox-flyspell--setup-correction ()
+  "Install the selected optional correction interface and its keys."
+  (when emacsvox-flyspell-correct
+    (require emacsvox-flyspell-correct)
+    (define-key flyspell-mode-map (kbd "C-x .") 'flyspell-correct-at-point)
+    (define-key flyspell-mode-map (kbd "C-'") 'flyspell-correct-previous)
+    (define-key flyspell-mode-map (kbd "C-;") 'flyspell-correct-wrapper)
+    (when (eq emacsvox-flyspell-correct 'flyspell-correct)
+      (setq flyspell-correct-interface
+            #'emacsvox-flyspell-correct-completing-read))))
+
 (when
     (and (bound-and-true-p flyspell-mode-map)
          (locate-library "flyspell-correct"))
   (define-key flyspell-mode-map (kbd "s-b") 'flyspell-buffer)
   (define-key flyspell-mode-map (kbd "s-r") 'flyspell-region)
-  (define-key flyspell-mode-map (kbd "C-x .") 'flyspell-correct-at-point)
-  (define-key flyspell-mode-map (kbd "C-'") 'flyspell-correct-previous)
-  (define-key flyspell-mode-map (kbd "C-;") 'flyspell-correct-wrapper)
-  (require emacsvox-flyspell-correct)
-  (when (eq emacsvox-flyspell-correct 'flyspell-correct)
-    (setq flyspell-correct-interface
-          #'emacsvox-flyspell-correct-completing-read)))
+  (emacsvox-flyspell--setup-correction))
 
 (defconst emacsvox-flyspell--correct-targets
   '(flyspell-correct-next
