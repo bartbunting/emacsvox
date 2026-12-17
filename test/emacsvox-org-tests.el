@@ -676,10 +676,9 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-eval-in-calendar
     org-agenda-next-date-line org-agenda-previous-date-line
     org-agenda-end-of-line org-agenda-recenter
-    org-agenda-show-and-scroll-up org-agenda-show-scroll-down
-    org-agenda-goto-mouse org-agenda-show-mouse org-agenda-goto-today
+    org-agenda-goto-mouse org-agenda-goto-today
     org-agenda-quit org-agenda-exit org-agenda-Quit
-    org-agenda-goto org-agenda-show org-agenda-switch-to
+    org-agenda-goto org-agenda-switch-to
     org-agenda-open-link org-agenda-clock-goto
     org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
     org-agenda-holidays org-agenda-phases-of-moon
@@ -1939,6 +1938,9 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org agenda and table advice uses native advice directly."
   (should (advice-member-p #'emacsvox--advice-org-table-previous-row-around
                            'org-table-previous-row))
+  (dolist (target '(org-agenda-show-and-scroll-up org-agenda-show-scroll-down
+                    org-agenda-show org-agenda-show-mouse))
+    (should (advice-member-p (intern (format "emacsvox--advice-%s-around" target)) target)))
   (dolist (target emacsvox-test--org-agenda-table-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -2466,6 +2468,169 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
      (concat "#+TITLE: Mango Green Book\n* TODO Apples\n* Projects\n"
              "** [[https://example.org/][Instructions]] [1/3]\n"
              "*** Mango Muted " (make-string 99 ?a) " Tail\n**** TODO Bananas\n"))))
+
+(ert-deftest emacsvox-org-agenda-preview-entry ()
+  "Describe the revealed entry without reading unrelated headings or folded drawers."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (let ((agenda (selected-window))
+           (org-agenda-show-window nil)
+           (last-command nil))
+       (with-current-buffer source
+         (setq-local org-agenda-after-show-hook '(ignore))
+         (emacsvox-org-enable-aural-annotations)
+         (font-lock-ensure)
+         (save-excursion
+           (goto-char 1)
+           (with-silent-modifications
+             (search-forward "Private")
+             (put-text-property (- (point) 7) (point) 'secret ?x)
+             (search-forward "Muted")
+             (put-text-property (- (point) 5) (point) 'personality 'inaudible))))
+       (dolist (command (list (key-binding (kbd "SPC")) #'org-agenda-show))
+         (pcase-let* ((`(,wire ,plans ,history)
+                       (emacsvox-test--org-command-output command '(4) t))
+                      (plan (car plans))
+                      (context (emacsvox-aural-concrete-plan-context plan)))
+           (should (eq (selected-window) agenda))
+           (should (get-buffer-window source))
+           (should (string-search (if (eq command 'org-agenda-show)
+                                      "/open-object." "/select-object.") wire))
+           (should (string-search "Apples" wire))
+           (should (string-search "Paragraph" wire))
+           (should (string-search "Ending" wire))
+           (should-not (string-match-p "Otherwords\\|Bananas\\|Private\\|Muted\\|Drawerword" wire))
+           (should (= 1 (length history)))
+           (should (equal (emacsvox-aural-presentation-record-source-buffer-name (car history))
+                          (buffer-name source)))
+           (should-not (string-match-p
+                        "Private\\|Drawerword\\|Otherwords\\|Bananas"
+                        (emacsvox-aural-presentation-record-payload-preview (car history))))
+           (should (eq 'org (plist-get context :module)))
+           (should (eq 'navigation (plist-get context :occasion)))
+           (let ((roles (mapcar (lambda (p) (plist-get (emacsvox-aural-concrete-plan-facts p)
+                                                       :role))
+                                plans)))
+             (should (memq 'heading roles))
+             (should (memq 'org-content roles))
+             (should-not (memq 'org-agenda-entry roles)))))))
+   (concat "* Earlier\nOtherwords\n* TODO Apples\n:PROPERTIES:\n:TEST: Drawerword\n:END:\n"
+           "Paragraph Private Muted Ending\n* TODO Bananas\n")))
+
+(ert-deftest emacsvox-org-agenda-preview-long-lines ()
+  "Read through truncation and finish a word split between two wrapped pages."
+  (skip-unless (display-graphic-p))
+  (let ((words (mapcar (lambda (n) (format "Fruit%03d" n)) (number-sequence 1 700))))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let ((org-agenda-show-window nil)
+             (up (key-binding (kbd "SPC")))
+             (last-command nil))
+         (with-current-buffer source
+           (setq-local truncate-lines t))
+         (let ((wire (car (emacsvox-test--org-command-output up))))
+           (should (string-search "Fruit700" wire))
+           (should-not (string-search "Bananas" wire)))
+         (with-current-buffer source
+           (setq-local truncate-lines nil truncate-partial-width-windows nil))
+         (redisplay t)
+         (let* ((first (car (emacsvox-test--org-command-output up)))
+                (received (member "Fruit001" (emacsvox-test--org-queued-words first))))
+           (should received)
+           (should (< (length received) (length words)))
+           (setq last-command up)
+           (dotimes (_ 2)
+             (redisplay t)
+             (let* ((wire (car (emacsvox-test--org-command-output up)))
+                    (more (emacsvox-test--org-queued-words wire)))
+               (should more)
+               (setq received (append received more))))
+           (should (equal received (take (length received) words))))))
+     (concat "* TODO Apples\n" (string-join words " ") "\n* TODO Bananas\n"))))
+
+(ert-deftest emacsvox-org-agenda-preview-scroll ()
+  "Compare each page with the actual entry window, including overlap in both directions."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (let ((agenda (selected-window))
+           (org-agenda-show-window nil)
+           (last-command nil)
+           (up (key-binding (kbd "SPC")))
+           (down (key-binding (kbd "DEL"))))
+       (let ((wire (car (emacsvox-test--org-command-output down))))
+         (should (equal (emacsvox-test--org-queued-words wire) '("No" "entry" "window")))
+         (should-not (string-search "/select-object." wire)))
+       (let* ((opening (car (emacsvox-test--org-command-output up)))
+              (window org-agenda-show-window))
+         (should (eq (window-buffer window) source))
+         (should (string-search "Apples" opening))
+         (should (string-search "Item001" opening))
+         (should-not (string-search "Item100" opening))
+         (redisplay t)
+         (setq last-command up)
+         (dolist (command (list up up down down))
+           (let* ((old-start (window-start window))
+                  (old-end (window-end window t))
+                  (output (emacsvox-test--org-command-output command nil t))
+                  (wire (car output))
+                  (record (car (nth 2 output))))
+             (redisplay t)
+             (should (eq agenda (selected-window)))
+             (should (string-search "/scroll." wire))
+             (should-not (string-search "/select-object." wire))
+             (let* ((start (if (eq command up) old-end (window-start window)))
+                    (end (if (eq command up) (window-end window t) old-start))
+                    (expected (with-current-buffer source
+                                (split-string (buffer-substring-no-properties start end)))))
+               (should (equal start (emacsvox-aural-presentation-record-source-position record)))
+               (should (cl-some (lambda (word) (string-prefix-p "Item" word)) expected))
+               (should (equal (seq-filter (lambda (word) (string-prefix-p "Item" word))
+                                          (emacsvox-test--org-queued-words wire))
+                              (seq-filter (lambda (word) (string-prefix-p "Item" word))
+                                          expected))))
+             (setq last-command command)))
+         (dolist (step (list (cons down "Beginning") (cons up "End")))
+           (with-selected-window window
+             (goto-char (if (eq (car step) down) (point-min) (point-max)))
+             (recenter (if (eq (car step) down) 0 -1)))
+           (redisplay t)
+           (setq last-command (car step))
+           (let ((wire (car (emacsvox-test--org-command-output (car step)))))
+             (should (equal (emacsvox-test--org-queued-words wire)
+                            (list (cdr step) "of" "buffer")))
+             (should-not (string-match-p "/scroll\\.\\|/select-object\\." wire)))))))
+   (concat "* TODO Apples\n"
+           (mapconcat (lambda (n) (format "Item%03d" n)) (number-sequence 1 120) "\n")
+           "\n* TODO Bananas\n")))
+
+(ert-deftest emacsvox-org-agenda-preview-held-keys ()
+  "Held Space and Delete say each boundary once when the whole file fits."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (let* ((org-agenda-show-window nil)
+            (overriding-terminal-local-map
+             (let ((map (make-sparse-keymap)))
+               (define-key map [f12] #'exit-recursive-edit)
+               map))
+            (unread-command-events (append (make-list 5 32) (make-list 5 127) '(f12)))
+            ;; Let each key reach the transport so replacement cannot hide repeats.
+            (post-command-hook
+             (cons (lambda () (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                   post-command-hook))
+            (wire (car (emacsvox-test--org-command-output
+                        (lambda () (interactive) (recursive-edit)))))
+            (words (emacsvox-test--org-queued-words wire)))
+       (should (= 1 (cl-count "Apples" words :test #'equal)))
+       (should (equal (member "End" words)
+                      '("End" "of" "buffer" "Beginning" "of" "buffer")))
+       (should-not (string-search "/scroll." wire))))))
 
 (ert-deftest emacsvox-org-agenda-held-line-boundaries ()
   "Holding n or p produces one boundary, while Org still signals each error."

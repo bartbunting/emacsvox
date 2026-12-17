@@ -1457,13 +1457,102 @@ Org's echo-area version drops source properties and truncates at the frame edge.
          (apply original arguments)))
      (advice-add ',target :around #',function '((name . emacsvox))))))
 
+(defvar org-agenda-show-window)
+
+(defun emacsvox-org--agenda-page (window &optional entry)
+  "Return the displayed range in WINDOW.
+With ENTRY, restrict the range to the current entry.
+Keep the buffer and its revision for comparing consecutive pages."
+  (when (window-live-p window)
+    (with-current-buffer (window-buffer window)
+      (save-excursion
+        (let ((start (max (window-start window) (point-min)))
+              (end (window-end window t)))
+          ;; Complete a word split across pages before subtracting their overlap.
+          (goto-char start)
+          (when (looking-at-p "\\B\\w") (skip-syntax-backward "w") (setq start (point)))
+          (goto-char end)
+          (when (looking-at-p "\\B\\w") (skip-syntax-forward "w") (setq end (point)))
+          (when entry
+            (goto-char (window-point window))
+            (if (and (derived-mode-p 'org-mode) (not (org-before-first-heading-p)))
+                (setq start (max start (org-entry-beginning-position))
+                      end (min end (org-entry-end-position)))
+              (setq start (max start (line-beginning-position))
+                    end (min end (line-end-position)))))
+          (list (current-buffer) (buffer-chars-modified-tick) start end))))))
+
+(defun emacsvox-org--agenda-read-page (window before command)
+  "Read the entry opened by COMMAND or the part of WINDOW exposed since BEFORE."
+  (pcase-let* ((`(,buffer ,revision ,start ,end)
+                (emacsvox-org--agenda-page window (not before)))
+               (backward (eq command 'org-agenda-show-scroll-down))
+               (edge (if backward 'beginning-of-buffer 'end-of-buffer)))
+    (when (and (eq buffer (car before)) (eq revision (cadr before)))
+      (if backward
+          (setq end (min end (nth 2 before)))
+        (setq start (max start (nth 3 before)))))
+    (cond
+     ((< start end)
+      (with-current-buffer buffer
+        (save-excursion
+          (goto-char start)
+          (emacsvox-aural-call-with-submission
+           #'emacsvox-aural--submit-passage
+           :module 'org :occasion 'navigation
+           :facts (emacsvox-org--feedback-facts 'org-content 'focus-entered 'agenda-navigation)
+           :arguments
+           (list (emacsvox-aural-source-substring start end)
+                 (cond (before 'scroll)
+                       ((eq command 'org-agenda-show) 'open-object)
+                       (t 'select-object)))))))
+     (before
+      (unless (and (fboundp 'emacsvox--repeat-navigation-boundary-p)
+                   (emacsvox--repeat-navigation-boundary-p (list window edge)))
+        (emacsvox-org--submit-text
+         (if backward "Beginning of buffer" "End of buffer")
+         '(:role org-content) 'navigation))))))
+
+(defun emacsvox-org--agenda-preview (command original arguments)
+  "Track the source window while COMMAND keeps focus in the agenda."
+  (let* ((before
+          (when (or (eq command 'org-agenda-show-scroll-down)
+                    (and (eq command 'org-agenda-show-and-scroll-up)
+                         (eq this-command last-command)))
+            (emacsvox-org--agenda-page org-agenda-show-window)))
+         (window (and before org-agenda-show-window))
+         (visit (symbol-function 'org-agenda-goto)))
+    ;; Capture the window Org chose before focus returns to the agenda.
+    ;; Menu and mouse visits do not set `org-agenda-show-window'.
+    (prog1
+        (cl-letf (((symbol-function 'org-agenda-goto)
+                   (lambda (&rest options)
+                     (prog1 (apply visit options) (setq window (selected-window))))))
+          (apply original arguments))
+      (if (window-live-p window)
+          (emacsvox-org--agenda-read-page window before command)
+        (emacsvox-org--submit-text "No entry window" '(:role org-content) 'navigation)))))
+
+(cl-loop
+ for target in '(org-agenda-show-and-scroll-up org-agenda-show-scroll-down
+                 org-agenda-show org-agenda-show-mouse)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Read the visible part of the source entry after interactive display."
+       (if (ems-interactive-p ',target)
+           (emacsvox-org--agenda-preview ',target original arguments)
+         (apply original arguments)))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
 (cl-loop
  for target in
  '(
    org-agenda-next-date-line org-agenda-previous-date-line
    org-agenda-end-of-line org-agenda-recenter
-   org-agenda-show-and-scroll-up org-agenda-show-scroll-down
-   org-agenda-goto-mouse org-agenda-show-mouse
+   org-agenda-goto-mouse
    org-agenda-goto-today
    )
  for function = (intern (format "emacsvox--advice-%s-after" target))
@@ -1501,7 +1590,7 @@ Org's echo-area version drops source properties and truncates at the frame edge.
 
 (cl-loop
  for target in
- '(org-agenda-goto org-agenda-show org-agenda-switch-to
+ '(org-agenda-goto org-agenda-switch-to
    org-agenda-open-link org-agenda-clock-goto
    org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
    org-agenda-holidays org-agenda-phases-of-moon
