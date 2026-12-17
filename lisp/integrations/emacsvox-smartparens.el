@@ -138,18 +138,83 @@
       (push (list target :after advice-function)
             emacsvox-smartparens--advice))))
 
-(defun emacsvox-smartparens--kill-feedback ()
-  "Speak text killed by Smartparens."
-  (emacsvox-speak-current-kill)
-  (emacsvox-icon 'delete-object))
+(declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
 
-(emacsvox-smartparens--register-after-group
- '(
-   sp-kill-whole-line sp-kill-region sp-backward-kill-sexp
-   sp-splice-sexp-killing-around sp-splice-sexp-killing-backward
-   sp-splice-sexp-killing-forward sp-kill-sexp sp-kill-hybrid-sexp
-   sp-copy-sexp sp--kill-or-copy-region)
- #'emacsvox-smartparens--kill-feedback)
+(defun emacsvox-smartparens--copy-around (target original arguments)
+  "Read only the text TARGET adds to the kill ring.
+Calling current-kill here can import an unrelated clipboard entry.
+Observe acceptance by the normal filter, even for duplicate copies."
+  (let* ((previous (and (eq last-command 'kill-region) (car kill-ring)))
+         (transform kill-transform-function) accepted
+         (result
+          (let ((kill-transform-function
+                 (lambda (text)
+                   (setq accepted (if transform (funcall transform text) text)))))
+            (apply original arguments)))
+         ;; The final entry includes protection restored after the filter.
+         (entry (and (stringp accepted) (equal accepted (car kill-ring)) (car kill-ring)))
+         (text (cond ((not previous) entry)
+                     ((not entry) nil)
+                     ((string-prefix-p previous entry) (substring entry (length previous)))
+                     ((string-suffix-p previous entry) (substring entry 0 (- (length previous)))))))
+    (when (and text (not (string-empty-p text)))
+      (emacsvox-aural-submit
+       (emacsvox-speak--copy-content text text)
+       :module 'smartparens :occasion 'state-change
+       :facts (list :role 'code-operation :code-operation-kind target
+                    :events '(operation-completed))
+       :delivery-policy 'replaceable :replacement-key target :interruption-policy 'lane))
+    result))
+
+(defun emacsvox-smartparens--report-kill (target &optional text)
+  "Present the deletion made by TARGET, including TEXT when known."
+  (let ((facts (list :role 'code-construct :events '(object-changed)
+                     :code-edit-kind target))
+        (actions (list (emacsvox-aural-compatibility-icon 'delete-object))))
+    (if text
+        (emacsvox-aural-submit
+         (emacsvox-speak--copy-content text text)
+         :module 'smartparens :occasion 'edit :facts facts :compatibility-actions actions)
+      (emacsvox-aural-submit-actions
+       :module 'smartparens :occasion 'edit :facts facts :compatibility-actions actions))))
+
+(defun emacsvox-smartparens--kill-around (target original &rest arguments)
+  "Call ORIGINAL with ARGUMENTS and report only TARGET's own changes."
+  (cond
+   ((or (not (eq target ems--interactive-fn-name))
+        (emacsvox-aural--password-input-start))
+    (apply original arguments))
+   ((or (eq target 'sp-copy-sexp)
+        (and (memq target '(sp-kill-sexp sp-backward-kill-sexp)) (cadr arguments))
+        (and (eq target 'sp--kill-or-copy-region) (nth 2 arguments)))
+    (ems-interactive-p target)
+    (emacsvox-smartparens--copy-around target original arguments))
+   ((memq target '(sp-splice-sexp-killing-around sp-splice-sexp-killing-forward
+                   sp-splice-sexp-killing-backward))
+    ;; Splicing can delete the whole list and reinsert the part to keep.
+    ;; Neither the temporary deletion nor an old kill describes the edit.
+    (ems-interactive-p target)
+    (let ((tick (buffer-chars-modified-tick)))
+      (prog1 (apply original arguments)
+        (unless (= tick (buffer-chars-modified-tick))
+          (emacsvox-smartparens--report-kill target)))))
+   (t
+    (emacsvox--deletion-around
+     target original arguments " "
+     (lambda (text) (emacsvox-smartparens--report-kill target text))))))
+
+(dolist (target '(sp-kill-whole-line sp-kill-region sp-backward-kill-sexp
+                  sp-splice-sexp-killing-around sp-splice-sexp-killing-backward
+                  sp-splice-sexp-killing-forward sp-kill-sexp sp-kill-hybrid-sexp
+                  sp-copy-sexp sp--kill-or-copy-region))
+  (let ((advice-function
+         (intern (format "emacsvox--advice-%s-around" target))))
+    (eval
+     `(defun ,advice-function (original &rest arguments)
+        ,(format "Report what %s actually copied or removed." target)
+        (apply #'emacsvox-smartparens--kill-around ',target original arguments)))
+    (push (list target :around advice-function)
+          emacsvox-smartparens--advice)))
 
 (defun emacsvox-smartparens--edit-feedback ()
   "Speak after a structural Smartparens edit."

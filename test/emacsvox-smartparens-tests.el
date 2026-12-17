@@ -134,5 +134,123 @@
               (should (memq 'object-changed (plist-get facts :events)))
               (should (eq (plist-get facts :code-edit-kind) 'kill-word)))))))))
 
+(ert-deftest emacsvox-smartparens-kill-and-copy-leave-the-clipboard-alone ()
+  "A command must not import the clipboard to learn what it just did."
+  (dolist (command '(sp-copy-sexp sp-kill-sexp sp-backward-kill-sexp))
+    (dolist (which '(outside empty inside again private))
+      (ert-info ((format "%s %s" command which))
+        (with-temp-buffer
+          (emacs-lisp-mode)
+          (smartparens-strict-mode 1)
+          (let* ((outside (memq which '(outside empty)))
+                 (copy (eq command 'sp-copy-sexp))
+                 (input (if outside "one two" "(Red Reed)"))
+                 (kill-ring (unless (eq which 'empty) (list "Older")))
+                 (kill-ring-yank-pointer kill-ring)
+                 (last-command (and (eq which 'again) 'kill-region))
+                 (sp-last-kill-whitespace "")
+                 (save-interprogram-paste-before-kill nil)
+                 (interprogram-cut-function nil) (reads 0)
+                 (interprogram-paste-function
+                  (lambda () (cl-incf reads) "Unrelated clipboard")))
+            (insert input)
+            (goto-char (cond ((or outside (eq which 'inside)) 3)
+                             ((eq command 'sp-backward-kill-sexp) 10)
+                             (t 6)))
+            (when (eq which 'private)
+              (overlay-put (make-overlay 6 10) 'secret ?*))
+            (let* ((output (emacsvox-test--command-output
+                            command (and (or outside (eq which 'inside)) 0)))
+                   (wire (car output)) (plans (cadr output)))
+              (should (zerop reads))
+              (should-not (string-search "Unrelated" (prin1-to-string output)))
+              (should-not (string-search "Older" wire))
+              (should (equal (buffer-string)
+                             (cond ((or copy outside) input)
+                                   ((eq which 'inside) "()")
+                                   (t "(Red )"))))
+              (if outside
+                  (progn
+                    (should (equal kill-ring (unless (eq which 'empty) '("Older"))))
+                    (should-not plans))
+                (should (equal (car kill-ring)
+                               (pcase which
+                                 ('inside "Red Reed") ('again "OlderReed") (_ "Reed"))))
+                (should (= (length plans) 1))
+                (let ((context (emacsvox-aural-concrete-plan-context (car plans)))
+                      (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                  (should (eq (plist-get context :module) 'smartparens))
+                  (should (memq (if copy 'operation-completed 'object-changed)
+                                (plist-get facts :events))))
+                (should (eq (not (string-search "delete-object" wire)) copy))
+                (if (eq which 'private)
+                    (progn
+                      (should (string-search "hidden" wire))
+                      (dolist (s (cons wire (cddr output)))
+                        (should-not (string-search "Reed" s))))
+                  (should (string-search "Reed" wire)))))))))))
+
+(ert-deftest emacsvox-smartparens-kill-whole-line-reports-more-than-the-newline ()
+  "Successive parts of one command can make several kill ring entries."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (smartparens-strict-mode 1)
+    (insert "one Reed three\nnext")
+    (goto-char 5)
+    (let* ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+           (interprogram-cut-function nil) (interprogram-paste-function nil)
+           (output (emacsvox-test--command-output 'sp-kill-whole-line)))
+      (should (equal (buffer-string) "next"))
+      (should (string-search "one Reed three" (car output)))
+      (should (= (length (cadr output)) 1)))))
+
+(ert-deftest emacsvox-smartparens-copy-checks-the-filtered-entry ()
+  "A repeated copy can succeed without adding an entry.  A filter can refuse it."
+  (dolist (kind '(duplicate transform refuse prepend))
+    (with-temp-buffer
+      (emacs-lisp-mode)
+      (smartparens-strict-mode 1)
+      (insert "(one Reed three)")
+      (goto-char (if (eq kind 'prepend) 10 6))
+      (let* ((interprogram-paste-function nil) (interprogram-cut-function nil)
+             (last-command (and (eq kind 'prepend) 'kill-region))
+             (kill-do-not-save-duplicates t)
+             (kill-ring (list (if (eq kind 'duplicate) "Reed" "Older")))
+             (kill-ring-yank-pointer kill-ring) (calls 0)
+             (kill-transform-function
+              (lambda (text)
+                (cl-incf calls)
+                (pcase kind ('transform (upcase text)) ('refuse nil) (_ text))))
+             (output (emacsvox-test--command-output
+                      'sp-copy-sexp (and (eq kind 'prepend) '(-4)))))
+        (should (= calls 1))
+        (should (equal kill-ring
+                       (pcase kind ('duplicate '("Reed")) ('transform '("REED" "Older"))
+                              ('refuse '("Older")) (_ '("one ReedOlder")))))
+        (should-not (string-search "Older" (car output)))
+        (if (eq kind 'refuse)
+            (should-not (cadr output))
+          (should (string-search (pcase kind ('transform "REED") ('prepend "one Reed")
+                                        (_ "Reed"))
+                                 (car output))))))))
+
+(ert-deftest emacsvox-smartparens-splice-never-reviews-an-unrelated-kill ()
+  "Splicing can replace the list in place without making a kill."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (smartparens-strict-mode 1)
+    (insert "(one Reed three)")
+    (goto-char 6)
+    (let* ((kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+           (last-command nil) (reads 0)
+           (interprogram-cut-function nil)
+           (interprogram-paste-function (lambda () (cl-incf reads) "Other"))
+           (wire (car (emacsvox-test--command-output 'sp-splice-sexp-killing-around))))
+      (should (equal (buffer-string) "Reed"))
+      (should (zerop reads))
+      (should (equal kill-ring '("Older")))
+      (should (string-search "delete-object" wire))
+      (should-not (string-search "Older" wire)))))
+
 (provide 'emacsvox-smartparens-tests)
 ;;; emacsvox-smartparens-tests.el ends here
