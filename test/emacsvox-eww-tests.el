@@ -1919,6 +1919,27 @@ With MULTI, supply a universal prefix.  Return speech and plans."
      (emacsvox-test--eww-output (lambda () (eww-display-dom-by-id "a.b")))
      (should (equal (split-string (buffer-string)) '("Alpha" "Beta"))))))
 
+(ert-deftest emacsvox-eww-filter-preserves-the-header ()
+  "Keep the chosen header format and identify the filtered view once."
+  (dolist (format '("Custom %t" nil))
+    (emacsvox-test--eww-filter-page
+     "<p id='one'>Alpha</p><p id='two'>Beta</p>"
+     (lambda ()
+       (let ((eww-header-line-format format))
+         (eww-update-header-line-format)
+         (emacsvox-test--eww-filter "E" '("p"))
+         (should (equal eww-header-line-format format))
+         (emacsvox-test--eww-filter "I" '("two"))
+         (should (equal (emacsvox-eww-current-title) "Example: Filtered"))
+         (if (not format)
+             (should-not header-line-format)
+           (when (display-graphic-p)
+             (let ((wire (car (emacsvox-test--eww-output
+                               (lambda () (call-interactively #'emacsvox-speak-header-line))))))
+               (should (string-search "Custom" wire))
+               (should (string-search "Example" wire))
+               (should (= 2 (length (split-string wire "Filtered"))))))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))

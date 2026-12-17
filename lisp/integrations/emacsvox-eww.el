@@ -1494,7 +1494,7 @@ for use as a DOM filter."
   "View helper called by various filtering viewers."
   (let ((emacsvox-eww-rename-buffer nil)
         (url (eww-current-url))
-        (title  (format "%s: Filtered" (emacsvox-eww-current-title)))
+        (title (or (emacsvox-eww-current-title) ""))
         (inhibit-read-only t)
         (shr-external-rendering-functions emacsvox-eww-filter-renderers))
     ;; EWW retains the page plist itself.  Give the filtered view its own
@@ -1512,11 +1512,13 @@ for use as a DOM filter."
     (emacsvox-eww--clear-filter-choices)
     (emacsvox-eww-set-dom filtered-dom)
     (emacsvox-eww-set-url url)
-    (emacsvox-eww-set-title title)
+    (emacsvox-eww-set-title
+     (if (string-suffix-p ": Filtered" title)
+         title
+       (concat title ": Filtered")))
     (set-buffer-modified-p nil)
     (goto-char (point-min))
     (setq buffer-read-only t))
-  (setq eww-header-line-format "%t ")
   (eww-update-header-line-format)
   (emacsvox-icon 'open-object)
   (emacsvox-speak-buffer))
