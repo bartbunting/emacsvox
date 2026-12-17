@@ -118,6 +118,71 @@
             (should (equal (emacsvox-aural--feedback-copy (cadr kill-ring))
                            (if (eq kind 'transformed) "NewExternal" "External")))))))))
 
+(ert-deftest emacsvox-lispy-kill-at-point-follows-the-edit-or-copy ()
+  "C-, can delete an expression, copy it, or let a hook handle the command."
+  (dolist (kind '(cut safe hook read-only filtered private declined region))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (lispy-mode 1)
+        (insert "(Red Reed) Blue")
+        (goto-char 6)
+        (when (memq kind '(safe private))
+          (overlay-put (make-overlay 6 10) 'secret ?*))
+        (let* ((transient-mark-mode t)
+               (lispy-safe-delete (eq kind 'safe))
+               (lispy-kill-at-point-hook (when (eq kind 'hook) (list (lambda () t))))
+               (buffer-read-only (memq kind '(read-only filtered private declined region)))
+               (kill-read-only-ok t)
+               (emacsvox-speak-messages t)
+               (kill-ring (list "Earlier")) (kill-ring-yank-pointer kill-ring)
+               (reads 0) writes
+               (save-interprogram-paste-before-kill nil)
+               (interprogram-paste-function (lambda () (cl-incf reads) "OutsideClipboard"))
+               (interprogram-cut-function (lambda (text) (push text writes)))
+               (kill-transform-function
+                (cond ((eq kind 'declined) (lambda (_text) nil))
+                      ((memq kind '(filtered private))
+                       (lambda (text) (concat "New" (substring-no-properties text)))))))
+          (pcase kind
+            ('safe (push-mark 13 t t))
+            ('region (push-mark 10 t t)))
+          (let* ((command (key-binding (kbd "C-,")))
+                 (out (emacsvox-test--command-output command))
+                 (wire (car out)) (plans (cadr out))
+                 (facts (and plans (emacsvox-aural-concrete-plan-facts (car plans)))))
+            (should (eq command 'lispy-kill-at-point))
+            (should (zerop reads))
+            (should (equal (buffer-string)
+                           (pcase kind ('cut " Blue") ('safe "(Red )lue") (_ "(Red Reed) Blue"))))
+            (dolist (text (cons wire (cddr out)))
+              (should-not (string-match-p "Earlier\\|OutsideClipboard" text))
+              (when (memq kind '(safe private)) (should-not (string-search "Reed" text))))
+            (if (memq kind '(hook declined))
+                (progn (should-not writes) (should (equal kill-ring '("Earlier"))))
+              (should (equal writes (list (car kill-ring)))))
+            (when (memq kind '(safe private))
+              (should-not (string-search "Reed" (emacsvox-aural--feedback-copy (car kill-ring)))))
+            (should (= (length plans) (if (eq kind 'hook) 0 1)))
+            (pcase kind
+              ('hook (should-not (string-match-p "^[apqlt] " wire)))
+              ('declined
+               (should (string-search "Nothing copied" wire))
+               (should-not (string-match-p "^[apt] " wire))
+               (should (eq (plist-get facts :kill-ring-result) 'copy-declined)))
+              ((or 'cut 'safe)
+               (should (string-search "delete-object" wire))
+               (should (string-search (if (eq kind 'safe) "hidden" "Red Reed") wire))
+               (should (memq 'object-changed (plist-get facts :events))))
+              (_
+               (should (string-search "mark-object" wire))
+               (should-not (string-search "delete-object" wire))
+               (should (eq (plist-get facts :kill-ring-result) 'copy))
+               (should (string-search
+                        (pcase kind ('filtered "New(Red Reed)") ('private "hidden")
+                               ('region "Reed") (_ "(Red Reed)"))
+                        wire))))))))))
+
 (ert-deftest emacsvox-lispy-kills-read-only-their-own-edits ()
   "Compare the real kill commands with the buffer and queued speech."
   (pcase-dolist

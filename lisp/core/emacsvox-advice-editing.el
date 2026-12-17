@@ -651,18 +651,20 @@ Emacs offers the accepted text to the clipboard writer after filtering,
 even for a duplicate.  If a filter refuses the copy, return DECLINED
 instead of COPIED-TEXT.  If there was no attempt to copy, return nil there.
 Reading the clipboard here could import an unrelated value into the ring.
-For plain text copies, SOURCE can supply the original speech protection."
+For plain text copies, SOURCE can supply the original speech protection.
+Use t to retain protection from the text passed directly to `kill-new'."
   (let* ((write interprogram-cut-function) copied
          (transform kill-transform-function)
          (kill-transform-function
           (if (not (or source (and transform declined))) transform
             (lambda (text)
               (let* ((kill-transform-function transform)
+                     (input (if (eq source t) text source))
                      (filter (lambda () (if transform (funcall transform text) text)))
                      ;; The comparison entry imported from the clipboard
                      ;; has its own source and must keep its own properties.
-                     (saved (if (and source interprogram-cut-function)
-                                (emacsvox--filter-kill 0 (length source) filter source)
+                     (saved (if (and input interprogram-cut-function)
+                                (emacsvox--filter-kill 0 (length input) filter input)
                               (funcall filter))))
                 ;; Emacs disables the writer during a clipboard import.
                 (when (and (not saved) interprogram-cut-function)

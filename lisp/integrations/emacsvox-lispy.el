@@ -354,14 +354,40 @@ are in deletion order, so collect the parts in the opposite order."
         (emacsvox-lispy--kill-around ',target original arguments)))
     (push (list target :around function) emacsvox-lispy--advice)))
 
-(defun emacsvox-lispy--kill-feedback ()
-  "Speak text killed by Lispy."
-  (emacsvox-icon 'delete-object)
-  (tts-speak (current-kill 0 nil)))
+(defvar lispy-safe-delete)
+(defvar emacsvox--message-presenter)
 
-(emacsvox-lispy--register-after-group
- '(lispy-kill-at-point)
- #'emacsvox-lispy--kill-feedback)
+(defun emacsvox--advice-lispy-kill-at-point-around (original &rest arguments)
+  "Report the actual C-, deletion or a copy from a read-only buffer."
+  (if (or (not (eq ems--interactive-fn-name 'lispy-kill-at-point))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let* ((buffer (current-buffer))
+           (tick (buffer-chars-modified-tick))
+           (source
+            (cond
+             ((and lispy-safe-delete (region-active-p))
+              (save-match-data
+                (emacsvox-lispy--copy-source (cons (region-beginning) (region-end)) t)))
+             ;; A read-only expression goes straight to `kill-new', bypassing
+             ;; the protection that normally accompanies `kill-region'.
+             ((and buffer-read-only (not (region-active-p))) t)))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal args '("Read only text copied to kill ring"))
+                  (and outer (funcall outer args result)))))
+           (outcome (emacsvox--observe-copy
+                     #'emacsvox-lispy--kill-around
+                     (list 'lispy-kill-at-point original arguments) source 'declined))
+           (saved (cdr outcome)))
+      (when (and saved (eq (current-buffer) buffer) (= tick (buffer-chars-modified-tick)))
+        (emacsvox--present-copy
+         'lispy saved '(:role code-operation :code-operation-kind lispy-kill-at-point)))
+      (car outcome))))
+
+(push '(lispy-kill-at-point :around emacsvox--advice-lispy-kill-at-point-around)
+      emacsvox-lispy--advice)
 
 (declare-function emacsvox--yank-text "emacsvox-advice" (start end))
 
