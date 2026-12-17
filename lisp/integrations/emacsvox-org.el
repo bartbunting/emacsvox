@@ -358,15 +358,17 @@ Only source heading markers are changed; body punctuation stays intact."
 
 (defun emacsvox-org--line-content ()
   "Return the current Org line with speech-relevant properties intact."
-  (concat
-   (funcall
-    (if (derived-mode-p 'org-agenda-mode)
-        #'emacsvox-org--agenda-reading-text
-      #'emacsvox-org--reading-text)
-    (emacsvox-aural-source-substring
-     (line-beginning-position) (line-end-position))
-    (line-beginning-position) (line-end-position) 'line)
-   (ems--display-props-get)))
+  (let* ((agenda (derived-mode-p 'org-agenda-mode))
+         (mark (and agenda (emacsvox-org--agenda-mark (point))))
+         (extra (ems--display-props-get)))
+    (concat
+     (funcall
+      (if agenda #'emacsvox-org--agenda-reading-text #'emacsvox-org--reading-text)
+      (emacsvox-aural-source-substring
+       (line-beginning-position) (line-end-position))
+      (line-beginning-position) (line-end-position) 'line)
+     ;; Org draws a mark with a before-string and a single display space.
+     (if mark (string-remove-prefix " " (string-remove-prefix mark extra)) extra))))
 
 (defun emacsvox-org--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
@@ -1218,41 +1220,70 @@ legacy Org completion feedback did."
 
 ;;;  Agenda:
 
-(defun emacsvox-org--agenda-reading-text (text _start _end unit)
-  "Present generated agenda time rows in TEXT when reading a whole UNIT.
-Keep source characters and partial reads intact for character inspection.
-Only rows styled by Org as grid or current-time rows, without an event
-marker, receive a spoken time in place of their decorative presentation."
+(defun emacsvox-org--agenda-mark (position)
+  "Return the bulk mark displayed at POSITION, if any."
+  (when position
+    (pcase-let ((`(,text . ,overlay) (get-char-property-and-overlay position 'before-string)))
+      (when (and overlay (eq (overlay-get overlay 'type) 'org-marked-entry-overlay))
+        text))))
+
+(defun emacsvox-org--agenda-marked-line (text start mark)
+  "Name the MARK on agenda TEXT at START, keeping the mark's voice."
+  (let* ((face (and (> (length mark) 0) (get-text-property 0 'face mark)))
+         (line (concat (propertize "Marked " 'face face) text))
+         (offset 0))
+    (while (< offset (length line))
+      (let ((end (next-single-property-change
+                  offset emacsvox-aural-facts-property line (length line))))
+        (put-text-property
+         offset end emacsvox-aural-facts-property
+         (emacsvox-aural-merge-facts
+          (get-text-property offset emacsvox-aural-facts-property line)
+          '(:role org-agenda-entry :states (marked)))
+         line)
+        (setq offset end)))
+    (put-text-property 0 (length line) emacsvox-aural-object-property
+                       (list 'org-agenda-entry start) line)
+    line))
+
+(defun emacsvox-org--agenda-reading-text (text start _end unit)
+  "Read marks and grid times in TEXT at START only for a whole line UNIT."
   (if (not (eq unit 'line)) text
-    (save-match-data
-      (let ((position 0) grid now event)
-        (while (< position (length text))
-          (let ((face (get-text-property position 'face text)))
-            (when (or (eq face 'org-time-grid)
-                      (and (listp face) (memq 'org-time-grid face)))
-              (setq grid t))
-            (when (or (eq face 'org-agenda-current-time)
-                      (and (listp face) (memq 'org-agenda-current-time face)))
-              (setq now t))
-            (when (or (get-text-property position 'org-marker text)
-                      (get-text-property position 'org-hd-marker text))
-              (setq event t)))
-          (setq position (1+ position)))
-        (if (and (or grid now) (not event)
-                 (string-match "\\`[ \t]*\\([0-9]\\{1,2\\}\\):\\([0-9]\\{2\\}\\)\\(?:[ \t]\\|\\'\\)" text)
-                 (< (string-to-number (match-string 1 text)) 24)
-                 (< (string-to-number (match-string 2 text)) 60))
-            (let* ((hour (string-to-number (match-string 1 text)))
-                   (minute (string-to-number (match-string 2 text)))
-                   (properties (text-properties-at (match-beginning 1) text))
-                   (spoken (format "%s%d%s %s"
-                                   (if now "Now, " "")
-                                   (let ((h (% hour 12))) (if (= h 0) 12 h))
-                                   (if (= minute 0) "" (format ":%02d" minute))
-                                   (if (< hour 12) "am" "pm"))))
-              (add-text-properties 0 (length spoken) properties spoken)
-              spoken)
-          text)))))
+    (if-let* ((mark (emacsvox-org--agenda-mark start)))
+        (emacsvox-org--agenda-marked-line text start mark)
+      (emacsvox-org--agenda-time-text text))))
+
+(defun emacsvox-org--agenda-time-text (text)
+  "Read generated times in TEXT, keeping event text as written."
+  (save-match-data
+    (let ((position 0) grid now event)
+      (while (< position (length text))
+        (let ((face (get-text-property position 'face text)))
+          (when (or (eq face 'org-time-grid)
+                    (and (listp face) (memq 'org-time-grid face)))
+            (setq grid t))
+          (when (or (eq face 'org-agenda-current-time)
+                    (and (listp face) (memq 'org-agenda-current-time face)))
+            (setq now t))
+          (when (or (get-text-property position 'org-marker text)
+                    (get-text-property position 'org-hd-marker text))
+            (setq event t)))
+        (setq position (1+ position)))
+      (if (and (or grid now) (not event)
+               (string-match "\\`[ \t]*\\([0-9]\\{1,2\\}\\):\\([0-9]\\{2\\}\\)\\(?:[ \t]\\|\\'\\)" text)
+               (< (string-to-number (match-string 1 text)) 24)
+               (< (string-to-number (match-string 2 text)) 60))
+          (let* ((hour (string-to-number (match-string 1 text)))
+                 (minute (string-to-number (match-string 2 text)))
+                 (properties (text-properties-at (match-beginning 1) text))
+                 (spoken (format "%s%d%s %s"
+                                 (if now "Now, " "")
+                                 (let ((h (% hour 12))) (if (= h 0) 12 h))
+                                 (if (= minute 0) "" (format ":%02d" minute))
+                                 (if (< hour 12) "am" "pm"))))
+            (add-text-properties 0 (length spoken) properties spoken)
+            spoken)
+        text))))
 
 (defun emacsvox-org--agenda-mode-setup ()
   "Use agenda-aware presentation for ordinary line reading."
