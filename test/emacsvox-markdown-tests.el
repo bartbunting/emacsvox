@@ -1156,6 +1156,38 @@
     (emacsvox-markdown-test--command #'markdown-previous-link)
     (should (equal "c" (emacsvox-markdown-test--follow)))))
 
+(ert-deftest emacsvox-markdown-link-navigation-stays-at-the-last-label ()
+  "A jump inside the final URL cannot reach a new link."
+  (dolist (fixture '("[Last](https://example.org/path)."
+                     "![Last](https://example.org/image)."
+                     "[Last](https://example.org/a(b).md) text"
+                     "`[Last](https://example.org/path)`"))
+    (ert-info ((format "Final link %s" fixture))
+      (with-temp-buffer
+        (markdown-mode)
+        (insert "See [First](https://example.org/path) " fixture)
+        (goto-char (point-min))
+        (font-lock-ensure)
+        (dolist (label '("First" "Last"))
+          (let ((wire (car (emacsvox-markdown-test--command (key-binding (kbd "M-n"))))))
+            (should (equal label (nth 2 (markdown-link-at-pos (point)))))
+            (should (string-search label wire))
+            (should (string-search "/button." wire))))
+        (let ((last (point)))
+          (dotimes (_ 2)
+            (pcase-let ((`(,wire ,plans ,history ,_)
+                         (emacsvox-markdown-test--command (key-binding (kbd "M-n")))))
+              (should (= last (point)))
+              (should (string-search "No next link" wire))
+              (should-not (string-search "/button." wire))
+              (should-not (string-search "markdown-link-navigated" history))
+              (should (memq 'operation-failed
+                            (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                       :events))))))
+        (let ((wire (car (emacsvox-markdown-test--command (key-binding (kbd "M-p"))))))
+          (should (equal "First" (nth 2 (markdown-link-at-pos (point)))))
+          (should (string-search "First" wire)))))))
+
 (ert-deftest emacsvox-markdown-link-navigation-boundaries ()
   "An unsuccessful link jump keeps point and omits the activation cue."
   (dolist (source '("Plain prose" "x [Only](a)" "x [Only](a) y" ""))

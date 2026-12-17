@@ -786,8 +786,9 @@ When reading mode is active, strip markup from speech."
       (let ((start (if (eq (char-after begin) ?<) (1+ begin) begin)))
         (emacsvox-aural-source-substring start (+ start (length url))))))))
 
-(defun emacsvox-markdown--link-text ()
-  "Return the selected link's label, or its destination when unlabeled."
+(defun emacsvox-markdown--link-text (&optional origin)
+  "Return the selected link's label, or its destination when unlabeled.
+Ignore a move from ORIGIN into the URL of the same link."
   (save-match-data
     (if (markdown-wiki-link-p)
         ;; Wiki link groups 3 and 5 are the two sides of the separator.
@@ -801,7 +802,8 @@ When reading mode is active, strip markup from speech."
              (label (when start
                       (string-trim
                        (emacsvox-markdown--link-label start (+ start (length text)))))))
-        (when (car link)
+        (when (and (car link)
+                   (not (and origin (<= (car link) origin) (< origin (cadr link)))))
           (or (and label (not (string-empty-p label)) label)
               (emacsvox-markdown--link-target link start)
               "Unnamed link"))))))
@@ -882,7 +884,8 @@ FORWARD is non-nil for the next link."
                      (emacsvox-markdown--adjacent-link start forward))))
          (result (if stop (goto-char (car stop)) native))
          (text (and (if forward (> (point) start) (< (point) start))
-                    (or (cdr stop) (emacsvox-markdown--link-text)))))
+                    (or (cdr stop)
+                        (emacsvox-markdown--link-text (and forward (not stop) start))))))
     (if text
         (progn
           ;; View mode can otherwise move off hidden markup after the
