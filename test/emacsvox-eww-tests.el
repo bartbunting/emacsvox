@@ -577,45 +577,49 @@
         (emacsvox--advice-google-url-filter-args arguments)
         arguments)))))
 
-(ert-deftest emacsvox-eww-copy-url-calls-original-once ()
-  "Interactive URL copying preserves one silenced call and its result."
-  (let ((ems--interactive-fn-name 'shr-copy-url)
-        (emacsvox-speak-messages t)
-        (inhibit-message nil)
-        (kill-ring nil)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-google-result-url-prefix)
-               (lambda () "https://google.test/result"))
-              ((symbol-function
-                'emacsvox-google-canonicalize-result-url)
-               (lambda (_) "https://example.test/canonical"))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-current-kill)
-               (lambda () (push 'speak-kill events))))
-      (should
-       (eq
-        (emacsvox--advice-shr-copy-url-around
-         (lambda (url)
-           (cl-incf calls)
-           (push
-            (list 'original url emacsvox-speak-messages inhibit-message)
-            events)
-           (setq kill-ring (list url))
-           'copied)
-         "https://google.test/result?id=1")
-        'copied)))
-    (should (= calls 1))
-    (should (equal (car kill-ring) "https://example.test/canonical"))
-    (should
-     (equal
-      (nreverse events)
-      '((original "https://google.test/result?id=1" nil t)
-        (icon delete-object)
-        speak-kill)))
-    (should emacsvox-speak-messages)
-    (should-not inhibit-message)))
+(ert-deftest emacsvox-eww-copy-url-saves-one-destination ()
+  "Check real link and image copies, including an encoded Google result."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((link "https://example.test/Link")
+          (image "https://example.test/Image")
+          (wrapper (concat "https://www.google.com/url?q="
+                           "https%3A%2F%2Fexample.test%2FLink&sa=test"))
+          (emacsvox-speak-messages t))
+      (insert (propertize "Choice" 'shr-url wrapper 'image-url image))
+      (goto-char (point-min))
+      (dolist (command '(shr-copy-url shr-maybe-probe-and-copy-url))
+        (let ((out (emacsvox-test--check-copy 'eww command link)))
+          (should (string-search link (car out)))
+          (dolist (text (cons (car out) (cddr out)))
+            (should-not (string-search "google.com" text))))
+        (let ((out (emacsvox-test--check-copy 'eww command image '(4))))
+          (should (string-search image (car out))))
+        (emacsvox-test--check-copy 'eww command nil)))))
+
+(ert-deftest emacsvox-eww-copy-without-a-link-leaves-the-kill-ring-alone ()
+  "Keep the original explanation without revisiting a previous Google result."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((old (concat "https://www.google.com/url?q="
+                          "https%3A%2F%2Fexample.test%2FBefore&sa=test"))
+             (interprogram-paste-function (lambda () (ert-fail "Unexpected read")))
+             (interprogram-cut-function (lambda (_) (ert-fail "Unexpected write"))))
+        (dolist (command '(shr-copy-url shr-maybe-probe-and-copy-url))
+          (dolist (speak '(nil t))
+            (let* ((kill-ring (and speak (list old)))
+                   (kill-ring-yank-pointer kill-ring)
+                   (emacsvox-last-message nil) (emacsvox-speak-messages speak)
+                   (inhibit-message nil)
+                   (out (emacsvox-test--command-output command)))
+              (should (equal kill-ring (and speak (list old))))
+              (should-not (string-match-p "mark-object\\|delete-object\\|Before"
+                                          (car out)))
+              (cond ((not speak) (should-not (cadr out)))
+                    ((not noninteractive)
+                     (should (string-search "No URL under point" (car out))))))))))))
 
 (ert-deftest emacsvox-eww-follow-link-can-use-custom-executor ()
   "Interactive custom link execution skips the original and returns its value."
