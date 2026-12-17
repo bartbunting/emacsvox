@@ -285,6 +285,12 @@
      :owner dired
      :occasions (navigation state-change)
      :phases (before content after))
+    (button
+     :kind role
+     :summary "A button you can activate in an Emacs buffer"
+     :owner core
+     :occasions (navigation inspection state-change continuous)
+     :phases (before content after))
     (confirmation-request
      :kind role
      :summary "A prompt asking the user to confirm an action"

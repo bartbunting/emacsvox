@@ -429,20 +429,28 @@ beginning or end of a physical line produces an  auditory icon."
 
 (defun emacsvox--button-movement-around (target original arguments)
   "Call ORIGINAL with ARGUMENTS and speak the button reached by TARGET."
-  (if (ems-interactive-p target)
-      (let (result)
-        (ems-with-messages-silenced
-          (setq result (apply original arguments))
-          (condition-case nil
-              (let* ((emacsvox-aural-submission-occasion 'navigation)
-                     (button (button-at (point)))
-                     (start (button-start button))
-                     (end (button-end button)))
-                (tts-speak (buffer-substring start end))
-                (emacsvox-icon 'large-movement))
-            (error nil)))
-        result)
-    (apply original arguments)))
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((result (ems-with-messages-silenced (apply original arguments))))
+      (when-let* ((button (and result (button-at (point)))))
+        (let* ((start (button-start button))
+               (end (button-end button))
+               (label (emacsvox-aural--feedback-copy
+                       (emacsvox-aural-source-substring start end)))
+               (facts '(:role button :events (focus-entered)))
+               (cues (list (emacsvox-aural-compatibility-icon 'large-movement))))
+          (if (string-empty-p label)
+              (emacsvox-aural-submit-actions
+               :module 'core :occasion 'navigation :facts facts :compatibility-actions cues)
+            ;; Group the visible label after masking.  The movement cue
+            ;; already identifies the button, even across voice changes.
+            (remove-text-properties 0 (length label) '(auditory-icon nil) label)
+            (put-text-property 0 (length label) emacsvox-aural-object-property
+                               (list 'button start end) label)
+            (emacsvox-aural-submit
+             label :module 'core :occasion 'navigation
+             :facts facts :compatibility-actions cues))))
+      result)))
 
 (defun emacsvox--advice-forward-button-around (original &rest arguments)
   "Speak the button reached by `forward-button'."

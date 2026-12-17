@@ -195,6 +195,7 @@ Operational semantic contract version: =1=.
 | =aural-interface-opened= | =event= | =core= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | An Emacsvox aural interface was displayed |
 | =boundary-entered= | =event= | =core= | - | - | - | - | - | =navigation= | =before=, =content=, =after= | - | Navigation arrived at a source-code boundary |
 | =buffer-entry= | =role= | =core= | - | - | - | - | - | =navigation=, =state-change=, =inspection= | =before=, =content=, =after= | - | A buffer represented in a buffer list or selector |
+| =button= | =role= | =core= | - | - | - | - | - | =navigation=, =inspection=, =state-change=, =continuous= | =before=, =content=, =after= | - | A button you can activate in an Emacs buffer |
 | =candidate= | =role= | =core= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | One available completion candidate |
 | =capitalization-kind= | =attribute= | =core= | =capital=, =all-caps= | - | - | - | - | - | =before= | - | Whether a boundary begins one capital or an all-capitals run |
 | =capitalization-located= | =event= | =core= | - | - | - | - | - | - | - | - | A spoken text boundary begins capitalized content |
