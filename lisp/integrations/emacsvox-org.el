@@ -2514,7 +2514,9 @@ while Org owns the single `open-object' cue confirming the transition."
            (apply original arguments)
          (let ((emacsvox-speak-messages nil))
            (prog1
-               (apply original arguments)
+               ;; Copy Down visits the old cell before replacing its contents.
+               (let ((emacsvox-org-table-after-movement-function #'ignore))
+                 (apply original arguments))
              (emacsvox-org--present-table-change ',action ',icon)))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))

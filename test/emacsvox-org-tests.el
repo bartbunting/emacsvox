@@ -2110,6 +2110,31 @@
     (emacsvox--advice-org-table-next-field-after)
     (should (equal events '(table-cell)))))
 
+(ert-deftest emacsvox-org-table-copy-down-reports-only-the-result ()
+  "The intermediate row move sees the displaced value before Org replaces it."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Name | State |\n|------+-------|\n| Blue | North |\n| Gold | South |\n")
+    (goto-char (point-min))
+    (search-forward "Nor")
+    (let* ((org-table-copy-increment nil)
+           (emacsvox-org-table-after-movement-function #'emacsvox-org-table-speak-current-element)
+           (output (emacsvox-test--org-command-output 'org-table-copy-down))
+           (wire (car output))
+           (facts (mapcar #'emacsvox-aural-concrete-plan-facts (cadr output))))
+      (should (equal (org-table-get 3 2) "North"))
+      (should-not (string-search "South" wire))
+      (should (string-search "/yank-object." wire))
+      (should (string-search "North" wire))
+      (should-not (seq-find (lambda (f) (eq (plist-get f :org-action) 'table-navigation))
+                            facts))
+      (should (seq-find
+               (lambda (f)
+                 (and (eq (plist-get f :org-action) 'table-changed)
+                      (equal (plist-get f :org-table-row) 3)
+                      (equal (plist-get f :org-table-column) 2)))
+               facts)))))
+
 (ert-deftest emacsvox-org-table-review-preserves-the-next-edit ()
   "Review the field from its middle, then type at the original position."
   (dolist (command '(emacsvox-org-table-speak-current-element
