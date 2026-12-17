@@ -17,7 +17,8 @@
   (load module nil nil))
 
 (defconst emacsvox-test--which-key-advice
-  '((which-key--show-page
+  '((which-key--echo :around emacsvox--advice-which-key--echo-around)
+    (which-key--show-page
      :after emacsvox--advice-which-key--show-page-after)
     (which-key--hide-popup
      :after emacsvox--advice-which-key--hide-popup-after)
@@ -55,25 +56,20 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-which-key-page-display-remains-unconditional ()
-  "Internal page display speaks whenever automatic speech is enabled."
-  (let ((emacsvox-which-key--auto-speak t)
-        (ems--interactive-fn-name nil)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-which-key--speak-page)
-               (lambda () (push 'page events))))
-      (emacsvox--advice-which-key--show-page-after))
-    (should (equal (nreverse events) '((icon help) page)))
-    (setq emacsvox-which-key--auto-speak nil
-          events nil)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-which-key--speak-page)
-               (lambda () (push 'page events))))
-      (emacsvox--advice-which-key--show-page-after))
-    (should-not events)))
+(ert-deftest emacsvox-which-key-failed-display-leaves-replay-alone ()
+  "When a page cannot fit, never announce a stale popup buffer."
+  (with-temp-buffer
+    (insert "Old list")
+    (let ((which-key--buffer (current-buffer)) (which-key--pages-obj nil)
+          (overriding-terminal-local-map nil) (pre-command-hook nil)
+          (emacsvox-which-key--auto-speak t) (emacsvox-speak-messages nil)
+          (emacsvox-which-key--page-cache "Last successful list") events)
+      (cl-letf (((symbol-function 'emacsvox-icon) (lambda (icon) (push icon events)))
+                ((symbol-function 'tts-speak) (lambda (text) (push text events))))
+        (which-key--show-page)
+        (should-not events)
+        (emacsvox-which-key-speak)
+        (should (equal events '("Last successful list")))))))
 
 (ert-deftest emacsvox-which-key-popup-feedback-is-target-aware ()
   "Only the matching interactive popup-closing command gives feedback."
@@ -136,6 +132,116 @@
         (emacsvox-which-key-speak))
       (should (equal (nreverse spoken)
                      '("page 1 of 2" "a  forward-word" "a  forward-word"))))))
+
+(defvar emacsvox-test--which-keys nil)
+(defvar tts-default-voice)
+
+(defmacro emacsvox-test--with-which-key (&rest body)
+  "Exercise real popups without leaving a transient map or timer behind."
+  (declare (indent 0) (debug t))
+  `(save-window-excursion
+     (let* ((which-key--buffer nil)
+            (which-key-buffer-name (generate-new-buffer-name " *Which-Key test*"))
+            (which-key--pages-obj nil) (which-key--paging-timer nil)
+            (which-key--last-try-2-loc nil) (which-key--timer nil)
+            (which-key--saved-window-configuration nil)
+            (which-key-side-window-location 'bottom) (which-key-max-display-columns 1)
+            (which-key-popup-type 'side-window) (which-key-side-window-max-height 4)
+            (which-key-show-prefix 'echo) (which-key-persistent-popup nil)
+            (which-key-idle-secondary-delay nil)
+            (pre-command-hook nil) (post-command-hook nil)
+            (overriding-terminal-local-map nil) (unread-command-events nil)
+            (emacsvox-test--which-keys (make-sparse-keymap))
+            (emacsvox-which-key--auto-speak t) (emacsvox-which-key--page-cache nil)
+            (emacsvox-speak-messages nil)
+            (emacsvox-use-icons t) (emacsvox-play-program nil)
+            (tts-default-voice 'neutral) (tts-quiet nil) (tts-program "log-null")
+            (tts-stop-immediately t) (tts-notify-process nil)
+            (tts-speaker-process (make-pipe-process :name "which-key-test" :noquery t))
+            (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+            (emacsvox-aural-presentation-history nil))
+       (unwind-protect
+           (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+             (with-temp-buffer
+               (set-window-buffer (selected-window) (current-buffer))
+               (setq-local voice-lock-mode t)
+               ,@body))
+         (when (timerp which-key--paging-timer) (cancel-timer which-key--paging-timer))
+         (when (buffer-live-p which-key--buffer) (kill-buffer which-key--buffer))
+         (delete-process tts-speaker-process)))))
+
+(defun emacsvox-test--which-key-output (command &rest arguments)
+  "Run COMMAND with ARGUMENTS and collect its prepared text and speech packets."
+  (let ((this-command command) (real-this-command command)
+        (speak (symbol-function 'tts-speak)) spoken packets)
+    (cl-letf (((symbol-function 'tts-speak)
+               (lambda (text)
+                 (push (if (get-text-property 0 emacsvox-aural-concrete-plan-property text)
+                           text (emacsvox-aural-prepare-text text))
+                       spoken)
+                 (funcall speak text)))
+              ((symbol-function 'process-send-string)
+               (lambda (process packet)
+                 (when (eq process tts-speaker-process) (push packet packets)))))
+      (if arguments (apply #'funcall-interactively command arguments)
+        (call-interactively command))
+      (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+      (list (nreverse spoken) (apply #'concat (nreverse packets))))))
+
+(defun emacsvox-test--which-key-display (key command)
+  "Display a single KEY for COMMAND and return speech and packets."
+  (setq emacsvox-test--which-keys (make-sparse-keymap))
+  (define-key emacsvox-test--which-keys (kbd key) command)
+  (emacsvox-test--which-key-output 'which-key-show-keymap 'emacsvox-test--which-keys t))
+
+(ert-deftest emacsvox-which-key-replays-the-last-displayed-bindings ()
+  "An echo-area list and a quiet popup both replace an older page."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (emacsvox-test--which-key-display "f" #'forward-word)
+    (should (which-key--popup-showing-p))
+    (which-key--hide-popup)
+    (let* ((which-key-popup-type 'minibuffer)
+           (emacsvox-speak-messages t)
+           (result (emacsvox-test--which-key-display "b" #'backward-word)))
+      (should (string-search "backward-word" (current-message)))
+      (should (length= (car result) 1))
+      (should (string-search "backward-word" (caar result)))
+      (should-not (string-search "forward-word" (cadr result)))
+      (should (equal (car result) (car (emacsvox-test--which-key-output
+                                        'emacsvox-which-key-speak)))))
+    (setq emacsvox-which-key--auto-speak nil)
+    (should-not (car (emacsvox-test--which-key-display "n" #'next-line)))
+    (which-key--hide-popup)
+    (let ((review (emacsvox-test--which-key-output 'emacsvox-which-key-speak)))
+      (should (string-search "next-line" (cadr review)))
+      (should-not (string-search "forward-word" (cadr review))))))
+
+(defun emacsvox-test--which-key-voice (text word)
+  "Return the logical voice on WORD in prepared TEXT."
+  (let ((plan (get-text-property (string-search word text)
+                                 emacsvox-aural-concrete-plan-property text)))
+    (emacsvox-aural-concrete-content-voice-request
+     (emacsvox-aural-concrete-plan-content plan))))
+
+(ert-deftest emacsvox-which-key-respects-voice-lock-in-the-origin-buffer ()
+  "Opening, inspecting and replaying a page use the same local face settings."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (let ((page (caar (emacsvox-test--which-key-display "x" #'forward-word))))
+      (should (eq 'bolden (emacsvox-test--which-key-voice page "x")))
+      (should (eq 'monotone (emacsvox-test--which-key-voice page "forward-word"))))
+    (setq-local voice-setup-local-map (make-hash-table :test #'eq))
+    (puthash 'which-key-key-face 'voice-animate voice-setup-local-map)
+    (should (eq 'animate (emacsvox-test--which-key-voice
+                         (caar (emacsvox-test--which-key-output 'emacsvox-which-key-speak))
+                         "x")))
+    (which-key--hide-popup)
+    (let ((voice-lock-mode nil))
+      (should-not (eq 'animate (emacsvox-test--which-key-voice
+                               (caar (emacsvox-test--which-key-output
+                                      'emacsvox-which-key-speak))
+                               "x"))))))
 
 (provide 'emacsvox-which-key-tests)
 ;;; emacsvox-which-key-tests.el ends here
