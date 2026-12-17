@@ -1884,12 +1884,8 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
                       #'(lambda (node)
                           (string-match text (emacsvox-dom-inner-text node)))
                       dom)))
-      (let ((previous eww-data))
-        (emacsvox-eww-view-helper
-         (dom-html-from-nodes dom (eww-current-url)))
-        (unless (eq previous eww-data)
-          (emacsvox-icon 'open-object)
-          (emacsvox-speak-header-line))))
+      (emacsvox-eww-view-helper
+       (dom-html-from-nodes dom (eww-current-url))))
      (t (message "Filtering failed.")))))
 
 (defun eww-view-dom-not-having-elements (multi)

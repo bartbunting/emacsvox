@@ -2475,6 +2475,26 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                        (eq 'continuous (plist-get context :occasion)))))
               plans))))
 
+(ert-deftest emacsvox-eww-text-filter-finishes-the-matching-passage ()
+  "Keep one opening sound and the matching words in the requested order."
+  (dolist (reverse '(nil t))
+    (emacsvox-test--eww-filter-page
+     "<p>Match one</p><p>Excluded</p><p>Match two</p>"
+     (lambda ()
+       (let* ((current-prefix-arg (and reverse '(4)))
+              (result
+               (emacsvox-test--eww-output
+                (lambda ()
+                  (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "p"))
+                            ((symbol-function 'read-from-minibuffer) (lambda (&rest _) "Match")))
+                    (call-interactively (key-binding "M"))))))
+              (wire (car result)) (first (if reverse "two" "one")))
+         (emacsvox-test--eww-check-reading result first)
+         (should (string-match first wire))
+         (should (string-match-p (if reverse "one" "two") wire (match-end 0)))
+         (should-not (string-match-p "Filtered\\|Excluded" wire))
+         (should (string-suffix-p ": Filtered" (emacsvox-eww-current-title))))))))
+
 (ert-deftest emacsvox-eww-filter-reads-with-one-opening-sound ()
   "An ID filter reads the selected passage after its cue."
   (skip-unless (display-graphic-p))
