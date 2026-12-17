@@ -272,14 +272,60 @@
 
 ;;; Advice Kill/Yank:
 
-(defun emacsvox--advice-lispy-new-copy-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-new-copy)
-    (emacsvox-icon 'mark-object)
-    (message "region containing %s chars copied to kill ring "
-             (length (current-kill 0)))))
+(declare-function lispy--bounds-dwim "lispy")
+(declare-function lispy--find-safe-regions "lispy" (beg end))
+(defvar lispy-safe-copy)
 
-(push '(lispy-new-copy :after emacsvox--advice-lispy-new-copy-after)
+(defun emacsvox-lispy--copy-source (bounds safe)
+  "Keep speech protection on the parts Lispy copies within BOUNDS.
+When SAFE is non-nil, Lispy omits unmatched delimiters.  Its ranges
+are in deletion order, so collect the parts in the opposite order."
+  (when bounds
+    (let ((start (car bounds)) (end (cdr bounds)))
+      (if (not safe)
+          (emacsvox--plain-copy-source start end)
+        (mapconcat (lambda (range)
+                     (emacsvox--plain-copy-source (car range) (cdr range)))
+                   (reverse (lispy--find-safe-regions start end)) "")))))
+
+(defun emacsvox-lispy--report-copy (text repeated)
+  "Give the character count for TEXT, distinguishing a REPEATED copy."
+  (let* ((size (length text))
+         (label (format "%s %d character%s" (if repeated "Already copied." "Copied")
+                        size (if (= size 1) "" "s")))
+         (facts (append '(:role code-operation :code-operation-kind lispy-new-copy)
+                        (unless repeated (emacsvox--kill-ring-facts 'copy))))
+         (actions (unless repeated (list (emacsvox-aural-compatibility-icon 'mark-object)))))
+    (let ((emacsvox-speak-messages nil)) (message "%s" label))
+    (cond
+     ((and emacsvox-speak-messages (not inhibit-message))
+      (emacsvox-aural-submit
+       label :module 'lispy :occasion 'state-change :facts facts :compatibility-actions actions
+       :lane 'main :delivery-policy 'replaceable :replacement-key 'speaker
+       :interruption-policy 'lane))
+     (actions
+      (emacsvox-aural-submit-actions
+       :module 'lispy :occasion 'state-change :facts facts :compatibility-actions actions)))))
+
+(defun emacsvox--advice-lispy-new-copy-around (original &rest arguments)
+  "Follow Lispy's own clipboard check without importing the next clipboard entry."
+  (if (not (ems-interactive-p 'lispy-new-copy))
+      (apply original arguments)
+    (let* ((source (save-match-data
+                     (emacsvox-lispy--copy-source
+                      (lispy--bounds-dwim) (and (region-active-p) lispy-safe-copy))))
+           (copy (emacsvox--observe-copy original arguments source 'declined))
+           (saved (cdr copy)))
+      (cond
+       ((eq saved 'declined)
+        (emacsvox--present-copy
+         'lispy saved '(:role code-operation :code-operation-kind lispy-new-copy)))
+       ((stringp saved) (emacsvox-lispy--report-copy saved nil))
+       ((and source (equal source (car kill-ring)))
+        (emacsvox-lispy--report-copy source t)))
+      (car copy))))
+
+(push '(lispy-new-copy :around emacsvox--advice-lispy-new-copy-around)
       emacsvox-lispy--advice)
 
 (declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))

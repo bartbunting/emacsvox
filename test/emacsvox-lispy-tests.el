@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'package)
 (package-initialize)
 (require 'lispy)
@@ -31,9 +32,94 @@
                 'moved))))
         (should (= calls 1))))))
 
+(ert-deftest emacsvox-lispy-new-copy-follows-the-saved-entry ()
+  "Only Lispy may check the clipboard, even for a refused or repeated copy."
+  (dolist (kind '(new repeat external transform refused quiet))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (lispy-mode 1)
+        (insert "(Red Reed Blue)")
+        (goto-char 6)
+        (let* ((transient-mark-mode t) (lispy-safe-copy nil)
+               (emacsvox-speak-messages (not (eq kind 'quiet)))
+               (kill-ring (list (if (eq kind 'repeat) "Reed" "Older")))
+               (kill-ring-yank-pointer kill-ring)
+               (reads 0) writes
+               (interprogram-cut-function (lambda (text) (push text writes)))
+               (save-interprogram-paste-before-kill nil)
+               (interprogram-paste-function
+                (when (eq kind 'external)
+                  (lambda () (format "OtherClip%d" (cl-incf reads)))))
+               (kill-transform-function
+                (pcase kind
+                  ('transform (lambda (text) (concat "New" text)))
+                  ('refused (lambda (_text) nil)))))
+          (push-mark 10 t t)
+          (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output 'lispy-new-copy))
+                       (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+            (should (= reads (if (eq kind 'external) 1 0)))
+            (should (equal writes (pcase kind
+                                    ((or 'repeat 'refused) nil)
+                                    ('transform '("NewReed"))
+                                    (_ '("Reed")))))
+            (should (equal (car kill-ring)
+                           (pcase kind ('refused "Older") ('transform "NewReed") (_ "Reed"))))
+            (should-not (string-match-p "OtherClip\\|Older" wire))
+            (should (eq (plist-get (emacsvox-aural-concrete-plan-context (car plans)) :module)
+                        'lispy))
+            (should (= (length plans) 1))
+            (pcase kind
+              ('repeat
+               (should-not (string-search "mark-object" wire))
+               (should-not (plist-get facts :kill-ring-result))
+               (should (string-search "Already copied" wire))
+               (should (string-search "4 characters" wire)))
+              ('refused
+               (should (string-search "Nothing copied" wire))
+               (should-not (string-match-p "^[apt] " wire))
+               (should (eq (plist-get facts :kill-ring-result) 'copy-declined)))
+              (_
+               (should (eq (plist-get facts :kill-ring-result) 'copy))
+               (should (string-search "mark-object" wire))
+               (if (eq kind 'quiet)
+                   (should-not (string-match-p "^[ql] " wire))
+                 (should (string-search (if (eq kind 'transform)
+                                            "7 characters" "4 characters")
+                                        wire)))))))))))
+
+(ert-deftest emacsvox-lispy-copies-retain-protection-on-the-right-words ()
+  "Protect a selected range, a whole expression and a copy in several parts."
+  (dolist (kind '(region expression safe transformed))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (lispy-mode 1)
+        (insert "(Red Reed) Blue")
+        (overlay-put (make-overlay 6 10) 'secret ?*)
+        (let* ((transient-mark-mode t) (lispy-safe-copy (eq kind 'safe))
+               (kill-ring (list "Earlier")) (kill-ring-yank-pointer kill-ring)
+               (save-interprogram-paste-before-kill nil)
+               (interprogram-cut-function nil)
+               (interprogram-paste-function (lambda () "External"))
+               (kill-transform-function
+                (when (eq kind 'transformed) (lambda (text) (concat "New" text)))))
+          (goto-char (if (eq kind 'expression) 1 6))
+          (unless (eq kind 'expression) (push-mark (if (eq kind 'safe) 13 10) t t))
+          (let* ((out (emacsvox-test--command-output 'lispy-new-copy))
+                 (review (emacsvox-aural--feedback-copy (car kill-ring))))
+            (should (equal (car kill-ring)
+                           (pcase kind ('expression "(Red Reed)") ('safe "Reed B")
+                                  ('transformed "NewReed") (_ "Reed"))))
+            (should-not (string-search "Reed" review))
+            (should-not (string-search "Reed" (car out)))
+            (when (eq kind 'safe) (should (string-search " B" review)))
+            (when (eq kind 'expression) (should (string-search "Red" review)))
+            (should (equal (emacsvox-aural--feedback-copy (cadr kill-ring))
+                           (if (eq kind 'transformed) "NewExternal" "External")))))))))
+
 (ert-deftest emacsvox-lispy-kills-read-only-their-own-edits ()
   "Compare the real kill commands with the buffer and queued speech."
-  (require 'emacsvox-test-speech)
   (pcase-dolist
       (`(,key ,text ,pos ,count ,result ,spoken ,style)
        '(("C-k" "()" 2 nil "" "()" nil)
@@ -88,7 +174,6 @@
 
 (ert-deftest emacsvox-lispy-yank-reviews-the-actual-insertion ()
   "Exercise C-y inside quotes with no mark and with an unrelated mark."
-  (require 'emacsvox-test-speech)
   (dolist (case '(unmarked stale escaped protected selection))
     (ert-info ((symbol-name case))
       (with-temp-buffer

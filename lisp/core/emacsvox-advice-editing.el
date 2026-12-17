@@ -659,7 +659,9 @@ For plain text copies, SOURCE can supply the original speech protection."
             (lambda (text)
               (let* ((kill-transform-function transform)
                      (filter (lambda () (if transform (funcall transform text) text)))
-                     (saved (if source
+                     ;; The comparison entry imported from the clipboard
+                     ;; has its own source and must keep its own properties.
+                     (saved (if (and source interprogram-cut-function)
                                 (emacsvox--filter-kill 0 (length source) filter source)
                               (funcall filter))))
                 ;; Emacs disables the writer during a clipboard import.
