@@ -2992,6 +2992,64 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                                  "removed" "Apples"))))
               (t (should (equal words (list label "2026-12-18" "Fri" "Apples"))))))))))))
 
+(ert-deftest emacsvox-org-agenda-edit-tags ()
+  "Read the change and title once, even if more than one tag changed."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (let ((org-use-fast-tag-selection nil) (emacsvox-speak-messages nil))
+       (dolist (step '((("blue" "red") ("Added" "blue," "red" "Apples"))
+                       (("red" "green") ("Added" "green," "removed" "blue" "Apples"))
+                       (("red" "green") ("Tags" "unchanged" "Apples") same)
+                       (nil ("Removed" "red," "green" "Apples"))))
+         (cl-letf (((symbol-function 'completing-read-multiple)
+                    (lambda (&rest _) (copy-sequence (car step)))))
+           (pcase-let ((`(,wire ,plans ,history)
+                        (emacsvox-test--org-command-output (key-binding ":") nil t)))
+             (with-current-buffer source
+               (goto-char 1)
+               (should (equal (org-get-tags nil t) (car step))))
+             (should (= 1 (length history)))
+             (should (equal (emacsvox-test--org-queued-words wire) (nth 1 step)))
+             (should (eq (not (nth 2 step)) (and (string-search "/button." wire) t)))
+             (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+               (should (eq (plist-get facts :role) 'org-agenda-entry))
+               (should (eq (plist-get facts :org-action) (unless (nth 2 step) 'tags-changed)))))))))))
+
+(ert-deftest emacsvox-org-agenda-tag-selection ()
+  "Org applies a tag to a region even when other region commands are disabled."
+  (dolist (remove '(nil t))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let ((org-agenda-loop-over-headlines-in-active-region nil)
+             (org-use-fast-tag-selection nil) (transient-mark-mode t)
+             (emacsvox-speak-messages nil)
+             (unread-command-events (list (if remove ?r ?s))))
+         (set-mark (line-beginning-position 3))
+         (activate-mark)
+         (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "blue"))
+                   ((symbol-function 'completing-read-multiple) (lambda (&rest _) '("blue"))))
+           (pcase-let ((`(,wire ,plans ,history)
+                        (emacsvox-test--org-command-output (key-binding ":") nil t)))
+             (with-current-buffer source
+               (goto-char 1)
+               (dotimes (_ 2)
+                 (should (equal (org-get-tags nil t) (unless remove '("blue"))))
+                 (outline-next-heading))
+               (should-not (org-get-tags nil t)))
+             (should-not unread-command-events)
+             (should (equal (emacsvox-test--org-queued-words wire)
+                            (append '("s" "to" "set," "r" "to" "remove")
+                                    (if remove '("Removed" "blue" "from") '("Added" "blue" "to"))
+                                    '("1" "task," "1" "unchanged"))))
+             (should (= 2 (length history)))
+             (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (car plans)) :role)
+                         'confirmation-request))
+             (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (car (last plans)))
+                                    :org-action) 'tags-changed))))))
+     "* TODO Apples :blue:\n* TODO Bananas\n* TODO Cherries\n")))
+
 (ert-deftest emacsvox-org-agenda-archive-tag ()
   "Announce the tag action once and only apply it to tasks Org selected."
   (dolist (loop '(t nil))

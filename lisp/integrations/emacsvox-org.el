@@ -1698,6 +1698,89 @@ REPORT receives the change count and the old and new values."
        (emacsvox-org--present-agenda-result
         'agenda-entry-deleted 'delete-object prior t "Agenda entry deleted")))))
 
+(defun emacsvox-org--agenda-source-tags (marker)
+  "Read local tags at MARKER with their source voices and masks."
+  (when (and marker (marker-buffer marker))
+    (org-with-point-at marker
+      (beginning-of-line)
+      (let ((case-fold-search nil))
+        (when (and (looking-at org-complex-heading-regexp) (match-beginning 5))
+          (split-string (emacsvox-org--agenda-source-text (match-beginning 5) (match-end 5))
+                        ":" t))))))
+
+(defun emacsvox-org--agenda-tag-result (before after)
+  "Describe which tags changed from BEFORE to AFTER."
+  (let ((added (seq-difference after before #'equal))
+        (removed (seq-difference before after #'equal)))
+    (cond ((and added removed)
+           (concat "Added " (string-join added ", ") ", removed " (string-join removed ", ")))
+          (added (concat "Added " (string-join added ", ")))
+          (removed (concat "Removed " (string-join removed ", ")))
+          ((equal before after) "Tags unchanged")
+          (t (concat "Tags " (string-join after ", "))))))
+
+(defvar emacsvox-org--agenda-tag-observer nil
+  "Function collecting the individual tag edits made by Org in an agenda region.")
+
+(defun emacsvox--advice-org-toggle-tag-around (original tag &rest arguments)
+  "Observe TAG and the local result of ORIGINAL only during a group edit."
+  (if (not emacsvox-org--agenda-tag-observer)
+      (apply original tag arguments)
+    (let ((observe emacsvox-org--agenda-tag-observer)
+          (emacsvox-org--agenda-tag-observer nil)
+          (before (org-get-tags nil t)))
+      (prog1 (apply original tag arguments)
+        (funcall observe tag (eq (car arguments) 'off) (not (equal before (org-get-tags nil t))))))))
+
+(advice-add 'org-toggle-tag :around #'emacsvox--advice-org-toggle-tag-around '((name . emacsvox)))
+
+(defun emacsvox-org--agenda-tag-region (original arguments)
+  "Report changes from ORIGINAL, which has its own region and prompt handling."
+  (let* ((changed 0) (unchanged 0) tag remove
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (args result)
+            (cond ((equal (car args) "[s]et or [r]emove? ")
+                   (emacsvox-org--submit-text
+                    "s to set, r to remove" '(:role confirmation-request) 'notification)
+                   t)
+                  (outer (funcall outer args result)))))
+         (emacsvox-org--agenda-tag-observer
+          (lambda (name off edited)
+            (setq tag name remove off)
+            (if edited (cl-incf changed) (cl-incf unchanged)))))
+    (cl-labels ((total ()
+                  (if tag
+                      (format "%s %s %s %d task%s"
+                              (if remove "Removed" "Added") tag (if remove "from" "to")
+                              changed (if (= changed 1) "" "s"))
+                    "0 tags changed")))
+      (prog1
+          (condition-case err
+              (apply #'funcall-interactively original arguments)
+            ((quit error)
+             (emacsvox-org--agenda-resignal err (and (> changed 0) (total)))))
+        (emacsvox-org--agenda-edit-total (total) changed unchanged 'tags-changed)))))
+
+(defun emacsvox--advice-org-agenda-set-tags-around (original &rest arguments)
+  "Present the tag changes and honour Org's selection independently of other edits."
+  (if (not (ems-interactive-p 'org-agenda-set-tags))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil)
+          (emacsvox-org--agenda-source-command 'org-set-tags-command))
+      (if (org-region-active-p)
+          (emacsvox-org--agenda-tag-region original arguments)
+        (let* ((marker (org-get-at-bol 'org-hd-marker))
+               (before (emacsvox-org--agenda-source-tags marker)))
+          (prog1 (apply original arguments)
+            (let ((after (emacsvox-org--agenda-source-tags marker)))
+              (emacsvox-org--present-agenda-task
+               (emacsvox-org--agenda-tag-result before after)
+               (unless (equal before after) 'tags-changed)))))))))
+
+(advice-add 'org-agenda-set-tags :around
+            #'emacsvox--advice-org-agenda-set-tags-around '((name . emacsvox)))
+
 (defun emacsvox-org--agenda-archive-tag (command original arguments)
   "Follow Org's selection for COMMAND and report the archive tag change."
   (let ((emacsvox-org--agenda-source-command 'org-toggle-archive-tag))
@@ -1825,7 +1908,6 @@ FALLBACK is used when neither provides useful content."
  for (target action icon) in
  '((org-agenda-do-date-earlier planning-changed button)
    (org-agenda-do-date-later planning-changed button)
-   (org-agenda-set-tags tags-changed button)
    (org-agenda-drag-line-forward agenda-entry-reordered button)
    (org-agenda-drag-line-backward agenda-entry-reordered button)
    (org-agenda-clock-in agenda-clock-changed button)
