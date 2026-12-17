@@ -478,7 +478,7 @@ Operational semantic contract version: =1=.
 | =markdown-compatibility= | =markdown= | =21= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |
 | =message-mail-quote-voices= | =message= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =notmuch-mail-quote-voices= | =notmuch= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
-| =org-compatibility= | =org= | =10= | emacsvox-aural-provider-org | Compatibility presentation for semantic Org headings |
+| =org-compatibility= | =org= | =11= | emacsvox-aural-provider-org | Compatibility presentation for semantic Org headings |
 | =org-srs-review-feedback= | =org-srs= | =4= | emacsvox-aural-provider-org-srs | Present the question, reveal, and completion stages of Org-srs reviews |
 | =python-interaction-feedback= | =python= | =12= | emacsvox-aural-provider-workflows | Present Python navigation, editing, and operation outcomes |
 | =solitaire-cell-tones= | =solitaire= | =2= | emacsvox-aural-provider-workflows | Compatibility tones for Solitaire board cells |

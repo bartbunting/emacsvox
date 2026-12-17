@@ -192,12 +192,14 @@ Use DESCRIPTION for an edit such as a change in indentation."
        (when (or line-kill (memq target '(kill-sexp kill-sentence evil-delete)))
          (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
 
-(defun emacsvox--deletion-around (target original arguments &optional separator present)
+(defun emacsvox--deletion-around
+    (target original arguments &optional separator present first-only)
   "Call ORIGINAL with ARGUMENTS and report the deletion made by TARGET.
 Capture the range Emacs chooses, including a selection or a negative count.
 Use SEPARATOR between disjoint pieces such as rows in a block selection.
 If supplied, PRESENT receives the removed text after a successful edit.
 It can submit one main speech transaction that replaces pending repeats.
+FIRST-ONLY ignores later removals such as automatic alignment edits.
 The password prompt owns its own feedback."
   (if (or (not (ems-interactive-p target))
           (emacsvox-aural--password-input-start))
@@ -207,7 +209,8 @@ The password prompt owns its own feedback."
            pending removed first
            (capture
             (lambda (start end)
-              (when (and (eq (current-buffer) source) (< start end))
+              (when (and (eq (current-buffer) source) (< start end)
+                         (not (and first-only removed)))
                 (setq pending (emacsvox-aural-source-substring start end)))))
            (record
             (lambda (start end old-length)

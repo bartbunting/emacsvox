@@ -38,6 +38,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-table-reader)
 (require 'emacsvox-text-tree)
 (require 'emacsvox-aural-submission)
@@ -978,12 +979,41 @@ Keep the existing fallback ICON for commands away from headings."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
+(defun emacsvox-org--deletion-facts (n)
+  "Identify the start of a signed deletion of N characters before Org edits."
+  (save-excursion
+    (save-match-data
+      (when (< n 0) (goto-char (+ (point) n)))
+      (append
+       (cond
+        ((and (derived-mode-p 'org-mode) (org-at-heading-p))
+         (emacsvox-org-heading-facts 'object-changed 'heading-edited))
+        ((org-at-table-p)
+         (append
+          (emacsvox-org--feedback-facts 'org-table 'object-changed nil)
+          (when (and (not (org-at-table-hline-p))
+                     (not (memq (char-after) '(?| ?\n nil)))
+                     (> (org-table-current-column) 0))
+            (list :org-table-row (org-table-current-line)
+                  :org-table-column (org-table-current-column)))))
+        (t (emacsvox-org--feedback-facts
+            (if (and (derived-mode-p 'org-mode) (org-at-item-p)) 'org-item 'org-content)
+            'object-changed nil)))
+       '(:edit-operation deletion)))))
+
 (defun emacsvox--advice-org-delete-char-around (original n)
-  "Cue deletion and call ORIGINAL once with N."
-  (when (ems-interactive-p 'org-delete-char)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-char t))
-  (funcall original n))
+  "Present the characters removed by ORIGINAL with count N.
+Ignore the later whitespace edits Org makes when aligning tags."
+  (if (or (not (eq ems--interactive-fn-name 'org-delete-char)) (zerop n))
+      (funcall original n)
+    (let ((facts (emacsvox-org--deletion-facts n)))
+      (emacsvox--deletion-around
+       'org-delete-char original (list n) nil
+       (lambda (removed)
+         (if-let* ((text (emacsvox--deletion-text removed)))
+             (emacsvox-org--submit-text text facts 'edit)
+           (emacsvox-org--submit-actions facts 'edit)))
+       t))))
 
 (advice-add
  'org-delete-char :around #'emacsvox--advice-org-delete-char-around

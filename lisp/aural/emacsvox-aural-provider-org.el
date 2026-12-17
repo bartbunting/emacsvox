@@ -297,7 +297,10 @@
          (:before
           ((:id org-heading-edit-open
             :kind cue
-            :cue open-object))))))
+            :cue open-object))))
+        (:id org-heading-delete-character
+         :match (:role heading :module org :occasion edit :edit-operation deletion)
+         :render (:before (:remove (org-heading-edit-open))))))
      :source "emacsvox-aural-provider-org"))
   (dolist (data (emacsvox-org-aural-feature-fragment-data))
     (unless (emacsvox-aural-feature-fragment-entry (plist-get data :id))

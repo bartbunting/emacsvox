@@ -53,6 +53,7 @@ LABEL is the expected speech.  Use nil for no edit and 'muted for a tone alone."
         (should (eq 'edit (plist-get context :occasion)))
         (should (eq 'deletion (plist-get facts :edit-operation)))
         (should (string-match-p "^t [0-9]+" wire))
+        (should-not (string-match-p "^[ap] " wire))
         (if (eq label 'muted)
             (should-not (string-match-p "^[ql] " wire))
           (should (string-search (concat "q {" label " ") wire)))

@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'emacsvox-aural-explanation)
 (require 'emacsvox-advice)
 
@@ -5022,44 +5023,98 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-org-delete-char-calls-original-once ()
-  "Interactive Org deletion gives feedback, then calls the command once."
-  (let ((ems--interactive-fn-name 'org-delete-char)
-        calls
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-               (lambda (operation)
-                 (push (list 'edit operation) events)))
-              ((symbol-function 'emacsvox-speak-char)
-               (lambda (delete-p) (push (list 'speak-char delete-p) events))))
-      (should
-       (eq
-        'result
-        (emacsvox--advice-org-delete-char-around
-         (lambda (n)
-           (push n calls)
-           'result)
-         3))))
-    (should (equal calls '(3)))
-    (should
-     (equal
-      (nreverse events)
-      '((edit deletion) (speak-char t))))))
+(ert-deftest emacsvox-org-delete-char-follows-the-signed-count ()
+  "Control d should speak the deleted range just once, including backward edits."
+  (dolist (case '(("abcXYZ" 4 -1 "abXYZ" "c") ("abcXYZ" 4 2 "abcZ" "XY")
+                  ("abcXYZ" 4 -2 "aXYZ" "bc") ("abcXYZ" 4 0 "abcXYZ" nil)
+                  ("ab?XYZ" 3 nil "abXYZ" "question mark")
+                  ("abQxyz" 4 -1 "abxyz" "dot" secret)
+                  ("abQxyz" 3 nil "abxyz" muted mute)
+                  ("abQxyz" 3 nil "abxyz" "Deleted hidden text" fold)))
+    (ert-info ((format "%S" case))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert (car case))
+        (goto-char (nth 1 case))
+        (setq-local voice-lock-mode t tts-punctuation-mode 'none)
+        (pcase (nth 5 case)
+          ('secret (overlay-put (make-overlay 3 4) 'secret ?*))
+          ('mute (put-text-property 3 4 'personality 'inaudible))
+          ('fold (overlay-put (make-overlay 3 4) 'invisible t)))
+        (let ((facts (emacsvox-test--check-deletion
+                      'org (key-binding (kbd "C-d")) (nth 2 case)
+                      (nth 3 case) (nth 4 case))))
+          (when facts
+            (should (eq 'org-content (plist-get facts :role)))
+            (should (equal '(object-changed) (plist-get facts :events)))))))))
+
+(ert-deftest emacsvox-org-delete-char-ignores-tag-realignment ()
+  "Tag alignment can remove more whitespace even with a zero prefix."
+  (dolist (count '(0 -2 1))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (setq-local org-auto-align-tags t org-tags-column 24)
+      (insert "* Alpha      :work:")
+      (goto-char 6)
+      (overlay-put (make-overlay 9 10) 'secret ?*)
+      (let* ((title (pcase count (0 "* Alpha") (-2 "* Aha") (1 "* Alpa")))
+             (label (pcase count (-2 "lp") (1 "h")))
+             (facts (emacsvox-test--check-deletion
+                     'org #'org-delete-char count
+                     (concat title (make-string (- 24 (length title)) 32) ":work:")
+                     label)))
+        (when facts
+          (should (eq 'heading (plist-get facts :role)))
+          (should (= 1 (plist-get facts :level))))))))
+
+(ert-deftest emacsvox-org-delete-char-follows-the-original-cell ()
+  "Padding after a table edit leaves the line length unchanged."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| One | Two |\n|-----+-----|\n| Red | Blue |")
+    (search-backward "Blue")
+    (let ((facts (emacsvox-test--check-deletion
+                  'org (key-binding (kbd "C-d")) nil
+                  "| One | Two |\n|-----+-----|\n| Red | lue  |" "B")))
+      (should (eq 'org-table (plist-get facts :role)))
+      (should (= 2 (plist-get facts :org-table-row)))
+      (should (= 2 (plist-get facts :org-table-column))))))
+
+(ert-deftest emacsvox-org-delete-char-preserves-failure-and-no-op ()
+  "A refusal or failed edit produces no deletion cue or premature boundary."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (let (calls feedback)
+      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                 (lambda (&rest _) (push 'edit feedback)))
+                ((symbol-function 'emacsvox-speak-char)
+                 (lambda (&rest _) (push 'character feedback)))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (push 'speech feedback)))
+                ((symbol-function 'emacsvox-aural-submit-actions)
+                 (lambda (&rest _) (push 'cue feedback))))
+        (should-error (call-interactively #'org-delete-char) :type 'end-of-buffer)
+        (let ((ems--interactive-fn-name 'org-delete-char))
+          (should (eq 'result
+                      (emacsvox--advice-org-delete-char-around
+                       (lambda (n) (push n calls) 'result) 3))))
+        (should (equal calls '(3)))
+        (should-not feedback)))))
 
 (ert-deftest emacsvox-org-delete-char-is-quiet-programmatically ()
-  "Programmatic Org deletion calls the original once without feedback."
-  (let ((ems--interactive-fn-name nil)
-        calls
-        feedback)
-    (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-               (lambda (&rest _) (setq feedback t)))
-              ((symbol-function 'emacsvox-speak-char)
-               (lambda (&rest _) (setq feedback t))))
-      (emacsvox--advice-org-delete-char-around
-       (lambda (n) (push n calls))
-       2))
-    (should (equal calls '(2)))
-    (should-not feedback)))
+  "A Lisp caller can remove text without announcing a separate edit."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "abc")
+    (goto-char (point-min))
+    (let ((ems--interactive-fn-name nil) feedback)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (push 'text feedback)))
+                ((symbol-function 'emacsvox-aural-submit-actions)
+                 (lambda (&rest _) (push 'cue feedback))))
+        (org-delete-char 2)
+        (should (equal (buffer-string) "c"))
+        (should-not feedback)))))
 
 (ert-deftest emacsvox-org-legacy-completion-calls-original-once ()
   "The optional legacy Org completion wrapper submits one native result."
