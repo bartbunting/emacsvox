@@ -365,50 +365,128 @@
       (emacsvox--advice-ispell-help-before))
     (should (equal spoken "Ispell help"))))
 
-(ert-deftest emacsvox-ispell-region-runs-once-with-interactive-feedback ()
-  "Interactive region checking runs once, silenced, then cues completion."
-  (let ((ems--interactive-fn-name 'ispell-region)
-        (emacsvox-speak-messages t)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (should
-       (eq
-        'region-result
-        (emacsvox--advice-ispell-region-around
-         (lambda (&rest arguments)
-           (cl-incf calls)
-           (push
-            (list
-             'call arguments inhibit-message emacsvox-speak-messages)
-            events)
-           'region-result)
-         1 9 t 2))))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((call (1 9 t 2) t nil) (icon task-done))))))
+(ert-deftest emacsvox-ispell-checks-preserve-arguments-and-result ()
+  "Keep the original call and return value for Lisp and interactive callers."
+  (pcase-dolist
+      (`(,target ,advice ,arguments)
+       '((ispell-region emacsvox--advice-ispell-region-around (1 9 t 2))
+         (ispell-word emacsvox--advice-ispell-word-around (t nil nil t))
+         (ispell-comments-and-strings emacsvox--advice-ispell-comments-and-strings-around
+                                      (3 12))))
+    (dolist (invoke '(t nil))
+      (let ((ems--interactive-fn-name (and invoke target))
+            (emacsvox-speak-messages t) (emacsvox-last-message "previous")
+            (inhibit-message nil) calls feedback)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest options)
+                     (push (plist-get options :module) feedback)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest _) (ert-fail "Replayed an unrelated result"))))
+          (should (eq 'original-result
+                      (apply advice
+                             (lambda (&rest args)
+                               (push (list args inhibit-message emacsvox-speak-messages)
+                                     calls)
+                               'original-result)
+                             arguments))))
+        (should (equal calls (list (list arguments invoke (not invoke)))))
+        (should (equal feedback (and invoke '(ispell))))
+        (unless invoke (should (equal emacsvox-last-message "previous")))))))
 
-(ert-deftest emacsvox-ispell-session-programmatic-call-is-quiet ()
-  "Programmatic session checking runs once without completion feedback."
-  (let ((ems--interactive-fn-name nil)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (should
-       (eq
-        'comments-result
-        (emacsvox--advice-ispell-comments-and-strings-around
-         (lambda (&rest arguments)
-           (cl-incf calls)
-           (push (list 'call arguments) events)
-           'comments-result)
-         3 12))))
-    (should (= calls 1))
-    (should (equal events '((call (3 12)))))))
+(defun emacsvox-test--ispell-result (command keys &optional kind)
+  "Run COMMAND with KEYS, then return queued words, sounds and events for KIND."
+  (unless (and (executable-find "hunspell")
+               (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs Hunspell with en_AU"))
+  (unless (boundp 'tts-default-voice) (require 'plain-voices))
+  (let* ((tts-speaker-process (make-pipe-process :name "check" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons t) (emacsvox-speak-messages nil)
+         (ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+         (ispell-process nil) (ispell-region-end (make-marker)) (ispell-quit nil)
+         (ispell-save-corrections-as-abbrevs nil) (text-mode-hook nil)
+         (ispell-quietly (eq kind 'quiet))
+         (current-prefix-arg (and (eq kind 'resume) '(4)))
+         (send (symbol-function 'process-send-string))
+         (queue (symbol-function 'tts--protocol-queue-text))
+         packets speech plans)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (if (eq command 'ispell-comments-and-strings)
+                (progn (emacs-lisp-mode) (insert ";; Some mispeled text.\n"))
+              (text-mode)
+              (insert (if (equal keys "") "Some xylophone text." "Some mispeled text.")))
+            (setq-local voice-lock-mode t)
+            (when (eq kind 'muted)
+              (put-text-property 6 15 'personality 'inaudible))
+            (goto-char 8)
+            (when (eq command 'ispell-region)
+              (goto-char 1)
+              (push-mark (point-max) t t)
+              (setq mark-active t transient-mark-mode t))
+            (ispell-set-spellchecker-params)
+            (ispell-accept-buffer-local-defs)
+            (message "Earlier notice")
+            (let ((unread-command-events (append (listify-key-sequence (kbd keys)) '(?x 7)))
+                  (emacsvox-aural-plan-presented-hook
+                   (list (lambda (plan)
+                           (when (eq 'ispell (plist-get
+                                              (emacsvox-aural-concrete-plan-context plan)
+                                              :module))
+                             (push (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                              :events)
+                                   plans))))))
+              (cl-letf (((symbol-function 'process-send-string)
+                         (lambda (process packet)
+                           (if (eq process tts-speaker-process)
+                               (push packet packets)
+                             (funcall send process packet))))
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text speech) (funcall queue text))))
+                (call-interactively command)
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+            (list (apply #'concat (nreverse speech)) (apply #'concat (nreverse packets))
+                  (apply #'append plans) (marker-position ispell-region-end))))
+      (when (process-live-p ispell-process) (delete-process ispell-process))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-ispell-word-only-reports-a-current-result ()
+  "Never present the last Messages line as a result."
+  (dolist (spec '(("" quiet) ("0" quiet) ("0") ("SPC") ("" muted) ("")))
+    (ert-info ((format "%S" spec))
+      (pcase-let ((`(,speech ,packets ,events ,_)
+                   (apply #'emacsvox-test--ispell-result 'ispell-word spec)))
+        (when (equal spec '("" quiet)) (should (string-empty-p speech)))
+        (should-not (string-search "Earlier notice" speech))
+        (should-not (string-search "Checking spelling of" speech))
+        (if (equal spec '(""))
+            (should (string-search "XYLOPHONE is correct" speech))
+          (should-not (string-search "XYLOPHONE" speech)))
+        (should (string-search "/task-done." packets))
+        (should (memq 'operation-completed events))))))
+
+(ert-deftest emacsvox-ispell-stop-is-not-completion ()
+  "Exercise exit and suspension through all interactive entry points."
+  (dolist (command '(ispell-word ispell-buffer ispell-region ispell-comments-and-strings))
+    (dolist (key '("X" "x" "C-g"))
+      (ert-info ((format "%S %s" command key))
+        (pcase-let ((`(,speech ,packets ,events ,can-resume)
+                     (emacsvox-test--ispell-result command key)))
+          (should-not (string-search "/task-done." packets))
+          (should (eq (not (null can-resume))
+                      (and (not (eq command 'ispell-word)) (not (equal key "x")))))
+          (should-not (memq 'operation-completed events))
+          (unless can-resume (should-not (string-search "resume" speech))))))))
+
+(ert-deftest emacsvox-ispell-no-session-is-not-completion ()
+  "A prefix with no suspended work gives the real refusal without success."
+  (pcase-let ((`(,speech ,packets ,events ,_)
+               (emacsvox-test--ispell-result 'ispell-word "" 'resume)))
+    (should (string-search "No session to continue" speech))
+    (should-not (string-search "/task-done." packets))
+    (should (memq 'operation-failed events))))
 
 (ert-deftest emacsvox-ispell-word-advice-is-directly-registered ()
   "Ispell word advice uses native advice directly."
@@ -416,63 +494,6 @@
    (advice-member-p
     #'emacsvox--advice-ispell-word-around
     'ispell-word)))
-
-(ert-deftest emacsvox-ispell-word-runs-once-with-interactive-feedback ()
-  "Interactive word checking runs once and preserves feedback order."
-  (let ((ems--interactive-fn-name 'ispell-word)
-        (emacsvox-speak-messages t)
-        (calls 0)
-        events)
-    (cl-progv '(emacsvox-last-message) '("stale")
-      (cl-letf (((symbol-function 'emacsvox-speak-message-again)
-                 (lambda () (push 'speak-message events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
-        (should
-         (eq
-          'word-result
-          (emacsvox--advice-ispell-word-around
-           (lambda (&rest arguments)
-             (cl-incf calls)
-             (push
-              (list
-               'call arguments inhibit-message
-               emacsvox-speak-messages
-               (symbol-value 'emacsvox-last-message))
-              events)
-             'word-result)
-           t nil 'continue t)))))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((call (t nil continue t) t nil nil)
-        speak-message
-        (icon task-done))))))
-
-(ert-deftest emacsvox-ispell-word-programmatic-call-is-quiet ()
-  "Programmatic word checking runs once without changing message state."
-  (let ((ems--interactive-fn-name nil)
-        (calls 0)
-        events)
-    (cl-progv '(emacsvox-last-message) '("stale")
-      (cl-letf (((symbol-function 'emacsvox-speak-message-again)
-                 (lambda () (push 'speak-message events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
-        (should
-         (eq
-          'word-result
-          (emacsvox--advice-ispell-word-around
-           (lambda (&rest arguments)
-             (cl-incf calls)
-             (push (list 'call arguments) events)
-             'word-result)
-           nil t))))
-      (should
-       (equal (symbol-value 'emacsvox-last-message) "stale")))
-    (should (= calls 1))
-    (should (equal events '((call (nil t)))))))
 
 (provide 'emacsvox-ispell-tests)
 ;;; emacsvox-ispell-tests.el ends here
