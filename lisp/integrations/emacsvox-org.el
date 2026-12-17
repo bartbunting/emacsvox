@@ -1076,7 +1076,8 @@ legacy Org completion feedback did."
   `(progn
      (defun ,function (&rest _)
        "Cue and speak after an interactive Org toggle."
-       (when (ems-interactive-p ',target)
+       (when (and (ems-interactive-p ',target)
+                  (not (eq emacsvox-org--agenda-source-command ',target)))
          (emacsvox-org--submit-text
           (emacsvox-org--line-content)
           (emacsvox-org--feedback-facts
@@ -1697,6 +1698,22 @@ REPORT receives the change count and the old and new values."
        (emacsvox-org--present-agenda-result
         'agenda-entry-deleted 'delete-object prior t "Agenda entry deleted")))))
 
+(defun emacsvox-org--agenda-archive-tag (command original arguments)
+  "Follow Org's selection for COMMAND and report the archive tag change."
+  (let ((emacsvox-org--agenda-source-command 'org-toggle-archive-tag))
+    (emacsvox-org--agenda-edit
+     command original arguments
+     (lambda (marker) (and marker (member org-archive-tag (org-get-tags marker t)) t))
+     'option-toggled
+     (lambda (changed)
+       (format "%d archive tag%s changed" changed (if (= changed 1) "" "s")))
+     (lambda (changed _before after)
+       (emacsvox-org--present-agenda-task
+        (cond ((zerop changed) "Archive tag unchanged")
+              (after "Archive tag added")
+              (t "Archive tag removed"))
+        (and (> changed 0) 'option-toggled))))))
+
 (defun emacsvox-org--agenda-effort (marker)
   "Read the local effort at MARKER, including its source voice and masks."
   (when (and marker (marker-buffer marker))
@@ -1764,6 +1781,7 @@ REPORT receives the change count and the old and new values."
  '((org-agenda-schedule emacsvox-org--agenda-plan)
    (org-agenda-deadline emacsvox-org--agenda-plan)
    (org-agenda-kill emacsvox-org--agenda-delete)
+   (org-agenda-toggle-archive-tag emacsvox-org--agenda-archive-tag)
    (org-agenda-set-effort emacsvox-org--agenda-property)
    (org-agenda-set-property emacsvox-org--agenda-property))
  for function = (intern (format "emacsvox--advice-%s-around" target))
@@ -1808,7 +1826,6 @@ FALLBACK is used when neither provides useful content."
  '((org-agenda-do-date-earlier planning-changed button)
    (org-agenda-do-date-later planning-changed button)
    (org-agenda-set-tags tags-changed button)
-   (org-agenda-toggle-archive-tag option-toggled button)
    (org-agenda-drag-line-forward agenda-entry-reordered button)
    (org-agenda-drag-line-backward agenda-entry-reordered button)
    (org-agenda-clock-in agenda-clock-changed button)

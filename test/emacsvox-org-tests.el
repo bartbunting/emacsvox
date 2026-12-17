@@ -2992,6 +2992,39 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                                  "removed" "Apples"))))
               (t (should (equal words (list label "2026-12-18" "Fri" "Apples"))))))))))))
 
+(ert-deftest emacsvox-org-agenda-archive-tag ()
+  "Announce the tag action once and only apply it to tasks Org selected."
+  (dolist (loop '(t nil))
+    (let ((org-agenda-skip-archived-trees nil))
+      (emacsvox-test--org-with-tasks
+       t
+       (lambda (source)
+         (let ((org-agenda-loop-over-headlines-in-active-region loop)
+               (transient-mark-mode t)
+               (emacsvox-speak-messages nil))
+           (dolist (remove '(t nil))
+             (set-mark (line-beginning-position 3))
+             (activate-mark)
+             (pcase-let ((`(,wire ,plans ,history)
+                          (emacsvox-test--org-command-output
+                           (key-binding (kbd "C-c C-x a")) nil t)))
+               (with-current-buffer source
+                 (goto-char 1)
+                 (should (equal (org-get-tags nil t) (unless remove '("ARCHIVE"))))
+                 (outline-next-heading)
+                 (should (equal (org-get-tags nil t) (when (and loop remove) '("ARCHIVE"))))
+                 (outline-next-heading)
+                 (should-not (org-get-tags nil t)))
+               (should (= 1 (length history)))
+               (should (= 1 (cl-count-if (lambda (line) (string-search "/button." line))
+                                         (split-string wire "\n"))))
+               (should (equal (emacsvox-test--org-queued-words wire)
+                              (if loop '("2" "archive" "tags" "changed")
+                                (list "Archive" "tag" (if remove "removed" "added") "Apples"))))
+               (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                      :org-action) 'option-toggled))))))
+       "* TODO Apples :ARCHIVE:\n* TODO Bananas\n* TODO Cherries\n"))))
+
 (ert-deftest emacsvox-org-agenda-property-and-effort ()
   "Confirm one property or effort edit once, without reading arbitrary values."
   (dolist (effort '(nil t))
