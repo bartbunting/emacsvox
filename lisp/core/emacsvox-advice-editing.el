@@ -412,9 +412,13 @@ the original properties and lower overlays before allowing explicit review."
 (defun emacsvox--extract-kill (extract beg end &optional delete)
   "Pass BEG, END and DELETE to EXTRACT, retaining source protection."
   (let* ((filter-buffer-substring-function extract)
-         (start (min beg end)) (limit (max beg end)) (pos start) ranges fallback)
-    (while (< pos limit)
-      (let ((next (next-char-property-change pos limit))
+         (start (min beg end)) (limit (max beg end))
+         ;; The property scan cannot advance past point-max.  Leave
+         ;; the requested bounds intact for Emacs to validate.
+         (pos (max (point-min) start)) (stop (min (point-max) limit))
+         ranges fallback)
+    (while (< pos stop)
+      (let ((next (next-char-property-change pos stop))
             (kind (emacsvox--kill-protection-at pos)))
         (when kind
           (unless (eq kind 'visible)
@@ -423,7 +427,8 @@ the original properties and lower overlays before allowing explicit review."
               (setq fallback (if (eq kind 'org-fold) 'folded kind))))
           (push (list (- pos start) (- next start) kind) ranges))
         (setq pos next)))
-    (let* ((original (and ranges (buffer-substring-no-properties start limit)))
+    (let* ((original (and ranges (<= (point-min) start limit (point-max))
+                          (buffer-substring-no-properties start limit)))
            (text (funcall extract beg end delete)))
       (when (and ranges (stringp text))
         (setq text (copy-sequence text))
