@@ -848,6 +848,62 @@
             ('missing '(("No expansion found" hippie-expand (operation-failed) nil)))
             ('hidden nil))))))))
 
+(defun emacsvox-completion-test--expand (cmd input choices)
+  "Complete INPUT using CMD and CHOICES, then review the resulting line.
+Return the inserted text and both queued utterances."
+  (with-temp-buffer
+    (let* ((tts-speaker-process (make-pipe-process :name "completion" :noquery t))
+           (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+           (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+           (emacsvox-aural-presentation-history nil)
+           (completion-in-region-function #'completion--in-region)
+           (completion-auto-help nil) (completion-cycle-threshold nil)
+           (completion-styles '(basic)) (completion-ignore-case t)
+           (minibuffer-message-timeout 0) (minibuffer-allow-text-properties nil)
+           (this-command cmd) last-command (calls 0)
+           (queue (symbol-function 'tts--protocol-queue-text)) packets
+           (start (progn (insert "Try (") (point))))
+      (unwind-protect
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'process-send-string) #'ignore)
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text) (push text packets) (funcall queue text))))
+            (insert input)
+            (save-excursion (insert ")"))
+            (setq-local completion-at-point-functions
+                        (list (lambda () (cl-incf calls) (list start (point) choices))))
+            (call-interactively cmd)
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+            (should (= calls 1))
+            (should (looking-at-p ")"))
+            (let ((actual (buffer-substring-no-properties start (point)))
+                  (spoken (apply #'concat (nreverse packets))))
+              (setq packets nil)
+              (call-interactively #'emacsvox-speak-line)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (list actual spoken (apply #'concat (nreverse packets)))))
+        (when completion-in-region-mode (completion-in-region-mode -1))
+        (delete-process tts-speaker-process)))))
+
+(ert-deftest emacsvox-completion-in-region-keeps-private-input-across-case-changes ()
+  "Rewriting the middle of the input must preserve its private letters."
+  (dolist (cmd '(completion-at-point complete-symbol))
+    (dolist (kind '(secret masked hidden provisional))
+      (ert-info ((format "%s %s" cmd kind))
+        (let* ((part (pcase kind
+                       ('secret (propertize "red" 'secret t))
+                       ('masked (propertize "red" 'emacsvox-aural--password-source t))
+                       ('hidden (propertize "red" 'emacsvox-aural--password-source 'hidden))
+                       ('provisional
+                        (propertize "red" 'emacsvox-aural--password-source 'completion-prefix))))
+               (spoken (pcase kind
+                         ('provisional "xyREDcatZed")
+                         ('hidden "xy hidden text catZed")
+                         (_ "xy hidden password catZed"))))
+          (should (equal (emacsvox-completion-test--expand
+                          cmd (concat "xy" part "cat") '("xyREDcatZed"))
+                         (list "xyREDcatZed" spoken (concat "Try (" spoken ")")))))))))
+
 (ert-deftest emacsvox-completion-in-region-keeps-masks-on-suggestions ()
   "A shared prefix can get its text properties from either suggestion."
   (dolist (cmd '(complete-symbol completion-at-point))
