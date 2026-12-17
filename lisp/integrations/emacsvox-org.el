@@ -762,10 +762,14 @@ occasion.  EVENT defaults to `focus-entered'."
          (apply move args)))
      '((name . emacsvox)))))
 
+(defun emacsvox-org--table-field-text ()
+  "Read the trimmed field without moving point to its first character."
+  (save-excursion (string-trim (org-table-get-field))))
+
 (defun emacsvox-org--table-cell-content ()
   "Return the trimmed current table cell, or nil outside a table."
   (when (org-at-table-p 'any)
-    (let ((field (string-trim (org-table-get-field))))
+    (let ((field (emacsvox-org--table-field-text)))
       (if (string-empty-p field) "space" field))))
 
 (defun emacsvox-org--present-table-change (action icon)
@@ -1737,7 +1741,7 @@ FALLBACK is used when neither provides useful content."
 (defun emacsvox-org-table-speak-current-element ()
   "Speak the current Org table cell."
   (interactive)
-  (let ((field (string-trim (org-table-get-field))))
+  (let ((field (emacsvox-org--table-field-text)))
     (emacsvox-org--submit-table-text
      (if (string-empty-p field) "space" field)
      'cell)))
@@ -1773,7 +1777,7 @@ FALLBACK is used when neither provides useful content."
     (propertize (string-trim (org-table-get nil 1)) 'face 'italic)
     " "
     (propertize (string-trim (org-table-get 1 nil)) 'face 'bold) " "
-    (string-trim (org-table-get-field)))
+    (emacsvox-org--table-field-text))
    'cell-with-both-headers))
 
 (defun emacsvox-org-table-speak-row-header-and-element ()
@@ -1783,7 +1787,7 @@ FALLBACK is used when neither provides useful content."
    (concat
     (propertize (string-trim (org-table-get nil 1)) 'face 'italic)
     " "
-    (string-trim (org-table-get-field)))
+    (emacsvox-org--table-field-text))
    'cell-with-row-header))
 
 (defun emacsvox-org-table-speak-column-header-and-element ()
@@ -1791,11 +1795,11 @@ FALLBACK is used when neither provides useful content."
   (interactive)
   (emacsvox-org--submit-table-text
    (if (= (org-table-current-line) 1)
-       (string-trim (org-table-get-field))
+       (emacsvox-org--table-field-text)
      (concat
       (propertize (string-trim (org-table-get 1 nil)) 'face 'bold)
       " "
-      (string-trim (org-table-get-field))))
+      (emacsvox-org--table-field-text)))
    'cell-with-column-header))
 
 (cl-loop

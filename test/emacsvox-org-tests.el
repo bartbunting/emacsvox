@@ -2110,6 +2110,28 @@
     (emacsvox--advice-org-table-next-field-after)
     (should (equal events '(table-cell)))))
 
+(ert-deftest emacsvox-org-table-review-preserves-the-next-edit ()
+  "Review the field from its middle, then type at the original position."
+  (dolist (command '(emacsvox-org-table-speak-current-element
+                     emacsvox-org-table-speak-both-headers-and-element
+                     emacsvox-org-table-speak-row-header-and-element
+                     emacsvox-org-table-speak-column-header-and-element))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "| Name | State |\n|------+-------|\n| Blue | North |\n")
+      (goto-char (point-min))
+      (search-forward "Nor")
+      (let* ((point-before (point))
+             (output (emacsvox-test--org-command-output command))
+             (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+        (should (string-search "North" (car output)))
+        (should (eq 'table-inspection (plist-get facts :org-action)))
+        (should (= 2 (plist-get facts :org-table-row)))
+        (should (= 2 (plist-get facts :org-table-column)))
+        (should (= point-before (point)))
+        (insert "X")
+        (should (equal "NorXth" (org-table-get nil nil)))))))
+
 (ert-deftest emacsvox-org-table-presentation-is-semantic-and-contextual ()
   "Table inspection and movement identify the cell, coordinates, and occasion."
   (with-temp-buffer
