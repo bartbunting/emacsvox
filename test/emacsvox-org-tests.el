@@ -659,8 +659,6 @@
     org-up-element org-down-element org-up-heading
     org-next-link org-previous-link
     org-goto org-goto-ret org-goto-left org-goto-right org-goto-quit
-    org-metaleft org-metaright org-metaup org-metadown org-meta-return
-    org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown
     org-mark-element org-mark-subtree
     org-backward-paragraph org-forward-paragraph
     org-agenda-forward-block org-agenda-backward-block
@@ -856,6 +854,10 @@
 
 (ert-deftest emacsvox-org-structure-advice-is-directly-registered ()
   "Org structure advice uses native advice directly."
+  (dolist (target '(org-metaleft org-metaright org-metaup org-metadown org-meta-return
+                    org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+      (should (advice-member-p function target))))
   (dolist (target emacsvox-test--org-structure-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -2157,6 +2159,56 @@
   (cl-loop for line in (split-string wire "\n")
            when (string-match "\\`q {\\(.*\\)}\\'" line)
            append (split-string (match-string 1 line))))
+
+(ert-deftest emacsvox-org-meta-table-keys-keep-only-the-edit-result ()
+  "Table editing through the Meta keys must not interrupt the new cell."
+  (dolist (step '(("M-S-<up>" "South" delete-object 2 2)
+                  ("M-S-<down>" "space" open-object 2 1)
+                  ("M-S-<left>" "2" delete-object 2 2)
+                  ("M-S-<right>" "space" open-object 2 2)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "| Name | State | Count |\n|------+-------+-------|\n"
+              "| Blue | North |     2 |\n| Gold | South |     4 |\n")
+      (goto-char (point-min))
+      (search-forward "Nort")
+      (pcase-let* ((`(,key ,word ,icon ,row ,column) step)
+                   (`(,wire ,plans)
+                    (emacsvox-test--org-command-output (key-binding (kbd key))))
+                   (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+        (should (= (length plans) 1))
+        (should (equal (emacsvox-test--org-queued-words wire) (list word)))
+        (should (string-search (format "/%s." icon) wire))
+        (should-not (string-search "/large-movement." wire))
+        (should (eq (plist-get facts :org-action) 'table-changed))
+        (should (= row (org-table-current-line) (plist-get facts :org-table-row)))
+        (should (= column (org-table-current-column) (plist-get facts :org-table-column)))
+        (should (equal (org-table-get row column)
+                       (if (equal word "space") "" word)))))))
+
+(ert-deftest emacsvox-org-meta-keys-keep-one-heading-edit-and-list-fallback ()
+  "Check delegated edits and a Meta command with no nested feedback."
+  (dolist (step '(("M-<down>" "Plan" 5 ("Plan") heading-edited)
+                  ("M-<right>" "Draft" 3 ("Draft") heading-edited)
+                  ("M-RET" "Pl" 3 ("an") heading-edited)
+                  ("M-<up>" "blue" 4 ("-" "blue") nil)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Work\n** Plan\n** Draft\n- red\n- blue\n")
+      (goto-char (point-min))
+      (pcase-let* ((`(,key ,source ,line ,expected ,action) step)
+                   (_ (search-forward source))
+                   (`(,wire ,plans)
+                    (emacsvox-test--org-command-output (key-binding (kbd key))))
+                   (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+        (should (= (line-number-at-pos) line))
+        (should (= (length plans) 1))
+        (should (equal (emacsvox-test--org-queued-words wire) expected))
+        (when action
+          (should (eq (plist-get facts :org-action) action))
+          (should (eq (plist-get facts :role) 'heading))
+          (should (equal (plist-get facts :events) '(object-changed)))
+          (should (= (org-outline-level) (plist-get facts :level))))))))
 
 (ert-deftest emacsvox-org-table-headers-distinguish-positions-with-equal-text ()
   "Read each requested cell once even at the top or left edge."

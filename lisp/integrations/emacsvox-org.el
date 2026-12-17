@@ -639,9 +639,6 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
    org-goto  org-goto-ret
    org-goto-left org-goto-right
    org-goto-quit
-   org-metaleft org-metaright org-metaup org-metadown
-   org-meta-return
-   org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown
    org-mark-element org-mark-subtree
    )
  for function = (intern (format "emacsvox--advice-%s-after" target))
@@ -656,6 +653,30 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
           'structure-navigation 'large-movement)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
+
+(defvar emacsvox-org--context-feedback-pending nil
+  "Non-nil while an interactive Org context command still needs feedback.")
+
+(cl-loop
+ for target in
+ '(org-metaleft org-metaright org-metaup org-metadown org-meta-return
+   org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Read the destination unless a delegated edit already reported it."
+       (if (not (ems-interactive-p ',target))
+           (apply original arguments)
+         (let ((emacsvox-org--context-feedback-pending t))
+           (prog1 (apply original arguments)
+             (when emacsvox-org--context-feedback-pending
+               (emacsvox-org-speak-line-semantically
+                'navigation 'focus-entered
+                'structure-navigation 'large-movement))))))
+     (advice-add
+      ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
  for target in
@@ -775,6 +796,7 @@ occasion.  EVENT defaults to `focus-entered'."
 
 (defun emacsvox-org--present-table-change (action icon)
   "Present the current table cell after ACTION, with compatibility ICON."
+  (setq emacsvox-org--context-feedback-pending nil)
   (emacsvox-org--submit-text
    (or (emacsvox-org--table-cell-content)
        (and (not (eobp)) (emacsvox-org--line-content))
@@ -921,6 +943,7 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
      (defun ,function (&rest _)
        "Speak after an interactive Org heading edit."
        (when (ems-interactive-p ',target)
+         (setq emacsvox-org--context-feedback-pending nil)
          (emacsvox-org-speak-line-semantically
           'edit 'object-changed 'heading-edited 'open-object)))
      (advice-add
