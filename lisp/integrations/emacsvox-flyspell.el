@@ -303,19 +303,6 @@ Announce each misspelling at most once during an ordinary editing pass."
 (advice-add 'flyspell-auto-correct-word :around
             #'emacsvox--advice-flyspell-auto-correct-word-around)
 
-(defun emacsvox--advice-flyspell-unhighlight-at-before (position)
-  "handle highlight/unhighlight."
-  (let ((overlay-list (overlays-at position)) (o nil))
-    (while overlay-list
-      (setq o (car overlay-list))
-      (when (flyspell-overlay-p o)
-        (put-text-property (overlay-start o) (overlay-end o)
-                           'personality nil))
-      (setq overlay-list (cdr overlay-list)))))
-
-(advice-add 'flyspell-unhighlight-at :before
-            #'emacsvox--advice-flyspell-unhighlight-at-before)
-
 (defun emacsvox-flyspell--incorrect (start end possible)
   "Cue a misspelling from START to END with corrections POSSIBLE.
 Leave Flyspell's highlighting intact, including for duplicate words."

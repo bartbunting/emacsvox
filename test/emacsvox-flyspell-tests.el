@@ -64,8 +64,6 @@
          (flyspell-region :around emacsvox--advice-flyspell-region-around)
          (flyspell-auto-correct-word
           :around emacsvox--advice-flyspell-auto-correct-word-around)
-         (flyspell-unhighlight-at
-          :before emacsvox--advice-flyspell-unhighlight-at-before)
          (flyspell-goto-next-error
           :after emacsvox--advice-flyspell-goto-next-error-after)))
     (pcase-let ((`(,target ,where ,function) entry))
@@ -144,15 +142,51 @@
     (should (= calls 1))
     (should-not events)))
 
-(ert-deftest emacsvox-flyspell-unhighlight-uses-native-position ()
-  (with-temp-buffer
-    (insert "word")
-    (put-text-property 1 5 'personality 'voice-bolden)
-    (let ((overlay (make-overlay 1 5)))
-      (cl-letf (((symbol-function 'flyspell-overlay-p)
-                 (lambda (candidate) (eq candidate overlay))))
-        (emacsvox--advice-flyspell-unhighlight-at-before 2))
-      (should-not (text-property-any 1 5 'personality 'voice-bolden)))))
+(ert-deftest emacsvox-flyspell-unhighlight-preserves-text-and-undo ()
+  "Clearing a spelling overlay restores the voice without editing the buffer."
+  (dolist (read-only '(nil t))
+    (dolist (prior '(nil voice-animate inaudible))
+      (with-temp-buffer
+        (insert "Some text.")
+        (when prior (put-text-property 6 10 'personality prior))
+        (let ((highlight (make-flyspell-overlay 6 10 'flyspell-incorrect 'highlight))
+              (flyspell-persistent-highlight t)
+              (buffer-read-only read-only)
+              (buffer-undo-list nil))
+          (set-buffer-modified-p nil)
+          (flyspell-unhighlight-at 7)
+          (should-not (overlay-buffer highlight))
+          (should-not (buffer-modified-p))
+          (should-not buffer-undo-list)
+          (should (equal (buffer-string) "Some text."))
+          (should-not (text-property-not-all 6 10 'personality prior)))))))
+
+(ert-deftest emacsvox-flyspell-recheck-duplicate-in-read-only-text ()
+  "Recheck a former duplicate after the text has been saved."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (emacsvox-use-icons nil)
+        (flyspell-mark-duplications-flag t))
+    (unwind-protect
+        (with-temp-buffer
+          (text-mode)
+          (insert "This is the " (propertize "the" 'personality 'inaudible) " book.\n")
+          (flyspell-mode 1)
+          (goto-char 14)
+          (flyspell-word)
+          (should (seq-some #'flyspell-overlay-p (overlays-at 14)))
+          (delete-region 9 13)
+          (goto-char (point-max))
+          (set-buffer-modified-p nil)
+          (let ((buffer-read-only t) (buffer-undo-list nil))
+            (call-interactively #'flyspell-check-previous-highlighted-word)
+            (should-not (seq-some #'flyspell-overlay-p (overlays-at 10)))
+            (should-not (text-property-not-all 9 12 'personality 'inaudible))
+            (should-not (buffer-modified-p))
+            (should-not buffer-undo-list)))
+      (when (process-live-p ispell-process)
+        (delete-process ispell-process)))))
 
 (ert-deftest emacsvox-flyspell-typing-past-highlight-does-not-leak-voice ()
   "Completing a highlighted word leaves no voice on its newly typed suffix."
