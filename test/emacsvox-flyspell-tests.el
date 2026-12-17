@@ -193,32 +193,100 @@
       (should (= calls 1))
       (should-not events))))
 
-(ert-deftest emacsvox-flyspell-native-completion-does-not-repeat-acceptance ()
-  "Vertico-owned correction acceptance is not spoken again by Flyspell."
-  (let ((ems--interactive-fn-name 'flyspell-correct-at-point)
-        (flyspell-correct-interface
-         #'emacsvox-flyspell-correct-completing-read)
-        (vertico-mode t)
-        events)
-    (cl-letf (((symbol-function 'flyspell-get-word)
-               (lambda (&rest _) '("corrected")))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-flyspell-correct-at-point-after))
-    (should-not events)))
+(ert-deftest emacsvox-flyspell-real-correction-leaves-point-at-the-command-result ()
+  "Follow the actual replacement when a correction command restores point."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (action '(previous wrapper forward immediate skip quit none
+                            protected muted muted-face))
+            (ert-info ((symbol-name action))
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (text-mode)
+                (insert (if (eq action 'none)
+                            "Some correct text today." "Some mispeled text today."))
+                (setq-local voice-lock-mode t)
+                (pcase action
+                  ('protected (put-text-property 6 14 'secret ?*))
+                  ('muted (put-text-property 6 14 'personality 'inaudible))
+                  ('muted-face
+                   (setq-local voice-setup-local-map (make-hash-table :test #'eq))
+                   (puthash 'bold 'inaudible voice-setup-local-map)
+                   (put-text-property 6 14 'face 'bold)))
+                (flyspell-mode 1)
+                (flyspell-buffer)
+                (goto-char (pcase action ('forward 2) ('immediate 8) (_ 21)))
+                (let* ((emacsvox-speak-messages nil) (emacsvox-use-icons nil)
+                       (flyspell-correct-default-direction 'backward)
+                       (flyspell-correct-abort-on-quit t)
+                       (vertico-mode t)
+                       (flyspell-correct-interface
+                        (lambda (_candidates word)
+                          (pcase action
+                            ('skip (cons 'skip word))
+                            ('quit (signal 'quit nil))
+                            (_ "two words"))))
+                       (command (pcase action
+                                  ('wrapper 'flyspell-correct-wrapper)
+                                  ('forward 'flyspell-correct-next)
+                                  ('immediate 'flyspell-correct-at-point)
+                                  (_ 'flyspell-correct-previous)))
+                       (before (point))
+                       (unchanged (memq action '(skip quit none)))
+                       (expected (copy-marker before))
+                       submissions speech)
+                  (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                             (lambda (&rest args) (push args submissions)))
+                            ((symbol-function 'tts-speak)
+                             (lambda (word &rest _) (push word speech))))
+                    (call-interactively command))
+                  (should (= (point) (if (eq action 'immediate) 9 expected)))
+                  (should-not speech)
+                  (cond
+                   (unchanged
+                    (should (= (point) before))
+                    (should-not submissions))
+                   ((memq action '(muted muted-face))
+                    (should (equal (buffer-string) "Some two words text today."))
+                    (should-not submissions))
+                   (t
+                    (should (equal (buffer-string) "Some two words text today."))
+                    (should (= (length submissions) 1))
+                    (pcase-let ((`(,text . ,args) (car submissions)))
+                      (should (eq (plist-get args :module) 'flyspell))
+                      (should (equal (plist-get (plist-get args :facts) :events)
+                                     '(operation-completed)))
+                      (if (eq action 'protected)
+                          (progn
+                            (should-not (string-search "two" text))
+                            (should (emacsvox-aural--password-at-p 6)))
+                        (should (equal text "two words")))))))))))
+      (when (process-live-p ispell-process)
+        (delete-process ispell-process)))))
 
-(ert-deftest emacsvox-flyspell-alternate-interface-keeps-fallback-feedback ()
-  "An explicitly selected alternate correction interface retains feedback."
-  (let ((ems--interactive-fn-name 'flyspell-correct-at-point)
-        (flyspell-correct-interface #'flyspell-correct-ido)
-        (vertico-mode t)
-        events)
-    (cl-letf (((symbol-function 'flyspell-get-word)
-               (lambda (&rest _) '("corrected")))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-flyspell-correct-at-point-after))
-    (should (equal events '((speak "corrected"))))))
+(ert-deftest emacsvox-flyspell-native-completion-does-not-repeat-acceptance ()
+  "Do not repeat the accepted replacement when Vertico owns the feedback."
+  (with-temp-buffer
+    (insert "word")
+    (goto-char 1)
+    (let ((ems--interactive-fn-name 'flyspell-correct-at-point)
+          (flyspell-correct-interface #'emacsvox-flyspell-correct-completing-read)
+          (vertico-mode t)
+          events)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest args) (push args events))))
+        (should (eq 'result
+                    (emacsvox--advice-flyspell-correct-around
+                     (lambda ()
+                       (delete-region 1 (point-max))
+                       (funcall flyspell-insert-function "corrected")
+                       'result)))))
+      (should (equal (buffer-string) "corrected"))
+      (should-not events))))
 
 (ert-deftest emacsvox-flyspell-programmatic-auto-correct-runs-once-quietly ()
   (let ((calls 0) events)
@@ -296,16 +364,8 @@
 
 (ert-deftest emacsvox-flyspell-defers-optional-correction-advice ()
   (dolist (target emacsvox-flyspell--correct-targets)
-    (should
-     (fboundp (intern (format "emacsvox--advice-%s-after" target))))
-    (when
-        (and
-         (featurep 'flyspell-correct)
-         (fboundp target))
-      (should
-       (advice-member-p
-        (intern (format "emacsvox--advice-%s-after" target))
-        target)))))
+    (when (and (featurep 'flyspell-correct) (fboundp target))
+      (should (advice-member-p #'emacsvox--advice-flyspell-correct-around target)))))
 
 (ert-deftest emacsvox-flyspell-correction-targets-cover-public-workflows ()
   "Direct, directional, DWIM, and region correction paths receive feedback."
