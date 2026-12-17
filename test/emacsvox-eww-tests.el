@@ -2472,6 +2472,25 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                  (should-not (string-search "SampleValue" (car result)))
                  (should (string-search (if private "hidden password" "Alex") (car result))))))))))))
 
+(ert-deftest emacsvox-eww-media-line-preserves-identity-across-password ()
+  "Keep the media destination on both sides of a masked password field."
+  (let ((shr-use-xwidgets-for-media nil) (shr-width 72) (shr-use-fonts nil))
+    (emacsvox-test--eww-filter-page
+     (concat "<p>Start</p><form><p>Unlock "
+             "<input type='password' name='key' value='Fjord' size='5'> "
+             "<audio src='intro.ogg'></audio></p></form>")
+     (lambda ()
+       (let* ((jump (key-binding (kbd ";")))
+              (output (emacsvox-test--eww-output (lambda () (call-interactively jump))))
+              (wire (car output)) (plans (cadr output))
+              (id (list 'eww-media 'audio (point))))
+         (should (string-search "Unlock" wire))
+         (should (string-search "hidden password" wire))
+         (should (string-search "Press semicolon" wire))
+         (should-not (string-search "Fjord" (prin1-to-string output)))
+         (should (equal (delete-dups (mapcar #'emacsvox-aural-concrete-plan-object-id plans))
+                        (list id))))))))
+
 (ert-deftest emacsvox-eww-media-hint-follows-the-line-on-the-main-speaker ()
   "Deliver the movement cue, the destination and its hint together."
   (let ((shr-use-xwidgets-for-media nil) (shr-width 64) (shr-use-fonts nil))

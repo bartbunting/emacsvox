@@ -698,7 +698,10 @@ interruption so native submissions can apply their complete delivery policy."
   (if (and object
            (not (text-property-not-all
                  0 (length text) emacsvox-aural-object-property nil text)))
-      (propertize text emacsvox-aural-object-property object)
+      ;; Masking builds fresh text to discard sensitive properties.
+      ;; Assign the destination to the resulting description as well.
+      (propertize (emacsvox-aural--describe-passwords text)
+                  emacsvox-aural-object-property object)
     text))
 
 (defun emacsvox-speak--present-physical-line
