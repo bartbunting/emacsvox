@@ -99,5 +99,41 @@
         '((message "Sending EOF to comint process")
           (original nil)))))))
 
+(ert-deftest emacsvox-sage-copy-reports-the-process-output ()
+  "Check a real Sage copy from a synthetic process with and without a prefix."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (comint-mode)
+    (insert "sage: print()\n")
+    (setq-local comint-last-input-end (copy-marker (point)))
+    (insert "First Reed Last\nsage: ")
+    (let* ((process (make-pipe-process :name "sage-test" :buffer (current-buffer)
+                                       :noquery t))
+           (sage-shell:process-buffer (current-buffer))
+           (sage-shell:use-prompt-toolkit nil)
+           (command 'sage-shell:copy-previous-output-to-kill-ring)
+           (expected "First Reed Last"))
+      (unwind-protect
+          (progn
+            (set-marker (process-mark process) (point))
+            (let ((wire (car (emacsvox-test--check-copy 'sage command expected 2))))
+              (should (string-search "q {First Reed Last " wire)))
+            (emacsvox-test--check-copy 'sage command nil)
+            (goto-char (point-min))
+            (search-forward "Reed")
+            (overlay-put (make-overlay (- (point) 4) (point)) 'secret ?*)
+            ;; An editor buffer can ask to copy output from a separate shell.
+            (with-temp-buffer
+              (let ((out (emacsvox-test--check-copy 'sage command expected)))
+                (should (string-search "First" (car out)))
+                (should (string-search "Last" (car out)))
+                (dolist (text (cons (car out) (cddr out)))
+                  (should-not (string-search "Reed" text)))))
+            (let ((sage-shell:process-buffer nil) (kill-ring (list "Older"))
+                  (interprogram-paste-function (lambda () (ert-fail "Clipboard read"))))
+              (should-not (cadr (emacsvox-test--command-output command)))
+              (should (equal kill-ring '("Older")))))
+        (delete-process process)))))
+
 (provide 'emacsvox-sage-tests)
 ;;; emacsvox-sage-tests.el ends here

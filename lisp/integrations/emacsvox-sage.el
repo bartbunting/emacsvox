@@ -38,12 +38,14 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Forward Decls:
 (declare-function sage-shell:delete-output "sage-shell-mode" nil)
 (declare-function sage-shell:-send-input-one-line "sage-shell-mode" (line))
 (declare-function  sage-shell-help:describe-symbol "emacsvox-sage" t)
 (declare-function sage-shell-edit:process-alist "sage-shell-mode" nil)
+(defvar sage-shell:process-buffer)
 (declare-function sage-shell:last-output-beg-end "sage-shell-mode" nil)
 
 ;;;  Helpers:
@@ -218,15 +220,23 @@
  '(sage-shell:run-new-sage sage-shell:run-sage)
  #'emacsvox-sage--run-feedback)
 
-(defun emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-after
-    (&rest _)
-  "speak."
-  (when (ems-interactive-p 'sage-shell:copy-previous-output-to-kill-ring)
-    (emacsvox-icon 'yank-object)
-    (call-interactively #'emacsvox-speak-current-kill)))
+(defun emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-around
+    (original &rest arguments)
+  "Read the output ORIGINAL actually saved, regardless of a prefix argument."
+  (if (not (ems-interactive-p 'sage-shell:copy-previous-output-to-kill-ring))
+      (apply original arguments)
+    ;; Sage copies plain text, sometimes from a separate process buffer.
+    (let* ((source
+            (when (buffer-live-p sage-shell:process-buffer)
+              (with-current-buffer sage-shell:process-buffer
+                (pcase-let ((`(,from ,to) (sage-shell:last-output-beg-end)))
+                  (emacsvox--plain-copy-source (min from to) (max from to))))))
+           (outcome (emacsvox--observe-copy original arguments source 'declined)))
+      (when (cdr outcome) (emacsvox--present-copy 'sage (cdr outcome)))
+      (car outcome))))
 
-(push '(sage-shell:copy-previous-output-to-kill-ring :after
-        emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-after)
+(push '(sage-shell:copy-previous-output-to-kill-ring :around
+        emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-around)
       emacsvox-sage--advice)
 
 (defun emacsvox--advice-sage-shell:send-input-after (&rest _)
