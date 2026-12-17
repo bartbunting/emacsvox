@@ -141,6 +141,7 @@ A prefix gives the number of rows to move.  Zero reviews the current row."
 
 (defun emacsvox-package-mode-hook ()
   "Emacsvox setup hook for package-mode."
+  (setq-local emacsvox-aural-module 'package)
   (define-key package-menu-mode-map " " 'emacsvox-package-summarize-line)
   (define-key package-menu-mode-map "n" 'emacsvox-package-next-line)
   (define-key package-menu-mode-map "p" 'emacsvox-package-previous-line)
@@ -162,12 +163,26 @@ A prefix gives the number of rows to move.  Zero reviews the current row."
 
 (defvar emacsvox--message-presenter)
 
+(defvar emacsvox-package--transaction-answer nil
+  "Answer to the current interactive package transaction, if any.")
+
+(defun emacsvox-package--remember-answer (answer)
+  "Record a package confirmation ANSWER without changing it."
+  (when emacsvox-package--transaction-answer
+    (setq emacsvox-package--transaction-answer (if answer 'accepted 'declined)))
+  answer)
+
+(advice-add 'package-menu--prompt-transaction-p :filter-return
+            #'emacsvox-package--remember-answer)
+
 (defun emacsvox--advice-package-menu-execute-around (original &rest args)
   "Announce only the result of ORIGINAL with ARGS.
 A successful operation returns its final message.  A declined
 operation and a failed deletion both return nil.  Keep the errors
 that Package Menu reports while progress messages are silent."
   (let* (errors
+         (emacsvox-package--transaction-answer
+          (when (ems-interactive-p 'package-menu-execute) 'pending))
          (outer (bound-and-true-p emacsvox--message-presenter))
          (result
           (ems-with-messages-silenced
@@ -181,13 +196,18 @@ that Package Menu reports while progress messages are silent."
                          (push (emacsvox-aural--replay-copy text) errors)
                        (and outer (funcall outer arguments text))))))
               (apply original args))))
-         (report (cond (errors (string-join (nreverse errors) "\n"))
+         (declined (eq emacsvox-package--transaction-answer 'declined))
+         (report (cond (declined "Cancelled")
+                       (errors (string-join (nreverse errors) "\n"))
                        ((stringp result) (emacsvox-aural--replay-copy result)))))
     (when report
       (emacsvox-aural-submit
        report :module 'package :occasion 'state-change
-       :facts (if errors '(:events (operation-failed)) '(:events (operation-completed)))
-       :interruption-policy (if tts-stop-immediately 'lane 'none))
+       :facts (cond (declined '(:role field :field-kind confirmation))
+                    (errors '(:events (operation-failed)))
+                    (t '(:events (operation-completed))))
+       ;; The question reader just stopped speech and played the answer.
+       :interruption-policy (if (or declined (not tts-stop-immediately)) 'none 'lane))
       (setq emacsvox-last-message report))
     result))
 
