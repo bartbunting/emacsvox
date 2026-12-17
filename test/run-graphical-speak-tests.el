@@ -26,9 +26,9 @@
         (setenv "EMACSVOX_SPEAK_TEST_LOAD" "compiled")
         (cl-letf (((symbol-function 'ert-run-tests-batch-and-exit)
                    (lambda (&rest _)
-                     ;; Exercise cue construction without a desktop audio server.
-                     (cl-letf (((symbol-function 'emacsvox-sounds-play-concrete-cue)
-                                #'ignore))
+                     ;; The runner uses log-null.  Keep standalone cues on
+                     ;; the wire so tests can check their order and speaker.
+                     (cl-letf (((symbol-value 'emacsvox-play-program) nil))
                       (let ((stats
                             (ert-run-tests-batch
                              '(or "^emacsvox-indentation-" "^emacsvox-speak-completion-"
