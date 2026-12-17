@@ -38,9 +38,10 @@ Use fresh, isolated Emacs processes for tests. Leave running sessions,
 personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
-The inventory covers 401 Lisp files. Compared with =2c27b7204=, this
-branch changes 85 Lisp files, including 43 integrations, and 80 test
-files. These counts measure the size of the changes. Some checks found
+The inventory now covers 403 tracked Lisp files, including 232
+integrations. At =6e471255d= the branch differs from =2c27b7204= in
+85 Lisp files, including 43 integrations, and 80 test files.
+These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
 At =f30fa56e6= the full unit run had 5,198 passes, 498 skips and no
@@ -49,22 +50,27 @@ EWW tests, 154 Help, input and navigation tests and a final set of
 93 tests for the Help voice change. All passed on both versions. The
 completion run passed 407 tests on Emacs 31. Emacs 30 passed 406 and
 skipped the column movement command it lacks. These runs overlap.
-The last code change at this checkpoint was =61978f019=.
+The last code change in those runs was =61978f019=.
 
-1. Resume at Package Menu. On Emacs 30 and 31, =list-packages= and its
-   alias =package-list-packages= displayed a populated menu silently.
-   Match =package-show-package-list= with one opening sound followed
-   by the first package row. Say “No packages” only for a finished
-   empty list. Leave programmatic calls quiet. Extend the opening tests
-   in =test/emacsvox-package-tests.el= using local archive entries.
-   Try both header layouts, a prefix, a pending refresh and its
-   completion. Check the separate =package-list-packages-no-fetch=
-   command before deciding whether it also needs feedback.
-2. Check links and position across chapter boundaries in a whole EPUB.
-   Continue with Ivy multiple selection, completion providers and the
-   remaining areas below. Trace actual speech plans, voices, sounds,
-   queued output and replay. Confirm any additional feedback before
-   adding it. Commit each verified fix separately.
+After the restart, all 11 Package Menu tests passed in graphical
+Emacs 30 and 31. The reading suite passed 161 tests on Emacs 31.
+Emacs 30 passed 160 and skipped a comparison with a newer DOM
+function. All 44 focused tests for links and marks passed on both
+versions after the position fix. All 13 Ivy tests passed on both
+versions with Ivy 20260913.715 after the exit fix. Separate checks
+loaded the compiled modules and captured the speech protocol.
+Listening checks remain open.
+
+1. Continue with Ivy marking, including marks outside the current
+   filter. Name a single change and the affected choice before
+   reading the destination. For =M-a= report the total. Use one
+   mark or unmark sound for an actual change. Identify marked rows
+   and give the total while marks exist. Test ordinary candidates that
+   start with a greater-than sign too.
+2. Review the other completion providers and remaining integrations.
+   Check actual commands and their results against speech plans,
+   voices, sounds, queued output and replay. Confirm any additional
+   feedback before adding it. Commit each verified fix separately.
 3. Reconcile the manual with bounded reading, the Vertico sole match
    setting, Shell, EWW and EPUB. Check the generated reference and run
    the full unit, integration, graphical and documentation checks on
@@ -183,6 +189,16 @@ Cancelling Ivy and accepting a candidate sounded much the same to a
 presentation rule. The existing close cue now carries the outcome,
 including the accepted position when known. A cancelled choice cannot be
 mistaken for an insertion.  (=9dcc3e349=)
+
+** Accepting marked choices in Ivy
+
+With red marked and blue highlighted, Return acted on red but the
+close cue identified blue. The cue now identifies the marked choice
+when it has a single visible position. A group or a choice outside
+the current filter has no single visible index. A plain reader or
+one with its action inhibited still returns the highlighted choice.
+Tests compare the callback arguments, return value and actual close
+plan, including cancellation and explicit input. (=eda471976=)
 
 ** Protected buffer names in Ivy
 
@@ -2199,6 +2215,15 @@ or “No packages”. An in-buffer heading can precede that first row.
 The command moves past it so that the package you hear is at point.
 (=382e3a1c2=)
 
+The standard =list-packages= command, its alias and the command
+that skips downloads all opened the menu silently. All four entry
+points now give the same opening feedback and identify the displayed
+row. If a refresh starts with no rows, the opening sound plays once.
+The first row or “No packages” follows when the result arrives, only
+if the menu is still selected. A cached row does not repeat. With a
+prefix and synchronous downloads, Emacs can leave an empty display
+despite having local data. Speech follows that display. (=d9cbf61fe=)
+
 ** Marking a package
 
 The mark sound could mean that a package was marked, unmarked or
@@ -2905,6 +2930,17 @@ The reader now resolves each link from the chapter in the page history.
 A web link using HTTPS goes to the browser as HTTP already did.
 (=fe078d2b0=)
 
+** Links in a whole book
+
+Return sent relative links to the browser and ~e e~ asked for an
+executor. The whole-book reader now remembers the chapter that owns
+each link. Both keys find the destination in that chapter or the
+one named by the link. Repeated section names in other chapters
+cannot take you to the wrong place. You hear the movement sound and
+destination line. If the chapter or section is missing, point stays
+on the link and speech explains why. Web links keep their original
+bindings. (=d60ddfb8c=)
+
 ** The chapter file list
 
 A quotation mark could cut a filename short and a hash could turn
@@ -3118,6 +3154,13 @@ For EPUB, Bookshare and local HTML you now hear the movement sound and
 the line containing the mark. Point stays on the saved character.
 The feedback identifies the source and the change of focus.
 (=53e5c6cdc=)
+
+Revisiting one location gave it a new identity on every jump. Links
+and marks now identify the position within the displayed text. When
+a revised book ended before the saved character, Emacs moved to the
+end and the reader played the success sound. You now hear “Mark
+outside this text”. Point and the saved mark stay unchanged. The
+check cannot detect revised wording at a valid position. (=6e471255d=)
 
 ** Local file marks
 
