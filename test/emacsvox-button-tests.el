@@ -9,8 +9,8 @@
 (require 'ert)
 (require 'emacsvox-advice)
 
-(defun emacsvox-button-test--command (command &optional prefix)
-  "Return protocol output, delivered plans, history, diagnostics and result for COMMAND."
+(defun emacsvox-button-test--command (command &optional prefix event)
+  "Run COMMAND with PREFIX and EVENT and capture output and return value."
   (let* ((speaker (make-pipe-process :name "button-test" :noquery t))
          (tts-speaker-process speaker) (tts-notify-process nil)
          (tts-program "log-null") (tts-quiet nil) (tts-stopped-hook nil)
@@ -21,7 +21,7 @@
          (emacsvox-aural-presentation-history nil)
          (emacsvox-aural-diagnostic-log-file (make-temp-file "button-command"))
          (current-prefix-arg prefix) (this-command command) (real-this-command command)
-         (last-command-event ?\r)
+         (last-command-event (or event ?\r))
          writes plans result
          (emacsvox-aural-plan-presented-hook (list (lambda (plan) (push plan plans)))))
     (unwind-protect
@@ -138,11 +138,12 @@
   '((make-button :after emacsvox--advice-make-button-after)
     (make-text-button :after
      emacsvox--advice-make-text-button-after)
-    (push-button :after emacsvox--advice-push-button-after))
-  "Button creation functions using individually named native advice.")
+    (button-activate :before emacsvox--advice-button-activate-before)
+    (push-button :around emacsvox--advice-push-button-around))
+  "Button functions using individually named native advice.")
 
 (ert-deftest emacsvox-button-advice-is-directly-registered ()
-  "Migrated button creation advice uses native advice directly."
+  "Button commands use native advice directly."
   (dolist (entry emacsvox-test--button-direct-advice)
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp function))
@@ -164,14 +165,100 @@
      (emacsvox--advice-make-text-button-after "button" nil))
     (should-not (get-text-property 1 'auditory-icon))))
 
-(ert-deftest emacsvox-push-button-feedback-is-target-aware ()
-  "Only interactive button activation produces its auditory cue."
-  (let ((ems--interactive-fn-name 'push-button)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-push-button-after))
-    (should (equal events '((icon button))))))
+(ert-deftest emacsvox-push-button-reports-an-absent-target ()
+  "An empty target has no success sound, even on an explicit repeat."
+  (with-temp-buffer
+    (insert "Plain text")
+    (goto-char 1)
+    (let ((emacsvox-speak-messages nil))
+      (dotimes (_ 2)
+        (pcase-let* ((`(,wire ,plans ,history ,_ ,result)
+                      (emacsvox-button-test--command #'push-button))
+                     (plan (car plans))
+                     (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should-not result)
+          (should (= 1 (point)))
+          (should (string-search "No button here" wire))
+          (should-not (string-search "/button." wire))
+          (should (= 1 (length plans)))
+          (should (eq (plist-get facts :role) 'button))
+          (should (memq 'operation-failed (plist-get facts :events)))
+          (should (string-search "operation-failed" history)))))))
+
+(ert-deftest emacsvox-push-button-follows-the-action ()
+  "An action can speak, delegate and open a new buffer before returning nil."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((destination (current-buffer)))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let ((source (current-buffer)) (calls 0))
+            (insert "Start ")
+            (insert-text-button
+             "Open" 'action
+             (lambda (_)
+               (cl-incf calls)
+               (push-button 1)
+               (switch-to-buffer destination)
+               (tts-speak "Opened")
+               nil))
+            (goto-char 7)
+            (pcase-let* ((`(,wire ,plans ,_ ,_ ,result)
+                          (emacsvox-button-test--command #'push-button))
+                         (plan (car (last plans)))
+                         (facts (emacsvox-aural-concrete-plan-facts plan))
+                         (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (eq result t))
+              (should (= 1 calls))
+              (should (eq destination (current-buffer)))
+              (should (= 1 (1- (length (split-string wire "/button\\.")))))
+              (should (< (string-search "Opened" wire) (string-search "/button." wire)))
+              (should-not (string-search "No button here" wire))
+              (should-not (string-match-p "^s$" wire (string-search "Opened" wire)))
+              (should (eq 'core (plist-get context :module)))
+              (should (equal (buffer-name source) (plist-get context :source-buffer-name)))
+              (should (= 7 (plist-get context :source-position)))
+              (should (eq 'state-change (plist-get context :occasion)))
+              (should (eq 'button (plist-get facts :role)))
+              (should (memq 'operation-completed (plist-get facts :events))))))))))
+
+(ert-deftest emacsvox-push-button-distinguishes-pointer-results ()
+  "A header action can return nil.  A cancelled tap should remain quiet."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Target")
+      (let* ((calls 0)
+             (action (lambda (_) (cl-incf calls) nil))
+             (label (make-text-button "Go" nil 'mouse-action action))
+             (window (selected-window))
+             (click (list 'mouse-2 (list window 'header-line '(8 . 2) 1 (cons label 0))))
+             (touch (list 'touchscreen-down (list window 1 '(8 . 2) 1))))
+        (pcase-let ((`(,wire ,_ ,_ ,_ ,result)
+                     (emacsvox-button-test--command #'push-button nil click)))
+          (should-not result)
+          (should (= calls 1))
+          (should-not (string-search "No button here" wire))
+          (should (= 1 (1- (length (split-string wire "/button\\."))))))
+        (make-button 1 7 'action action)
+        (cl-letf (((symbol-function 'touch-screen-track-tap) #'ignore))
+          (pcase-let ((`(,wire ,plans ,_ ,_ ,result)
+                       (emacsvox-button-test--command #'push-button nil touch)))
+            (should-not result)
+            (should (= calls 1))
+            (should-not plans)
+            (should (string-empty-p wire))))))))
+
+(ert-deftest emacsvox-push-button-preserves-errors-and-quiet-lisp-calls ()
+  "Direct calls keep their result and errors have no success confirmation."
+  (with-temp-buffer
+    (insert-button "Go" 'action #'ignore)
+    (goto-char 1)
+    (cl-letf (((symbol-function 'emacsvox-aural-submit-actions)
+               (lambda (&rest _) (ert-fail "Unexpected activation sound"))))
+      (should (push-button))
+      (button-put (button-at 1) 'action (lambda (_) (user-error "Stopped")))
+      (should-error (emacsvox-button-test--command #'push-button) :type 'user-error))))
 
 (provide 'emacsvox-button-tests)
 ;;; emacsvox-button-tests.el ends here

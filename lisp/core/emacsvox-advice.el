@@ -2518,10 +2518,41 @@ TARGET identifies the Elint command, and ARGUMENTS are passed unchanged."
  'make-text-button :after #'emacsvox--advice-make-text-button-after
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (push-button)
-    "Cue interactive button activation."
-  (emacsvox-icon 'button))
+(defvar emacsvox--button-activation-context nil
+  "During interactive `push-button', pending or the original button context.")
+
+(defun emacsvox--advice-button-activate-before (&rest _)
+  "Remember where the first action runs, before it can switch buffers."
+  (when (eq emacsvox--button-activation-context 'pending)
+    (setq emacsvox--button-activation-context
+          (emacsvox-aural-capture-context 'core 'state-change))))
+
+(advice-add 'button-activate :before #'emacsvox--advice-button-activate-before
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-push-button-around (original &rest arguments)
+  "Call ORIGINAL with ARGUMENTS and report the interactive button outcome."
+  (if (or emacsvox--button-activation-context
+          (not (eq ems--interactive-fn-name 'push-button)))
+      (apply original arguments)
+    ;; Mouse events can recurse.  A display string action can return nil
+    ;; on success, just as a cancelled tap can without running an action.
+    (let ((emacsvox--button-activation-context 'pending))
+      (prog1 (apply original arguments)
+        ;; A specialised action such as a checkbox edit can own the result.
+        (when (ems-interactive-p 'push-button)
+          (if (eq emacsvox--button-activation-context 'pending)
+              (unless (eq (car-safe (car arguments)) 'touchscreen-down)
+                (emacsvox-aural-submit
+                 "No button here" :module 'core :occasion 'inspection
+                 :facts '(:role button :events (operation-failed))))
+            (emacsvox-aural-submit-actions
+             :context emacsvox--button-activation-context
+             :facts '(:role button :events (operation-completed))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon 'button)))))))))
+
+(advice-add 'push-button :around #'emacsvox--advice-push-button-around
+            '((name . emacsvox)))
 
 ;;;  silence whitespace cleanup:
 
