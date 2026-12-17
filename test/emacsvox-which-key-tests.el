@@ -20,7 +20,7 @@
   '((which-key--propertize-key :around emacsvox--advice-which-key--propertize-key-around)
     (which-key--echo :around emacsvox--advice-which-key--echo-around)
     (which-key--show-page
-     :after emacsvox--advice-which-key--show-page-after)
+     :around emacsvox--advice-which-key--show-page-around)
     (which-key--hide-popup
      :after emacsvox--advice-which-key--hide-popup-after)
     (which-key-abort
@@ -28,25 +28,7 @@
     (which-key-undo-key
      :after emacsvox--advice-which-key-undo-key-after)
     (which-key-show-standard-help
-     :before emacsvox--advice-which-key-show-standard-help-before)
-    (which-key-show-next-page-cycle
-     :after emacsvox--advice-which-key-show-next-page-cycle-after)
-    (which-key-show-previous-page-cycle
-     :after emacsvox--advice-which-key-show-previous-page-cycle-after)
-    (which-key-show-next-page-no-cycle
-     :after emacsvox--advice-which-key-show-next-page-no-cycle-after)
-    (which-key-show-previous-page-no-cycle
-     :after emacsvox--advice-which-key-show-previous-page-no-cycle-after)
-    (which-key-show-top-level
-     :after emacsvox--advice-which-key-show-top-level-after)
-    (which-key-show-major-mode
-     :after emacsvox--advice-which-key-show-major-mode-after)
-    (which-key-show-full-major-mode
-     :after emacsvox--advice-which-key-show-full-major-mode-after)
-    (which-key-show-minor-mode-keymap
-     :after emacsvox--advice-which-key-show-minor-mode-keymap-after)
-    (which-key-show-keymap
-     :after emacsvox--advice-which-key-show-keymap-after))
+     :before emacsvox--advice-which-key-show-standard-help-before))
   "Current Which-Key commands and their direct advice.")
 
 (ert-deftest emacsvox-which-key-advice-is-directly-registered ()
@@ -88,33 +70,6 @@
       (nreverse events)
       '((stop all) (icon close-object))))))
 
-(ert-deftest emacsvox-which-key-paging-feedback-is-target-aware ()
-  "Only matching interactive paging announces the resulting page."
-  (let ((ems--interactive-fn-name 'which-key-show-next-page-cycle)
-        (which-key--pages-obj
-         (make-which-key--pages :page-nums '(2 3 1) :num-pages 3))
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-which-key-show-previous-page-cycle-after)
-      (emacsvox--advice-which-key-show-next-page-cycle-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon scroll) (speak "page 2 of 3"))))))
-
-(ert-deftest emacsvox-which-key-show-feedback-is-target-aware ()
-  "Only the matching interactive display command produces an opening cue."
-  (let ((ems--interactive-fn-name 'which-key-show-major-mode)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-which-key-show-top-level-after)
-      (emacsvox--advice-which-key-show-major-mode-after))
-    (should (equal events '(open-object)))))
-
 (ert-deftest emacsvox-which-key-reads-visible-page-and-replays-after-dismissal ()
   "The first page has number one and its content survives dismissal."
   (with-temp-buffer
@@ -132,7 +87,7 @@
         (erase-buffer)
         (emacsvox-which-key-speak))
       (should (equal (nreverse spoken)
-                     '("page 1 of 2" "a  forward-word" "a  forward-word"))))))
+                     '("page 1 of 2\na  forward-word" "page 1 of 2\na  forward-word"))))))
 
 (defvar emacsvox-test--which-keys nil)
 (defvar tts-default-voice)
@@ -174,8 +129,13 @@
 (defun emacsvox-test--which-key-output (command &rest arguments)
   "Run COMMAND with ARGUMENTS and collect its prepared text and speech packets."
   (let ((this-command command) (real-this-command command)
-        (speak (symbol-function 'tts-speak)) spoken packets)
-    (cl-letf (((symbol-function 'tts-speak)
+        (speak (symbol-function 'tts-speak)) (read-key-fn (symbol-function 'read-key))
+        spoken packets)
+    (cl-letf (((symbol-function 'read-key)
+               (lambda (&rest args)
+                 ;; Start capture after answering the C-h dispatch prompt.
+                 (prog1 (apply read-key-fn args) (setq spoken nil packets nil))))
+              ((symbol-function 'tts-speak)
                (lambda (text)
                  (push (if (get-text-property 0 emacsvox-aural-concrete-plan-property text)
                            text (emacsvox-aural-prepare-text text))
@@ -279,6 +239,83 @@
       (should (string-search "control space" page))
       (should (eq 'bolden (emacsvox-test--which-key-voice page "control")))
       (should (eq 'lighten (emacsvox-test--which-key-voice page "space"))))))
+
+(defun emacsvox-test--which-key-pages ()
+  "Show two pages of well-known keys.  Return their initial speech and packets."
+  (dotimes (i 8)
+    (define-key emacsvox-test--which-keys (char-to-string (+ i ?a))
+                (if (< i 4) #'forward-word #'backward-word)))
+  (emacsvox-test--which-key-output 'which-key-show-keymap 'emacsvox-test--which-keys t))
+
+(defun emacsvox-test--which-key-check-page (result icon number description occasion)
+  "Check a page on the wire and return the identity of its bindings."
+  (let* ((texts (car result)) (wire (cadr result))
+         (page (format "page %d of 2" number))
+         (sounds (seq-filter (lambda (line) (string-match-p (rx (or ".ogg" ".wav")) line))
+                             (split-string wire "\n"))))
+    (should (= 1 (length texts)))
+    (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+    (if icon
+        (progn
+          (should (length= sounds 1))
+          (should (string-search (format "/%s." icon) (car sounds)))
+          (should (< (string-search (car sounds) wire) (string-search page wire))))
+      (should-not sounds))
+    (should (< (string-search page wire) (string-search description wire)))
+    (should (= 2 (length (split-string wire (format "%d of 2" number) nil))))
+    (let* ((text (car texts))
+           (plan (get-text-property (string-search description text)
+                                    emacsvox-aural-concrete-plan-property text))
+           (context (emacsvox-aural-concrete-plan-context plan))
+           (facts (emacsvox-aural-concrete-plan-facts plan)))
+      (should (eq 'which-key (plist-get context :module)))
+      (should (eq occasion (plist-get context :occasion)))
+      (should (eq 'key-binding (plist-get facts :field-kind)))
+      (when (eq occasion 'navigation)
+        (should (memq 'focus-entered (plist-get facts :events))))
+      (emacsvox-aural-concrete-plan-object-id plan))))
+
+(ert-deftest emacsvox-which-key-turns-and-reviews-one-page-at-a-time ()
+  "The page number and bindings must survive a direct or dispatched page turn."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (let* ((emacsvox-speak-messages t)
+           (first (emacsvox-test--which-key-check-page
+                   (emacsvox-test--which-key-pages) 'open-object 1 "forward-word" 'state-change))
+           (second (emacsvox-test--which-key-check-page
+                    (emacsvox-test--which-key-output 'which-key-show-next-page-cycle)
+                    'scroll 2 "backward-word" 'navigation)))
+      (should-not (equal first second))
+      (should (equal second
+                     (emacsvox-test--which-key-check-page
+                      (emacsvox-test--which-key-output 'emacsvox-which-key-speak)
+                      nil 2 "backward-word" 'inspection)))
+      (let ((unread-command-events (list ?p)) (emacsvox-speak-messages nil))
+        ;; C-h dispatch calls the paging function noninteractively.
+        (should (equal first
+                       (emacsvox-test--which-key-check-page
+                        (emacsvox-test--which-key-output 'which-key-C-h-dispatch)
+                        'scroll 1 "forward-word" 'navigation))))
+      (which-key--hide-popup)
+      (should (equal first
+                     (emacsvox-test--which-key-check-page
+                      (emacsvox-test--which-key-output 'emacsvox-which-key-speak)
+                      nil 1 "forward-word" 'inspection))))))
+
+(ert-deftest emacsvox-which-key-automatic-display-and-empty-map ()
+  "A new automatic popup has one Help sound.  An empty map has no opening cue."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (let ((which-key--automatic-display t) (which-key-show-prefix 'top)
+          (which-key-side-window-max-height 5))
+      (emacsvox-test--which-key-check-page
+       (emacsvox-test--which-key-pages) 'help 1 "forward-word" 'state-change))
+    (which-key--hide-popup)
+    (setq emacsvox-test--which-keys (make-sparse-keymap))
+    (let ((result (emacsvox-test--which-key-output
+                   'which-key-show-keymap 'emacsvox-test--which-keys t)))
+      (should-not (string-search "/open-object." (cadr result)))
+      (should-not (car result)))))
 
 (provide 'emacsvox-which-key-tests)
 ;;; emacsvox-which-key-tests.el ends here

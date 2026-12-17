@@ -41,7 +41,7 @@
 
 (defvar which-key--buffer)
 (defvar which-key--pages-obj)
-(defvar which-key-init-buffer-hook)
+(defvar which-key--automatic-display)
 
 ;;;  Forward declarations:
 
@@ -70,6 +70,12 @@
 
 (defvar emacsvox-which-key--auto-speak t
   "When non-nil, automatically speak which-key popups.")
+
+(defvar emacsvox-which-key--display-id 0
+  "Identity of the current set of bindings across page turns.")
+
+(defvar emacsvox-which-key--echo 'outside
+  "Echo-area text collected while Which-Key displays a page.")
 
 ;;;  Helper functions:
 
@@ -134,59 +140,99 @@
     (with-current-buffer which-key--buffer
       (emacsvox-which-key--spoken-page (buffer-string)))))
 
-(defun emacsvox-which-key--displayed (text)
-  "Remember displayed TEXT and speak it with the invoking buffer's voices."
-  (when (and text (not (string-empty-p text)))
-    (setq emacsvox-which-key--page-cache text)
-    (when emacsvox-which-key--auto-speak
-      (emacsvox-icon 'help)
-      (tts-speak text))))
+(defun emacsvox-which-key--number ()
+  "Return the number of the current page."
+  (and which-key--pages-obj (car (which-key--pages-page-nums which-key--pages-obj))))
 
 (defun emacsvox-which-key--page-info ()
-  "Return current page info as string."
-  (when (bound-and-true-p which-key--pages-obj)
-    (let* ((pages which-key--pages-obj)
-           (current (car (which-key--pages-page-nums pages)))
-           (total (which-key--pages-num-pages pages)))
-      (when (and current total (> total 1))
-        (format "page %d of %d" current total)))))
+  "Return the current position for a list with several pages."
+  (when-let* ((page (emacsvox-which-key--number))
+              (total (which-key--pages-num-pages which-key--pages-obj)))
+    (when (> total 1) (format "page %d of %d" page total))))
+
+(defun emacsvox-which-key--numbered (text)
+  "Put the page number first in TEXT, removing only Which-Key's own counter."
+  (let* ((page (emacsvox-which-key--number))
+         (total (which-key--pages-num-pages which-key--pages-obj))
+         (info (emacsvox-which-key--page-info))
+         (left (eq which-key-show-prefix 'left))
+         (counter (and info (format (if left "%d/%d" "(%d of %d)") page total)))
+         (at (and counter (string-search counter text))))
+    (when (and at (eq (get-text-property at 'face text)
+                      (if left 'which-key-separator-face 'which-key-note-face)))
+      (setq text (concat (substring text 0 at) (substring text (+ at (length counter))))))
+    (propertize (if info (concat info "\n" text) text)
+                emacsvox-aural-object-property
+                (list 'which-key-page emacsvox-which-key--display-id page total))))
+
+(defun emacsvox-which-key--present (text occasion &optional icon)
+  "Present TEXT and its optional ICON together for OCCASION."
+  (let ((facts (append '(:role field :field-kind key-binding)
+                       (pcase occasion
+                         ('navigation '(:events (focus-entered)))
+                         ('state-change '(:events (visibility-changed))))))
+        (actions (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+    (cond
+     (text
+      (emacsvox-aural-submit
+       text :module 'which-key :occasion occasion :facts facts
+       :interruption-policy (if tts-stop-immediately 'lane 'none)
+       :compatibility-actions actions))
+     (actions
+      (emacsvox-aural-submit-actions
+       :module 'which-key :occasion occasion :facts facts
+       :compatibility-actions actions)))))
 
 ;;;  Interactive command to speak cached content:
 
 (defun emacsvox-which-key-speak ()
   "Speak the current or last which-key popup content."
   (interactive)
-  (let ((current (emacsvox-which-key--popup-text)))
-    (when current
-      (setq emacsvox-which-key--page-cache current)
-      (when-let* ((info (emacsvox-which-key--page-info)))
-        (tts-speak info)))
-    (if emacsvox-which-key--page-cache
-        (tts-speak emacsvox-which-key--page-cache)
-      (message "No which-key content available"))))
+  (when-let* ((text (emacsvox-which-key--popup-text)))
+    (setq emacsvox-which-key--page-cache (emacsvox-which-key--numbered text)))
+  (if emacsvox-which-key--page-cache
+      (emacsvox-which-key--present emacsvox-which-key--page-cache 'inspection)
+    (message "No which-key content available")))
 
 ;;;  Advice interactive commands:
 
 (defun emacsvox--advice-which-key--echo-around (original text)
-  "Read echo-area bindings from TEXT, leaving other messages to ORIGINAL."
-  (if (not (eq which-key-popup-type 'minibuffer))
+  "Capture TEXT for the page that owns it.  Keep the visual echo from ORIGINAL."
+  (if (eq emacsvox-which-key--echo 'outside)
       (funcall original text)
-    ;; The minibuffer renderer never writes to the popup buffer.
     (prog1 (let ((emacsvox-speak-messages nil)) (funcall original text))
-      (unless inhibit-message
-        (emacsvox-which-key--displayed (emacsvox-which-key--spoken-page text))))))
+      (when (and (not inhibit-message)
+                 (or (eq which-key-popup-type 'minibuffer) emacsvox-speak-messages))
+        (setq emacsvox-which-key--echo (emacsvox-which-key--spoken-page text))))))
 
-(advice-add 'which-key--echo :around #'emacsvox--advice-which-key--echo-around
-            '((name . emacsvox)))
-
-(defun emacsvox--advice-which-key--show-page-after (&rest _)
-  "Remember the bindings shown in the popup, even with automatic speech off."
-  (emacsvox-which-key--displayed (emacsvox-which-key--popup-text)))
-
-(advice-add
- 'which-key--show-page :after
- #'emacsvox--advice-which-key--show-page-after
- '((name . emacsvox)))
+(defun emacsvox--advice-which-key--show-page-around (original &optional delta)
+  "Announce the page ORIGINAL displays, including a move by DELTA.
+Which-Key's Help dispatcher turns pages without an interactive paging command."
+  (let ((before (emacsvox-which-key--number))
+        (emacsvox-which-key--echo nil))
+    (prog1 (funcall original delta)
+      (when-let* ((page (emacsvox-which-key--number))
+                  (bindings (if (eq which-key-popup-type 'minibuffer)
+                                emacsvox-which-key--echo
+                              (emacsvox-which-key--popup-text))))
+        (let* ((turn (and delta (not (equal before page))))
+               (opening (null delta))
+               (occasion (cond (turn 'navigation) (opening 'state-change) (t 'inspection)))
+               (icon (cond (turn 'scroll)
+                           ((not opening) nil)
+                           ((not which-key--automatic-display) 'open-object)
+                           (emacsvox-which-key--auto-speak 'help)))
+               (status (and (eq which-key-show-prefix 'echo)
+                            (not (eq which-key-popup-type 'minibuffer))
+                            emacsvox-which-key--echo)))
+          (when opening (cl-incf emacsvox-which-key--display-id))
+          (setq emacsvox-which-key--page-cache
+                (emacsvox-which-key--numbered
+                 (if status (concat bindings "\n" status) bindings)))
+          (emacsvox-which-key--present
+           (cond (emacsvox-which-key--auto-speak emacsvox-which-key--page-cache)
+                 (turn (emacsvox-which-key--page-info)))
+           occasion icon))))))
 
 (defun emacsvox--advice-which-key--hide-popup-after (&rest _)
   "Announce popup hidden."
@@ -231,49 +277,6 @@
  #'emacsvox--advice-which-key-show-standard-help-before
  '((name . emacsvox)))
 
-;;; Batch advice for paging commands:
-
-(cl-loop
- for target in
- '(which-key-show-next-page-cycle
-   which-key-show-previous-page-cycle
-   which-key-show-next-page-no-cycle
-   which-key-show-previous-page-no-cycle)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak page info after interactive Which-Key paging."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'scroll)
-         (let ((page-info (emacsvox-which-key--page-info)))
-           (when page-info (tts-speak page-info)))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-;;; Batch advice for show commands:
-
-(cl-loop
- for target in
- '(which-key-show-top-level
-   which-key-show-major-mode
-   which-key-show-full-major-mode
-   which-key-show-minor-mode-keymap
-   which-key-show-keymap)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Announce an interactive Which-Key display."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
 ;;;  Toggle auto-speak:
 
 (defun emacsvox-which-key-toggle-auto-speak ()
@@ -288,9 +291,10 @@
 
 (defun emacsvox-which-key-setup ()
   "Setup Emacsvox support for Which-Key."
-  (when (boundp 'which-key-init-buffer-hook)
-    (add-hook 'which-key-init-buffer-hook
-              #'(lambda () (emacsvox-icon 'open-object)))))
+  (advice-add 'which-key--echo :around #'emacsvox--advice-which-key--echo-around
+              '((name . emacsvox)))
+  (advice-add 'which-key--show-page :around #'emacsvox--advice-which-key--show-page-around
+              '((name . emacsvox))))
 
 (eval-after-load "which-key" #'emacsvox-which-key-setup)
 
