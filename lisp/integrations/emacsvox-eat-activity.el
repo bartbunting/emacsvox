@@ -41,6 +41,7 @@
 (defvar emacsvox-eat--alternate-screen-editing)
 (defvar emacsvox-eat-verbosity)
 (declare-function emacsvox-eat--diagnose-output "emacsvox-eat-output" (decision reason))
+(declare-function emacsvox-eat--unconfirmed-entry "emacsvox-eat-core" (action))
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
@@ -60,7 +61,8 @@
       (when (eq action emacsvox-eat--activity-action)
         (unless (eq (plist-get action :operation) 'launch)
           (emacsvox-eat--diagnose-output 'retained 'activity-unconfirmed))
-        (emacsvox-eat--cancel-activity-action)))))
+        (emacsvox-eat--cancel-activity-action)
+        (emacsvox-eat--unconfirmed-entry action)))))
 
 (defun emacsvox-eat--begin-activity-action (activity operation &optional edit count)
   "Wait for OPERATION in ACTIVITY, optionally verifying EDIT of COUNT keys."
@@ -68,8 +70,10 @@
                   ('view emacsvox-eat--activity-view-timeout)
                   ((or 'launch 'edit) emacsvox-eat--completion-timeout)
                   (_ emacsvox-eat--navigation-timeout)))
+         ;; Reserve mutable slots so updates preserve the identity held
+         ;; by the expiry timer even when plist-put prepends new keys.
          (action (list :before activity :operation operation :edit edit :count count
-                       :deadline (+ (float-time) delay))))
+                       :timer nil :entry nil :partial nil :deadline (+ (float-time) delay))))
     (emacsvox-eat--cancel-activity-action)
     (setq emacsvox-eat--activity-action
           (plist-put action :timer
@@ -183,6 +187,7 @@ ELIGIBLE permits starting an opening announcement. The application
 continues to own its display when automatic feedback is disabled."
   (let* ((prior (plist-get old :activity))
          (operation (plist-get emacsvox-eat--activity-action :operation))
+         (entry (plist-get emacsvox-eat--activity-action :entry))
          (origin (plist-get emacsvox-eat--activity-action :before))
          (area (emacsvox-eat--application-area new))
          (resumed (and (or prior (plist-get old :shell-start))
@@ -211,7 +216,8 @@ continues to own its display when automatic feedback is disabled."
         (unless same
           (emacsvox-eat--cancel-activity-action)
           (when (and eligible (not prior) (emacsvox-eat--activity-output-p activity))
-            (emacsvox-eat--begin-activity-action activity 'open)))
+            (emacsvox-eat--begin-activity-action activity 'open)
+            (when entry (setf (plist-get emacsvox-eat--activity-action :entry) t))))
         (plist-put new :activity activity)))
      ((or prior (memq operation '(accept cancel)))
       (unless (memq operation '(accept cancel)) (emacsvox-eat--cancel-activity-action))

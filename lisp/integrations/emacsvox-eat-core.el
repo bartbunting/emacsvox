@@ -441,6 +441,33 @@ Do nothing when an input start is already known for the current prompt."
     (when-let* ((status (emacsvox-eat--retained-status-row diff snapshot)))
       (setq emacsvox-eat--last-status-text status)))))
 
+(defun emacsvox-eat--prefer-opening-result-p (states diff snapshot)
+  "Let an opening result in DIFF and SNAPSHOT explain a single entry in STATES.
+If a direct application is still drawing, its existing action owns the
+orientation cue until confirmation, cancellation or the original timeout."
+  (when (and (equal states '(t)) (not (eq emacsvox-eat-verbosity 'terse)))
+    (let* ((page (plist-get emacsvox-eat--alternate-submission :pager-action))
+           (action emacsvox-eat--activity-action)
+           (direct (plist-get (plist-get action :before) :direct)))
+      (cond
+       ((and (plist-get diff :less-page) (plist-get (plist-get snapshot :pager) :direct)) t)
+       ((and (plist-get page :filename) (plist-get (plist-get page :area) :direct))
+        (setf (plist-get page :entry) t))
+       ((and direct
+             (or (eq (plist-get action :operation) 'open)
+                 (and (eq (plist-get action :operation) 'launch)
+                      (string-blank-p (or (plist-get snapshot :text) "")))))
+        (setf (plist-get action :entry) t))))))
+
+(defun emacsvox-eat--unconfirmed-entry (action)
+  "Announce the screen once if ACTION expires before a confirmed result."
+  (when (and (plist-get action :entry)
+             (eq emacsvox-eat-application-profile 'terminal)
+             (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--interaction-interrupted)
+             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+             (emacsvox-eat--automatic-eligible-p))
+    (emacsvox-eat--present-alternate-screen-transitions '(t))))
+
 (defun emacsvox-eat--screen-quiesced (diff snapshot)
   "Retain and present the selected terminal DIFF ending at SNAPSHOT."
   (prog1
@@ -458,7 +485,8 @@ Do nothing when an input start is already known for the current prompt."
                 emacsvox-eat--last-focus-presentation-identity nil)
           (emacsvox-eat--retain-screen-change diff snapshot)
           (when (and emacsvox-eat-autospeak (not emacsvox-eat--interaction-interrupted)
-                     emacsvox-eat--automatic-feedback-allowed-p)
+                     emacsvox-eat--automatic-feedback-allowed-p
+                     (not (emacsvox-eat--prefer-opening-result-p states diff snapshot)))
             (emacsvox-eat--diagnose-output 'presentation-selected 'screen-transition)
             (emacsvox-eat--present-alternate-screen-transitions states))
           t))
@@ -579,8 +607,8 @@ Do nothing when an input start is already known for the current prompt."
       (when-let* ((page (plist-get diff :less-page))
                   ((not (eq emacsvox-eat-verbosity 'terse))))
         (emacsvox-eat--diagnose-output 'presentation-selected 'pager-page)
-        ;; Queue the opening page after the screen entry announcement.
-        ;; A later page replaces the one the reader has left.
+        ;; The opening page provides orientation. A later page replaces
+        ;; the one the reader has left.
         (let ((text (mapconcat (lambda (row)
                                  (emacsvox-eat--speech-row
                                   (emacsvox-eat--sanitize-output-row row)))

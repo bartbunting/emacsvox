@@ -43,6 +43,7 @@
 (defvar emacsvox-eat--terminal-id)
 (defvar emacsvox-eat--secure-input-active-p)
 (declare-function emacsvox-eat--foreground-p "emacsvox-eat-core" ())
+(declare-function emacsvox-eat--unconfirmed-entry "emacsvox-eat-core" (action))
 (declare-function emacsvox-eat--remember-exit-position "emacsvox-eat-core" ())
 (declare-function eat-term-beginning "eat" (terminal))
 (declare-function eat-term-display-beginning "eat" (terminal))
@@ -1068,14 +1069,15 @@ padding and reject shifts that could go either way."
       (when (eq action (plist-get emacsvox-eat--alternate-submission :pager-action))
         (emacsvox-eat--cancel-submission)
         (emacsvox-eat--diagnose-output
-         'retained (if (plist-get action :direction) 'scroll-unconfirmed 'page-incomplete))))))
+         'retained (if (plist-get action :direction) 'scroll-unconfirmed 'page-incomplete))
+        (emacsvox-eat--unconfirmed-entry action)))))
 
 (defun emacsvox-eat--begin-pager-action (screen area timeout &optional filename direction)
   "Wait up to TIMEOUT seconds for a change to SCREEN in AREA.
 FILENAME identifies an opening page, DIRECTION a single line scroll.
 With neither, expect a page turn."
   (let* ((action (list :area area :filename filename :prompt-cleared nil
-                       :direction direction
+                       :direction direction :entry nil
                        :deadline (+ (float-time) timeout)))
          (timer (run-at-time timeout nil #'emacsvox-eat--expire-pager-action
                              (current-buffer) action)))

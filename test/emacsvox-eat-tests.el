@@ -2110,8 +2110,7 @@ the status above the shell."
          (concat (unless status "\r\n\e[?1049h")
                  (if top "\e[2;1H" "\e[H") "one\e[K\r\ntwo\r\nthree\r\nfour\r\n:")
          '(:wait 100)
-         (append '(:speech) (unless status '("Terminal application screen entered"))
-                 '("one\ntwo\nthree\nfour")))))
+         '(:speech "one\ntwo\nthree\nfour"))))
 
 (ert-deftest emacsvox-eat-pager-replay-slow-open ()
   "Wait for the whole opening page, even across the screen transition."
@@ -2122,9 +2121,47 @@ the status above the shell."
       (emacsvox-eat-test--shell-start "less notes.org" status)
       (list '(:key ?\r)
             (concat (unless status "\r\n\e[?1049h") "\e[Hone\e[K\r\ntwo")
-            '(:wait 120) (if status '(:speech) '(:speech "Terminal application screen entered")))
+            '(:wait 120) '(:speech))
       '("\r\nthree\r\nfour\r\nnotes.org" (:wait 100) (:speech "one\ntwo\nthree\nfour")
         (:wait 3000) (:speech) (:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-direct-entry-orientation ()
+  "Announce an unknown screen once, even if the predicted document never appears."
+  (emacsvox-eat-test--replay
+   40 5
+   (append (emacsvox-eat-test--shell-start "less notes.org" nil)
+           '((:key ?\r) "\r\n\e[?1049h\e[Hpartial" (:wait 130) (:speech)
+             (:wait 2500) (:speech "Terminal application screen entered")
+             emacsvox-eat-explain-speech
+             (:speech "Terminal profile. Unidentified alternate screen. Interaction uncertain. Page incomplete at the deadline")
+             (:wait 2500) (:speech) (:sent "\r"))))
+  (emacsvox-eat-test--replay
+   40 5
+   (append (emacsvox-eat-test--shell-start "other" nil)
+           '((:key ?\r) "\r\n\e[?1049h\e[Hunknown program"
+             (:wait 100) (:speech "Terminal application screen entered")
+             (:wait 2500) (:speech) (:sent "\r"))))
+  (emacsvox-eat-test--replay
+   40 5
+   (append (emacsvox-eat-test--shell-start "less file" nil)
+           (list (lambda () (setq-local emacsvox-eat-verbosity 'terse)))
+           '((:key ?\r) "\r\n\e[?1049h\e[Hone\r\ntwo\r\nthree\r\nfour\r\n:"
+             (:wait 100) (:speech "Terminal application screen entered")
+             (:wait 2500) (:speech) (:sent "\r")))))
+
+(ert-deftest emacsvox-eat-direct-entry-cancel-stays-quiet ()
+  "Never announce delayed screen entry after stop, pause, review or exit."
+  (dolist (stop '(stop pause review exit))
+    (emacsvox-eat-test--replay
+     40 5
+     (append (emacsvox-eat-test--shell-start "less notes.org" nil)
+             '((:key ?\r) "\r\n\e[?1049h\e[Hpartial" (:wait 130) (:speech))
+             (pcase stop
+               ('stop (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))))
+               ('pause (list #'emacsvox-eat-toggle-interpretation-pause '(:speech "Terminal speech paused")))
+               ('review (list #'emacsvox-eat-speak-current-row '(:speech "Current terminal row 1 of 1: partial")))
+               ('exit '("\e[?1049l" (:wait 100) (:speech "Terminal application screen exited"))))
+             '((:wait 2500) (:speech) (:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-pager-replay-short-file ()
   "Recognise the filename with the end marker and skip empty padding."
@@ -2497,8 +2534,7 @@ Keep the new page and never announce the superseded opening page."
      40 5
      (append (emacsvox-eat-test--shell-start "less file" nil)
              (list '(:key ?\r) (concat "\r\n\e[?1049hone\r\n" rule "\r\nthree\r\nfour\r\nfile")
-                   '(:wait 100) (list :speech "Terminal application screen entered"
-                                      "one\nseparator\nthree\nfour")
+                   '(:wait 100) '(:speech "one\nseparator\nthree\nfour")
                    '(:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:\e[K"
                    '(:wait 100) '(:speech "five\nsix\nseven\neight") '(:sent "\r "))))))
 
@@ -2590,8 +2626,30 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
           '(:wait 100) (if multiplexer '(:speech) '(:speech "host$ pick"))
           '(:key ?\r) (concat (when full "\r\n\e[?1049h")
                               (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3 preview reverse))
-          '(:wait 100) (append '(:speech) (when full '("Terminal application screen entered"))
-                               '("alpha, 3 matches")))))
+          '(:wait 100) '(:speech "alpha, 3 matches"))))
+
+(ert-deftest emacsvox-eat-direct-entry-blank-then-finder ()
+  "Keep a blank transition out of the first confirmed selection."
+  (emacsvox-eat-test--replay
+   40 7
+   (append (emacsvox-eat-test--shell-start "pick" nil)
+           (list '(:key ?\r) "\r\n\e[?1049h\e[2J\e[H" '(:wait 130) '(:speech)
+                 (emacsvox-eat-test--finder "" '(alpha "beta") 2 "PRIVATE")
+                 '(:wait 120) '(:speech "alpha, 2 matches")
+                 '(:wait 2500) '(:speech) '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-direct-entry-incomplete-control ()
+  "Announce unconfirmed displays at the deadline and release their actions."
+  (dolist (partial (list "" (emacsvox-eat-test--finder "" '("alpha" "beta") 2)
+                         "\e[?25l+---- AlsaMixer v1.2 ----+"))
+    (emacsvox-eat-test--replay
+     40 12
+     (append (emacsvox-eat-test--shell-start "pick" nil)
+             (list '(:key ?\r) (concat "\r\n\e[?1049h\e[2J\e[H" partial)
+                   '(:wait 130) '(:speech)
+                   '(:wait 2500) '(:speech "Terminal application screen entered")
+                   (lambda () (should-not emacsvox-eat--activity-action))
+                   '(:wait 2500) '(:speech) '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-finder-query-selection-and-preview ()
   "Combine verified typing, filtering, selection and return to the shell."
@@ -2825,8 +2883,7 @@ Override the Item header with ITEM for a partial redraw."
         '(:key ?\r) (concat (unless status "\r\n\e[?1049h")
                             (emacsvox-eat-test--mixer '(60 60 "OO")))
         '(:wait 100)
-        (append '(:speech) (unless status '("Terminal application screen entered"))
-                '("Test Mixer, Playback. Master, 60 percent, unmuted"))))
+        '(:speech "Test Mixer, Playback. Master, 60 percent, unmuted")))
 
 (ert-deftest emacsvox-eat-mixer-value-selection-and-mute ()
   "Read only the selected slider, its final adjustment and real switch state."
@@ -3142,8 +3199,7 @@ The next deliberate page turn must still work."
               (emacsvox-eat-test--deliver-queued-output
                "\e[H\e[Jnine\r\n~\r\n~\r\n~\r\n\e[7m(END)\e[m")
               (should (equal (nreverse spoken)
-                             '("Terminal application screen entered"
-                               "one\ntwo\nthree\nfour" "five\nsix\nseven\neight" "nine"))))
+                             '("one\ntwo\nthree\nfour" "five\nsix\nseven\neight" "nine"))))
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 

@@ -373,6 +373,10 @@ of a terminal field belong in a decision explanation."
            (emacsvox-eat--completion-snapshot "Review interrupted a pending completion")
            ((and emacsvox-eat--activity-action (not (eq (plist-get emacsvox-eat--activity-action :operation) 'launch)))
             "Review interrupted a pending change")
+           ;; A failed opening can leave no application identity. Explain
+           ;; the expired action before considering the fallback policy.
+           ((memq emacsvox-eat--last-decision '(page-incomplete scroll-unconfirmed activity-unconfirmed))
+            (emacsvox-eat--decision-description emacsvox-eat--last-decision))
            ((and alternate (not vim) (not direct)
                  (not (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output area))
                  (not (memq emacsvox-eat--last-decision '(typing completion deletion))))
