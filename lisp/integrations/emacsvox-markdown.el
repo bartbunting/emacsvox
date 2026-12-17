@@ -278,13 +278,13 @@ and auditory icons are preserved."
   "Present the current line as one Markdown transaction.
 FACTS and OCCASION describe the object.  ARG has the same selection meaning
 as the optional argument to `emacsvox-speak-line'."
-  (let* ((normalized-arg (if (listp arg) (car arg) arg))
+  (let* ((normalized-arg (and arg (prefix-numeric-value arg)))
          (source-start
           (if (and normalized-arg (> normalized-arg 0))
               (point)
             (line-beginning-position)))
          (source-end
-          (if (and normalized-arg (< normalized-arg 0))
+          (if (and normalized-arg (<= normalized-arg 0))
               (point)
             (line-end-position)))
          (box (and (eq (plist-get facts :role) 'markdown-task)
@@ -666,13 +666,17 @@ When reading mode is active, strip markup from speech."
     (let ((code (emacsvox-markdown--code-at-point)))
       (cond
        (code (emacsvox-markdown--present-code-line code (car arguments)))
+       ((car arguments)
+        (emacsvox-markdown--present-current-line
+         (emacsvox-markdown--prose-facts 'focus-entered nil)
+         'navigation (car arguments)))
        (emacsvox-markdown-reading-mode
         (emacsvox-markdown--speak-line-clean))
        (t
         (let ((facts (emacsvox-markdown--prose-facts 'focus-entered 'line)))
           (if-let* ((heading (emacsvox-markdown--get-heading-info t)))
               (emacsvox-markdown--submit-text heading facts 'navigation)
-            (emacsvox-markdown--present-current-line facts 'navigation (car arguments)))))))))
+            (emacsvox-markdown--present-current-line facts 'navigation))))))))
 
 (defun emacsvox-markdown--present-heading-or-line (event)
   "Present the current heading or line under navigation EVENT."
