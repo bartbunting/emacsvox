@@ -59,7 +59,8 @@
 (declare-function markdown-heading-at-point "markdown-mode")
 (declare-function markdown-outline-level "markdown-mode")
 (declare-function markdown-link-at-pos "markdown-mode")
-(declare-function markdown-link-url "markdown-mode")
+(declare-function markdown-reference-definition "markdown-mode")
+(declare-function markdown--unhex-url-string "markdown-mode")
 (declare-function markdown-wiki-link-p "markdown-mode")
 (defvar markdown-wiki-link-alias-first)
 
@@ -628,6 +629,33 @@ When reading mode is active, strip markup from speech."
    (emacsvox-aural--describe-passwords
     (emacsvox-aural-source-substring start end))))
 
+(defun emacsvox-markdown--link-target (link label-start)
+  "Read the source destination of an unlabeled LINK with optional LABEL-START."
+  (pcase-let ((`(,begin ,end ,text ,url ,ref ,title ,_) link))
+    (cond
+     (ref
+      ;; Reference definitions can be far from the link at point.
+      (if-let* ((definition (markdown-reference-definition
+                             (if (string-empty-p ref) text ref))))
+          (emacsvox-aural-source-substring (nth 1 definition) (nth 2 definition))
+        (emacsvox-aural-source-substring (- end 1 (length ref)) (1- end))))
+     ((and url label-start)
+      ;; Use the parsed end, which also covers parentheses in the URL.
+      ;; Decode spaces only after capturing source properties and masks.
+      (let* ((raw (string-trim (emacsvox-aural-source-substring
+                                (+ label-start (length text) 2) (1- end))))
+             (address (cond
+                       ((and (string-prefix-p "<" raw) (string-suffix-p ">" raw))
+                        (substring raw 1 -1))
+                       (title (substring raw 0 (string-search " " raw)))
+                       (t raw))))
+        (if (fboundp 'markdown--unhex-url-string)
+            (markdown--unhex-url-string address)
+          address)))
+     (url
+      (let ((start (if (eq (char-after begin) ?<) (1+ begin) begin)))
+        (emacsvox-aural-source-substring start (+ start (length url))))))))
+
 (defun emacsvox-markdown--link-text ()
   "Return the selected link's label, or its destination when unlabeled."
   (save-match-data
@@ -645,8 +673,7 @@ When reading mode is active, strip markup from speech."
                        (emacsvox-markdown--link-label start (+ start (length text)))))))
         (when (car link)
           (or (and label (not (string-empty-p label)) label)
-              (markdown-link-url)
-              (nth 4 link)
+              (emacsvox-markdown--link-target link start)
               "Unnamed link"))))))
 
 (cl-loop

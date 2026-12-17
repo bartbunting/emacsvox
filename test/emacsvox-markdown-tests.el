@@ -677,6 +677,31 @@
       (should-not (string-search "MutedWord" wire))
       (should-not (string-search "destination" wire)))))
 
+(ert-deftest emacsvox-markdown-unlabeled-links-use-the-protected-target ()
+  "Keep the mask on an inline URL, reference, definition or angle URI."
+  (dolist (sample '(("[](https://example.invalid/PublicPrivateWordAfter)" text)
+                    ("![](https://example.invalid/PublicPrivateWordAfter \"Title\")" overlay)
+                    ("[](https://example.invalid/Public%20PrivateWord%20After)" text)
+                    ("[](https://example.invalid/Public(PrivateWord)After)" overlay)
+                    ("<https://example.invalid/PublicPrivateWordAfter>" text)
+                    ("[][PublicPrivateWordAfter]" overlay)
+                    ("[][ref]" text)
+                    ("[][ref]" overlay)))
+    (with-temp-buffer
+      (markdown-mode)
+      (insert "before " (car sample) " after\n\n"
+              "[ref]: https://example.invalid/PublicPrivateWordAfter\n")
+      (font-lock-ensure)
+      (emacsvox-markdown-test--protect "PrivateWord" (cadr sample))
+      (dolist (key '("M-n" "M-p"))
+        (ert-info ((format "%s on %s" key (car sample)))
+          (goto-char (if (equal key "M-n") (point-min) (point-max)))
+          (let ((output (emacsvox-markdown-test--command (key-binding (kbd key)))))
+            (emacsvox-markdown-test--check-mask output)
+            (should (string-search "/button." (car output)))
+            (should-not (string-search "Title" (car output)))
+            (should (string-search (car sample) (buffer-string)))))))))
+
 (ert-deftest emacsvox-markdown-link-navigation-label-forms ()
   "Use link labels, image descriptions, wiki aliases and unlabeled destinations."
   (dolist (case '(("[**Bold** and `code`](file.md)" "Bold and code")
