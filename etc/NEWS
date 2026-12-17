@@ -8,6 +8,17 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.11.0][NEWS for Emacsvox 2026.11.0]].
 
+** Follow a shell and full-screen applications in EAT
+
+Editing and output follow recognised tmux and GNU Screen windows
+automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
+Only explicit On for output enables the empty Return workaround in
+line mode. Hear pages and single lines in =less=, matches in =fzf=
+and selected controls in =alsamixer=. Choose Vim with ~C-e q a~.
+
+Press ~C-e q b~ to read the active area or ~C-e q e~ to explain a
+speech decision. ~C-e q z~ pauses or resumes terminal feedback.
+
 ** Agent Shell now requires version 1.0.4 or newer
 
 Update Agent Shell before enabling its Emacsvox integration. Question choices
