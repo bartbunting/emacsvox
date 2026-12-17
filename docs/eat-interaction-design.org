@@ -470,9 +470,13 @@ it ran. Never infer a shell result from the expiry of a timer.
   Follow an unambiguous transfer after a move. Repainting a clock or a
   progress indicator must never trigger a page reading.
 - *Remote prompts and paste.* A repeated question can resemble a shell.
-  Partial paste echo can resemble an answer. Preserve the existing
-  [[file:evidence/eat-audit.org::*Decisions][paste and background-menu uncertainties]] as explicit test cases. Avoid
-  holding an unrelated error or password request for a pager timeout.
+  A partial paste echo can resemble an answer or a menu. On the main
+  screen, hold a possible echo across pauses. Release a reply when a
+  fingerprint rules out a match. Keep this decision independent of
+  pager timeouts so an unrelated error or password request can speak.
+  When a menu spans a break in foreground speech, announce a new choice
+  without repeating the earlier question. Check both [[file:evidence/eat-audit.org::*Decisions][privacy decisions]]
+  with delayed output and after a switch between buffers.
 - *Eshell and review.* Follow [[file:manual/chapters/eat.org::*EAT In Eshell][EAT's existing handover to Eshell]] so final
   output speaks once. A frozen review keeps its captured text, selection
   and status as the live application changes. Reviewing it cannot send a

@@ -19,6 +19,10 @@ and selected controls in =alsamixer=. Choose Vim with ~C-e q a~.
 Press ~C-e q b~ to read the active area or ~C-e q e~ to explain a
 speech decision. ~C-e q z~ pauses or resumes terminal feedback.
 
+On the main screen, a pause during a matching multiline paste no
+longer makes Emacsvox read part of the echo. If a menu starts while
+you are away, you hear a newly drawn choice without the earlier question.
+
 ** Agent Shell now requires version 1.0.4 or newer
 
 Update Agent Shell before enabling its Emacsvox integration. Question choices

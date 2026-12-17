@@ -469,7 +469,7 @@ fingerprint used to recognise the paste. Emacsvox now keeps that
 evidence without keeping the clipboard text or collecting background
 replies. A delayed graphical terminal and 276 cases with different
 split points confirmed the matching echo stayed quiet and the reply
-spoke. An incomplete foreground echo remains a separate risk.
+spoke. The [[*Decisions][later paste checks]] also cover pauses during a word.
 
 ** EAT-47. High. Returning after a paste lost a result. Fixed in f183e97f1.
 
@@ -644,7 +644,7 @@ using its complete package.
 
 * Decisions
 
-Recorded on 2026-12-15 and 2026-12-16.
+Recorded on 2026-12-15 and 2026-12-16. Updated on 2026-12-18.
 
 - Accepted, high priority, =b7f2cbf43=. Standard character, word and line
   reading masks concealed cells, including spelling and scrollback.
@@ -689,26 +689,26 @@ Recorded on 2026-12-15 and 2026-12-16.
   All 64 EAT tests passed from source and byte-code on Emacs 30.2,
   31.0.90 and 31.1. On all three, source and compiled Emacsvox passed
   892 batch and 31 graphical integration cases at the change of pin.
-- Pending, high priority. A simulated slow terminal echoed “one” and
-  part of “two”, paused, then finished the paste. Speech included “tw”.
-  A partial echo can be indistinguishable from a real reply. Prefer
-  immediate replies to avoid delaying a question or an error.
-  An alternative is to hold possible echoes briefly for more evidence.
-  Neither choice makes paste safe for passwords. The guide explains
-  the risk and the handling of complete echoes in =2dbcdff02=.
+- Accepted, high priority, =7b9627dda=. A slow terminal echoed “one”
+  and part of “two”, paused, then finished the paste. Speech included
+  “tw”. Hold a possible echo across pauses, even if it resembles a
+  question, menu or progress update. Compare fingerprints of longer
+  prefixes as text arrives. If EAT trims the start, count the remaining
+  visible characters to avoid reading the tail. A short reply that
+  resembles the paste can stay silent. A program that changes or
+  repeats the text can still expose it.
 - Pending, medium priority. In the fork, confirm a bracketed paste
   into the line-mode draft without speaking the clipboard contents.
   The current command inserts silently. “Pasted into terminal draft”
   would distinguish insertion from sending, at the cost of an extra
   message. Both kill-ring settings gave the same behaviour. The stable
   package ignores the event in this mode. The guide explains both.
-- Pending, high priority. A choice menu can start a question in the
-  background and complete the choices after you return. Both Survey
-  and Expo examples then included the earlier question. Prefer
-  announcing only a newly drawn choice, for example “First”. This
-  reduces disclosure but may require review for context. Alternatives
-  are to keep the full question or wait for an arrow. The guide covers
-  interruptions and this exception in =7f7f75405=.
+- Accepted, high priority, =35610c099=. A Survey or Expo menu could
+  repeat a question drawn while the terminal was in the background.
+  Announce only a choice that first appears after speech resumes.
+  If the selection also started earlier, leave it for review. Arrows
+  still read a changed choice. Tests cover wrapped headings, partial
+  choices, muting, pausing and a graphical buffer switch.
 
 * Interaction checks
 
@@ -859,10 +859,9 @@ interruption. The original trigger is unknown. After EAT-35 a separate
 600-case check varied chunk boundaries and refresh grouping without
 another discrepancy.
 
-The initial audit was merged locally. The two paste decisions and
-the question about choice menus remain open. Only the tests use the
-combined package by default. Existing stable installations retain
-the limitations listed above.
+The line-mode draft paste confirmation remains open. Only the tests
+use the combined package by default. Existing stable installations
+retain the limitations listed above.
 
 * Follow-up on Enter inside tmux
 
@@ -1060,12 +1059,14 @@ a version number. The runs checked the loaded files separately.
 - The review keys read the active area and described the decision
   before and during a pause. Resuming did not replay a page. Tests
   used distinct text in inactive panes, previews, protected input
-  and concealed cells. Decision records contained fixed reasons and
-  identifiers. With both packages a paste echo arriving in one
-  update stayed quiet. When the terminal paused partway through a
-  word, speech included part of the paste. The decision records
-  contained no pasted text. The [[*Decisions][partial paste ambiguity]] and EAT's
-  limits on concealment still apply.
+  and concealed cells. Decision records contained only fixed reasons
+  and identifiers.
+- After the [[*Decisions][paste fix]], a graphical terminal paused within a word
+  and at a line that looked like a question. Both packages kept the
+  echo quiet and read the result and prompt in semi-character and
+  character mode. The same checks passed with an early Return and a
+  buffer switch. Another 246 combinations varied the paste, chunk
+  size and scrollback limit. These checks captured speech requests.
 
 ** Limits seen during the checks
 

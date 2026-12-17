@@ -4456,8 +4456,11 @@ in Eshell.  Ordinary Eshell output keeps its own speech behaviour.
    If a program adds “20%” to a line it started while you were away, you
 hear “20%”.  If it replaces the line with “Progress 20%”, you can hear
 the whole update.  Press ‘C-e q l’ to read the cursor row for context.
-A menu that finishes appearing after you return can still announce an
-earlier question along with the selected choice.
+
+   If a menu starts on the main screen while you are away, Emacsvox
+leaves the earlier question silent.  You hear the selected choice if it
+first appears after you return.  Use the arrow keys to hear a different
+choice or press ‘C-e q s’ to read the screen for context.
 
 12.2.1 Read output and follow progress
 --------------------------------------
@@ -4921,13 +4924,16 @@ character mode, these keyboard shortcuts go to the terminal program.
 text.  If your terminal sends Emacs an xterm paste event in
 semi-character or character mode, you hear “Pasted clipboard input”.
 
-   On the main screen, Emacsvox leaves a complete, matching echo of a
-multiline paste out of automatic output speech.  A tab matches the
-spaces Bash displays up to the next eight-column tab stop.  Emacsvox can
-still recognise the echo if you switch buffers and return before it
-arrives.  A program that changes the text, pauses partway through the
-echo or prints the text again can cause some or all of it to be read
-aloud.
+   On the main screen, Emacsvox keeps a matching multiline paste out of
+automatic output speech, even if the program pauses halfway through a
+word or you switch buffers and return.  A tab matches the spaces Bash
+displays up to the next eight-column tab stop.
+
+   While the output could still be an echo, Emacsvox waits for more
+text.  A short reply that starts like the paste can stay silent.  If it
+is safe to read the cursor row aloud, press ‘C-e q l’ to check for a
+reply.  If a program changes the pasted text or prints it again, you can
+still hear some or all of it.
 
    In Bash with bracketed paste enabled, pasted commands stay ready to
 edit.  A final newline puts the cursor on an empty row.  Try pasting
