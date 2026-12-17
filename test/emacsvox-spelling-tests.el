@@ -41,6 +41,68 @@
                   (should (= (plist-get action :frequency_hz) 725))
                   (should (= (plist-get action :duration_ms) 65)))))))))))
 
+(defun emacsvox-spelling-test--word-voice (text)
+  "Return the voice of the test word sent to the speech worker, or nil."
+  (let* ((capture (emacsvox-test--capture-native-timeline text))
+         (spans (plist-get (plist-get capture :timeline) :spans)))
+    (cl-loop for span in spans
+             when (string-search "mispeled" (plist-get span :text))
+             return (plist-get span :logical_voice_id))))
+
+(ert-deftest emacsvox-spelling-preview-follows-current-mapping ()
+  "Use the current spelling face for both a flagged word and its preview."
+  (emacsvox-test--with-transport-scheme
+    (with-temp-buffer
+      (insert "Some mispeled text.")
+      (setq-local flyspell-mode t)
+      (setq-local voice-setup-local-map (make-hash-table :test #'eq))
+      (puthash 'flyspell-incorrect 'voice-smoothen voice-setup-local-map)
+      (make-flyspell-overlay 6 14 'flyspell-incorrect 'highlight)
+      (dolist (case '((voice-smoothen t "smoothen")
+                      (voice-smoothen nil "default")
+                      (voice-animate t "animate")
+                      (inaudible t nil)))
+        (pcase-let ((`(,mapped ,emacsvox-flyspell-use-voice ,expected) case))
+          (puthash 'flyspell-incorrect mapped voice-setup-local-map)
+          (dolist (text (list (emacsvox-aural-source-substring 1 (point-max))
+                              (emacsvox-spelling--sample)))
+            (ert-info ((format "Mapping %s, voice %s, text %s"
+                               mapped emacsvox-flyspell-use-voice
+                               (substring-no-properties text)))
+              (should (equal (emacsvox-spelling-test--word-voice text) expected)))))))))
+
+(ert-deftest emacsvox-spelling-highlight-keeps-source-silence ()
+  "Spelling overlays must respect a muted personality or source face."
+  (emacsvox-test--with-transport-scheme
+    (dolist (property '(face personality spelling))
+      (with-temp-buffer
+        (insert "Some mispeled text.")
+        (setq-local flyspell-mode t)
+        (setq-local voice-setup-local-map (make-hash-table :test #'eq))
+        (puthash 'bold 'inaudible voice-setup-local-map)
+        (pcase property
+          ('spelling (puthash 'flyspell-incorrect 'inaudible voice-setup-local-map))
+          ('face (put-text-property 6 14 'face 'bold))
+          ('personality (put-text-property 6 14 'personality 'inaudible)))
+        (make-flyspell-overlay 6 14 'flyspell-incorrect 'highlight)
+        (dolist (emacsvox-flyspell-use-voice '(t nil))
+          (should-not (emacsvox-spelling-test--word-voice
+                       (emacsvox-aural-source-substring 1 (point-max)))))))))
+
+(ert-deftest emacsvox-spelling-highlight-off-keeps-independent-voices ()
+  "Disabling the spelling voice reveals the source, even if both were Bolden."
+  (emacsvox-test--with-transport-scheme
+    (dolist (voice '(voice-animate voice-bolden))
+      (with-temp-buffer
+        (insert "Some " (propertize "mispeled" 'personality voice) " text.")
+        (setq-local flyspell-mode t)
+        (make-flyspell-overlay 6 14 'flyspell-incorrect 'highlight)
+        (let ((emacsvox-flyspell-use-voice nil))
+          (should
+           (equal (emacsvox-spelling-test--word-voice
+                   (emacsvox-aural-source-substring 1 (point-max)))
+                  (if (eq voice 'voice-animate) "animate" "bolden"))))))))
+
 (ert-deftest emacsvox-spelling-source-keeps-overlays-and-other-voices ()
   "Reading captures real Flyspell overlays without editing source or repeating cues."
   (emacsvox-test--with-transport-scheme

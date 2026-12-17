@@ -163,6 +163,35 @@ Only the returned speech string is annotated; source text is unchanged."
 
 (advice-add 'emacsvox-aural-source-substring :around #'emacsvox-flyspell--capture)
 
+(defun emacsvox-flyspell--word-voice (text start end)
+  "Apply the current spelling settings to the speech copy TEXT from START to END."
+  (let* ((faces (get-text-property start emacsvox-aural-source-faces-property text))
+         (others (cl-remove-if
+                  (lambda (record)
+                    (and (eq (plist-get record :source) 'overlay)
+                         (memq (plist-get record :face)
+                               '(flyspell-incorrect flyspell-duplicate))))
+                  faces))
+         (mirror (get-text-property start 'emacsvox--overlay-personality text))
+         (mirrored (and (consp mirror)
+                        (equal (car mirror) (get-text-property start 'personality text)))))
+    ;; The mirrored voice can predate the current mapping.  Resolve the
+    ;; live faces in the speech copy, leaving later explicit voices intact.
+    (when mirrored
+      (remove-list-of-text-properties
+       start end '(personality emacsvox--overlay-personality) text))
+    (let ((highlight (emacsvox-aural--string-style text start faces)))
+      (when mirrored (put-text-property start end 'personality (cdr mirror) text))
+      (unless emacsvox-flyspell-use-voice
+        (put-text-property start end emacsvox-aural-source-faces-property others text))
+      (cond
+       ((or (emacsvox-aural-voice-inaudible-p highlight)
+            (emacsvox-aural-voice-inaudible-p
+             (emacsvox-aural--string-style text start others)))
+        (put-text-property start end 'personality 'inaudible text))
+       ((and mirrored emacsvox-flyspell-use-voice)
+        (remove-list-of-text-properties start end '(personality) text))))))
+
 (defun emacsvox-flyspell--annotate (text)
   "Add word-positioned spelling cues to a copy of captured TEXT.
 Voice feedback remains independent of the selected tone and earcon."
@@ -178,21 +207,11 @@ Voice feedback remains independent of the selected tone and earcon."
               (put-text-property position (1+ position)
                                  emacsvox-aural-positioned-facts-property
                                  (append entries (list facts)) result)))
-          (unless emacsvox-flyspell-use-voice
-            (let ((p position))
-              (while (< p end)
-                (let ((next (next-property-change p result end)))
-                  (put-text-property
-                   p next emacsvox-aural-source-faces-property
-                   (cl-remove-if
-                    (lambda (record) (memq (plist-get record :face)
-                                          '(flyspell-incorrect flyspell-duplicate)))
-                    (get-text-property p emacsvox-aural-source-faces-property result))
-                   result)
-                  (when (memq (get-text-property p 'personality result)
-                              '(voice-bolden voice-monotone-extra))
-                    (remove-text-properties p next '(personality nil) result))
-                  (setq p next))))))
+          (let ((p position))
+            (while (< p end)
+              (let ((next (next-property-change p result end)))
+                (emacsvox-flyspell--word-voice result p next)
+                (setq p next)))))
         (setq position end)))
     result))
 
