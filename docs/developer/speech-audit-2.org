@@ -68,13 +68,17 @@ merge. Recheck copying a rendered code block, Markdown face coverage
 and cancelling a question. The same cases passed with the pinned
 revision.
 
-Org tests used versions 9.7.11 and 9.8.7. At =3421181cf=, 152 Org
-tests passed in batch. Both Emacs versions and the compiled Emacs 31
-build passed 34 focused graphical checkbox checks and eight capture
-checks.
+Org tests used versions 9.7.11 and 9.8.7. Both Emacs versions and
+the compiled Emacs 31 build passed 34 focused graphical checkbox
+checks and eight capture checks. At =10d6a3b42=, 173 Org tests passed
+in batch and 26 focused graphical Agenda tests passed on each version
+and the compiled build. A separate check reproduced the final row
+problem in GNU ELPA's Org 9.8.13, revision =e24d7f830=, on both
+versions in fresh graphical Emacs without Emacsvox.
 
-1. Finish Org refile and agenda checks. Check Markdown code blocks and
-   links, then Notmuch, shell interaction and Flyspell.
+1. Check Agenda selections, including the final newline, and the source
+   window after scrolling. Continue with Markdown code blocks and links,
+   then Notmuch, shell interaction and Flyspell.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
@@ -2244,17 +2248,81 @@ the last capture separately, including with a double prefix, plays
 the movement sound and reads the line once. The generic notice stays
 in Messages. A failed visit still gives Org's error. (=3421181cf=)
 
+** Refile results and destinations
+
+Clearing the refile cache twice could say a task moved. A visit
+could play the paste sound. Agenda could describe a copy as a move
+after refreshing the list. Each cache clear now gives just Org's
+confirmation. Moves and copies name the destination. Visits play the
+movement sound and read the line. Rules and Recent Feedback distinguish
+=refile-copied=, =refile-cache-cleared= and =refile-target=.
+(=376aad652=)
+
+On both Org versions a single ~C-u~ before Agenda refile could
+restore the source file's former position, remove an agenda row
+or prompt for a new filter. Emacsvox uses Org's visit command from
+the agenda in this case. It leaves the list and marks intact and goes
+to the chosen heading. This changes interactive navigation for this
+prefix only. Org still handles moves, copies, numeric prefixes and
+noninteractive calls. (=7ff327964=)
+
+** Reading and changing Agenda marks
+
+Org draws its mark before the row. A custom symbol could be spoken
+after the task. With punctuation off a mark could be silent.
+Line reading and navigation now say “Marked” in the mark's voice
+and carry the marked state and row identity. Partial reads still give
+just the requested text. (=fe5afd421=)
+
+Marking Apples read Bananas. Marking three tasks played four sounds.
+The command now identifies the affected task before reading the new
+row or saying “End of agenda”. The two rows have separate identities.
+A bulk change gives the final count and one sound. Inverting a mix
+of marks gives the change sound even if the total stays the same.
+Repeating an unchanged mark gives no success cue. A partial failure
+reports how many new marks remain before the error. (=ce08f7758=)
+
+** Agenda task states
+
+Emacsvox could prevent Org from applying ~t~ to a selection.
+A single change played two sounds and repeated the state. Org now
+receives an interactive command and decides which tasks to process.
+Speech gives totals for selections. For a single task you hear the
+final state and title once. With message speech on, a repeating task
+also gives its new date. An unchanged task has no change cue.
+(=e65668386=)
+
+** Priorities
+
+An explicit score check could read a heading and register a priority
+change. It now reads Org's numeric score on every request, including
+with message speech off. A change in Agenda names the new priority
+or says “Priority removed”, then reads the task title. Setting the
+same value again gives no change cue. The tests edit real headings
+and compare their priorities with the spoken results. (=e30fdb075=)
+
+** Agenda title voices
+
+Visiting a file could replace the voice of an Agenda task with
+the heading voice from that file. Mark, TODO and priority results
+now use the row's voice, including the completed task voice. Source
+emphasis, protected words and muting survive. A tag with the same
+text as the title keeps its own voice. (=10d6a3b42=)
+
 ** Reproduced cases to follow up
 
-- Clearing the refile cache twice can say an entry moved. Visiting the
-  last destination plays the paste sound. Agenda can report a move
-  for a copy. For a visit, check the selected window even if Org
-  temporarily restores the agenda as the current buffer.
-- Marking and unmarking in Agenda can announce the wrong task. Marking
-  all three tasks played four mark sounds. Check unchanged and partial
-  results, the end of the list, overlays and the final set of marks.
-- The agenda TODO command can say a state twice or play the button
-  cue for a task left unchanged. Check new dates for repeating tasks.
+- An active region ending after the last newline can process the
+  last task indefinitely. In =emacs -Q=, enable
+  =org-agenda-loop-over-headlines-in-active-region= and open a list
+  of two synthetic tasks. Call =org-agenda-do-in-region= from the first
+  task's line beginning to =point-max= with a callback that records
+  =org-get-at-bol= for =txt= and exits after three calls. The second
+  task appears twice. A guard stopped the test before a fourth visit.
+- Check Agenda selections for schedules, deadlines, tags, archive
+  tags, properties, effort and deletion. In a two-task selection,
+  plain Org processed both tasks. With Emacsvox, only the first
+  changed. Compare the source files and the task totals. Test a
+  refusal partway through a command.
 - Repeated Space in Agenda scrolls another window while speech repeats
   the agenda entry. Check the lines exposed in the source window.
 
@@ -2960,6 +3028,11 @@ history entries. The reader now stops first when interruption is on.
 The left, right or display sound travels with the text in a single
 inspection. Each part of the text keeps its voice.
 (=099c4f574=)
+
+A bookmark drew an “x” in the margin. Navigation spoke that character
+after a heading or checkbox. The margin cue remains. Explicit overlay
+review says “Bookmark”. A real “x” in the text still reads normally.
+(=0e2a5c037=)
 
 ** Echo area cues
 
