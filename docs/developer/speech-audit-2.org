@@ -28,7 +28,7 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 17 December 2026
+** Restart checkpoint for 18 December 2026
 
 Continue on the local =fix/speech-audit-2= branch. Use
 =git worktree list= to locate its checkout. Check =git status --short=
@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =86fe9a59b= the branch differs from =2c27b7204= in
-86 Lisp files, including 44 integrations, and 81 test files.
+integrations. At =0f92a987a= the branch differs from =2c27b7204= in
+89 Lisp files, including 45 integrations, and 85 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -70,18 +70,19 @@ revision.
 
 Org tests used versions 9.7.11 and 9.8.7. Both Emacs versions and
 the compiled Emacs 31 build passed 34 focused graphical checkbox
-checks and eight capture checks. At =df2180430=, 187 Org tests passed
-in batch. All 40 graphical Agenda checks passed on each version and
-on compiled Emacs 31. The 25 graphical message checks also passed.
+checks and eight capture checks. At =0f92a987a=, 191 Org tests passed
+in batch. Five required a graphical frame. All 49 graphical Agenda
+checks passed on each version with its bundled Org and with the
+separate Org 9.8.13 package. Compiled Emacs 31 passed the same checks
+with its bundled Org. The 25 graphical message checks also passed.
 For selections, compare the source text with plain Org after edits,
 refusals and cancellations. The final task repeated even in GNU ELPA’s
 Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-1. Check Agenda boundaries and the source window after scrolling.
-   Continue with Markdown code blocks and links,
-   then Notmuch, shell interaction and Flyspell.
+1. Continue with Markdown code blocks, links, tasks and table reading.
+   Then check Notmuch, shell interaction and Flyspell.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
@@ -2387,14 +2388,46 @@ hear “s to set, r to remove” before answering. The result counts only
 changes and reports unchanged tasks separately. A single task gives the
 tags added or removed and its title once. (=df2180430=)
 
-** Reproduced cases to follow up
+** Agenda navigation and outline paths
 
-- Repeated Space in Agenda scrolls another window while speech repeats
-  the agenda entry. Read the visible part of the entry on opening,
-  then just the lines exposed by a scroll. Keep focus in Agenda.
-- A blank last line or a failed item step can sound like a selection.
-  Check ~n~, ~p~, ~N~ and ~P~. Report the beginning or end of the
-  agenda without a selection sound. Keep Org’s movement rules.
+The file name could interrupt a new row or repeat after a failed
+step. Moving with ~n~, ~p~, ~N~ or ~P~ now reads the row first.
+With message speech and outline display enabled, the same submission
+includes the file name or title and the full parent path. The source
+keeps its voices and protected spans. Org still controls point and
+the echo area. (=601f04ffa=)
+
+The empty final line and failed item steps sounded like successful
+selections. They now report the agenda boundary without the selection
+sound. Holding ~n~ or ~p~ used to queue an urgent error on each
+repeat. A rapid series now gives the boundary once. Org still signals
+each error to the command loop. (=601f04ffa=, =e3e48ccf0=)
+
+** Agenda time grid
+
+A scheduled task at 10 am could say the name of a drawing character
+five times before its title. A whole row now omits drawing characters
+from the generated time field. Dotted and 12-hour grid rows use the
+usual clock reading. A time range, a custom word after the time and
+symbols in the title survive. Partial reads retain the display text.
+(=a7b2ece00=)
+
+** Reading an entry from Agenda
+
+Space and Delete could repeat the same agenda row while the source
+window scrolled. Space now plays the selection sound and reads the
+visible part of the entry. A menu or mouse preview reads the same
+passage with its usual sound. A scroll reads only newly exposed text
+after the scroll sound. Recent Feedback records where the reading
+starts. Focus stays in Agenda. (=0f92a987a=)
+
+A truncated line is read in full. A wrapped page finishes its last
+word so the next page can start with the following word. Org controls
+drawer visibility. Delete before Space says “No entry window”.
+Holding a scroll key gives one boundary message. On each Emacs version,
+30 graphical cases kept the same displayed ranges and point as before.
+Listen for the transition from heading to body and for rapid changes
+of direction with long entries. (=0f92a987a=)
 
 * Markdown
 
