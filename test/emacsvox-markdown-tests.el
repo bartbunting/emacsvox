@@ -901,6 +901,32 @@
                        150 'overlay)
                  'dispatch))))))))))
 
+(ert-deftest emacsvox-markdown-table-row-starting-with-dash-is-still-data ()
+  "Reading mode must not drop data after a missing first value."
+  (with-temp-buffer
+    (insert "| Name | City | Cost |\n|:-----|:----:|-----:|\n"
+            "| - | London | 9 |\n| --- | Perth | 7 |\n")
+    (markdown-mode)
+    (font-lock-ensure)
+    (dolist (emacsvox-markdown-reading-mode '(nil t))
+      (dolist (word '("London" "Perth"))
+        (goto-char (point-min))
+        (search-forward word)
+        (let* ((output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+               (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+          (should (string-search word (car output)))
+          (should (string-search word (nth 2 output)))
+          (should (eq 'markdown-table-row (plist-get facts :role)))
+          (should-not (plist-get facts :line-condition))
+          (should-not (string-search "/item." (car output))))))
+    (let ((emacsvox-markdown-reading-mode t))
+      (goto-char (point-min))
+      (forward-line 1)
+      (let* ((output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+             (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+        (should (eq 'markdown-separator (plist-get facts :role)))
+        (should (eq 'separator (plist-get facts :line-condition)))))))
+
 (ert-deftest emacsvox-markdown-structural-lines-submit-action-feedback ()
   "Table separators and reference definitions cannot leave stale speech."
   (dolist

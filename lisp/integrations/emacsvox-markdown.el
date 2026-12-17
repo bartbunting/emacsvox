@@ -352,7 +352,9 @@ as the optional argument to `emacsvox-speak-line'."
   "Return non-nil if point is at a table separator line."
   (save-excursion
     (beginning-of-line)
-    (looking-at-p "^[ \t]*|[ \t]*[-:]+[ \t]*|")))
+    (and (looking-at-p "^[ \t]*|[ \t]*[-:]+[ \t]*|")
+         (emacsvox-markdown--table-separator-p
+          (buffer-substring-no-properties (point) (line-end-position))))))
 
 (defun emacsvox-markdown--at-reference-link-def-p ()
   "Return non-nil if point is at a reference link definition."
