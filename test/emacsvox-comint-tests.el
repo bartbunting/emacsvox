@@ -215,6 +215,8 @@
          (comint-get-next-from-history item before)))
     (pcase-let ((`(,target ,icon ,phase) case))
       (let ((ems--interactive-fn-name target)
+            (comint-save-input-ring-index 0)
+            (comint-input-ring-index 0)
             observed)
         (cl-letf
             (((symbol-function 'comint-bol-or-process-mark) #'ignore)
@@ -1400,6 +1402,59 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
           'programmatic-result)))
       (should (= calls 1))
       (should-not events))))
+
+(ert-deftest emacsvox-comint-history-fetch-needs-an-earlier-choice ()
+  "Never describe the current draft as a successful recall."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nTest $ "
+   (lambda ()
+     (let ((command (key-binding (kbd "C-c C-x")))
+           (comint-save-input-ring-index nil)
+           (emacsvox-speak-messages t)
+           (comint-input-ring (make-ring 3)))
+       (ring-insert comint-input-ring "echo Gold")
+       (ring-insert comint-input-ring "echo Mint")
+       (dolist (enabled '(t nil))
+         (let ((emacsvox-speak-messages enabled))
+           (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output command)))
+             (should (string-suffix-p "Draft text" (buffer-string)))
+             (should-not (string-match-p "Draft\\|/item\\." wire))
+             (dolist (plan plans)
+               (should-not (memq 'focus-entered
+                                 (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                            :events)))))))
+       (setq comint-save-input-ring-index 1)
+       (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output command)))
+         (should (string-suffix-p "echo Gold" (buffer-string)))
+         (should (string-search "echo Gold" wire))
+         (should (string-search "/item." wire))
+         (should (eq 'history
+                     (plist-get (emacsvox-aural-concrete-plan-facts (car (last plans)))
+                                :command-input-origin))))))))
+
+(ert-deftest emacsvox-comint-history-distinguishes-restored-input ()
+  "A restored draft is current input even when it matches a history prefix."
+  (dolist (keys '(("M-p" "M-n") ("C-c M-r" "C-c M-s")))
+    (emacsvox-test--with-comint-output
+     'comint-mode "Apples\nTest $ "
+     (lambda ()
+       (let ((comint-input-ring (make-ring 3))
+             (emacsvox-speak-messages nil)
+             (last-command nil))
+         (ring-insert comint-input-ring "Draft text earlier")
+         (ring-insert comint-input-ring "Draft text expanded")
+         (cl-loop for key in keys
+                  for origin in '(history current)
+                  for expected in '("Draft text expanded" "Draft text")
+                  for command = (key-binding (kbd key))
+                  do
+                  (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output command))
+                               (facts (emacsvox-aural-concrete-plan-facts (car (last plans)))))
+                    (should (string-suffix-p expected (buffer-string)))
+                    (should (string-search expected wire))
+                    (should (eq 'history-navigation (plist-get facts :command-operation)))
+                    (should (eq origin (plist-get facts :command-input-origin))))
+                  (setq last-command command)))))))
 
 (ert-deftest emacsvox-comint-argument-cycling-follows-the-new-text ()
   "Exercise a longer, a shorter and a same-length replacement at point."

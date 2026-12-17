@@ -852,6 +852,14 @@ replace pending progress output."
  #'emacsvox--advice-comint-accumulate-before
  '((name . emacsvox)))
 
+(defun emacsvox-comint--history-facts ()
+  "Describe the result of cycling through input or returning to the draft."
+  (emacsvox-comint-facts
+   'command-input 'focus-entered 'history-navigation
+   (if comint-input-ring-index
+       '(:command-input-origin history)
+     '(:command-input-origin current))))
+
 (cl-loop
  for target in
  '(comint-next-matching-input-from-input
@@ -867,9 +875,7 @@ replace pending progress output."
          (save-excursion
            (goto-char (comint-line-beginning-position))
            (emacsvox-comint--present-line-feedback
-            (emacsvox-comint-facts
-             'command-input 'focus-entered 'history-navigation
-             '(:command-input-origin history))
+            (emacsvox-comint--history-facts)
             'navigation 'select-object 'before 1))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
@@ -1100,9 +1106,7 @@ Routine Comint history-position messages are silenced while ORIGINAL runs."
             (save-excursion
               (goto-char (comint-line-beginning-position))
               (emacsvox-comint--present-line-feedback
-               (emacsvox-comint-facts
-                'command-input 'focus-entered 'history-navigation
-                '(:command-input-origin history))
+               (emacsvox-comint--history-facts)
                'navigation 'item 'before 1)))
            result)))
      (advice-add
@@ -1147,13 +1151,13 @@ Routine Comint history-position messages are silenced while ORIGINAL runs."
 
 (defun emacsvox--advice-comint-get-next-from-history-after (&rest _)
   "Cue and speak after interactively fetching the next history item."
-  (when (ems-interactive-p 'comint-get-next-from-history)
+  ;; Without a previous recall Comint only explains the missing history.
+  (when (and (ems-interactive-p 'comint-get-next-from-history)
+             comint-save-input-ring-index)
     (save-excursion
       (comint-bol)
       (emacsvox-comint--present-line-feedback
-       (emacsvox-comint-facts
-        'command-input 'focus-entered 'history-navigation
-        '(:command-input-origin history))
+       (emacsvox-comint--history-facts)
        'navigation 'item 'before 1))))
 
 (advice-add
