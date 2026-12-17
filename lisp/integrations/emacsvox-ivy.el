@@ -268,6 +268,83 @@
   "Speak current ivy selection."
   (emacsvox-ivy--present-selection (emacsvox-ivy--display)))
 
+(defvar emacsvox-ivy--changing-marks nil
+  "Non-nil while a marking command can still change Ivy's display.")
+
+(defvar-local emacsvox-ivy--pending-mark nil
+  "Change to announce with this command's final display.")
+
+(defun emacsvox-ivy--change-marks (original)
+  "Report actual changes after Ivy finishes ORIGINAL and redraws."
+  (let ((command
+         (and (bound-and-true-p ivy--minibuffer)
+              (seq-find #'ems-interactive-p
+                        '(ivy-mark ivy-unmark ivy-unmark-backward ivy-toggle-marks)))))
+    (cond
+     ((not command) (funcall original))
+     ;; Ivy can retain a candidate even while the editable prompt has focus.
+     ((and (not (eq command 'ivy-toggle-marks))
+           (not (and (<= 0 ivy--index) (< ivy--index ivy--length))))
+      (emacsvox-aural-submit
+       (if (zerop ivy--length) "No matches" "Select a candidate first")
+       :module 'ivy :occasion 'state-change
+       :facts '(:role candidate :events (operation-failed) :completion-index -1)))
+     (t
+      (let ((before (copy-sequence ivy-marked-candidates))
+            (origin ivy--index)
+            (emacsvox-ivy--changing-marks t))
+        (prog1 (funcall original)
+          (unless (equal before ivy-marked-candidates)
+            ;; Backward unmark moves first.  A bulk toggle can exchange
+            ;; two sets of marks without changing the total.
+            (let* ((row (pcase command
+                          ('ivy-toggle-marks nil)
+                          ('ivy-unmark-backward (max 0 ivy--index))
+                          (_ origin)))
+                   (delta (- (length ivy-marked-candidates) (length before)))
+                   (added (if (zerop delta)
+                              (emacsvox-ivy--marked-p (nth (max ivy--index 0) ivy--old-cands))
+                            (> delta 0))))
+              (setq emacsvox-ivy--pending-mark
+                    (list num-input-keys origin row (when row (nth row ivy--old-cands))
+                          (if added 'mark-object 'deselect-object)))))))))))
+
+(defun emacsvox-ivy--present-mark (change display)
+  "Announce CHANGE and the resulting selection in DISPLAY in order."
+  (pcase-let* ((`(,_ ,origin ,row ,choice ,icon) change)
+               (`(,index ,count ,_ ,_ ,total) display)
+               (marked (eq icon 'mark-object))
+               (moved (and row (/= row index)))
+               (name (when row (emacsvox-ivy--protect-choice choice)))
+               (text
+                (if (not row) (format "%d marked" total)
+                  (when marked (setq name (substring name (length ivy-mark-prefix))))
+                  (concat (if marked "Marked " "Unmarked ")
+                          (if (string-empty-p name) "Empty candidate" name)
+                          (unless moved (format ", %d of %d" (1+ row) count))
+                          (when (and (not moved) (> total 0))
+                            (format ", %d marked" total))))))
+    (emacsvox-aural-submit
+     (if row
+         (propertize (emacsvox-aural--replay-copy text)
+                     emacsvox-aural-object-property (list 'ivy-candidate row))
+       text)
+     :module 'ivy :occasion 'state-change
+     :facts (append
+             (if (and row (not moved) (/= row origin))
+                 '(:events (operation-completed focus-entered))
+               '(:events (operation-completed)))
+             (if row (list :role 'candidate :completion-index row)
+               '(:role field :field-kind summary))
+             (when (and row (or marked (not moved)))
+               (list :states (append (unless moved '(selected)) (when marked '(marked))))))
+     :interruption-policy 'lane
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))
+    (when moved
+      (let ((emacsvox-aural-submission-delivery-policy 'ordered)
+            (emacsvox-aural-submission-interruption-policy 'none))
+        (emacsvox-ivy--present-selection display)))))
+
 (defun emacsvox--advice-ivy--insert-minibuffer-after (text)
   "Present the selection once when Ivy displays TEXT.
 Both keyboard navigation and asynchronous results update this display."
@@ -276,9 +353,15 @@ Both keyboard navigation and asynchronous results update this display."
     (with-current-buffer (window-buffer window)
       (when (bound-and-true-p ivy--minibuffer)
         (emacsvox-ivy--protect-input)
-        (let ((display (emacsvox-ivy--display)))
-          (unless (equal display emacsvox-ivy--last-display)
-            (emacsvox-ivy--present-selection display)
+        (unless emacsvox-ivy--changing-marks
+          (let ((display (emacsvox-ivy--display))
+                (change emacsvox-ivy--pending-mark))
+            (setq emacsvox-ivy--pending-mark nil)
+            (cond
+             ((and change (= (car change) num-input-keys))
+              (emacsvox-ivy--present-mark change display))
+             ((not (equal display emacsvox-ivy--last-display))
+              (emacsvox-ivy--present-selection display)))
             (setq emacsvox-ivy--last-display display)))))))
 
 (defun emacsvox--advice-ivy-read-before (prompt &rest _)
@@ -340,6 +423,10 @@ Both keyboard navigation and asynchronous results update this display."
    '((ivy--minibuffer-setup :after emacsvox-ivy--prepare-prompt)
      (ivy--wnd-cands-to-str :filter-args emacsvox-ivy--protect-rows)
      (ivy-kill-ring-save :around emacsvox-ivy--copy-candidates)
+     (ivy-mark :around emacsvox-ivy--change-marks)
+     (ivy-unmark :around emacsvox-ivy--change-marks)
+     (ivy-unmark-backward :around emacsvox-ivy--change-marks)
+     (ivy-toggle-marks :around emacsvox-ivy--change-marks)
      (ivy--insert-minibuffer :after emacsvox--advice-ivy--insert-minibuffer-after)
      (ivy-read :before emacsvox--advice-ivy-read-before)))
   "Current Ivy targets and their native advice functions.")

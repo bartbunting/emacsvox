@@ -162,16 +162,17 @@
         (should (equal (plist-get facts :states)
                        (when (natnump index) '(selected))))))))
 
-(defun emacsvox-ivy-test--marks (keys &optional kind)
-  "Run KEYS in a real Ivy prompt with KIND of action and collect its output."
+(defun emacsvox-ivy-test--marks (keys &optional kind choices)
+  "Run KEYS with KIND of action and optional CHOICES in a real Ivy prompt."
   (let* ((global-map (copy-keymap global-map))
          (ivy-minibuffer-map (copy-keymap ivy-minibuffer-map))
          (ivy-inhibit-action (eq kind 'inhibit))
-         (ivy-use-selectable-prompt nil) (ivy-auto-select-single-candidate nil)
+         (ivy-use-selectable-prompt (eq kind 'input)) (ivy-auto-select-single-candidate nil)
          (ivy-history nil) (ivy-last (make-ivy-state)) (ivy-marked-candidates nil)
          (minibuffer-setup-hook
           (list #'emacsvox-minibuffer-setup-hook
                 (lambda ()
+                  (setq-local emacsvox-use-icons (not (eq kind 'quiet)))
                   ;; Simulate a pause after each key so the next one cannot
                   ;; cancel the navigation we are checking.
                   (add-hook 'post-command-hook
@@ -200,8 +201,8 @@
                      (interactive)
                      (setq result
                            (ivy-read
-                            "Pick: " '("red" "blue" "green")
-                            :require-match t
+                            "Pick: " (or choices '("red" "blue" "green"))
+                            :require-match (not (eq kind 'input))
                             :action (unless (eq kind 'plain) (lambda (s) (push s acted)))
                             :multi-action (when (eq kind 'multi)
                                             (lambda (all) (push all acted))))))))
@@ -275,6 +276,98 @@
     (pcase-let ((`(,_ ,_ ,_ ,wire) (emacsvox-ivy-test--marks "C-c m RET")))
       (should (string-search "blue" wire))
       (should-not (string-search "marked blue" wire)))))
+
+(ert-deftest emacsvox-ivy-mark-reports-the-change-before-the-destination ()
+  "Marking names the affected choice before the newly focused choice."
+  (pcase-let* ((`(,_ ,acted ,plans ,wire) (emacsvox-ivy-test--marks "C-c m RET"))
+               (change (seq-find
+                        (lambda (plan)
+                          (memq 'operation-completed
+                                (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+                        plans)))
+    (should (equal acted '("red")))
+    (should (string-match "/mark-object" wire))
+    (let ((start (match-end 0)))
+      (should-not (string-match-p "/mark-object" wire start))
+      (should (string-match "Marked red" wire start))
+      (should (string-match "2 of 3" wire (match-end 0)))
+      (should (string-match "blue" wire (match-end 0)))
+      (should (string-match "1 marked" wire (match-end 0)))
+      (should-not (string-match-p "^s$" (substring wire start (match-end 0)))))
+    (should (equal (emacsvox-aural-concrete-plan-object-id change) '(ivy-candidate 0)))
+    (should (memq 'marked (plist-get (emacsvox-aural-concrete-plan-facts change) :states)))
+    (should (eq 'state-change
+                (plist-get (emacsvox-aural-concrete-plan-context change) :occasion)))))
+
+(ert-deftest emacsvox-ivy-mark-commands-announce-only-real-changes ()
+  "Handle bulk marks, unchanged rows and redraws during backward unmark."
+  (pcase-let ((`(,_ ,_ ,_ ,wire) (emacsvox-ivy-test--marks "M-a M-a RET")))
+    (should (string-match "/mark-object" wire))
+    (should (string-match "3 marked" wire (match-end 0)))
+    (should (string-match "/deselect-object" wire (match-end 0)))
+    (should (string-match "0 marked" wire (match-end 0)))
+    (should-not (string-search "marked red" wire)))
+  ;; Red and green trade marks in the filtered list.  The total stays one.
+  (pcase-let ((`(,_ ,actions ,_ ,wire) (emacsvox-ivy-test--marks "C-c m r M-a RET")))
+    (should (equal actions '("green")))
+    (should (string-match "/deselect-object" wire))
+    (should (string-match "1 marked" wire (match-end 0))))
+  (pcase-let ((`(,_ ,_ ,_ ,wire) (emacsvox-ivy-test--marks "C-c m RET" 'quiet)))
+    (should-not (string-search "/mark-object" wire))
+    (should (string-match "Marked red" wire))
+    (should (string-match "blue" wire (match-end 0))))
+  (pcase-let ((`(,_ ,_ ,_ ,wire) (emacsvox-ivy-test--marks "C-c u RET")))
+    (should (string-search "blue" wire))
+    (should-not (string-match-p (rx (or "/mark-object" "/deselect-object" "Unmarked")) wire)))
+  (pcase-let ((`(,_ ,_ ,_ ,wire) (emacsvox-ivy-test--marks "M-a C-c u RET")))
+    (should (string-match "/deselect-object" wire))
+    (should (string-match "Unmarked red" wire (match-end 0)))
+    (should (string-match "marked blue" wire (match-end 0)))
+    (should (string-match "2 marked" wire (match-end 0))))
+  (pcase-let ((`(,_ ,_ ,_ ,wire) (emacsvox-ivy-test--marks "C-c m C-c b RET")))
+    (should (string-match "1 marked" wire))
+    (let ((start (match-end 0)))
+      (should (string-match "/deselect-object" wire start))
+      (should (= 1 (cl-count "s" (split-string (substring wire start (match-end 0)) "\n")
+                             :test #'equal)))
+      (should (string-match "Unmarked red" wire (match-end 0)))
+      (should-not (string-search "red" wire (match-end 0)))))
+  (pcase-let ((`(,_ ,_ ,_ ,wire) (emacsvox-ivy-test--marks "C-n C-n C-c m RET")))
+    (should (string-match "Marked green" wire))
+    (should-not (string-search "green" wire (match-end 0)))))
+
+(ert-deftest emacsvox-ivy-individual-marks-require-a-real-choice ()
+  "Reject an empty result or the prompt itself and continue accepting input."
+  (dolist (key '("C-c m" "C-c u" "C-c b"))
+    (dolist (case '(("z" "DEL C-n" "No matches")
+                    ("C-p" "C-n C-n" "Select a candidate first")))
+      (pcase-let* ((`(,before ,after ,message) case)
+                   (`(,answer ,acted ,plans ,wire)
+                    (emacsvox-ivy-test--marks
+                     (string-join (list before key after "RET") " ") 'input)))
+        (ert-info ((format "%s on %s" key before))
+          (should (equal answer "blue"))
+          (should (equal acted '("blue")))
+          (should (string-match message wire))
+          (when (equal before "z") (should (string-match message wire (match-end 0))))
+          (should-not (string-match-p (rx (or "/mark-object" "/deselect-object")) wire))
+          (should (seq-some
+                   (lambda (plan)
+                     (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                       (and (memq 'operation-failed (plist-get facts :events))
+                            (equal -1 (plist-get facts :completion-index)))))
+                   plans)))))))
+
+(ert-deftest emacsvox-ivy-mark-feedback-keeps-protected-names-private ()
+  "The changed choice keeps its mask even when Ivy moves away immediately."
+  (let* ((private (propertize "PrivateName" 'secret t))
+         (out (emacsvox-ivy-test--marks "C-c m RET" nil (list private "blue")))
+         (wire (nth 3 out)))
+    (should (equal (cadr out) '("PrivateName")))
+    (should (string-match "Marked" wire))
+    (should (string-match "hidden password" wire (match-end 0)))
+    (should (string-match "blue" wire (match-end 0)))
+    (should-not (string-search "PrivateName" wire))))
 
 (ert-deftest emacsvox-ivy-graphical-private-buffer-name ()
   "Protect the buffer default, spoken selection, displayed list and inserted name."
