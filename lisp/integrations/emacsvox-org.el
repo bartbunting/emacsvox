@@ -1846,18 +1846,31 @@ FALLBACK is used when neither provides useful content."
 
 ;;;  org capture
 
-(defun emacsvox--advice-org-capture-goto-last-stored-after (&rest _)
-  "Cue and speak after interactively visiting the last capture."
-  (when (ems-interactive-p 'org-capture-goto-last-stored)
-    (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
-     (emacsvox-org--feedback-facts
-      'org-capture 'focus-entered 'capture-target)
-     'navigation 'large-movement)))
+(defvar emacsvox-org--capture-visit nil
+  "During finalization, a marker for a successful visit to the stored note.")
+
+(defun emacsvox--advice-org-capture-goto-last-stored-around (original &rest arguments)
+  "Read the last note once, together with the save result when finalizing."
+  (if (not (or emacsvox-org--capture-visit
+               (ems-interactive-p 'org-capture-goto-last-stored)
+               (and (equal current-prefix-arg '(16)) (ems-interactive-p 'org-capture))))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal (car args) "This is the last note stored by a capture process")
+                  (and outer (funcall outer args result))))))
+      (prog1 (apply original arguments)
+        (if emacsvox-org--capture-visit
+            (set-marker emacsvox-org--capture-visit (point))
+          (emacsvox-org--submit-text
+           (emacsvox-org--line-content)
+           (emacsvox-org--feedback-facts 'org-capture 'focus-entered 'capture-target)
+           'navigation 'large-movement))))))
 
 (advice-add
- 'org-capture-goto-last-stored :after
- #'emacsvox--advice-org-capture-goto-last-stored-after
+ 'org-capture-goto-last-stored :around
+ #'emacsvox--advice-org-capture-goto-last-stored-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-org-capture-goto-target-after (&rest _)
@@ -1873,17 +1886,31 @@ FALLBACK is used when neither provides useful content."
  #'emacsvox--advice-org-capture-goto-target-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-org-capture-finalize-after (&rest _)
-  "Cue a completed capture.  Org also finalizes a cancelled capture."
-  (unless org-note-abort
-    (emacsvox-org--submit-actions
-     (emacsvox-org--feedback-facts
-      'org-capture 'object-changed 'capture-saved)
-     'notification 'save-object)))
+(declare-function org-capture-get "org-capture" (property &optional local))
+
+(defun emacsvox--advice-org-capture-finalize-around (original &rest arguments)
+  "Report a stored note and any successful jump to it in one submission."
+  (let* ((base (buffer-base-buffer))
+         (no-save (org-capture-get :no-save 'local))
+         (emacsvox-org--capture-visit (make-marker))
+         (stored (apply original arguments)))
+    (when (and stored (not org-note-abort))
+      ;; Org saves a newly opened target before closing it even with :no-save.
+      (let* ((pending (and no-save (buffer-live-p base) (buffer-modified-p base)))
+             (visited (and (eq (current-buffer) (marker-buffer emacsvox-org--capture-visit))
+                           (= (point) emacsvox-org--capture-visit)))
+             (facts (list :role 'org-capture
+                          :events (if visited '(object-changed focus-entered) '(object-changed))
+                          :org-action (if pending 'note-changed 'capture-saved))))
+        (emacsvox-org--submit-text
+         (string-join (delq nil (list (and pending "Captured in buffer")
+                                     (and visited (emacsvox-org--line-content)))) ", ")
+         facts 'notification (if pending 'task-done 'save-object))))
+    stored))
 
 (advice-add
- 'org-capture-finalize :after
- #'emacsvox--advice-org-capture-finalize-after
+ 'org-capture-finalize :around
+ #'emacsvox--advice-org-capture-finalize-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-org-capture-kill-after (&rest _)

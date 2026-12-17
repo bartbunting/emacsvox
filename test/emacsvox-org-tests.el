@@ -707,8 +707,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Native after-advice targets in the Org editing slice.")
 
 (defconst emacsvox-test--org-capture-after-targets
-  '(org-capture-goto-last-stored org-capture-goto-target
-    org-capture-finalize org-capture-kill org-md-export-as-markdown)
+  '(org-capture-goto-target org-capture-kill org-md-export-as-markdown)
   "Native after-advice targets in the Org capture slice.")
 
 (defconst emacsvox-test--org-document-state-around-targets
@@ -3541,31 +3540,15 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-capture-advice-is-directly-registered ()
   "Org capture advice uses native advice directly."
+  (should (advice-member-p #'emacsvox--advice-org-capture-finalize-around 'org-capture-finalize))
+  (should (advice-member-p #'emacsvox--advice-org-capture-goto-last-stored-around
+                           'org-capture-goto-last-stored))
   (dolist (target emacsvox-test--org-capture-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
       (should (fboundp target))
       (should (fboundp function))
       (should (advice-member-p function target)))))
-
-(ert-deftest emacsvox-org-last-capture-feedback-is-target-aware ()
-  "Visiting the last capture only reports an interactive invocation."
-  (with-temp-buffer
-    (insert "Captured item")
-    (goto-char (point-min))
-    (let* ((ems--interactive-fn-name 'org-capture-goto-last-stored)
-           (submissions
-            (emacsvox-test--capture-org-submissions
-              (emacsvox--advice-org-capture-goto-last-stored-after)))
-           (action
-            (car
-             (plist-get
-              (cdar submissions) :compatibility-actions))))
-      (should (= (length submissions) 1))
-      (should
-       (eq
-        (emacsvox-aural-compatibility-action-value action)
-        'large-movement)))))
 
 (ert-deftest emacsvox-org-capture-target-feedback-remains-unconditional ()
   "Internally selected capture targets still cue and speak."
@@ -3590,43 +3573,134 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (plist-get arguments :compatibility-actions)))
         'large-movement)))))
 
+(defun emacsvox-test--org-with-capture (options check)
+  "Open a capture with OPTIONS and run CHECK with the temporary file."
+  (let* ((file (make-temp-file "org-capture-" nil ".org" "* Existing\n"))
+         (org-capture-templates
+          (list (append (list "t" "Test" 'entry (list 'file file) "* Note %?") options)))
+         (org-capture-last-stored-marker (make-marker))
+         (org-capture-plist nil)
+         (org-capture-bookmark nil)
+         (org-capture-after-finalize-hook nil)
+         (org-capture-before-finalize-hook nil)
+         (org-capture-prepare-finalize-hook nil)
+         (org-mode-hook (remq #'emacsvox-org-mode-setup org-mode-hook))
+         (org-note-abort nil)
+         (kill-ring nil)
+         (kill-ring-yank-pointer nil)
+         (interprogram-cut-function nil)
+         (emacsvox-speak-messages t)
+         (tts-punctuation-mode 'none)
+         (tts-quiet t))
+    (unwind-protect
+        (save-window-excursion
+          (org-capture nil "t")
+          (insert "sample")
+          (funcall check file))
+      (when-let* ((base (find-buffer-visiting file)))
+        (with-current-buffer base (set-buffer-modified-p nil) (kill-buffer)))
+      (delete-file file))))
+
 (ert-deftest emacsvox-org-capture-save-and-cancel-match-the-stored-note ()
-  "C-c C-k also calls finalization.  Only a stored note should signal Save."
-  (dolist (case '(cancel save))
-    (let* ((file (make-temp-file "org-capture-" nil ".org" "* Existing\n"))
-           (org-capture-templates (list (list "t" "Test" 'entry (list 'file file) "* Note %?")))
-           (org-capture-last-stored-marker (make-marker))
-           (org-capture-plist nil)
-           (org-capture-bookmark nil)
-           (org-capture-after-finalize-hook nil)
-           (org-capture-prepare-finalize-hook nil)
-           (org-mode-hook (remq #'emacsvox-org-mode-setup org-mode-hook))
-           (org-note-abort nil)
-           (kill-ring nil)
-           (kill-ring-yank-pointer nil)
-           (interprogram-cut-function nil)
-           (tts-quiet t)
-           (cancel (eq case 'cancel)))
-      (unwind-protect
-          (save-window-excursion
-            (org-capture nil "t")
-            (insert "sample")
-            (pcase-let* ((command (key-binding (kbd (if cancel "C-c C-k" "C-c C-c"))))
-                         (`(,wire ,plans) (emacsvox-test--org-command-output command))
-                         (actions (delq nil (mapcar
-                                             (lambda (plan)
-                                               (plist-get (emacsvox-aural-concrete-plan-facts plan)
-                                                          :org-action))
-                                             plans))))
-              (should (equal actions (if cancel '(capture-cancelled) '(capture-saved))))
-              (should (string-search (if cancel "/close-object." "/save-object.") wire))
-              (should-not (string-search (if cancel "/save-object." "/close-object.") wire))
-              (with-temp-buffer
-                (insert-file-contents file)
-                (should (equal (not (search-forward "Note sample" nil t)) cancel)))))
-        (when-let* ((base (find-buffer-visiting file)))
-          (with-current-buffer base (set-buffer-modified-p nil) (kill-buffer)))
-        (delete-file file)))))
+  "Only play Save for a capture written to the file."
+  (dolist (case '(cancel save in-memory close))
+    (ert-info ((format "Capture %s" case))
+      (emacsvox-test--org-with-capture
+       (pcase case ('in-memory '(:no-save t)) ('close '(:no-save t :kill-buffer t)))
+       (lambda (file)
+         (pcase-let* ((command (key-binding (kbd (if (eq case 'cancel) "C-c C-k" "C-c C-c"))))
+                      (`(,wire ,plans) (emacsvox-test--org-command-output command))
+                      (action (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                         :org-action))
+                      (saved (memq case '(save close))))
+           (should (= 1 (length plans)))
+           (should (eq action (pcase case ('cancel 'capture-cancelled)
+                                     ('in-memory 'note-changed) (_ 'capture-saved))))
+           (should (equal (emacsvox-test--org-queued-words wire)
+                          (when (eq case 'in-memory) '("Captured" "in" "buffer"))))
+           (should (string-search (pcase case ('cancel "/close-object.")
+                                         ('in-memory "/task-done.") (_ "/save-object.")) wire))
+           (unless saved (should-not (string-search "/save-object." wire)))
+           (unless (eq case 'cancel) (should-not (string-search "/close-object." wire)))
+           (when (eq case 'in-memory)
+             (with-current-buffer (find-buffer-visiting file)
+               (should (buffer-modified-p))
+               (should (string-match-p "Note sample" (buffer-string)))))
+           (with-temp-buffer
+             (insert-file-contents file)
+             (should (eq (not (search-forward "Note sample" nil t)) (not saved))))))))))
+
+(ert-deftest emacsvox-org-capture-jump-reads-the-destination ()
+  "After finalizing, describe the actual destination once with the save result."
+  (dolist (case '(prefix template quiet in-memory))
+    (ert-info ((format "Capture and jump %s" case))
+      (emacsvox-test--org-with-capture
+       (pcase case ('template '(:jump-to-captured t)) ('in-memory '(:no-save t)))
+       (lambda (file)
+         (let ((emacsvox-speak-messages (not (eq case 'quiet))))
+           (pcase-let* ((`(,wire ,plans ,history)
+                         (emacsvox-test--org-command-output
+                          (key-binding (kbd "C-c C-c")) (unless (eq case 'template) '(4)) t))
+                        (facts (emacsvox-aural-concrete-plan-facts (car plans)))
+                        (memory (eq case 'in-memory)))
+             (should (eq (current-buffer) (find-buffer-visiting file)))
+             (should (looking-at-p "[*] Note sample"))
+             (should (equal (emacsvox-test--org-queued-words wire)
+                            (append (and memory '("Captured" "in" "buffer,")) '("Note" "sample"))))
+             (should (< (string-search (if memory "/task-done." "/save-object.") wire)
+                        (string-search "Note" wire)))
+             (should-not (string-search "/large-movement." wire))
+             (should-not (string-search "last note stored" wire))
+             (should (= 1 (length history)))
+             (should (eq (plist-get facts :role) 'org-capture))
+             (should (eq (plist-get facts :org-action) (if memory 'note-changed 'capture-saved)))
+             (should (equal (plist-get facts :events) '(object-changed focus-entered))))))))))
+
+(ert-deftest emacsvox-org-capture-return-to-last-note ()
+  "Direct and double prefix jumps both read the line without the generic message."
+  (dolist (step '((org-capture-goto-last-stored nil t) (org-capture (16) t) (org-capture (16) nil)))
+    (emacsvox-test--org-with-capture
+     nil
+     (lambda (file)
+       (org-capture-finalize)
+       (let ((emacsvox-speak-messages (nth 2 step)))
+         (pcase-let* ((`(,wire ,plans) (emacsvox-test--org-command-output (car step) (cadr step)))
+                      (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+           (should (eq (current-buffer) (find-buffer-visiting file)))
+           (should (looking-at-p "[*] Note sample"))
+           (should (equal (emacsvox-test--org-queued-words wire) '("Note" "sample")))
+           (should (string-search "/large-movement." wire))
+           (should (eq (plist-get facts :org-action) 'capture-target))
+           (should (equal (plist-get facts :events) '(focus-entered)))))))))
+
+(ert-deftest emacsvox-org-capture-jump-keeps-marked-text-private ()
+  "Keep the note intact and mask a marked word on landing and in history."
+  (emacsvox-test--org-with-capture
+   nil
+   (lambda (_file)
+     (put-text-property (- (point) 6) (point) 'secret ?x)
+     (pcase-let ((`(,wire ,_ ,history)
+                  (emacsvox-test--org-command-output 'org-capture-finalize '(4) t)))
+       (should (looking-at-p "[*] Note sample"))
+       (should (member "Note" (emacsvox-test--org-queued-words wire)))
+       (should-not (string-search "sample" wire))
+       (should history)
+       (should-not (string-search "sample" (prin1-to-string history)))))))
+
+(ert-deftest emacsvox-org-capture-failed-visit-keeps-the-error ()
+  "A saved note can lose its destination before a requested visit."
+  (emacsvox-test--org-with-capture
+   nil
+   (lambda (file)
+     (let ((org-bookmark-names-plist nil)
+           (org-capture-after-finalize-hook
+            (list (lambda () (set-marker org-capture-last-stored-marker nil)))))
+       (should (equal (should-error (emacsvox-test--org-command-output 'org-capture-finalize '(4)))
+                      '(error "Cannot find location")))
+       (should-not (eq (current-buffer) (find-buffer-visiting file)))
+       (with-temp-buffer
+         (insert-file-contents file)
+         (should (search-forward "Note sample" nil t)))))))
 
 (ert-deftest emacsvox-org-capture-lifecycle-cues-remain-unconditional ()
   "Finalizing and cancelling captures submit their lifecycle cues natively."
@@ -3636,8 +3710,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (((symbol-function 'emacsvox-aural-submit-actions)
           (lambda (&rest arguments)
             (push arguments submissions))))
-      (emacsvox--advice-org-capture-finalize-after)
-      (emacsvox--advice-org-capture-kill-after))
+      (emacsvox-test--org-with-capture nil (lambda (_file) (org-capture-finalize)))
+      (emacsvox-test--org-with-capture nil (lambda (_file) (org-capture-kill))))
     (setq submissions (nreverse submissions))
     (should (= (length submissions) 2))
     (should
