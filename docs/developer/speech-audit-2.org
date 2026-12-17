@@ -68,12 +68,13 @@ merge. Recheck copying a rendered code block, Markdown face coverage
 and cancelling a question. The same cases passed with the pinned
 revision.
 
-Org tests used versions 9.7.11 and 9.8.7. At =b9f47a5cb=, 136 Org
-tests passed in batch. Both Emacs versions passed 46 focused graphical
-tests. The compiled Emacs 31 run also passed all 46.
+Org tests used versions 9.7.11 and 9.8.7. At =3421181cf=, 152 Org
+tests passed in batch. Both Emacs versions and the compiled Emacs 31
+build passed 34 focused graphical checkbox checks and eight capture
+checks.
 
-1. Finish Org checkboxes and captures. Check Markdown code blocks
-   and links, then Notmuch, shell interaction and Flyspell.
+1. Finish Org refile and agenda checks. Check Markdown code blocks and
+   links, then Notmuch, shell interaction and Flyspell.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
@@ -2216,17 +2217,46 @@ now checks that the current heading changed between folded and
 expanded. Tests use Tab, Shift Tab, showing a subtree, repeated
 commands and unrelated edits. (=b9f47a5cb=)
 
+** Checkboxes and radio choices
+
+With punctuation off, checking and unchecking could sound alike.
+An explicit toggle now reads the resulting state and item, including
+radio choices. Removing a box says “Checkbox removed”. An ordinary
+item without one gives “No checkbox” on the checkbox command. Rules
+and Recent Feedback can distinguish checked, unchecked, partial and
+absent through =org-checkbox-state=. The state word keeps the checkbox
+voice. Ordinary document reading stays unchanged. (=736bee170=)
+
+A selection could read an unchanged item at point. A heading could
+read just its updated fraction. Group feedback now counts the final
+states of the items Org targeted and gives a separate unchanged count.
+There is one sound if anything changed. Tests cover nested lists,
+reversed selections, an item at the end of a selection and prefixes
+that change all siblings at the start of a list. (=1d46a3d0f=)
+
+** Storing and revisiting captures
+
+A template with =:no-save= could play Save for a note still in memory.
+It now gives the completion sound and “Captured in buffer”. When Org
+saves a new file before closing it, the Save sound still applies.
+A jump on completion reads the target line with the result. Visiting
+the last capture separately, including with a double prefix, plays
+the movement sound and reads the line once. The generic notice stays
+in Messages. A failed visit still gives Org's error. (=3421181cf=)
+
 ** Reproduced cases to follow up
 
-A capture with =:no-save= can sound saved while the change is still in
-the buffer. Use the completion sound and “Captured in buffer” in that
-case. A successful jump to the stored entry should play Save and read
-the captured line. Check that the jump actually reached the target.
-
-With punctuation off, checking and unchecking can sound alike. Say
-“checked”, “unchecked” or “partial” followed by the item after an
-explicit toggle. Avoid a change cue for a plain item left alone.
-Keep ordinary document reading unchanged.
+- Clearing the refile cache twice can say an entry moved. Visiting the
+  last destination plays the paste sound. Agenda can report a move
+  for a copy. For a visit, check the selected window even if Org
+  temporarily restores the agenda as the current buffer.
+- Marking and unmarking in Agenda can announce the wrong task. Marking
+  all three tasks played four mark sounds. Check unchanged and partial
+  results, the end of the list, overlays and the final set of marks.
+- The agenda TODO command can say a state twice or play the button
+  cue for a task left unchanged. Check new dates for repeating tasks.
+- Repeated Space in Agenda scrolls another window while speech repeats
+  the agenda entry. Check the lines exposed in the source window.
 
 * Markdown
 
