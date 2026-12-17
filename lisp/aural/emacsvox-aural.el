@@ -762,6 +762,16 @@ Registry validation rejects missing targets and alias cycles."
       (emacsvox-aural-register-semantic
        (car entry) :kind 'attribute :value-type (cadr entry)
        :summary (caddr entry) :phases '(before))))
+  (unless (emacsvox-aural-semantic 'kill-ring-result)
+    (emacsvox-aural-register-semantic
+     'kill-ring-result
+     :kind 'attribute
+     :summary "Whether a copy or cut saved text in the kill ring"
+     :value-type 'symbol
+     :allowed-values '(copy cut copy-declined cut-declined)
+     :occasions '(state-change edit)
+     :usage
+     "A declined cut still deletes text. Both kinds of cut carry edit-operation deletion."))
   (unless (emacsvox-aural-semantic 'edit-operation)
     (emacsvox-aural-register-semantic
      'edit-operation

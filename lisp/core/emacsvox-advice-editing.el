@@ -402,14 +402,23 @@ the new column for a run of whitespace, including a hungry deletion."
   (emacsvox--region-edit-around
    'uncomment-region "Uncommented" original arguments))
 
-(defun emacsvox--speak-region-result (text &optional occasion operation icon)
-  "Display and speak TEXT once for OCCASION with optional OPERATION and ICON."
+(defun emacsvox--kill-ring-facts (result)
+  "Return the presentation facts for a kill ring RESULT."
+  (list :kill-ring-result result
+        :events (pcase result
+                  ('copy '(operation-completed))
+                  ('copy-declined '(operation-failed))
+                  ((or 'cut 'cut-declined) '(object-changed)))))
+
+(defun emacsvox--speak-region-result (text &optional occasion operation icon result)
+  "Display and speak TEXT once for OCCASION, OPERATION, ICON and kill ring RESULT."
   (let ((emacsvox-speak-messages nil))
     (message "%s" text))
   (emacsvox-aural-submit
    text :module (or emacsvox-aural-module 'core)
    :occasion (or occasion 'state-change) :lane 'main
-   :facts (when operation (list :edit-operation operation))
+   :facts (append (when operation (list :edit-operation operation))
+                  (when result (emacsvox--kill-ring-facts result)))
    :compatibility-actions
    (when icon (list (emacsvox-aural-compatibility-icon icon)))
    :delivery-policy 'replaceable :replacement-key 'speaker
@@ -489,9 +498,11 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
              (format "Deleted %d line%s. Not copied" count (if (= count 1) "" "s"))
            (format "%s region containing %d line%s"
                    (if cut "Killed" "Deleted") count (if (= count 1) "" "s")))
-         'edit 'deletion 'delete-object))
+         'edit 'deletion 'delete-object
+         (when cut (if declined 'cut-declined 'cut))))
        ((eq declined 'read-only)
-        (emacsvox--speak-region-result "Read only. Nothing copied")))
+        (emacsvox--speak-region-result
+         "Read only. Nothing copied" nil nil nil 'copy-declined)))
       result)))
 
 (defun emacsvox--advice-delete-region-around
@@ -797,17 +808,18 @@ Leave successful copies to the result after-advice."
                                              (cons original arguments))))
           (emacsvox--protect-copy-sample result)
           (when (and (not saved) (ems-interactive-p 'kill-ring-save))
-            (emacsvox--speak-region-result "Nothing copied"))
+            (emacsvox--speak-region-result "Nothing copied" nil nil nil 'copy-declined))
           result))
     (apply original arguments)))
 
 (defun emacsvox--advice-kill-ring-save-after (&rest _)
-  "Indicate that region has been copied to the kill ring.\nProduce an auditory icon if possible."
+  "Present the accepted copy and its line count together."
   (when (ems-interactive-p 'kill-ring-save)
-    (emacsvox-icon 'mark-object)
-    (emacsvox--speak-region-result
-     (format "region containing %s lines copied to kill ring "
-             (count-lines (region-beginning) (region-end))))))
+    (let ((count (count-lines (region-beginning) (region-end))))
+      (emacsvox--speak-region-result
+       (format "region containing %d line%s copied to kill ring "
+               count (if (= count 1) "" "s"))
+       nil nil 'mark-object 'copy))))
 
 (defun emacsvox--advice-downcase-region-around (original &rest arguments)
   "Report the selection downcased by ORIGINAL with ARGUMENTS."

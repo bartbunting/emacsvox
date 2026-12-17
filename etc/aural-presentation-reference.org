@@ -280,6 +280,7 @@ Operational semantic contract version: =1=.
 | =indentation-tone-shape= | =attribute= | =core= | - | - | - | - | - | - | =before= | - | Indentation tone waveform, sweep and envelope |
 | =indentation-tone-timing= | =attribute= | =core= | =overlay=, =insert= | - | - | - | - | - | =before= | - | Whether the indentation tone plays alongside or before speech |
 | =indentation-tone-volume= | =attribute= | =core= | =number= | - | - | - | - | - | =before= | - | Individual indentation tone gain from 0 to 1 |
+| =kill-ring-result= | =attribute= | =core= | =copy=, =cut=, =copy-declined=, =cut-declined= | - | - | - | - | =state-change=, =edit= | - | - | Whether a copy or cut saved text in the kill ring |
 | =learning-answer-revealed= | =event= | =org-srs= | - | =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A learning item's answer was revealed |
 | =learning-cloze-updated= | =event= | =org-srs= | - | =learning-item= | - | - | - | =edit=, =state-change=, =notification= | =before=, =content=, =after= | - | The cloze items in an Org entry were updated |
 | =learning-item= | =role= | =org-srs= | - | - | - | - | - | =navigation=, =state-change=, =notification=, =inspection=, =edit= | =before=, =content=, =after= | - | A question and answer reviewed through spaced repetition |

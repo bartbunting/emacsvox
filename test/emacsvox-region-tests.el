@@ -123,6 +123,52 @@
     (should (= calls 1))
     (should-not feedback)))
 
+(ert-deftest emacsvox-region-kill-ring-results-reach-rules-and-review ()
+  "A rule can distinguish saving text from deleting it without saving."
+  (require 'emacsvox-test-speech)
+  (pcase-dolist
+      (`(,key ,rejected ,result ,event)
+       '(("M-w" nil copy operation-completed)
+         ("M-w" t copy-declined operation-failed)
+         ("C-w" nil cut object-changed)
+         ("C-w" t cut-declined object-changed)))
+    (ert-info ((symbol-name result))
+      (with-temp-buffer
+        (let* ((transient-mark-mode t) (select-active-regions nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-ring (list "one")) (kill-ring-yank-pointer kill-ring)
+               (kill-do-not-save-duplicates t) (last-command 'ignore)
+               (kill-transform-function (and rejected #'ignore))
+               (emacsvox-speak-messages nil))
+          (insert "one")
+          (push-mark (point-min) t t)
+          (let* ((output (emacsvox-test--command-output (key-binding (kbd key))))
+                 (wire (car output)) (plans (cadr output)))
+            (should (= 1 (length plans)))
+            (let* ((plan (car plans))
+                   (facts (emacsvox-aural-concrete-plan-facts plan))
+                   (context (emacsvox-aural-concrete-plan-context plan))
+                   (rule (emacsvox-aural-compile-rule
+                          (list :id 'copy-result
+                                :match (list :kill-ring-result result :event event)
+                                :render '(:content (:voice bolden)))
+                          'user)))
+              (should (emacsvox-aural-rule-matches-p
+                       rule (emacsvox-aural-normalize-input facts context)))
+              (should (string-search (format ":kill-ring-result %s" result)
+                                     (nth 2 output)))
+              (should (equal (plist-get context :occasion)
+                             (if (equal key "C-w") 'edit 'state-change)))
+              (if (equal key "C-w")
+                  (progn
+                    (should (eq (plist-get facts :edit-operation) 'deletion))
+                    (should (string-match-p "^t [0-9]" wire))
+                    (should (string-search "delete-object" wire)))
+                (should-not (string-match-p "^t [0-9]" wire))
+                (unless rejected
+                  (should (string-search "mark-object" wire))
+                  (should (string-search "1 line copied" wire)))))))))))
+
 (ert-deftest emacsvox-region-filter-can-refuse-copies-and-cuts ()
   "A declined cut deletes text without putting it on the kill ring."
   (require 'emacsvox-test-speech)
