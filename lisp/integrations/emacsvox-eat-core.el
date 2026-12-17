@@ -131,10 +131,10 @@ feedback, verbosity, and background monitoring remain independent."
   "Automatic feedback for ready shell prompts in this EAT terminal.
 Use `earcon' for a ready cue, `text' to read the prompt, or `silent' for no
 prompt feedback.  This is independent of verbosity and obeys foreground
-autospeak.  It applies to EAT shell integration and to matching prompts
-when output on alternate screens is enabled.  On the main screen without
-shell integration, unfinished text such as password requests and
-confirmation questions remains ordinary output."
+autospeak.  It applies to EAT shell integration, a recognised prompt
+returning after clear, and matching prompts when output on alternate
+screens is enabled.  Without shell integration, other main-screen
+prompts and questions remain ordinary output."
   :type '(choice (const :tag "Ready cue" earcon)
                  (const :tag "Read prompt" text)
                  (const :tag "Silent" silent))
@@ -1246,10 +1246,11 @@ remain available.  This also works from the terminal's frozen review buffer."
 
 (defun emacsvox-eat-toggle-alternate-screen-editing (&optional argument)
   "Toggle editing feedback on alternate screens for this EAT session.
-Use this for a shell in tmux.  In the Terminal profile, hear verified
-typing, horizontal movement and deletions.  Other applications using
-the same screen can also trigger feedback.  Output speech and the Vim
-profile are unaffected.  The switch starts off for each new process.
+Use this for a shell in tmux or GNU Screen.  In the Terminal profile,
+hear verified typing, horizontal movement, deletions and inline Tab
+completions.  Other applications using the same screen can also trigger
+feedback.  Output speech and the Vim profile are unaffected.
+The switch starts off for each new process.
 From frozen review it controls the source terminal.  With a positive
 prefix ARGUMENT enable it, with zero or a negative prefix disable it."
   (interactive "P")
@@ -1275,11 +1276,15 @@ prefix ARGUMENT enable it, with zero or a negative prefix disable it."
     enabled))
 
 (defun emacsvox-eat-toggle-alternate-screen-output (&optional argument)
-  "Toggle automatic shell replies on alternate screens for this EAT session.
-In the Terminal profile with foreground speech on, hear new output after
-Return when the same prompt comes back.  In line mode, Return with no
-draft at a recognised live shell prompt can send a newline even before
-the editable input area.  Other programs can imitate a shell.
+  "Toggle alternate-screen shell replies and pager reading for this EAT session.
+Use the Terminal profile and foreground speech in tmux or GNU Screen.
+Hear new output when the same prompt returns.  At normal or verbose
+detail, hear the page when you open a file with `less' or press Space.
+Return reads the newly exposed line.  When you start `less' directly
+from the main screen, it needs no extra switch.
+In line mode, Return with no draft at a recognised live shell prompt
+can send a newline even before the editable input area.  Other programs
+can imitate a shell.
 The switch starts off for each new process.  From frozen review it
 controls the source terminal.  A positive prefix ARGUMENT enables the
 switch and zero or a negative prefix disables it."
