@@ -700,8 +700,12 @@ Optional interactive prefix arg author-first prints author at the
                      #'emacsvox-epub-insert-title-author)))
     (erase-buffer)
     (maphash formatter emacsvox-epub-db)
-    (sort-lines nil (point-min) (point-max))
-    (goto-char (point-min)))
+    ;; `sort-lines' leaves the newlines behind.  Each newline carries the
+    ;; filename used by Return and deletion at the end of that row.
+    (goto-char (point-min))
+    (sort-subr nil #'ignore
+               (lambda ()
+                 (goto-char (next-single-property-change (point) 'epub nil (point-max))))))
   (when (called-interactively-p 'interactive)
     (emacsvox-icon 'task-done)))
 

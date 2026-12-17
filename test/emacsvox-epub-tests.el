@@ -205,13 +205,42 @@
 (defun emacsvox-test--shelf-rows ()
   "Display three book records whose row lengths and author order differ."
   (use-local-map emacsvox-epub-mode-map)
-  (dolist (row '(("A" "Alpha" "Young")
-                 ("B" "Bravo" "Brown")
-                 ("C" "Charlie" "Adams")))
+  (dolist (row '(("C" "Charlie" "Adams")
+                 ("A" "Alpha" "Young")
+                 ("B" "Bravo" "Brown")))
     (puthash (car row)
              (make-emacsvox-epub-metadata :title (cadr row) :author (caddr row))
              emacsvox-epub-db))
   (emacsvox-epub-bookshelf-redraw))
+
+(ert-deftest emacsvox-epub-sorted-row-keeps-the-same-file-at-end-of-line ()
+  "At the newline, Return and the deletion prompt must name the displayed book."
+  (with-temp-buffer
+    (let ((emacsvox-epub-db (make-hash-table :test #'equal))
+          (emacsvox-speak-messages nil) opened question)
+      (emacsvox-test--shelf-rows)
+      (cl-letf (((symbol-function 'emacsvox-epub--open-book)
+                 (lambda (file &rest _) (setq opened file)))
+                ((symbol-function 'y-or-n-p)
+                 (lambda (prompt &rest _) (setq question prompt) nil))
+                ((symbol-function 'delete-file)
+                 (lambda (&rest _) (ert-fail "Deletion was declined"))))
+        (dolist (by-author '(nil t))
+          (emacsvox-epub-bookshelf-redraw by-author)
+          (dolist (expected (if by-author '("C" "B" "A") '("A" "B" "C")))
+            (should (equal expected (get-text-property (point) 'epub)))
+            (should (string-search (emacsvox-epub-metadata-title
+                                    (gethash expected emacsvox-epub-db))
+                                   (buffer-substring-no-properties
+                                    (line-beginning-position) (line-end-position))))
+            (end-of-line)
+            (setq opened nil question nil)
+            (call-interactively (key-binding (kbd "RET")))
+            (call-interactively (key-binding (kbd "C-k")))
+            (should (equal opened expected))
+            (should (equal question (concat "Delete " expected)))
+            (should (equal expected (get-text-property (point) 'epub)))
+            (forward-line 1)))))))
 
 (ert-deftest emacsvox-epub-bookshelf-moves-by-book-and-reports-the-boundaries ()
   "Follow the actual n and p bindings, including overshoot and zero."
