@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =e611e8134= the branch differs from =2c27b7204= in
+integrations. At =302baebe6= the branch differs from =2c27b7204= in
 97 Lisp files, including 52 integrations, and 93 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -81,19 +81,16 @@ Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-At =e611e8134=, all 90 graphical Shell, Comint and Eshell checks
-passed with source on both Emacs versions and compiled Emacs 31.
-Two needed a graphical frame. The core run passed 1,204 checks
-with 29 skips and no failures. The Bash, Eshell and history
-probes compared the resulting text and position in 63, 70 and 120
-cases respectively on each version. Tests used private, disposable
-sessions with synthetic commands. Listen separately for interruption,
-pronunciation and the timing of cues.
+The 94 graphical Shell, Comint and Eshell checks passed on Emacs
+30 and 31 and compiled Emacs 31. Two required a graphical frame.
+The command probes compared edits, positions and speech in Bash
+and Eshell, including 120 history and 160 split-line cases on
+each Emacs version. Tests used disposable sessions and synthetic
+commands. Listen separately for interruption and the timing of cues.
 
-1. Continue the [[*History and input checks to finish][Shell history checks]]. Revisit the
-   [[*Editing choices to finish][editing choices]]. Check Markdown table editing and the
-   destination after following a link. Then check Notmuch and
-   Flyspell and return to the other shell integrations.
+1. Continue the [[*Notmuch checks to finish][Notmuch checks]] and check Flyspell. Revisit the
+   [[*History and input checks to finish][Shell history checks]], [[*Editing choices to finish][editing choices]] and
+   [[*Markdown checks to finish][Markdown tables and link commands]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
@@ -740,6 +737,21 @@ A default can appear in the prompt, the editable input, history and the
 list of choices. Protecting one copy left the others readable. Emacsvox
 now carries the marked parts to matching copies, including the text
 inserted by Tab. Other choices stay readable.  (=229e872d0=)
+
+** Save prompts with a suggested file
+
+When saving a Notmuch attachment, the prompt named the file and
+the default included the directory. This repeated the name. A
+synthetic mark on one copy also left the other readable. In a file
+prompt, a short name now matches a default in the current directory.
+Other destinations remain distinct. Vertico keeps the mask when you
+select that file with =C-n=. Other files remain readable. (=302baebe6=)
+
+On Emacs 31 all 157 graphical input, completion and Vertico tests
+passed with source and byte-code. On Emacs 30, 156 passed. One
+requires column movement in the completion list. Use Transient
+0.13.3 or later when checking the settings. The core suite passed
+1,204 checks with 29 skips.
 
 ** The choice itself
 
@@ -2694,6 +2706,26 @@ checks on Emacs 31 and 96 on Emacs 30 with one version-specific
 skip. The 27 focused checks passed with compiled Emacs 31. Listen
 for the edit tone with and without a spoken character.
 
+** Following a link to another buffer
+
+A custom link handler could temporarily use an undisplayed buffer
+and announce it as the destination. Following a local link also
+bypassed protection on the destination title. Speech now follows
+the selected window and uses its protected buffer name. The 116
+link cases kept the same destinations. All 82 graphical tests passed
+on both Emacs versions with the installed and pinned Markdown Mode,
+and on compiled Emacs 31. (=9f5eb4511=)
+
+** Markdown checks to finish
+
+Tab and Backtab can read the same row when the selected cell
+changes. Compare the destination cell with the separate table
+reader. Settle the cues for moving, inserting and deleting rows
+and columns. Check =C-c C-d= on a link, reference or footnote and
+the opening cue for =C-c C-o=. A fragment in a local link can also
+be ignored in plain Markdown Mode. Keep the opener independent
+of speech fixes.
+
 * Search and replacement
 
 ** Highlighting a match or mark
@@ -4294,6 +4326,26 @@ line. At the first or last search result, the boundary is reported
 once. Calling =notmuch-show-next-thread= to select a result reads
 that row.  (=d789aa5c5=)
 
+** Archiving the last search result
+
+The last archive could announce “End of search results” before
+repeating the boundary with the confirmation. The combined result
+now owns the speech for =a=, =A= and Space. Other messages and
+Notmuch's own display stay intact. All 48 archive cases kept the
+same tags, positions and destinations in a disposable mail database.
+The 167 graphical checks passed with both Emacs versions using
+Notmuch 20261128.1533 and the pinned revision =094744b3f6f5=.
+Compiled Emacs 31 also passed. Five tests need a frame. (=d6dd44875=)
+
+** Notmuch checks to finish
+
+Revisit paging and empty searches, Return at the boundary, the
+=k= tag menu and tags applied to a selection. When the region ends
+at the next row, that row can be named even though it was outside
+the operation. A removed tag can also sound current until refresh.
+Check MIME saves against the files actually written, including
+declined overwrites and partial saves.
+
 * Shell and other Comint buffers
 
 ** Input deletion and end of file
@@ -4345,15 +4397,25 @@ Comint's insertion marker and keeps one paste cue with the latest
 argument. An out-of-range index can still leave a space in the
 buffer. It gives no paste cue. (=e611e8134=)
 
+** History and split input
+
+On a failed recall, =C-c C-x= read the current draft over the
+explanation. Moving back to the draft could describe it as an
+entry in history. Feedback now follows an actual recall and
+distinguishes restored input. (=bdcef4c7d=)
+
+On multiline input, =C-c SPC= announced the first line before
+the split. A read-only buffer could get the same confirmation.
+Speech now follows the completed edit and reads the line you
+just finished. (=5730ec3cd=)
+
 ** History and input checks to finish
 
-Check =C-c C-x= when no command was recalled. The current draft
-can interrupt the explanation. Compare multiline commands and
-restored drafts with the history facts. Check the extra position
-message on =C-c M-r=, prompt boundaries and =C-c SPC= on a split
-or read-only line. Decide what to say for missing arguments, empty
-output, Eshell input boundaries and a closed Eshell. Check the
-wording after clearing output and how much marked output to read.
+Check how much of a multiline command to read, the position
+message on =C-c M-r= and prompt boundaries. Decide what to say for
+missing arguments, empty output, a failed recall with messages off,
+Eshell input boundaries and a closed Eshell. Check the wording
+after clearing output and how much marked output to read.
 
 ** Prompt after a command
 
