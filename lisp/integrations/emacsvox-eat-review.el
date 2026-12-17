@@ -112,8 +112,7 @@
     (user-error "This is not an EAT terminal buffer"))
   (when emacsvox-eat--secure-input-active-p
     (user-error "Terminal review is unavailable during secure input"))
-  (when (eq emacsvox-eat-application-profile 'terminal)
-    (emacsvox-eat--cancel-terminal-action)))
+  (emacsvox-eat--cancel-terminal-action))
 
 (defun emacsvox-eat--review-facts (&optional operation)
   "Return semantic facts for explicit terminal review of OPERATION."

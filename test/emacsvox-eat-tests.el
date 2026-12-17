@@ -7706,17 +7706,98 @@ With QUOTE, use the semi-character quoted input command."
     (should (equal (send "\e[2;1H" 12) '("alpha again")))
     (should-not (send "\e[2;1Hother\e[K\e[2;1H"))))
 
+(ert-deftest emacsvox-eat-vim-command-above-gnu-screen-caption ()
+  "Use the caption boundary even when a message replaces the ruler."
+  (emacsvox-eat-test--with-vim
+    (send (concat "\e[3;1H1,1 Top\e[K\e[4;1H\e[7m0 bash" (make-string 34 ?\s) "\e[0m\e[H"))
+    (send "\e[3;1H:q\e[K")
+    (should (equal (send "\e[2;1HE37: No write since last change\e[K\e[3;1HPress ENTER to continue"
+                         'return)
+                   '("E37: No write since last change. Press ENTER to continue")))
+    (should (eq emacsvox-eat-application-profile 'vim))
+    (send "\e[2;1Hbeta two\e[K\e[3;1H1,1 Top\e[K\e[H" 'return)
+    (send "\e[3;1H:q!\e[K")
+    (should (equal (send "\e[3;1Hhost$ \e[K" 'return) '("Terminal profile")))
+    (should (eq emacsvox-eat-application-profile 'terminal))))
+
+(ert-deftest emacsvox-eat-vim-wrapped-error-and-shell-launch ()
+  "A full-width continuation prompt and a wrapped launch can occupy several rows."
+  (emacsvox-eat-test--with-vim
+    (eat-term-resize eat-terminal 39 5)
+    (send "\e[2J\e[Halpha\e[5;1H:q")
+    (should (equal (send (concat "\e[2J\e[2;1HE37: No write since last change (add ! "
+                                 "\e[3;1Hto override)\e[4;1HPress ENTER or type command to continue\e[4;39H")
+                         'return)
+                   '("E37: No write since last change (add ! to override). Press ENTER or type command to continue")))
+    (should (eq emacsvox-eat-application-profile 'vim))
+    (send "\e[2J\e[Halpha\e[5;1H1,1 Top\e[H" 'return)
+    (send "\e[5;1H:q!\e[K")
+    (should (equal (send (concat "\e[2J\e[Hhost$ vim " (make-string 29 ?x)
+                                 "\e[2;1Htail.txt\e[3;1Hhost$ ")
+                         'return)
+                   '("Terminal profile")))))
+
+(ert-deftest emacsvox-eat-vim-unrelated-launch-cannot-confirm-a-quit ()
+  "An earlier invocation and an unrelated prompt on a file line are insufficient."
+  (emacsvox-eat-test--with-vim
+    (send "\e[4;1H:q\e[K")
+    (send "\e[2J\e[Hhost$ vim other\e[2;1Hother text\e[3;1Hhost$ " 'return)
+    (should (eq emacsvox-eat-application-profile 'vim))))
+
 (ert-deftest emacsvox-eat-vim-shell-command-returns-to-editing ()
   "Keep Vim across a submitted shell escape and still restore Terminal on quit."
   (emacsvox-eat-test--with-vim
     (send "\e[4;1H:!echo ready\e[K")
-    (should (member "Press ENTER or type command to continue"
-                    (send "\e[?1049l\e[2J\e[Hready\r\nPress ENTER or type command to continue" 'return)))
+    (should (equal (send "\e[?1049l\e[2J\e[Hready\r\nPress ENTER or type command to continue" 'return)
+                   '("ready" "Press ENTER or type command to continue")))
     (should (eq emacsvox-eat-application-profile 'vim))
-    (send "\e[?1049h\e[2J\e[Halpha\e[2;1Hbeta\e[4;1H1,1 All\e[H" 'return)
+    (should (equal (send "\e[?1049h\e[2J\e[Halpha\e[2;1Hbeta\e[4;1H1,1 All\e[H" 'return)
+                   '("alpha")))
     (should (equal (send "\e[4;1H2,1 All\e[2;1H" ?j) '("beta")))
     (send "\e[?1049l")
     (should (eq emacsvox-eat-application-profile 'terminal))))
+
+(ert-deftest emacsvox-eat-vim-shell-command-inside-multiplexers ()
+  "Exclude the command and earlier output when a shell escape shares a pane."
+  (emacsvox-eat-test--with-vim
+    (eat-term-resize eat-terminal 40 8)
+    (send "\e[2J\e[Halpha\e[7;1H:!echo result\e[8;1H[0] 0:vim*\e[7;14H")
+    (should (equal (send (concat "\e[2J\e[Hhost$ vim file\r\n\r\nresult\r\n\r\nPress ENTER to continue"
+                                 "\e[8;1H[0] 0:vim*\e[5;24H") 'return)
+                   '("result" "Press ENTER to continue")))
+    (should (equal (send "\e[2J\e[Halpha\e[7;1H1,1 All\e[8;1H[0] 0:vim*\e[H" 'return)
+                   '("alpha")))
+    (send "\e[7;1H:q\e[K")
+    (should (equal (send (concat "\e[2J\e[Hhost$ vim file\r\n\r\nresult\r\n\r\nPress ENTER to continue"
+                                 "\r\nhost$ \e[8;1H[0] 0:vim*\e[6;7H") 'return)
+                   '("Terminal profile"))))
+  (emacsvox-eat-test--with-vim
+    (send "\e[4;1H:!echo result\e[K")
+    (should (equal (send "\e[2J\e[Hfile text\r\n:!echo result\r\nresult\r\nPress ENTER to continue" 'return)
+                   '("result" "Press ENTER to continue"))))
+  (emacsvox-eat-test--with-vim
+    (send "\e[4;1H:!true\e[K")
+    (should (equal (send "\e[2J\e[Hfile text\r\nmore text\r\n\r\nPress ENTER to continue" 'return)
+                   '("Press ENTER to continue")))))
+
+(ert-deftest emacsvox-eat-vim-switch-waits-for-editor-evidence ()
+  "Do not interpret keys as editor commands in another shell window."
+  (emacsvox-eat-test--with-vim
+    (send "\e[3;1H1,1 Top\e[K\e[4;1H[0] 0:vim*\e[H")
+    (send "\e[3;1H-- VISUAL --    1,1 Top\e[H" ?v)
+    (should emacsvox-eat--vim-anchor)
+    (key ?y)
+    (should-not (send "\e[2J\e[Hhost$ \e[4;1H[0] 1:bash*\e[1;7H"))
+    (should-not emacsvox-eat--vim-keys)
+    (should-not emacsvox-eat--vim-anchor)
+    (should (eq emacsvox-eat-application-profile 'vim))
+    (should-not (send "j" ?j))
+    (should-not (send "\e[2;1Hother\e[2;1H" ?j))
+    (should-not (send "\e[2J\e[Halpha\e[2;1Hbeta\e[3;1H1,1 All\e[4;1H[0] 0:vim*\e[H"))
+    (should (equal (send "\e[3;1H2,1 All\e[2;1H" ?j) '("beta")))
+    (should-not (send "\e[2J\e[Halpha\e[2;1Hbeta\e[4;1H[0] 1:other*\e[H"))
+    (emacsvox-eat--set-application-profile 'vim)
+    (should (equal (send "\e[2;1H" ?j) '("beta")))))
 
 (ert-deftest emacsvox-eat-vim-restore-shell-profile-after-quit ()
   "Keep Vim on a failed or partial quit and recognise the restored shell pane."
