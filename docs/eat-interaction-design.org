@@ -1,0 +1,625 @@
+#+title: Predictable speech in EAT
+#+date: 2026-12-17
+#+startup: content
+
+* Proposal for discussion
+
+The goal is equivalent speech in ordinary EAT, tmux and GNU Screen.
+You should be able to start either terminal multiplexer and continue
+working with your usual speech settings without turning on two extra
+switches.
+
+Down in a pager should read the line that came into view. Down in Vim
+should read the line under the cursor. Down in a menu should read the
+selected choice, even if the cursor never moves. Down on a volume
+control should read the new level.
+
+Keep the Terminal and Vim profiles. Let the active profile interpret the
+interaction. Share the evidence about the display, the safety checks and
+the standard ways of speaking results.
+
+Start by replaying today's behaviour across all three layouts. Test the
+shared design with a shell and =less=, then with =fzf= and =alsamixer=.
+Keep Vim's command handling and both profiles' keys, settings and defaults
+intact during these experiments. The findings below describe the current
+prototype. The rest of the document proposes how to improve it.
+
+* Where today's decisions disagree
+
+** Which rows belong to the pager
+
+A shell, a pager and an editor can all occupy the same alternate screen
+in succession inside tmux. Opening a pager directly can switch screens.
+The screen alone cannot identify what you are doing.
+
+In the current prototype, [[file:../lisp/integrations/emacsvox-eat-input.el][input handling]] looks for a direct =less= command.
+[[file:../lisp/integrations/emacsvox-eat-output.el][Page recognition]] checks the command again and expects a status bar when
+the previous display was already alternate. [[file:../lisp/integrations/emacsvox-eat-focus.el][Arrow handling]] independently
+expects the pager prompt on the last terminal row. [[file:../lisp/integrations/emacsvox-eat-core.el][Core]] remembers the
+pager and arranges for the first page to follow the screen announcement.
+
+Three synthetic replays used the same four document rows in semi-character
+mode with foreground speech at normal verbosity. Both alternate-screen
+switches were off for direct entry and on for the other two cases.
+Installed EAT 0.9.4 and test revision =c10a9b8d6= gave the same results.
+
+| Display before Return                  | Open       | Space     | Down    | Up      |
+|----------------------------------------+------------+-----------+---------+---------|
+| Main, then direct pager                | Page 1     | Page 2    | Nine    | Five    |
+| Alternate, one status row below pager  | Page 1     | Page 2    | Silent  | Silent  |
+| Alternate, no row below pager          | Silent     | Silent    | Nine    | Five    |
+
+Direct entry also announced the screen change. The comparison measures
+speech submissions in Emacs. Playback and real tmux layouts remain to verify.
+
+A fourth replay switched from a pager to a different tmux window. The
+active window number changed, but both programs ended in a colon at the
+same position. On the next Space the prototype read the second program's
+redraw as a page. Replacing the second colon with a question mark prevented
+it. Both EAT builds behaved alike. A terminal process can outlive many
+such changes of context.
+
+** When a page is ready
+
+In a synthetic 40-column terminal, four document rows appeared above
+a colon prompt and a simulated status bar. After Space, the first update
+replaced lines one and two with five and six. The second replaced three
+and four with seven and eight. Both EAT builds ended with the same screen
+in every run. The speech submitted for Space depended on the redraw.
+
+| Gap between updates | Colon during the gap               | Speech submitted     |
+|---------------------+------------------------------------+----------------------|
+| 10 milliseconds     | Visible or temporarily erased      | Five six seven eight |
+| 120 milliseconds    | Visible, cursor back at the prompt | Five six three four  |
+| 120 milliseconds    | Temporarily erased                 | None                 |
+
+The observer schedules a check after 60 milliseconds of quiet or
+250 milliseconds of continuous updates. In the longer gap,
+the old colon and two changed rows were enough to trigger page speech.
+When the colon disappeared, the pager could not yet recognise the page.
+The shell reply handler then discarded the pending Space before the
+second update arrived. A longer delay would move both failures to a
+slower redraw.
+
+* What you should hear
+
+- *Shell editing.* When the shell receives Tab and extends =cd sr= to
+  =cd src/=, read =src/= once. If it shows choices, use completion feedback.
+  Line mode leaves local Tab completion to Emacs.
+- *Shell replies.* Read new output in order, then give the configured
+  prompt feedback once. After =clear= erases the command, a confirmed
+  return to the same prompt needs just that feedback. A repeated question
+  must never sound like a ready shell.
+- *Running output.* On the main screen, keep reading new lines, including
+  identical lines. Read questions promptly even without a newline. Waiting
+  for shell readiness would hide them. Replace stale progress reports.
+- *Document reading.* Opening a pager or advancing a page reads the visible
+  document once, excluding the pager prompt, confirmed filler and any
+  multiplexer status lines. A verified one-row scroll reads only the
+  exposed line, including the usual empty-line cue. A status refresh
+  alone stays quiet.
+- *Menus.* Read the question and initial choice on entry, then the new
+  choice on movement. A highlight can also mark a search match, so require
+  evidence that the selection moved. Leave ambiguous redraws for review.
+- *Editors.* Follow the editor's mode, command and active window. Preserve
+  the distinction between moving, selecting, completing and entering text.
+
+* Make tmux and GNU Screen transparent to ordinary work
+
+** Give applications one view of the active area
+
+Use a common internal interface to locate the area receiving input.
+Keep the differences between layouts in three small adapters.
+
+- *Ordinary EAT.* Start with the visible terminal display. Preserve the
+  separate collection of new output that scrolls out of view.
+- *[[https://github.com/tmux/tmux/wiki/Getting-Started][tmux]].* Locate the active pane in the current window. Exclude pane
+  borders, the surrounding status bar and inactive panes.
+- *[[https://www.man7.org/linux/man-pages/man1/screen.1.html][GNU Screen]].* Locate the focused region and the window it displays.
+  Account for captions above or below regions and a separate status
+  line. The window shown in a region can change while its bounds stay
+  the same.
+
+Each adapter reports the bounds, the cursor relative to those bounds
+and any reliable evidence that the active window or area changed. Give
+application handlers only the corresponding redacted text and styles.
+Keep Vim's own splits and status lines inside that view. The shell,
+completion, pager, menu and Vim handlers can then work the same way in
+all three layouts.
+
+A confirmed switch ends the old interaction even if both windows show
+identical prompts. A clock refresh leaves it alone. When the multiplexer
+itself opens a command prompt or window chooser, suspend interpretation
+of keys by the application underneath. Check the destination afresh
+when the chooser closes.
+
+** Follow nested sessions
+
+Consider a local tmux pane running SSH to a host where GNU Screen shows
+Vim. First locate the tmux pane. Within it locate the focused Screen
+region, then let Vim find its active editor window. Each step can narrow
+the area available to the next. Switching the outer pane invalidates
+all pending actions inside it. On return, recheck the inner layout before
+using any earlier context.
+
+Start with the display EAT renders. If the evidence is ambiguous, withhold
+automatic speech that could include neighbouring text. Preserve verified
+movement and explicit review. If necessary, investigate optional layout
+information from the multiplexer. Use it only when it belongs to this
+session and agrees with the current display. Keep the screen-based path
+usable over SSH without installing anything on the remote host.
+
+** Compare layouts in stages
+
+1. Compare ordinary EAT with one tmux pane and one GNU Screen region
+   of the same usable size. Vary the visibility and position of status
+   lines and captions. With equivalent feedback enabled, compare typing,
+   deletion, =cd sr= followed by Tab, command output, the prompt after
+   =clear=, paging and Vim movement. Expect the same content, cues and
+   order. Record any extra screen announcements separately.
+2. Repeat with horizontal and vertical splits in both multiplexers. Let
+   the inactive application produce output during a completion or page
+   turn. Its text must stay quiet without delaying the active result.
+   Move focus, change the window in place, resize and return.
+3. Replay the nested SSH example. Switch the outer pane while an inner
+   search is pending. Verify that a late reply cannot speak in the new
+   pane. Repeat with an unrecognisable inner layout and check that
+   uncertainty never widens automatic reading to the outer pane.
+
+** When to reconsider the two switches
+
+During the experiments, keep editing and output independent and off by
+default for each new process. Apply the same policy to both multiplexers.
+Editing enables shell edit feedback. Output enables shell replies and
+page reading. A direct pager still reads automatically with foreground
+speech at normal verbosity. Hiding a status line cannot grant permission
+to read a page.
+
+Before proposing automatic feedback for a layout, verify the comparisons
+above, protected input and the ability to silence unwanted speech. The
+output switch also affects empty Return in line mode. Separate that input
+behaviour from any change to speech defaults so that recognising a pane
+can never submit a blank answer. Decide whether to retain the switches as
+overrides after listening tests.
+
+* Who interprets each action
+
+** Reuse familiar interactions
+
+Start with editing a field, reading output, moving through a document,
+choosing from a list, adjusting a value and answering a question. Combine
+them within an application. Completing a filename in Vim temporarily gives
+the completion list control of selection feedback. Dismissing the list
+returns to the command line. Completing the command returns to the file
+only when the display confirms that transition.
+
+Give each application adapter the active view, the last relevant action
+and its previous context. Ask it which areas to watch and read, how to
+recognise a complete result and what ends the interaction. Turning a page
+completes one action. The pager remains active for the next. Keep the
+interface private while testing these choices.
+
+Leave key delivery, redaction, timers, cancellation, speech preferences
+and presentation in shared code. A new application should be able to
+reuse them without adding tests for its name throughout the EAT observer.
+Keep EAT accessors at the point of observation so the same interpretations
+can eventually be tried with another terminal such as vterm.
+
+** Keep three lifetimes separate
+
+1. Each EAT buffer has a selected profile and two switches. A fresh
+   terminal process resets them. The profile limits how keys may be
+   interpreted. Emacs owns local draft edits. Discard provisional evidence
+   if sending fails. Input that reaches a multiplexer may still be a
+   command for the multiplexer itself.
+2. The current activity lasts while its screen, active area and supporting
+   evidence remain compatible. A shell can run a pager and resume in the
+   same tmux pane. Vim can open a confirmation over the file it is editing.
+   A change of activity need not change the selected profile.
+3. A pending action can span several keys and several redraws. It ends on
+   a result, cancellation, expiry or loss of its original context. Unrelated
+   updates cannot extend its deadline. Some output needs no preceding key.
+
+** Observe the right area and choose what to read
+
+Reuse [[file:developer/integration-maintenance.org::*EAT rendered output and prompt observation][EAT's rendered output and prompt observation]]. Collect output before
+scrollback trimming. Redact concealed cells before comparison. Keep
+protected input out of recognition. Preserve fast input feedback.
+
+Describe a region by rows and display columns. Allow an application to
+identify smaller regions within it. The area that confirms a change can
+differ from the area to read.
+
+| Interaction | Evidence to check                         | Content to read              |
+|-------------+-------------------------------------------+------------------------------|
+| Pager Space | Page redraw and navigation prompt agree   | Visible document             |
+| Pager Down  | All but one row overlap in one direction  | Newly exposed line           |
+| Vim motion  | Cursor and any visible active ruler agree | Text in the active window    |
+| Menu arrow  | Marker moves between recognised choices   | New choice                   |
+| Mixer Up    | Selected control shows a changed level    | New percentage               |
+| Shell Tab   | Input field extends after delivered Tab   | Completed field              |
+
+For the pager experiment, use the same document bounds for pages and
+single lines. The layout adapter has already excluded any confirmed
+outer status lines. A status refresh cannot complete a pending Space.
+A lone divider character may be document text. If several areas could
+own the text, withhold whole page speech. Keep independently verified
+one-line movement available.
+
+** Decide when an action is complete
+
+Use the existing settling timer to decide when to check the screen.
+Each interaction defines what counts as a result. A mixer can confirm
+a new value while its meters are still moving. A pager may need several
+updates even when the terminal goes quiet between them.
+
+For Space in a recognised pager, keep the original document rows and
+track changes within their bounds across updates.
+
+1. If the prompt disappears while the document is changing, keep waiting.
+   The shell reply handler cannot discard a pending page turn.
+2. If the old prompt stays visible, look for evidence that the redraw
+   reached the rest of the page. In the four-row example, wait for the
+   lower two rows. A freshly drawn prompt after the body changes can
+   also help confirm completion. Real pages can share lines, so requiring
+   every row to change would lose valid pages.
+3. When the document and prompt agree, read the page once. If the
+   evidence remains ambiguous at the action's deadline, leave the
+   display available for review. Expiry alone cannot confirm success.
+
+Set the deadline when the action begins. Choose a bound for each kind
+of action using the replay and listening tests. Keep timing and
+cancellation in shared code. A question or error that replaces the
+pager ends the wait and gets its own feedback immediately.
+
+** Resolve competing explanations
+
+Each recogniser returns updated context, any results in order and a
+reason to wait, present or leave a change for review. It cannot send
+input, move point or call the speech server.
+
+- Prefer EAT's prompt markers for shell boundaries. A submitted =less=
+  command suggests a pager. Require a compatible prompt, cursor and
+  changed body before reading a page. A launch error must still reach
+  ordinary output. Keep filename and end-marker rules together.
+- Once a key reaches the application, give the active profile first use
+  of it. Within Terminal, a confirmed page excludes generic cursor
+  feedback for the same move. Completion excludes the same characters
+  from typing and output speech. A pending result reserves only the
+  affected area. Independent questions and errors must still be heard.
+- If a profile is waiting or has handled an action quietly, stop there.
+  Only try generic feedback when the profile leaves the action unclaimed.
+  Muting a result must never make a weaker rule speak it.
+
+** Decide which speech takes precedence
+
+Apply preferences per result. Use the existing character, line, edit and
+prompt presentation on the originating frame's main speech lane.
+
+- Preserve the order of a command reply and its ready prompt. Let a new
+  navigation result interrupt the previous one. During rapid adjustments,
+  keep the latest confirmed value for the selected control.
+- Give explicit review priority over automatic updates. A late redraw
+  must never interrupt the row you asked to hear or replay it on return.
+- When you stop speech, cancel pending speech for the interrupted action.
+  A delayed update cannot restart it. The next action or independent new
+  output remains eligible under the usual preferences.
+
+** Drop stale decisions
+
+Tie pending work to the terminal generation, selected profile, active
+area and action. Recheck these before a timer speaks. Revalidate the
+area after resizing. Discard incompatible work when changing profiles,
+entering protected input, losing focus or leaving the live cursor. Preserve
+the existing content-free background monitoring option.
+
+When the layout changes or application evidence conflicts, require fresh
+evidence before resuming page speech.
+
+Keep the stricter checks for sending an empty Return independent of speech
+recognition. The [[file:evidence/eat-audit.org::*Follow-up on Enter inside tmux][tmux audit]] shows how mistaking a question for a prompt
+can submit a real blank answer.
+
+* Test several interactions together with fzf
+
+[[https://github.com/junegunn/fzf][fzf]] is a command-line fuzzy finder. You type part of an item to narrow a
+list, move among the matches and choose one. An optional preview can
+change each time you move. This tests how well editing, selection and
+status feedback work together while several areas update at once.
+
+Use three synthetic choices, =alpha=, =beta= and =gamma=, with the default
+matching rules. Try both full-screen and part-height layouts.
+
+1. Type =bt=. Follow typing echo preferences. Once filtering settles,
+   announce =beta= and one match. Skip intermediate counts and repaints.
+2. Clear the query and move through the list. Announce each new selection
+   once. Keep the preview available for review. A late preview for a
+   previous item must never replace speech for the current selection.
+3. Type =zzz=. Report no matches once. Delete the last few characters
+   and verify that returning matches are announced.
+4. Accept a result, then repeat and cancel. Check that the calling
+   application regains control in both cases. Preserve any genuine output
+   it produces. A cancelled search must never sound like a selection.
+
+Repeat inside both multiplexers. The preview belongs to the finder even
+if it looks like another pane. If this exercise requires special cases
+for fzf in key delivery, timing or speech policy, revise the common
+interface before adding more applications.
+
+* Vim as a test of the design
+
+Keep [[file:../lisp/integrations/emacsvox-eat-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][explicit Vim profile]]. A single
+screen comparison cannot reconstruct a command such as =3dd=. Vim already
+tracks keys, mode evidence, selection anchors, partial replies and timeouts.
+Preserve this behaviour while the Terminal profile changes. Share a helper
+only when both profiles can use it without weakening either set of checks.
+
+** Interpret the key in its current context
+
+- In Normal mode, =j= reads the destination line. In Insert it can add
+  a letter. In Visual it changes the selection. With hidden mode labels
+  require a confirmed movement or edit. Silence alone cannot prove Normal
+  mode or that a command succeeded.
+- Tab can move through jump history, insert indentation or complete an
+  argument to =:edit=. A completion popup belongs to that edit. When it
+  closes, resume the edit without reporting a second menu or shell result.
+- Space at a paged swap-file warning should read the next recovery choices.
+  A substitution question needs the match and possible answers. Keep the
+  question available for review. Text resembling a prompt inside the file
+  cannot take control of the session.
+
+** Keep the right text through a redraw
+
+Inside either multiplexer, distinguish the surrounding status display
+from Vim's command line, the active window's ruler and its text. Use the
+active ruler when available. Styled dividers on adjacent lines can delimit
+a split. Preserve a literal pipe in the file. Calculate columns using
+display width, including wide characters. Keep number margins separate
+from indentation. A window switch should announce the new destination once.
+
+Over SSH the ruler can arrive before the matched line. Preserve Vim's
+three-second association limit and the check that the cursor, ruler and
+window still agree. A new action cancels a pending match. For an unchanged
+display, keep Vim's guarded responses to yanks, macro requests and file
+boundaries. An acknowledgement of a requested macro cannot certify that
+it ran. Never infer a shell result from the expiry of a timer.
+
+** Distinguish leaving a view from leaving Vim
+
+- A failed =:q= reports the error. Closing one split can leave another
+  active. Keep Vim in both cases. A successful quit in tmux can restore
+  the shell without changing displays. Require the pending quit and fresh
+  shell evidence on that path. Preserve ordinary direct exit and reset.
+- A shell escape such as =:!echo hello= can temporarily leave the alternate
+  screen. Preserve Vim through its continuation prompt and resume editing
+  on Return. In a synthetic replay both builds submitted the prompt alone,
+  then the generic screen-entry announcement on return. The next =j= read
+  the correct line. A later experiment should compare this with hearing
+  the command result followed by the prompt, then the restored editor line.
+- Switching windows in either multiplexer can hide a running Vim. Drop
+  pending keys and selection evidence on a confirmed switch. Keep the
+  explicit profile choice local to the EAT buffer. Until the new view
+  provides fresh evidence, withhold Vim command guesses. Use ~C-e q a~
+  to choose Terminal at a shell. Automatic restoration would require
+  a dependable way to identify the returning application.
+
+* Other cases that should constrain the design
+
+- *Pipelines and aliases.* Exercise [[https://man7.org/linux/man-pages/man1/man.1.html][man]], [[https://git-scm.com/docs/git-config][git log and git diff]] alongside
+  direct =less=. Compare a paged result, short output and a failed launch.
+  Use the actual result. If the display cannot establish a pager, keep
+  safe generic navigation and manual review. Avoid a list of commands
+  assumed to open a pager.
+- *Search inside a pager.* Space in a search field can extend the query.
+  Suspend page recognition while a question or search owns the input.
+  Resume only when the document and its navigation prompt return. Include
+  a failed search and Space at the end of a file in the quiet-page tests.
+- *Menus and live dashboards.* A menu can keep its cursor stationary.
+  A dashboard can repaint many highlights without moving the selection.
+  Follow an unambiguous transfer after a move. Repainting a clock or a
+  progress indicator must never trigger a page reading.
+- *Remote prompts and paste.* A repeated question can resemble a shell.
+  Partial paste echo can resemble an answer. Preserve the existing
+  [[file:evidence/eat-audit.org::*Decisions][paste and background-menu uncertainties]] as explicit test cases. Avoid
+  holding an unrelated error or password request for a pager timeout.
+- *Eshell and review.* Follow [[file:manual/chapters/eat.org::*EAT In Eshell][EAT's existing handover to Eshell]] so final
+  output speaks once. A frozen review keeps its captured text, selection
+  and status as the live application changes. Reviewing it cannot send a
+  key, satisfy a pending action or restore stale live feedback.
+
+* Which applications to try next
+
+Prioritise interactions that can improve several programs. These are
+candidates for testing and design, with a specific result to listen for
+in each case. Add a dedicated adapter only where shared behaviour falls
+short.
+
+** Adjustable controls in an audio mixer
+
+After =less= and =fzf=, try [[https://man.archlinux.org/man/alsamixer.1.en][alsamixer]]. Moving between controls changes
+what you are adjusting. Moving a slider changes its value while focus
+stays put. These actions need different speech.
+
+- On entering a control, say “Master, 60 percent, unmuted.” Announce
+  the device and playback or capture view on entry or when they change.
+- On adjustment, say “62 percent.” During rapid changes, interrupt
+  obsolete values and finish with the last confirmed level. If channels
+  differ, say “Left 60 percent, right 45 percent.”
+- On a mute change, say “Muted” or “Unmuted” even if the level stays
+  the same. Preserve per-channel differences. Zero volume alone cannot
+  establish mute. Say whether capture is enabled when the mixer shows it.
+
+Read only states the display confirms. Compare with [[https://github.com/tsowell/wiremix][wiremix]] for PipeWire
+to check that the same feedback works while peak meters move. Leave
+meter activity and neighbouring controls quiet and available for review.
+
+Keep the existing [[file:../lisp/integrations/amixer.el][Emacs mixer controls]] separate. Read the displayed result
+the same way locally and over SSH. EAT must never issue an extra mixer
+command or redirect speech. Muting the device carrying speech can silence
+the confirmation. Use synthetic displays for mute tests and a separate
+speech device for live listening.
+
+** Prompts and decisions
+
+- [[https://docs.python.org/3/tutorial/interpreter.html][Python]] and [[https://www.postgresql.org/docs/18/app-psql.html][psql]]. Distinguish a request for another line from a new
+  command prompt. Read errors promptly. Follow a long query result into
+  a pager and back to the database prompt.
+- [[https://git-scm.com/docs/git-add][git add -p]]. Identify the affected file and changed lines before the
+  staging question. Read the next change even when the wording of the
+  question repeats. Never assume that the shell is ready or send an answer.
+- [[https://manpages.debian.org/bookworm/whiptail/whiptail.1.en.html][whiptail]] and [[https://invisible-island.net/dialog/manpage/dialog.html][dialog]]. Cover installer menus, checklists, fields and
+  confirmation buttons. Announce the focused control and its state.
+  Keep password entries out of speech and diagnostics.
+
+** Changing views
+
+- [[https://man7.org/linux/man-pages/man1/htop.1.html][htop]]. Follow the selected process as rows reorder. Keep routine
+  figures quiet during navigation and available for inspection. Test
+  disappearance of the selected process as well as movement.
+- [[https://source.midnight-commander.org/man/mc.html][Midnight Commander]]. Announce the active file panel and selected entry.
+  Follow a file operation into a dialogue and back. Inside a multiplexer,
+  distinguish a switch between file panels from a change of terminal.
+- [[https://www.nano-editor.org/dist/latest/nano.html][GNU nano]]. Reuse editing feedback in a second editor. Follow a search
+  or save prompt and resume at the file cursor. The shortcut legend
+  should stay out of ordinary movement speech.
+
+* Review a result or recover from a wrong guess
+
+Offer an on-demand explanation of the active layout, profile, interaction
+and last decision. For example, “Terminal profile. GNU Screen. Pager.
+Page held for review because the document bounds are uncertain.”
+Report uncertainty explicitly when the layout itself is unknown.
+
+Extend the existing [[file:manual/chapters/eat.org::*Explicit Review Commands][review commands]] so you can hear the active area
+again without repeating the key that changed it. If the bounds are
+uncertain, explain why and offer row or frozen review. Reading the whole
+terminal should remain an explicit choice.
+
+Try a temporary pause for automatic interpretation in this terminal.
+Keep local review and normal key delivery available. On resuming,
+recheck the current view and discard pending feedback from before or
+during the pause. Test the behaviour before choosing any new bindings
+or settings.
+
+Extend the existing opt-in =eat-output-decision= records with fixed reasons
+such as “waiting for a pager prompt”, “page incomplete at deadline” or
+“alternate output off”. Include the terminal, generation and update IDs.
+Omit commands, filenames and screen text. Distinguish selecting speech
+from delivering it.
+
+Keep the current screen announcement during the first experiment. Then
+compare it by ear with going straight to the first page when a pager is
+confirmed. Keep an orientation cue for an unidentified display change.
+Make that listening decision separately from recognising the document.
+
+* Ideas from other screen readers
+
+** Watch one area and read another
+
+Charles Hallenbeck's [[https://allinaccess.com/happ/][PROVOX 7 for DOS]] has a particularly useful example.
+In the [[https://allinaccess.com/happ/files/provox7.zip][source archive]], =set1alert= in =7I22CODE.A= sets up separate areas
+to monitor and to read. The =hotscreen= routine in =1I5CODE.A= detects a
+change in the first area and waits for a stable reading before requesting
+the second. In EAT a Vim ruler can help identify which file line to read.
+In a pager, check the body as well as the prompt because successive pages
+can have identical prompts.
+
+Section 10 of [[https://raw.githubusercontent.com/torvalds/linux/master/Documentation/admin-guide/spkguide.txt][Speakup's guide]] describes tracking a cursor, a highlight or
+a window of interest. Emacsvox already has related [[file:../lisp/integrations/emacsvox-eterm.el][Term focus and filter windows]].
+Borrow the distinction. Recalculate bounds after a resize to avoid
+reading a saved rectangle that now covers another pane.
+
+** Use application evidence when available
+
+[[https://github.com/helmsaccess/neovim-access-link][Neovim Access Link for NVDA]] receives editor events and pairs an editor
+with its terminal control. That makes mode, selection and completion
+explicit. Stock Vim over SSH gives EAT less information. Keep rendered
+evidence as the baseline. If an optional editor connection is considered
+later, require explicit pairing, reject events from an old connection
+and let each result reach speech once. The pager experiment needs no
+remote installation or new protocol.
+
+[[https://download.nvaccess.org/releases/2026.1/documentation/userGuide.html][NVDA's terminal settings]] distinguish calculating changes from accepting
+notifications supplied by Windows Terminal. [[https://gnome.pages.gitlab.gnome.org/orca/help/features_typing_echo.html][Orca's typing echo]] waits for
+matching terminal text and avoids duplicate key and character echo.
+For EAT, prefer the facts a source can establish, such as a marked prompt.
+Keep the same privacy checks for every source.
+
+** Keep review independent
+
+[[https://brltty.app/doc/Manual-BRLTTY/English/BRLTTY-4.html][BRLTTY's Freeze command]] captures text and attributes for review. Its
+[[https://brltty.app/doc/DOS.html][DOS build instructions]] and [[https://github.com/brltty/brltty][source]] are available. Preserve EAT's existing
+frozen review as a reliable way to inspect a busy or unfamiliar application.
+
+* Experiments and acceptance
+
+** Start with reproducible replays
+
+Before changing recognition, extend the [[file:../test/emacsvox-eat-tests.el][EAT tests]] to replay synthetic
+displays, delivered keys, timed redraws and focus changes. Record what
+the prototype does separately from the expected result. Check speech
+and silence at each step, retained review and any input sent to the
+terminal. Keep personal sessions out of the fixtures.
+
+Use a controlled clock to put the same redraw on either side of a timer
+without relying on how fast the test machine runs. Start with the layout
+and timing failures above. In all four combinations of delay and prompt
+visibility, expect no partial page and exactly one submission of lines
+five through eight. If the second half never arrives, expect silence
+and an explanation on request. A late second half after expiry must
+leave the page available for review without restarting speech.
+
+** Introduce one change at a time
+
+1. Identify the active area in ordinary EAT, tmux and GNU Screen. Run
+   the layout comparisons above. A clock refresh during paging must
+   leave the pager active. Switch between windows with identical colon
+   prompts. Space in the second must never inherit the first window's
+   pager state.
+2. Exercise the shell and =less=. Check Tab, =clear=, a failed launch,
+   a repeated question and quitting back to the shell. Use the same
+   document bounds to open lines one to four, page to five through eight,
+   scroll down to six through nine, then up. Keep the generic one-line
+   scroll test for unknown programs.
+3. Repeat the fzf exercise with and without previews. Check for duplicate
+   echo, stale matches and accidental reading of another area. Replay
+   rapid adjustments in =alsamixer=. Move to a second control and deliver
+   a late update for the first. The second control should be the last
+   thing heard. Toggle mute at zero volume and verify the announcement.
+4. Keep Vim regression tests running from the first stage. Once the other
+   applications pass, try sharing one helper at a time with Vim.
+   With both alternate switches enabled, repeat Normal and Insert =j=,
+   command completion, paged recovery, split movement, delayed search,
+   silent yank, shell escape and failed and successful quits. Check
+   the active profile and speech order.
+
+** Check every stage
+
+- *Interruption.* Stop speech between two updates, request explicit
+  review or pause interpretation. Check each case separately. A late
+  update must stay quiet. After resuming, the next deliberate action
+  should speak normally. Check focus loss, resize and disabled output
+  against the same rules and the applicable speech preferences.
+- *Privacy.* Put distinct synthetic text in an inactive pane, concealed
+  cells, protected input and a known paste echo. Check that none reaches
+  automatic speech or decision records. Test a partial echo separately
+  and record any remaining ambiguity. Preserve explicit review within
+  the existing [[file:manual/chapters/eat.org::*Passwords And Sensitive Content][sensitive content limits]].
+- *Responsiveness.* Compare typing, arrow feedback and busy screen
+  updates against the baseline on the same Emacs and EAT builds. Measure
+  time to speech submission separately from playback. Repeat the
+  [[file:evidence/eat-audit.org::*Resizing, focus and scrollback][scrollback comparison]] with 1,000 and 50,000 lines. Keep work
+  proportional to the visible area and new output. Investigate any
+  repeatable slowdown before extending recognition.
+
+Run the tests on both EAT packages. Check real applications in graphical
+Emacs across the three layouts. Listen for interruptions, delays and
+duplicate speech.
+
+** Decide later whether to expose layout rules
+
+If several applications differ only in layout, try optional rules for
+areas you want to monitor, ignore or read. Let each rule specify which
+changes trigger speech. Test these choices against resize, protected
+input and focus loss before exposing settings. Keep command interpretation
+in Lisp where it needs history or modes, as Vim does.
