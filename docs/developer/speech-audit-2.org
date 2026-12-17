@@ -44,43 +44,36 @@ integrations. At =86fe9a59b= the branch differs from =2c27b7204= in
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
-At =f30fa56e6= the full unit run had 5,198 passes, 498 skips and no
-failures. Later graphical runs on Emacs 30 and 31 included all 100
-EWW tests, 154 Help, input and navigation tests and a final set of
-93 tests for the Help voice change. All passed on both versions. The
-completion run passed 407 tests on Emacs 31. Emacs 30 passed 406 and
-skipped the column movement command it lacks. These runs overlap.
-The last code change in those runs was =61978f019=.
+The local merge at =4d03d7876= includes the audit through
+=5ef9dd3f1=. A test still expected a separate movement sound.
+It now checks that the region carries the sound. The speech test
+also checks that the stop comes first. The test correction
+(=dfc58723a=) reached master in =6341340ae=. Later changes are on
+the audit branch.
 
-After the restart, all 11 Package Menu tests passed in graphical
-Emacs 30 and 31. The reading suite passed 161 tests on Emacs 31.
-Emacs 30 passed 160 and skipped a comparison with a newer DOM
-function. All 44 focused tests for links and marks passed on both
-versions after the position fix. All 18 Ivy tests passed on both
-versions with Ivy 20260913.715, including mark changes. Both versions
-passed 34 EPUB tests with the duplicate title fix and 11 Which-Key
-tests for keys, voices, paging and cancellation. Separate checks
-loaded the compiled modules and captured the speech protocol. Listening
-checks remain open.
+The merged tree passed 5,258 unit tests with 507 skips and 1,203
+core tests with 29 skips. All 930 integration tests and 27 speech
+traces passed. Graphical runs passed all 32 integration, 306 menu,
+98 reading, 41 voice and 51 table tests. The compiled Notmuch run
+passed 161 and skipped five graphical tests. The compiled presentation
+checks, byte-code, documentation, headers and privacy checks passed.
+These suites overlap. When tracing native code, keep Emacs's normal
+support for advising built-in functions. Disabling it can hide writes
+from the recorder. The table checks passed with a fresh byte-code
+profile and with native advice enabled.
 
-After the shelf fixes, both versions passed 43 graphical EPUB tests.
-The batch run passed 42 and skipped one graphical test. Checks used
-disposable shelves, book files and unsaved edits. A fresh compiled
-Emacs verified which shelf changed and which files stayed intact.
+The integration run used the pinned Agent Shell revision =59d2cd72e=.
+With version 20261216.1603, three tests failed on both sides of the
+merge. Recheck copying a rendered code block, Markdown face coverage
+and cancelling a question. The same cases passed with the pinned
+revision.
 
-The first Org run passed 111 graphical tests on each version.
-After the Tab fix, 113 batch tests and 32 focused graphical tests
-passed. All 19 tests for table reading and related commands passed
-on both versions after the header fix. The graphical runs used
-Org 9.7.11 and 9.8.7. Compiled probes checked the queued speech.
+Org tests used versions 9.7.11 and 9.8.7. At =b9f47a5cb=, 136 Org
+tests passed in batch. Both Emacs versions passed 46 focused graphical
+tests. The compiled Emacs 31 run also passed all 46.
 
-Both versions then passed all 51 graphical tests covering native
-Org tables and shared table reading. The batch run passed 50 and
-skipped the graphical wrapping case. The compiled Emacs 31 run
-passed all 51.
-
-1. Finish Org checkboxes, task changes and captures. Check Markdown
-   code blocks and links, then Notmuch and shell interaction.
+1. Finish Org checkboxes and captures. Check Markdown code blocks
+   and links, then Notmuch, shell interaction and Flyspell.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
@@ -2204,6 +2197,25 @@ for shared table reading. Tests covered moving, reading cells, rows
 and columns in Org and Markdown, asking Org for an empty header, and
 copying the underlying data. (=15f22e003=)
 
+** Changing tasks
+
+Requesting the current TODO state could play the change cue.
+Clearing a keyword could lose the heading level. A selection could
+report only one task. Emacsvox now follows the headings Org actually
+processes, reporting totals by final state and counting unchanged
+headings separately. A blocked parent stays unchanged while eligible
+children can still change. A recurring task counts once. With message
+speech on, the final state and new date share one announcement.
+The date retains its own voice. (=ebe127a8a=)
+
+** Optional heading visibility announcements
+
+Changing a task or its priority could say “Heading 2 is now opened”.
+Showing an open subtree again did the same. The optional announcement
+now checks that the current heading changed between folded and
+expanded. Tests use Tab, Shift Tab, showing a subtree, repeated
+commands and unrelated edits. (=b9f47a5cb=)
+
 ** Reproduced cases to follow up
 
 A capture with =:no-save= can sound saved while the change is still in
@@ -2215,16 +2227,6 @@ With punctuation off, checking and unchecking can sound alike. Say
 “checked”, “unchecked” or “partial” followed by the item after an
 explicit toggle. Avoid a change cue for a plain item left alone.
 Keep ordinary document reading unchanged.
-
-A numeric prefix that requests the current TODO state can trigger the
-change cue. Clearing the keyword can lose the heading role. A repeating
-task may finish and return to TODO. Check the transitions Org reports,
-including selected tasks with different outcomes. Org skips a blocked
-parent while changing eligible children in a selection. Calling its
-inner operation interactively can wrongly stop the whole batch.
-A trial that did this was excluded. Check that both other tasks in a
-three-heading example become DONE while the parent stays TODO. Report
-totals by resulting state and count unchanged tasks separately.
 
 * Markdown
 
