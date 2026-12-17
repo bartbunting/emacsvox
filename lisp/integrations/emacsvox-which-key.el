@@ -45,7 +45,7 @@
 
 ;;;  Forward declarations:
 
-(declare-function which-key--pages-height "which-key")
+(autoload 'ems-canonicalize-key-description "emacsvox-advice-help")
 (declare-function which-key--pages-widths "which-key")
 (declare-function which-key--popup-showing-p "which-key")
 (declare-function which-key--current-key-string "which-key")
@@ -73,13 +73,66 @@
 
 ;;;  Helper functions:
 
+(defun emacsvox--advice-which-key--propertize-key-around (original key)
+  "Keep the full name when ORIGINAL abbreviates a special KEY to one letter."
+  (let* ((label (funcall original key))
+         (index (and (stringp label) (< (length label) (length key))
+                     (text-property-any 0 (length label) 'face 'which-key-special-key-face
+                                        label))))
+    (when (and index (equal key (emacsvox-aural--feedback-copy key)))
+      (put-text-property
+       index (1+ index) 'emacsvox-which-key--special
+       (substring-no-properties key index (+ 1 index (- (length key) (length label))))
+       label))
+    label))
+
+(advice-add 'which-key--propertize-key :around
+            #'emacsvox--advice-which-key--propertize-key-around '((name . emacsvox)))
+
+(defun emacsvox-which-key--key-name (key next)
+  "Speak KEY as in Help.  NEXT is an abbreviated key after a modifier."
+  (let ((case-fold-search nil))
+    (cond
+     ((and next (string-suffix-p "-" key))
+      ;; The special key has its own voice.  Keep only the modifiers here.
+      (string-remove-suffix (ems-canonicalize-key-description next)
+                            (ems-canonicalize-key-description (concat key next))))
+     (t
+      ;; Which-Key removes angle brackets and can use arrows for Left and Right.
+      (when (string-match (rx (or string-start "-" " ")
+                              (group (or "backtab" "deletechar" "←" "→")) string-end)
+                          key)
+        (let ((name (pcase (match-string 1 key)
+                      ("←" "<left>") ("→" "<right>")
+                      (other (concat "<" other ">")))))
+          (setq key (replace-match name t t key 1))))
+      (ems-canonicalize-key-description key)))))
+
+(defun emacsvox-which-key--spoken-page (page)
+  "Expand only the key labels on PAGE, preserving their voices."
+  (let* ((text (emacsvox-aural--replay-copy page))
+         (limit (length text)) (start 0) parts)
+    (while (< start limit)
+      (let* ((end (next-property-change start text limit))
+             (part (substring text start end))
+             (special (get-text-property start 'emacsvox-which-key--special text)))
+        (when (or special (eq 'which-key-key-face (get-text-property start 'face text)))
+          (let ((next (and (< end limit)
+                           (get-text-property end 'emacsvox-which-key--special text))))
+            (setq part (apply #'propertize
+                              (emacsvox-which-key--key-name (or special part) next)
+                              (text-properties-at start text)))))
+        (push part parts)
+        (setq start end)))
+    (apply #'concat (nreverse parts))))
+
 (defun emacsvox-which-key--popup-text ()
   "Copy the visible bindings while the popup's visibility rules apply."
   (when (and which-key--pages-obj (buffer-live-p which-key--buffer)
              (not (eq which-key-popup-type 'minibuffer))
              (or (eq which-key-popup-type 'custom) (which-key--popup-showing-p)))
     (with-current-buffer which-key--buffer
-      (emacsvox-aural--replay-copy (buffer-string)))))
+      (emacsvox-which-key--spoken-page (buffer-string)))))
 
 (defun emacsvox-which-key--displayed (text)
   "Remember displayed TEXT and speak it with the invoking buffer's voices."
@@ -121,7 +174,7 @@
     ;; The minibuffer renderer never writes to the popup buffer.
     (prog1 (let ((emacsvox-speak-messages nil)) (funcall original text))
       (unless inhibit-message
-        (emacsvox-which-key--displayed (emacsvox-aural--replay-copy text))))))
+        (emacsvox-which-key--displayed (emacsvox-which-key--spoken-page text))))))
 
 (advice-add 'which-key--echo :around #'emacsvox--advice-which-key--echo-around
             '((name . emacsvox)))

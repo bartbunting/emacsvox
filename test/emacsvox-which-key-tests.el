@@ -17,7 +17,8 @@
   (load module nil nil))
 
 (defconst emacsvox-test--which-key-advice
-  '((which-key--echo :around emacsvox--advice-which-key--echo-around)
+  '((which-key--propertize-key :around emacsvox--advice-which-key--propertize-key-around)
+    (which-key--echo :around emacsvox--advice-which-key--echo-around)
     (which-key--show-page
      :after emacsvox--advice-which-key--show-page-after)
     (which-key--hide-popup
@@ -242,6 +243,42 @@
                                (caar (emacsvox-test--which-key-output
                                       'emacsvox-which-key-speak))
                                "x"))))))
+
+(ert-deftest emacsvox-which-key-names-the-keys-without-changing-the-list ()
+  "A punctuation key stays identifiable with punctuation speech off."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (let ((tts-punctuation-mode 'none) (which-key-side-window-max-height 12)
+          (which-key-show-prefix nil))
+      (dolist (key '("?" "C-?" "C--" "M-;" "C-S-<left>" "<backtab>" "<deletechar>"))
+        (define-key emacsvox-test--which-keys (kbd key) #'forward-char))
+      (let* ((result (emacsvox-test--which-key-output
+                      'which-key-show-keymap 'emacsvox-test--which-keys t))
+             (page (caar result)))
+        (should (with-current-buffer which-key--buffer
+                  (string-search "C-?" (buffer-string))))
+        (dolist (name '("control dash" "control question mark" "meta semicolon"
+                        "control shift left" "back tab" "delete char"))
+          (should (string-search name (cadr result)))
+          (should (eq 'bolden (emacsvox-test--which-key-voice page name))))
+        (should (= 3 (length (split-string page "question mark" nil))))
+        (should (eq 'monotone (emacsvox-test--which-key-voice page "forward-char")))
+        (which-key--hide-popup)
+        (should (equal page (caar (emacsvox-test--which-key-output
+                                   'emacsvox-which-key-speak))))))))
+
+(ert-deftest emacsvox-which-key-speaks-the-full-name-of-an-abbreviated-key ()
+  "Keep the special key voice on Space and the ordinary key voice on Control."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (let* ((which-key-special-keys '("SPC" "TAB" "RET"))
+           (result (emacsvox-test--which-key-display "C-SPC" #'forward-char))
+           (page (caar result)))
+      (should (with-current-buffer which-key--buffer
+                (string-prefix-p "C-S " (string-trim (buffer-string)))))
+      (should (string-search "control space" page))
+      (should (eq 'bolden (emacsvox-test--which-key-voice page "control")))
+      (should (eq 'lighten (emacsvox-test--which-key-voice page "space"))))))
 
 (provide 'emacsvox-which-key-tests)
 ;;; emacsvox-which-key-tests.el ends here
