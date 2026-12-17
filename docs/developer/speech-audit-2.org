@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =b65034c45= the branch differs from =2c27b7204= in
-90 Lisp files, including 45 integrations, and 86 test files.
+integrations. At =aef88a462= the branch differs from =2c27b7204= in
+92 Lisp files, including 47 integrations, and 89 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -81,11 +81,10 @@ Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-1. Check deletion in C, Python and Eshell. In C, test both hungry
-   commands and the Backspace alias. In Eshell, enable the optional
-   =eshell-rebind= module and let its input map take effect. Compare
-   the results with the ordinary bindings. See [[*Deletion checks to finish][Deletion checks to finish]].
-   Return to Markdown prefixes, footnotes, code spans and tables.
+1. Finish the [[*Deletion checks to finish][deletion cases]] in CPerl, YAML,
+   the optional Python Mode package, Smartparens and Eshell. Check the
+   choices on whitespace and indentation. Return to Markdown table
+   editing and check the destination after following a link.
    Then check Notmuch, shell interaction and Flyspell.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
@@ -1473,14 +1472,54 @@ The single character paths now respect Voice Lock, explicit voices,
 mapped faces and overlays when deciding whether to mute the letter.
 The configured deletion tone remains available. (=b65034c45=)
 
+** Deletion in programming modes
+
+Put point between =abc= and =XYZ=. Backspace with a negative count
+removed X but said “c”. Zero could announce a deletion without
+changing the text. The C and Python readers now describe the
+actual removal. Built-in Python keeps its indentation report for
+a real dedent. A zero prefix can still dedent. (=6378323c5=)
+
+Holding Backspace could queue each Python letter. Five rapid
+repetitions now interrupt earlier speech and leave one tone and
+the last letter pending, as in Markdown. The 44 focused tests
+passed graphically on both Emacs versions and compiled Emacs 31.
+Ordinary Emacs letter reading already interrupts speech in Omnivox.
+(=19f87036d=)
+
+In C, forward hungry deletion could name the letter behind point.
+The Backspace alias could give no feedback. Removing a run of
+whitespace now gives the resulting column. A single tab expanded
+by Emacs still says “tab”. All 162 editing cases kept the same
+outcome on each Emacs version. The 40 focused checks also passed
+with compiled Emacs 31. Listen to quick changes between letters,
+spaces and tabs. (=9842e62bb=)
+
+** Control d in Org
+
+At the end of a buffer, =C-d= played the deletion cue and said the
+boundary twice. Elsewhere it could name a character it left in place.
+A successful edit now reports what Org removed, ignoring any later
+tag alignment. The facts identify the original heading, list item or
+table cell where applicable. Deleting a letter in a heading keeps
+the edit tone without the opening sound. All 50 cases preserved
+point and text on the bundled Org versions and Org 9.8.13.
+(=6c9e7b8a6=)
+
 ** Deletion checks to finish
 
-In C and Python, put point between =abc= and =XYZ=. Backspace with
-a negative count removes X but says “c”. Zero can announce a deletion
-without changing the text. Repeat with a synthetic secret mark on c.
-Both integrations can speak it. In C, the forward hungry command
-also names the letter behind point. Test mixed spaces and tabs,
-selections and indentation changes independently.
+With untabifying off, CPerl can speak each letter twice, or read a
+protected letter before the second reader says “dot”. The default
+setting still names the wrong letter on a negative count. YAML names
+the letter left behind and can increase indentation while announcing
+a deletion.
+The optional Python Mode package can delete one character while
+saying it removed two. Smartparens can report a deletion before an
+error. Check real pair deletion and the cue when point cannot move.
+
+Decide how to customise the column report for whitespace. Check
+the wording for YAML indentation changes and which surrounding
+block to read after a Python Mode dedent.
 
 Eshell reproduces the Backspace problem with its optional input
 bindings. With unsent text, =C-d= at the end beeps but speech claims
@@ -2478,7 +2517,8 @@ window scrolled. Space now plays the selection sound and reads the
 visible part of the entry. A menu or mouse preview reads the same
 passage with its usual sound. A scroll reads only newly exposed text
 after the scroll sound. Recent Feedback records where the reading
-starts. Focus stays in Agenda. (=0f92a987a=)
+starts. With a separate source window, focus stays in Agenda.
+(=0f92a987a=)
 
 A truncated line is read in full. A wrapped page finishes its last
 word so the next page can start with the following word. Org controls
@@ -2487,6 +2527,14 @@ Holding a scroll key gives one boundary message. On each Emacs version,
 30 graphical cases kept the same displayed ranges and point as before.
 Listen for the transition from heading to body and for rapid changes
 of direction with long entries. (=0f92a987a=)
+
+If Emacs reused the selected window, the reading could start at
+the last visible heading. With Apples selected and Bananas below,
+Org opened Apples but speech read Bananas. The reader now saves
+point before measuring the page. The 25 mixed graphical cases
+passed on both Emacs versions and compiled Emacs 31. All six
+preview and held key cases also passed with Org 9.8.13.
+(=aef88a462=)
 
 * Markdown
 
@@ -2588,6 +2636,30 @@ tests and 98 key checks. The installed and pinned packages each passed
 67 batch tests with one graphical skip. A separate Emacs 31 check
 covered 4,480 movements through pairs and triples. Listen for the
 link voice, the single task sound and the change back from code.
+
+At the final link, =M-n= could return to its label through the URL.
+It now gives the boundary message and keeps point. Both graphical
+Emacs versions passed 4,480 movements through adjacent pairs and
+triples, including mixed link types. (=da9002a9f=)
+
+** Partial lines and reading mode
+
+A prefix before =C-e l= could read the whole line. A minus sign
+alone could raise a Lisp error. A positive prefix now reads from
+point. Zero or a negative prefix reads up to point. The requested
+text is literal in either mode. All 120 partial reads passed on
+each Emacs version and with compiled Emacs 31. (=fc72a8342=)
+
+Reading mode could skip a footnote definition or say its label
+twice. It now reads the label once and keeps the note. An inline
+footnote starts a new word. Reading a reference definition gives
+its name and destination without claiming a jump. (=a0ce123c8=)
+
+Reading mode also mistook punctuation in code spans and escaped
+symbols for markup. It now preserves those characters for the
+speech engine. Check the same example with punctuation set to
+some and all. Both settings passed 92 graphical examples on
+each Emacs version. (=4e8c53f87=)
 
 ** Backspace
 
