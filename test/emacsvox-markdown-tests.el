@@ -1551,6 +1551,93 @@
         (should (eq 'markdown-separator (plist-get facts :role)))
         (should (eq 'separator (plist-get facts :line-condition)))))))
 
+(ert-deftest emacsvox-markdown-literal-inline-code ()
+  "Keep code punctuation when removing surrounding Markdown markup."
+  (dolist (mode '(markdown-mode gfm-mode))
+    (dolist (fixture '(("Set `server_ip_address` now" "server_ip_address")
+                       ("Try `echo x | cat` here" "echo x" "pipe" "cat")
+                       ("Try `C:\\Temp\\folder` here" "backslash Temp backslash folder")
+                       ("Calculate `2 * 3 * 4` and **check**" "2 * 3 * 4" "check")
+                       ("Try `x * y` and `x * z`" "x * y" "x * z")
+                       ("Use ``a`b``" "a backquote b")
+                       ("**Use `a_b_c` now.**" "a_b_c")
+                       ("Choose [`a_b_c`](example)" "a_b_c" "link")
+                       ("Try `[Docs](path)`" "left bracket" "Docs" "right bracket" "(path)")
+                       ("Try `![Alt](file.jpg)`" "!" "left bracket" "Alt" "(file.jpg)")
+                       ("Try `[^name]`" "left bracket" "^name" "right bracket")
+                       ("Try `<a href>`" "less than" "a href" "greater than")
+                       ("- [ ] Run `echo x | cat`" "unchecked" "echo x" "pipe" "cat")
+                       ("[^one]: Run `echo x | cat`" "Footnote" "echo x" "pipe" "cat")))
+      (ert-info ((format "%s, %s" mode (car fixture)))
+        (with-temp-buffer
+          (funcall mode)
+          (insert (car fixture))
+          (goto-char (point-min))
+          (font-lock-ensure)
+          (let* ((emacsvox-markdown-reading-mode t)
+                 (tts-punctuation-mode 'all)
+                 (output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+                 ;; Different voices can split the code across queue entries.
+                 (words (mapconcat
+                         (lambda (line)
+                           (when (string-prefix-p "q {" line) (substring line 3 -2)))
+                         (split-string (car output) "\n") "")))
+            (dolist (word (cdr fixture))
+              (should (string-search word words)))
+            (should-not (string-search "**" words))
+            (should-not (string-search (string #xfffc) words))
+            (should (equal (buffer-string) (car fixture)))))))))
+
+(ert-deftest emacsvox-markdown-literal-boundaries ()
+  "Keep unmatched fences, literal object characters and neighbouring spans."
+  (with-temp-buffer
+    (markdown-mode)
+    (let ((run (make-string 4096 ?`)))
+      (should (equal (emacsvox-markdown--strip-markup (concat "Run " run))
+                     (concat "Run " run))))
+    (should (equal (emacsvox-markdown--strip-markup "A \ufffc, `x_y_z`,``a`b``.")
+                   "A \ufffc, x_y_z,a`b."))
+    (should (equal (emacsvox-markdown--strip-markup "``Start `a_b_c`")
+                   "``Start a_b_c"))))
+
+(ert-deftest emacsvox-markdown-literal-source-and-voice ()
+  "Respect masks, muting and the source voice in a literal example."
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "Use `Public_a_PrivateWord_Muted_After` here")
+    (goto-char (point-min))
+    (font-lock-ensure)
+    (setq-local voice-lock-mode t)
+    (emacsvox-markdown-test--protect "PrivateWord" 'overlay)
+    (search-forward "Muted")
+    (put-text-property (- (point) 5) (point) 'personality 'inaudible)
+    (let ((emacsvox-markdown-reading-mode t)
+          (tts-punctuation-mode 'all)
+          (finish (symbol-function 'emacsvox-aural--finish-concrete-plan))
+          runs)
+      (cl-letf (((symbol-function 'emacsvox-aural--finish-concrete-plan)
+                 (lambda (plan text &rest arguments)
+                   (push (cons text (emacsvox-aural-concrete-content-voice-request
+                                     (emacsvox-aural-concrete-plan-content plan))) runs)
+                   (apply finish plan text arguments))))
+        (let ((output (emacsvox-markdown-test--command 'emacsvox-speak-line)))
+          (emacsvox-markdown-test--check-mask output)
+          (should (string-search "Public_a_" (car output)))
+          (should-not (string-search "Muted" (car output)))
+          (should (eq 'monotone-extra (cdr (assoc "Public_a_" runs))))
+          (should (eq 'inaudible (cdr (assoc "Muted" runs)))))))))
+
+(ert-deftest emacsvox-markdown-literal-escape-outside-code ()
+  "Keep escaped punctuation and backslashes in ordinary file names."
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "Use \\*stars\\* then C:\\Temp\\file")
+    (let* ((emacsvox-markdown-reading-mode t)
+           (tts-punctuation-mode 'all)
+           (wire (car (emacsvox-markdown-test--command 'emacsvox-speak-line))))
+      (should (string-search "*stars*" wire))
+      (should (string-search "backslash Temp backslash file" wire)))))
+
 (ert-deftest emacsvox-markdown-read-definitions-once ()
   "Read each definition once and reserve link arrival for actual jumps."
   (dolist (mode '(markdown-mode gfm-mode))

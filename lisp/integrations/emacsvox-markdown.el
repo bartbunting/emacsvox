@@ -521,38 +521,71 @@ when the distinction is relevant to compatibility presentation."
 
 ;;;  Markup stripping for reading mode:
 
+(defun emacsvox-markdown--code-span-end (text start width)
+  "Find the end of the next run of exactly WIDTH backticks in TEXT from START."
+  (catch 'end
+    (while (string-match "`+" text start)
+      (setq start (match-end 0))
+      (when (= width (- start (match-beginning 0)))
+        (throw 'end start)))))
+
 (defun emacsvox-markdown--strip-markup (text)
-  "Remove markdown markup from TEXT for clean speech."
+  "Read markup in TEXT without interpreting code or escaped punctuation."
   (when text
-    (let ((result text))
-      ;; Read the list marker before stripping emphasis or heading markup.
-      (when (and (string-match markdown-regex-list text) (zerop (match-beginning 0)))
-        (setq result
-              (concat (when-let* ((box (match-beginning 4)))
-                        (if (eq (aref text (1+ box)) ?\s) "unchecked: " "checked: "))
-                      (substring text (match-end 0)))))
-      (setq result (replace-regexp-in-string "^#+\\s-*" "" result))
-      (setq result (replace-regexp-in-string "^[=-]+$" "" result))
-      (setq result (replace-regexp-in-string "\\*\\*\\([^*]+\\)\\*\\*" "\\1" result))
-      (setq result (replace-regexp-in-string "__\\([^_]+\\)__" "\\1" result))
-      (setq result (replace-regexp-in-string "\\*\\([^*]+\\)\\*" "\\1" result))
-      (setq result (replace-regexp-in-string "_\\([^_]+\\)_" "\\1" result))
-      (setq result (replace-regexp-in-string "`\\([^`]+\\)`" "\\1" result))
-      (setq result (replace-regexp-in-string "~~\\([^~]+\\)~~" "\\1" result))
-      (setq result (replace-regexp-in-string "\\\\\\(.\\)" "\\1" result))
-      (setq result (replace-regexp-in-string "!\\[\\([^]]+\\)\\](\\([^)]+\\))" "image: \\1" result))
-      (setq result (replace-regexp-in-string "\\[\\([^]]+\\)\\](\\([^)]+\\))" "\\1 link" result))
-      (setq result (replace-regexp-in-string "\\[\\([^]]+\\)\\]\\[[^]]*\\]" "\\1 link" result))
-      (setq result (replace-regexp-in-string "<\\([^>]+\\)>" "\\1" result))
-      ;; Keep an inline marker separate from the preceding word.
-      (setq result (replace-regexp-in-string "\\([^[:space:]]\\)\\(\\[\\^[^]]+\\]\\)" "\\1 \\2" result))
-      (setq result (replace-regexp-in-string "\\[\\^\\([^]]+\\)\\]" "footnote \\1" result))
-      (setq result (replace-regexp-in-string "^>+\\s-*" "" result))
-      (setq result (replace-regexp-in-string "^    " "" result))
-      (setq result (replace-regexp-in-string "^\\s-*|\\s-*" "" result))
-      (setq result (replace-regexp-in-string "\\s-*|\\s-*$" "" result))
-      (setq result (replace-regexp-in-string "\\s-*|\\s-*" " " result))
-      result)))
+    (if (not (string-match-p "[`\\\\]" text))
+        (emacsvox-markdown--strip-prose text)
+      ;; Emphasis or a link can surround code.  Leave one character in
+      ;; its place until the enclosing markup has been read.  A private
+      ;; property distinguishes it from a real replacement character.
+      (let ((literal (make-symbol "literal")) (start 0) (pos 0) pieces)
+        ;; A run of backticks or a backslash escaping ASCII punctuation.
+        (while (string-match "`+\\|\\\\[!-/:-@[-`{-~]" text pos)
+          (let* ((open (match-beginning 0)) (end (match-end 0))
+                 (width (- end open))
+                 (code (eq (aref text open) ?`))
+                 (close (if code (emacsvox-markdown--code-span-end text end width)
+                          end)))
+            (setq pos (or close end))
+            (when close
+              (push (substring text start open) pieces)
+              (push (propertize "\ufffc" literal
+                                (if code (substring text end (- close width))
+                                  (substring text (1+ open) end))) pieces)
+              (setq start close))))
+        (push (substring text start) pieces)
+        (replace-regexp-in-string
+         "\ufffc" (lambda (match) (or (get-text-property 0 literal match) match))
+         (emacsvox-markdown--strip-prose (apply #'concat (nreverse pieces))) t t)))))
+
+(defun emacsvox-markdown--strip-prose (text)
+  "Remove Markdown structure and emphasis from prose in TEXT."
+  (let ((result text))
+    ;; Read the list marker before stripping emphasis or heading markup.
+    (when (and (string-match markdown-regex-list text) (zerop (match-beginning 0)))
+      (setq result
+            (concat (when-let* ((box (match-beginning 4)))
+                      (if (eq (aref text (1+ box)) ?\s) "unchecked: " "checked: "))
+                    (substring text (match-end 0)))))
+    (setq result (replace-regexp-in-string "^#+\\s-*" "" result))
+    (setq result (replace-regexp-in-string "^[=-]+$" "" result))
+    (setq result (replace-regexp-in-string "\\*\\*\\([^*]+\\)\\*\\*" "\\1" result))
+    (setq result (replace-regexp-in-string "__\\([^_]+\\)__" "\\1" result))
+    (setq result (replace-regexp-in-string "\\*\\([^*]+\\)\\*" "\\1" result))
+    (setq result (replace-regexp-in-string "_\\([^_]+\\)_" "\\1" result))
+    (setq result (replace-regexp-in-string "~~\\([^~]+\\)~~" "\\1" result))
+    (setq result (replace-regexp-in-string "!\\[\\([^]]+\\)\\](\\([^)]+\\))" "image: \\1" result))
+    (setq result (replace-regexp-in-string "\\[\\([^]]+\\)\\](\\([^)]+\\))" "\\1 link" result))
+    (setq result (replace-regexp-in-string "\\[\\([^]]+\\)\\]\\[[^]]*\\]" "\\1 link" result))
+    (setq result (replace-regexp-in-string "<\\([^>]+\\)>" "\\1" result))
+    ;; Keep an inline marker separate from the preceding word.
+    (setq result (replace-regexp-in-string "\\([^[:space:]]\\)\\(\\[\\^[^]]+\\]\\)" "\\1 \\2" result))
+    (setq result (replace-regexp-in-string "\\[\\^\\([^]]+\\)\\]" "footnote \\1" result))
+    (setq result (replace-regexp-in-string "^>+\\s-*" "" result))
+    (setq result (replace-regexp-in-string "^    " "" result))
+    (setq result (replace-regexp-in-string "^\\s-*|\\s-*" "" result))
+    (setq result (replace-regexp-in-string "\\s-*|\\s-*$" "" result))
+    (setq result (replace-regexp-in-string "\\s-*|\\s-*" " " result))
+    result))
 
 ;;;  Reading mode:
 
