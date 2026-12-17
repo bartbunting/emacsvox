@@ -102,14 +102,58 @@ Call ORIGINAL with ARGS once and use the actual end of the new text."
 (advice-add 'backtrace--expand-ellipsis :around
             #'emacsvox-debugger--protect-expansion '((name . emacsvox)))
 
-(defun emacsvox--advice-debugger-continue-after (&rest _)
-  "Cue completion after an interactive debugger continue command."
-  (when (ems-interactive-p 'debugger-continue)
-    (emacsvox-icon 'task-done)))
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
+(defvar ems--message-filter)
 
-(advice-add
- 'debugger-continue :after #'emacsvox--advice-debugger-continue-after
- '((name . emacsvox)))
+(defun emacsvox-debugger--exit-feedback (continuing message)
+  "Cue the completed debugger command and read its MESSAGE when CONTINUING."
+  (let* ((text (when (and continuing (stringp message)
+                          emacsvox-speak-messages (not inhibit-message)
+                          (not (and ems--message-filter
+                                    (string-match-p ems--message-filter message))))
+                 message))
+         (cue (if continuing 'task-done 'close-object))
+         (options (list :module 'debugger :occasion 'state-change
+                        :facts '(:events (operation-completed))
+                        :lane (if text 'notification 'main)
+                        :interruption-policy (if tts-stop-immediately 'lane 'none)
+                        :compatibility-actions (list (emacsvox-aural-compatibility-icon cue)))))
+    (cond (text
+           (apply #'emacsvox-aural-submit text options)
+           (setq emacsvox-last-message text))
+          (emacsvox-use-icons (apply #'emacsvox-aural-submit-actions options)))))
+
+(defun emacsvox--advice-debugger-exit-around (original &rest args)
+  "Report a successful debugger exit by ORIGINAL with ARGS.
+Both q and c normally leave a recursive edit without returning.
+Keep the native message in Messages and wait for the outcome."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(debugger-continue debugger-quit))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((continuing (eq command 'debugger-continue))
+            (outer (bound-and-true-p emacsvox--message-presenter))
+            message failed)
+        (unwind-protect
+            (handler-bind (((error quit) (lambda (_) (setq failed t))))
+              (let ((emacsvox--message-presenter
+                     (lambda (arguments text)
+                       (if (and continuing (equal arguments '("Continuing.")))
+                           (setq message text)
+                         (and outer (funcall outer arguments text))))))
+                (apply original args)))
+          ;; An error in speech must not replace the debugger exit.
+          (unless failed
+            (condition-case err
+                (emacsvox-debugger--exit-feedback continuing message)
+              (error
+               (emacsvox-aural-diagnostic-log-event
+                'message-feedback-error :operation 'debugger-exit :condition (car err))))))))))
+
+(dolist (command '(debugger-continue debugger-quit))
+  (advice-add command :around #'emacsvox--advice-debugger-exit-around
+              '((name . emacsvox))))
 
 (defun emacsvox-debugger--present-frame ()
   "Present the current stack frame and movement cue together."
@@ -227,15 +271,6 @@ error reports its own message without calling the printer."
 (advice-add
  'debugger-list-functions :after
  #'emacsvox--advice-debugger-list-functions-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-debugger-quit-after (&rest _)
-  "Cue closure after interactively quitting the debugger."
-  (when (ems-interactive-p 'debugger-quit)
-    (emacsvox-icon 'close-object)))
-
-(advice-add
- 'debugger-quit :after #'emacsvox--advice-debugger-quit-after
  '((name . emacsvox)))
 
 (provide 'emacsvox-debugger)

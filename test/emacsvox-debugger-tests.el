@@ -17,7 +17,7 @@
   (load module nil nil))
 
 (defconst emacsvox-test--debugger-advice
-  '((debugger-continue :after emacsvox--advice-debugger-continue-after)
+  '((debugger-continue :around emacsvox--advice-debugger-exit-around)
     (backtrace--print-to-string :around emacsvox-debugger--protect-backtrace-value)
     (backtrace--expand-ellipsis :around emacsvox-debugger--protect-expansion)
     (backtrace-forward-frame
@@ -29,7 +29,7 @@
      emacsvox--advice-debugger-eval-expression-around)
     (debugger-list-functions
      :after emacsvox--advice-debugger-list-functions-after)
-    (debugger-quit :after emacsvox--advice-debugger-quit-after))
+    (debugger-quit :around emacsvox--advice-debugger-exit-around))
   "Native advice registrations in the Debugger integration.")
 
 (ert-deftest emacsvox-debugger-advice-is-directly-registered ()
@@ -79,6 +79,61 @@
           (should-not calls))))))
 
 (defvar tts-default-voice)
+
+(ert-deftest emacsvox-debugger-exit-feedback-follows-the-real-command ()
+  "Leave an actual recursive edit, retaining the cue only on success."
+  (skip-unless (display-graphic-p))
+  (require 'debug)
+  (require 'emacsvox-advice)
+  (let* ((tts-speaker-process (make-pipe-process :name "debugger-exit" :noquery t))
+         (tts-notify-process nil) (tts-default-voice 'neutral)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-play-program nil)
+         (debugger-bury-or-kill 'kill) (debug-on-error nil) (debug-on-quit nil)
+         (use-dialog-box nil) (current-prefix-arg nil) (inhibit-message nil)
+         (emacsvox-last-message nil) events)
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process packet)
+                     (when (eq process tts-speaker-process)
+                       (dolist (line (split-string packet "\n" t))
+                         (cond ((equal line "s") (push 'stop events))
+                               ((string-search "/close-object." line) (push 'close events))
+                               ((string-search "/task-done." line) (push 'done events))
+                               ((string-search "/key." line) (push 'key events))
+                               ((string-search "Continuing" line) (push 'text events))))))))
+          (dolist (key '("q" "c" "c"))
+            (dolist (messages '(t nil))
+              (let* ((unread-command-events nil)
+                     (debugger-may-continue t)
+                     (debugger-mode-hook
+                      (list
+                       (lambda ()
+                         (setq-local emacsvox-speak-messages messages)
+                         (setq-local emacsvox-use-icons t)
+                         (local-set-key
+                          [f12] (lambda ()
+                                  (interactive)
+                                  (setq events nil)
+                                  (call-interactively (key-binding key))))
+                         (setq unread-command-events '(f12 ?q)))))
+                     (result (catch 'top-level (debug nil "Example pause") 'continued)))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                (if (equal key "q")
+                    (progn
+                      (should-not result)
+                      (should (equal (remove 'stop events) '(close))))
+                  (should (eq result 'continued))
+                  (should (equal (remove 'stop (reverse events))
+                                 (if messages '(done text) '(done))))
+                  (when messages (should (equal emacsvox-last-message "Continuing.")))))))
+          (dolist (debugger-may-continue '(nil t))
+            (setq events nil)
+            (let ((emacsvox-speak-messages t) (emacsvox-use-icons t))
+              (should-error (call-interactively #'debugger-continue)))
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+            (should-not events)))
+      (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-debugger-private-frame-and-local ()
   "Read public arguments and locals without exposing a marked value."
