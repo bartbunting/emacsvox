@@ -191,6 +191,56 @@
               (should (equal (gethash key saved) metadata)))))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-epub-shelf-distinguishes-books-with-the-same-title ()
+  "Both a and C-o select the requested file after the shelf has been sorted."
+  (skip-unless (and (libxml-available-p) (executable-find "zip")
+                    (executable-find "unzip") (executable-find "zipinfo")))
+  (let* ((directory (file-name-as-directory (make-temp-file "shelf-" t)))
+         (emacsvox-epub-library-directory directory)
+         (emacsvox-epub-db-file (expand-file-name ".shelf.bsf" directory))
+         (emacsvox-epub-db (make-hash-table :test #'equal))
+         (imports (expand-file-name "import" directory))
+         (old (expand-file-name "old.epub" imports)) opened)
+    (unwind-protect
+        (progn
+          (make-directory imports)
+          (emacsvox-test--epub-create imports "old.epub")
+          (puthash (shell-quote-argument old)
+                   (make-emacsvox-epub-metadata :title "Fixture Book" :author "Adams")
+                   emacsvox-epub-db)
+          (let ((new (emacsvox-test--epub-create imports "new book.epub")))
+            (with-temp-buffer
+              (let ((shelf (current-buffer)))
+                (emacsvox-test--bookshare-output
+                 (lambda () (with-current-buffer shelf (emacsvox-epub-mode))))
+                (let* ((result
+                        (emacsvox-test--bookshare-output
+                         (lambda ()
+                           (with-current-buffer shelf
+                             (funcall-interactively (key-binding "a") new)))))
+                       (wire (car result)))
+                  (should (equal (get-text-property (point) 'epub)
+                                 (shell-quote-argument new)))
+                  (should (string-search "Fixture Author" wire))
+                  (should-not (string-search "Adams" wire))
+                  (should (seq-some
+                           (lambda (plan)
+                             (let ((context (emacsvox-aural-concrete-plan-context plan)))
+                               (and (eq 'epub (plist-get context :module))
+                                    (eq 'state-change (plist-get context :occasion))
+                                    (equal (list 'epub-book (line-beginning-position))
+                                           (emacsvox-aural-concrete-plan-object-id plan)))))
+                           (cadr result))))
+                (goto-char (point-min))
+                (cl-letf (((symbol-function 'emacsvox-epub-browse-toc)
+                           (lambda (book) (setq opened (emacsvox-epub-path book)))))
+                  (funcall-interactively (key-binding (kbd "C-o")) new))
+                (should (equal opened new))
+                (should (= 2 (hash-table-count emacsvox-epub-db)))
+                (should (equal (get-text-property (point) 'epub)
+                               (shell-quote-argument new)))))))
+      (delete-directory directory t))))
+
 (ert-deftest emacsvox-epub-delete-decodes-only-the-selected-bookshelf-key ()
   "Deleting a bookshelf entry passes its literal filename to the file API."
   (let ((file "/tmp/a book's;$cash.epub") deleted)

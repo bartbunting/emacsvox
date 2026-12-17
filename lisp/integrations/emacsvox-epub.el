@@ -860,38 +860,37 @@ Interactive prefix arg searches recursively in directory."
       (emacsvox-epub-bookshelf-redraw)
       (message "Added %d books. " updated))))
 
+(defun emacsvox-epub--add-to-shelf (file)
+  "Add FILE, select its row in the sorted bookshelf and return the book."
+  (let* ((book (emacsvox-epub-make-epub file))
+         (key (shell-quote-argument (emacsvox-epub-path book)))
+         (title (emacsvox-epub-title book)))
+    (puthash key (make-emacsvox-epub-metadata
+                  :title title :author (emacsvox-epub-author book))
+             emacsvox-epub-db)
+    (emacsvox-epub-bookshelf-save)
+    (emacsvox-epub-bookshelf-redraw)
+    ;; A title can occur on another row or in an author's name.
+    (goto-char (point-min))
+    (let ((row (text-property-search-forward 'epub key t)))
+      (goto-char (+ (prop-match-beginning row) (length title))))
+    book))
+
 (defun emacsvox-epub-bookshelf-add-epub (epub-file)
   "Add epub file to current bookshelf."
   (interactive "fAdd Book: ")
-  
-  (let* ((filename (shell-quote-argument (expand-file-name epub-file)))
-         
-         (epub (emacsvox-epub-make-epub epub-file))
-         (title (emacsvox-epub-title epub))
-         (author  (emacsvox-epub-author epub)))
-    (setf (gethash filename emacsvox-epub-db)
-          (make-emacsvox-epub-metadata :title title :author author))
-    (emacsvox-epub-bookshelf-save)
-    (emacsvox-epub-bookshelf-redraw)
-    (goto-char (point-min))
-    (search-forward title)
-    (emacsvox-speak-line)))
+  (emacsvox-epub--add-to-shelf epub-file)
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak--present-physical-line
+   :module 'epub :occasion 'state-change
+   :facts '(:role field :field-kind summary :events (operation-completed))
+   :interruption-policy (if tts-stop-immediately 'lane 'none)
+   :arguments (list nil nil (list 'epub-book (line-beginning-position)))))
 
 (defun emacsvox-epub-bookshelf-open-epub (epub-file)
   "Open epub file and add it to current bookshelf."
   (interactive "fAdd Book: ")
-  
-  (let* ((filename (shell-quote-argument (expand-file-name epub-file)))
-         (epub (emacsvox-epub-make-epub epub-file))
-         (title (emacsvox-epub-title epub))
-         (author  (emacsvox-epub-author epub)))
-    (setf (gethash filename emacsvox-epub-db)
-          (make-emacsvox-epub-metadata :title title :author author))
-    (emacsvox-epub-bookshelf-save)
-    (emacsvox-epub-bookshelf-redraw)
-    (goto-char (point-min))
-    (search-forward title)
-    (call-interactively 'emacsvox-epub-open)))
+  (emacsvox-epub-browse-toc (emacsvox-epub--add-to-shelf epub-file)))
 
 (defun emacsvox-epub-bookshelf-remove-directory (directory &optional recursive)
   "Remove EPubs found in specified directory from the bookshelf.
