@@ -59,6 +59,8 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-eat-screen)
 (require 'emacsvox-eat-output)
+(require 'emacsvox-eat-activity)
+(declare-function emacsvox-eat--speak-field-change "emacsvox-eat-input" (old new))
 (require 'emacsvox-eat-focus)
 (require 'emacsvox-eat-presentation)
 (autoload 'emacsvox-eat--vim-settled "emacsvox-eat-vim")
@@ -452,7 +454,8 @@ Do nothing when an input start is already known for the current prompt."
                      emacsvox-eat--automatic-feedback-allowed-p)
             (emacsvox-eat--present-alternate-screen-transitions states))
           t))
-       ((or (plist-get diff :less-page) (plist-get diff :page-incomplete))
+       ((or (plist-get snapshot :activity) (plist-get snapshot :activity-exit)
+            (plist-get diff :less-page) (plist-get diff :page-incomplete))
         (emacsvox-eat--retain-screen-change diff snapshot))
        ((when-let* ((deletion (plist-get diff :deletion)))
           (emacsvox-eat--present-observed-deletion deletion snapshot))
@@ -547,6 +550,15 @@ Do nothing when an input start is already known for the current prompt."
                   (emacsvox-eat--present-status status))
               (emacsvox-eat--diagnose-output 'retained 'no-ordinary-output)))))))
     (when (and emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
+      (when-let* ((activity (plist-get snapshot :activity))
+                  (text (emacsvox-eat--activity-result activity)))
+        (if (plist-get diff :alternate-screen-changed)
+            (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received)
+                      'continuous)
+          (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+                    'navigation nil 'replaceable (emacsvox-eat--terminal-delivery-key 'focus))))
+      (when-let* ((text (plist-get diff :activity-output)))
+        (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received) 'continuous))
       (when-let* ((page (plist-get diff :less-page))
                   ((not (eq emacsvox-eat-verbosity 'terse))))
         ;; Queue the opening page after the screen entry announcement.
@@ -653,6 +665,13 @@ the terminal still existed instead of consulting its deleted cursor."
                    baseline snapshot diff
                    (and live emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p))))
                (live
+                (when (or (plist-get snapshot :activity) (plist-get snapshot :activity-exit))
+                  (setq prompt nil)
+                  (when-let* ((emacsvox-eat--automatic-feedback-allowed-p) (emacsvox-eat-autospeak)
+                              ((plist-get snapshot :activity-exit))
+                              (reply (emacsvox-eat--finish-activity-return snapshot)))
+                    (setq prompt (plist-get reply :prompt)
+                          diff (plist-put diff :activity-output (plist-get reply :output)))))
                 (when (and emacsvox-eat--automatic-feedback-allowed-p emacsvox-eat-autospeak)
                   (if-let* ((result (emacsvox-eat--pager-result
                                      emacsvox-eat--alternate-submission snapshot)))
@@ -714,6 +733,7 @@ the terminal still existed instead of consulting its deleted cursor."
 
 (defun emacsvox-eat--cancel-terminal-action ()
   "Forget local input awaiting a result, preserving independent output."
+  (emacsvox-eat--cancel-activity-action)
   (emacsvox-eat--cancel-submission)
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
@@ -817,6 +837,17 @@ Other commands can interrupt speech internally while sending a key."
                                                 (car (plist-get new :size)))))
           (setq navigation nil)
         (setq emacsvox-eat--recent-navigation-intent nil))
+      (when (eq emacsvox-eat-application-profile 'terminal)
+        (setq new (emacsvox-eat--observe-activity old new (emacsvox-eat--automatic-eligible-p)))
+        (when (or (plist-get new :activity) (plist-get new :activity-exit))
+          ;; Part-height applications draw in the main buffer. Never
+          ;; treat a preview, list or query redraw as shell output.
+          (emacsvox-eat--clear-collected-output)
+          (setq navigation nil emacsvox-eat--pending-navigation-intent nil)
+          (unless (plist-get old :activity)
+            (emacsvox-eat--cancel-completion)
+            (emacsvox-eat--cancel-deletion)
+            (setq emacsvox-eat--recent-input nil))))
       (setq emacsvox-eat--update-serial
             (1+ emacsvox-eat--update-serial)
             emacsvox-eat--screen-snapshot new)
@@ -983,6 +1014,7 @@ Other commands can interrupt speech internally while sending a key."
   (emacsvox-eat--cancel-quiescence)
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
+  (emacsvox-eat--cancel-activity-action)
   (setq emacsvox-eat--screen-snapshot nil
         emacsvox-eat--outer-screen nil
         emacsvox-eat--exit-follow-window nil
@@ -1330,6 +1362,7 @@ switch and zero or a negative prefix disables it."
       (setq enabled (if argument (> (prefix-numeric-value argument) 0)
                       (not emacsvox-eat--alternate-screen-output)))
       (unless (eq enabled emacsvox-eat--alternate-screen-output)
+        (emacsvox-eat--cancel-activity-action)
         (emacsvox-eat--cancel-submission)
         (setq emacsvox-eat--alternate-screen-output enabled)))
     (emacsvox-eat--submit
@@ -1417,6 +1450,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
   (setq emacsvox-eat--pending-automatic-p nil
         emacsvox-eat--pending-prompt nil
         emacsvox-eat--prompt-eligible-p nil)
+  (emacsvox-eat--cancel-activity-action)
   (emacsvox-eat--clear-output-frontier 'keep-paste)
   (when emacsvox-eat--terminal-id
     (dolist (owner (list tts-speaker-process tts-notify-process))
@@ -1507,7 +1541,9 @@ EAT exposes its line-mode state through the minor-mode variable."
               (emacsvox-eat--schedule-background-output-burst)))
         (let* ((emacsvox-show-point t)
                (cursor (eat-term-display-cursor eat-terminal)))
-          (emacsvox-eat--speak-input-correlated-update cursor old))))))
+          (if (plist-get emacsvox-eat--screen-snapshot :activity)
+              (emacsvox-eat--speak-field-change old emacsvox-eat--screen-snapshot)
+            (emacsvox-eat--speak-input-correlated-update cursor old)))))))
 
 (provide 'emacsvox-eat-core)
 

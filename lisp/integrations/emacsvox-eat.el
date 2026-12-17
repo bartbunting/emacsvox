@@ -34,6 +34,8 @@
 ;; - `emacsvox-eat-layout' identifies active terminal regions and nested displays.
 ;; - `emacsvox-eat-focus' owns focus inference and navigation feedback.
 ;; - `emacsvox-eat-output' owns prompt boundaries and output collection.
+;; - `emacsvox-eat-activity' coordinates actions across application redraws.
+;; - `emacsvox-eat-finder' identifies the query and current fzf choice.
 ;; - `emacsvox-eat-presentation' owns status, metadata, bells, and output cues.
 ;; - `emacsvox-eat-core' owns observation, lifecycle, and presentation timing.
 ;; - `emacsvox-eat-input' owns input, deletion, navigation, and completion.

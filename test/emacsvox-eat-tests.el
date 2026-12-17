@@ -14,6 +14,8 @@
   (dolist (file '("integrations/emacsvox-eat-screen.el"
                   "integrations/emacsvox-eat-layout.el"
                   "integrations/emacsvox-eat-output.el"
+                  "integrations/emacsvox-eat-finder.el"
+                  "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-focus.el"
                   "integrations/emacsvox-eat-presentation.el"
                   "integrations/emacsvox-eat-core.el"
@@ -2494,6 +2496,233 @@ Keep the new page and never announce the superseded opening page."
            '(:wait 100) '(:speech) '(:key ?\s)
            (emacsvox-eat-test--pane layout '("five" "six" "seven" "eight" ":") "B")
            '(:wait 100) '(:speech) '(:sent "\r  ")))))
+
+(defun emacsvox-eat-test--finder (query choices matches &optional preview reverse offset)
+  "Render a finder for QUERY with visible CHOICES and MATCHES out of three.
+The selected item is a symbol. PREVIEW changes outside the list.
+REVERSE places the query above the list. OFFSET reserves extra shell rows."
+  (let* ((field (concat "\e[1m>\e[m " query))
+         (info (format "  %d/3 \e[2m────────────\e[m" matches))
+         (items (mapcar (lambda (item)
+                          (if (symbolp item)
+                              (concat "\e[1m▌ \e[7m" (symbol-name item) "\e[m")
+                            (concat "\e[2m▌\e[m " item)))
+                        choices))
+         (items (append items (make-list (- 3 (length items)) "")))
+         (rows (if reverse (append (list field info) items)
+                 (append (reverse items) (list info field)))))
+    (concat (cl-loop for line in rows for row from (+ 2 (or offset 0))
+                     concat (format "\e[%d;1H\e[2K%s%s" row line
+                                    (if preview
+                                        (concat "\e[21G\e[2m"
+                                                (pcase row (2 "╭─────╮") (6 "╰─────╯")
+                                                       (3 (concat "│" preview)) (_ "│"))
+                                                "\e[m")
+                                      "")))
+            (format "\e[%d;%dH" (+ (if reverse 2 6) (or offset 0)) (+ 3 (string-width query))))))
+
+(defun emacsvox-eat-test--finder-start (layout &optional preview reverse)
+  "Start a finder in LAYOUT and check the opening choice."
+  (let ((full (eq layout 'direct))
+        (multiplexer (stringp layout)))
+    (list (lambda () (setq emacsvox-eat--alternate-screen-editing t
+                           emacsvox-eat--alternate-screen-output multiplexer))
+          (concat (when multiplexer
+                    (concat "\e[?1049h\e[7;1H" (emacsvox-eat-test--status-row layout) "\e[H"))
+                  "host$ pick")
+          '(:wait 100) (if multiplexer '(:speech) '(:speech "host$ pick"))
+          '(:key ?\r) (concat (when full "\r\n\e[?1049h")
+                              (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3 preview reverse))
+          '(:wait 100) (append '(:speech) (when full '("Terminal application screen entered"))
+                               '("alpha, 3 matches")))))
+
+(ert-deftest emacsvox-eat-finder-query-selection-and-preview ()
+  "Combine verified typing, filtering, selection and return to the shell."
+  (let ((emacsvox-character-echo t) (emacsvox-word-echo nil))
+    (dolist (layout '(direct partial "[0] 0:bash*" "   0 bash"))
+      (dolist (preview '(nil "PRIVATE"))
+        (ert-info ((format "Layout %S preview %S" layout preview))
+          (cl-labels ((show (query choices count &optional later)
+                        (emacsvox-eat-test--finder query choices count (or later preview))))
+            (emacsvox-eat-test--replay
+             40 7
+             (append
+              (emacsvox-eat-test--finder-start layout preview)
+              (list '(:key ?b) '(:key ?t) (show "bt" '(beta) 1)
+                    '(:wait 100) '(:speech "bt" "beta, 1 match")
+                    '(:key ?\C-u) (show "" '(alpha "beta" "gamma") 3)
+                    '(:wait 100) '(:speech "bt" "alpha, 3 matches")
+                    '(:key up) (show "" '("alpha" beta "gamma") 3)
+                    '(:wait 100) '(:speech "beta")
+                    (show "" '("alpha" beta "gamma") 3 "STALE")
+                    '(:wait 100) '(:speech)
+                    '(:key ?z) '(:key ?z) '(:key ?z) (show "zzz" nil 0)
+                    '(:wait 100) '(:speech "zzz" "No matches")
+                    '(:key 127) (show "zz" nil 0)
+                    '(:wait 100) '(:speech deletion ?z)
+                    '(:key 127) (show "z" nil 0)
+                    '(:wait 100) '(:speech deletion ?z)
+                    '(:key 127) (show "" '(alpha "beta" "gamma") 3)
+                    '(:wait 100) '(:speech deletion ?z "alpha, 3 matches")
+                    '(:key ?\r)
+                    (concat (when (eq layout 'direct) "\e[?1049l")
+                            "\e[2;1H\e[Jalpha\r\nhost$ "
+                            (when (stringp layout)
+                              (concat "\e[7;1H" (emacsvox-eat-test--status-row layout) "\e[3;7H")))
+                    '(:wait 100)
+                    (append '(:speech) (when (eq layout 'direct) '("Terminal application screen exited"))
+                            '("alpha" ready))
+                    '(:sent "\rbt\C-u\e[Azzz\177\177\177\r"))))))))))
+
+(ert-deftest emacsvox-eat-finder-cancel-and-quiet-echo ()
+  "Reverse layout, muted typing, no stale result on cancellation."
+  (let ((emacsvox-character-echo nil) (emacsvox-word-echo nil))
+    (emacsvox-eat-test--replay
+     40 7
+     (append
+      (emacsvox-eat-test--finder-start 'partial "private" t)
+      (list '(:key ?b) (emacsvox-eat-test--finder "b" '(beta) 1 "private" t)
+            '(:wait 100) '(:speech "beta, 1 match")
+            '(:key ?\C-c) "\e[2;1H\e[Jhost$ " '(:wait 100) '(:speech ready)
+            "echo ok" '(:wait 100) '(:speech)
+            '(:key ?\r) "\r\nok\r\nhost$ " '(:wait 100) '(:speech "ok\nhost$ ")
+            '(:sent "\rb\C-c\r"))))))
+
+(ert-deftest emacsvox-eat-finder-wrapped-command-and-delayed-return ()
+  "Preserve a caller over an empty line, a wrapped command and a late prompt."
+  (dolist (stop '(nil t))
+    (let ((command (concat "host$ " (make-string 34 ?x) " pick")))
+      (emacsvox-eat-test--replay
+       40 7
+       (list command '(:wait 100) (list :speech command)
+             '(:key ?\r) "\r\n" '(:wait 100) '(:speech)
+             (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3 nil nil 1)
+             '(:wait 100) '(:speech "alpha, 3 matches")
+             '(:key ?\r) "\e[3;1H\e[Jactual answer" '(:wait 100) '(:speech)
+             "\r\nhost$ " '(:wait 10)
+             (if stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
+               #'ignore)
+             '(:wait 100) (if stop '(:speech) '(:speech "actual answer" ready))
+             '(:sent "\r\r"))))))
+
+(ert-deftest emacsvox-eat-finder-delayed-highlight ()
+  "The count and selection can settle separately or arrive after cancellation."
+  (let ((emacsvox-character-echo t))
+    (dolist (expired '(nil t))
+      (emacsvox-eat-test--replay
+       40 7
+       (append
+        (emacsvox-eat-test--finder-start 'partial)
+        (list '(:key ?b)
+              (emacsvox-eat-test--finder "b" '("beta") 1 "stale")
+              '(:wait 110) '(:speech ?b)
+              (if expired '(:wait 2100) '(:wait 90))
+              (emacsvox-eat-test--finder "b" '(beta) 1 "private")
+              '(:wait 100) (if expired '(:speech) '(:speech "beta, 1 match"))
+              '(:sent "\rb")))))))
+
+(ert-deftest emacsvox-eat-finder-guards-and-controls ()
+  "Muted finder results cannot fall through to a preview or generic row speech."
+  (dolist (muted '(output focus typing paste))
+    (let ((emacsvox-character-echo nil) (emacsvox-word-echo nil))
+      (emacsvox-eat-test--replay
+       40 7
+       (append
+        (emacsvox-eat-test--finder-start "0 shell" "private")
+        (list (lambda ()
+                (pcase muted
+                  ('output (setq emacsvox-eat--alternate-screen-output nil))
+                  ('focus (setq emacsvox-eat-autospeak nil))
+                  ('typing (setq emacsvox-eat--alternate-screen-editing nil))
+                  ('paste (setq emacsvox-eat--output-skip-row-p 'protected))))
+              '(:key ?b) (emacsvox-eat-test--finder "b" '(beta) 1 "private")
+              '(:wait 100) (if (eq muted 'typing) '(:speech "beta, 1 match") '(:speech))
+              '(:sent "\rb")))))))
+
+(ert-deftest emacsvox-eat-finder-prompt-beside-query ()
+  "Screen can restore a shell immediately beside the last typed query."
+  (let ((emacsvox-character-echo nil) (emacsvox-word-echo nil))
+    (emacsvox-eat-test--replay
+     40 7
+     (append
+      (emacsvox-eat-test--finder-start "0 shell")
+      (list '(:key ?b) '(:key ?t)
+            (emacsvox-eat-test--finder "bt" '(beta) 1)
+            '(:wait 100) '(:speech "beta, 1 match")
+            '(:key ?\C-c) "host$ " '(:wait 100) '(:speech ready)
+            "echo done" '(:wait 100) '(:speech)
+            (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+            '(:key ?\r)
+            "\e[1;6r\e[6;16H\r\ndone\r\nhost$ "
+            '(:wait 100) '(:speech "done" ready) '(:sent "\rbt\C-c\r"))))))
+
+(ert-deftest emacsvox-eat-finder-split-echo ()
+  "A partial query must not announce an intermediate match."
+  (let ((emacsvox-character-echo t))
+    (emacsvox-eat-test--replay
+     40 7
+     (append (emacsvox-eat-test--finder-start 'direct nil)
+             (list '(:key ?b) '(:key ?t)
+                   (emacsvox-eat-test--finder "b" '(beta) 1)
+                   '(:wait 170) '(:speech)
+                   (emacsvox-eat-test--finder "bt" '(beta) 1)
+                   '(:wait 100) '(:speech "bt" "beta, 1 match")
+                   '(:sent "\rbt"))))))
+
+(ert-deftest emacsvox-eat-finder-result-beside-preview ()
+  "Only a confirmed appended result can be read beside the old preview frame."
+  (let ((emacsvox-character-echo nil) (emacsvox-word-echo nil))
+    (dolist (accept '(t nil))
+      (emacsvox-eat-test--replay
+       40 7
+       (append
+        (emacsvox-eat-test--finder-start "0 shell" "private")
+        (list '(:key ?b) '(:key ?t)
+              (emacsvox-eat-test--finder "bt" '(beta) 1 "private")
+              '(:wait 100) '(:speech "beta, 1 match")
+              (if accept '(:key ?\r) '(:key ?\C-c))
+              (if accept "\e[1;6r\e[6;5Hbeta\r\n\e[Khost$ " "host$ ")
+              '(:wait 100) (if accept '(:speech "beta" ready) '(:speech ready))
+              (if accept '(:sent "\rbt\r") '(:sent "\rbt\C-c"))))))))
+
+(ert-deftest emacsvox-eat-finder-needs-a-styled-field ()
+  "Ordinary numbered output ending at a greater-than prompt is not a finder."
+  (emacsvox-eat-test--replay
+   40 6
+   (list "\e[?1049h  0/3 ───────\r\n> " '(:wait 100) '(:speech)
+         (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+         '(:key ?x) "x" '(:wait 100) '(:speech) '(:sent "x"))))
+
+(ert-deftest emacsvox-eat-finder-concealed-and-ambiguous ()
+  "A concealed or duplicate match must stay out of automatic speech."
+  (let ((emacsvox-character-echo nil) (emacsvox-word-echo nil))
+    (dolist (choices '(("secret") (secret private) (secret)))
+      (emacsvox-eat-test--replay
+       40 7
+       (append
+        (emacsvox-eat-test--finder-start 'direct)
+        (list '(:key ?s)
+              (let ((display (emacsvox-eat-test--finder "s" choices (length choices))))
+                (if (equal choices '(secret))
+                    ;; EAT needs an explicit background to render
+                    ;; concealment on an inverse selection.
+                    (string-replace "secret" "\e[48;2;12;24;36;8msecret\e[m" display) display))
+              '(:wait 120) '(:speech) '(:sent "\rs")))))))
+
+(ert-deftest emacsvox-eat-finder-interrupted-turn ()
+  "The preview cannot finish a move. Stop and explicit review cancel it."
+  (dolist (interruption (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
+                              #'emacsvox-eat-test--review-text))
+    (emacsvox-eat-test--replay
+     40 7
+     (append
+      (emacsvox-eat-test--finder-start "[0] 0:bash*" "private")
+      (list '(:key up) (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3 "stale")
+            '(:wait 100) '(:speech) interruption
+            (emacsvox-eat-test--finder "" '("alpha" beta "gamma") 3 "private")
+            '(:wait 100) '(:speech)
+            '(:key down) (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3)
+            '(:wait 100) '(:speech "alpha") '(:sent "\r\e[A\e[B"))))))
 
 (ert-deftest emacsvox-eat-pager-replay-hidden-status-permissions ()
   "Hiding a multiplexer status line cannot enable page reading."

@@ -877,6 +877,20 @@ must not outweigh a different shell prompt above the exchange."
                    history)))
              (or (not first) (string-prefix-p prompt first))))))
 
+(defun emacsvox-eat--application-tail (line &optional column)
+  "Strip stale right-hand preview padding from a confirmed return LINE.
+Preserve spaces up to the shell cursor COLUMN when it is known."
+  (if (string-match (rx (* blank) "╰" (+ "─") "╯" (* blank) string-end) line)
+      (let ((cut (match-beginning 0)))
+        (substring line 0 (max cut (or (and column (emacsvox-eat--column-index line column)) 0))))
+    line))
+
+(defun emacsvox-eat--shell-line (screen line)
+  "Return LINE as used by the shell in SCREEN after a confirmed handover."
+  (if (and line (plist-get screen :shell-start))
+      (emacsvox-eat--application-tail line (plist-get screen :cursor-column))
+    line))
+
 (defun emacsvox-eat--alternate-prompt (screen &optional command)
   "Return a shell-like prompt ending at the visible cursor in SCREEN.
 If COMMAND is given, require it between the prompt and the cursor.
@@ -885,7 +899,7 @@ could belong to another pane."
   (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
               ((not (plist-get screen :cursor-past-margin)))
               (row (plist-get screen :cursor-row))
-              (input (nth row (plist-get screen :rows)))
+              (input (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows))))
               (cursor (plist-get screen :cursor-column))
               ((or (not command)
                    (and (= cursor (string-width input))
@@ -896,7 +910,9 @@ could belong to another pane."
               (prefix (string-trim-right line))
               ((string-match-p (rx (any "$#%>❯") string-end) prefix))
               ((<= (string-width prefix) column (string-width line)))
-              (prompt (substring line 0 (+ (length prefix) (- column (string-width prefix))))))
+              (start (or (car (plist-get screen :shell-start)) 0))
+              ((< start (length prefix)))
+              (prompt (substring line start (+ (length prefix) (- column (string-width prefix))))))
     (when (emacsvox-eat--alternate-prompt-consistent-p
            prompt (seq-take (plist-get screen :rows) row))
       prompt)))
@@ -904,10 +920,10 @@ could belong to another pane."
 (defun emacsvox-eat--alternate-shell-input (screen)
   "Return visible single-line input after a recognised prompt in SCREEN."
   (when-let* ((row (plist-get screen :cursor-row))
-              (line (nth row (plist-get screen :rows)))
+              (line (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows))))
               ((string-match (rx (any "$#%>❯") (+ blank)
                                  (group (+ nonl)) string-end)
-                             line))
+                             line (car (plist-get screen :shell-start))))
               (input (match-string 1 line))
               ((not (string-match-p "[│┃║|]" input)))
               ((emacsvox-eat--alternate-prompt screen input)))
@@ -1096,14 +1112,14 @@ Use only the application AREA so a clock can change independently."
               ((<= top start end (1- bottom)))
               (old (plist-get before :rows))
               (new (plist-get after :rows))
-              (input (nth start old))
+              (input (emacsvox-eat--shell-line before (nth start old)))
               ((not (string-blank-p input)))
               (row (+ top (emacsvox-eat--suffix-prefix-row-overlap
                            (emacsvox-eat--list-slice old top start)
                            (emacsvox-eat--list-slice new top end))))
               ((or (= row start)
                    (and (> row top) (>= end (- (cdr (plist-get after :size)) 2)))))
-              (echo (nth row new))
+              (echo (emacsvox-eat--shell-line before (nth row new)))
               ((string-prefix-p input echo))
               ;; A wrapped input could otherwise be read back as output.
               ((< (string-width echo) (car (plist-get after :size))))
@@ -1180,7 +1196,8 @@ The prompt must have preceded the input even when its echo arrived late."
         (unless (plist-get before :pager-action) (emacsvox-eat--cancel-submission)))
        ((and prompt (< row end))
         (when-let* ((input (nth (plist-get before :cursor-row) (plist-get before :rows)))
-                    ((string-prefix-p prompt input))
+                  (input (substring input (or (car (plist-get before :shell-start)) 0)))
+                  ((string-prefix-p prompt input))
                     ;; A shell can paint the space after its sign separately.
                     ((not (and (not (string-suffix-p " " prompt))
                                (string-prefix-p (concat prompt " ") input)))))

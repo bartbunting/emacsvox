@@ -416,6 +416,15 @@ The program title and clock can change without switching windows."
                     line)
       (list 'tmux (match-string 1 line) nil)))))
 
+(defun emacsvox-eat--snapshot-range-concealed-p (snapshot start end)
+  "Return non-nil when SNAPSHOT range START through END is concealed."
+  (cl-some
+   (lambda (run)
+     (and (< start (cadr run))
+          (< (car run) end)
+          (memq 'concealed (plist-get (caddr run) :traits))))
+   (plist-get snapshot :styles)))
+
 (defun emacsvox-eat--inverse-range-p (screen start end)
   "Whether adjacent inverse runs cover START through END exclusive in SCREEN.
 Restoring part of a caption can split the highlighting into several runs."
