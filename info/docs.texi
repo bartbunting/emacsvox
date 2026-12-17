@@ -12562,11 +12562,9 @@ contents of a @code{div} element.
 These elements often appear many times on a page, and can be
 deeply nested, making it difficult to focus on the relevant
 content on the page, e.g. news sites.
-Commands @code{emacsvox-eww-dive-into-div}
-help  in such cases, @kbd{C-d} renders the @code{div} containing
-point in a separate buffer
- As with the filtering commands, @kbd{l} returns to the
-buffer where these commands were executed.
+Use @kbd{C-d} to focus on the innermost @code{div} at point.
+The section opens in the same EWW buffer.  Use @kbd{DEL} or
+@kbd{l} to return to the previous view.
 Long-term users of Emacsvox who still remember Emacs-W3 will
 recognize this as the @strong{focus} command implemented by
 Emacsvox for W3.
@@ -12846,7 +12844,8 @@ Delete the saved EWW mark NAME.
 @findex emacsvox-eww-dive-into-div
 
 @format
-Focus on current div by rendering it in a new buffer.
+Focus on the innermost div at point in this EWW buffer.
+Use M-x emacsvox-eww-restore to return to the previous view.
 @end format
 @end deffn
 
@@ -19614,7 +19613,8 @@ This module speech-enables package.el with a few convenience commands.
 @findex emacsvox-package-next-line
 
 @format
-Move to next line and speak it.
+Move to the next package and read its summary.
+A prefix gives the number of rows to move.  Zero reviews the current row.
 @end format
 @end deffn
 
@@ -19623,7 +19623,8 @@ Move to next line and speak it.
 @findex emacsvox-package-previous-line
 
 @format
-Move to next line and speak it.
+Move to the previous package and read its summary.
+A prefix gives the number of rows to move.  Zero reviews the current row.
 @end format
 @end deffn
 
@@ -19632,7 +19633,7 @@ Move to next line and speak it.
 @findex emacsvox-package-summarize-line
 
 @format
-Succinct Summary.
+Read the name and description of the current package.
 @end format
 @end deffn
 

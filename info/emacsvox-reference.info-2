@@ -2256,10 +2256,9 @@ that is helpful as a dual to filtering, namely, displaying a specific
 portion of a page, typically the contents of a ‘div’ element.  These
 elements often appear many times on a page, and can be deeply nested,
 making it difficult to focus on the relevant content on the page, e.g.
-news sites.  Commands ‘emacsvox-eww-dive-into-div’ help in such cases,
-‘C-d’ renders the ‘div’ containing point in a separate buffer As with
-the filtering commands, ‘l’ returns to the buffer where these commands
-were executed.  Long-term users of Emacsvox who still remember Emacs-W3
+news sites.  Use ‘C-d’ to focus on the innermost ‘div’ at point.  The
+section opens in the same EWW buffer.  Use ‘DEL’ or ‘l’ to return to the
+previous view.  Long-term users of Emacsvox who still remember Emacs-W3
 will recognize this as the *focus* command implemented by Emacsvox for
 W3.
 
@@ -2505,7 +2504,8 @@ success on various Web sites.
 
  -- Command: emacsvox-eww-dive-into-div
 
-     Focus on current div by rendering it in a new buffer.
+     Focus on the innermost div at point in this EWW buffer.
+     Use M-x emacsvox-eww-restore to return to the previous view.
 
 2.161.10.5 emacsvox-eww-fillin-field
 ....................................
@@ -8129,21 +8129,23 @@ package.el with a few convenience commands.
 
  -- Command: emacsvox-package-next-line
 
-     Move to next line and speak it.
+     Move to the next package and read its summary.
+     A prefix gives the number of rows to move.  Zero reviews the current row.
 
 2.243.1.2 emacsvox-package-previous-line
 ........................................
 
  -- Command: emacsvox-package-previous-line
 
-     Move to next line and speak it.
+     Move to the previous package and read its summary.
+     A prefix gives the number of rows to move.  Zero reviews the current row.
 
 2.243.1.3 emacsvox-package-summarize-line
 .........................................
 
  -- Command: emacsvox-package-summarize-line
 
-     Succinct Summary.
+     Read the name and description of the current package.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-paths,  Next: emacsvox-perl,  Prev: emacsvox-package,  Up: Emacsvox Commands And Options
