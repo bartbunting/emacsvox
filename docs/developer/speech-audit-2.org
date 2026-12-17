@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-17
+#+date: 2026-12-18
 #+startup: overview
 
 * Scope and evidence
@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =0f92a987a= the branch differs from =2c27b7204= in
-89 Lisp files, including 45 integrations, and 85 test files.
+integrations. At =cfd8e01a7= the branch differs from =2c27b7204= in
+90 Lisp files, including 45 integrations, and 85 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -81,7 +81,9 @@ Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-1. Continue with Markdown code blocks, links, tasks and table reading.
+1. Check shared button navigation, activation and line reading.
+   An inactive button can sound live after it moves or disappears.
+   Return to Markdown prefixes, footnotes, edits and table reading.
    Then check Notmuch, shell interaction and Flyspell.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
@@ -2481,15 +2483,54 @@ such as C# follows the punctuation setting. All 49 Markdown batch
 tests passed. Both versions passed nine focused graphical tests.
 (=fd67aab01=)
 
-** Reproduced cases to follow up
+** Reading code and its fences
 
-A shell comment in a fenced example can sound like a heading.
-Check the roles, voices and cues for other code lines too.
+A comment in a code example could sound like a heading. Checkbox
+syntax could trigger two mark sounds. A closing fence sounded like
+another opening. An explicitly protected language name could survive
+in semantic facts even when speech masked it. (=9888c2486=, =6a31e4c35=)
 
-Meta n and Meta p can claim a successful jump while staying on the
-same link. Check adjacent links in plain Markdown Mode as well.
-A link with no label or destination can raise an empty submission
-error. Check explicit table reading separately from line reading.
+Line reading follows Markdown Mode’s code boundaries. A working
+checkbox keeps its button sound in a sample. Reading mode says
+“Code block” with the language, then “End of code block” at the
+closing fence. Rules can match =:markdown-code-part= with =opening=,
+=body= or =closing=. See =emacsvox-markdown-code-close-customization=
+for examples that replace or suppress the closing sound and words.
+
+** Reading and changing tasks
+
+An embedded button could start the task sound again. Numbered items
+lost their checked state. Line reading gives one mark sound and keeps
+the state, list kind and voices. Reading mode names the state even
+when the item has no title. (=60150fb96=)
+
+A checkbox edit could be silent. =C-c C-x C-x=, =C-c C-d= and button
+activation now give one change sound and the new state and item.
+Try toggling from a continuation line and inside a code sample.
+The dedicated shortcut says “No checkbox” when there is none.
+Programmatic changes stay quiet. (=14df36bc2=)
+
+** Navigating links
+
+At an edge, =M-n= or =M-p= could name the current link again.
+Both commands now leave point in place and say “No next link” or
+“No previous link”. A link without a label or destination gives
+the button sound and “Empty link”. (=e7972fa35=)
+
+With adjacent links, Markdown Mode could skip a link or open its
+neighbour. In View mode, Emacs could also adjust point after speech.
+Interactive jumps now check which link the opener can follow and
+preserve that position. The opener and programmatic searches keep
+their original behaviour. (=cfd8e01a7=)
+
+Use =[One](a)[Two](b) [Three](c)= and try both directions. Include
+images, reference links and wiki links. A graphical test sends real
+keys and intercepts the destination before a file or browser opens.
+The two Emacs versions and compiled Emacs 31 each passed 68 graphical
+tests and 98 key checks. The installed and pinned packages each passed
+67 batch tests with one graphical skip. A separate Emacs 31 check
+covered 4,480 movements through pairs and triples. Listen for the
+link voice, the single task sound and the change back from code.
 
 * Search and replacement
 
