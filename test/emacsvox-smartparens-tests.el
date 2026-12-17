@@ -208,6 +208,56 @@
               (should (eq (plist-get facts :code-edit-kind)
                           (if (symbolp key) 'kill-symbol 'kill-word))))))))))
 
+(ert-deftest emacsvox-smartparens-delete-reports-removed-words-and-symbols ()
+  "The delete commands leave the kill ring alone, including for negative counts."
+  (pcase-dolist
+      (`(,command ,input ,position ,count ,result ,removed ,role ,kind)
+       '((sp-delete-word "one (two) three" 6 2 "one () " "two three" word delete-word)
+         (sp-backward-delete-word "abcXYZ" 4 -1 "abc" "XYZ" word delete-word)
+         (sp-delete-symbol "my-label other-label" 10 1
+                           "my-label " "other-label" symbol delete-symbol)
+         (sp-backward-delete-symbol "my-label other-label" 10 1
+                                    "other-label" "my-label" symbol delete-symbol)))
+    (ert-info ((symbol-name command))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (smartparens-strict-mode 1)
+        (insert input)
+        (goto-char position)
+        (let* ((kill-ring (list "Earlier")) (kill-ring-yank-pointer kill-ring)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (out (emacsvox-test--command-output command count))
+               (wire (car out)) (plans (cadr out)))
+          (should (equal (buffer-string) result))
+          (should (equal kill-ring '("Earlier")))
+          (should-not (string-search "Earlier" wire))
+          (should (string-search removed wire))
+          (should (= 2 (length (split-string wire "delete-object"))))
+          (should (= (length plans) 1))
+          (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+            (should (eq role (plist-get facts :syntax-role)))
+            (should (eq kind (plist-get facts :code-edit-kind)))
+            (should (memq 'object-changed (plist-get facts :events)))))))))
+
+(ert-deftest emacsvox-smartparens-zero-word-count-keeps-point-and-text ()
+  "A zero count must not bounce between the forward and backward commands."
+  (dolist (command '(sp-kill-word sp-backward-kill-word sp-kill-symbol sp-backward-kill-symbol
+                     sp-delete-word sp-backward-delete-word sp-delete-symbol sp-backward-delete-symbol))
+    (ert-info ((symbol-name command))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (smartparens-strict-mode 1)
+        (insert "one two")
+        (goto-char 4)
+        (let* ((kill-ring (list "Earlier")) (kill-ring-yank-pointer kill-ring)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               (out (emacsvox-test--command-output command 0)))
+          (should (= (point) 4))
+          (should (equal (buffer-string) "one two"))
+          (should (equal kill-ring '("Earlier")))
+          (should-not (cadr out))
+          (should-not (string-match-p "^[qlapt] " (car out))))))))
+
 (ert-deftest emacsvox-smartparens-kill-and-copy-leave-the-clipboard-alone ()
   "A command must not import the clipboard to learn what it just did."
   (dolist (command '(sp-copy-sexp sp-kill-sexp sp-backward-kill-sexp))

@@ -228,9 +228,24 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
         emacsvox--advice-sp--splice-sexp-do-killing-around)
       emacsvox-smartparens--advice)
 
+(defconst emacsvox-smartparens--word-edits
+  '((sp-kill-word              word   kill-word)
+    (sp-backward-kill-word     word   kill-word)
+    (sp-delete-word            word   delete-word)
+    (sp-backward-delete-word   word   delete-word)
+    (sp-kill-symbol            symbol kill-symbol)
+    (sp-backward-kill-symbol   symbol kill-symbol)
+    (sp-delete-symbol          symbol delete-symbol)
+    (sp-backward-delete-symbol symbol delete-symbol))
+  "Smartparens commands with their syntax role and edit kind.")
+
 (defun emacsvox-smartparens--kill-around (target original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report only TARGET's own changes."
   (cond
+   ;; At zero, Smartparens calls the opposite direction with zero again.
+   ((and (eq (car arguments) 0) (assq target emacsvox-smartparens--word-edits)
+         (ems-interactive-p target))
+    nil)
    ((or (not (eq target ems--interactive-fn-name))
         (emacsvox-aural--password-input-start))
     (apply original arguments))
@@ -239,16 +254,15 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
         (and (eq target 'sp--kill-or-copy-region) (nth 2 arguments)))
     (ems-interactive-p target)
     (emacsvox-smartparens--copy-around target original arguments))
-   ((memq target '(sp-kill-word sp-backward-kill-word sp-kill-symbol sp-backward-kill-symbol))
-    (let ((word (memq target '(sp-kill-word sp-backward-kill-word))))
+   ((assq target emacsvox-smartparens--word-edits)
+    (let ((edit (alist-get target emacsvox-smartparens--word-edits)))
       (emacsvox--deletion-around
        target original arguments " "
        (lambda (text)
          (emacsvox-aural-submit
           text :module 'smartparens :occasion 'edit
           :facts (list :role 'code-construct :events '(object-changed)
-                       :syntax-role (if word 'word 'symbol)
-                       :code-edit-kind (if word 'kill-word 'kill-symbol))
+                       :syntax-role (car edit) :code-edit-kind (cadr edit))
           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object)))))))
    ((memq target '(sp-raise-sexp sp-splice-sexp-killing-around
                    sp-splice-sexp-killing-forward sp-splice-sexp-killing-backward))
@@ -266,12 +280,13 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
      target original arguments " "
      (lambda (text) (emacsvox-smartparens--report-kill target text))))))
 
-(dolist (target '(sp-kill-word sp-backward-kill-word sp-kill-symbol sp-backward-kill-symbol
-                  sp-kill-whole-line sp-kill-region sp-backward-kill-sexp
-                  sp-splice-sexp-killing-around sp-splice-sexp-killing-backward
-                  sp-raise-sexp sp-splice-sexp-killing-forward sp-kill-sexp
-                  sp-kill-hybrid-sexp sp-copy-sexp sp-backward-copy-sexp
-                  sp--kill-or-copy-region))
+(dolist (target (append
+                 (mapcar #'car emacsvox-smartparens--word-edits)
+                 '(sp-kill-whole-line sp-kill-region sp-backward-kill-sexp
+                   sp-splice-sexp-killing-around sp-splice-sexp-killing-backward
+                   sp-raise-sexp sp-splice-sexp-killing-forward sp-kill-sexp
+                   sp-kill-hybrid-sexp sp-copy-sexp sp-backward-copy-sexp
+                   sp--kill-or-copy-region)))
   (let ((advice-function
          (intern (format "emacsvox--advice-%s-around" target))))
     (eval
