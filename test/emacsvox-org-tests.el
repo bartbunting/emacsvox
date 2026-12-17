@@ -2803,35 +2803,55 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-org-agenda-line-change-owns-result ()
-  "An agenda entry mutation speaks its resulting line, not Org's message."
-  (with-temp-buffer
-    (insert "  TODO Ship release")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'org-agenda-priority)
-          (emacsvox-speak-messages t)
-          message-state
-          submissions)
-      (cl-letf
-          (((symbol-function 'current-message)
-            (lambda () "Priority changed"))
-           ((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push (cons content arguments) submissions))))
-        (emacsvox--advice-org-agenda-priority-around
-         (lambda (&rest _)
-           (setq message-state emacsvox-speak-messages))))
-      (should-not message-state)
-      (should (= (length submissions) 1))
-      (should
-       (equal
-        (substring-no-properties (caar submissions))
-        "  TODO Ship release"))
-      (should
-       (equal
-        (plist-get (cdar submissions) :facts)
-        '(:role org-agenda-entry :events (state-changed)
-          :org-action priority-changed))))))
+(ert-deftest emacsvox-org-agenda-priority-changes-and-removal ()
+  "Check the edited heading, priority voice, action and cue against the command."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (let ((emacsvox-speak-messages nil))
+       (dolist (step '((org-agenda-priority ?b "B" t) (org-agenda-priority ?b "B" nil)
+                       (org-agenda-priority-up nil "A" t) (org-agenda-priority-up nil nil t)
+                       (org-agenda-priority-down nil "B" t)))
+         (pcase-let* ((`(,command ,key ,priority ,changed) step)
+                      (unread-command-events (when key (list key)))
+                      (`(,wire ,plans ,history)
+                       (emacsvox-test--org-command-output command nil t)))
+           (with-current-buffer source
+             (goto-char (point-min))
+             (should (equal (and (looking-at org-priority-regexp) (match-string 2))
+                            priority)))
+           (should (equal (emacsvox-test--org-queued-words wire)
+                          (list "Priority" (or priority "removed") "Apples")))
+           (should (eq (not (string-search "/button." wire)) (not changed)))
+           (should (= 1 (length history)))
+           (dolist (plan plans)
+             (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+               (should (eq (plist-get facts :role) 'org-agenda-entry))
+               (should (eq (plist-get facts :org-action) (and changed 'priority-changed)))))))))))
+
+(ert-deftest emacsvox-org-priority-score-is-an-inspection ()
+  "Read Org's actual score on each request in the agenda and the source file."
+  (dolist (agenda '(t nil))
+    (emacsvox-test--org-with-tasks
+     agenda
+     (lambda (source)
+       (let ((emacsvox-speak-messages nil)
+             (snapshot (with-current-buffer source (buffer-string))))
+         (dolist (command (list (if agenda 'org-agenda-priority 'org-priority)
+                                'org-priority-show 'org-show-priority))
+           (dotimes (_ 2)
+             (pcase-let* ((prefix (when (memq command '(org-agenda-priority org-priority)) '(4)))
+                          (`(,wire ,plans ,history)
+                           (emacsvox-test--org-command-output command prefix t))
+                          (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+               (should (equal snapshot (with-current-buffer source (buffer-string))))
+               (should (equal (emacsvox-test--org-queued-words wire) '("Priority" "is" "2000")))
+               (should-not (string-search "/button." wire))
+               (should (= 1 (length history)))
+               (should (eq (plist-get facts :role) (if agenda 'org-agenda-entry 'heading)))
+               (should-not (plist-get facts :events))
+               (should-not (plist-get facts :org-action)))))))
+     "* TODO [#A] Apples\n* TODO Bananas\n")))
 
 (ert-deftest emacsvox-org-agenda-filter-preserves-informative-message ()
   "An agenda filter submits Org's final message once through native policy."
@@ -3492,35 +3512,23 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (eq (plist-get (cdar submissions) :occasion) 'navigation)))))
 
 (ert-deftest emacsvox-org-document-state-owns-message-and-result ()
-  "An interactive metadata command is quiet and submits its changed heading."
+  "A priority edit announces the changed heading once, even on a repeated value."
   (with-temp-buffer
     (emacsvox-test--activate-org-mode #'org-mode)
     (insert "* Task")
     (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'org-priority)
-          (emacsvox-speak-messages t)
-          message-state
-          submissions)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push (cons content arguments) submissions))))
-        (should
-         (eq
-          'changed
-          (emacsvox--advice-org-priority-around
-           (lambda (&rest _)
-             (setq message-state emacsvox-speak-messages)
-             'changed)))))
-      (should-not message-state)
-      (should (= (length submissions) 1))
-      (should
-       (equal
-        (plist-get (cdar submissions) :facts)
-        '(:role heading :level 1 :visibility expanded
-          :events (state-changed) :org-action priority-changed)))
-      (should
-       (eq (plist-get (cdar submissions) :occasion) 'state-change)))))
+    (let ((emacsvox-speak-messages t))
+      (dolist (change '(priority-changed nil))
+        (pcase-let* ((unread-command-events (list ?a))
+                     (`(,wire ,plans ,history)
+                      (emacsvox-test--org-command-output 'org-priority nil t))
+                     (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+          (should (equal (buffer-string) "* [#A] Task"))
+          (should (string-search "Task" wire))
+          (should (= 1 (length history)))
+          (should (eq (plist-get facts :role) 'heading))
+          (should (eq (plist-get facts :org-action) change))
+          (should (equal (plist-get facts :events) (and change '(state-changed)))))))))
 
 (ert-deftest emacsvox-org-subtree-feedback-is-target-aware ()
   "Only the matching subtree command submits its resulting line."

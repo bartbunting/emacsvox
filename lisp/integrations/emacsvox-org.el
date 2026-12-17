@@ -1595,10 +1595,7 @@ FALLBACK is used when neither provides useful content."
 
 (cl-loop
  for (target action icon) in
- '((org-agenda-priority priority-changed button)
-   (org-agenda-priority-up priority-changed button)
-   (org-agenda-priority-down priority-changed button)
-   (org-agenda-do-date-earlier planning-changed button)
+ '((org-agenda-do-date-earlier planning-changed button)
    (org-agenda-do-date-later planning-changed button)
    (org-agenda-schedule planning-changed button)
    (org-agenda-deadline planning-changed button)
@@ -2671,10 +2668,69 @@ Only use the change cue when CHANGED is non-nil."
     (emacsvox-org-speak-line-semantically
      'state-change 'state-changed action icon)))
 
+(defun emacsvox-org--priority-score (original arguments)
+  "Read the score Org shows when calling ORIGINAL with ARGUMENTS."
+  (let* (score
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (args result)
+            (if (equal (car args) "Priority is %d")
+                (setq score (apply #'format args))
+              (and outer (funcall outer args result))))))
+    (prog1 (apply original arguments)
+      (when score
+        (emacsvox-org--submit-text
+         score (if (derived-mode-p 'org-agenda-mode)
+                   '(:role org-agenda-entry)
+                 (or (emacsvox-org-heading-facts) '(:role org-content)))
+         'inspection)))))
+
+(defun emacsvox-org--task-priority ()
+  "Return the task's explicit priority in its configured face."
+  (let ((entry (if (derived-mode-p 'org-agenda-mode)
+                   (org-get-at-bol 'org-hd-marker) (point-marker))))
+    (when (and entry (marker-buffer entry))
+      (org-with-point-at entry
+        (unless (org-before-first-heading-p)
+          (org-back-to-heading t)
+          (when (looking-at org-priority-regexp)
+            (let ((value (match-string-no-properties 2)))
+              (propertize value 'face (org-get-priority-face (org-priority-to-value value))))))))))
+
+(defun emacsvox-org--change-priority (original arguments)
+  "Report the priority after calling ORIGINAL with ARGUMENTS."
+  (let ((before (emacsvox-org--task-priority))
+        (emacsvox-speak-messages nil))
+    (prog1 (apply original arguments)
+      (let* ((after (emacsvox-org--task-priority))
+             (changed (not (equal before after))))
+        (cond
+         ((derived-mode-p 'org-agenda-mode)
+          (emacsvox-org--present-agenda-task
+           (concat "Priority " (or after "removed")) (and changed 'priority-changed)))
+         (changed (emacsvox-org--present-document-state 'priority-changed 'button))
+         (t (emacsvox-org-speak-line-semantically 'inspection nil)))))))
+
+(cl-loop
+ for target in '(org-priority org-agenda-priority org-agenda-priority-up
+                 org-agenda-priority-down org-priority-show org-show-priority)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Distinguish showing a priority score from editing a priority."
+       (cond
+        ((not (ems-interactive-p ',target)) (apply original arguments))
+        ((or (memq ',target '(org-priority-show org-show-priority))
+             (equal (car arguments) '(4)))
+         (emacsvox-org--priority-score original arguments))
+        (t (emacsvox-org--change-priority original arguments))))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
 (cl-loop
  for (target action icon) in
- '((org-priority priority-changed button)
-   (org-set-tags-command tags-changed button)
+ '((org-set-tags-command tags-changed button)
    (org-schedule planning-changed button)
    (org-deadline planning-changed button)
    (org-set-effort effort-changed button)
