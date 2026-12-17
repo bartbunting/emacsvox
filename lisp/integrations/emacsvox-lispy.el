@@ -282,14 +282,39 @@
 (push '(lispy-new-copy :after emacsvox--advice-lispy-new-copy-after)
       emacsvox-lispy--advice)
 
+(declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
+
+(defun emacsvox-lispy--kill-around (target original arguments)
+  "Read the text removed by TARGET, even if Lispy did not save a kill."
+  (let ((word (memq target '(lispy-kill-word lispy-backward-kill-word))))
+    (emacsvox--deletion-around
+     target original arguments (and word " ")
+     (lambda (text)
+       (emacsvox-aural-submit
+        (emacsvox-speak--copy-content text text)
+        :module 'lispy :occasion 'edit
+        :facts (append (list :role 'code-construct :events '(object-changed)
+                             :code-edit-kind target)
+                       (when word '(:syntax-role word)))
+        :compatibility-actions
+        (list (emacsvox-aural-compatibility-icon 'delete-object)))))))
+
+(dolist (target '(lispy-kill lispy-kill-word lispy-backward-kill-word
+                  lispy-kill-sentence))
+  (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+    (eval
+     `(defun ,function (original &rest arguments)
+        ,(format "Report the text removed by %s." target)
+        (emacsvox-lispy--kill-around ',target original arguments)))
+    (push (list target :around function) emacsvox-lispy--advice)))
+
 (defun emacsvox-lispy--kill-feedback ()
   "Speak text killed by Lispy."
   (emacsvox-icon 'delete-object)
   (tts-speak (current-kill 0 nil)))
 
 (emacsvox-lispy--register-after-group
- '(lispy-kill lispy-kill-word lispy-backward-kill-word
-   lispy-kill-sentence lispy-kill-at-point)
+ '(lispy-kill-at-point)
  #'emacsvox-lispy--kill-feedback)
 
 (declare-function emacsvox--yank-text "emacsvox-advice" (start end))
