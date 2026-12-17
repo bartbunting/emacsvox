@@ -1033,6 +1033,28 @@ final cell.  GNU Screen can also omit that one cell."
   (or (equal prompt "(END)") (string-suffix-p " (END)" prompt)
       (string-suffix-p " (END" prompt)))
 
+(defun emacsvox-eat--less-opening-offset (before area body)
+  "Count rows above a short document in the opening BODY of AREA.
+GNU Screen can leave shell history visible.  Require an exact match
+through the submitted command in BEFORE.  Other displays can pad
+the opening page with empty rows."
+  (let ((overlap
+         (and (plist-get before :alternate-screen)
+              (emacsvox-eat--suffix-prefix-row-overlap
+               (emacsvox-eat--list-slice (plist-get before :rows) (plist-get area :top)
+                            (1+ (plist-get before :cursor-row)))
+               body))))
+    (if (and overlap (> overlap 0)) overlap
+      (cl-loop for row in body while (string-blank-p row) count t))))
+
+(defun emacsvox-eat--less-page-rows (area body prompt)
+  "Return the same document rows for speech and review of BODY in AREA.
+Remove tilde padding only at a confirmed end PROMPT."
+  (let ((rows (nthcdr (or (plist-get area :document-offset) 0) body)))
+    (if (emacsvox-eat--less-end-p prompt)
+        (reverse (seq-drop-while (lambda (row) (equal row "~")) (reverse rows)))
+      rows)))
+
 (defun emacsvox-eat--less-prompt-p (screen area &optional filename)
   "Check a navigation prompt in AREA of SCREEN or an opening FILENAME."
   (let ((status (emacsvox-eat--pager-prompt screen)))
@@ -1104,6 +1126,9 @@ those updates.  Never carry a pending key to the new size."
               ((emacsvox-eat--same-area-p area current))
               (body (emacsvox-eat--pager-document new current))
               (prompt (emacsvox-eat--pager-prompt new)))
+    (when (and (plist-get area :document-offset)
+               (equal body (emacsvox-eat--document-rows area (plist-get old :rows))))
+      (setq current (plist-put current :document-offset (plist-get area :document-offset))))
     (cond
      ((or (emacsvox-eat--less-prompt-p new current)
           (and (not (plist-get area :search))
@@ -1189,12 +1214,11 @@ Compare with the screen at the key press even across several redraws."
         (when-let* ((row (emacsvox-eat--exposed-row old body direction)))
           (list area :pager-line row))
       (when (emacsvox-eat--page-complete-p action before old body prompt)
-        (when (emacsvox-eat--less-end-p prompt)
-          ;; Versions of less pad short files above with empty rows or
-          ;; below with tildes.
-          (when (plist-get action :filename)
-            (setq body (seq-drop-while #'string-blank-p body)))
-          (setq body (nreverse (seq-drop-while (lambda (row) (equal row "~")) (reverse body)))))
+        (when (and (plist-get action :filename) (emacsvox-eat--less-end-p prompt))
+          (let ((offset (emacsvox-eat--less-opening-offset before area body)))
+            (when (> offset 0)
+              (setq area (plist-put area :document-offset offset)))))
+        (setq body (emacsvox-eat--less-page-rows area body prompt))
         (and body (list area :less-page body))))))
 
 (defun emacsvox-eat--pager-at-prompt (screen)

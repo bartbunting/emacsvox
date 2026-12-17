@@ -2202,6 +2202,36 @@ the status above the shell."
             '(:wait 100) (if (equal prompt "other.org (END)") '(:speech) '(:speech "one\ntwo"))
             '(:sent "\r"))))))
 
+(ert-deftest emacsvox-eat-pager-replay-short-file-below-history ()
+  "GNU Screen can keep earlier output and the less command above a short file."
+  (dolist (lines '("old four\r\nhost$ less tiny\r\none\r\ntwo"
+                   "host$ less tiny\r\none\r\n\r\ntwo"))
+    (let ((expected (if (string-prefix-p "old" lines) "one\ntwo" "one\n\ntwo")))
+      (emacsvox-eat-test--replay
+       40 6
+       (list
+        (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row "0 bash")
+                "\e[Hold one\r\nold two\r\nold three\r\nold four\r\nhost$ less tiny")
+        '(:wait 100) '(:speech) '(:key ?\r)
+        (concat "\e[H\e[J" lines "\r\ntiny (END)\e[6;1H" (emacsvox-eat-test--status-row "0 less")
+                "\e[5;11H")
+        '(:wait 100) (list :speech expected)
+        (concat "\e[6;1H" (emacsvox-eat-test--status-row "0 less 12:02") "\e[5;11H")
+        '(:wait 100) '(:speech)
+        #'emacsvox-eat-speak-active-area (list :speech expected)
+        '(:key ?\s) "\r\e[K(END)" '(:wait 1100) '(:speech)
+        #'emacsvox-eat-speak-active-area (list :speech expected) '(:sent "\r "))))))
+
+(ert-deftest emacsvox-eat-pager-replay-short-file-review ()
+  "Active review skips the same padding as the opening page."
+  (emacsvox-eat-test--replay
+   40 5
+   (append
+    (emacsvox-eat-test--shell-start "less tiny" nil)
+    '((:key ?\r) "\r\n\e[?1049h\e[3;1Hone\r\ntwo\r\ntiny (END)"
+      (:wait 100) (:speech "one\ntwo")
+      emacsvox-eat-speak-active-area (:speech "one\ntwo") (:sent "\r")))))
+
 (ert-deftest emacsvox-eat-pager-replay-failed-launch ()
   "A failed launch is a shell reply.  A later colon cannot revive it."
   (emacsvox-eat-test--replay

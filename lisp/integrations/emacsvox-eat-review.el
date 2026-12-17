@@ -272,10 +272,8 @@ An unresolved split must never widen the request to a whole terminal."
               (vim (emacsvox-eat--vim-review-rows screen))
               ((plist-get emacsvox-eat--alternate-submission :pager-action) nil)
               (pager
-               (let ((document (emacsvox-eat--pager-document screen area)))
-                 (if (emacsvox-eat--less-end-p (emacsvox-eat--pager-prompt screen))
-                     (reverse (seq-drop-while (lambda (s) (equal s "~")) (reverse document)))
-                   document)))
+               (emacsvox-eat--less-page-rows
+                area (emacsvox-eat--pager-document screen area) (emacsvox-eat--pager-prompt screen)))
               (t
                (let ((lines (emacsvox-eat--list-slice rows (plist-get area :top)
                                                   (min (length rows) (plist-get area :bottom)))))
