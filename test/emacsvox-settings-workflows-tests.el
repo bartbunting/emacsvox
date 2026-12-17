@@ -1383,6 +1383,22 @@
                       emacsvox-settings-integrations--eat-options))
     (should-not (file-exists-p custom-file))))
 
+(ert-deftest emacsvox-settings-integrations-eat-search-by-application ()
+  "Find the relevant switch by application without changing either value."
+  (skip-unless (require 'eat nil t))
+  (require 'emacsvox-eat)
+  (dolist (term '("GNU Screen editing" "tmux editing" "GNU Screen output" "less pages"))
+    (ert-info ((format "Search for %s" term))
+      (emacsvox-test--with-settings
+        (with-current-buffer source (eat-mode))
+        (execute-kbd-macro (vconcat (kbd "/") term (kbd "RET")))
+        (should (eq (emacsvox-test--menu-focused-command)
+                    (if (string-suffix-p "editing" term)
+                        'emacsvox-settings-integrations--eat-editing
+                      'emacsvox-settings-integrations--eat-output)))
+        (should-not (buffer-local-value 'emacsvox-eat--alternate-screen-editing source))
+        (should-not (buffer-local-value 'emacsvox-eat--alternate-screen-output source))))))
+
 (ert-deftest emacsvox-settings-integrations-eat-output-search ()
   "Finding output feedback focuses the switch without enabling or saving it."
   (skip-unless (require 'eat nil t))

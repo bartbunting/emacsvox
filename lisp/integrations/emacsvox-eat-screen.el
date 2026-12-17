@@ -399,6 +399,159 @@ Only public EAT terminal accessors and rendered buffer properties are used."
        :title (emacsvox-eat--sanitize-metadata-value title)
        :cwd (emacsvox-eat--sanitize-metadata-value default-directory)))))
 
+(defun emacsvox-eat--tmux-window (line)
+  "Identify the session and active window on a default tmux status LINE.
+The program title and clock can change without switching windows."
+  (when (and line
+             (string-match (rx string-start "[" (group (+ (not (any "]")))) "]"
+                               (*? anything) blank (group (+ digit)) ":"
+                               (+ (not blank)) "*")
+                           line))
+    (list 'tmux (match-string 1 line) (match-string 2 line))))
+
+(defun emacsvox-eat--inverse-range-p (screen start end)
+  "Whether adjacent inverse runs cover START through END exclusive in SCREEN.
+Restoring part of a caption can split the highlighting into several runs."
+  (seq-some (lambda (run)
+              (when (and (<= (car run) start) (< start (cadr run))
+                         (memq 'inverse-like (plist-get (caddr run) :traits)))
+                (setq start (cadr run))
+                (>= start end)))
+            (plist-get screen :styles)))
+
+(defun emacsvox-eat--screen-caption (screen line &optional offset)
+  "Identify a GNU Screen caption LINE at OFFSET or at the bottom of SCREEN.
+The default window number is padded.  Require a full inverse row so
+ordinary numbered text remains part of the application."
+  (when (and line
+             (string-match (rx string-start (* blank) (group (+ digit)) (+ blank) (not blank))
+                           line)
+             (= (string-width line) (car (plist-get screen :size))))
+    (let* ((start (or offset (- (length (plist-get screen :text)) (length line))))
+           (end (+ start (length line))))
+      (when (emacsvox-eat--inverse-range-p screen start end)
+        (list 'screen (match-string 1 line))))))
+
+(defun emacsvox-eat--application-area (screen &optional direct)
+  "Locate the application rows in SCREEN, with an exclusive bottom.
+DIRECT means the application took over the main terminal itself.
+Otherwise recognise one outer status row or a numbered Screen caption.
+Keep the original screen intact for explicit review."
+  (let* ((rows (plist-get screen :rows))
+         (height (cdr (plist-get screen :size)))
+         (outer (and (not direct) (plist-get screen :alternate-screen)))
+         (top (and outer (or (emacsvox-eat--tmux-window (car rows))
+                             (emacsvox-eat--screen-caption screen (car rows) 0))))
+         (last (and outer (nth (1- height) rows)))
+         (bottom (and last
+                      (or (emacsvox-eat--tmux-window last)
+                          (emacsvox-eat--screen-caption screen last)))))
+    (list :top (if top 1 0)
+          :bottom (if (or bottom
+                          (and last (string-match-p
+                                     (rx string-start "[" (+ (not (any "]"))) "]"
+                                         (* blank) string-end)
+                                     last)))
+                      (1- height) height)
+          :window (or top bottom) :direct direct)))
+
+(defun emacsvox-eat--bottom-notice-p (old new area)
+  "Check for a padded inverse message below or over AREA in NEW.
+GNU Screen can replace the caption or application prompt with a visual
+bell.  The cursor follows the message.  All rows above it must match OLD."
+  (when-let* (((not (plist-get area :direct)))
+              ((memq (car (plist-get area :window)) '(nil screen)))
+              ((plist-get new :alternate-screen))
+              (rows (plist-get new :rows))
+              ((= (1+ (plist-get new :cursor-row)) (length rows)
+                  (cdr (plist-get new :size))))
+              (line (car (last rows)))
+              (text (string-trim-right line))
+              ((string-prefix-p " " text))
+              ((< (string-width text) (plist-get new :cursor-column)))
+              (start (- (length (plist-get new :text)) (length line))))
+    (and (emacsvox-eat--inverse-range-p new start (+ start (length text)))
+         (not (plist-get (emacsvox-eat--application-area new) :window))
+         (equal (butlast rows) (butlast (plist-get old :rows))))))
+
+(defun emacsvox-eat--area-status-row (screen area)
+  "Return the outer status row for AREA in SCREEN, if present."
+  (nth (if (zerop (plist-get area :top)) (plist-get area :bottom) 0)
+       (plist-get screen :rows)))
+
+(defun emacsvox-eat--divided-area-p (screen area rows)
+  "Check for multiple panes in ROWS starting at the top of AREA in SCREEN.
+GNU Screen stacks captions between regions or puts several numbered
+titles on the same inverse row.  Its vertical border can be a space."
+  (let* ((offset (if (zerop (plist-get area :top)) 0
+                   (1+ (length (car (plist-get screen :rows))))))
+         (caption (and (eq (car (plist-get area :window)) 'screen)
+                       (emacsvox-eat--area-status-row screen area))))
+    (or (and caption
+             (string-match-p (rx (not blank) (+ blank) (+ digit) blank (not blank)) caption))
+        (seq-some
+         (lambda (line)
+           (prog1 (or (string-match-p "[│┃║─━═]" line)
+                      (emacsvox-eat--screen-caption screen line offset)
+                      (emacsvox-eat--tmux-window line))
+             (cl-incf offset (1+ (length line)))))
+         rows))))
+
+(defun emacsvox-eat--same-window-p (before after)
+  "Check the window in AFTER against any known identity in BEFORE."
+  (or (null (plist-get before :window))
+      (equal (plist-get before :window) (plist-get after :window))))
+
+(defun emacsvox-eat--same-area-p (before after)
+  "Whether application areas BEFORE and AFTER still agree."
+  (and (= (plist-get before :top) (plist-get after :top))
+       (= (plist-get before :bottom) (plist-get after :bottom))
+       (emacsvox-eat--same-window-p before after)))
+
+(defun emacsvox-eat--shared-edit-area (old new)
+  "Return the area where an edit can ignore a confirmed outer status row.
+Keep both cursors inside the same window.  A change to the number of
+characters above the input would invalidate saved text offsets."
+  (when-let* (((plist-get old :alternate-screen))
+              ((plist-get new :alternate-screen))
+              ((equal (plist-get old :size) (plist-get new :size)))
+              ((equal (plist-get old :generation) (plist-get new :generation)))
+              (area (emacsvox-eat--application-area old))
+              ((plist-get area :window))
+              ((emacsvox-eat--same-area-p area (emacsvox-eat--application-area new)))
+              (top (plist-get area :top))
+              (last (1- (plist-get area :bottom)))
+              (before (plist-get old :cursor-row))
+              (after (plist-get new :cursor-row))
+              ((and (<= top before last) (<= top after last)))
+              ((or (zerop top)
+                   (= (length (car (plist-get old :rows)))
+                      (length (car (plist-get new :rows)))))))
+    area))
+
+(defun emacsvox-eat--status-refresh-p (old new &optional allow-motion)
+  "Whether a status refresh leaves the application in OLD and NEW unchanged.
+With ALLOW-MOTION, the cursor can move within the application."
+  (when-let* (((plist-get old :alternate-screen))
+              ((not (equal (plist-get old :text) (plist-get new :text))))
+              ((or allow-motion
+                   (and (equal (plist-get old :cursor-offset) (plist-get new :cursor-offset))
+                        (eq (plist-get old :cursor-past-margin)
+                            (plist-get new :cursor-past-margin)))))
+              ((equal (plist-get old :styles) (plist-get new :styles)))
+              (area (emacsvox-eat--shared-edit-area old new))
+              (top (plist-get area :top))
+              (bottom (plist-get area :bottom)))
+    (equal (emacsvox-eat--list-slice (plist-get old :rows) top bottom)
+           (emacsvox-eat--list-slice (plist-get new :rows) top bottom))))
+
+(defun emacsvox-eat--window-changed-p (old new)
+  "Whether a previously identified window in OLD has changed in NEW."
+  (and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
+       (let ((area (or (plist-get old :pager) (emacsvox-eat--application-area old))))
+         (and (plist-get area :window)
+              (not (emacsvox-eat--same-window-p area (emacsvox-eat--application-area new)))))))
+
 (defun emacsvox-eat--sequence-change (old new)
   "Return the smallest changed span between OLD and NEW sequences.
 The returned start and end offsets are zero-based and end-exclusive."

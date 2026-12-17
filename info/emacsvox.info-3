@@ -14,6 +14,115 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Installing An Omnivox Windows Release Under WSL2,  Next: Trying Native Windows Emacsvox,  Prev: Installing An Omnivox Release Binary,  Up: Speech Backends
+
+14.3 Install An Omnivox Windows Release Under WSL2
+==================================================
+
+This is the ordinary WSL2 route for x86-64 Windows and Windows on ARM.
+From the Emacsvox checkout, first inspect without changing anything:
+
+     ./bin/emacsvox-wsl-install --check
+
+   The doctor detects Windows architecture, selects its Omnivox 1.19.0
+archive, and reports Emacs and per-user paths.  Missing Linux packages
+are reported with an ‘apt’ command for you to review and run.  Working
+‘powershell.exe’ and ‘wslpath’ interoperation are required.  Resolve
+prerequisites, then run:
+
+     ./bin/emacsvox-wsl-install
+
+   ‘etc/wsl-install.conf’ pins the Omnivox version, release URL,
+x64/ARM64 archive names, and both SHA-256 hashes.  The installer queries
+Windows architecture and verifies the matching published archive; it
+does not build Omnivox.
+
+   The full payload is installed below the Windows user's
+‘LocalAppData’.  Its absolute WSL executable path is recorded in
+‘$XDG_CONFIG_HOME/emacsvox/omnivox-program’, normally
+‘~/.config/emacsvox/omnivox-program’.  The installer does not invoke
+‘sudo’ or edit shell startup.  It compiles Emacsvox, runs a non-audible
+launcher diagnostic, and finishes with the audible server check.
+Confirm both tone and speech.
+
+   No Omnivox checkout, Docker, Rust, MinGW, Visual Studio, Windows .NET
+Framework, or optional/proprietary runtime is needed.  WinRT speech is
+included in Windows.  Use ‘./bin/emacsvox-wsl-install --no-audio-check’
+only for controlled/headless installation with a separate audible check
+later.
+
+* Menu:
+
+* Optional Omnivox Engines: Optional Omnivox Engine Modules.  Install, check, remove, and reinstall optional engines from Emacs.
+
+14.3.1 Manual Release Installation
+----------------------------------
+
+Use this equivalent manual procedure to inspect installer actions, work
+around a restriction, or repair one layer.  It needs ‘curl’, ‘unzip’,
+‘sha256sum’, ‘powershell.exe’, and ‘wslpath’.  The example uses Windows
+x64.  On Windows on ARM, use ‘windows-arm64’ in the archive and
+installation directory and verify that archive's checksum.
+
+   Download from WSL:
+
+     mkdir -p "$HOME/Downloads/omnivox-1.19.0"
+     cd "$HOME/Downloads/omnivox-1.19.0"
+     omnivox_version=1.19.0
+     archive="omnivox-${omnivox_version}-windows-x64.zip"
+     release_url="https://github.com/bartbunting/omnivox/releases/download/v${omnivox_version}"
+     curl -fLO "$release_url/$archive"
+     curl -fLO "$release_url/sha256sums.txt"
+     grep "  $archive$" sha256sums.txt | sha256sum --check -
+
+   The last command must name the archive and report ‘OK’.  Otherwise
+remove it and do not run it.  Install all files on the Windows
+filesystem:
+
+     windows_local_app_data="$(powershell.exe -NoProfile -NonInteractive \
+       -Command '[Environment]::GetFolderPath("LocalApplicationData")' | tr -d '\r')"
+     install_dir="$(wslpath -u "$windows_local_app_data")/Emacsvox/Omnivox/releases/$omnivox_version-windows-x64"
+     mkdir -p "$install_dir"
+     unzip -q -o "$archive" -d "$install_dir"
+     chmod 755 "$install_dir/omnivox.exe"
+     config_home=${XDG_CONFIG_HOME:-"$HOME/.config"}
+     mkdir -p "$config_home/emacsvox"
+     printf '%s\n' "$install_dir/omnivox.exe" > \
+       "$config_home/emacsvox/omnivox-program"
+
+   Keep ‘omnivox.exe’, ‘espeak-ng-data’, and ‘third-party-licenses’
+together.  Do not load the archive's ‘omnivox-voices.el’; Emacsvox
+supplies its adapter.  This data-only file persists selection without
+shell initialisation.  Respect ‘XDG_CONFIG_HOME’ when set.
+‘OMNIVOX_PROGRAM’ remains an explicit temporary override with precedence
+over the file.
+
+   Verify through the checkout's launcher:
+
+     ./servers/omnivox --version
+     ./servers/omnivox --list-voices
+     ./servers/omnivox --check
+
+   Confirm version 1.19.0 and listen for both tone and speech.  The
+Windows archive is not code-signed.  Do not weaken Windows security or
+local policy to install it.
+
+   The generic 1.19.0 archive includes TGSpeechBox profiles/language
+data and a portable RHVoice helper.  RHVoice's runtime and
+voice/language packages are separate.  Optional Piper, Flite, and RuTTS
+companions are not required for WinRT; matching 1.19.0 companions are
+published separately.
+
+   The clean source-build route verifies/stages the official Piper
+companion and builds RHVoice, Flite, and RuTTS from matching source.
+Piper models and the RHVoice runtime/data are not bundled by that build.
+A compatible local voice management service can separately download the
+reviewed voice packages below; this does not acquire the RHVoice
+runtime.  Flite/RuTTS need no external runtime in the source-built
+bundle.  Eloquence/DECtalk runtimes remain separately licensed and
+supplied.
+
+
 File: emacsvox.info,  Node: Optional Omnivox Engine Modules,  Up: Installing An Omnivox Windows Release Under WSL2
 
 14.3.2 Optional Omnivox Engines
@@ -4483,9 +4592,11 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * frames, choosing a speech workstation: Selecting And Checking Omnivox.
                                                               (line 178)
-* frozen EAT review:                     EAT Screen Review.   (line  45)
+* frozen EAT review:                     EAT Screen Review.   (line  46)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
+* GNU Screen, EAT:                       EAT Full-screen Applications.
+                                                              (line  15)
 * go back, settings:                     Finding Problem Tasks.
                                                               (line   6)
 * headings, changing their voice:        Finding Voice Tasks. (line   6)
@@ -4514,6 +4625,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * kill ring, meaning:                    Editing Terms.       (line   6)
 * kill, meaning:                         Editing Terms.       (line   6)
 * learning Emacsvox:                     Guided Tutorial.     (line   6)
+* less, EAT:                             EAT Full-screen Applications.
+                                                              (line  92)
 * line echo:                             Controlling Echo.    (line   6)
 * line mode, Term:                       Term Input Modes.    (line   6)
 * lost speech:                           Finding Reading Tasks.
@@ -4591,6 +4704,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * packages, speech support:              Emacs Packages.      (line   6)
 * PaddleOCR:                             Desktop Applications.
                                                               (line  45)
+* pagers, EAT:                           EAT Full-screen Applications.
+                                                              (line  92)
 * palette inheritance:                   Voices And Routing.  (line   6)
 * palette, meaning:                      Presentation Resource Terms.
                                                               (line   6)

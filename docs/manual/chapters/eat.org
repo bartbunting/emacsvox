@@ -172,23 +172,26 @@ announcements. Before pasting sensitive text, check
 #+kindex: C-e q p (EAT)
 
 When EAT shell integration identifies a ready prompt, Emacsvox gives a cue
-after output instead of reading the prompt text. =emacsvox-eat-prompt-feedback=
-defaults to =earcon=; choose =text= to hear the prompt or =silent= to suppress
-it. This option can be buffer-local and is independent of verbosity, but
-automatic prompt feedback still obeys foreground autospeak eligibility.
+after output. To hear the prompt text, press ~C-e S p 2~ and close the
+menu with ~q~. The option =emacsvox-eat-prompt-feedback= defaults to
+=earcon=. Choose =text= to hear the prompt or =silent= to suppress it.
+You can change this for one terminal. Prompt feedback needs foreground
+speech and works at any verbosity.
 
 Split and multiline prompts are collected until ready. Redisplay and typing
 do not repeat them. If several prompts arrive in one burst, feedback describes
 the final ready prompt.
 
-On the main screen without shell integration, a prompt or question is
-ordinary output. You can hear it even with prompt feedback set to silent.
-Inside =tmux= you can use the same prompt preference with
+Without shell integration, main-screen prompts and questions normally
+count as output. You can hear them even with prompt feedback set to
+Silent. One exception is =clear=. If the same prompt returns at the top
+of the cleared screen, you get your chosen prompt feedback once.
+Inside =tmux= or GNU Screen, this preference takes effect with
 [[info:emacsvox#EAT Full-screen Applications][output on alternate screens]].
 
 ~C-e q p~ reads the last prompt identified by shell integration, even with
 autospeak off or margin annotations disabled. It can still be the outer
-shell's prompt when you are in =tmux= or a remote session. Press ~C-e q l~
+shell's prompt inside =tmux=, GNU Screen or a remote session. Press ~C-e q l~
 to read the current cursor row.
 
 *** Hear input and deletion results
@@ -271,11 +274,16 @@ An aural rule can add a label by matching module =eat=, role
 remain rate-limited and obey selected-buffer, live-cursor, and secure-input
 restrictions.
 
-In full-screen or alternate-screen applications, Emacsvox can announce the row
-reached by an arrow key or a small, clearly identified change in selection
-highlighting. It does not speak every refresh. Use explicit review when a
-screen change is ambiguous: a coloured or inverse-video row alone does not
-establish which item is active.
+“Terminal application screen entered” means that a program has switched
+EAT to its alternate screen. This is a separate display where programs
+can redraw rows while EAT keeps the main screen for your return. You may
+hear this when you start =less= or =tmux=. If =tmux= has already made
+the switch, opening =less= inside it usually leaves EAT on that screen.
+“Terminal application screen exited” tells you the main screen is back.
+
+Emacsvox can announce the row reached by an arrow key or a change in
+selection. A highlighted row alone can mean several things. Use
+[[info:emacsvox#EAT Screen Review][screen review]] to inspect an uncertain change.
 
 ** Terminal-side Completion
 :PROPERTIES:
@@ -291,7 +299,7 @@ establish which item is active.
 On the main screen in semi-character or character mode, press ~TAB~
 to ask the terminal program for a completion. Emacsvox waits briefly
 for output to settle, then compares the screen with what was there
-before. For example, if the shell completes =~/sr= to =~/src/=,
+before. For example, if the shell completes =cd sr= to =cd src/=,
 Emacsvox reads the completed field =src/=. Whether you hear the final
 slash depends on how your speech settings handle punctuation.
 
@@ -305,12 +313,16 @@ still visible.
 Identical repeated lists, split output, bells, wrapping, and resizing are
 coalesced without repeating the candidate text. This works from rendered
 results for local Readline, SSH, and unstructured router help. No visible
-change means there is nothing reliable to announce. On an alternate
-screen, the default Terminal profile treats ~TAB~ as application navigation.
+change means there is nothing reliable to announce.
 
 Use ~C-e q c~ to read the retained candidate/help layout, or open frozen
 review with ~C-e q r~ and press ~c~. This is useful for large or multi-column
 results and does not ask the terminal to complete again.
+
+In a shell inside =tmux= or GNU Screen, turn on
+[[info:emacsvox#EAT Full-screen Applications][editing on alternate screens]] with ~C-e S t~ and close the menu with
+~q~. Emacsvox can read a completion that extends the same command row.
+If the shell lists several choices there, use ~C-e q r~ to review them.
 
 ** Explicit Review Commands
 :PROPERTIES:
@@ -336,7 +348,8 @@ results and does not ask the terminal to complete again.
 Use ~C-e q~ with the default speech prefix in any EAT input mode.
 These commands run locally in Emacs. They read the most recent
 capture of the visible screen, with concealed content removed.
-The live display can change as you read.
+Asking for a row cancels a pending page announcement. The live
+display can still change as you read.
 
 #+attr_texinfo: :indic kbd :compact t
 - C-e q l :: Speak the cursor row from the latest retained screen.
@@ -441,15 +454,16 @@ the integration chooser, and ~C-e H /~ finds individual controls.
 
 - ~s~ toggles automatic foreground speech.
 - ~b~ toggles background cues and unread counts independently.
-- ~p~ chooses a ready cue, prompt text or silence for shell integration
-  and for recognised prompts with ~o~ on. Automatic prompt feedback
-  needs foreground speech.
+- ~p~ chooses a ready cue, prompt text or silence for shell integration,
+  recognised prompts after =clear= and matching prompts with ~o~ on.
+  Automatic prompt feedback needs foreground speech.
 - ~d~ chooses terse, normal, or verbose feedback.
 - ~a~ chooses the application profile for this terminal session.
-- ~t~ toggles typing, horizontal movement and deletion feedback on
-  alternate screens.
-- ~o~ toggles feedback after ~RET~ on alternate screens. See
-  [[info:emacsvox#EAT Full-screen Applications][using a shell inside tmux]] for the effect on empty input in line mode.
+- ~t~ toggles typing, horizontal movement, deletion and inline completion
+  feedback on alternate screens.
+- ~o~ toggles shell replies and =less= page reading inside =tmux= and
+  GNU Screen. See [[info:emacsvox#EAT Full-screen Applications][full-screen applications]] for the effect on empty input
+  in line mode.
 
 Arrows announce values and ~RET~ activates a control. Choice lists start
 on the current value. Browse without applying a change, then press ~RET~
@@ -657,29 +671,32 @@ default Terminal profile follows arrow movement and clear changes in selection
 highlighting. Each application interprets printable keys. For editing
 commands and their spoken feedback, see [[*Vim in EAT][Vim in EAT]].
 
-*** Hear a shell inside tmux
+*** Hear a shell inside tmux or GNU Screen
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
 
 #+cindex: tmux, EAT
+#+cindex: GNU Screen, EAT
 #+findex: emacsvox-eat-toggle-alternate-screen-editing
 #+findex: emacsvox-eat-toggle-alternate-screen-output
 #+kindex: C-e S t (EAT)
 #+kindex: C-e S o (EAT)
 
-A shell inside =tmux= shares an application screen with the status bar
-and any other panes. Emacsvox normally leaves those redraws quiet. In
-the Terminal profile, you can choose separately what to hear while
-editing and after you press ~RET~. Try a single pane first. An ordinary
+With =tmux= or GNU Screen you can work in several shells in one terminal.
+The shell can share the screen with a status bar, a caption or other
+panes. Emacsvox normally leaves those redraws quiet. In the Terminal
+profile, you can choose separately what to hear while editing and after
+you press ~RET~. Try one shell filling the window first. An ordinary
 shell on the main screen needs neither switch.
 
 To hear results, press ~C-e S o~. Wait for “Output on alternate screens
 on”, then press ~q~ to close the menu. You can also use
 ~M-x emacsvox-eat-toggle-alternate-screen-output RET~. With automatic
 foreground speech on and the usual settings, type =echo hello= and
-press ~RET~. You hear “hello” and then the ready cue. Press ~RET~ again
-at the empty prompt to hear just the cue.
+press ~RET~. You hear “hello” and then the ready cue. Type =clear= and
+press ~RET~. When the same prompt returns at the top of the shell, you
+hear just the cue.
 
 Emacsvox waits for the same single-line prompt to return. When it can
 still identify the command row, it reads the intervening output, up to
@@ -687,10 +704,9 @@ eight rows and 1,000 characters. Terse feedback leaves the result for
 review. The cue means the shell appears ready. For automatic reports
 of success or failure, see [[info:emacsvox#EAT Shell Integration][shell integration and command status]].
 
-If auditory icons are off, the ready cue is silent. To hear the
-prompt instead, press ~C-e S p 2~ for Read prompt and close the menu
-with ~q~. This choice also applies to shell integration in this
-terminal. The other choices under ~C-e S p~ are Ready cue and Silent.
+If auditory icons are off, the ready cue is silent. Press ~C-e S p 2~
+for Read prompt and close the menu with ~q~. This changes
+[[info:emacsvox#EAT Automatic Feedback][prompt feedback]] throughout this terminal.
 
 In line mode, the status bar can leave the live cursor in read-only
 text. With ~o~ on and no draft, ~RET~ at a recognised shell prompt
@@ -708,9 +724,10 @@ For editing feedback, press ~C-e S t~, wait for “Editing on alternate
 screens on” and press ~q~. You can also use
 ~M-x emacsvox-eat-toggle-alternate-screen-editing RET~. In semi-character
 mode, you hear typing according to your echo settings, horizontal
-movement and deletions that the screen confirms. Type =echo hello= and
-press Left to hear “o”. Press Right to hear “End of terminal row”, then
-~C-w~ to hear “hello”. Press ~C-c C-c~ to cancel the unfinished line.
+movement, deletions and inline completions that the screen confirms.
+Type =echo hello= and press Left to hear “o”. Press Right to hear
+“End of terminal row”, then ~C-w~ to hear “hello”. Press ~C-c C-c~ to
+cancel the unfinished line.
 
 Turning on editing alone leaves command results quiet. Both switches
 start off for each new terminal process and leave the Vim profile
@@ -738,25 +755,60 @@ and then ~p~ to read the row above it. Press ~q~ to return. This is
 useful when a status bar update has replaced the last change you hear
 with ~C-e q d~.
 
+*** Read a file with less
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: less, EAT
+#+cindex: pagers, EAT
+
+Use semi-character or character mode so the keys reach =less=. Choose
+the Terminal profile with foreground speech on and normal or verbose
+detail. From the main screen, start =less= directly. Inside =tmux= or
+GNU Screen, first turn on output with ~C-e S o~ and close the menu
+with ~q~. Editing can stay off.
+
+Open a text file longer than the screen, for example with
+=less /etc/services=. You hear the visible page once. Emacsvox leaves
+out the pager prompt and any recognised status bar or caption.
+
+- Press ~SPC~ to hear the next page.
+- Press ~RET~ or Down to hear the new bottom line. Up reads the new
+  top line. Emacsvox checks for a one-row scroll. A blank line gives
+  your usual empty-line cue.
+- During a search, ~RET~ submits the search or dismisses a message.
+  Once the pager prompt returns, you can continue reading with ~SPC~
+  or ~RET~.
+- At the end of the file, pressing ~RET~ again leaves the last line
+  quiet. You may hear a bell. GNU Screen can display a message in
+  place of the prompt or caption. Press Up to scroll back one line.
+- Press ~C-e s~ to stop speech. Press ~q~ to quit =less=.
+
+If the redraw is incomplete or Emacsvox detects several panes, it can
+leave the page for review. Press ~C-e q d~ to hear the latest change.
+“No complete page was confirmed” means Emacsvox could not tell whether
+the update had finished. Press ~C-e q r~ to inspect the screen without
+advancing the file.
+
 *** Review a full-screen application
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
 
-In a pager such as =less=, the cursor often stays on the status line.
-Press Down to hear the new bottom line above it, or Up to hear the new
-top line. Emacsvox checks that the text scrolled by one row. A blank
-line gives your usual empty-line cue. Page jumps and redraws without
-a clear overlap get no scroll announcement.
+In other pagers, Up and Down can still read a line when the document
+scrolls by one row and the cursor stays on the last row. A page jump
+or an ambiguous redraw gets no scroll announcement.
 
-After a silent update, use ~C-e q l~ to read the cursor row, ~C-e q d~ to
-hear what changed or ~C-e q h~ to hear where Emacsvox thinks the focus is.
-For line-by-line inspection, open frozen review with ~C-e q r~. You can
-also move among regions whose highlighting suggests a selection. Emacsvox
-limits automatic speech on rapidly refreshing dashboards. EAT reports text
-and styling. Its screen data omits hyperlink targets, image contents
-(including sixel graphics), the application's accessibility focus and the
-exact cause of an update.
+Use ~C-e q l~ to read the cursor row or ~C-e q h~ to hear where
+Emacsvox thinks the focus is. Open frozen review with ~C-e q r~ to
+inspect one line at a time. You can also move among regions whose
+highlighting suggests a selection.
+
+Emacsvox limits automatic speech on rapidly refreshing dashboards.
+EAT reports text and styling. Its screen data omits hyperlink targets,
+image contents (including sixel graphics), the application's
+accessibility focus and the exact cause of an update.
 
 If ordinary output is unexpectedly silent, check the input mode, selected
 buffer, live cursor position, foreground autospeak and verbosity. Frozen

@@ -51,11 +51,12 @@ check and tree sounds do not need another general acceptance pass.
 
 ** EAT editing and output on alternate screens
 
-In a disposable tmux shell, try the [[file:manual/chapters/eat.org::*Hear a shell inside tmux][editing and output examples]].
-Check the ~t~ and ~o~ confirmations and the timing of word and deletion
-feedback. Listen for the full result before the ready cue, then just
-the cue on empty Return in line mode. See the [[file:evidence/eat-audit.org][EAT audit]] for the other
-listening checks.
+Try the [[file:manual/chapters/eat.org::*Hear a shell inside tmux or GNU Screen][editing and output examples]] in disposable tmux and GNU Screen
+sessions. Check ~t~ and ~o~, typing, deletion, Tab completion and the
+ready cue after the full reply or =clear=. In tmux, check empty Return
+in line mode. Compare [[file:manual/chapters/eat.org::*Read a file with less][page and line reading in less]] with direct EAT,
+including interruption and the first page after the screen announcement.
+See the [[file:evidence/eat-audit.org][EAT audit]] for other listening checks.
 
 ** Review the later voice-menu organisation and tutorial
 

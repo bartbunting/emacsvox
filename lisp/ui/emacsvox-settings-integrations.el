@@ -269,18 +269,21 @@ A nil group denotes a focused menu with buffer-only controls.")
   (interactive)
   (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-background-monitoring))
 (defun emacsvox-settings-integrations--eat-editing ()
-  "Hear typing, horizontal moves and deletions in a tmux shell.
-This terminal's other alternate-screen programs can also trigger speech.
-The switch does not affect the Vim profile or read command output.
-A new process starts with it off.  Save defaults leaves it out."
+  "Hear editing and inline Tab completions in a tmux or GNU Screen shell.
+In the Terminal profile, hear typing, horizontal moves and deletions.
+Other alternate-screen programs can also trigger feedback.  Command
+output has its own switch.  This switch starts off for each new process.
+Save defaults leaves it out."
   (interactive)
   (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-alternate-screen-editing))
 (defun emacsvox-settings-integrations--eat-output ()
-  "Hear command results and the returning prompt in a tmux shell.
-Use the Terminal profile with automatic foreground speech.  Ambiguous
-redraws stay quiet.  At a recognised empty prompt, Enter in line mode
-can send a newline.  The switch affects this terminal only and starts
-off for each new process.  Save defaults leaves it out."
+  "Hear shell replies and pages in less inside tmux or GNU Screen.
+Use the Terminal profile with automatic foreground speech.  Choose
+normal or verbose detail for pages.  Starting less from the main
+screen needs no extra switch.
+At a recognised empty prompt, Enter in line mode can send a newline.
+This switch affects this terminal only and starts off for each new
+process.  Save defaults leaves it out."
   (interactive)
   (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-alternate-screen-output))
 (defconst emacsvox-settings-integrations--eat-choices
@@ -345,8 +348,8 @@ off for each new process.  Save defaults leaves it out."
   (emacsvox-settings-integrations--eat-choose 'detail))
 (defun emacsvox-settings-integrations--eat-prompt ()
   "Choose a cue, text or silence for ready prompts in this terminal.
-With foreground speech on, this applies to shell integration and to
-recognised prompts when output on alternate screens is enabled."
+With foreground speech on, this applies to shell integration, a prompt
+recognised after clear and matching prompts with alternate output on."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'prompt))
 (defun emacsvox-settings-integrations--eat-choice-back ()
