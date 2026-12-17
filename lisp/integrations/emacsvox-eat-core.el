@@ -180,13 +180,8 @@ when the terminal is selected again."
 (defvar-local emacsvox-eat-application-profile 'terminal
   "Speech profile selected for this EAT session, either `terminal' or `vim'.")
 
-(defvar-local emacsvox-eat--alternate-screen-editing nil
-  "Whether to follow visible shell edits on this terminal's alternate screen.")
-
-(defun emacsvox-eat--alternate-editing-p ()
-  "Whether this session's Terminal profile follows alternate-screen edits."
-  (and emacsvox-eat--alternate-screen-editing
-       (eq emacsvox-eat-application-profile 'terminal)))
+(defvar-local emacsvox-eat--alternate-screen-editing 'automatic
+  "Policy for alternate editing, automatic, t to opt in, or nil to opt out.")
 
 (defvar-local emacsvox-eat--generation 0
   "Monotonic identity for the current EAT terminal presentation.")
@@ -217,6 +212,14 @@ when the terminal is selected again."
 
 (defvar-local emacsvox-eat--screen-snapshot nil
   "Most recent public-API snapshot of the visible EAT screen.")
+
+(defun emacsvox-eat--alternate-editing-p ()
+  "Whether this session's Terminal profile follows alternate-screen edits."
+  (and (eq emacsvox-eat-application-profile 'terminal)
+       (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-editing emacsvox-eat--screen-snapshot)
+       (or (eq emacsvox-eat--alternate-screen-editing t)
+           (eq (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :kind) 'finder)
+           (emacsvox-eat--shell-editing-row-p emacsvox-eat--screen-snapshot))))
 
 (defvar-local emacsvox-eat--pending-screen-baseline nil
   "Screen snapshot at the beginning of the current update burst.")
@@ -1099,8 +1102,8 @@ Other commands can interrupt speech internally while sending a key."
         emacsvox-eat--vim-suspended nil
         emacsvox-eat--interpretation-paused nil
         emacsvox-eat--interaction-interrupted nil
-        emacsvox-eat--alternate-screen-editing nil
-        emacsvox-eat--alternate-screen-output nil
+        emacsvox-eat--alternate-screen-editing 'automatic
+        emacsvox-eat--alternate-screen-output 'automatic
         emacsvox-eat--alternate-multiline-input-p nil
         emacsvox-eat--secure-input-active-p nil
         emacsvox-eat--visual-command-origin-p nil
@@ -1398,64 +1401,69 @@ remain available.  This also works from the terminal's frozen review buffer."
      'state-change 'button)
     enabled))
 
-(defun emacsvox-eat-toggle-alternate-screen-editing (&optional argument)
-  "Toggle editing feedback on alternate screens for this EAT session.
-Use this for a shell in tmux or GNU Screen.  In the Terminal profile,
-hear verified typing, horizontal movement, deletions and inline Tab
-completions.  Other applications using the same screen can also trigger
-feedback.  Output speech and the Vim profile are unaffected.
-The switch starts off for each new process.
-From frozen review it controls the source terminal.  With a positive
-prefix ARGUMENT enable it, with zero or a negative prefix disable it."
-  (interactive "P")
+(defun emacsvox-eat--set-alternate-policy (kind value)
+  "Set this process's KIND of alternate feedback to VALUE.
+Use `automatic', t or nil for automatic, on or off."
+  (unless (memq value '(automatic t nil)) (error "Unknown EAT feedback choice"))
+  (pcase-exhaustive kind
+    ('editing
+     (unless (eq value emacsvox-eat--alternate-screen-editing)
+       (when (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+         (emacsvox-eat--cancel-deletion)
+         (emacsvox-eat--cancel-completion)
+         (setq emacsvox-eat--recent-input nil
+               emacsvox-eat--recent-navigation-intent nil
+               emacsvox-eat--pending-navigation-intent nil
+               emacsvox-eat--input-row-offset nil
+               emacsvox-eat--input-start-row nil
+               emacsvox-eat--input-row-anchor nil))
+       (setq emacsvox-eat--alternate-screen-editing value)))
+    ('output
+     (unless (eq value emacsvox-eat--alternate-screen-output)
+       (emacsvox-eat--cancel-activity-action)
+       (emacsvox-eat--cancel-submission)
+       (setq emacsvox-eat--alternate-screen-output value))))
+  value)
+
+(defun emacsvox-eat--toggle-alternate (kind argument)
+  "Toggle KIND of feedback or apply prefix ARGUMENT to the source terminal."
   (let (enabled)
     (with-current-buffer (emacsvox-eat--control-buffer)
-      (setq enabled (if argument (> (prefix-numeric-value argument) 0)
-                      (not emacsvox-eat--alternate-screen-editing)))
-      (unless (eq enabled emacsvox-eat--alternate-screen-editing)
-        (when (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
-          (emacsvox-eat--cancel-deletion)
-          (emacsvox-eat--cancel-completion)
-          (setq emacsvox-eat--recent-input nil
-                emacsvox-eat--recent-navigation-intent nil
-                emacsvox-eat--pending-navigation-intent nil
-                emacsvox-eat--input-row-offset nil
-                emacsvox-eat--input-start-row nil
-                emacsvox-eat--input-row-anchor nil))
-        (setq emacsvox-eat--alternate-screen-editing enabled)))
+      (let ((policy (if (eq kind 'editing) emacsvox-eat--alternate-screen-editing
+                      emacsvox-eat--alternate-screen-output)))
+        (setq enabled (if argument (> (prefix-numeric-value argument) 0)
+                        (not (emacsvox-eat--display-policy-p policy emacsvox-eat--screen-snapshot))))
+        (emacsvox-eat--set-alternate-policy kind enabled)))
     (emacsvox-eat--submit
-     (format "Editing on alternate screens %s" (if enabled "on" "off"))
+     (format "%s on alternate screens %s" (if (eq kind 'editing) "Editing" "Output")
+             (if enabled "on" "off"))
      (emacsvox-eat--facts 'command-interaction 'state-changed)
      'state-change 'button)
     enabled))
 
-(defun emacsvox-eat-toggle-alternate-screen-output (&optional argument)
-  "Toggle alternate-screen shell replies and pager reading for this EAT session.
-Use the Terminal profile and foreground speech in tmux or GNU Screen.
-Hear new output when the same prompt returns.  At normal or verbose
-detail, hear the page when you open a file with `less' or press Space.
-Return reads the newly exposed line.  When you start `less' directly
-from the main screen, it needs no extra switch.
-In line mode, Return with no draft at a recognised live shell prompt
-can send a newline even before the editable input area.  Other programs
-can imitate a shell.
-The switch starts off for each new process.  From frozen review it
-controls the source terminal.  A positive prefix ARGUMENT enables the
-switch and zero or a negative prefix disables it."
+(defun emacsvox-eat-toggle-alternate-screen-editing (&optional argument)
+  "Override automatic alternate-screen editing for this EAT process.
+Automatic follows recognised tmux and GNU Screen shells and finder fields.
+On also permits verified edits in other alternate screens.  Off suppresses
+this editing feedback.  Output and the Vim profile remain independent.
+Toggle based on the current layout, or enable with a positive prefix
+ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
+to return to Automatic.  Frozen review controls its source terminal."
   (interactive "P")
-  (let (enabled)
-    (with-current-buffer (emacsvox-eat--control-buffer)
-      (setq enabled (if argument (> (prefix-numeric-value argument) 0)
-                      (not emacsvox-eat--alternate-screen-output)))
-      (unless (eq enabled emacsvox-eat--alternate-screen-output)
-        (emacsvox-eat--cancel-activity-action)
-        (emacsvox-eat--cancel-submission)
-        (setq emacsvox-eat--alternate-screen-output enabled)))
-    (emacsvox-eat--submit
-     (format "Output on alternate screens %s" (if enabled "on" "off"))
-     (emacsvox-eat--facts 'command-interaction 'state-changed)
-     'state-change 'button)
-    enabled))
+  (emacsvox-eat--toggle-alternate 'editing argument))
+
+(defun emacsvox-eat-toggle-alternate-screen-output (&optional argument)
+  "Override automatic alternate-screen output for this EAT process.
+Automatic follows recognised tmux and GNU Screen windows.  On also
+permits other layouts and enables sending an empty Return at a confirmed
+line-mode shell prompt.  Other programs can imitate that prompt.
+Off suppresses alternate output.  Direct pagers and controls still use
+foreground speech at normal or verbose detail.
+Toggle based on the current layout, or enable with a positive prefix
+ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
+to return to Automatic.  Frozen review controls its source terminal."
+  (interactive "P")
+  (emacsvox-eat--toggle-alternate 'output argument))
 
 (defun emacsvox-eat-toggle-background-monitoring (&optional argument)
   "Toggle content-free background-output monitoring for this EAT terminal.

@@ -101,6 +101,29 @@ cursor and never copy styles from a neighbouring pane."
           (setq view (plist-put view (pop fields) (pop fields))))
         view))))
 
+(defun emacsvox-eat--identified-window-p (id)
+  "Whether ID identifies an active window, even when the title changes."
+  (pcase id
+    (`(tmux ,_ ,(pred stringp)) t)
+    (`(screen ,(pred stringp)) t)))
+
+(defun emacsvox-eat--alternate-feedback-p (policy area)
+  "Whether POLICY allows speech inside the active terminal AREA.
+Automatic needs a window identity.  A partial clock, a hidden status
+line or a box drawn in a document cannot enable speech on its own."
+  (and (not (memq (caar (plist-get area :layout)) '(uncertain multiplexer)))
+       (or (eq policy t)
+           (and (eq policy 'automatic)
+                (or (emacsvox-eat--identified-window-p (plist-get area :window))
+                    (seq-some (lambda (layer) (emacsvox-eat--identified-window-p (cadr layer)))
+                              (plist-get area :layout)))))))
+
+(defun emacsvox-eat--display-policy-p (policy screen)
+  "Check POLICY against the status row and enclosing panes in SCREEN."
+  (emacsvox-eat--alternate-feedback-p
+   policy (and (plist-get screen :alternate-screen) (plist-get screen :size)
+               (emacsvox-eat--application-area screen))))
+
 (defun emacsvox-eat--border-columns (line)
   "Return the display columns of potential tmux dividers in LINE."
   (let ((pos 0) (column 0) columns)

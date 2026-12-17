@@ -353,7 +353,7 @@ reaches this advice."
   "Remember eligible alternate replies and commands that replace the display."
   (when (and (eq emacsvox-eat-application-profile 'terminal)
              (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
-             (not emacsvox-eat--alternate-screen-output)
+             (not (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-output emacsvox-eat--screen-snapshot))
              (not (plist-get (plist-get emacsvox-eat--screen-snapshot :pager) :direct))
              (emacsvox-eat--automatic-eligible-p))
     (emacsvox-eat--diagnose-output 'retained 'alternate-output-off))
@@ -364,7 +364,7 @@ reaches this advice."
              (not emacsvox-eat--secure-input-active-p)
              (emacsvox-eat--automatic-eligible-p)
              (or (not (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
-                 emacsvox-eat--alternate-screen-output))
+                 (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-output emacsvox-eat--screen-snapshot)))
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
     (let* ((screen emacsvox-eat--screen-snapshot)
@@ -402,7 +402,8 @@ reaches this advice."
   "Whether an interactive Return is at a live shell prompt with no draft.
 Moving to the input area can send a newline.  Require a matching earlier
 prompt or a recognisable shell prompt and corroborating tmux status."
-  (and emacsvox-eat--alternate-screen-output
+  ;; A speech policy must never authorise sending a blank answer.
+  (and (eq emacsvox-eat--alternate-screen-output t)
        (eq emacsvox-eat-application-profile 'terminal)
        (bound-and-true-p eat--line-mode)
        (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
@@ -1126,7 +1127,7 @@ padding and a known outer status row.  Require other rows to match."
         (unless (and (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p)
                      (emacsvox-eat--following-live-p)
                      (eq (emacsvox-eat--activity-key activity event action direction count) 'edit)
-                     (or (plist-get activity :direct) emacsvox-eat--alternate-screen-editing)
+                     (or (plist-get activity :direct) (emacsvox-eat--alternate-editing-p))
                      (not action) (characterp event) (>= event 32)
                      (emacsvox-eat--record-input event))
           (setq emacsvox-eat--recent-input nil))))
@@ -1146,7 +1147,8 @@ padding and a known outer status row.  Require other rows to match."
            (not (and emacsvox-eat--recent-input
                      (<= (float-time) (caddr emacsvox-eat--recent-input))))
            (setq pager (emacsvox-eat--pager-at-prompt emacsvox-eat--screen-snapshot))
-           (or emacsvox-eat--alternate-screen-output (plist-get pager :direct)))
+           (or (plist-get pager :direct)
+               (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output pager)))
       (emacsvox-eat--cancel-completion)
       (setq emacsvox-eat--recent-input nil
             emacsvox-eat--recent-navigation-intent nil
@@ -1640,7 +1642,7 @@ The surrounding list and preview may have changed independently."
               ((< (float-time) (plist-get action :deadline)))
               (before (if emacsvox-eat--recent-input (plist-get action :before) (plist-get old :activity)))
               (after (plist-get new :activity))
-              ((or (plist-get after :direct) emacsvox-eat--alternate-screen-editing))
+              ((or (plist-get after :direct) (emacsvox-eat--alternate-editing-p)))
               ((emacsvox-eat--foreground-p)) ((emacsvox-eat--following-live-p))
               (a (plist-get before :field)) (b (plist-get after :field))
               ((not (equal a b)))

@@ -1742,7 +1742,7 @@ the simulated clock by that many seconds."
                 (let ((emacsvox-eat--secure-input-active-p t))
                   (should-not (emacsvox-eat--raw-input-feedback-eligible-p)))
                 (emacsvox-eat--advance-generation)
-                (should-not emacsvox-eat--alternate-screen-editing)))
+                (should (eq emacsvox-eat--alternate-screen-editing 'automatic))))
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
@@ -1948,6 +1948,62 @@ the status above the shell."
                      (if top (concat row "\r\n") (concat "\e[6;1H" row "\e[H"))))
                  "host$ " command)
          '(:wait 100) (if status '(:speech) (list :speech (concat "host$ " command))))))
+
+(ert-deftest emacsvox-eat-automatic-speech-follows-recognised-windows ()
+  "Fresh terminals need no switch for editing, replies or document navigation."
+  (dolist (status '("[0] 0:bash*" "1 shell"))
+    (ert-info ((format "Status %s" status))
+      (let ((emacsvox-character-echo t))
+        (emacsvox-eat-test--replay
+         40 6
+         (list (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row status) "\e[Hhost$ ")
+               '(:wait 100) '(:speech)
+               '(:key ?x) "x" '(:wait 100) '(:speech ?x)
+               '(:key left) "\b" '(:wait 100) '(:speech "x")
+               '(:key delete) "\e[K" '(:wait 100) '(:speech deletion ?x)
+               "cd sr" '(:wait 100) '(:key ?\t) "c/" '(:wait 100) '(:speech "src/")
+               "\rhost$ clear\e[K" '(:wait 100) '(:key ?\r) "\rhost$ \e[K" '(:wait 100) '(:speech ready)
+               "less file" '(:wait 100) '(:key ?\r) "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\n:"
+               '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
+               '(:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
+               '(:wait 100) '(:speech "five") '(:sent "x\e[D\e[3~\t\r\r\r")))))))
+
+(ert-deftest emacsvox-eat-automatic-requires-a-window-and-an-editable-field ()
+  "A clock, hidden caption or non-shell application cannot enable raw echo."
+  (let ((emacsvox-character-echo t))
+    (dolist (status '("" "[demo]" "[demo]  12:15 12-Mar-26"))
+      (emacsvox-eat-test--replay
+       40 6
+       (list (concat "\e[?1049h\e[6;1H" status "\e[Hhost$ ")
+             '(:wait 100) '(:speech)
+             '(:key ?x) "x" '(:wait 100) '(:speech)
+             '(:key ?\r) "\r\nhidden\r\nhost$ " '(:wait 100) '(:speech)
+             '(:sent "x\r"))))
+    (emacsvox-eat-test--replay
+     40 6
+     '("\e[?1049h\e[6;1H[demo] 0:vim*\e[Hfile text" (:wait 100) (:speech)
+       (:key ?j) "j" (:wait 100) (:speech) (:sent "j")))))
+
+(ert-deftest emacsvox-eat-automatic-overrides-are-independent ()
+  "Change each policy separately. Recheck it on the next window."
+  (let ((emacsvox-character-echo t))
+    (emacsvox-eat-test--replay
+     40 6
+     (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ " '(:wait 100) '(:speech)
+           (lambda () (emacsvox-eat--set-alternate-policy 'editing nil))
+           '(:key ?x) "x" '(:wait 100) '(:speech)
+           '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" ready)
+           (lambda () (emacsvox-eat--set-alternate-policy 'editing 'automatic)
+             (emacsvox-eat--set-alternate-policy 'output nil))
+           '(:key ?y) "y" '(:wait 100) '(:speech ?y)
+           '(:key ?\r) "\r\nquiet\r\nhost$ " '(:wait 100) '(:speech)
+           "\e[2J\e[Hhost$ " '(:wait 100)
+           '(:key ?z) "z" '(:wait 100) '(:speech)
+           (lambda () (emacsvox-eat--set-alternate-policy 'editing t)
+             (emacsvox-eat--set-alternate-policy 'output t))
+           '(:key ?a) "a" '(:wait 100) '(:speech ?a)
+           '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" ready)
+           '(:sent "x\ry\rza\r")))))
 
 (ert-deftest emacsvox-eat-alternate-shell-top-bar ()
   "Read the reply, clear and completion without a changing top status line."
@@ -3190,7 +3246,7 @@ The next deliberate page turn must still work."
      (should-not emacsvox-eat--alternate-submission)
      (should (emacsvox-eat-toggle-alternate-screen-output))
      (emacsvox-eat--advance-generation)
-     (should-not emacsvox-eat--alternate-screen-output))))
+     (should (eq emacsvox-eat--alternate-screen-output 'automatic)))))
 
 (defun emacsvox-eat-test--alternate-resize (height &optional width)
   "Report a resize to HEIGHT and optional WIDTH before the next reply."
@@ -3298,7 +3354,7 @@ The next deliberate page turn must still work."
 
 (ert-deftest emacsvox-eat-alternate-output-line-return-leaves-review-and-drafts-alone ()
   "Do not send input from a review position or an uncertain terminal."
-  (dolist (case '(off review draft hidden foreign command protected prefix
+  (dolist (case '(off automatic review draft hidden foreign command protected prefix
                       programmatic uncertain question continuation repeated
                       banner-question first-question other-content
                       repeated-question repeated-price))
@@ -3326,6 +3382,7 @@ The next deliberate page turn must still work."
                                  (lambda (_ text) (push text sent)))
          (pcase case
            ('off (setq emacsvox-eat--alternate-screen-output nil))
+           ('automatic (setq emacsvox-eat--alternate-screen-output 'automatic))
            ('review (goto-char (point-min)))
            ('draft (save-excursion (goto-char (point-max)) (insert "draft")))
            ('protected (setq emacsvox-eat--output-skip-row-p 'protected)))
@@ -9309,7 +9366,8 @@ With QUOTE, use the semi-character quoted input command."
           '(:sent "\r"))))
   (emacsvox-eat-test--replay
    40 6
-   (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ clear" '(:wait 100) '(:speech)
+   (list (lambda () (emacsvox-eat--set-alternate-policy 'output nil))
+         "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ clear" '(:wait 100) '(:speech)
          '(:key ?\r) "\e[Hhost$ \e[K" '(:wait 100) '(:speech)
          #'emacsvox-eat-explain-speech
          '(:speech "Terminal profile. tmux. Shell. Alternate output is off")

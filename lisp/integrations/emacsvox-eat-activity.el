@@ -78,7 +78,8 @@
 
 (defun emacsvox-eat--activity-output-p (activity)
   "Whether ACTIVITY may present automatic results in this terminal."
-  (and (or (plist-get activity :direct) emacsvox-eat--alternate-screen-output)
+  (and (or (plist-get activity :direct)
+           (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output (plist-get activity :area)))
        (not (eq emacsvox-eat-verbosity 'terse))))
 
 (defun emacsvox-eat--activity-key (activity event action direction count)

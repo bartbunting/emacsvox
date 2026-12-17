@@ -105,8 +105,8 @@ After a screen replacement only the size and digest remain for Return.")
 (defvar-local emacsvox-eat--output-continuity-lost-p nil
   "Non-nil when the pending burst can no longer be collected as appended output.")
 
-(defvar-local emacsvox-eat--alternate-screen-output nil
-  "Whether to announce confirmed shell replies on this alternate screen.")
+(defvar-local emacsvox-eat--alternate-screen-output 'automatic
+  "Policy for alternate output, automatic, t to opt in, or nil to opt out.")
 
 (defvar-local emacsvox-eat--interpretation-paused nil
   "Whether automatic screen and raw input feedback are paused for this process.")
@@ -935,6 +935,23 @@ could belong to another pane."
     (when (emacsvox-eat--alternate-prompt-consistent-p
            prompt (seq-take (plist-get screen :rows) row))
       prompt)))
+
+(defun emacsvox-eat--shell-editing-row-p (screen)
+  "Whether the cursor in SCREEN is editing a recognisable shell field.
+Unlike a submitted command the cursor can be in the middle of the row."
+  (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
+              ((not (plist-get screen :pager)))
+              ((not (plist-get screen :activity-exit)))
+              (row (plist-get screen :cursor-row))
+              (line (nth row (plist-get screen :rows)))
+              (column (plist-get screen :cursor-column))
+              (start (or (car (plist-get screen :shell-start)) 0))
+              ((string-match (rx (any "$#%>❯") blank) line start))
+              (end (match-end 0))
+              ((>= column (string-width (substring line 0 end))))
+              (prompt (substring line start end)))
+    (and (not (string-match-p "[│┃║|]" prompt))
+         (emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take (plist-get screen :rows) row)))))
 
 (defun emacsvox-eat--alternate-shell-input (screen)
   "Return visible single-line input after a recognised prompt in SCREEN."
