@@ -1652,7 +1652,7 @@ REPORT receives the change count and the old and new values."
         (changed 0) (unchanged 0) before after)
     (cl-labels
         ((edit (fn args)
-           (let ((marker (org-get-at-bol 'org-hd-marker))
+           (let ((marker (or (org-get-at-bol 'org-hd-marker) (org-get-at-bol 'org-marker)))
                  (emacsvox-org--agenda-edit-entry nil))
              (setq before (funcall read-value marker))
              (prog1 (apply fn args)
@@ -1677,7 +1677,22 @@ REPORT receives the change count and the old and new values."
    (concat text (when (> unchanged 0) (format ", %d unchanged" unchanged)))
    (emacsvox-org--feedback-facts
     'org-content (and (> changed 0) 'state-changed) (and (> changed 0) action))
-   (if (> changed 0) 'state-change 'inspection) (and (> changed 0) 'button)))
+   (if (> changed 0) 'state-change 'inspection)
+   (and (> changed 0) (if (eq action 'agenda-entry-deleted) 'delete-object 'button))))
+
+(defun emacsvox-org--agenda-delete (command original arguments)
+  "Count entries deleted by COMMAND, keeping Org's confirmation for each one."
+  (let ((prior (current-message)))
+    (emacsvox-org--agenda-edit
+     command original arguments
+     (lambda (marker)
+       (when (and marker (marker-buffer marker))
+         (buffer-chars-modified-tick (marker-buffer marker))))
+     'agenda-entry-deleted
+     (lambda (changed) (format "%d deleted" changed))
+     (lambda (_changed _before _after)
+       (emacsvox-org--present-agenda-result
+        'agenda-entry-deleted 'delete-object prior t "Agenda entry deleted")))))
 
 (defun emacsvox-org--agenda-planning-date (marker deadline)
   "Read the scheduled date or DEADLINE in the task at MARKER."
@@ -1712,7 +1727,10 @@ REPORT receives the change count and the old and new values."
         (and (> changed 0) 'planning-changed))))))
 
 (cl-loop
- for target in '(org-agenda-schedule org-agenda-deadline)
+ for (target handler) in
+ '((org-agenda-schedule emacsvox-org--agenda-plan)
+   (org-agenda-deadline emacsvox-org--agenda-plan)
+   (org-agenda-kill emacsvox-org--agenda-delete))
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
@@ -1723,7 +1741,7 @@ REPORT receives the change count and the old and new values."
         ((eq (car emacsvox-org--agenda-edit-entry) ',target)
          (funcall (cdr emacsvox-org--agenda-edit-entry) original arguments))
         ((ems-interactive-p ',target)
-         (emacsvox-org--agenda-plan ',target original arguments))
+         (,handler ',target original arguments))
         (t (apply original arguments))))
      (advice-add ',target :around #',function '((name . emacsvox))))))
 
@@ -1796,8 +1814,6 @@ FALLBACK is used when neither provides useful content."
                                "Agenda entry archived")
    (org-agenda-archive-to-archive-sibling
     agenda-entry-archived save-object "Agenda entry archived")
-   (org-agenda-kill agenda-entry-deleted delete-object
-                    "Agenda entry deleted")
    (org-agenda-filter agenda-filter-changed button
                       "Agenda filter changed")
    (org-agenda-filter-by-category agenda-filter-changed button

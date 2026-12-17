@@ -2992,6 +2992,67 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                                  "removed" "Apples"))))
               (t (should (equal words (list label "2026-12-18" "Fri" "Apples"))))))))))))
 
+(ert-deftest emacsvox-org-agenda-kill-selection-and-confirmations ()
+  "C-k follows Org's region setting and asks about each deletion when configured."
+  (dolist (loop '(t nil))
+    (dolist (confirm '(t nil))
+      (emacsvox-test--org-with-tasks
+       t
+       (lambda (source)
+         (let ((org-agenda-loop-over-headlines-in-active-region loop)
+               (org-agenda-confirm-kill confirm) (transient-mark-mode t)
+               (emacsvox-speak-messages nil) (asked 0))
+           (set-mark (line-beginning-position 3))
+           (activate-mark)
+           (cl-letf (((symbol-function 'y-or-n-p)
+                      (lambda (&rest _) (cl-incf asked) t)))
+             (pcase-let ((`(,wire ,plans ,history)
+                          (emacsvox-test--org-command-output (key-binding (kbd "C-k")) nil t)))
+               (with-current-buffer source
+                 (should (equal (buffer-string)
+                                (if loop "* TODO Cherries\n"
+                                  "* TODO Bananas\n* TODO Cherries\n"))))
+               (should (= asked (cond ((not confirm) 0) (loop 2) (t 1))))
+               (should (= 1 (length history)))
+               (should (= 1 (cl-count-if (lambda (line) (string-search "/delete-object." line))
+                                         (split-string wire "\n"))))
+               (when loop
+                 (should (equal (emacsvox-test--org-queued-words wire) '("2" "deleted"))))
+               (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                      :org-action) 'agenda-entry-deleted))))))
+       "* TODO Apples\n* TODO Bananas\n* TODO Cherries\n"))))
+
+(ert-deftest emacsvox-org-agenda-kill-refused ()
+  "Report earlier deletions when a later question is refused or cancelled."
+  (dolist (refuse '(first second quit))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let ((org-agenda-loop-over-headlines-in-active-region t)
+             (org-agenda-confirm-kill t) (transient-mark-mode t)
+             (emacsvox-speak-messages nil) (asked 0)
+             (this-command 'org-agenda-kill) (current-prefix-arg nil))
+         (set-mark (point-max))
+         (activate-mark)
+         (cl-letf (((symbol-function 'y-or-n-p)
+                    (lambda (&rest _)
+                      (cond ((= (cl-incf asked) 1) (not (eq refuse 'first)))
+                            ((eq refuse 'quit) (signal 'quit nil))
+                            (t nil)))))
+           (let ((failure (condition-case err (call-interactively this-command)
+                            ((quit error) err))))
+             (should (= asked (if (eq refuse 'first) 1 2)))
+             (should (eq (car failure) (if (eq refuse 'quit) 'quit 'error)))
+             (with-current-buffer source
+               (should (equal (buffer-string)
+                              (concat (when (eq refuse 'first) "* TODO Apples\n")
+                                      "* TODO Bananas\n* Destination\n"))))
+             (should (equal (emacsvox--command-error-text failure)
+                            (pcase refuse
+                              ('first "Abort")
+                              ('second "Abort, 1 deleted")
+                              ('quit "Quit, 1 deleted")))))))))))
+
 (ert-deftest emacsvox-org-agenda-interrupted-dates ()
   "An interrupted selection keeps its edits and reports them with the original quit."
   (dolist (command '(org-agenda-schedule org-agenda-deadline))
