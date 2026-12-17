@@ -1604,6 +1604,18 @@ reading context.
      leave
 
 
+ -- Variable: User Option emacsvox-table-reader-empty-cell-phrase
+     What to say for an empty cell in Org and shared table reading.
+     With nil or a blank phrase, Org’s own table commands say “space”
+     and the shared reader says “blank” in all modes.  A phrase such as
+     “No value” replaces both.  Org also uses it when you ask for an
+     empty header alone.  Copying still gives you the original contents.
+
+     Default Value:
+
+     nil
+
+
  -- Variable: User Option emacsvox-table-reader-entry-detail
      Whether entering a table announces its dimensions as well as the cell.
 
@@ -8368,7 +8380,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e x v:                               emacsvox-wizards.   (line 1028)
 * C-e x w:                               emacsvox-wizards.   (line  700)
 * C-e y b:                               emacsvox-bookshare. (line  190)
-* C-e y e:                               emacsvox-epub.      (line  317)
+* C-e y e:                               emacsvox-epub.      (line  318)
 * C-e y l:                               emacsvox-empv.      (line  192)
 * C-e y s:                               emacsvox-empv.      (line  280)
 * C-e y y:                               emacsvox-empv.      (line  200)
@@ -10896,46 +10908,46 @@ Function Index
 * emacsvox-epub-bookshelf-redraw <1>:    emacsvox-epub.      (line  231)
 * emacsvox-epub-bookshelf-refresh:       emacsvox-epub.      (line  241)
 * emacsvox-epub-bookshelf-refresh <1>:   emacsvox-epub.      (line  242)
-* emacsvox-epub-bookshelf-remove-directory: emacsvox-epub.   (line  248)
+* emacsvox-epub-bookshelf-remove-directory: emacsvox-epub.   (line  249)
 * emacsvox-epub-bookshelf-remove-directory <1>: emacsvox-epub.
-                                                             (line  250)
-* emacsvox-epub-bookshelf-remove-this-book: emacsvox-epub.   (line  259)
+                                                             (line  251)
+* emacsvox-epub-bookshelf-remove-this-book: emacsvox-epub.   (line  260)
 * emacsvox-epub-bookshelf-remove-this-book <1>: emacsvox-epub.
-                                                             (line  260)
-* emacsvox-epub-bookshelf-rename:        emacsvox-epub.      (line  267)
-* emacsvox-epub-bookshelf-rename <1>:    emacsvox-epub.      (line  268)
-* emacsvox-epub-bookshelf-save:          emacsvox-epub.      (line  277)
-* emacsvox-epub-bookshelf-save <1>:      emacsvox-epub.      (line  278)
-* emacsvox-epub-browse-files:            emacsvox-epub.      (line  284)
-* emacsvox-epub-browse-files <1>:        emacsvox-epub.      (line  285)
-* emacsvox-epub-calibre-dired-at-point:  emacsvox-epub.      (line  294)
-* emacsvox-epub-calibre-dired-at-point <1>: emacsvox-epub.   (line  295)
-* emacsvox-epub-calibre-results:         emacsvox-epub.      (line  301)
-* emacsvox-epub-calibre-results <1>:     emacsvox-epub.      (line  302)
-* emacsvox-epub-delete:                  emacsvox-epub.      (line  308)
-* emacsvox-epub-delete <1>:              emacsvox-epub.      (line  309)
-* emacsvox-epub-eww:                     emacsvox-epub.      (line  315)
-* emacsvox-epub-eww <1>:                 emacsvox-epub.      (line  318)
-* emacsvox-epub-google:                  emacsvox-epub.      (line  328)
-* emacsvox-epub-google <1>:              emacsvox-epub.      (line  329)
-* emacsvox-epub-gutenberg-catalog:       emacsvox-epub.      (line  337)
-* emacsvox-epub-gutenberg-catalog <1>:   emacsvox-epub.      (line  338)
-* emacsvox-epub-gutenberg-download:      emacsvox-epub.      (line  347)
-* emacsvox-epub-gutenberg-download <1>:  emacsvox-epub.      (line  349)
-* emacsvox-epub-locate-epubs:            emacsvox-epub.      (line  359)
-* emacsvox-epub-locate-epubs <1>:        emacsvox-epub.      (line  360)
-* emacsvox-epub-mode:                    emacsvox-epub.      (line  368)
-* emacsvox-epub-mode <1>:                emacsvox-epub.      (line  369)
-* emacsvox-epub-next:                    emacsvox-epub.      (line  413)
-* emacsvox-epub-next <1>:                emacsvox-epub.      (line  414)
-* emacsvox-epub-open:                    emacsvox-epub.      (line  420)
-* emacsvox-epub-open <1>:                emacsvox-epub.      (line  421)
-* emacsvox-epub-open-with-nov:           emacsvox-epub.      (line  431)
-* emacsvox-epub-open-with-nov <1>:       emacsvox-epub.      (line  432)
-* emacsvox-epub-previous:                emacsvox-epub.      (line  438)
-* emacsvox-epub-previous <1>:            emacsvox-epub.      (line  439)
-* emacsvox-epub-url-executor:            emacsvox-epub.      (line  445)
-* emacsvox-epub-url-executor <1>:        emacsvox-epub.      (line  446)
+                                                             (line  261)
+* emacsvox-epub-bookshelf-rename:        emacsvox-epub.      (line  268)
+* emacsvox-epub-bookshelf-rename <1>:    emacsvox-epub.      (line  269)
+* emacsvox-epub-bookshelf-save:          emacsvox-epub.      (line  278)
+* emacsvox-epub-bookshelf-save <1>:      emacsvox-epub.      (line  279)
+* emacsvox-epub-browse-files:            emacsvox-epub.      (line  285)
+* emacsvox-epub-browse-files <1>:        emacsvox-epub.      (line  286)
+* emacsvox-epub-calibre-dired-at-point:  emacsvox-epub.      (line  295)
+* emacsvox-epub-calibre-dired-at-point <1>: emacsvox-epub.   (line  296)
+* emacsvox-epub-calibre-results:         emacsvox-epub.      (line  302)
+* emacsvox-epub-calibre-results <1>:     emacsvox-epub.      (line  303)
+* emacsvox-epub-delete:                  emacsvox-epub.      (line  309)
+* emacsvox-epub-delete <1>:              emacsvox-epub.      (line  310)
+* emacsvox-epub-eww:                     emacsvox-epub.      (line  316)
+* emacsvox-epub-eww <1>:                 emacsvox-epub.      (line  319)
+* emacsvox-epub-google:                  emacsvox-epub.      (line  329)
+* emacsvox-epub-google <1>:              emacsvox-epub.      (line  330)
+* emacsvox-epub-gutenberg-catalog:       emacsvox-epub.      (line  338)
+* emacsvox-epub-gutenberg-catalog <1>:   emacsvox-epub.      (line  339)
+* emacsvox-epub-gutenberg-download:      emacsvox-epub.      (line  348)
+* emacsvox-epub-gutenberg-download <1>:  emacsvox-epub.      (line  350)
+* emacsvox-epub-locate-epubs:            emacsvox-epub.      (line  360)
+* emacsvox-epub-locate-epubs <1>:        emacsvox-epub.      (line  361)
+* emacsvox-epub-mode:                    emacsvox-epub.      (line  369)
+* emacsvox-epub-mode <1>:                emacsvox-epub.      (line  370)
+* emacsvox-epub-next:                    emacsvox-epub.      (line  414)
+* emacsvox-epub-next <1>:                emacsvox-epub.      (line  415)
+* emacsvox-epub-open:                    emacsvox-epub.      (line  422)
+* emacsvox-epub-open <1>:                emacsvox-epub.      (line  423)
+* emacsvox-epub-open-with-nov:           emacsvox-epub.      (line  433)
+* emacsvox-epub-open-with-nov <1>:       emacsvox-epub.      (line  434)
+* emacsvox-epub-previous:                emacsvox-epub.      (line  440)
+* emacsvox-epub-previous <1>:            emacsvox-epub.      (line  441)
+* emacsvox-epub-url-executor:            emacsvox-epub.      (line  448)
+* emacsvox-epub-url-executor <1>:        emacsvox-epub.      (line  449)
 * emacsvox-erc-add-name-to-monitor:      emacsvox-erc.       (line   16)
 * emacsvox-erc-add-name-to-monitor <1>:  emacsvox-erc.       (line   18)
 * emacsvox-erc-delete-name-from-monitor: emacsvox-erc.       (line   28)

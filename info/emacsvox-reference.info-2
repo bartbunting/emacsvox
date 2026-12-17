@@ -1279,7 +1279,7 @@ table of contents.
 
  -- Command: emacsvox-epub-bookshelf-open (bookshelf)
 
-     Load bookshelf metadata from specified bookshelf.
+     Open BOOKSHELF and save subsequent changes to that file.
 
      (fn BOOKSHELF)
 
@@ -1308,7 +1308,8 @@ table of contents.
 
  -- Command: emacsvox-epub-bookshelf-refresh
 
-     Refresh and redraw bookshelf.
+     Reload the current shelf, remove missing books and redraw it.
+     Only the default shelf adds new books from the library directory.
 
 2.153.6.14 emacsvox-epub-bookshelf-remove-directory
 ...................................................
@@ -1334,8 +1335,8 @@ table of contents.
 
  -- Command: emacsvox-epub-bookshelf-rename (name &optional overwrite)
 
-     Saves current bookshelf to  specified name.
-     Interactive prefix arg ‘overwrite’ will overwrite existing file.
+     Copy the current shelf to NAME without switching to the copy.
+     A prefix argument OVERWRITE replaces an existing copy.
 
      (fn NAME &optional OVERWRITE)
 
@@ -1461,9 +1462,9 @@ table of contents.
      f		emacsvox-epub-browse-files
      g		emacsvox-epub-gutenberg-download
      l		emacsvox-epub-locate-epubs
-     n		next-line
+     n		emacsvox-epub-next
      o		emacsvox-epub-open
-     p		previous-line
+     p		emacsvox-epub-previous
      r		emacsvox-epub-bookshelf-rename
 
      M-s		emacsvox-epub-bookshelf-save
@@ -1480,7 +1481,8 @@ table of contents.
 
  -- Command: emacsvox-epub-next
 
-     Move to next book.
+     Move to the next book and read its entry.
+     A prefix gives the number of books to move.  Zero reviews the current book.
 
 2.153.6.29 emacsvox-epub-open
 .............................
@@ -1505,7 +1507,8 @@ table of contents.
 
  -- Command: emacsvox-epub-previous
 
-     Move to previous book.
+     Move to the previous book and read its entry.
+     A prefix gives the number of books to move.  Zero reviews the current book.
 
 2.153.6.32 emacsvox-epub-url-executor
 .....................................
