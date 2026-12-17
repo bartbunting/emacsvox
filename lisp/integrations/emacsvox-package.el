@@ -163,25 +163,68 @@ A prefix gives the number of rows to move.  Zero reviews the current row."
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
+(defvar-local emacsvox-package--opening-window nil
+  "Window waiting for its first package list after an interactive opening.")
+
+(defun emacsvox-package--read-opening (actions &optional loading)
+  "Read the first available package with ACTIONS or wait if still LOADING."
+  ;; A header printed inside the buffer can precede the first package.
+  (unless (tabulated-list-get-entry)
+    (when-let* ((row (text-property-not-all
+                      (point-min) (point-max) 'tabulated-list-entry nil)))
+      (goto-char row)))
+  (cond
+   ((tabulated-list-get-entry)
+    (let ((emacsvox-aural-submission-facts
+           '(:role field :field-kind summary :events (focus-entered))))
+      (emacsvox-speak--present-physical-line
+       nil actions (list 'package (line-beginning-position)))))
+   (loading
+    (setq emacsvox-package--opening-window (selected-window))
+    (emacsvox-aural-submit-actions
+     :module 'package :occasion 'navigation :facts '(:events (focus-entered))
+     :compatibility-actions actions))
+   (t
+    (emacsvox-aural-submit
+     "No packages" :module 'package :occasion 'navigation
+     :facts '(:role field :field-kind summary :states (empty))
+     :compatibility-actions actions))))
+
 (defun emacsvox--advice-package-show-package-list-after (&rest _)
-  "Read the package at point on opening the menu, including an empty list."
+  "Read the list requested interactively, including an empty filter."
   (when (and (ems-interactive-p 'package-show-package-list)
              (derived-mode-p 'package-menu-mode))
-    (let ((actions (list (emacsvox-aural-compatibility-icon 'open-object))))
-      ;; A header printed inside the buffer can precede the first package.
-      (unless (tabulated-list-get-entry)
-        (when-let* ((row (text-property-not-all
-                          (point-min) (point-max) 'tabulated-list-entry nil)))
-          (goto-char row)))
-      (if (tabulated-list-get-entry)
-          (let ((emacsvox-aural-submission-facts '(:events (focus-entered))))
-            (emacsvox-speak--present-physical-line nil actions))
-        (emacsvox-aural-submit
-         "No packages" :module 'package :occasion 'navigation
-         :facts '(:role field :field-kind summary :states (empty))
-         :compatibility-actions actions)))))
+    (emacsvox-package--read-opening
+     (list (emacsvox-aural-compatibility-icon 'open-object)))))
 
-(advice-add 'package-show-package-list :after #'emacsvox--advice-package-show-package-list-after)
+(advice-add 'package-show-package-list :after
+            #'emacsvox--advice-package-show-package-list-after)
+
+(defun emacsvox--advice-list-packages-after (&optional no-fetch)
+  "Announce the menu, waiting only for a refresh requested without NO-FETCH."
+  ;; Both the alias and the no-fetch command call `list-packages'.
+  (when (and (or (ems-interactive-p 'list-packages)
+                 (ems-interactive-p 'package-list-packages)
+                 (ems-interactive-p 'package-list-packages-no-fetch))
+             (derived-mode-p 'package-menu-mode))
+    (emacsvox-package--read-opening
+     (list (emacsvox-aural-compatibility-icon 'open-object))
+     (and (not no-fetch) package--downloads-in-progress))))
+
+(advice-add 'list-packages :after #'emacsvox--advice-list-packages-after)
+
+(defun emacsvox--advice-package-menu--post-refresh-after ()
+  "Finish a pending opening once, while its window is still selected."
+  (when-let* ((buffer (get-buffer "*Packages*"))
+              ((not package--downloads-in-progress)))
+    (with-current-buffer buffer
+      (when-let* ((window emacsvox-package--opening-window))
+        (setq emacsvox-package--opening-window nil)
+        (when (and (eq window (selected-window)) (eq buffer (window-buffer window)))
+          (emacsvox-package--read-opening nil))))))
+
+(advice-add 'package-menu--post-refresh :after
+            #'emacsvox--advice-package-menu--post-refresh-after)
 
 (defvar emacsvox--message-presenter)
 
