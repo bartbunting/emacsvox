@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'bookmark)
 (require 'emacsvox-speak)
 
 (ert-deftest emacsvox-speak-mode-line-without-comint-settings ()
@@ -1812,6 +1813,31 @@
           (let ((log (buffer-substring-no-properties start (point-max))))
             (should-not (string-search "Ginger" log))
             (should (string-search "50%.png" log))))))))
+
+(ert-deftest emacsvox-speak-overlay-bookmark-identifies-the-fringe-symbol ()
+  "Read a real bookmark on inspection and omit its drawing character on a line."
+  (with-temp-buffer
+    (insert "Example\n")
+    (goto-char 1)
+    (let* ((buffer-file-name (make-temp-file "bookmark-line-"))
+           (bookmark-default-file (concat buffer-file-name ".bookmarks"))
+           (bookmark-alist nil)
+           (bookmark-save-flag nil)
+           (bookmark-fringe-mark t)
+           (bookmark-use-annotations nil))
+      (unwind-protect
+          (progn
+            (bookmark-set "Position")
+            (should (eq 'bookmark (get-char-property (point) 'category)))
+            (should (equal (emacsvox-speak-test--queued-text #'emacsvox-speak-overlay-properties)
+                           "Bookmark"))
+            (should (string-empty-p (ems--display-props-get)))
+            (should (equal (emacsvox-speak-test--queued-text #'emacsvox-speak-line) "Example"))
+            (overlay-put (car (overlays-at 1)) 'before-string "x")
+            (should (equal (emacsvox-speak-test--queued-text #'emacsvox-speak-overlay-properties)
+                           "x"))
+            (should (equal (ems--display-props-get) "x")))
+        (delete-file buffer-file-name)))))
 
 (ert-deftest emacsvox-speak-overlay-inspection-has-one-source ()
   "Keep the source and the voices of each part in a single inspection."
