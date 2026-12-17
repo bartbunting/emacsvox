@@ -1061,6 +1061,9 @@ legacy Org completion feedback did."
    'org-complete :around #'emacsvox--advice-org-complete-around
    '((name . emacsvox))))
 
+(defvar emacsvox-org--agenda-source-command nil
+  "Source command whose result will be announced by the agenda.")
+
 ;;;  toggles:
 
 (cl-loop
@@ -1694,6 +1697,36 @@ REPORT receives the change count and the old and new values."
        (emacsvox-org--present-agenda-result
         'agenda-entry-deleted 'delete-object prior t "Agenda entry deleted")))))
 
+(defun emacsvox-org--agenda-effort (marker)
+  "Read the local effort at MARKER, including its source voice and masks."
+  (when (and marker (marker-buffer marker))
+    (org-with-point-at marker
+      (when-let* ((block (org-get-property-block)))
+        (goto-char (car block))
+        (let ((case-fold-search t))
+          (when (re-search-forward (org-re-property org-effort-property nil t) (cdr block) t)
+            (emacsvox-org--agenda-source-text (match-beginning 3) (match-end 3))))))))
+
+(defun emacsvox-org--agenda-property (command original arguments)
+  "Confirm the requested effort or property name once for COMMAND."
+  (let* ((effort (eq command 'org-agenda-set-effort))
+         (action (if effort 'effort-changed 'property-changed))
+         (emacsvox-org--agenda-source-command (if effort 'org-set-effort 'org-set-property)))
+    (emacsvox-org--agenda-edit
+     command original arguments
+     (if effort #'emacsvox-org--agenda-effort
+       (lambda (marker) (and marker (org-entry-properties marker 'standard))))
+     action
+     (lambda (changed)
+       (format "%d %s set" changed
+               (if effort (if (= changed 1) "effort" "efforts")
+                 (if (= changed 1) "property" "properties"))))
+     (lambda (changed _before after)
+       (emacsvox-org--present-agenda-task
+        (if effort (concat "Effort " after)
+          (concat "Property " org-last-set-property (if (> changed 0) " set" " unchanged")))
+        (and (> changed 0) action))))))
+
 (defun emacsvox-org--agenda-planning-date (marker deadline)
   "Read the scheduled date or DEADLINE in the task at MARKER."
   (when (and marker (marker-buffer marker))
@@ -1730,7 +1763,9 @@ REPORT receives the change count and the old and new values."
  for (target handler) in
  '((org-agenda-schedule emacsvox-org--agenda-plan)
    (org-agenda-deadline emacsvox-org--agenda-plan)
-   (org-agenda-kill emacsvox-org--agenda-delete))
+   (org-agenda-kill emacsvox-org--agenda-delete)
+   (org-agenda-set-effort emacsvox-org--agenda-property)
+   (org-agenda-set-property emacsvox-org--agenda-property))
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
@@ -1773,8 +1808,6 @@ FALLBACK is used when neither provides useful content."
  '((org-agenda-do-date-earlier planning-changed button)
    (org-agenda-do-date-later planning-changed button)
    (org-agenda-set-tags tags-changed button)
-   (org-agenda-set-effort effort-changed button)
-   (org-agenda-set-property property-changed button)
    (org-agenda-toggle-archive-tag option-toggled button)
    (org-agenda-drag-line-forward agenda-entry-reordered button)
    (org-agenda-drag-line-backward agenda-entry-reordered button)
@@ -2956,7 +2989,8 @@ Only use the change cue when CHANGED is non-nil."
   `(progn
      (defun ,function (original &rest arguments)
        "Call an interactive Org state command quietly and present its result."
-       (if (not (eq ems--interactive-fn-name ',target))
+       (if (or (eq emacsvox-org--agenda-source-command ',target)
+               (not (eq ems--interactive-fn-name ',target)))
            (apply original arguments)
          (let ((emacsvox-speak-messages nil)
                (emacsvox-org--context-feedback-pending t))

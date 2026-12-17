@@ -2992,6 +2992,65 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                                  "removed" "Apples"))))
               (t (should (equal words (list label "2026-12-18" "Fri" "Apples"))))))))))))
 
+(ert-deftest emacsvox-org-agenda-property-and-effort ()
+  "Confirm one property or effort edit once, without reading arbitrary values."
+  (dolist (effort '(nil t))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let* ((org-last-set-property nil) (org-last-set-property-value nil)
+              (command (key-binding (kbd (if effort "e" "C-c C-x p"))))
+              (value (if effort "1:30" "Violet"))
+              (field (if effort org-effort-property "SAMPLE"))
+              (action (if effort 'effort-changed 'property-changed)))
+         (dolist (repeat '(nil t))
+           (cl-letf (((symbol-function 'org-read-property-name) (lambda () field))
+                     ((symbol-function 'org-read-property-value) (lambda (&rest _) value))
+                     ((symbol-function 'completing-read) (lambda (&rest _) value)))
+             (pcase-let ((`(,wire ,plans ,history)
+                          (emacsvox-test--org-command-output command nil t)))
+               (should (equal (org-entry-get (org-get-at-bol 'org-hd-marker) field) value))
+               (should (eq (marker-buffer (org-get-at-bol 'org-hd-marker)) source))
+               (should (= 1 (length history)))
+               (should-not (string-search "Violet" (format "%S" (list wire plans history))))
+               (should (equal (emacsvox-test--org-queued-words wire)
+                              (if effort '("Effort" "1:30" "Apples")
+                                (list "Property" "SAMPLE" (if repeat "unchanged" "set") "Apples"))))
+               (should (eq repeat (not (string-search "/button." wire))))
+               (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                 (should (eq (plist-get facts :role) 'org-agenda-entry))
+                 (should (eq (plist-get facts :org-action) (unless repeat action))))))))))))
+
+(ert-deftest emacsvox-org-agenda-property-and-effort-selection ()
+  "Compare actual edits when one selected task already has the requested value."
+  (dolist (effort '(nil t))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let ((org-agenda-loop-over-headlines-in-active-region t)
+             (transient-mark-mode t) (org-last-set-property nil) (org-last-set-property-value nil)
+             (command (if effort 'org-agenda-set-effort 'org-agenda-set-property))
+             (emacsvox-speak-messages nil))
+         (set-mark (point-max))
+         (activate-mark)
+         (cl-letf (((symbol-function 'org-read-property-name) (lambda () "SAMPLE"))
+                   ((symbol-function 'org-read-property-value) (lambda (&rest _) "Violet"))
+                   ((symbol-function 'completing-read) (lambda (&rest _) "1:00")))
+           (pcase-let ((`(,wire ,_ ,history)
+                        (emacsvox-test--org-command-output command nil t)))
+             (with-current-buffer source
+               (goto-char 1)
+               (dotimes (_ 3)
+                 (should (equal (org-entry-get nil (if effort org-effort-property "SAMPLE"))
+                                (if effort "1:00" "Violet")))
+                 (outline-next-heading)))
+             (should (= 1 (length history)))
+             (should (equal (emacsvox-test--org-queued-words wire)
+                            (list "2" (if effort "efforts" "properties") "set,"
+                                  "1" "unchanged")))))))
+     (concat "* TODO Apples\n* TODO Bananas\n"
+             ":PROPERTIES:\n:SAMPLE: Violet\n:Effort: 1:00\n:END:\n* TODO Cherries\n"))))
+
 (ert-deftest emacsvox-org-agenda-kill-selection-and-confirmations ()
   "C-k follows Org's region setting and asks about each deletion when configured."
   (dolist (loop '(t nil))
