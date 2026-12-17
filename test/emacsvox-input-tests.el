@@ -1151,6 +1151,60 @@ Return the reader's result and the speech and stop events in order."
               (should-not (string-search "SamplePhrase"
                                          (format "%S" (list queued emacsvox-aural-presentation-history)))))))))))
 
+(ert-deftest emacsvox-input-kill-transform-retains-protection-on-review-and-paste ()
+  "A kill ring filter can remove properties after extraction, even in place."
+  (require 'emacsvox-test-speech)
+  (dolist (command '(kill-ring-save kill-region))
+    (dolist (kind '(public property overlay in-place changed fold reject append))
+      (ert-info ((format "Filter %s during %s" kind command))
+        (let* ((kill-ring (list "Earlier ")) (kill-ring-yank-pointer kill-ring)
+               (last-command (and (eq kind 'append) 'kill-region))
+               (global-mark-ring nil) (transient-mark-mode t)
+               (interprogram-paste-function nil) (interprogram-cut-function nil)
+               (select-active-regions nil) (yank-excluded-properties t)
+               (calls 0)
+               (kill-transform-function
+                (lambda (text)
+                  (cl-incf calls)
+                  (pcase kind
+                    ('in-place (set-text-properties 0 (length text) nil text) text)
+                    ('changed (concat "Item " (substring-no-properties text)))
+                    ('reject nil)
+                    (_ (substring-no-properties text))))))
+          (with-temp-buffer
+            (insert "First SamplePhrase Last")
+            (pcase kind
+              ('public nil)
+              ('overlay (overlay-put (make-overlay 7 19) 'secret ?*))
+              ('fold (overlay-put (make-overlay 7 19) 'invisible t))
+              (_ (put-text-property 7 19 'secret ?*)))
+            (goto-char 1)
+            (push-mark (point-max) t t)
+            (emacsvox-test--command-output command)
+            (should (eq (zerop (buffer-size)) (eq command 'kill-region))))
+          (should (= calls 1))
+          (if (eq kind 'reject)
+              (should (equal kill-ring '("Earlier ")))
+            (should (equal (car kill-ring)
+                           (concat (and (eq kind 'changed) "Item ")
+                                   "First SamplePhrase Last"
+                                   (and (eq kind 'append) "Earlier "))))
+            (with-temp-buffer
+              (dolist (review '(emacsvox-speak-current-kill yank emacsvox-speak-line))
+                (let* ((output (emacsvox-test--command-output review))
+                       (wire (car output)))
+                  (when (eq review 'yank) (should (equal (buffer-string) (car kill-ring))))
+                  (if (or (eq kind 'public)
+                          (and (eq kind 'fold) (eq review 'emacsvox-speak-line)))
+                      (should (string-search "SamplePhrase" wire))
+                    (unless (eq kind 'changed)
+                      (should (string-search "First" wire))
+                      (should (string-search "Last" wire)))
+                    (should (string-search (if (and (eq kind 'changed) (eq review 'yank))
+                                               "dot" "hidden") wire))
+                    (dolist (text (cons wire (cddr output)))
+                      (should-not (string-search "SamplePhrase" text)))))))))))))
+
 (ert-deftest emacsvox-input-kill-review-uses-visibility-from-the-source ()
   "Review a copied or killed fold after leaving its buffer and visibility settings."
   (require 'org)

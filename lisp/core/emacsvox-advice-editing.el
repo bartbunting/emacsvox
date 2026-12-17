@@ -506,17 +506,26 @@ the original properties and lower overlays before allowing explicit review."
         (get-text-property pos emacsvox-aural-source-invisible-property))
     'visible)))
 
-(defun emacsvox--extract-kill (extract beg end &optional delete)
-  "Pass BEG, END and DELETE to EXTRACT, retaining source protection."
-  (let* ((filter-buffer-substring-function extract)
-         (start (min beg end)) (limit (max beg end))
-         ;; The property scan cannot advance past point-max.  Leave
-         ;; the requested bounds intact for Emacs to validate.
-         (pos (max (point-min) start)) (stop (min (point-max) limit))
+(defun emacsvox--filter-kill (start limit filter &optional string)
+  "Call FILTER once, keeping speech protection from START to LIMIT.
+The first filter extracts the region.  A later filter can change the
+resulting STRING just before Emacs puts it on the kill ring, including
+text from a previous cut.  Capture ranges before either filter runs."
+  (let* ((source (and string (emacsvox-aural--mask-passwords string)))
+         ;; Leave invalid buffer bounds for the original command to report.
+         (pos (if source start (max (point-min) start)))
+         (stop (if source limit (min (point-max) limit)))
          ranges fallback)
     (while (< pos stop)
-      (let ((next (next-char-property-change pos stop))
-            (kind (emacsvox--kill-protection-at pos)))
+      (let ((next (if source (next-property-change pos source stop)
+                    (next-char-property-change pos stop)))
+            (kind (if source
+                      (or (get-text-property pos 'emacsvox-aural--masked-password source)
+                          (pcase (get-text-property
+                                  pos emacsvox-aural-source-invisible-property source)
+                            ('org-fold 'org-fold)
+                            ('t 'folded)))
+                    (emacsvox--kill-protection-at pos))))
         (when kind
           (unless (eq kind 'visible)
             (when (or (not fallback) (eq fallback 'folded))
@@ -524,9 +533,11 @@ the original properties and lower overlays before allowing explicit review."
               (setq fallback (if (eq kind 'org-fold) 'folded kind))))
           (push (list (- pos start) (- next start) kind) ranges))
         (setq pos next)))
-    (let* ((original (and ranges (<= (point-min) start limit (point-max))
-                          (buffer-substring-no-properties start limit)))
-           (text (funcall extract beg end delete)))
+    (let* ((original (and ranges
+                          (cond (string (substring-no-properties string start limit))
+                                ((<= (point-min) start limit (point-max))
+                                 (buffer-substring-no-properties start limit)))))
+           (text (funcall filter)))
       (when (and ranges (stringp text))
         (setq text (copy-sequence text))
         ;; A filter may change the offsets of the protected characters.
@@ -546,10 +557,23 @@ the original properties and lower overlays before allowing explicit review."
             (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text))))
       text)))
 
+(defun emacsvox--extract-kill (extract beg end &optional delete)
+  "Pass BEG, END and DELETE to EXTRACT, retaining source protection."
+  (let ((filter-buffer-substring-function extract))
+    (emacsvox--filter-kill
+     (min beg end) (max beg end) (lambda () (funcall extract beg end delete)))))
+
 (defun emacsvox--advice-protect-kill-around (original &rest arguments)
   "Protect the ranges that ORIGINAL actually copies or deletes."
-  (let ((filter-buffer-substring-function
-         (apply-partially #'emacsvox--extract-kill filter-buffer-substring-function)))
+  (let* ((filter-buffer-substring-function
+          (apply-partially #'emacsvox--extract-kill filter-buffer-substring-function))
+         (transform kill-transform-function)
+         (kill-transform-function
+          (and transform
+               (lambda (text)
+                 (let ((kill-transform-function transform))
+                   (emacsvox--filter-kill
+                    0 (length text) (lambda () (funcall transform text)) text))))))
     (apply original arguments)))
 
 (defun emacsvox--protect-yanked-range (start end kind &optional incoming)
