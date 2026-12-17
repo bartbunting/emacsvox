@@ -170,6 +170,31 @@
       (emacsvox-aural-submit-actions
        :module 'smartparens :occasion 'edit :facts facts :compatibility-actions actions))))
 
+(defun emacsvox--advice-sp--splice-sexp-do-killing-around
+    (original from to &rest arguments)
+  "Keep protection on the text ORIGINAL retains between FROM and TO.
+Smartparens can pass the bounds in either order.  Restore the masks
+on insertion, before reindentation moves words in a multiline expression.
+Pass ARGUMENTS and the original bounds to Smartparens unchanged."
+  (let ((source (current-buffer))
+        (mask (emacsvox-aural-source-substring from to)))
+    (if (not (emacsvox--protected-deletion-p mask))
+        (apply original from to arguments)
+      (let* ((kept (buffer-substring-no-properties from to))
+             (restore
+              (lambda (beg end old)
+                (when (and kept (eq source (current-buffer)) (zerop old)
+                           (= (- end beg) (length kept))
+                           (equal kept (buffer-substring-no-properties beg end)))
+                  (setq kept nil)
+                  (emacsvox--restore-inserted-masks beg mask))))
+             (after-change-functions (cons restore after-change-functions)))
+        (apply original from to arguments)))))
+
+(push '(sp--splice-sexp-do-killing :around
+        emacsvox--advice-sp--splice-sexp-do-killing-around)
+      emacsvox-smartparens--advice)
+
 (defun emacsvox-smartparens--kill-around (target original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report only TARGET's own changes."
   (cond

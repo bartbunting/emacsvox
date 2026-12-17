@@ -234,6 +234,35 @@
                                         (_ "Reed"))
                                  (car output))))))))
 
+(ert-deftest emacsvox-smartparens-splice-keeps-protection-on-retained-words ()
+  "A splice can reinsert an expression in either order and indent it again."
+  (dolist (case '((sp-splice-sexp-killing-around 6 nil "Reed")
+                  (sp-splice-sexp-killing-around 10 -1 "Reed")
+                  (sp-splice-sexp-killing-forward 10 nil "one Reed")
+                  (sp-splice-sexp-killing-backward 6 nil "Reed three")
+                  (sp-raise-sexp 6 nil "Reed")))
+    (dolist (kind '(word overlay))
+      (ert-info ((format "%S %s" case kind))
+        (with-temp-buffer
+          (emacs-lisp-mode)
+          (smartparens-strict-mode 1)
+          (setq-local voice-lock-mode t)
+          (insert "(one Reed three)")
+          (if (eq kind 'overlay)
+              (overlay-put (make-overlay 6 10) 'secret ?*)
+            (put-text-property 6 10 'secret ?*))
+          (goto-char (nth 1 case))
+          (let* ((out (emacsvox-test--command-output (car case) (nth 2 case)))
+                 (review (emacsvox-test--command-output 'emacsvox-speak-line)))
+            (should (equal (buffer-string) (nth 3 case)))
+            (should (string-search "hidden" (car review)))
+            (dolist (word '("one" "three"))
+              (when (string-search word (buffer-string))
+                (should (string-search word (car review)))))
+            (dolist (capture (list out review))
+              (dolist (text (cons (car capture) (cddr capture)))
+                (should-not (string-search "Reed" text))))))))))
+
 (ert-deftest emacsvox-smartparens-splice-never-reviews-an-unrelated-kill ()
   "Splicing can replace the list in place without making a kill."
   (with-temp-buffer
