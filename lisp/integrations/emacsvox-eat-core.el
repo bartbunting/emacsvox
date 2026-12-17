@@ -734,7 +734,10 @@ Other commands can interrupt speech internally while sending a key."
   (when-let* ((new (if (eq emacsvox-eat--output-skip-row-p 'protected)
                        (progn (emacsvox-eat--cancel-quiescence) nil)
                      (let* ((before emacsvox-eat--outer-screen)
-                            (view (emacsvox-eat--capture-view t)))
+                            (pager (or (plist-get emacsvox-eat--screen-snapshot :pager)
+                                       (plist-get (plist-get emacsvox-eat--alternate-submission :pager-action)
+                                                  :area)))
+                            (view (emacsvox-eat--capture-view t (plist-get pager :direct))))
                        (unless (and (emacsvox-eat--inactive-refresh-p
                                      before emacsvox-eat--screen-snapshot view)
                                     (emacsvox-eat--automatic-eligible-p))

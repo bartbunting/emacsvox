@@ -31,6 +31,7 @@
 ;;
 ;; The implementation is split by responsibility:
 ;; - `emacsvox-eat-screen' owns screen snapshots and differences.
+;; - `emacsvox-eat-layout' identifies active terminal regions and nested displays.
 ;; - `emacsvox-eat-focus' owns focus inference and navigation feedback.
 ;; - `emacsvox-eat-output' owns prompt boundaries and output collection.
 ;; - `emacsvox-eat-presentation' owns status, metadata, bells, and output cues.

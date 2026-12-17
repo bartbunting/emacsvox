@@ -2376,6 +2376,110 @@ Keep the new page and never announce the superseded opening page."
              (emacsvox-eat-test--pane layout '("host$ x") "B" t)
              '(:wait 100) '(:speech ?x) '(:sent "x"))))))
 
+(ert-deftest emacsvox-eat-panes-stacked-status-lines ()
+  "A second status line can belong to a nested terminal or to Screen."
+  (dolist (pair '(("   1 bash" "[outer] 0:ssh*")
+                  ("[inner] 3:bash*" "   0 shell")
+                  ("   0 shell" "[server]")
+                  ("[inner] host 12:03 04-Jan-26" "   0 shell")
+                  ("[inner] 3:bash*" "[outer] 0:ssh*")))
+    (ert-info ((format "%S" pair))
+      (emacsvox-eat-test--replay
+       40 7
+       (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+             (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row (car pair))
+                     "\e[7;1H" (emacsvox-eat-test--status-row (cadr pair)) "\e[Hhost$ less file")
+             '(:wait 100) '(:speech) '(:key ?\r)
+             "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\nfile" '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
+             '(:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:\e[K"
+             '(:wait 100) '(:speech "five\nsix\nseven\neight") '(:sent "\r "))))))
+
+(ert-deftest emacsvox-eat-panes-above-caption ()
+  "Match a lower pane while the trailing empty rows are still implicit."
+  (dolist (gnu '(nil t))
+    (emacsvox-eat-test--replay
+     40 9
+     (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+           (concat "\e[?1049h" (emacsvox-eat-test--status-row (if gnu "0 bash" "[demo] 0:ssh*"))
+                   "\e[2;1HINACTIVE\e[4;1H"
+                   (if gnu (emacsvox-eat-test--status-row "1 bash") (make-string 40 ?─))
+                   "\e[5;1Hhost$ less file")
+           '(:wait 100) '(:speech) '(:key ?\r)
+           "\e[5;1Hone\e[K\r\ntwo\r\nthree\r\nfour\r\nfile"
+           '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
+           '(:key ?\r) "\e[5;1Htwo\e[K\r\nthree\r\nfour\e[K\r\nfive\r\n:\e[K"
+           '(:wait 100) '(:speech "five") '(:sent "\r\r")))))
+
+(ert-deftest emacsvox-eat-panes-nested-switch ()
+  "A remote Screen window and its outer tmux window have independent lifetimes."
+  (dolist (which '(inner outer))
+    (cl-labels ((view (inside outside text cursor)
+                  (concat "\e[H" text "\e[6;1H"
+                          (emacsvox-eat-test--status-row (format "%d shell" inside))
+                          (format "\e[7;1H[outer] %d:ssh*" outside) cursor)))
+      (let ((page "one\e[K\r\ntwo\r\nthree\r\nfour\r\n:")
+            (query "\e[5;1H/q"))
+        (emacsvox-eat-test--replay
+         40 7
+         (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+               (concat "\e[?1049h" (view 0 0 "host$ less file" "\e[1;16H"))
+               '(:wait 100) '(:speech) '(:key ?\r)
+               (view 0 0 page "\e[5;2H") '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
+               '(:key ?/) '(:key ?q) query '(:wait 100) '(:speech) '(:key ?\r)
+               (view (if (eq which 'inner) 1 0) (if (eq which 'outer) 1 0) page query)
+               (view 0 0 page "\e[5;2H") "\e[K" '(:wait 100) '(:speech)
+               '(:key ?\s) "\e[Hlate\e[K\r\nwrong\r\npane\e[K\r\ntext\r\n:"
+               '(:wait 100) '(:speech) '(:sent "\r/q\r ")))))))
+
+(ert-deftest emacsvox-eat-panes-direct-rule ()
+  "A document rule in direct less is text even when it fills the screen."
+  (let ((rule (make-string 40 ?─)))
+    (emacsvox-eat-test--replay
+     40 5
+     (append (emacsvox-eat-test--shell-start "less file" nil)
+             (list '(:key ?\r) (concat "\r\n\e[?1049hone\r\n" rule "\r\nthree\r\nfour\r\nfile")
+                   '(:wait 100) (list :speech "Terminal application screen entered"
+                                      "one\nseparator\nthree\nfour")
+                   '(:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:\e[K"
+                   '(:wait 100) '(:speech "five\nsix\nseven\neight") '(:sent "\r "))))))
+
+(ert-deftest emacsvox-eat-panes-multiplexer-owns-input ()
+  "Multiplexer prompts and choosers must not operate an underlying pager."
+  (dolist (overlay
+           (list (concat "\e[6;1H\e[7m:" (make-string 39 ?\s) "\e[m\e[6;2H")
+                 "\e[H(0) - demo: 1 windows (attached)\e[6;1H[0] 0:[tmux]*\e[2;1H"
+                 "\e[5;1H\e[7m:\e[m"
+                 (concat "\e[H Num Name Flags\e[3;1H" (emacsvox-eat-test--status-row "  0 bash")
+                         "\e[6;1H\e[2K-\e[3;1H")))
+    (let ((status (if (string-match-p "5;1H\\|Flags" overlay) "0 bash" "[0] 0:bash*")))
+      (emacsvox-eat-test--replay
+       40 6
+       (append
+        (emacsvox-eat-test--pager-start status)
+        (list '(:key ?\s) overlay '(:wait 100) '(:speech)
+              (lambda ()
+                (should-not (plist-get emacsvox-eat--screen-snapshot :pager))
+                (should-not (plist-get emacsvox-eat--alternate-submission :pager-action)))
+              '(:key ?\s)
+              (concat "\e[Hnew\e[K\r\nselection\e[K\r\nmust\e[K\r\nwait\e[K\r\n:\e[K"
+                      "\e[6;1H" (emacsvox-eat-test--status-row status) "\e[5;2H")
+              '(:wait 100) '(:speech) '(:sent "\r  ")))))))
+
+(ert-deftest emacsvox-eat-panes-ambiguous-inner-display ()
+  "A broken inner border never widens reviewable text into automatic speech."
+  (emacsvox-eat-test--replay
+   40 7
+   (list (lambda () (setq emacsvox-eat--alternate-screen-output t
+                          emacsvox-eat--alternate-screen-editing t))
+         (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row "0 bash             1 bash")
+                 "\e[7;1H[outer] 0:ssh*\e[Hhost$ pwd\e[1;19H\e[7m \e[mprivate\e[1;10H")
+         '(:wait 100) '(:speech) '(:key ?\r)
+         "\e[2;1Hpublic            hidden\r\nhost$ " '(:wait 100) '(:speech)
+         (lambda ()
+           (should-not (string-match-p "hidden" (plist-get emacsvox-eat--screen-snapshot :text)))
+           (should (string-match-p "hidden" (emacsvox-eat-test--review-text))))
+         '(:sent "\r"))))
+
 (ert-deftest emacsvox-eat-panes-cancel-turn-on-switch ()
   "A pending Space cannot move to a different pane with an identical prompt."
   (dolist (layout '(tmux-h tmux-v screen-h screen-v))

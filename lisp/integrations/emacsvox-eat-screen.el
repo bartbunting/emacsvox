@@ -402,12 +402,19 @@ Only public EAT terminal accessors and rendered buffer properties are used."
 (defun emacsvox-eat--tmux-window (line)
   "Identify the session and active window on a default tmux status LINE.
 The program title and clock can change without switching windows."
-  (when (and line
-             (string-match (rx string-start "[" (group (+ (not (any "]")))) "]"
-                               (*? anything) blank (group (+ digit)) ":"
-                               (+ (not blank)) "*")
-                           line))
-    (list 'tmux (match-string 1 line) (match-string 2 line))))
+  (when line
+    (cond
+     ((string-match (rx string-start "[" (group (+ (not (any "]")))) "]"
+                        (*? anything) blank (group (+ digit)) ":" (+ (not blank)) "*")
+                    line)
+      (list 'tmux (match-string 1 line) (match-string 2 line)))
+     ;; On narrow displays the default clock can displace every window
+     ;; number. Do not infer a window or program name from the clock.
+     ((string-match (rx string-start "[" (group (+ (not (any "]")))) "]" blank
+                        (* anything) (= 2 digit) ":" (= 2 digit) blank
+                        (= 2 digit) "-" (= 3 alpha) "-" (= 2 digit) (* blank) string-end)
+                    line)
+      (list 'tmux (match-string 1 line) nil)))))
 
 (defun emacsvox-eat--inverse-range-p (screen start end)
   "Whether adjacent inverse runs cover START through END exclusive in SCREEN.
@@ -419,18 +426,22 @@ Restoring part of a caption can split the highlighting into several runs."
                 (>= start end)))
             (plist-get screen :styles)))
 
+(defun emacsvox-eat--caption-window (caption)
+  "Return the GNU Screen window number at the start of CAPTION."
+  (and (string-match (rx string-start (* blank) (group (+ digit)) (+ blank) (not blank))
+                     caption)
+       (match-string 1 caption)))
+
 (defun emacsvox-eat--screen-caption (screen line &optional offset)
   "Identify a GNU Screen caption LINE at OFFSET or at the bottom of SCREEN.
 The default window number is padded.  Require a full inverse row so
 ordinary numbered text remains part of the application."
-  (when (and line
-             (string-match (rx string-start (* blank) (group (+ digit)) (+ blank) (not blank))
-                           line)
-             (= (string-width line) (car (plist-get screen :size))))
-    (let* ((start (or offset (- (length (plist-get screen :text)) (length line))))
-           (end (+ start (length line))))
-      (when (emacsvox-eat--inverse-range-p screen start end)
-        (list 'screen (match-string 1 line))))))
+  (when-let* ((line)
+              (number (emacsvox-eat--caption-window line))
+              ((= (string-width line) (car (plist-get screen :size))))
+              (start (or offset (- (length (plist-get screen :text)) (length line))))
+              ((emacsvox-eat--inverse-range-p screen start (+ start (length line)))))
+    (list 'screen number)))
 
 (defun emacsvox-eat--application-area (screen &optional direct)
   "Locate the application rows in SCREEN, with an exclusive bottom.
@@ -479,6 +490,10 @@ bell.  The cursor follows the message.  All rows above it must match OLD."
   (nth (if (zerop (plist-get area :top)) (plist-get area :bottom) 0)
        (plist-get screen :rows)))
 
+(defun emacsvox-eat--shared-caption-p (caption)
+  "Return non-nil for a CAPTION with multiple numbered Screen titles."
+  (string-match-p (rx (not blank) (+ blank) (+ digit) blank (not blank)) caption))
+
 (defun emacsvox-eat--divided-area-p (screen area rows)
   "Check for multiple panes in ROWS starting at the top of AREA in SCREEN.
 GNU Screen stacks captions between regions or puts several numbered
@@ -487,8 +502,7 @@ titles on the same inverse row.  Its vertical border can be a space."
                    (1+ (length (car (plist-get screen :rows))))))
          (caption (and (eq (car (plist-get area :window)) 'screen)
                        (emacsvox-eat--area-status-row screen area))))
-    (or (and caption
-             (string-match-p (rx (not blank) (+ blank) (+ digit) blank (not blank)) caption))
+    (or (and caption (emacsvox-eat--shared-caption-p caption))
         (seq-some
          (lambda (line)
            (prog1 (or (string-match-p "[│┃║─━═]" line)
@@ -731,6 +745,13 @@ Snapshots from different terminal generations are intentionally not compared."
       (setq position (match-end 0))
       (push position starts))
     (vconcat (nreverse starts))))
+
+(defun emacsvox-eat--snapshot-row-start (snapshot row)
+  "Return the text offset at which ROW begins in SNAPSHOT, or nil."
+  (when-let* ((text (plist-get snapshot :text))
+              ((integerp row)))
+    (let ((starts (emacsvox-eat--row-start-offsets text)))
+      (when (< -1 row (length starts)) (aref starts row)))))
 
 (provide 'emacsvox-eat-screen)
 ;;; emacsvox-eat-screen.el ends here

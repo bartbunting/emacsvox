@@ -1076,7 +1076,7 @@ Compare with the screen at the key press even across several redraws."
       (unless (plist-get pager :search) pager)
     (when-let* ((area (emacsvox-eat--application-area screen))
                 (window (plist-get area :window))
-                ((eq (car window) 'tmux))
+                ((and (eq (car window) 'tmux) (nth 2 window)))
                 (status (emacsvox-eat--area-status-row screen area))
                 ((string-match-p (rx blank (literal (nth 2 window)) ":less*"
                                      (or blank string-end))

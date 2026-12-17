@@ -728,13 +728,6 @@ Return its serial, or nil when rendered feedback would be unsafe."
            nil #'emacsvox-eat--expire-deletion
            (current-buffer) emacsvox-eat--generation serial))))
 
-(defun emacsvox-eat--snapshot-row-start (snapshot row)
-  "Return the text offset at which ROW begins in SNAPSHOT, or nil."
-  (when-let* ((text (plist-get snapshot :text))
-              ((integerp row)))
-    (let ((starts (emacsvox-eat--row-start-offsets text)))
-      (when (< -1 row (length starts)) (aref starts row)))))
-
 (defun emacsvox-eat--snapshot-row-local-cursor (snapshot row)
   "Return SNAPSHOT's logical cursor offset relative to ROW, or nil."
   (when-let* ((offset (plist-get snapshot :cursor-offset))
