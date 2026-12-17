@@ -1060,6 +1060,66 @@ in the epub file."
     current-prefix-arg))
   (emacsvox-epub--open-book epub-file use-ncx nil))
 
+(defun emacsvox-epub--follow-book-link ()
+  "Follow an internal link in the rendered book and read its destination."
+  (interactive nil eww-mode)
+  (unless (and (emacsvox-epub-p epub-this-epub)
+               (get-text-property (point) 'emacsvox-epub-member)
+               (get-text-property (point) 'shr-url))
+    (user-error "Not on a link."))
+  (let* ((source (get-text-property (point) 'emacsvox-epub-member))
+         (link (url-generic-parse-url (get-text-property (point) 'shr-url)))
+         (path (car (url-path-and-query link)))
+         (fragment (url-target link))
+         (member (if (string-empty-p path) source
+                   (emacsvox-epub--resolve-member
+                    epub-this-epub path
+                    (unless (string-prefix-p "/" path) (file-name-directory source)))))
+         (chapter (save-excursion
+                    (goto-char (point-min))
+                    (text-property-search-forward 'emacsvox-epub-member member #'equal)))
+         (destination
+          (when chapter
+            ;; A footnote ID can occur in several chapters.
+            (save-excursion
+              (save-restriction
+                (narrow-to-region (prop-match-beginning chapter) (prop-match-end chapter))
+                (goto-char (point-min))
+                (if (and fragment (not (string-empty-p fragment)))
+                    (emacsvox-epub--goto-fragment fragment)
+                  (skip-chars-forward " \t\r\n")
+                  (unless (eobp) (point))))))))
+    (if destination
+        (emacsvox-eww--read-mark destination)
+      (emacsvox-aural-submit
+       (if chapter "Section not found" "Chapter not in this view")
+       :module 'epub :occasion 'navigation :facts '(:events (operation-failed))
+       :interruption-policy (if tts-stop-immediately 'lane 'none)))))
+
+(defvar emacsvox-epub--book-link-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "RET") #'emacsvox-epub--follow-book-link)
+    (define-key map [remap emacsvox-we-url-expand-and-execute]
+                #'emacsvox-epub--follow-book-link)
+    map)
+  "Keys for links between locations in the same rendered book.")
+
+(defun emacsvox-epub--insert-chapter (member dom)
+  "Render DOM from MEMBER and keep internal links in the book."
+  (let ((start (point)))
+    (shr-insert-document (dom-by-tag dom 'body))
+    (put-text-property start (point) 'emacsvox-epub-member member)
+    (save-excursion
+      (goto-char start)
+      (while-let ((span (text-property-search-forward 'shr-url)))
+        (let ((url (prop-match-value span)) (beg (prop-match-beginning span)))
+          ;; Leave web links and other protocols to the original browser.
+          (unless (or (string-prefix-p "//" url) (url-type (url-generic-parse-url url)))
+            (put-text-property
+             beg (prop-match-end span) 'keymap
+             (make-composed-keymap emacsvox-epub--book-link-map
+                                   (get-text-property beg 'keymap)))))))))
+
 (defun emacsvox-epub--open-book (epub-file use-ncx position)
   "Open EPUB-FILE and restore POSITION when present.
 With USE-NCX, read chapters in the order listed in the table of contents."
@@ -1079,7 +1139,7 @@ With USE-NCX, read chapters in the order listed in the table of contents."
      (setq dom (emacsvox-epub-dom-from-archive epub-file f))
      (with-current-buffer eww-epub
        (setq buffer-undo-list  t)
-       (shr-insert-document (dom-by-tag dom 'body))))
+       (emacsvox-epub--insert-chapter f dom)))
     (with-current-buffer eww-epub
       (eww-mode)
       (setq

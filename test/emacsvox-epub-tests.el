@@ -700,6 +700,85 @@ If DISPLAY is non-nil, show the chapter in the selected window."
                 t)))
           (should (string-search "Selected chapter" wire)))))))
 
+(ert-deftest emacsvox-epub-full-book-links-use-the-rendered-chapter ()
+  "Read the right destination within a book, even with repeated section IDs."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (file (emacsvox-test--epub-create directory "links.epub"))
+           (emacsvox-eww-post-hook nil) (eww-mode-hook nil)
+           (emacsvox-speak-messages nil) (tts-quiet t)
+           (shr-use-fonts nil) (shr-width 55) output external)
+      (make-directory "OPS/text")
+      (with-temp-file "OPS/toc.ncx"
+        (insert "<ncx><navMap><navPoint><content src='text/one.xhtml'/>"
+                "<content src='two%20parts.xhtml'/></navPoint></navMap></ncx>"))
+      (with-temp-file "OPS/text/one.xhtml"
+        (insert "<html><body><p id='same'>Alpha.</p>"
+                "<p><a href='../two%20parts.xhtml#s%61me'>ToBeta</a> "
+                "<a href='../two%20parts.xhtml'>ToStart</a> "
+                "<a href='../two%20parts.xhtml#lost'>Missing</a> "
+                "<a href='../chapter%20one%27s%20%5B1%5D.xhtml'>Omitted</a> "
+                "<a href='https://example.invalid/'>Web</a></p></body></html>"))
+      (with-temp-file "OPS/two parts.xhtml"
+        (insert "<html><body><h1>Second</h1><p id='same'>Beta.</p>"
+                "<p><a href='#same'>Here</a> "
+                "<a href='text/one.xhtml#same'>ToAlpha</a></p></body></html>"))
+      (should (zerop (call-process "zip" nil nil nil "-q" file
+                                   "OPS/toc.ncx" "OPS/text/one.xhtml" "OPS/two parts.xhtml")))
+      (unwind-protect
+          (save-window-excursion
+            (emacsvox-epub-eww file t)
+            (setq output (current-buffer))
+            (cl-letf (((symbol-function 'browse-url)
+                       (lambda (url &rest _) (setq external url)))
+                      ((symbol-function 'completing-read)
+                       (lambda (&rest _) (ert-fail "Unexpected executor prompt"))))
+              (dolist (test '(("ToBeta" "RET" "Beta." t)
+                              ("Here" "e e" "Beta." t)
+                              ("ToAlpha" "e e" "Alpha." t)
+                              ("ToStart" "RET" "Second" t)
+                              ("Missing" "RET" "Section not found" nil)
+                              ("Omitted" "e e" "Chapter not in this view" nil)))
+                (pcase-let ((`(,label ,key ,text ,moved) test))
+                  (ert-info ((format "%s on %s" key label))
+                    (goto-char (point-min))
+                    (search-forward label)
+                    (backward-char)
+                    (let* ((start (point))
+                           (result (emacsvox-test--bookshare-output
+                                    (lambda ()
+                                      (switch-to-buffer output)
+                                      (call-interactively (key-binding (kbd key))))))
+                           (wire (car result)))
+                      (should-not external)
+                      (should (string-search text wire))
+                      (should-not (string-search "button." wire))
+                      (if moved
+                          (progn
+                            (should (looking-at (regexp-quote text)))
+                            (should (string-match "large-movement" wire))
+                            (should (string-search text wire (match-end 0))))
+                        (should (= (point) start))
+                        (should-not (string-search "large-movement" wire)))
+                      (should
+                       (seq-some
+                        (lambda (plan)
+                          (let ((context (emacsvox-aural-concrete-plan-context plan)))
+                            (and (eq (plist-get context :module) 'epub)
+                                 (eq (plist-get context :occasion) 'navigation)
+                                 (memq (if moved 'focus-entered 'operation-failed)
+                                       (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                  :events)))))
+                        (cadr result)))))))
+              (goto-char (point-min))
+              (search-forward "Web")
+              (backward-char)
+              (call-interactively (key-binding (kbd "RET")))
+              (should (equal external "https://example.invalid/"))))
+        (when (buffer-live-p output) (kill-buffer output))))))
+
 (ert-deftest emacsvox-epub-navigation-reads-the-referenced-chapters-in-order ()
   "Use the table of contents directory and decode each member name once."
   (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
