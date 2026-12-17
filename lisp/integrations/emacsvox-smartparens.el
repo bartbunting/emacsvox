@@ -77,13 +77,51 @@
 
 ;;;  Navigators And Modifiers:
 
+(defun emacsvox-smartparens--crossed-delimiters (start end)
+  "Name delimiters crossed between START and END, even with punctuation off."
+  (let ((text (emacsvox-aural-source-substring start end)) names)
+    (dotimes (index (length text))
+      (let* ((char (substring text index (1+ index)))
+             (name (if (emacsvox--hidden-deletion-p char) "Hidden text"
+                     (emacsvox--deletion-text char))))
+        (when name (push name names))))
+    (when names (string-join (if (< start end) (nreverse names) names) " "))))
+
+(defun emacsvox-smartparens--delete-around (target original arguments)
+  "Follow TARGET across a delimiter or report an edit by ORIGINAL."
+  (if (or (not (eq ems--interactive-fn-name target))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let ((source (current-buffer)) (tick (buffer-chars-modified-tick))
+          (start (point)))
+      (prog1 (emacsvox--code-deletion-around 'smartparens target original arguments)
+        (when (and (eq source (current-buffer)) (= tick (buffer-chars-modified-tick))
+                   (< (point-min) (point-max)))
+          (let* ((blocked (= start (point)))
+                 (text (if blocked "Pair protected"
+                         (emacsvox-smartparens--crossed-delimiters start (point)))))
+            (when text
+              (emacsvox-aural-submit
+               text :module 'smartparens :occasion 'navigation
+               :facts (list :role 'code-construct :syntax-role 'delimiter
+                            :code-navigation-kind target
+                            :events (if blocked '(operation-failed) '(focus-entered)))
+               :lane 'main :delivery-policy 'replaceable :replacement-key target
+               :interruption-policy 'lane))))))))
+
 (defun emacsvox--advice-sp-backward-delete-char-around (orig-fun &rest args)
-  "Report the text or pair Smartparens actually removed."
-  (emacsvox--code-deletion-around
-   'smartparens 'sp-backward-delete-char orig-fun args))
+  "Follow a strict Backspace, including a protected pair."
+  (emacsvox-smartparens--delete-around 'sp-backward-delete-char orig-fun args))
 
 (push '(sp-backward-delete-char :around
         emacsvox--advice-sp-backward-delete-char-around)
+      emacsvox-smartparens--advice)
+
+(defun emacsvox--advice-sp-delete-char-around (orig-fun &rest args)
+  "Follow a strict forward deletion, including a protected pair."
+  (emacsvox-smartparens--delete-around 'sp-delete-char orig-fun args))
+
+(push '(sp-delete-char :around emacsvox--advice-sp-delete-char-around)
       emacsvox-smartparens--advice)
 
 (defun emacsvox--advice-sp-backward-kill-word-around (original &rest arguments)
