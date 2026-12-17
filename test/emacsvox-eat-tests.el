@@ -1998,6 +1998,41 @@ the status above the shell."
          (append '(:speech) (unless status '("Terminal application screen entered"))
                  '("one\ntwo\nthree\nfour")))))
 
+(ert-deftest emacsvox-eat-pager-replay-slow-open ()
+  "Wait for the whole opening page, even across the screen transition."
+  (dolist (status '(nil "" "[0] 0:bash*" "0 bash"))
+    (emacsvox-eat-test--replay
+     40 (if (or (null status) (string-empty-p status)) 5 6)
+     (append
+      (emacsvox-eat-test--shell-start "less notes.org" status)
+      (list '(:key ?\r)
+            (concat (unless status "\r\n\e[?1049h") "\e[Hone\e[K\r\ntwo")
+            '(:wait 120) (if status '(:speech) '(:speech "Terminal application screen entered")))
+      '("\r\nthree\r\nfour\r\nnotes.org" (:wait 100) (:speech "one\ntwo\nthree\nfour")
+        (:wait 3000) (:speech) (:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-pager-replay-short-file ()
+  "Recognise the filename with the end marker and skip empty padding."
+  (dolist (prompt '("notes.org (END)" "dir/notes.org (END)" "other.org (END)"))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start "less dir/notes.org" "0 bash")
+      (list '(:key ?\r) (concat "\e[H\e[K\e[3;1Hone\r\ntwo\r\n" prompt)
+            '(:wait 100) (if (equal prompt "other.org (END)") '(:speech) '(:speech "one\ntwo"))
+            '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-pager-replay-failed-launch ()
+  "A failed launch is a shell reply.  A later colon cannot revive it."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "less missing" "[0] 0:bash*")
+    '((:key ?\r) "\r\nmissing: No such file\r\nhost$ "
+      (:wait 100) (:speech "missing: No such file" cue)
+      "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\r\n:" (:wait 100) (:speech)
+      (:sent "\r")))))
+
 (ert-deftest emacsvox-eat-pager-replay-page-and-arrows ()
   "Read the same document with a status bar, without one and directly."
   (dolist (status '(nil "" "[0] 0:less*" "0 less"))

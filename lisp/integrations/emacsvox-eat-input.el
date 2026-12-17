@@ -363,6 +363,7 @@ reaches this advice."
     (let* ((screen emacsvox-eat--screen-snapshot)
            (alternate (plist-get screen :alternate-screen))
            (command "clear")
+           (file (emacsvox-eat--less-filename screen))
            (prompt
             (if (bound-and-true-p eat--line-mode)
                 (let ((start (eat-term-end eat-terminal)))
@@ -374,9 +375,11 @@ reaches this advice."
       (cond
        (prompt
         (setq emacsvox-eat--alternate-submission (append (list :clear-prompt prompt) screen)))
-       ((or alternate (when-let* ((input (emacsvox-eat--alternate-shell-input screen)))
-                        (string-prefix-p "less " input)))
-        (setq emacsvox-eat--alternate-submission screen)))))
+       (file
+        (emacsvox-eat--begin-pager-action
+         screen (emacsvox-eat--application-area screen (not alternate))
+         emacsvox-eat--completion-timeout file))
+       (alternate (setq emacsvox-eat--alternate-submission screen)))))
   (setq emacsvox-eat--alternate-multiline-input-p nil))
 
 (defun emacsvox-eat--interrupt-for-submit ()
@@ -1121,7 +1124,7 @@ padding, but require all unrelated rows to remain equal."
       (setq emacsvox-eat--recent-input nil
             emacsvox-eat--recent-navigation-intent nil
             emacsvox-eat--pending-navigation-intent nil)
-      (emacsvox-eat--begin-page-turn
+      (emacsvox-eat--begin-pager-action
        emacsvox-eat--screen-snapshot pager emacsvox-eat--navigation-timeout))
      (direction
       (emacsvox-eat--cancel-completion)
