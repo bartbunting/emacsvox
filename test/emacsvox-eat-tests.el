@@ -1917,6 +1917,11 @@ expectation.  Functions can change the environment between updates."
             (emacsvox-eat--clear-transient-state)
             (let ((inhibit-read-only t)) (eat-term-delete eat-terminal))))))))
 
+(defun emacsvox-eat-test--status-row (status)
+  "Render a tmux STATUS or a full-width inverse GNU Screen caption."
+  (if (string-prefix-p "[" status) status
+    (concat "\e[7m" (format "%-40s" status) "\e[m")))
+
 (defun emacsvox-eat-test--shell-start (command status &optional top)
   "Return steps showing COMMAND at a shell prompt with optional outer STATUS.
 Nil is direct entry.  An empty string hides the status row.  TOP moves
@@ -1926,7 +1931,8 @@ the status above the shell."
      (list (lambda () (setq emacsvox-eat--alternate-screen-output t))))
    (list (concat (when status "\e[?1049h")
                  (when (and status (not (string-empty-p status)))
-                   (if top (concat status "\r\n") (concat "\e[6;1H" status "\e[H")))
+                   (let ((row (emacsvox-eat-test--status-row status)))
+                     (if top (concat row "\r\n") (concat "\e[6;1H" row "\e[H"))))
                  "host$ " command)
          '(:wait 100) (if status '(:speech) (list :speech (concat "host$ " command))))))
 
@@ -1954,18 +1960,19 @@ the status above the shell."
         (emacsvox-eat-test--shell-start (if tab "cd sr" "run") (car pair))
         (list (lambda () (setq emacsvox-eat--alternate-screen-editing t))
               (if tab '(:key ?\t) '(:key ?\r))
-              (concat "\e[6;1H" (cadr pair) "\e[K"
+              (concat "\e[6;1H" (emacsvox-eat-test--status-row (cadr pair))
                       (if tab "\e[1;12Hc/" "\e[2;1Hother window\r\nhost$ "))
               '(:wait 100) '(:speech) (if tab '(:sent "\t") '(:sent "\r"))))))))
 
 (ert-deftest emacsvox-eat-alternate-shell-clear-checks-last-row ()
   "A display with no outer status needs an empty final row after clear."
-  (emacsvox-eat-test--replay
-   40 6
-   (append
-    (emacsvox-eat-test--shell-start "clear" "")
-    '((:key ?\r) "\e[H\e[Jhost$ \e[6;1Hother application\e[1;7H"
-      (:wait 100) (:speech) (:sent "\r")))))
+  (dolist (row '("other application" "0 downloads left"))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start "clear" "")
+      (list '(:key ?\r) (concat "\e[H\e[Jhost$ \e[6;1H" row "\e[1;7H")
+            '(:wait 100) '(:speech) '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-direct-shell-clear ()
   "Give one ready cue after clear with or without EAT prompt markers."
@@ -2035,7 +2042,7 @@ the status above the shell."
 
 (ert-deftest emacsvox-eat-pager-replay-page-and-arrows ()
   "Read the same document with a status bar, without one and directly."
-  (dolist (status '(nil "" "[0] 0:less*" "0 less"))
+  (dolist (status '(nil "" "[0] 0:less*" "0 less" "   0 bash"))
     (ert-info ((format "Status %S" status))
       (emacsvox-eat-test--replay
        40 (if (or (null status) (string-empty-p status)) 5 6)
@@ -2048,6 +2055,18 @@ the status above the shell."
           (:key up) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
           (:wait 100) (:speech "five")
           (:sent "\r \e[B\e[A")))))))
+
+(ert-deftest emacsvox-eat-pager-replay-numbered-rows ()
+  "Only a styled caption can displace a numbered document row."
+  (dolist (top '(nil t))
+    (emacsvox-eat-test--replay
+     40 (if top 6 5)
+     (append
+      (emacsvox-eat-test--shell-start "less notes.org" (if top "   0 bash" "") top)
+      (list '(:key ?\r) (concat (if top "\e[2;1H" "\e[H")
+                                "1 first\e[K\r\n2 second\r\n3 third\r\n4 fourth\r\n:")
+            '(:wait 100) '(:speech "1 first\n2 second\n3 third\n4 fourth")
+            '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-pager-replay-top-status ()
   "An independent status refresh must not consume a pending arrow."
@@ -2086,7 +2105,7 @@ the status above the shell."
      40 6
      (append
       (emacsvox-eat-test--pager-start (car pair))
-      (list (concat "\e[6;1H" (cadr pair) "\e[K\e[5;2H"))
+      (list (concat "\e[6;1H" (emacsvox-eat-test--status-row (cadr pair)) "\e[5;2H"))
       '((:wait 100) (:key ?\s) "\e[Ha\e[K\r\nb\e[K\r\nc\e[K\r\nd\e[K\r\n:"
         (:wait 100) (:speech) (:sent "\r "))))))
 

@@ -409,6 +409,23 @@ The program title and clock can change without switching windows."
                            line))
     (list 'tmux (match-string 1 line) (match-string 2 line))))
 
+(defun emacsvox-eat--screen-caption (screen line &optional top)
+  "Identify a GNU Screen window in the bottom or TOP caption LINE.
+The default window number is padded.  Require a full inverse row so
+ordinary numbered text remains part of the application."
+  (when (and line
+             (string-match (rx string-start (* blank) (group (+ digit)) (+ blank) (not blank))
+                           line)
+             (= (string-width line) (car (plist-get screen :size))))
+    (let* ((end (length (if top line (plist-get screen :text))))
+           (start (- end (length line))))
+      (when (seq-some (lambda (run)
+                        (and (<= (car run) start)
+                             (>= (cadr run) end)
+                             (memq 'inverse-like (plist-get (caddr run) :traits))))
+                      (plist-get screen :styles))
+        (list 'screen (match-string 1 line))))))
+
 (defun emacsvox-eat--application-area (screen &optional direct)
   "Locate the application rows in SCREEN, with an exclusive bottom.
 DIRECT means the application took over the main terminal itself.
@@ -417,14 +434,12 @@ Keep the original screen intact for explicit review."
   (let* ((rows (plist-get screen :rows))
          (height (cdr (plist-get screen :size)))
          (outer (and (not direct) (plist-get screen :alternate-screen)))
-         (top (and outer (emacsvox-eat--tmux-window (car rows))))
+         (top (and outer (or (emacsvox-eat--tmux-window (car rows))
+                             (emacsvox-eat--screen-caption screen (car rows) t))))
          (last (and outer (nth (1- height) rows)))
          (bottom (and last
                       (or (emacsvox-eat--tmux-window last)
-                          (when (string-match
-                                 (rx string-start (group (+ digit)) (+ blank) (not blank))
-                                 last)
-                            (list 'screen (match-string 1 last)))))))
+                          (emacsvox-eat--screen-caption screen last)))))
     (list :top (if top 1 0)
           :bottom (if (or bottom
                           (and last (string-match-p
