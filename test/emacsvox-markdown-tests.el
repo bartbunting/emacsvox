@@ -357,7 +357,7 @@
       (id
        '(markdown-content markdown-list-item markdown-task markdown-link
          markdown-code-block markdown-table-row markdown-footnote
-         markdown-separator markdown-language markdown-list-kind
+         markdown-separator markdown-language markdown-code-part markdown-list-kind
          markdown-task-state markdown-navigation-kind
          markdown-reading-mode-state checked unchecked
          markdown-heading-navigated markdown-link-navigated
@@ -533,6 +533,142 @@
                 (should (eq 'markdown-code-block (plist-get facts :role)))
                 (should-not (plist-member facts :markdown-language)))))))
       (should (looking-at-p "```PrivateWord")))))
+
+(ert-deftest emacsvox-markdown-code-preserves-source-lines ()
+  "Examples are code, even where their contents look like document structure."
+  (with-temp-buffer
+    (insert "# Introduction\n\n````python info\n# Comment\n- [x] Task\n[Label](destination)\n"
+            "|---|---|\n[ref]: value\n---\n```\n\n````\n\n# Conclusion\n")
+    (markdown-mode)
+    (font-lock-ensure)
+    (let ((tts-punctuation-mode 'all))
+      (dolist (reading '(nil t))
+        (let ((emacsvox-markdown-reading-mode reading))
+          (goto-char (point-min))
+          (forward-line 3)
+          (dolist (expected '("Comment" "Task" "destination" "pipe" "value" "-" "backquote"))
+            (ert-info ((format "Reading %S at %d" reading (line-number-at-pos)))
+              (pcase-let* ((`(,wire ,plans ,_ ,_)
+                             (emacsvox-markdown-test--command #'emacsvox-speak-line))
+                            (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                (should (string-search expected wire))
+                (should (eq 'markdown-code-block (plist-get facts :role)))
+                (should (eq 'body (plist-get facts :markdown-code-part)))
+                (should (equal "python" (plist-get facts :markdown-language)))
+                (should-not (plist-get facts :states))
+                (should-not (emacsvox-markdown--get-heading-info))
+                (should-not (string-match-p "heading level\\|checked:\\|section separator" wire))
+                (should-not (string-match-p
+                             "/\\(open-object\\|close-object\\|section\\|mark-object\\|item\\)\\." wire))
+                (when (equal expected "Task")
+                  (should (= 1 (1- (length (split-string wire "/button\\."))))))))
+            (forward-line 1))
+          (let ((facts (emacsvox-markdown-facts-at-point)))
+            (should (eq 'body (plist-get facts :markdown-code-part))))
+          (forward-line 3)
+          (should (equal "heading level 1: Conclusion" (emacsvox-markdown--get-heading-info))))))))
+
+(ert-deftest emacsvox-markdown-code-fences-and-labels ()
+  "Both kinds of fence carry the declared language and distinguish opening from closing."
+  (dolist (pair '(("```sh" "```") ("~~~ sh" "~~~") ("````sh info" "````")))
+    (with-temp-buffer
+      (insert (car pair) "\n# Comment\n" (cadr pair))
+      (markdown-mode)
+      (font-lock-ensure)
+      (let ((tts-punctuation-mode 'none))
+        (dolist (reading '(nil t))
+          (let ((emacsvox-markdown-reading-mode reading))
+            (dolist (part '(opening closing))
+              (goto-char (if (eq part 'opening) (point-min) (point-max)))
+              (pcase-let* ((`(,wire ,plans ,history ,diagnostics)
+                             (emacsvox-markdown-test--command #'emacsvox-speak-line))
+                            (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                (should (eq (plist-get facts :markdown-code-part) part))
+                (should (equal (plist-get facts :markdown-language) "sh"))
+                (should (string-search "markdown-code-part" history))
+                (should (string-search ":write-status succeeded" diagnostics))
+                (should (eq (if reading 'enabled 'disabled)
+                            (plist-get facts :markdown-reading-mode-state)))
+                (if (eq part 'opening)
+                    (progn
+                      (should (string-search "/open-object." wire))
+                      (should-not (string-search "/close-object." wire))
+                      (should (string-match-p "^q {[^}]*sh" wire))
+                      (should (eq reading (not (null (string-search "Code block" wire))))))
+                  (should (string-search "/close-object." wire))
+                  (should-not (string-search "/open-object." wire))
+                  (should (eq reading (not (null (string-search "End of code block" wire))))))))))))))
+
+(ert-deftest emacsvox-markdown-code-plain-and-indented ()
+  "Indented code has no language, and an unlabelled opening never invents one."
+  (dolist (doc '("Start\n\n    # Comment\n    [Left](Right)\n\nEnd"
+                 "```\n# Comment\n[Left](Right)\n```"))
+    (with-temp-buffer
+      (insert doc)
+      (markdown-mode)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (let ((emacsvox-markdown-reading-mode t))
+        (when (looking-at-p "```")
+          (let ((result (emacsvox-markdown-test--command #'emacsvox-speak-line)))
+            (should (string-search "Code block" (car result)))
+            (should-not (string-search "code block: code" (car result)))))
+        (search-forward "Left")
+        (let* ((result (emacsvox-markdown-test--command #'emacsvox-speak-line))
+               (facts (emacsvox-aural-concrete-plan-facts (car (cadr result)))))
+          (should (string-search "Right" (car result)))
+          (should (eq (plist-get facts :role) 'markdown-code-block))
+          (should (eq (plist-get facts :markdown-code-part) 'body))
+          (should-not (plist-member facts :markdown-language)))))))
+
+(ert-deftest emacsvox-markdown-code-reading-keeps-voice-and-prefix ()
+  "Review part of a code line without losing the source voice or reading both sides."
+  (with-temp-buffer
+    (insert "```python\n# Before After\n```\n")
+    (markdown-mode)
+    (setq-local voice-lock-mode t)
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (search-forward "Before ")
+    (let ((emacsvox-markdown-reading-mode t))
+      (dolist (prefix '(1 -1))
+        (pcase-let* ((`(,wire ,plans ,_ ,_)
+                      (emacsvox-markdown-test--command #'emacsvox-speak-line prefix))
+                     (plan (car plans))
+                     (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (string-search (if (> prefix 0) "After" "Before") wire))
+          (should-not (string-search (if (> prefix 0) "Before" "After") wire))
+          (should (eq 'body (plist-get facts :markdown-code-part)))
+          (should (eq 'markdown-code-block (plist-get facts :role)))
+          (should (eq 'monotone-extra
+                      (emacsvox-aural-concrete-content-voice-request
+                       (emacsvox-aural-concrete-plan-content plan)))))))))
+
+(ert-deftest emacsvox-markdown-code-close-customization ()
+  "A rule can replace both closing actions or silence them without changing the opener."
+  (with-temp-buffer
+    (insert "```sh\n# Body\n```\n")
+    (markdown-mode)
+    (font-lock-ensure)
+    (let* ((emacsvox-markdown-reading-mode t)
+           (tts-punctuation-mode 'none)
+           (selector '(:role markdown-code-block :module markdown :markdown-code-part closing))
+           (emacsvox-aural-session-rules
+            `((:id test-fence :match ,selector
+               :render (:before (:replace ((:id moved :kind cue :cue scroll)
+                                           (:id prose :kind speech :text "Resume prose"))))))))
+      (goto-char (point-min))
+      (should (string-search "/open-object."
+                             (car (emacsvox-markdown-test--command #'emacsvox-speak-line))))
+      (forward-line 2)
+      (let ((wire (car (emacsvox-markdown-test--command #'emacsvox-speak-line))))
+        (should (string-search "/scroll." wire))
+        (should (string-search "Resume prose" wire))
+        (should-not (string-match-p "/close-object\\.\\|End of code block" wire)))
+      (setq emacsvox-aural-session-rules
+            `((:id test-quiet :match ,selector :render (:before (:suppress t)))))
+      (let ((wire (car (emacsvox-markdown-test--command #'emacsvox-speak-line))))
+        (should-not (string-match-p "^q {\\|/close-object\\.\\|/scroll\\." wire))))))
 
 (ert-deftest emacsvox-markdown-structure-facts-are-specific ()
   "Tasks, code, tables, links, footnotes, and lists expose distinct intent."

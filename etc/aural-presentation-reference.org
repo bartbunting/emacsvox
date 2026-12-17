@@ -308,8 +308,9 @@ Operational semantic contract version: =1=.
 | =mail-view-closed= | =event= | =core= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A mail reader view was closed, buried, or left |
 | =mail-view-kind= | =attribute= | =core= | =group=, =summary=, =article=, =compose=, =server=, =search=, =thread=, =topic=, =other= | =mail-view= | - | - | - | - | - | - | The kind of mail-reader view being presented |
 | =mail-view-opened= | =event= | =core= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A mail reader view was opened or selected |
-| =markdown-code-block= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | A fenced Markdown source-code block |
+| =markdown-code-block= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | A fenced or indented Markdown code block |
 | =markdown-code-edit-opened= | =event= | =markdown= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A dedicated editor for a Markdown code block was opened |
+| =markdown-code-part= | =attribute= | =markdown= | =opening=, =body=, =closing= | =markdown-code-block= | - | - | - | - | - | - | The opening fence, code body or closing fence of a Markdown block |
 | =markdown-completion-completed= | =event= | =markdown= | - | - | - | - | - | =edit= | =before=, =content=, =after= | - | A Markdown completion command updated document content |
 | =markdown-content= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | Ordinary prose content in a Markdown document |
 | =markdown-footnote= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | A Markdown footnote definition or reference |
@@ -321,7 +322,7 @@ Operational semantic contract version: =1=.
 | =markdown-list-kind= | =attribute= | =markdown= | =ordered=, =unordered= | =markdown-list-item=, =markdown-task= | - | - | - | - | - | - | Whether a Markdown list item is ordered or unordered |
 | =markdown-navigation-kind= | =attribute= | =markdown= | =line=, =structural= | =heading=, =markdown-content=, =markdown-list-item=, =markdown-task=, =markdown-link=, =markdown-code-block=, =markdown-table-row=, =markdown-footnote=, =markdown-separator= | - | - | - | - | - | - | Whether Markdown navigation was by line or structure |
 | =markdown-operation-completed= | =event= | =markdown= | - | - | - | - | - | =notification=, =state-change= | =before=, =content=, =after= | - | A Markdown validation or export operation completed |
-| =markdown-reading-mode-state= | =attribute= | =markdown= | =enabled=, =disabled= | =markdown-content= | - | - | - | - | - | - | Whether markup-stripping speech is enabled in a Markdown buffer |
+| =markdown-reading-mode-state= | =attribute= | =markdown= | =enabled=, =disabled= | =markdown-content=, =markdown-code-block= | - | - | - | - | - | - | Whether markup-stripping speech is enabled in a Markdown buffer |
 | =markdown-separator= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | A thematic or structural separator in Markdown |
 | =markdown-structure-navigated= | =event= | =markdown= | - | - | - | - | - | =navigation= | =before=, =content=, =after= | - | A Markdown structural navigation command moved point |
 | =markdown-table-row= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | One logical row of a Markdown table |
@@ -473,7 +474,7 @@ Operational semantic contract version: =1=.
 | =eat-separator-content= | =eat= | =1= | emacsvox-eat-output | Keep terminal separator placeholders silent |
 | =ein-notebook-feedback= | =ein= | =16= | emacsvox-aural-provider-workflows | Present notebook cell identity, structure, and lifecycle |
 | =gnus-mail-quote-voices= | =gnus= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
-| =markdown-compatibility= | =markdown= | =18= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |
+| =markdown-compatibility= | =markdown= | =21= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |
 | =message-mail-quote-voices= | =message= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =notmuch-mail-quote-voices= | =notmuch= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =org-compatibility= | =org= | =10= | emacsvox-aural-provider-org | Compatibility presentation for semantic Org headings |

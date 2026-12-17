@@ -64,7 +64,7 @@
      :phases (before content after))
     (markdown-code-block
      :kind role
-     :summary "A fenced Markdown source-code block"
+     :summary "A fenced or indented Markdown code block"
      :owner markdown
      :occasions
      (navigation continuous state-change edit inspection notification)
@@ -90,6 +90,13 @@
      :occasions
      (navigation continuous state-change edit inspection notification)
      :phases (before content after))
+    (markdown-code-part
+     :kind attribute
+     :summary "The opening fence, code body or closing fence of a Markdown block"
+     :owner markdown
+     :roles (markdown-code-block)
+     :value-type symbol
+     :allowed-values (opening body closing))
     (markdown-language
      :kind attribute
      :summary "The declared language of a Markdown fenced code block"
@@ -124,7 +131,7 @@
      :kind attribute
      :summary "Whether markup-stripping speech is enabled in a Markdown buffer"
      :owner markdown
-     :roles (markdown-content)
+     :roles (markdown-content markdown-code-block)
      :value-type symbol
      :allowed-values (enabled disabled))
     (checked
@@ -195,10 +202,33 @@
      (:id markdown-line-code-block-compatibility
       :match
       (:role markdown-code-block :module markdown :occasion navigation
-       :markdown-navigation-kind line)
+       :markdown-navigation-kind line :markdown-code-part opening)
       :render
       (:before
        ((:id markdown-line-code-block-cue :kind cue :cue open-object))))
+     (:id markdown-line-code-end
+      :match
+      (:role markdown-code-block :module markdown :occasion navigation
+       :markdown-navigation-kind line :markdown-code-part closing)
+      :render
+      (:before
+       ((:id markdown-line-code-end-cue :kind cue :cue close-object))))
+     (:id markdown-line-code-start-label
+      :match
+      (:role markdown-code-block :module markdown :occasion navigation
+       :markdown-navigation-kind line :markdown-code-part opening
+       :markdown-reading-mode-state enabled)
+      :render
+      (:before
+       ((:id markdown-line-code-start-speech :kind speech :text "Code block"))))
+     (:id markdown-line-code-end-label
+      :match
+      (:role markdown-code-block :module markdown :occasion navigation
+       :markdown-navigation-kind line :markdown-code-part closing
+       :markdown-reading-mode-state enabled)
+      :render
+      (:before
+       ((:id markdown-line-code-end-speech :kind speech :text "End of code block"))))
      (:id markdown-line-heading-compatibility
       :match
       (:role heading :module markdown :occasion navigation

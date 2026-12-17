@@ -54,6 +54,8 @@
 ;;;  Silence byte-compiler:
 
 (defvar markdown-mode-map)
+(defvar markdown-regex-gfm-code-block-open)
+(defvar markdown-regex-tilde-fence-begin)
 (declare-function markdown-code-block-at-point-p "markdown-mode")
 (declare-function markdown-get-enclosing-fenced-block-construct "markdown-mode")
 (declare-function markdown-heading-at-point "markdown-mode")
@@ -135,7 +137,7 @@
       (goto-char start)
       (not (or (looking-at-p "[ \t]*$")
                (emacsvox-markdown--at-list-item-p)
-               (emacsvox-markdown--at-code-fence-p)
+               (emacsvox-markdown--code-at-point)
                (emacsvox-markdown--at-horizontal-rule-p))))))
 
 (defun emacsvox-markdown--heading-data ()
@@ -143,6 +145,7 @@
   (save-excursion
     (beginning-of-line)
     (cond
+     ((emacsvox-markdown--code-at-point) nil)
      ((looking-at "^\\(#+\\)[ \t]+\\(.*?\\)\\(?:[ \t]+#+\\)?[ \t]*$")
       (list
        :level (length (match-string 1))
@@ -347,13 +350,46 @@ as the optional argument to `emacsvox-speak-line'."
     (beginning-of-line)
     (looking-at-p "^[ \t]*\\(---+\\|\\*\\*\\*+\\|___+\\)[ \t]*$")))
 
-(defun emacsvox-markdown--at-code-fence-p ()
-  "Return language name if at code fence start, nil otherwise."
-  (save-excursion
-    (beginning-of-line)
-    (when (looking-at "^[ \t]*\\(```\\|~~~\\)\\([a-zA-Z0-9_+-]*\\)[ \t]*$")
-      (let ((lang (emacsvox-aural-source-substring (match-beginning 2) (match-end 2))))
-        (if (string-empty-p lang) "code" lang)))))
+(defvar-local emacsvox-markdown-reading-mode nil
+  "Non-nil when markdown reading mode is active.")
+
+(defun emacsvox-markdown--code-at-point ()
+  "Return (PART . LANGUAGE) for a Markdown code line or nil outside code.
+Use Markdown Mode’s bounds so a shorter fence in a sample stays literal.
+The same parser finds YAML metadata, which has no code fence."
+  (when (and (derived-mode-p 'markdown-mode)
+             (fboundp 'markdown-get-enclosing-fenced-block-construct))
+    (save-match-data
+      (save-excursion
+        (beginning-of-line)
+        (syntax-propertize (line-end-position))
+        (if (get-text-property (point) 'markdown-pre)
+            '(body)
+          (let* ((line (point))
+                 (end (line-end-position))
+                 (bounds (markdown-get-enclosing-fenced-block-construct))
+                 (start (or (car bounds) line)))
+            (goto-char start)
+            (when (or (looking-at markdown-regex-gfm-code-block-open)
+                      (looking-at markdown-regex-tilde-fence-begin))
+              (cons (cond ((= line start) 'opening)
+                          ((equal end (cadr bounds)) 'closing)
+                          (t 'body))
+                    (when (match-beginning 3)
+                      (emacsvox-aural-source-substring
+                       (match-beginning 3) (match-end 3)))))))))))
+
+(defun emacsvox-markdown--code-facts (code event navigation-kind)
+  "Describe CODE for EVENT and NAVIGATION-KIND without guessing a language."
+  (let ((language (cdr code)))
+    (append
+     (list :role 'markdown-code-block :markdown-code-part (car code)
+           :markdown-reading-mode-state (if emacsvox-markdown-reading-mode 'enabled 'disabled))
+     (when event (list :events (list event)))
+     ;; A masked or incomplete name cannot identify the declared language.
+     (when (and language (equal language (emacsvox-aural--feedback-copy language)))
+       (list :markdown-language (substring-no-properties language)))
+     (when navigation-kind (list :markdown-navigation-kind navigation-kind)))))
 
 (defun emacsvox-markdown--at-table-row-p ()
   "Return non-nil if point is at a table row."
@@ -407,9 +443,14 @@ as the optional argument to `emacsvox-speak-line'."
 
 EVENT describes the interaction.  NAVIGATION-KIND is `line' or `structural'
 when the distinction is relevant to compatibility presentation."
+  (if-let* ((code (emacsvox-markdown--code-at-point)))
+      (emacsvox-markdown--code-facts code event navigation-kind)
+    (emacsvox-markdown--prose-facts event navigation-kind)))
+
+(defun emacsvox-markdown--prose-facts (event navigation-kind)
+  "Describe the current Markdown prose for EVENT and NAVIGATION-KIND."
   (let* ((heading (emacsvox-markdown--heading-data))
          (task (emacsvox-markdown--at-task-list-p))
-         (fence (emacsvox-markdown--at-code-fence-p))
          (footnote (emacsvox-markdown--at-footnote-def-p))
          (list-kind
           (and
@@ -423,7 +464,6 @@ when the distinction is relevant to compatibility presentation."
           (cond
            (heading 'heading)
            (task 'markdown-task)
-           (fence 'markdown-code-block)
            (footnote 'markdown-footnote)
            ((emacsvox-markdown--at-horizontal-rule-p)
             'markdown-separator)
@@ -442,9 +482,6 @@ when the distinction is relevant to compatibility presentation."
      (when task (list :states (list task)))
      (when heading (list :level (plist-get heading :level)))
      (when visibility (list :visibility visibility))
-     ;; A masked or incomplete name cannot identify the declared language.
-     (when (and fence (equal fence (emacsvox-aural--feedback-copy fence)))
-       (list :markdown-language (substring-no-properties fence)))
      ;; A link or other structure can take precedence over its list container.
      ;; List attributes must describe the selected role, not just the syntax.
      (when (and list-kind (memq role '(markdown-list-item markdown-task)))
@@ -486,9 +523,6 @@ when the distinction is relevant to compatibility presentation."
 
 ;;;  Reading mode:
 
-(defvar-local emacsvox-markdown-reading-mode nil
-  "Non-nil when markdown reading mode is active.")
-
 (defun emacsvox-markdown-reading-mode (&optional arg)
   "Toggle reading mode that strips markup syntax from speech.
 ARG enables the mode when positive, disables it otherwise, and toggles it
@@ -521,7 +555,6 @@ but you won't hear the literal markup characters."
          (clean (emacsvox-markdown--strip-markup text))
          (heading (emacsvox-markdown--get-heading-info t))
          (task (emacsvox-markdown--at-task-list-p))
-         (fence (emacsvox-markdown--at-code-fence-p))
          (footnote (emacsvox-markdown--at-footnote-def-p))
          (table-separator (emacsvox-markdown--at-table-separator-p))
          (reference-definition
@@ -535,7 +568,6 @@ but you won't hear the literal markup characters."
             "section separator")
            (table-separator nil)
            (reference-definition nil)
-           (fence (format "code block: %s" fence))
            (footnote (format "footnote %s: %s" footnote clean))
            ((emacsvox-markdown--at-table-row-p) clean)
            (task clean)
@@ -584,24 +616,32 @@ but you won't hear the literal markup characters."
 
 ;;;  Advice for speak-line in markdown:
 
+(defun emacsvox-markdown--present-code-line (code arg)
+  "Read CODE literally, using the presentation rules for whole fences.
+ARG restricts the source range as for `emacsvox-speak-line'."
+  (let ((facts (emacsvox-markdown--code-facts code 'focus-entered (unless arg 'line))))
+    (cond
+     ((or arg (not emacsvox-markdown-reading-mode) (eq (car code) 'body))
+      (emacsvox-markdown--present-current-line facts 'navigation arg))
+     ((and (eq (car code) 'opening) (cdr code))
+      (emacsvox-markdown--submit-text (cdr code) facts 'navigation))
+     (t (emacsvox-markdown--submit-actions facts 'navigation)))))
+
 (defun emacsvox--advice-markdown-speak-line-around (original &rest arguments)
   "Present a Markdown line natively or call ORIGINAL with ARGUMENTS elsewhere.
 When reading mode is active, strip markup from speech."
   (if (not (derived-mode-p 'markdown-mode))
       (apply original arguments)
-    (cond
-     (emacsvox-markdown-reading-mode
-      (emacsvox-markdown--speak-line-clean))
-     ((emacsvox-markdown--get-heading-info t)
-      (emacsvox-markdown--submit-text
-       (emacsvox-markdown--get-heading-info t)
-       (emacsvox-markdown-facts-at-point 'focus-entered 'line)
-       'navigation))
-     (t
-      (emacsvox-markdown--present-current-line
-       (emacsvox-markdown-facts-at-point 'focus-entered 'line)
-       'navigation
-       (car arguments))))))
+    (let ((code (emacsvox-markdown--code-at-point)))
+      (cond
+       (code (emacsvox-markdown--present-code-line code (car arguments)))
+       (emacsvox-markdown-reading-mode
+        (emacsvox-markdown--speak-line-clean))
+       (t
+        (let ((facts (emacsvox-markdown--prose-facts 'focus-entered 'line)))
+          (if-let* ((heading (emacsvox-markdown--get-heading-info t)))
+              (emacsvox-markdown--submit-text heading facts 'navigation)
+            (emacsvox-markdown--present-current-line facts 'navigation (car arguments)))))))))
 
 (defun emacsvox-markdown--present-heading-or-line (event)
   "Present the current heading or line under navigation EVENT."
