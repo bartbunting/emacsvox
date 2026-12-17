@@ -761,22 +761,43 @@ When reading mode is active, strip markup from speech."
               (emacsvox-markdown--link-target link start)
               "Unnamed link"))))))
 
+(defun emacsvox-markdown--navigate-link (forward original arguments)
+  "Call ORIGINAL with ARGUMENTS and present a link in the requested direction.
+FORWARD is non-nil for the next link."
+  (let* ((start (point))
+         (result (apply original arguments))
+         (text (and (if forward (> (point) start) (< (point) start))
+                    (emacsvox-markdown--link-text))))
+    (if text
+        (progn
+          (emacsvox-markdown--submit-text
+           (if (string-blank-p text) "Empty link" text)
+           '(:role markdown-link :events (markdown-link-navigated)
+             :markdown-navigation-kind structural)
+           'navigation)
+          result)
+      ;; At the end of a buffer the next-link command can move backwards
+      ;; to the beginning of the link it was trying to leave.
+      (goto-char start)
+      (emacsvox-markdown--submit-text
+       (if forward "No next link" "No previous link")
+       '(:role markdown-content :events (operation-failed)
+         :markdown-navigation-kind structural)
+       'navigation)
+      nil)))
+
 (cl-loop
  for target in
  '(markdown-next-link markdown-previous-link)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
- `(defun ,advice-function (&rest _)
-     "Speak the link we moved to."
-     (when (ems-interactive-p ',target)
-       (when-let* ((text (emacsvox-markdown--link-text)))
-         (emacsvox-markdown--submit-text
-          text
-          '(:role markdown-link :events (markdown-link-navigated)
-            :markdown-navigation-kind structural)
-          'navigation)))))
- (push (list target :after advice-function) emacsvox-markdown--advice))
+  `(defun ,advice-function (original &rest arguments)
+     "Present a link reached by ORIGINAL or describe the boundary."
+     (if (ems-interactive-p ',target)
+         (emacsvox-markdown--navigate-link ,(eq target 'markdown-next-link) original arguments)
+       (apply original arguments))))
+ (push (list target :around advice-function) emacsvox-markdown--advice))
 
 ;; Link commands call file-opening functions noninteractively, so their usual
 ;; buffer-change feedback does not run.  Consume the outer command's marker

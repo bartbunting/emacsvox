@@ -928,8 +928,52 @@
           (ert-info ((format "%s on %s" key (car case)))
             (should (equal speech (list (cadr case))))))))))
 
-(ert-deftest emacsvox-markdown-link-navigation-programmatic-and-no-link ()
-  "Programmatic movement and an unsuccessful search in prose stay silent."
+(ert-deftest emacsvox-markdown-link-navigation-boundaries ()
+  "An unsuccessful link jump keeps point and omits the activation cue."
+  (dolist (source '("Plain prose" "x [Only](a)" "x [Only](a) y" ""))
+    (with-temp-buffer
+      (insert source)
+      (markdown-mode)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (search-forward "[" nil t)
+      (dolist (key '("M-n" "M-n" "M-p" "M-p"))
+        (let* ((start (point))
+               (command (key-binding (kbd key)))
+               (boundary (if (equal key "M-n") "No next link" "No previous link")))
+          (ert-info ((format "%s at %d in %S" key start source))
+            (pcase-let* ((`(,wire ,plans ,history ,_)
+                           (emacsvox-markdown-test--command command))
+                          (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (= start (point)))
+              (should (string-search boundary wire))
+              (should-not (string-search "/button." wire))
+              (should-not (string-search "Only" wire))
+              (should (memq 'operation-failed (plist-get facts :events)))
+              (should (eq (plist-get facts :markdown-navigation-kind) 'structural))
+              (should-not (string-search "markdown-link-navigated" history)))))))))
+
+(ert-deftest emacsvox-markdown-link-navigation-empty-link ()
+  "An empty label and destination still identify a successful jump."
+  (dolist (link '("[]()" "[][]" "[ ]()" "[]( )" "![ ]()"))
+    (with-temp-buffer
+      (insert "before " link " after")
+      (markdown-mode)
+      (font-lock-ensure)
+      (dolist (key '("M-n" "M-p"))
+        (goto-char (if (equal key "M-n") (point-min) (point-max)))
+        (ert-info ((format "%s in %s" key link))
+          (pcase-let* ((`(,wire ,plans ,history ,_)
+                         (emacsvox-markdown-test--command (key-binding (kbd key))))
+                        (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+            (should (eq (plist-get facts :role) 'markdown-link))
+            (should (memq 'markdown-link-navigated (plist-get facts :events)))
+            (should (= 1 (1- (length (split-string wire "/button\\.")))))
+            (should (string-search "Empty link" history))
+            (should (string-search "Empty link" wire))))))))
+
+(ert-deftest emacsvox-markdown-link-navigation-programmatic ()
+  "Programmatic movement and an unsuccessful programmatic search stay silent."
   (with-temp-buffer
     (markdown-mode)
     (insert "before [Guide](guide.md) after\n")
@@ -942,8 +986,8 @@
         (erase-buffer)
         (insert "Ordinary prose without links")
         (goto-char (point-min))
-        (call-interactively (key-binding (kbd "M-n")))
-        (call-interactively (key-binding (kbd "M-p"))))
+        (should-not (markdown-next-link))
+        (should-not (markdown-previous-link)))
       (should-not speech))))
 
 (ert-deftest emacsvox-markdown-compatibility-cues-remain-stable ()
