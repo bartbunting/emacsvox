@@ -710,6 +710,25 @@ BEGINNING, END, and ARGUMENTS are passed to ORIGINAL unchanged."
   (emacsvox--region-deletion-around
    'completion-kill-region original beginning end arguments))
 
+(declare-function emacsvox--protect-logged-message "emacsvox-advice-messages" (text))
+
+(defun emacsvox--protect-copy-sample (result)
+  "Restore speech protection on a logged off-screen selection sample.
+Emacs quotes the text next to mark without its properties.  Use the
+actual sample length so either end can include newlines and quotes."
+  (when (and message-log-max (stringp result) (mark t))
+    (let* ((forward (< (point) (mark)))
+           (prefix (if forward "Copied text until \"" "Copied text from \""))
+           (size (- (length result) (length prefix) 1))
+           (start (if forward (- (mark) size) (mark)))
+           (end (+ start size)))
+      (when (and (> size 0) (<= (point-min) start end (point-max))
+                 (string-prefix-p prefix result) (string-suffix-p "\"" result))
+        (let ((sample (emacsvox--filter-kill
+                       start end (lambda () (substring result (length prefix) -1)))))
+          (emacsvox--protect-logged-message (concat prefix sample "\""))))))
+  result)
+
 (defun emacsvox--advice-kill-ring-save-around (original &rest arguments)
   "Stop main speech before interactive copying or its visual feedback.
 Call ORIGINAL with ARGUMENTS unchanged.  Suppress automatic message speech
@@ -720,7 +739,7 @@ The after-advice owns the spoken result."
       (let ((emacsvox-speak-messages nil)
             (copy-region-blink-delay 0))
         (tts-stop)
-        (apply #'funcall-interactively original arguments))
+        (emacsvox--protect-copy-sample (apply #'funcall-interactively original arguments)))
     (apply original arguments)))
 
 (defun emacsvox--advice-kill-ring-save-after (&rest _)
