@@ -46,6 +46,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 
+(defvar ispell-format-word-function)
 (defvar emacsvox-last-message)
 (defvar emacsvox-speak-messages)
 
@@ -110,6 +111,10 @@ highest-ranked corrections and announces the total."
 (defvar emacsvox-flyspell-use-tone)
 (defvar emacsvox-flyspell-use-earcon)
 
+(defun emacsvox-ispell--protected-copy (word)
+  "Keep WORD usable in choices and editable prompts without reading it."
+  (propertize word 'emacsvox-aural--password-source 'hidden))
+
 (defun emacsvox--advice-ispell-command-loop-before
     (choices _guess _word start end)
   "Speak the misspelled text and correction CHOICES from START to END."
@@ -137,13 +142,55 @@ highest-ranked corrections and announces the total."
                        (insert (propertize (single-key-description key)
                                            'personality 'voice-smoothen)
                                " " (if private
-                                       (propertize choice 'emacsvox-aural--password-source 'hidden)
+                                       (emacsvox-ispell--protected-copy choice)
                                      choice)
                                "\n")))
             (insert "Space keeps the spelling.")
             (buffer-string))))
     (tts-with-punctuations 'all
       (emacsvox-aural-submit prompt :module 'ispell :occasion 'notification))))
+
+(defvar emacsvox-ispell--correction nil
+  "Source buffer and pending protected edit during a spelling check.")
+
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+
+(defun emacsvox-ispell--protect-insertion (start end _old)
+  "Restore the speech mask on a correction inserted from START to END."
+  (when-let* (((< start end))
+              ((eq (current-buffer) (plist-get emacsvox-ispell--correction :buffer)))
+              (at (plist-get emacsvox-ispell--correction :start)))
+    (plist-put emacsvox-ispell--correction :start nil)
+    (when (and (= at start)
+               (equal (plist-get emacsvox-ispell--correction :replacement)
+                      (buffer-substring-no-properties start end)))
+      (emacsvox--protect-yanked-range start end 'hidden t))))
+
+(defun emacsvox-ispell--call (original arguments)
+  "Call ORIGINAL with ARGUMENTS, protecting corrections in the source.
+Word checking inserts before deleting.  Region checking deletes first.
+Watch for the actual insertion so the spell checker, abbreviations and
+other occurrences in a query replacement keep their original strings."
+  (let ((emacsvox-ispell--correction (list :buffer (current-buffer)))
+        (after-change-functions (cons #'emacsvox-ispell--protect-insertion
+                                      after-change-functions)))
+    (apply original arguments)))
+
+(defvar emacsvox--private-completion-source)
+
+(defun emacsvox-ispell--save-abbrev (original word replacement)
+  "Keep a protected WORD and REPLACEMENT private when ORIGINAL reports them."
+  (let ((emacsvox--private-completion-source
+         (if (and (eq (plist-get emacsvox-ispell--correction :word) word)
+                  (eq (plist-get emacsvox-ispell--correction :buffer) (current-buffer)))
+             (current-buffer)
+           (bound-and-true-p emacsvox--private-completion-source))))
+    (funcall original word replacement)))
+
+(with-eval-after-load 'ispell
+  (when (fboundp 'ispell--maybe-save-correction-abbrev)
+    (advice-add 'ispell--maybe-save-correction-abbrev :around
+                #'emacsvox-ispell--save-abbrev)))
 
 (defun emacsvox--advice-ispell-command-loop-around
     (original choices guess word start end)
@@ -154,7 +201,24 @@ waits for a correction key, but its visual prompt remains available."
   (emacsvox--advice-ispell-command-loop-before
    choices guess word start end)
   (let ((emacsvox-speak-messages nil))
-    (funcall original choices guess word start end)))
+    (if (not (emacsvox-ispell--private-p start end))
+        (funcall original choices guess word start end)
+      (let* ((options (mapcar #'emacsvox-ispell--protected-copy choices))
+             (initial (emacsvox-ispell--protected-copy word))
+             (result (funcall original options
+                              (mapcar #'emacsvox-ispell--protected-copy guess)
+                              initial start end))
+             (value (if (consp result) (car result) result))
+             (index (cl-position value options :test #'eq))
+             (raw (cond (index (nth index choices))
+                        ((eq value initial) word)
+                        (t value))))
+        (when (and (stringp raw)
+                   (eq (plist-get emacsvox-ispell--correction :buffer) (current-buffer)))
+          (setq emacsvox-ispell--correction
+                (list :buffer (current-buffer) :word word :replacement raw
+                      :start (if (markerp start) (marker-position start) start))))
+        (if (consp result) (cons raw (cdr result)) raw)))))
 
 (advice-remove
  'ispell-command-loop
@@ -210,24 +274,40 @@ waits for a correction key, but its visual prompt remains available."
 (defun emacsvox--advice-ispell-region-around (original &rest arguments)
   "Suppress chatter from interactive region spell checking."
   (emacsvox--ispell-call-with-completion-feedback
-   'ispell-region original arguments))
+   'ispell-region
+   (lambda (&rest args) (emacsvox-ispell--call original args))
+   arguments))
 
 (advice-add
  'ispell-region :around #'emacsvox--advice-ispell-region-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-ispell-word-around (original &rest arguments)
-  "Produce auditory icons for ispell."
-  (if (ems-interactive-p 'ispell-word)
-      (let ((tts-stop-immediately t))
-        (setq emacsvox-last-message nil)
-        (let ((result
-               (ems-with-messages-silenced
-                 (apply original arguments))))
-          (emacsvox-speak-message-again)
-          (emacsvox-icon 'task-done)
-          result))
-    (apply original arguments)))
+  "Run ORIGINAL with ARGUMENTS and protect the spelling in native messages."
+  (let* ((source (current-buffer))
+         (formatter ispell-format-word-function)
+         private
+         ;; Ispell strips properties from the word and leaves point at
+         ;; its end.  Protect any dictionary root it formats as well.
+         (ispell-format-word-function
+          (lambda (word)
+            (let ((start (- (point) (length word))))
+              (if (and (eq source (current-buffer))
+                       (or private
+                           (and (>= start (point-min))
+                                (equal word (buffer-substring-no-properties start (point)))
+                                (setq private (emacsvox-ispell--private-p start (point))))))
+                  (emacsvox-aural--describe-passwords
+                   (emacsvox-ispell--protected-copy word))
+                (funcall formatter word))))))
+    (if (ems-interactive-p 'ispell-word)
+        (let ((tts-stop-immediately t))
+          (setq emacsvox-last-message nil)
+          (prog1 (ems-with-messages-silenced
+                   (emacsvox-ispell--call original arguments))
+            (emacsvox-speak-message-again)
+            (emacsvox-icon 'task-done)))
+      (emacsvox-ispell--call original arguments))))
 
 (advice-add
  'ispell-word :around #'emacsvox--advice-ispell-word-around

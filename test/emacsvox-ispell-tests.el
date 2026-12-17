@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'ispell)
+(defvar ispell-save-corrections-as-abbrevs)
 
 (let ((module
        (expand-file-name
@@ -116,6 +117,91 @@
                 (should (eq (get-text-property (1+ i) 'personality)
                             (get-text-property i 'personality before)))))))
       (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
+(defun emacsvox-test--ispell-protected-check (command keys original expected)
+  "Run COMMAND with KEYS on marked ORIGINAL and check the resulting EXPECTED."
+  (unless (and (executable-find "hunspell")
+               (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs Hunspell with en_AU"))
+  (unless (boundp 'tts-default-voice) (require 'plain-voices))
+  (let* ((tts-speaker-process (make-pipe-process :name "spell" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (emacsvox-aural-presentation-history-limit 40)
+         (emacsvox-aural-presentation-history nil)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (send (symbol-function 'process-send-string))
+         (ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+         (ispell-save-corrections-as-abbrevs nil) (ispell-quietly nil)
+         (ispell-highlight-p (and (display-graphic-p) ispell-highlight-p))
+         (ispell-process nil) (text-mode-hook nil) (minibuffer-history nil)
+         (log-start (with-current-buffer (messages-buffer) (point-max)))
+         packets)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Some " original " text.")
+            (put-text-property 9 10 'secret ?*)
+            (goto-char 8)
+            (let ((unread-command-events
+                   (append (listify-key-sequence (kbd keys)) '(?x 7))))
+              (cl-letf (((symbol-function 'process-send-string)
+                         (lambda (process text)
+                           (unless (eq process tts-speaker-process)
+                             (funcall send process text))))
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text packets) (funcall queue text))))
+                (call-interactively command)
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+            (should (equal (buffer-string) (concat "Some " expected " text.")))
+            (let ((case-fold-search t)
+                  (speech (apply #'concat (nreverse packets))))
+              (should (string-search "hidden" speech))
+              (dolist (text
+                       (list speech
+                             (prin1-to-string emacsvox-aural-presentation-history)
+                             (with-current-buffer (messages-buffer)
+                               (emacsvox-aural--describe-passwords
+                                (buffer-substring log-start (point-max))))))
+                (should-not (string-match-p
+                             (regexp-opt (list original "misspelled" "dispelled")) text))))
+            (unless (equal original expected)
+              ;; The new letters no longer correspond to the marked part.
+              (dotimes (i (length expected))
+                (should (emacsvox-aural--password-at-p (+ 6 i))))
+              (should-not (emacsvox-aural--password-at-p (+ 6 (length expected))))
+              (goto-char (+ 6 (length expected)))
+              (insert-and-inherit "!")
+              (should-not (emacsvox-aural--password-at-p (1- (point)))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-ispell-correct-word-keeps-marked-letters-private ()
+  "The native status must respect the source before reaching Messages."
+  (emacsvox-test--ispell-protected-check 'ispell-word "" "xylophone" "xylophone"))
+
+(ert-deftest emacsvox-ispell-chosen-replacement-keeps-marked-letters-private ()
+  "Both word and buffer checking should protect the actual insertion."
+  (dolist (command '(ispell-buffer ispell-word))
+    (ert-info ((symbol-name command))
+      (emacsvox-test--ispell-protected-check command "0" "mispeled" "misspelled"))))
+
+(ert-deftest emacsvox-ispell-saved-abbreviation-keeps-marked-letters-private ()
+  "Protect the confirmation without disabling deliberate abbreviation saving."
+  (skip-unless (fboundp 'ispell--maybe-save-correction-abbrev))
+  (dolist (command '(ispell-word ispell-buffer))
+    (let ((global-abbrev-table (make-abbrev-table)) (save-abbrevs nil))
+      (emacsvox-test--ispell-protected-check command "C-u 0" "mispeled" "misspelled")
+      (should (equal-including-properties
+               (abbrev-expansion "mispeled" global-abbrev-table) "misspelled")))))
+
+(ert-deftest emacsvox-ispell-manual-replacement-keeps-marked-letters-private ()
+  "Read a replacement prompt without disclosing its editable default."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--ispell-protected-check
+   'ispell-word "r M-DEL t e x t RET" "mispeled" "text"))
 
 (ert-deftest emacsvox-ispell-choices-use-source-voices-and-spelling-facts ()
   "Check the context, target and correction keys in the delivered prompt."
