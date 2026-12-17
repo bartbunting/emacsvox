@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =cfd8e01a7= the branch differs from =2c27b7204= in
-90 Lisp files, including 45 integrations, and 85 test files.
+integrations. At =b65034c45= the branch differs from =2c27b7204= in
+90 Lisp files, including 45 integrations, and 86 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -81,9 +81,11 @@ Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-1. Check shared button navigation, activation and line reading.
-   An inactive button can sound live after it moves or disappears.
-   Return to Markdown prefixes, footnotes, edits and table reading.
+1. Check deletion in C, Python and Eshell. In C, test both hungry
+   commands and the Backspace alias. In Eshell, enable the optional
+   =eshell-rebind= module and let its input map take effect. Compare
+   the results with the ordinary bindings. See [[*Deletion checks to finish][Deletion checks to finish]].
+   Return to Markdown prefixes, footnotes, code spans and tables.
    Then check Notmuch, shell interaction and Flyspell.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
@@ -1228,6 +1230,29 @@ now uses Bolden Medium during line reading.  (=a76102071=)
 
 * Reading, editing and selection
 
+** Finding and using buttons
+
+Moving by button could give up to three sounds. Movement now gives
+one movement sound and the label. Rules and Recent Feedback can
+identify the button and distinguish arrival from activation.
+(=8502932ad=)
+
+On plain text, =M-x push-button= could play the activation sound.
+It now says “No button here”. An action can succeed even when it
+returns nil. Cancellation and specialised actions such as Markdown
+task changes keep their own feedback. (=383c711d3=)
+
+A moved or removed button left a sound in its old position. A button
+made from a string could be silent. The reader now checks live buttons
+in the requested text. Two adjacent buttons get two cues. Masking
+part of a label does not split one button into two. Explicit sounds
+still work. Lisp that relied on an automatically added =auditory-icon=
+property should check for the button itself. (=4ae6485e3=)
+
+Of 231 line checks on each Emacs version, 120 failed before the fix.
+All passed afterwards, including compiled Emacs 31. Recheck the
+timing of the movement sound and adjacent button cues by ear.
+
 ** Long selections and signed buffer readings
 
 With point at the end of a 52,818-character selection, ~C-e r~ read only
@@ -1430,6 +1455,38 @@ blank lines removed.  (=2d0e05c80=)
 Counting spaces could include the next line, part of a prompt or
 characters in a private field. Review now stays within the current field
 and protects counts that would reveal hidden input.  (=08929813b=)
+
+** Deletion beyond a buffer boundary
+
+With three characters left, =C-u 20 C-d= could freeze Emacs.
+The protection scan kept looking past the accessible text. The scan
+now stops at the boundary. Emacs still gets the original count and
+decides whether to delete anything. All 32 comparisons with plain
+Emacs agreed, including negative counts and narrowed buffers.
+(=8ab4545df=)
+
+** Voice Lock during deletion
+
+Deleting one character spoke a muted letter which a longer deletion
+skipped. Markdown could suppress a letter even with Voice Lock off.
+The single character paths now respect Voice Lock, explicit voices,
+mapped faces and overlays when deciding whether to mute the letter.
+The configured deletion tone remains available. (=b65034c45=)
+
+** Deletion checks to finish
+
+In C and Python, put point between =abc= and =XYZ=. Backspace with
+a negative count removes X but says “c”. Zero can announce a deletion
+without changing the text. Repeat with a synthetic secret mark on c.
+Both integrations can speak it. In C, the forward hungry command
+also names the letter behind point. Test mixed spaces and tabs,
+selections and indentation changes independently.
+
+Eshell reproduces the Backspace problem with its optional input
+bindings. With unsent text, =C-d= at the end beeps but speech claims
+it sent EOF. With an empty prompt and no subprocess the same claim
+can accompany closing the buffer. The default deletion bindings
+passed the corresponding checks on both Emacs versions.
 
 ** Deleting whitespace
 
@@ -2531,6 +2588,21 @@ tests and 98 key checks. The installed and pinned packages each passed
 67 batch tests with one graphical skip. A separate Emacs 31 check
 covered 4,480 movements through pairs and triples. Listen for the
 link voice, the single task sound and the change back from code.
+
+** Backspace
+
+Backspace could delete two letters but name only the last one.
+It also sent a protected letter to speech, Recent Feedback and
+diagnostics. The reader now captures what Markdown removes. It
+names punctuation and newlines, says “dot” for a protected value
+and “Deleted hidden text” for a wholly folded range. A selection or
+outdent keeps its own confirmation. The edits were identical before
+and after the fix. (=b3c0edacc=)
+
+The combined Markdown, editing and region suite passed 97 graphical
+checks on Emacs 31 and 96 on Emacs 30 with one version-specific
+skip. The 27 focused checks passed with compiled Emacs 31. Listen
+for the edit tone with and without a spoken character.
 
 * Search and replacement
 
