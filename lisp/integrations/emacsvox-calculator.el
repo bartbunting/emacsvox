@@ -34,6 +34,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'calculator)
 
 ;;;   helpers 
@@ -147,9 +148,19 @@
  #'emacsvox--advice-calculator-backspace-around
  '((name . emacsvox--advice-calculator-backspace-around)))
 
-(emacsvox-calculator--define-after-advice calculator-copy
-  (emacsvox-icon 'delete-object)
-  (emacsvox-speak-current-kill 1))
+(defun emacsvox--advice-calculator-copy-around (original &rest arguments)
+  "Present the number ORIGINAL copied, using its actual display format."
+  (if (not (eq ems--interactive-fn-name 'calculator-copy))
+      (apply original arguments)
+    (pcase-let ((`(,result . ,saved)
+                 (emacsvox--observe-copy original arguments nil 'declined)))
+      (when (and (ems-interactive-p 'calculator-copy) saved)
+        (emacsvox--present-copy 'calculator saved))
+      result)))
+
+(advice-add
+ 'calculator-copy :around #'emacsvox--advice-calculator-copy-around
+ '((name . emacsvox--advice-calculator-copy-around)))
 
 (emacsvox-calculator--define-after-advice calculator-paste
   (emacsvox-icon 'yank-object))
@@ -161,7 +172,9 @@
       (emacsvox-speak-mode-line))))
 
 (defun emacsvox--advice-calculator-update-display-after (&rest _)
-  "Speak the updated  display. " (emacsvox-speak-line))
+  "Speak a new display unless a copy is already presenting the value."
+  (unless (eq ems--interactive-fn-name 'calculator-copy)
+    (emacsvox-speak-line)))
 
 (advice-add
  'calculator-update-display :after

@@ -599,22 +599,27 @@ text from a previous cut.  Capture ranges before either filter runs."
   (emacsvox--filter-kill
    start end (lambda () (buffer-substring-no-properties start end))))
 
-(defun emacsvox--observe-copy (original arguments &optional source)
+(defun emacsvox--observe-copy (original arguments &optional source declined)
   "Call ORIGINAL with ARGUMENTS and return (RESULT . COPIED-TEXT).
 Emacs offers the accepted text to the clipboard writer after filtering,
-even for a duplicate.  A rejected or absent copy leaves COPIED-TEXT nil.
+even for a duplicate.  If a filter refuses the copy, return DECLINED
+instead of COPIED-TEXT.  If there was no attempt to copy, return nil there.
 Reading the clipboard here could import an unrelated value into the ring.
 For plain text copies, SOURCE can supply the original speech protection."
   (let* ((write interprogram-cut-function) copied
          (transform kill-transform-function)
          (kill-transform-function
-          (if (not source) transform
+          (if (not (or source (and transform declined))) transform
             (lambda (text)
-              (let ((kill-transform-function transform))
-                (emacsvox--filter-kill
-                 0 (length source)
-                 (lambda () (if transform (funcall transform text) text))
-                 source)))))
+              (let* ((kill-transform-function transform)
+                     (filter (lambda () (if transform (funcall transform text) text)))
+                     (saved (if source
+                                (emacsvox--filter-kill 0 (length source) filter source)
+                              (funcall filter))))
+                ;; Emacs disables the writer during a clipboard import.
+                (when (and (not saved) interprogram-cut-function)
+                  (setq copied declined))
+                saved))))
          (interprogram-cut-function
           (lambda (text)
             (let ((interprogram-cut-function write))
@@ -744,6 +749,18 @@ An isolated password at the start of a copy only masks its own span."
            (>= (next-char-property-change start end) end))))
 
 (declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
+
+(defun emacsvox--present-copy (module text &optional facts)
+  "Report MODULE's copy of TEXT, or the symbol `declined', with extra FACTS."
+  (let ((accepted (stringp text)))
+    (emacsvox-aural-submit
+     (if accepted (emacsvox-speak--copy-content text text) "Nothing copied")
+     :module module :occasion 'state-change :lane 'main
+     :facts (append facts (emacsvox--kill-ring-facts
+                           (if accepted 'copy 'copy-declined)))
+     :compatibility-actions
+     (when accepted (list (emacsvox-aural-compatibility-icon 'mark-object)))
+     :delivery-policy 'replaceable :replacement-key 'speaker :interruption-policy 'lane)))
 
 (defun emacsvox--folded-yank-text (source start end)
   "Respect both SOURCE folds and destination visibility between START and END."

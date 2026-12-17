@@ -35,6 +35,42 @@ Run it REPEAT times with PREFIX before flushing queued output."
       (delete-process speaker)
       (delete-file emacsvox-aural-diagnostic-log-file))))
 
+(defun emacsvox-test--check-copy (module command expected &optional prefix)
+  "Run COMMAND with PREFIX and check MODULE confirms only EXPECTED.
+With EXPECTED nil, decline the copy and verify the refusal.
+Keep a synthetic external clipboard available to detect extra reads.
+Return the output for tests of the spoken text and any masks."
+  (let* ((kill-ring (list "PreviousRingData")) (kill-ring-yank-pointer kill-ring)
+         (last-command 'ignore) (save-interprogram-paste-before-kill nil)
+         (kill-transform-function (if expected kill-transform-function #'ignore))
+         (reads 0) writes
+         (interprogram-paste-function (lambda () (cl-incf reads) "OutsideClipboard"))
+         (interprogram-cut-function (lambda (text) (push text writes)))
+         (out (emacsvox-test--command-output command prefix))
+         (wire (car out)) (plans (cadr out)))
+    (should (zerop reads))
+    (should (equal writes (and expected (list expected))))
+    (should (equal kill-ring (append writes '("PreviousRingData"))))
+    (should (eq kill-ring-yank-pointer kill-ring))
+    (should (= 1 (length plans)))
+    (let ((facts (emacsvox-aural-concrete-plan-facts (car plans)))
+          (context (emacsvox-aural-concrete-plan-context (car plans))))
+      (should (eq module (plist-get context :module)))
+      (should (eq (plist-get context :occasion) 'state-change))
+      (if expected
+          (progn
+            (should (eq (plist-get facts :kill-ring-result) 'copy))
+            (should (memq 'operation-completed (plist-get facts :events)))
+            (should (string-search "mark-object" wire)))
+        (should (eq (plist-get facts :kill-ring-result) 'copy-declined))
+        (should (memq 'operation-failed (plist-get facts :events)))
+        (should (string-search "q {Nothing copied " wire))
+        (should-not (string-match-p "^[apt] " wire))))
+    (should-not (string-match-p "delete-object\\|yank-object\\|kill 1" wire))
+    (dolist (text (cons wire (cddr out)))
+      (should-not (string-match-p "PreviousRingData\\|OutsideClipboard" text)))
+    out))
+
 (defun emacsvox-test--check-deletion (module command prefix result label)
   "Run COMMAND with PREFIX, checking RESULT and the one deletion by MODULE.
 LABEL is the expected speech.  Use nil for no edit and 'muted for a tone alone."
