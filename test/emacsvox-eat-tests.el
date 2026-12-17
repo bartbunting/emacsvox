@@ -15,6 +15,7 @@
                   "integrations/emacsvox-eat-layout.el"
                   "integrations/emacsvox-eat-output.el"
                   "integrations/emacsvox-eat-finder.el"
+                  "integrations/emacsvox-eat-mixer.el"
                   "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-focus.el"
                   "integrations/emacsvox-eat-presentation.el"
@@ -2723,6 +2724,158 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
             '(:wait 100) '(:speech)
             '(:key down) (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3)
             '(:wait 100) '(:speech "alpha") '(:sent "\r\e[A\e[B"))))))
+
+(defun emacsvox-eat-test--mixer (first &optional second select capture meter item)
+  "Draw two mixer controls with FIRST and SECOND readings and SELECT the second.
+Each reading contains the two percentages and the visible switch.
+CAPTURE changes the view. METER changes independently of the controls.
+Override the Item header with ITEM for a partial redraw."
+  (let* ((second (or second '(60 45 "OM")))
+         (labels (if capture '("Line" "Mic") '("Master" "Headphone")))
+         (title (or item (nth (if select 1 0) labels)))
+         (highlight (lambda (name active)
+                      (concat (if active "<" " ")
+                              (format "%-10s" (concat (make-string (/ (- 10 (length name)) 2) ?\s)
+                                                      name))
+                              (if active ">" " "))))
+         (level (lambda (reading) (format "%3d<>%-3d" (nth 0 reading) (nth 1 reading))))
+         (switch (lambda (reading) (concat "│" (nth 2 reading) "│"))))
+    (concat
+     "\e[H\e[2K┌──── AlsaMixer v1.2 ────┐"
+     "\e[2;1H\e[2K│ Card: Test Mixer             F1: Help │"
+     "\e[3;1H\e[2K│ Chip: Test chip │"
+     "\e[4;1H\e[2K│ View: " (if capture "F3: Playback  F4:[Capture]" "F3:[Playback] F4: Capture")
+     "\e[5;1H\e[2K│ Item: " title "      Esc: Exit │"
+     "\e[6;1H\e[2K│ " (or meter "▒▒")
+     (if capture
+         (concat "\e[8;1H\e[2K\e[14GL└──┘R\e[30G └──┘ "
+                 "\e[9;1H\e[2K\e[13G" (nth 2 first) "\e[29G" (nth 2 second))
+       (concat "\e[8;1H\e[2K\e[15G" (funcall switch first) "\e[31G" (funcall switch second)
+               "\e[9;1H\e[2K\e[15G└──┘\e[31G└──┘"))
+     "\e[10;1H\e[2K\e[13G" (funcall level first) "\e[29G" (funcall level second)
+     "\e[11;1H\e[2K\e[11G" (funcall highlight (car labels) (not select))
+     "\e[27G" (funcall highlight (cadr labels) select)
+     "\e[12;1H\e[2K└──────────────────────────┘\e[?25l")))
+
+(defun emacsvox-eat-test--mixer-start (&optional status)
+  "Start alsamixer with a direct display or outer STATUS."
+  (list (lambda () (setq emacsvox-eat--alternate-screen-output (and status t)))
+        (concat (when status
+                  (concat "\e[?1049h\e[13;1H" (if (string-prefix-p "[" status) status
+                                               (concat "\e[7m" (format "%-56s" status) "\e[m"))
+                          "\e[H"))
+                "host$ mix")
+        '(:wait 100) (if status '(:speech) '(:speech "host$ mix"))
+        '(:key ?\r) (concat (unless status "\r\n\e[?1049h")
+                            (emacsvox-eat-test--mixer '(60 60 "OO")))
+        '(:wait 100)
+        (append '(:speech) (unless status '("Terminal application screen entered"))
+                '("Test Mixer, Playback. Master, 60 percent, unmuted"))))
+
+(ert-deftest emacsvox-eat-mixer-value-selection-and-mute ()
+  "Read only the selected slider, its final adjustment and real switch state."
+  (dolist (status '(nil "[0] 0:bash*" "0 shell"))
+    (ert-info ((format "Status %S" status))
+      (emacsvox-eat-test--replay
+       56 (if status 13 12)
+       (append
+        (emacsvox-eat-test--mixer-start status)
+        (list '(:key up) (emacsvox-eat-test--mixer '(61 61 "OO")) '(:wait 10)
+              '(:key up) (emacsvox-eat-test--mixer '(62 62 "OO")) '(:wait 100) '(:speech "62 percent")
+              '(:key up) (emacsvox-eat-test--mixer '(62 62 "OO") nil nil nil "meter")
+              '(:wait 100) '(:speech)
+              '(:key right) (emacsvox-eat-test--mixer '(62 62 "OO") nil t)
+              '(:wait 100) '(:speech "Headphone, left 60 percent, right 45 percent, left unmuted, right muted")
+              (emacsvox-eat-test--mixer '(63 63 "OO") nil t)
+              '(:wait 100) '(:speech) '(:key down)
+              (emacsvox-eat-test--mixer '(63 63 "OO") '(59 44 "OM") t)
+              '(:wait 100) '(:speech "Left 59 percent, right 44 percent")
+              '(:key left) (emacsvox-eat-test--mixer '(63 63 "OO") '(59 44 "OM"))
+              '(:wait 100) '(:speech "Master, 63 percent, unmuted")
+              '(:key ?0) (emacsvox-eat-test--mixer '(0 0 "OO"))
+              '(:wait 100) '(:speech "0 percent")
+              '(:key ?m) (emacsvox-eat-test--mixer '(0 0 "MM"))
+              '(:wait 100) '(:speech "Muted")
+              '(:key ?m) (emacsvox-eat-test--mixer '(0 0 "OO"))
+              '(:wait 100) '(:speech "Unmuted")
+              '(:sent "\r\e[A\e[A\e[A\e[C\e[B\e[D0mm")))))))
+
+(ert-deftest emacsvox-eat-mixer-view-repaint ()
+  "Opening another mixer view can take longer than a single adjustment."
+  (dolist (late '(nil t))
+    (emacsvox-eat-test--replay
+     56 12
+     (append
+      (emacsvox-eat-test--mixer-start)
+      (list '(:key f4) (if late '(:wait 3200) '(:wait 1500)) '(:speech)
+            (emacsvox-eat-test--mixer '(46 46 "CAPTURE") '(33 33 "-------") nil t)
+            '(:wait 100) (if late '(:speech) '(:speech "Capture. Line, 46 percent, capture enabled")))))))
+
+(ert-deftest emacsvox-eat-mixer-switch-only-and-mono ()
+  "Never attribute an adjacent slider's value to a switch or an unpaired channel."
+  (emacsvox-eat-test--replay
+   56 12
+   (append
+    (emacsvox-eat-test--mixer-start)
+    (list '(:key right)
+          (string-replace " 60<>45 " "        " (emacsvox-eat-test--mixer '(60 60 "OO") nil t))
+          '(:wait 100) '(:speech "Headphone, left unmuted, right muted")
+          '(:key ?m)
+          (string-replace " 60<>45 " "        "
+                          (emacsvox-eat-test--mixer '(60 60 "OO") '(60 45 "MM") t))
+          '(:wait 100) '(:speech "Muted")
+          '(:key left) (string-replace " 60<>60 " "   72   " (emacsvox-eat-test--mixer '(60 60 "OO")))
+          '(:wait 100) '(:speech "Master, 72 percent, unmuted")))))
+
+(ert-deftest emacsvox-eat-mixer-return-despite-old-controls ()
+  "A visible shell cursor can return below a mixer left behind by Screen."
+  (emacsvox-eat-test--replay
+   56 13
+   (append
+    (emacsvox-eat-test--mixer-start "0 shell")
+    (list '(:key f10) "\e[?25h\e[12;1Hhost$ " '(:wait 100)
+          (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+          '(:speech ready)))))
+
+(ert-deftest emacsvox-eat-mixer-tall-display ()
+  "Tall terminals leave unused rows between the controls and bottom border."
+  (emacsvox-eat-test--replay
+   56 15
+   (append
+    (emacsvox-eat-test--mixer-start)
+    (list '(:key up) (emacsvox-eat-test--mixer '(61 61 "OO"))
+          '(:wait 100) '(:speech "61 percent") '(:sent "\r\e[A")))))
+
+(ert-deftest emacsvox-eat-mixer-view-and-capture ()
+  "Name the view when it changes. Announce recording only from visible indicators."
+  (emacsvox-eat-test--replay
+   56 12
+   (append
+    (emacsvox-eat-test--mixer-start)
+    (list '(:key f4) (emacsvox-eat-test--mixer '(46 46 "CAPTURE") '(33 33 "-------") nil t)
+          '(:wait 100) '(:speech "Capture. Line, 46 percent, capture enabled")
+          '(:key ?\s) (emacsvox-eat-test--mixer '(46 46 "-------") '(33 33 "-------") nil t)
+          '(:wait 100) '(:speech "Capture disabled")
+          '(:key ?\s) (emacsvox-eat-test--mixer '(46 46 "CAPTURE") '(33 33 "-------") nil t)
+          '(:wait 100) '(:speech "Capture enabled")))))
+
+(ert-deftest emacsvox-eat-mixer-interrupt-and-partial-change ()
+  "Do not combine a new item with the old slider, or read a cancelled update."
+  (dolist (cancel (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
+                        #'emacsvox-eat-test--review-text))
+    (emacsvox-eat-test--replay
+     56 12
+     (append
+      (emacsvox-eat-test--mixer-start)
+      (list '(:key right)
+            (emacsvox-eat-test--mixer '(60 60 "OO") nil nil nil nil "Headphone")
+            '(:wait 100) '(:speech)
+            (emacsvox-eat-test--mixer '(60 60 "OO") '(40 40 "MM") t)
+            '(:wait 100) '(:speech "Headphone, 40 percent, muted")
+            '(:key down) cancel (emacsvox-eat-test--mixer '(60 60 "OO") '(39 39 "MM") t)
+            '(:wait 100) '(:speech)
+            '(:key up) (emacsvox-eat-test--mixer '(60 60 "OO") '(40 40 "MM") t)
+            '(:wait 100) '(:speech "40 percent"))))))
 
 (ert-deftest emacsvox-eat-pager-replay-hidden-status-permissions ()
   "Hiding a multiplexer status line cannot enable page reading."

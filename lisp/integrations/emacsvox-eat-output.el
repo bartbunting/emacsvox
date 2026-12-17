@@ -880,7 +880,9 @@ must not outweigh a different shell prompt above the exchange."
 (defun emacsvox-eat--application-tail (line &optional column)
   "Strip stale right-hand preview padding from a confirmed return LINE.
 Preserve spaces up to the shell cursor COLUMN when it is known."
-  (if (string-match (rx (* blank) "╰" (+ "─") "╯" (* blank) string-end) line)
+  (if (string-match (rx (* blank) (or (seq "╰" (+ "─") "╯") (seq (+ "─") "┘"))
+                        (* blank) string-end)
+                    line)
       (let ((cut (match-beginning 0)))
         (substring line 0 (max cut (or (and column (emacsvox-eat--column-index line column)) 0))))
     line))
