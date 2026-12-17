@@ -64,8 +64,9 @@
 
 (defvar text-property-default-nonsticky)
 
-(unless (assq 'personality text-property-default-nonsticky)
-  (push (cons 'personality t) text-property-default-nonsticky))
+;; Emacs 31 makes a plain assignment local to the loading buffer.
+(unless (assq 'personality (default-value 'text-property-default-nonsticky))
+  (push (cons 'personality t) (default-value 'text-property-default-nonsticky)))
 
 (unless (assq 'voice-lock-mode minor-mode-alist)
   (push '(voice-lock-mode " Voice") minor-mode-alist))

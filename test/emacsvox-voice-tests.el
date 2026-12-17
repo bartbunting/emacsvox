@@ -456,6 +456,32 @@
           (voice voice-one "one")
           (voice voice-two "two")))))))
 
+(ert-deftest emacsvox-voice-typing-after-muted-text-is-audible ()
+  "Read the new words without extending the preceding voice or silence."
+  (dolist (voice '(inaudible voice-bolden))
+    (with-temp-buffer
+      (text-mode)
+      (let* ((tts-speaker-process (make-pipe-process :name "typed" :noquery t))
+             (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+             (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+             (voice-lock-mode t) (tts-get-voice-command (lambda (_voice) ""))
+             (queue (symbol-function 'tts--protocol-queue-text)) packets)
+        (unwind-protect
+            (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                      ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text packets) (funcall queue text))))
+              (insert "Before " (propertize "note" 'personality voice))
+              (insert-and-inherit " again")
+              (call-interactively #'emacsvox-speak-line)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (let ((text (apply #'concat (nreverse packets))))
+                (should (string-search "again" text))
+                (should (eq (and (string-search "note" text) t) (eq voice 'voice-bolden))))
+              (should (eq voice (get-text-property 8 'personality)))
+              (should-not (get-text-property (1- (point)) 'personality)))
+          (delete-process tts-speaker-process))))))
+
 (ert-deftest emacsvox-voice-inaudible-suppresses-content ()
   "The legacy inaudible personality sends neither voice code nor text."
   (let (events)
