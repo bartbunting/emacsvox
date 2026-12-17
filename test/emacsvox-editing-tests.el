@@ -172,6 +172,35 @@
               (should (= (buffer-chars-modified-tick) tick))
               (should (equal kill-ring '("Previous"))))))))))
 
+(ert-deftest emacsvox-editing-single-deletion-respects-muted-voices ()
+  "Forward and backward deletion keep the edit tone on silent characters."
+  (dolist (command '(delete-char delete-forward-char delete-backward-char
+                     backward-delete-char-untabify))
+    (dolist (kind '(personality face overlay disabled ordinary))
+      (ert-info ((format "%s with %s" command kind))
+        (with-temp-buffer
+          (insert "abqz")
+          (goto-char (if (memq command '(delete-char delete-forward-char)) 3 4))
+          (setq-local voice-lock-mode (not (eq kind 'disabled)))
+          (let ((voice-setup-face-voice-table (make-hash-table :test #'eq))
+                events)
+            (puthash 'emacsvox-test-muted 'inaudible voice-setup-face-voice-table)
+            (pcase kind
+              ((or 'disabled 'personality)
+               (put-text-property 3 4 'personality 'inaudible))
+              ('face (put-text-property 3 4 'face 'emacsvox-test-muted))
+              ('overlay (overlay-put (make-overlay 3 4) 'face 'emacsvox-test-muted)))
+            (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                       (lambda (operation) (push operation events)))
+                      ((symbol-function 'tts-letter)
+                       (lambda (letter) (push letter events))))
+              (call-interactively command))
+            (should (equal (buffer-string) "abz"))
+            (should (equal (nreverse events)
+                           (if (memq kind '(ordinary disabled))
+                               '(deletion "q")
+                             '(deletion))))))))))
+
 (ert-deftest emacsvox-editing-deletion-is-quiet-on-failure-or-no-change ()
   (with-temp-buffer
     (insert "abc")

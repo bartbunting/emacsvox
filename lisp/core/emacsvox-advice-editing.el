@@ -122,6 +122,17 @@ For a negative count read the affected span.  Cue OPERATION only on change."
        (not (text-property-not-all
              0 (length text) emacsvox-aural-source-invisible-property t text))))
 
+(defun emacsvox--deleted-character-voice (text)
+  "Return the active source voice of the first character removed in TEXT."
+  (when (emacsvox-aural-voice-lock-enabled-p)
+    (emacsvox-aural--string-style
+     text 0 (emacsvox-aural--string-face-snapshot text 0))))
+
+(defun emacsvox--speak-deleted-character (text)
+  "Use the character reader for TEXT unless its voice is muted."
+  (unless (emacsvox-aural-voice-inaudible-p (emacsvox--deleted-character-voice text))
+    (emacsvox-speak-this-char (aref text 0))))
+
 (defun emacsvox--present-deletion (target text)
   "Announce TEXT removed by TARGET, using the character reader for one key."
   (cond
@@ -144,13 +155,13 @@ For a negative count read the affected span.  Cue OPERATION only on change."
    ((and (= (length text) 1)
          (memq target '(evil-delete-char evil-delete-backward-char)))
     ;; Evil has always played the edit cue after the character.
-    (emacsvox-speak-this-char (aref text 0))
+    (emacsvox--speak-deleted-character text)
     (emacsvox-speak-edit-operation 'deletion))
    ((and (= (length text) 1)
          (memq target '(delete-char delete-forward-char delete-backward-char
                         backward-delete-char backward-delete-char-untabify)))
     (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (aref text 0)))
+    (emacsvox--speak-deleted-character text))
    (t
     (let ((line-kill (memq target '(kill-line kill-visual-line kill-whole-line widget-kill-line
                                     ido-kill-buffer-at-head evil-delete-line))))

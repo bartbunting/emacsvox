@@ -908,8 +908,7 @@ FORWARD is non-nil for the next link."
    ((emacsvox--hidden-deletion-p text) "Deleted hidden text")
    ((= 1 (length text))
     (let* ((char (aref text 0))
-           (voice (emacsvox-aural--string-style
-                   text 0 (emacsvox-aural--string-face-snapshot text 0)))
+           (voice (emacsvox--deleted-character-voice text))
            (name (if (or (emacsvox-is-alpha-p char) (emacsvox--route-script-letter-p char))
                      (char-to-string char)
                    (tts-char-to-speech char))))

@@ -318,6 +318,18 @@
                   (should-not (string-search "\"Q\"" copy))))
             (should-not (string-match-p "^[ql] {" wire))))))))
 
+(ert-deftest emacsvox-markdown-backspace-follows-voice-lock ()
+  "Voice Lock controls the source voice on a single deleted letter."
+  (dolist (enabled '(nil t))
+    (with-temp-buffer
+      (markdown-mode)
+      (insert (propertize "q" 'personality 'inaudible))
+      (setq-local voice-lock-mode enabled)
+      (let ((wire (car (emacsvox-markdown-test--command (key-binding (kbd "DEL"))))))
+        (should (bobp))
+        (should (string-match-p "^t [0-9]+" wire))
+        (should (eq (not enabled) (not (null (string-search "q {q " wire)))))))))
+
 (ert-deftest emacsvox-markdown-backspace-ordinary-spaces ()
   "Internal and trailing spaces are deletions, not structural movement."
   (dolist (text '("Test test" "Test "))
