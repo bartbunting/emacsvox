@@ -621,6 +621,56 @@
                     ((not noninteractive)
                      (should (string-search "No URL under point" (car out))))))))))))
 
+(ert-deftest emacsvox-eww-repeated-copy-follows-the-original-link ()
+  "Simulate a delayed redirect while on, within or away from the first link."
+  (require 'emacsvox-test-speech)
+  (dolist (case '(same within other none declined))
+    (ert-info ((symbol-name case))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let* ((url "https://example.test/start")
+                 (target "https://example.test/end")
+                 (kill-ring (list url)) (kill-ring-yank-pointer kill-ring)
+                 (save-interprogram-paste-before-kill nil)
+                 (kill-transform-function (and (eq case 'declined) #'ignore))
+                 (interprogram-paste-function (lambda () (ert-fail "Unexpected read")))
+                 callback writes
+                 (interprogram-cut-function (lambda (text) (push text writes))))
+            (insert (propertize "First" 'shr-url url) " "
+                    (propertize "Second" 'shr-url url))
+            (goto-char 1)
+            (cl-letf (((symbol-function 'url-retrieve)
+                       (lambda (source function &rest _)
+                         (should (equal source url))
+                         (setq callback function))))
+              (should-not
+               (cadr (emacsvox-test--command-output 'shr-maybe-probe-and-copy-url))))
+            (should (functionp callback))
+            (should-not writes)
+            (pcase case ('within (goto-char 3)) ('other (goto-char 7)))
+            (let* ((out (emacsvox-test--command-output
+                         (lambda ()
+                           (interactive)
+                           (with-temp-buffer
+                             (funcall callback
+                                      (unless (eq case 'none)
+                                        (list :redirect target)))))))
+                   (wire (car out)) (plans (cadr out)))
+              (should (equal writes (unless (memq case '(none declined))
+                                      (list target))))
+              (should (equal kill-ring (append writes (list url))))
+              (cond
+               ((memq case '(none other))
+                (should-not plans)
+                (should-not (string-match-p "^[aqpt] " wire)))
+               (t
+                (should (= 1 (length plans)))
+                (should (string-search (if (eq case 'declined) "Nothing copied" target)
+                                       wire))
+                (should (eq (not (string-search "mark-object" wire))
+                            (eq case 'declined))))))))))))
+
 (ert-deftest emacsvox-eww-follow-link-can-use-custom-executor ()
   "Interactive custom link execution skips the original and returns its value."
   (with-temp-buffer

@@ -2222,20 +2222,58 @@ From Lisp, pass t for SPEAK to request speech." f)
             #'emacsvox--advice-shr-maybe-probe-and-copy-url-around
             '((name . emacsvox)))
 
+(defun emacsvox-eww--copy-destination (original url origin)
+  "Let ORIGINAL copy URL.  Announce the result in ORIGIN if still relevant."
+  (let* ((destination (emacsvox--advice-google-url-filter-args (list url)))
+         (outcome (ems-with-messages-silenced
+                    (emacsvox--observe-copy original destination url 'declined))))
+    (when (and (cdr outcome) (buffer-live-p origin))
+      (with-current-buffer origin
+        (emacsvox--present-copy 'eww (cdr outcome))))
+    (car outcome)))
+
 (defun emacsvox--advice-shr-copy-url-around (original url)
   "Report URL only when ORIGINAL has actually copied a destination."
   (cond
    ((not (or emacsvox-eww--copying-url (ems-interactive-p 'shr-copy-url)))
     (ems-with-messages-silenced (funcall original url)))
    ((not url) (funcall original url))
-   (t
-    (let* ((destination (emacsvox--advice-google-url-filter-args (list url)))
-           (outcome (ems-with-messages-silenced
-                      (emacsvox--observe-copy original destination url 'declined))))
-      (when (cdr outcome) (emacsvox--present-copy 'eww (cdr outcome)))
-      (car outcome)))))
+   (t (emacsvox-eww--copy-destination original url (current-buffer)))))
 
 (advice-add 'shr-copy-url :around #'emacsvox--advice-shr-copy-url-around
+            '((name . emacsvox)))
+
+(defun emacsvox-eww--copy-origin (window source property url end)
+  "Return SOURCE if WINDOW still selects the same link to URL.
+Compare both the PROPERTY value and its END to distinguish nearby links."
+  (when (and (eq window (selected-window)) (eq source (window-buffer window)))
+    (with-current-buffer source
+      (let ((pos (window-point window)))
+        (and (<= (point-min) pos) (< pos end) (<= end (point-max))
+             (eq url (get-text-property pos property))
+             (= end (next-single-property-change pos property nil (point-max)))
+             source)))))
+
+(defun emacsvox--advice-shr-probe-url-filter-args (args)
+  "Keep the origin of an interactive copy until SHR receives a redirect."
+  (if (not (and emacsvox-eww--copying-url (eq (cadr args) #'shr-copy-url)))
+      args
+    (let* ((url (car args)) (copy (cadr args))
+           (source (current-buffer)) (window (selected-window))
+           (property (if (and (not current-prefix-arg)
+                              (get-text-property (point) 'shr-url))
+                         'shr-url 'image-url))
+           ;; Two links can have the same URL, even on the same line.
+           (end (next-single-property-change (point) property nil (point-max))))
+      (list
+       url
+       (lambda (target)
+         (let ((emacsvox-eww--copying-url nil)
+               (origin (emacsvox-eww--copy-origin window source property url end)))
+           ;; SHR saves the redirect even if the reader has moved on.
+           (emacsvox-eww--copy-destination copy target origin)))))))
+
+(advice-add 'shr-probe-url :filter-args #'emacsvox--advice-shr-probe-url-filter-args
             '((name . emacsvox)))
 
 ;;;  Speech-enable EWW buffer list:
