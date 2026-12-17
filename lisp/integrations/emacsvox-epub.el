@@ -724,7 +724,8 @@ Optional interactive prefix arg author-first prints author at the
     (emacsvox-icon 'task-done)))
 
 (defun emacsvox-epub-bookshelf-refresh ()
-  "Refresh and redraw bookshelf."
+  "Reload the current shelf, remove missing books and redraw it.
+Only the default shelf adds new books from the library directory."
   (interactive)
   (unless (eq major-mode 'emacsvox-epub-mode)
     (error "Not in the EPub Bookshelf."))
@@ -794,7 +795,10 @@ Letters do not insert themselves; instead, they are commands.
 
 (defvar emacsvox-epub-db-file
   (expand-file-name ".bookshelf.bsf" emacsvox-epub-library-directory)
-  "Cache of bookshelf metadata.")
+  "File for the current bookshelf.  The default holds the library list.")
+
+(defvar-local emacsvox-epub--named-shelf nil
+  "Name of the opened shelf, or nil for the library list.")
 
 (defvar emacsvox-epub-db (make-hash-table :test  #'equal)
   "In memory cache of epub bookshelf.")
@@ -810,7 +814,8 @@ Letters do not insert themselves; instead, they are commands.
         (filename nil))
     (cl-loop
      for f in
-     (directory-files emacsvox-epub-library-directory  'full "\\.epub\\'")
+     (unless emacsvox-epub--named-shelf
+       (directory-files emacsvox-epub-library-directory 'full "\\.epub\\'"))
      do
      (setq filename (shell-quote-argument f))
      (unless
@@ -978,8 +983,6 @@ No book files are deleted."
           (y-or-n-p "Clear bookshelf?"))
     (emacsvox-epub--shelf-editor)
     (clrhash emacsvox-epub-db)
-    (setq header-line-format
-          (propertize "EPub Bookshelf" 'face 'bold))
     (emacsvox-epub-bookshelf-save)
     (emacsvox-epub-bookshelf-redraw)
     (message "Cleared bookshelf.")))
@@ -1020,11 +1023,11 @@ No book files are deleted."
 (defun emacsvox-epub-bookshelf-load ()
   "Load bookshelf metadata from disk."
   (interactive)
-  (when (file-exists-p emacsvox-epub-db-file)
+  (when (or emacsvox-epub--named-shelf (file-exists-p emacsvox-epub-db-file))
     (setq emacsvox-epub-db (emacsvox-epub--read-shelf emacsvox-epub-db-file))))
 
 (defun emacsvox-epub-bookshelf-open (bookshelf)
-  "Load bookshelf metadata from specified bookshelf."
+  "Open BOOKSHELF and save subsequent changes to that file."
   (interactive
    (list
     (read-file-name "BookShelf: "
@@ -1032,13 +1035,19 @@ No book files are deleted."
                     nil t nil
                     #'(lambda (s) (string-match "\\.bsf\\'" s)))))
   
-  (let ((bookshelf-name (file-name-base bookshelf)))
-    (setq emacsvox-epub-db (emacsvox-epub--read-shelf bookshelf))
-    (emacsvox-epub-bookshelf-redraw)
-    (setq header-line-format
-          (propertize
-           (format "EPub Bookshelf: %s" bookshelf-name)
-           'face 'bold))
+  (let* ((file (expand-file-name bookshelf))
+         (books (emacsvox-epub--read-shelf file))
+         (name (unless (file-equal-p file (default-value 'emacsvox-epub-db-file))
+                 (file-name-base file))))
+    ;; Keep the previous shelf and save target if the file cannot be displayed.
+    (let ((emacsvox-epub-db books))
+      (atomic-change-group (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)))
+    (setq-local emacsvox-epub-db books
+                emacsvox-epub-db-file file)
+    (setq emacsvox-epub--named-shelf name
+          header-line-format
+          (propertize (if name (format "EPub Bookshelf: %s" name) "EPub Bookshelf")
+                      'face 'bold))
     (emacsvox-icon 'open-object)
     (emacsvox-speak-header-line)))
 
