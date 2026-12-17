@@ -35,69 +35,71 @@
       (should (fboundp target))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-sage-delete-calls-original-once ()
-  "Sage deletion advice preserves feedback order and calls once."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'sage-shell:delchar-or-maybe-eof)
-          (calls 0)
-          events)
-      (cl-letf
-          (((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation)
-              (push (list 'edit operation) events)))
-           ((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'character events))))
-        (should
-         (eq 'deleted
-             (emacsvox--advice-sage-shell:delchar-or-maybe-eof-around
-              (lambda (argument)
-                (cl-incf calls)
-                (push (list 'original argument) events)
-                'deleted)
-              1)))
-        (should (= calls 1))
-        (should
-         (equal
-          (nreverse events)
-          '((edit deletion) character (original 1))))))))
+(ert-deftest emacsvox-sage-delete-reports-the-actual-input-edit ()
+  "Check deletion, a zero count and a backward deletion at the end of input."
+  (require 'emacsvox-test-speech)
+  (pcase-dolist (`(,count ,position ,expected ,speech)
+                 '((0 2 "Blue" nil) (2 2 "Be" "lu") (-1 5 "Blu" "e")
+                   (-1 3 "Bue" "l") (1 3 "Ble" "dot")))
+    (with-temp-buffer
+      (insert "Blue")
+      (goto-char position)
+      (when (equal speech "dot") (overlay-put (make-overlay 3 4) 'secret ?*))
+      (let ((facts (emacsvox-test--check-deletion
+                    'sage 'sage-shell:delchar-or-maybe-eof count expected speech)))
+        (when speech
+          (should (eq 'command-input (plist-get facts :role)))
+          (should (eq 'repl (plist-get facts :command-interaction-kind))))))))
 
-(ert-deftest emacsvox-sage-delete-keeps-eof-free-of-edit-feedback ()
-  "The Sage EOF branch reports EOF without presenting a deletion."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-max))
-    (let ((ems--interactive-fn-name 'sage-shell:delchar-or-maybe-eof)
-          (calls 0)
-          events)
-      (cl-letf
-          (((symbol-function 'message)
-            (lambda (format-string &rest arguments)
-              (push
-               (list 'message
-                     (apply #'format format-string arguments))
-               events)))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation)
-              (push (list 'edit operation) events)))
-           ((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'character events))))
-        (should
-         (eq
-          (emacsvox--advice-sage-shell:delchar-or-maybe-eof-around
-           (lambda (&rest arguments)
-             (cl-incf calls)
-             (push (cons 'original arguments) events)
-             'eof)
-           nil)
-          'eof)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((message "Sending EOF to comint process")
-          (original nil)))))))
+(ert-deftest emacsvox-sage-eof-follows-the-send ()
+  "Confirm EOF only when Sage sends it.  Leave unsubmitted input alone."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (case '(sent quiet failed unsent busy))
+      (ert-info ((symbol-name case))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (comint-mode)
+          (insert "sage: ")
+          (let* ((process (make-pipe-process :name "sage-test" :noquery t
+                                             :buffer (current-buffer)))
+                 (comint-redirect-completed (not (eq case 'busy)))
+                 (comint-input-sender #'ignore) (comint-input-filter #'ignore)
+                 (sage-shell:process-buffer (current-buffer))
+                 (emacsvox-speak-messages (not (eq case 'quiet))) (inhibit-message nil)
+                 (emacsvox-last-message nil)
+                 (command 'sage-shell:delchar-or-maybe-eof)
+                 sent)
+            (unwind-protect
+                (progn
+                  (set-marker (process-mark process) (point))
+                  (when (eq case 'unsent) (insert "Draft"))
+                  (cl-letf (((symbol-function 'process-send-eof)
+                             (lambda ()
+                               (when (eq case 'failed) (error "Closed pipe"))
+                               (setq sent t))))
+                    (if (memq case '(failed busy unsent))
+                        (let ((out
+                               (emacsvox-test--command-output
+                                (lambda ()
+                                  (interactive)
+                                  (should-error (call-interactively command)
+                                                :type (if (eq case 'failed)
+                                                          'error 'end-of-buffer))))))
+                          (should-not (cadr out))
+                          (should-not sent))
+                      (let* ((out (emacsvox-test--command-output command))
+                             (wire (car out)) (presented (cadr out)))
+                        (should sent)
+                        (should-not (string-match-p "^t " wire))
+                        (if (eq case 'quiet) (should-not presented)
+                          (should (string-search "Sent EOF" wire))
+                          (should (= 1 (length presented)))
+                          (let ((facts (emacsvox-aural-concrete-plan-facts (car presented))))
+                            (should (eq 'send-eof (plist-get facts :command-operation)))
+                            (should (equal '(command-process-signalled)
+                                           (plist-get facts :events)))))))))
+              (delete-process process))))))))
 
 (ert-deftest emacsvox-sage-copy-reports-the-process-output ()
   "Check a real Sage copy from a synthetic process with and without a prefix."
