@@ -643,6 +643,69 @@
               (should-not (string-match-p "^s$\\|mispeled" wire)))))
       (when (process-live-p ispell-process) (delete-process ispell-process)))))
 
+(ert-deftest emacsvox-flyspell-tone-works-with-icons-off ()
+  "Editing, checking and entering a misspelling play the tone once.
+Scanning a buffer or a region should still mark errors quietly."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil)
+        (emacsvox-flyspell-use-tone t) (emacsvox-flyspell-tone-pitch 721)
+        (emacsvox-flyspell-tone-duration 42) (emacsvox-flyspell-tone-timing 'insert)
+        (emacsvox-flyspell-tone-volume 100) (emacsvox-flyspell-tone-shape '(:waveform sine)))
+    (unwind-protect
+        (pcase-dolist
+            (`(,command ,position ,occasion)
+             '((self-insert-command 10 edit) (flyspell-word 8 inspection)
+               (forward-char 5 navigation)
+               (backward-char 14 navigation) (flyspell-buffer 8 nil)
+               (flyspell-region 8 nil)))
+          (ert-info ((symbol-name command))
+            (with-temp-buffer
+              (text-mode)
+              (insert "Some mispeled today.")
+              (let ((emacsvox-use-icons nil))
+                (flyspell-mode 1)
+                (when (eq occasion 'navigation) (flyspell-buffer)))
+              (setq-local flyspell-changes nil)
+              (goto-char position)
+              (pcase-let*
+                  ((`(,plans ,wire)
+                    (emacsvox-test--flyspell-output
+                     (lambda ()
+                       (let ((emacsvox-use-icons nil) (this-command command)
+                             (last-command-event ?x) (flyspell-delay 0)
+                             (emacsvox-character-echo nil))
+                         (cond
+                          ((eq command 'flyspell-region)
+                           (flyspell-region (point-min) (point-max)))
+                          ((memq occasion '(navigation edit))
+                           (emacsvox-flyspell--clear-read-errors)
+                           (flyspell-pre-command-hook)
+                           (call-interactively command)
+                           (flyspell-post-command-hook))
+                          (t (call-interactively command)))))))
+                   (alerts (seq-filter
+                            (lambda (plan)
+                              (eq 'flyspell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                       :module)))
+                            plans)))
+                (should (seq-some #'flyspell-overlay-p (overlays-at 8)))
+                (should-not (string-match-p "^[ap] " wire))
+                (should (= (if occasion 1 0)
+                           (cl-count-if (lambda (line) (string-prefix-p "t 721 42" line))
+                                        (split-string wire "\n" t))))
+                (if (not occasion)
+                    (should-not alerts)
+                  (should (length= alerts 1))
+                  (should (eq occasion
+                              (plist-get (emacsvox-aural-concrete-plan-context (car alerts))
+                                         :occasion)))
+                  (should (plist-get (emacsvox-aural-concrete-plan-facts (car alerts))
+                                     :spelling-tone)))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
 (ert-deftest emacsvox-flyspell-reply-setup-marks-errors-without-cues ()
   "Notmuch reply construction stays quiet without disabling spell checking."
   (skip-unless (executable-find "hunspell"))

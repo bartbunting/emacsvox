@@ -251,14 +251,19 @@ Voice feedback remains independent of the selected tone and earcon."
 (with-eval-after-load 'message
   (advice-add 'message-send :around #'emacsvox-flyspell--mail-send))
 
+(defun emacsvox-flyspell--cue-enabled-p ()
+  "Return non-nil when a spelling check can use a tone or an earcon."
+  (or emacsvox-flyspell-use-tone
+      (and emacsvox-use-icons emacsvox-flyspell-use-earcon)))
+
 (defun emacsvox-flyspell--automatic-check (original &rest arguments)
   "Run ORIGINAL with ARGUMENTS and cue automatic spelling checks.
 Check and highlight mail setup and send edits quietly.
 Announce each misspelling at most once during an ordinary editing pass."
-  (let* ((emacsvox-use-icons
-          (and emacsvox-use-icons
-               (or (not (derived-mode-p 'message-mode))
-                   (eq flyspell-pre-buffer (current-buffer)))))
+  (let* ((checking-draft (and (derived-mode-p 'message-mode)
+                              (not (eq flyspell-pre-buffer (current-buffer)))))
+         (emacsvox-use-icons (and emacsvox-use-icons (not checking-draft)))
+         (emacsvox-flyspell-use-tone (and emacsvox-flyspell-use-tone (not checking-draft)))
          (emacsvox-flyspell--reported-errors (make-hash-table :test #'equal))
          (emacsvox-flyspell--checking-unchanged-text (null flyspell-changes))
          (start
@@ -271,12 +276,13 @@ Announce each misspelling at most once during an ordinary editing pass."
          (character-navigation
           (and start (memq this-command '(forward-char backward-char left-char right-char))))
          (result
-          (let ((emacsvox-use-icons (and emacsvox-use-icons
-                                        (not character-navigation))))
+          (let ((emacsvox-use-icons (and emacsvox-use-icons (not character-navigation)))
+                (emacsvox-flyspell-use-tone
+                 (and emacsvox-flyspell-use-tone (not character-navigation))))
             (apply original arguments))))
     ;; Flyspell may check the preceding word while point is on a space.
     ;; Character feedback instead belongs to entry into the destination word.
-    (when (and character-navigation emacsvox-use-icons)
+    (when (and character-navigation (emacsvox-flyspell--cue-enabled-p))
       (when-let* ((overlay
                    (cl-find-if
                     (lambda (candidate)
@@ -298,15 +304,17 @@ Announce each misspelling at most once during an ordinary editing pass."
             #'emacsvox-flyspell--automatic-check)
 
 (defun emacsvox--advice-flyspell-buffer-around (orig-fun &rest args)
-  "Silence icon."
-  (let ((emacsvox-use-icons nil)) (apply orig-fun args)))
+  "Run the scan without individual spelling cues."
+  (let ((emacsvox-use-icons nil) (emacsvox-flyspell-use-tone nil))
+    (apply orig-fun args)))
 
 (advice-add 'flyspell-buffer :around
             #'emacsvox--advice-flyspell-buffer-around)
 
 (defun emacsvox--advice-flyspell-region-around (orig-fun &rest args)
-  "Silence icon."
-  (let ((emacsvox-use-icons nil)) (apply orig-fun args)))
+  "Run the scan without individual spelling cues."
+  (let ((emacsvox-use-icons nil) (emacsvox-flyspell-use-tone nil))
+    (apply orig-fun args)))
 
 (advice-add 'flyspell-region :around
             #'emacsvox--advice-flyspell-region-around)
@@ -441,7 +449,7 @@ Leave point where Flyspell put it so the next command can cycle."
 (defun emacsvox-flyspell--incorrect (start end possible)
   "Cue a misspelling from START to END with corrections POSSIBLE.
 Leave Flyspell's highlighting intact, including for duplicate words."
-  (when (and emacsvox-use-icons (not (eq possible 'doublon))
+  (when (and (emacsvox-flyspell--cue-enabled-p) (not (eq possible 'doublon))
              ;; Both automatic checkers leave the current change at the head
              ;; of the queue while checking its word.
              (not (and emacsvox-flyspell--reported-errors
@@ -466,15 +474,14 @@ Leave Flyspell's highlighting intact, including for duplicate words."
                    (gethash key emacsvox-flyspell--reported-errors))
         (when emacsvox-flyspell--reported-errors
           (puthash key t emacsvox-flyspell--reported-errors))
-        (when (or emacsvox-flyspell-use-tone emacsvox-flyspell-use-earcon)
-          (emacsvox-aural-submit-actions
-           :facts (emacsvox-flyspell--facts) :module 'flyspell
-           :occasion (cond (emacsvox-flyspell--navigating 'navigation)
-                           ((eq ems--interactive-fn-name 'flyspell-word) 'inspection)
-                           (t 'edit))
-           ;; Append to character speech.  Replacing a pending cue can
-           ;; stop the letter already playing on a legacy server.
-           :lane 'main :delivery-policy 'ordered :interruption-policy 'none)))))
+        (emacsvox-aural-submit-actions
+         :facts (emacsvox-flyspell--facts) :module 'flyspell
+         :occasion (cond (emacsvox-flyspell--navigating 'navigation)
+                         ((eq ems--interactive-fn-name 'flyspell-word) 'inspection)
+                         (t 'edit))
+         ;; Append to character speech.  Replacing a pending cue can
+         ;; stop the letter already playing on a legacy server.
+         :lane 'main :delivery-policy 'ordered :interruption-policy 'none))))
   nil)
 
 (add-hook 'flyspell-incorrect-hook #'emacsvox-flyspell--incorrect)
