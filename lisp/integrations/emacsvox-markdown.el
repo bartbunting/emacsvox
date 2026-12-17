@@ -61,7 +61,7 @@
 (declare-function markdown-link-at-pos "markdown-mode")
 (declare-function markdown-link-url "markdown-mode")
 (declare-function markdown-wiki-link-p "markdown-mode")
-(declare-function markdown-wiki-link-alias "markdown-mode")
+(defvar markdown-wiki-link-alias-first)
 
 ;;;  Customization:
 
@@ -621,15 +621,28 @@ When reading mode is active, strip markup from speech."
         'markdown-heading-navigated))))
  (push (list target :after advice-function) emacsvox-markdown--advice))
 
+(defun emacsvox-markdown--link-label (start end)
+  "Read a link label from its source, keeping voices inside markup."
+  ;; Expand password masks before a string of stars can become emphasis.
+  (emacsvox-markdown--table-plain-text
+   (emacsvox-aural--describe-passwords
+    (emacsvox-aural-source-substring start end))))
+
 (defun emacsvox-markdown--link-text ()
   "Return the selected link's label, or its destination when unlabeled."
   (save-match-data
     (if (markdown-wiki-link-p)
-        (emacsvox-markdown--table-plain-text (markdown-wiki-link-alias))
+        ;; Wiki link groups 3 and 5 are the two sides of the separator.
+        (let ((group (if (or markdown-wiki-link-alias-first
+                             (not (match-beginning 5))) 3 5)))
+          (emacsvox-markdown--link-label (match-beginning group) (match-end group)))
       (let* ((link (markdown-link-at-pos (point)))
-             (label (and (nth 2 link)
-                         (string-trim
-                          (emacsvox-markdown--table-plain-text (nth 2 link))))))
+             (text (nth 2 link))
+             ;; An image starts with ![ and an ordinary link with [.
+             (start (and text (+ (car link) (if (nth 6 link) 2 1))))
+             (label (when start
+                      (string-trim
+                       (emacsvox-markdown--link-label start (+ start (length text)))))))
         (when (car link)
           (or (and label (not (string-empty-p label)) label)
               (markdown-link-url)
@@ -976,7 +989,7 @@ Outer-pipe tables may omit the header delimiter."
                      (pcase (char-after)
                        (?\( (emacsvox-markdown--table-delimited-end ?\( ?\)))
                        (?\[ (emacsvox-markdown--table-delimited-end ?\[ ?\])))))
-          (cons (buffer-substring-no-properties (1+ start) (1- end)) finish))))))
+          (cons (buffer-substring (1+ start) (1- end)) finish))))))
 
 (defun emacsvox-markdown--table-plain-text (text)
   "Return logical TEXT, preserving literal code and escaped punctuation.
@@ -990,7 +1003,7 @@ literal; cell values are never truncated to their displayed width."
 	(while (not (eobp))
           (cond
            ((looking-at "\\\\\\([[:punct:]]\\)")
-            (push (match-string-no-properties 1) pieces)
+            (push (match-string 1) pieces)
             (goto-char (match-end 0)))
            ((eq (char-after) ?`)
             (let* ((begin (point)) (width (skip-chars-forward "`"))
@@ -999,9 +1012,9 @@ literal; cell values are never truncated to their displayed width."
 		(when (= width (- (match-end 0) (match-beginning 0)))
                   (setq close (match-beginning 0) finish (match-end 0))))
               (if close
-                  (progn (push (buffer-substring-no-properties start close) pieces)
+                  (progn (push (buffer-substring start close) pieces)
 			 (goto-char finish))
-		(push (buffer-substring-no-properties begin start) pieces)
+		(push (buffer-substring begin start) pieces)
 		(goto-char start))))
            ((when-let* ((link (emacsvox-markdown--table-link)))
               (push (emacsvox-markdown--table-plain-text (car link)) pieces)
@@ -1011,12 +1024,14 @@ literal; cell values are never truncated to their displayed width."
                  (or (bobp) (save-excursion
                               (backward-char) (looking-at-p "[^[:alnum:]_]")))
                  (looking-at "\\(__?\\)\\([^_ \t\n]\\(?:.*?[^ \t\n]\\)?\\)\\(\\1\\)\\(?:\\'\\|[^[:alnum:]_]\\)"))
-            (push (match-string-no-properties 2) pieces)
+            (push (match-string 2) pieces)
             (goto-char (match-end 3)))
            ((looking-at "\\(\\*\\*\\|~~\\|\\*\\)\\([^ \t\n].*?\\)\\1")
-            (push (match-string-no-properties 2) pieces)
+            (push (match-string 2) pieces)
             (goto-char (match-end 0)))
-           (t (push (string (char-after)) pieces) (forward-char))))
+           (t
+            (push (buffer-substring (point) (1+ (point))) pieces)
+            (forward-char))))
 	(apply #'concat (nreverse pieces))))))
 
 (defun emacsvox-markdown--table-snapshot ()

@@ -632,6 +632,51 @@
                              '(button)))))
           (should (equal (buffer-string) source)))))))
 
+(ert-deftest emacsvox-markdown-link-navigation-preserves-the-selected-label ()
+  "Read the actual label span even when another part has identical text."
+  (dolist (sample '(("[Public PrivateWord After](destination)" text)
+                    ("![Public **PrivateWord** After](image)" overlay)
+                    ("[Public _PrivateWord_ After][ref]" text)
+                    ("[`Public PrivateWord After`](destination)" overlay)
+                    ("[[Public PrivateWord After]]" overlay)
+                    ("[[Public PrivateWord After|Target]]" text t)
+                    ("[[Public PrivateWord After|Public PrivateWord After]]" overlay nil)))
+    (with-temp-buffer
+      (markdown-mode)
+      (setq-local markdown-enable-wiki-links t
+                  markdown-wiki-link-alias-first (nth 2 sample))
+      (insert "before " (car sample) " after\n")
+      (font-lock-ensure)
+      (if (string-search "|Public" (car sample))
+          (progn
+            (search-backward "PrivateWord")
+            (overlay-put (make-overlay (point) (+ (point) 11)) 'secret ?x))
+        (emacsvox-markdown-test--protect "PrivateWord" (cadr sample)))
+      (dolist (key '("M-n" "M-p"))
+        (ert-info ((format "%s on %s" key (car sample)))
+          (goto-char (if (equal key "M-n") (point-min) (point-max)))
+          (let* ((output (emacsvox-markdown-test--command (key-binding (kbd key))))
+                 (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+            (emacsvox-markdown-test--check-mask output)
+            (should (string-search "/button." (car output)))
+            (should (eq (plist-get facts :role) 'markdown-link))
+            (should (equal (plist-get facts :events) '(markdown-link-navigated)))
+            (should (string-search (car sample) (buffer-string)))))))))
+
+(ert-deftest emacsvox-markdown-link-navigation-preserves-muted-emphasis ()
+  "Removing label markup must preserve the voice on the enclosed text."
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "before [Public **" (propertize "MutedWord" 'personality 'inaudible)
+            "** After](destination)\n")
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (let ((wire (car (emacsvox-markdown-test--command 'markdown-next-link))))
+      (should (string-search "Public" wire))
+      (should (string-search "After" wire))
+      (should-not (string-search "MutedWord" wire))
+      (should-not (string-search "destination" wire)))))
+
 (ert-deftest emacsvox-markdown-link-navigation-label-forms ()
   "Use link labels, image descriptions, wiki aliases and unlabeled destinations."
   (dolist (case '(("[**Bold** and `code`](file.md)" "Bold and code")
