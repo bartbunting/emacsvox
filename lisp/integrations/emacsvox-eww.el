@@ -484,6 +484,7 @@
 (require 'empv "empv" 'no-error)
 (declare-function emacsvox-empv-play-url "emacsvox-empv" (url))
 (declare-function emacsvox-epub--open-book "emacsvox-epub" (epub-file use-ncx position))
+(declare-function emacsvox-speak--buffer "emacsvox-speak" (arg &optional icon))
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-epub--filename "emacsvox-epub" (file))
 (declare-function emacsvox-epub--mark-location "emacsvox-epub" ())
@@ -1214,6 +1215,11 @@ For a TRANSIENT buffer release its generated HTML file after use."
 (defvar emacsvox-eww--restoring-article nil
   "Non-nil when the restore command will announce the full page.")
 
+(defun emacsvox-eww--read-view ()
+  "Read the new view after its opening sound, keeping the voices in the page."
+  (let ((emacsvox-aural-module 'eww))
+    (emacsvox-speak--buffer nil 'open-object)))
+
 (defun emacsvox--advice-eww-readable-around (original &rest arguments)
   "Call ORIGINAL once and speak the resulting readable contents."
   (let* ((inhibit-read-only t)
@@ -1231,8 +1237,7 @@ For a TRANSIENT buffer release its generated HTML file after use."
                               (or (plist-get eww-data :emacsvox-article-position)
                                   position)))))
       (unless emacsvox-eww--restoring-article
-        (emacsvox-icon 'open-object)
-        (emacsvox-speak-buffer)))
+        (emacsvox-eww--read-view)))
     result))
 
 (advice-add
@@ -1520,8 +1525,7 @@ for use as a DOM filter."
     (goto-char (point-min))
     (setq buffer-read-only t))
   (eww-update-header-line-format)
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-buffer))
+  (emacsvox-eww--read-view))
 
 (defun emacsvox-eww-read-list (reader)
   "Return list of values  read using reader."

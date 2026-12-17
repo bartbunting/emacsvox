@@ -955,8 +955,9 @@
         events)
     (cl-letf (((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-buffer)
-               (lambda () (push 'speak-buffer events))))
+              ((symbol-function 'emacsvox-speak--buffer)
+               (lambda (prefix icon)
+                 (push (list 'read prefix icon emacsvox-aural-module) events))))
       (should
        (eq
         (emacsvox--advice-eww-readable-around
@@ -974,8 +975,7 @@
      (equal
       (nreverse events)
       '((original (2) t)
-        (icon open-object)
-        speak-buffer)))))
+        (read nil open-object eww))))))
 
 (ert-deftest emacsvox-eww-display-image-honours-inhibition ()
   "Image display calls once when enabled and is skipped when inhibited."
@@ -2056,6 +2056,34 @@ With MULTI, supply a universal prefix.  Return speech and plans."
     (emacsvox-test--eww-output
      (lambda () (eww-open-file first) (eww-open-file page)))))
 
+(defun emacsvox-test--eww-check-reading (result first-word)
+  "Check one opening sound before FIRST-WORD and EWW reading plans in RESULT."
+  (pcase-let* ((`(,wire ,plans) result)
+               (stop (string-search "s\n" wire))
+               (open (string-search "open-object" wire))
+               (speech (string-search first-word wire)))
+    (should (and stop open speech (< stop open speech)))
+    (should (= 1 (cl-count-if (lambda (line) (string-search "open-object" line))
+                              (split-string wire "\n"))))
+    (should-not (string-search "s\n" wire open))
+    (should
+     (cl-some (lambda (plan)
+                (let ((context (emacsvox-aural-concrete-plan-context plan)))
+                  (and (eq 'eww (plist-get context :module))
+                       (eq 'continuous (plist-get context :occasion)))))
+              plans))))
+
+(ert-deftest emacsvox-eww-filter-reads-with-one-opening-sound ()
+  "An ID filter reads the selected passage after its cue."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--eww-filter-page
+   "<p id='story'>First <strong>word</strong></p><p>Excluded</p>"
+   (lambda ()
+     (let ((result (emacsvox-test--eww-filter "I" '("story"))))
+       (emacsvox-test--eww-check-reading result "First")
+       (should (string-search "word" (car result)))
+       (should-not (string-search "Excluded" (car result)))))))
+
 (ert-deftest emacsvox-eww-readable-reports-only-a-new-view ()
   "Do not interrupt a failed extraction or keep fields from the full page."
   (skip-unless (libxml-available-p))
@@ -2067,8 +2095,9 @@ With MULTI, supply a universal prefix.  Return speech and plans."
           (emacsvox-test--eww-open-article directory short)
           (should (member "menu" (emacsvox-test--eww-filter-choices
                                   'eww-view-dom-having-id)))
-          (let ((wire (car (emacsvox-test--eww-output
-                            (lambda () (call-interactively #'eww-readable))))))
+          (let* ((result (emacsvox-test--eww-output
+                          (lambda () (call-interactively #'eww-readable))))
+                 (wire (car result)))
             (if short
                 (progn
                   (should-not (plist-get eww-data :readable))
@@ -2077,6 +2106,8 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                   (should-not (string-search "open-object" wire))
                   (should-not (string-search "Local" wire)))
               (should (plist-get eww-data :readable))
+              (when (display-graphic-p)
+                (emacsvox-test--eww-check-reading result "Local"))
               (should (string-search "Local" wire))
               (should-not (string-search "menu" wire))
               (should (equal (emacsvox-test--eww-filter-choices
