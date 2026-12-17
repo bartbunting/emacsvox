@@ -1259,6 +1259,32 @@ That could cancel the very sound that marked the start. The stop now
 precedes the sound and the words. A folded opening no longer takes
 the sound away with it. Check the timing by ear.  (=4f1b02f2b=)
 
+** Movement within a document
+
+Paragraph and page navigation sent a movement sound before stopping
+the previous reading. Moving over an expression on the same line did
+the same. The sound now travels with the passage. Both forward and
+backward movement first stop the old reading, then queue the sound and
+words. The trace for sentence movement also records the stop already
+seen on the connection. All 27 traces and 31 graphical reading and trace
+tests passed on Emacs 30 and 31. (=480b5a980=)
+
+Check list movement and movement across lines separately. The line
+reader can belong to another mode. Its movement sound also preceded
+the stop in a plain Lisp buffer.
+
+** Graphical checks for sound and completion
+
+The graphical reading runner discarded standalone sounds. With two
+speakers, it lost the header cue on the main connection while testing
+the notification text on the other. The runner now sends those sounds
+to the silent test speaker. All 98 tests passed. (=8e4811494=)
+
+A Vertico history check completed four prompts, then waited for a
+reply to a question about closing a speech process started by the
+test. It now owns a silent connection and closes it on exit. All 41
+graphical voice tests passed. (=637d64376=)
+
 ** Deleting a widget line
 
 Widget line deletion could report the same change twice or claim a
