@@ -17,18 +17,18 @@
   ;; Exercise source even when a compiled integration module exists.
   (load module nil nil))
 
-(defconst emacsvox-test--package-after-targets
+(defconst emacsvox-test--package-mark-targets
   '(package-menu-mark-delete package-menu-mark-install
     package-menu-mark-unmark package-menu-backup-unmark)
-  "Package commands using generated native after advice.")
+  "Package marking commands using generated native around advice.")
 
 (ert-deftest emacsvox-package-advice-is-directly-registered ()
   "Migrated Package advice uses native advice directly."
   (should (advice-member-p #'emacsvox--advice-package-menu-mark-upgrades-1-around
                            'package-menu--mark-upgrades-1))
-  (dolist (target emacsvox-test--package-after-targets)
+  (dolist (target emacsvox-test--package-mark-targets)
     (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
+           (intern (format "emacsvox--advice-%s-around" target))))
       (should (fboundp function))
       (should (advice-member-p function target))))
   (dolist
@@ -46,19 +46,14 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-package-feedback-is-target-aware ()
-  "Only the matching interactive Package command produces feedback."
-  (let ((ems--interactive-fn-name 'package-menu-mark-install)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-package-menu-mark-delete-after)
-      (emacsvox--advice-package-menu-mark-install-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon mark-object))))))
+  "A programmatic mark inside another command stays silent."
+  (with-temp-buffer
+    (package-menu-mode)
+    (let ((ems--interactive-fn-name 'package-menu-mark-install))
+      (cl-letf (((symbol-function 'emacsvox-speak-line)
+                 (lambda () (ert-fail "Unrequested mark feedback"))))
+        (package-menu-mark-delete)
+        (should (eq ems--interactive-fn-name 'package-menu-mark-install))))))
 
 (ert-deftest emacsvox-package-execute-reports-only-the-current-operation ()
   "Check declined, successful and failed actions independently of Messages."
@@ -556,6 +551,77 @@
         (delete-directory package-user-dir)
         (when-let* ((new (get-buffer "*Packages*"))) (kill-buffer new))
         (when old (with-current-buffer old (rename-buffer "*Packages*")))))))
+
+(ert-deftest emacsvox-package-mark-feedback-follows-actual-flags ()
+  "Name a changed package once before reading the destination row."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (let* ((package--initialized t) (package-archives nil)
+         (package-load-list '(all)) (package-list-unsigned nil)
+         (package-user-dir temporary-file-directory)
+         (dir (make-temp-file "examplelocal-" t))
+         (built (package-desc-create :name 'examplecore :version '(1)
+                                     :kind 'single :dir 'builtin :summary "Built in"))
+         (new (package-desc-create :name 'examplenew :version '(1)
+                                   :kind 'single :summary "Available item"))
+         (local (package-desc-create :name 'examplelocal :version '(1)
+                                     :kind 'single :dir dir :summary "Local item"))
+         (package-alist (list (list 'examplelocal local)))
+         (package-selected-packages '(examplelocal))
+         (package-archive-contents (list (list 'examplenew new)))
+         (current-prefix-arg nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (package-menu-mode)
+            (setq-local emacsvox-use-icons t)
+            (setq tabulated-list-entries (mapcar #'package-menu--print-info-simple
+                                                 (list built new local))
+                  tabulated-list-sort-key nil)
+            (tabulated-list-print)
+            (cl-labels
+                ((check (key row flag destination &optional cue report)
+                   (goto-char (point-min))
+                   (forward-line row)
+                   (let* ((target (if (equal key "DEL") (line-beginning-position 0) (point)))
+                          (data (emacsvox-test--package-output (key-binding (kbd key))))
+                          (spoken (car data)) (events (cadr data)))
+                     (should (eq (char-after target) flag))
+                     (should (eq (tabulated-list-get-id) destination))
+                     (should (equal (seq-filter (lambda (event) (memq event '(mark unmark)))
+                                                events)
+                                    (when cue (list cue))))
+                     (when report
+                       (should (equal (seq-take events 3) (list 'stop cue 'speech)))
+                       (should (= 1 (cl-count 'stop events)))
+                       (pcase-let ((`(,text ,module ,occasion ,facts) (pop spoken)))
+                         (should (equal text report))
+                         (should (eq module 'package))
+                         (should (eq occasion 'state-change))
+                         (should (equal (plist-get facts :states)
+                                        (when (eq cue 'mark) '(marked))))
+                         (should (memq 'operation-completed (plist-get facts :events)))
+                         (should (equal (get-text-property 0 emacsvox-aural-object-property text)
+                                        (list 'package target)))))
+                     (if destination
+                         (progn
+                           (should (length= spoken 1))
+                           (should (string-search (package-desc-summary destination) (caar spoken)))
+                           (should (eq (nth 2 (car spoken)) 'navigation))
+                           (should (memq 'focus-entered
+                                         (plist-get (nth 3 (car spoken)) :events))))
+                       (should-not spoken)))))
+              (check "i" 0 ?\s new)
+              (check "i" 1 ?I local 'mark "Marked for installation. examplenew")
+              (check "i" 1 ?I local)
+              (check "d" 1 ?I local)
+              (check "u" 1 ?\s local 'unmark "Unmarked examplenew")
+              (check "u" 1 ?\s local)
+              (check "d" 2 ?D nil 'mark "Marked for deletion. examplelocal")
+              (check "DEL" 3 ?\s local 'unmark "Unmarked")
+              (check "DEL" 3 ?\s local))))
+      (delete-directory dir))))
 
 (provide 'emacsvox-package-tests)
 ;;; emacsvox-package-tests.el ends here

@@ -239,31 +239,71 @@ that Package Menu reports while progress messages are silent."
 (defvar emacsvox-package--upgrade-marks nil
   "Cons of packages flagged for installation and deletion during U.")
 
-(defun emacsvox-package--record-upgrade-mark ()
-  "Collect the flag on the row the marking command just left."
-  (save-excursion
-    (forward-line -1)
-    (pcase (char-after)
-      (?I (push (tabulated-list-get-id) (car emacsvox-package--upgrade-marks)))
-      (?D (push (tabulated-list-get-id) (cdr emacsvox-package--upgrade-marks))))))
+(defun emacsvox-package--mark-report (position entry flag)
+  "Read the change to FLAG for ENTRY at POSITION before the next row."
+  (let* ((cleared (eq flag ?\s))
+         (action (pcase flag
+                   (?I "Marked for installation.")
+                   (?D "Marked for deletion.")
+                   (_ "Unmarked")))
+         ;; Delete moves back to the row it clears.  The line already names it.
+         (text (if (= position (line-beginning-position)) action
+                 (concat action " "
+                         (propertize (car (aref entry 0)) 'font-lock-face 'package-name)))))
+    (emacsvox-aural-submit
+     (propertize (emacsvox-aural--replay-copy text)
+                 emacsvox-aural-object-property (list 'package position))
+     :module 'package :occasion 'state-change
+     :facts (append '(:role field :field-kind mark :events (operation-completed))
+                    (unless cleared '(:states (marked))))
+     :interruption-policy 'lane
+     :compatibility-actions
+     (list (emacsvox-aural-compatibility-icon (if cleared 'deselect-object 'mark-object))))))
+
+(defun emacsvox-package--change-mark (command original args)
+  "Report the effect of COMMAND when calling ORIGINAL with ARGS."
+  (cond
+   (emacsvox-package--upgrade-marks
+    (let ((row (line-beginning-position)))
+      (prog1 (apply original args)
+        (pcase (char-after row)
+          (?I (push (tabulated-list-get-id row) (car emacsvox-package--upgrade-marks)))
+          (?D (push (tabulated-list-get-id row) (cdr emacsvox-package--upgrade-marks)))))))
+   ((ems-interactive-p command)
+    (let* ((origin (line-beginning-position))
+           (row (if (eq command 'package-menu-backup-unmark)
+                    (line-beginning-position 0) origin))
+           (entry (tabulated-list-get-entry row))
+           (before (char-after row))
+           (result (apply original args))
+           (after (char-after row))
+           (changed (and entry (not (eq before after)))))
+      (when changed (emacsvox-package--mark-report row entry after))
+      ;; Keep the two packages distinct.  The destination should not
+      ;; interrupt the report of the change on the original row.
+      (let ((emacsvox-aural-submission-delivery-policy (when changed 'ordered))
+            (emacsvox-aural-submission-interruption-policy (when changed 'none))
+            (emacsvox-aural-submission-facts
+             (when (tabulated-list-get-entry)
+               (append (unless (= origin (line-beginning-position))
+                         '(:events (focus-entered)))
+                       (when (memq (char-after (line-beginning-position)) '(?I ?D))
+                         '(:states (marked)))))))
+        (emacsvox-speak-line))
+      result))
+   (t (apply original args))))
 
 (cl-loop
- for target in
- '(
-   package-menu-mark-delete package-menu-mark-install
-   package-menu-mark-unmark package-menu-backup-unmark)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in '(package-menu-mark-delete package-menu-mark-install
+                 package-menu-mark-unmark package-menu-backup-unmark)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Speak and cue an interactive Package menu marking command."
-       (cond (emacsvox-package--upgrade-marks (emacsvox-package--record-upgrade-mark))
-             ((ems-interactive-p ',target)
-              (emacsvox-speak-line)
-              (emacsvox-icon 'mark-object))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+     (defun ,function (original &rest args)
+       "Report any flag change and the package at the destination."
+       (emacsvox-package--change-mark ',target original args))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
 
 ;;;  Advice Upgrade:
 
