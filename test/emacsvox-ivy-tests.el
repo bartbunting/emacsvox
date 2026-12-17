@@ -162,6 +162,82 @@
         (should (equal (plist-get facts :states)
                        (when (natnump index) '(selected))))))))
 
+(defun emacsvox-ivy-test--marks (keys &optional kind)
+  "Run KEYS in a real Ivy prompt with KIND of action and collect its output."
+  (let* ((global-map (copy-keymap global-map))
+         (ivy-minibuffer-map (copy-keymap ivy-minibuffer-map))
+         (ivy-inhibit-action (eq kind 'inhibit))
+         (ivy-use-selectable-prompt nil) (ivy-auto-select-single-candidate nil)
+         (ivy-history nil) (ivy-last (make-ivy-state)) (ivy-marked-candidates nil)
+         (minibuffer-setup-hook '(emacsvox-minibuffer-setup-hook))
+         (minibuffer-exit-hook '(emacsvox-minibuffer-exit-hook))
+         (pre-command-hook nil) (post-command-hook nil)
+         (emacsvox-minibuffer-dictionary (make-hash-table :test #'equal))
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (tts-speaker-process (make-pipe-process :name "ivy-marks" :noquery t))
+         (tts-notify-process nil) (tts-quiet nil) (tts-program "log-null")
+         (emacsvox-play-program nil) (emacsvox-speak-messages nil)
+         (emacsvox-use-icons t) (tts-stop-immediately t)
+         (emacsvox-aural-presentation-history nil)
+         result acted plans wire
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process text)
+                     (when (eq process tts-speaker-process) (push text wire))))
+                  ((symbol-function 'emacsvox-ivy-test--command)
+                   (lambda ()
+                     (interactive)
+                     (setq result
+                           (ivy-read
+                            "Pick: " '("red" "blue" "green")
+                            :require-match t
+                            :action (unless (eq kind 'plain) (lambda (s) (push s acted)))
+                            :multi-action (when (eq kind 'multi)
+                                            (lambda (all) (push all acted))))))))
+          (keymap-set global-map "C-c i" #'emacsvox-ivy-test--command)
+          (keymap-set ivy-minibuffer-map "C-c m" #'ivy-mark)
+          (keymap-set ivy-minibuffer-map "C-c u" #'ivy-unmark)
+          (keymap-set ivy-minibuffer-map "C-c b" #'ivy-unmark-backward)
+          (save-window-excursion
+            (execute-kbd-macro (vconcat (kbd "C-c i") (kbd keys))))
+          (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+          (list result (nreverse acted) (nreverse plans) (apply #'concat (nreverse wire))))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-ivy-close-identifies-the-actual-action-targets ()
+  "Distinguish the highlighted return value from the choices Ivy acts on."
+  (dolist (test '(("C-c m RET" nil "blue" ("red") 0 marked)
+                  ("C-c m RET" plain "blue" nil 1 selected)
+                  ("C-c m RET" inhibit "blue" nil 1 selected)
+                  ("C-c m C-c m RET" multi "green" (("red" "blue")) nil marked)
+                  ("C-c m g RET" nil "green" ("red") nil marked)
+                  ("C-c m g C-M-j" nil "g" ("red") nil marked)
+                  ("M-a RET" nil ">red" ("red" "blue" "green") nil marked)
+                  ("M-a M-a RET" nil "red" ("red") 0 selected)
+                  ("C-c m C-g" nil nil nil nil nil)))
+    (pcase-let* ((`(,keys ,kind ,value ,targets ,index ,state) test)
+                 (`(,answer ,actions ,plans ,wire) (emacsvox-ivy-test--marks keys kind))
+                 (exits (seq-filter
+                         (lambda (plan)
+                           (eq 'close-object (plist-get
+                                              (emacsvox-aural-concrete-plan-context plan)
+                                              :legacy-cue)))
+                         plans)))
+      (ert-info ((format "%s with %s" keys kind))
+        (should (equal answer value))
+        (should (equal actions targets))
+        (should (string-match "close-object" wire))
+        (should (length= exits 1))
+        (let* ((plan (car exits)) (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (eq 'ivy (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+          (should (memq (if state 'accepted 'completion-session-closed)
+                        (plist-get facts :events)))
+          (should (equal (plist-get facts :completion-index) index))
+          (should (equal (plist-get facts :states) (and state (list state)))))))))
+
 (ert-deftest emacsvox-ivy-graphical-private-buffer-name ()
   "Protect the buffer default, spoken selection, displayed list and inserted name."
   (skip-unless (display-graphic-p))

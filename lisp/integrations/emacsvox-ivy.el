@@ -47,9 +47,13 @@
 (defvar ivy--prompt-extra)
 (defvar ivy-exit)
 (defvar ivy-last)
+(defvar ivy-inhibit-action)
 (defvar ivy-mark-prefix)
 (defvar ivy-marked-candidates)
 (defvar ivy-text)
+(declare-function ivy--get-action "ivy" (state))
+(declare-function ivy--get-multi-action "ivy" (state))
+(declare-function ivy-state-action "ivy" (state))
 (declare-function ivy-state-current "ivy" (state))
 (declare-function ivy-state-collection "ivy" (state))
 (declare-function ivy-state-def "ivy" (state))
@@ -268,21 +272,44 @@ Both keyboard navigation and asynchronous results update this display."
     (emacsvox-icon 'open-object)
     (tts-speak prompt)))
 
+(defun emacsvox-ivy--acts-on-marks-p ()
+  "Return non-nil if Ivy will apply an action to the marked candidates."
+  (when (bound-and-true-p ivy-marked-candidates)
+    ;; A plain reader returns the highlighted text.  Ivy can also inhibit
+    ;; the action or supply a different one while the prompt is active.
+    (let ((action (cond ((functionp ivy-inhibit-action) ivy-inhibit-action)
+                        ((not ivy-inhibit-action) (ivy--get-action ivy-last)))))
+      (and action
+           (or (not (eq action #'identity))
+               (and (consp (ivy-state-action ivy-last))
+                    (ivy--get-multi-action ivy-last)))))))
+
+(defun emacsvox-ivy--exit-facts ()
+  "Identify the accepted targets, input or cancellation of this Ivy prompt."
+  (cond
+   ((not (eq ivy-exit 'done))
+    '(:role candidate :events (completion-session-closed)))
+   ((emacsvox-ivy--acts-on-marks-p)
+    ;; Several targets, or one outside the current filter, have no single
+    ;; position in the visible list.  Minus one denotes raw input.
+    (let ((index (and (null (cdr ivy-marked-candidates))
+                      (cl-position (car ivy-marked-candidates) ivy--old-cands :test #'equal))))
+      (append '(:role candidate :events (accepted) :states (marked))
+              (when index (list :completion-index index)))))
+   ((and (<= 0 ivy--index) (< ivy--index ivy--length)
+         (not (eq this-command 'ivy-immediate-done)))
+    (list :role 'candidate :events '(accepted) :completion-index ivy--index
+          :states '(selected)))
+   (t '(:role candidate :events (accepted) :completion-index -1))))
+
 (defun emacsvox-ivy--minibuffer-exit (original)
   "Give the existing close cue in ORIGINAL the outcome of this Ivy session."
   (if (not (bound-and-true-p ivy--minibuffer))
       (funcall original)
     ;; Successful Ivy commands exit nonlocally.  Only the exit hook knows
     ;; whether the minibuffer actually closed with a selection.
-    (let ((selected (and (<= 0 ivy--index) (< ivy--index ivy--length)
-                         (not (eq this-command 'ivy-immediate-done)))))
-      (emacsvox-aural-call-with-submission
-       original :module 'ivy :occasion 'state-change
-       :facts (if (eq ivy-exit 'done)
-                  (append (list :role 'candidate :events '(accepted)
-                                :completion-index (if selected ivy--index -1))
-                          (when selected '(:states (selected))))
-                '(:role candidate :events (completion-session-closed)))))))
+    (emacsvox-aural-call-with-submission
+     original :module 'ivy :occasion 'state-change :facts (emacsvox-ivy--exit-facts))))
 
 (with-eval-after-load 'emacsvox-advice-input
   (advice-add 'emacsvox-minibuffer-exit-hook :around
