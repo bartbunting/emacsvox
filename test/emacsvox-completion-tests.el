@@ -904,6 +904,55 @@ Return the inserted text and both queued utterances."
                           cmd (concat "xy" part "cat") '("xyREDcatZed"))
                          (list "xyREDcatZed" spoken (concat "Try (" spoken ")")))))))))
 
+(ert-deftest emacsvox-completion-in-region-reviews-visible-letters-after-a-fold ()
+  "Use source folds on completion and actual visibility on later review."
+  (let* ((folded (concat "xy" (propertize "RED" 'invisible t) "catZed"))
+         (copied (with-temp-buffer
+                   (insert "xyREDcatZed")
+                   (overlay-put (make-overlay 3 6) 'invisible t)
+                   (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+                         (interprogram-cut-function nil)
+                         (select-enable-clipboard nil) (select-enable-primary nil))
+                     (copy-region-as-kill (point-min) (point-max))
+                     (car kill-ring)))))
+    (dolist (cmd '(completion-at-point complete-symbol))
+      (dolist (case '(typed marked copy first last dynamic))
+        (ert-info ((format "%s %s" cmd case))
+          (let ((input (if (eq case 'typed)
+                           (concat "xy" (propertize "red" 'invisible t) "cat") "xy"))
+                (one (concat copied "One")) (two "xyREDcatZedTwo"))
+            (pcase-let ((`(,result ,spoken ,review)
+                         (emacsvox-completion-test--expand
+                          cmd input
+                          (pcase case
+                            ('typed '("xyREDcatZed"))
+                            ('marked (list folded))
+                            ('copy (list copied))
+                            ('first (list one two))
+                            ('last (list two one))
+                            ('dynamic
+                             (lambda (s p a) (complete-with-action a (list two one) s p)))))))
+              (should (equal "xyREDcatZed" result))
+              (should (string-prefix-p "xy" spoken))
+              (should-not (string-search "RED" spoken))
+              (should (string-suffix-p "catZed" spoken))
+              (should (equal "Try (xyREDcatZed)" review)))))))))
+
+(ert-deftest emacsvox-completion-in-region-distinguishes-folds-and-private-letters ()
+  "Keep adjacent secrets private and honor the source's visible text."
+  (let ((folded (propertize "RED" 'invisible t))
+        (private (propertize "cat" 'secret t)))
+    (should (equal (emacsvox-completion-test--expand
+                    'completion-at-point "xy" (list (concat "xy" folded private "Zed")))
+                   '("xyREDcatZed" "xy hidden password Zed" "Try (xyRED hidden password Zed)")))
+    (let ((visible (with-temp-buffer
+                     (setq-local buffer-invisibility-spec nil)
+                     (insert "xy" folded "catZed")
+                     (emacsvox-aural-source-substring (point-min) (point-max)))))
+      (should (equal (emacsvox-completion-test--expand
+                      'completion-at-point "xy" (list visible))
+                     '("xyREDcatZed" "xyREDcatZed" "Try (xyREDcatZed)"))))))
+
 (ert-deftest emacsvox-completion-in-region-keeps-masks-on-suggestions ()
   "A shared prefix can get its text properties from either suggestion."
   (dolist (cmd '(complete-symbol completion-at-point))

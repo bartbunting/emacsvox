@@ -220,17 +220,21 @@ sides of point because a completion can start or end at a field boundary."
                           (invisible-p pos))))
                (list (point) (1- (point))))))
 
+(defun emacsvox-aural--string-invisible-p (text position)
+  "Check visibility in TEXT at POSITION, preferring a captured source value."
+  (or (get-text-property position emacsvox-aural-source-invisible-property text)
+      (and (not (get-text-property
+                 position emacsvox-aural--source-visibility-captured-property text))
+           (when-let* ((value (get-text-property position 'invisible text)))
+             ;; An integer given to `invisible-p' denotes a buffer position.
+             (invisible-p (if (integer-or-marker-p value) (list value) value))))))
+
 (defun emacsvox-aural--word-neighbour-p (text position step)
   "Does the next audible character in TEXT need a word separator?
 Start at POSITION and move by STEP over folded text."
   (let ((limit (length text)))
     (while (and (<= 0 position) (< position limit)
-                (or (get-text-property position emacsvox-aural-source-invisible-property text)
-                    (and (not (get-text-property
-                               position emacsvox-aural--source-visibility-captured-property text))
-                         (when-let* ((value (get-text-property position 'invisible text)))
-                           ;; An integer given to `invisible-p' denotes a buffer position.
-                           (invisible-p (if (integer-or-marker-p value) (list value) value))))))
+                (emacsvox-aural--string-invisible-p text position))
       (setq position (+ position step)))
     (and (<= 0 position) (< position limit)
          (or (string-match-p (rx alnum) (char-to-string (aref text position)))

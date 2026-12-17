@@ -398,16 +398,18 @@ Pass ARGS and the original prompt through without changing the display."
       (push (minibuffer-prompt-end) copies))
     copies))
 
-(defun emacsvox--protect-default-copies (value copies &optional choice partial)
+(defun emacsvox--protect-default-copies (value copies &optional choice partial secrets-only)
   "Keep masks from VALUE and its COPIES on each copy or on CHOICE.
 Mark CHOICE alone when supplied.  PARTIAL marks a shared prefix
-whose protection can be replaced when the choice is known."
-  (let ((size (length value)) (property 'emacsvox-aural--masked-password))
+whose protection can be replaced when the choice is known.
+With SECRETS-ONLY, leave ordinary folds to the expansion announcement."
+  (let ((size (length value)) (property 'emacsvox-aural--masked-password)
+        (protect (if secrets-only #'emacsvox-aural--mask-passwords
+                   #'emacsvox--logged-message-mask)))
     (dolist (source (cons nil copies))
-      (let ((mask (emacsvox--logged-message-mask
-                   (if source
-                       (emacsvox-aural-source-substring source (+ source size))
-                     value)))
+      (let ((mask (funcall protect (if source
+                                      (emacsvox-aural-source-substring source (+ source size))
+                                    value)))
             (end 0) start)
         (while (setq start (text-property-not-all end size property nil mask))
           (setq end (next-single-property-change start property mask size))

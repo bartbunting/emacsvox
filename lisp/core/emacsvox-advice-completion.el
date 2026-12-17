@@ -599,6 +599,25 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
            (text-property-not-all 0 size 'invisible nil text)
            (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text))))
 
+(defun emacsvox-advice-completion--choice-folds (word)
+  "Keep folds in WORD only for immediate feedback on a buffer expansion.
+Return non-nil when the destination will provide its own visibility later."
+  (when (and (eq (car emacsvox-advice-completion--folds) (current-buffer))
+             (not (minibufferp)))
+    ;; A provider may give us a raw string without a visibility snapshot.
+    (when (text-property-not-all 0 (length word) 'invisible nil word)
+      (setq word (copy-sequence word))
+      (pcase-dolist (`(,from ,to ,_) (object-intervals word))
+        (when (emacsvox-aural--string-invisible-p word from)
+          (put-text-property from to emacsvox-aural-source-invisible-property t word))))
+    (emacsvox-advice-completion--note-folds word)
+    t))
+
+(defun emacsvox-advice-completion--protect-choice (word start &optional partial)
+  "Keep private spans in WORD at START, provisionally for a PARTIAL choice."
+  (emacsvox--protect-default-copies
+   word (list start) nil partial (emacsvox-advice-completion--choice-folds word)))
+
 (defun emacsvox-advice-completion--restore-choice (text start)
   "Restore protected spans of TEXT in a matching completion at START."
   (when (and (stringp text) (not (string-empty-p text))
@@ -618,12 +637,12 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
       (when (or exact (eq emacsvox--completion-choice 'pending))
         (emacsvox-advice-completion--clear-prefix start (+ start size)))
       (when (emacsvox-advice-completion--may-have-mask-p source size)
-        (emacsvox--protect-default-copies source (list start) nil partial))
+        (emacsvox-advice-completion--protect-choice source start partial))
       ;; A provider can add its own masks to the result after the lookup.
       (when (and exact observed
                  (not (equal-including-properties text (nth 2 provider)))
                  (emacsvox-advice-completion--may-have-mask-p text size))
-        (emacsvox--protect-default-copies text (list start)))
+        (emacsvox-advice-completion--protect-choice text start))
       ;; Emacs can take the properties of a shared prefix from either item.
       ;; Use the supplied list only.  Never call a provider a second time.
       (when partial
@@ -632,7 +651,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
             (when (and (stringp key) (<= size (length key))
                        (emacsvox-advice-completion--may-have-mask-p key size)
                        (string-prefix-p text key completion-ignore-case))
-              (emacsvox--protect-default-copies (substring key 0 size) (list start) nil t)
+              (emacsvox-advice-completion--protect-choice (substring key 0 size) start t)
               (unless (text-property-any
                        start (+ start size) 'emacsvox-aural--password-source nil)
                 (setq items nil)))))))))
@@ -657,7 +676,8 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
       (when input
         ;; The field's overlay governs its own lifetime at the destination.
         (remove-list-of-text-properties 0 (length input) '(emacsvox--overlay-secret) input)
-        (emacsvox-advice-completion--clear-prefix 0 (length input) input))
+        (emacsvox-advice-completion--clear-prefix 0 (length input) input)
+        (emacsvox-advice-completion--choice-folds input))
       (prog1 (funcall original beg end text)
         (emacsvox-advice-completion--protect-prefix input beg (point))
         (emacsvox-advice-completion--restore-choice text beg)
