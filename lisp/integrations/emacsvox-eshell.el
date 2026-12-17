@@ -37,6 +37,7 @@
 (defvar eshell-last-input-end)
 (defvar eshell-last-output-end)
 (defvar eshell-last-output-start)
+(defvar emacsvox-speak--passage-icon)
 (defvar eat-terminal)
 (defvar emacsvox-eat--eshell-output-owned-p)
 (declare-function eat-term-live-p "eat" (object))
@@ -47,6 +48,8 @@
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-provider-workflows)
 (declare-function eshell-head-process "esh-cmd" ())
+(declare-function eshell-end-of-output "esh-mode" ())
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (require 'esh-arg)
 
 ;;;   setup various EShell hooks
@@ -245,12 +248,29 @@ personalities.")
    #'emacsvox--advice-eshell-delete-backward-char-around
    '((name . emacsvox))))
 
+(defun emacsvox-eshell--read-output (&optional marked)
+  "Review Eshell output, reading its first line when MARKED."
+  ;; Show Output moves to the start but leaves any existing mark alone.
+  (let ((end (min (point-max) (eshell-end-of-output)))
+        (emacsvox-show-point t))
+    (when (< (point) end)
+      (emacsvox-aural-call-with-submission
+       (lambda ()
+         (if marked
+             (save-restriction
+               (narrow-to-region (point) end)
+               (emacsvox-speak--present-physical-line
+                nil (list (emacsvox-aural-compatibility-icon 'mark-object))))
+           (let ((emacsvox-speak--passage-icon 'large-movement))
+             (emacsvox-speak-region (point) end))))
+       :module 'eshell :occasion 'navigation
+       :facts '(:role command-output :command-interaction-kind shell
+                :events (focus-entered) :command-operation output-navigation)))))
+
 (defun emacsvox--advice-eshell-show-output-after (&rest _)
-  "Speak output."
+  "Read the output Eshell displayed."
   (when (ems-interactive-p 'eshell-show-output)
-    (let ((emacsvox-show-point t))
-      (emacsvox-icon 'large-movement)
-      (emacsvox-speak-region (point) (mark)))))
+    (emacsvox-eshell--read-output)))
 
 (advice-add
  'eshell-show-output :after
@@ -258,11 +278,9 @@ personalities.")
  '((name . emacsvox)))
 
 (defun emacsvox--advice-eshell-mark-output-after (&rest _)
-  "Speak output."
+  "Confirm the output Eshell marked."
   (when (ems-interactive-p 'eshell-mark-output)
-    (let ((emacsvox-show-point t))
-      (emacsvox-icon 'mark-object)
-      (emacsvox-speak-line))))
+    (emacsvox-eshell--read-output t)))
 
 (advice-add
  'eshell-mark-output :after

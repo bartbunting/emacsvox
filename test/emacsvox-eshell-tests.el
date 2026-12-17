@@ -227,6 +227,92 @@
         (should-error (call-interactively command) :type 'user-error)
         (should (equal calls '(sent sent)))))))
 
+(defun emacsvox-test--eshell-output (text)
+  "Insert one command with output TEXT followed by unfinished input."
+  (use-local-map eshell-mode-map)
+  (setq-local eshell-modules-list '(eshell-prompt))
+  (insert "Test $ ")
+  (setq-local eshell-last-input-start (copy-marker (point)))
+  (insert "Previous command\n")
+  (setq-local eshell-last-input-end (copy-marker (point)))
+  (insert text)
+  (setq-local eshell-last-output-start (copy-marker (point)))
+  (insert "Test $ ")
+  (setq-local eshell-last-output-end (copy-marker (point)))
+  (insert "Draft"))
+
+(ert-deftest emacsvox-eshell-review-follows-output-and-keeps-mark ()
+  "Review the last output even when the mark is missing or in the draft."
+  (save-window-excursion
+    (dolist (case '(("C-c C-r" nil) ("C-M-l" old) ("C-c C-r" draft)
+                    ("C-c C-r" nil (4)) ("C-c C-r" draft nil protected)))
+      (ert-info ((format "%S" case))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--eshell-output "Apples\nBananas\n")
+          (let* ((start (marker-position eshell-last-input-end))
+                 (end (marker-position eshell-last-output-start))
+                 (mark (pcase (nth 1 case) ('old (point-min)) ('draft (point-max)))))
+            (when mark (push-mark mark t))
+            (when (nth 3 case)
+              (overlay-put (make-overlay start (+ start 6)) 'secret ?*))
+            (pcase-let ((`(,wire ,plans ,history ,diagnostics)
+                         (emacsvox-test--command-output (key-binding (kbd (car case)))
+                                                        (nth 2 case))))
+              (should (= (point) start))
+              (should (equal mark (mark t)))
+              (when (nth 2 case)
+                (should (= start (point-min)))
+                (should (= end (point-max))))
+              (should (string-search "large-movement" wire))
+              (should (string-search "Bananas" wire))
+              (unless (nth 3 case) (should (string-search "Apples" wire)))
+              (dolist (record (list wire history diagnostics))
+                (should-not (string-match-p "Previous\\|Draft" record))
+                (when (nth 3 case) (should-not (string-search "Apples" record))))
+              (should plans)
+              (dolist (plan plans)
+                (should (eq 'eshell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                               :module)))
+                (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                  (should (eq 'command-output (plist-get facts :role)))
+                  (should (eq 'output-navigation (plist-get facts :command-operation))))))))))))
+
+(ert-deftest emacsvox-eshell-mark-output-stops-before-the-prompt ()
+  "Keep the first prompt and the draft outside the marked passage."
+  (save-window-excursion
+    (dolist (text '("" "Apples"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--eshell-output text)
+        (let* ((emacsvox-speak-messages nil)
+               (wire (car (emacsvox-test--command-output (key-binding (kbd "C-c M-o"))))))
+          (should (= (point) eshell-last-input-end))
+          (should (= (mark t) eshell-last-output-start))
+          (should-not (string-match-p "Test\\|Draft" wire))
+          (if (string-empty-p text)
+              (should-not (string-search "mark-object" wire))
+            (should (string-search "mark-object" wire))
+            (should (string-search "pples" wire))))))))
+
+(ert-deftest emacsvox-eshell-review-long-output-stays-in-the-window ()
+  "The windowful fallback starts at output and keeps the movement cue."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--eshell-output
+       (concat "First result\n"
+               (apply #'concat (make-list (+ 20 (window-body-height)) "More output\n"))
+               "Final result\n"))
+      (redisplay t)
+      (let* ((ems--large-text-size 50)
+             (wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+        (should (string-search "First result" wire))
+        (should (< (string-search "large-movement" wire) (string-search "scroll" wire)))
+        (should-not (string-search "Final result" wire))
+        (should (= (point) eshell-last-input-end))))))
+
 (ert-deftest emacsvox-eshell-output-feedback-is-target-aware ()
   "Only matching interactive output deletion produces its feedback."
   (let ((ems--interactive-fn-name 'eshell-delete-output)
