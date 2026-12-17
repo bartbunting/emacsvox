@@ -215,7 +215,8 @@
 
 (defun emacsvox--advice-sage-shell:send-eof-after (&rest _)
   "Confirm an EOF after Sage has successfully sent it."
-  (when emacsvox-sage--checking-eof
+  (when (or emacsvox-sage--checking-eof
+            (ems-interactive-p 'sage-shell:send-eof))
     (let ((text "Sent EOF to process"))
       (let ((emacsvox-speak-messages nil)) (message "%s" text))
       (when (and emacsvox-speak-messages (not inhibit-message))

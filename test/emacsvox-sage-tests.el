@@ -55,7 +55,7 @@
   "Confirm EOF only when Sage sends it.  Leave unsubmitted input alone."
   (require 'emacsvox-test-speech)
   (save-window-excursion
-    (dolist (case '(sent quiet failed unsent busy))
+    (dolist (case '(sent direct quiet direct-quiet failed direct-failed unsent busy))
       (ert-info ((symbol-name case))
         (with-temp-buffer
           (switch-to-buffer (current-buffer))
@@ -66,9 +66,13 @@
                  (comint-redirect-completed (not (eq case 'busy)))
                  (comint-input-sender #'ignore) (comint-input-filter #'ignore)
                  (sage-shell:process-buffer (current-buffer))
-                 (emacsvox-speak-messages (not (eq case 'quiet))) (inhibit-message nil)
+                 (emacsvox-speak-messages (not (memq case '(quiet direct-quiet))))
+                 (inhibit-message nil)
                  (emacsvox-last-message nil)
-                 (command 'sage-shell:delchar-or-maybe-eof)
+                 (failed (memq case '(failed direct-failed)))
+                 (command (if (memq case '(direct direct-quiet direct-failed))
+                              'sage-shell:send-eof
+                            'sage-shell:delchar-or-maybe-eof))
                  sent)
             (unwind-protect
                 (progn
@@ -76,15 +80,15 @@
                   (when (eq case 'unsent) (insert "Draft"))
                   (cl-letf (((symbol-function 'process-send-eof)
                              (lambda ()
-                               (when (eq case 'failed) (error "Closed pipe"))
+                               (when failed (error "Closed pipe"))
                                (setq sent t))))
-                    (if (memq case '(failed busy unsent))
+                    (if (or failed (memq case '(busy unsent)))
                         (let ((out
                                (emacsvox-test--command-output
                                 (lambda ()
                                   (interactive)
                                   (should-error (call-interactively command)
-                                                :type (if (eq case 'failed)
+                                                :type (if failed
                                                           'error 'end-of-buffer))))))
                           (should-not (cadr out))
                           (should-not sent))
@@ -92,7 +96,7 @@
                              (wire (car out)) (presented (cadr out)))
                         (should sent)
                         (should-not (string-match-p "^t " wire))
-                        (if (eq case 'quiet) (should-not presented)
+                        (if (memq case '(quiet direct-quiet)) (should-not presented)
                           (should (string-search "Sent EOF" wire))
                           (should (= 1 (length presented)))
                           (let ((facts (emacsvox-aural-concrete-plan-facts (car presented))))
