@@ -1,0 +1,376 @@
+#+title: Emacsvox speech output audit
+#+date: 2026-12-14
+#+startup: overview
+
+* Scope and priorities
+
+This review found 23 reproducible issues at commit =0a4bc2f943e4=. Fix the
+two password paths first. A routine correction can disclose a character,
+and a reading command can leave a masked value in Recent Feedback. Then
+prioritise incorrect edit feedback, missing characters and misleading
+reports about files, attachments and table cells.
+
+Each numbered heading describes one failure or a group with the same
+cause. The [[*How the checks worked][verification notes]] explain what the probes measured in
+isolated Emacs 31.0.90 sessions. The fixes described here are proposals.
+
+* First priority — masked input
+
+Use only synthetic values in isolated sessions with silent output. Until
+both paths are fixed, avoid entering passwords where speech could be
+overheard. The second path also matters with headphones.
+
+** 1. Backspace sends the character being deleted from a password
+
+In a real =read-passwd= minibuffer, type five dummy letters ending in =x=.
+Each insertion produced “dot”. Pressing ~DEL~ with masking still active
+sent the letter =x= to the speech process, followed by a “dot” notification.
+The control run with no deletion sent no letter. No reading command was
+needed.
+
+[[file:../../lisp/core/emacsvox-advice-editing.el::89][Backward deletion]] reads =preceding-char= before calling Emacs.
+[[file:../../lisp/core/emacsvox-advice-input.el::221][Password feedback]] runs later. Let the password reader handle masked
+edits. The [[file:../../test/emacsvox-input-tests.el::396][existing deletion test]] checks the notifications. Extend it
+to detect any separate letter or text output, including deletion at
+either end of the input.
+
+** 2. Reading masked text sends it to speech and keeps a copy in history
+
+In a fresh password prompt, enter a dummy value, press ~C-e l~ and let
+delivery finish before pressing ~RET~. The display showed asterisks. The
+silent process received the value, and a retained presentation still
+contained it after the prompt closed. Typing and submitting alone left
+no such value in speech or history.
+
+In EWW, render a local form with =eww-display-document= and an empty
+password input. Insert a dummy value and verify the asterisk display.
+Reading the line, field, word or buffer sent the value and retained it
+in each case.
+
+[[file:../../lisp/aural/emacsvox-aural-source.el::418][Source capture]] records invisibility. These two readers mask text with
+the =display= property. [[file:../../lisp/core/emacsvox-speak-navigation.el::166][Field reading]] also copies text directly.
+Redact protected spans before they enter speech planning, diagnostics or
+[[file:../../lisp/aural/emacsvox-aural-history.el::391][history]]. Preserve adjacent labels and ordinary text fields. Test both
+an explicitly visible password and a masked one, including a selection
+that starts outside the field.
+
+* Incorrect or missing information
+
+** 3. Edit feedback can name text that remains in the buffer
+
+The [[file:../../lisp/core/emacsvox-advice-editing.el::89][character and kill advice]] predicts a single unit before the edit.
+Compare the submitted text with the resulting buffer and kill ring.
+
+- In =abc= with point on =b=, =delete-char= with argument −1 sent =b=
+  and removed =a=. Backward deletion with −1 reversed that error.
+  Argument zero to =delete-char= sent =b= and removed nothing.
+- In =left right tail= with point on =r=, =kill-word= with −1 announced
+  “right” while removing “left” and the space. With 2 it announced only
+  “right” while removing both remaining words. =backward-kill-word= with
+  −1 announced “left” while removing “right”.
+- At the start of =First.  Stay.=, =kill-sentence= read both sentences and
+  removed only the first. With a newline inside the first sentence it read
+  only the first line. =kill-sexp= with 2 read only the first expression.
+
+The deletion cue carried =:edit-operation deletion=. The word and expression
+text used =continuous= and the sentence used =navigation=. Capture the
+actual affected span, account for count and direction, and associate its
+feedback with the edit. Check zero, failed edits and masked input too.
+
+** 4. Hard wraps drop the last character of a screen row
+
+In a 55-column graphical window, enable Visual Line mode and move down
+through six copies of the lowercase alphabet joined without spaces.
+The first two rows each contained 55 letters. Speech queued 54 per row,
+losing =c= and =f=. In the [[file:../../test/emacsvox-agent-shell-tests.el::9275][Agent Shell response fixture]] with two columns
+of indentation, the same test lost =a= and =b=. The source stayed intact.
+
+At a hard wrap the [[file:../../lisp/core/emacsvox-speak.el::794][visual reader]] can use the position of the last
+character as an exclusive end. Its correction applies only to recognised
+tree nodes. Check the [[file:../../lisp/integrations/emacsvox-agent-shell-motion.el::529][Agent Shell bounds]] too. At several window widths,
+join the payloads in reading order and compare them with the source.
+Equal results in both directions can still omit the same characters.
+
+** 5. Dired reports the current time for a file that has disappeared
+
+List a four-byte file dated 5 January 2001. Check its size and date,
+then rename it outside Dired and leave the listing unchanged. On the
+old row, ~c~ and ~a~ announced the current time on 14 December 2026
+as the modification and access times. ~/~ gave “Permissions nil”.
+~z~ raised a numeric type error. The time and permission reports
+carried =entry-inspected= without =operation-failed=.
+
+The [[file:../../lisp/integrations/emacsvox-dired.el::1006][inspection commands]] still have a filename. Their attribute lookup
+returns nil, which the time formatter interprets as now. Check the lookup
+before formatting any field and use the existing [[file:../../lisp/integrations/emacsvox-dired.el::257][failed inspection]]
+path. Retest an unchanged file and a stale row.
+
+** 6. Compose status misses a buffer attachment
+
+In Message mode, attach an unsaved buffer named =demo.txt= with
+=mml-attach-buffer= and disposition =attachment=. The confirmation said
+“Attached buffer demo.txt”. ~C-c C-f C-p~ then said “No attachments”,
+just as it did before the attachment. No message was sent.
+
+The [[file:../../lisp/integrations/emacsvox-message.el::130][counter]] looks for a =filename= attribute. This part uses =buffer=.
+Count attachment parts by their MML structure. Verify a buffer, a file,
+both together and an inline part. The [[file:../../lisp/integrations/emacsvox-message.el::142][status text]] also arrived as
+continuous speech without message or field facts. Preserve the roles of
+the summary and its fields when revising it.
+
+** 7. Repeated column names cause the wrong table value to be read
+
+Create a Tabulated List with columns Name, Value and Value. Use rows
+=A 100 200= and =B 300 400=. On 200, ~.~ read 100 and Down read 300.
+Renaming just the last heading to Now produced 200 and 400.
+
+[[file:../../lisp/integrations/emacsvox-tabulated-list.el::80][Column lookup]] takes the first matching name. [[file:../../lisp/integrations/emacsvox-tabulated-list.el::115][Row movement]] searches by
+name again. Track the printed column by position, or report ambiguity
+when the position cannot be established. Cover repeated and empty titles.
+
+** 8. Incremental search removes existing voice changes
+
+Give =al= and =pha= in =one alpha next= different =personality= properties.
+Search forward for =alpha=, pause for feedback, then exit Isearch. All
+five characters lost their original personalities. A control run without
+Emacsvox search advice preserved both runs.
+
+[[file:../../lisp/core/emacsvox-advice-search.el::88][Search feedback]] uses a [[file:../../lisp/core/emacsvox-speak.el::155][temporary personality]] that saves one value at
+point and writes it across the entire match on exit. Highlight a speech
+copy or preserve every original run. Verify forward and reverse search,
+deleting a search character and quitting.
+
+* Reading commands and settings
+
+** 9. Repeating a word read spells hidden text
+
+In =One hidden three=, put an invisible overlay on =hidden= and leave
+point on the preceding space. ~C-e l~ omitted the hidden word. The first
+~C-e w~ queued no text. Repeating it queued all six letters separated
+by spaces. This also happened with Voice Lock on.
+
+[[file:../../lisp/core/emacsvox-speak.el::841][Spelling]] builds new strings from raw characters and loses the visibility
+information used by [[file:../../lisp/speech/tts-speak.el::670][ordinary speech]]. Apply the same visibility decision
+before spelling. Check both a fully hidden word and a partly hidden word.
+
+** 10. Turning off Voice Lock defeats column filtering
+
+On =before HIDDEN after=, select characters 8 through 13 inclusive. With
+Voice Lock on, skipping the range queued the surrounding words and
+inverting it queued only =HIDDEN=. With Voice Lock off, both settings
+queued the full line. The filter setting itself stayed in place.
+
+The [[file:../../lisp/core/emacsvox-speak-filters.el::67][column filter]] implements omission with the =inaudible= personality.
+The [[file:../../lisp/aural/emacsvox-aural-planner.el::159][planner]] ignores that input when Voice Lock is off. Separate explicit
+column selection from voice styling. Test the final payload in both
+directions, including the documented short-line and partial-line cases.
+
+** 11. Line numbers can change the value of a number in the text
+
+Enable =display-line-numbers= and read =42 apples= on line 2 with ~C-e l~.
+With Voice Lock off, a single speech payload contained =242 apples=.
+With Voice Lock on, the test adapter received separate runs for =2= and
+=42 apples=.
+
+The [[file:../../lisp/core/emacsvox-speak.el::578][line reader]] concatenates the digits without a separator. Give the
+line number a text boundary that survives voice changes and merging.
+Include a test where both runs resolve to the same voice.
+
+** 12. Visual reading skips Org's treatment of complete rows
+
+Enable Visual Line mode and set punctuation to All. Use =next-line= to
+reach a level-three Org heading named =Heading= that fits on one row.
+The visual reader supplied the raw stars. Repeat cleanup produced
+=aw 3 * Heading=. Whole-line reading supplied =3 * Heading=. The heading
+role and level survived both routes.
+
+In an Org Agenda buffer with a generated current-time row, the same visual
+command supplied =13:00 ......= where ~C-e l~ supplied “Now, 1 pm”.
+This test used the core =next-line= command, independent of the agenda's
+own navigation commands.
+
+The [[file:../../lisp/core/emacsvox-speak.el::756][visual reader]] bypasses the [[file:../../lisp/core/emacsvox-speak.el::547][reading transform]] used for
+[[file:../../lisp/integrations/emacsvox-org.el::252][headings]] and [[file:../../lisp/integrations/emacsvox-org.el::1168][agenda rows]]. Apply the transform to complete rows and
+test wrapped continuations separately so prefixes occur only once.
+
+** 13. A line containing only a named symbol loses its name
+
+With emoji naming enabled and punctuation set to Some, put a seedling
+emoji on one line and a right arrow on another. Visual movement and
+region reading queued “seedling” and “right arrow”. ~C-e l~ produced only
+the =unspeakable= line condition. Adding “Hi” before the seedling made
+the same command queue “Hi seedling”.
+
+The [[file:../../lisp/core/emacsvox-speak.el::350][line classifier]] tests for alphanumeric text before
+[[file:../../lisp/aural/emacsvox-aural-planner.el::663][symbol naming]]. Reconcile that policy with the [[file:../manual/chapters/aural-presentation.org::1614][naming settings]].
+Test a nameable symbol alone, naming disabled and a genuine separator.
+Preserve the intended cue for decorative lines.
+
+** 14. Face browsing skips the first and last runs
+
+Give three adjacent words the faces bold, italic and bold, with no trailing
+newline. =emacsvox-speak-range= read the middle run, returned silently on
+the outer two and raised =args-out-of-range= at the end of the buffer.
+This also affects the opening read of ~C-e C-.~.
+
+[[file:../../lisp/core/emacsvox-speak-navigation.el::83][Range lookup]] requires a property change on both sides and probes one
+character past point. Bound the search by the accessible buffer and test
+a single face, narrowing and an empty buffer.
+
+** 15. A bare negative prefix aborts reading
+
+Inside =left middle right=, ~M-- C-e l~ raised a numeric type error.
+~C-u - 1 C-e l~ read the expected prefix. Passing the same raw minus
+prefix interactively also failed for word, sentence, paragraph, page,
+sexp and buffer reading.
+
+The [[file:../../lisp/core/emacsvox-speak.el::509][line reader]] and [[file:../../lisp/core/emacsvox-speak.el::871][other unit readers]] unwrap lists and compare
+the symbol =-= as a number. Normalise a supplied prefix with
+=prefix-numeric-value= and preserve nil for the whole unit.
+
+* Integration commands
+
+** 16. Dired's Tab key cannot find the fields it labels
+
+In a long Dired listing with two ordinary files, run
+=emacsvox-dired-label-fields= and press Tab at the start of a file row.
+The binding was =emacsvox-speak-next-field=. It raised “No next field”
+and queued no field value.
+
+[[file:../../lisp/integrations/emacsvox-dired.el::917][Dired]] wrote =field-name= properties. The [[file:../../lisp/core/emacsvox-speak-navigation.el::181][bound command]] searches
+for =field=. Use the same boundary source for labelling and navigation.
+Check a marked row, a name containing spaces and the final field.
+
+** 17. ZIP navigation truncates names and three inspection keys fail
+
+Open a ZIP containing one five-byte member named =two words.txt=.
+The [[file:../../lisp/integrations/emacsvox-arc.el::40][row reader]] queued only “words.txt”. The commands on ~.~, ~z~ and
+~c~ all raised a numeric type error. As a control, ~/~ reported the
+permissions for the same member.
+
+[[file:../../lisp/integrations/emacsvox-arc.el::130][Archive inspection]] splits display text on whitespace and searches
+for header names absent from this Emacs layout. Read the member descriptor
+for identity and metadata. Test a name with spaces and two archives with
+different header layouts.
+
+** 18. Tar permission speech swaps the owner and group bits
+
+In a synthetic tar listing press ~/~ on entries with different mode bits.
+For mode 4755 the message said =rwxr-sr-x= where the listing showed
+=rwsr-xr-x=. Mode 2755 produced the reverse error. Mode 1755 lost its
+sticky bit. Ordinary 0755 matched.
+
+The [[file:../../lisp/integrations/emacsvox-tar.el::114][tar formatter]] writes the two special bits into opposite slots and
+omits the sticky bit. Use the standard Emacs mode formatter. Test upper-case
+=S= and =T= as well as executable entries.
+
+** 19. Which-Key fails to read a visible page on demand
+
+Display a two-page Which-Key side window. On page 1,
+=emacsvox-which-key-speak= raised a numeric type error before submitting
+text. =which-key-show-next-page-cycle= displayed and announced page 2,
+then its page-number advice raised the same error.
+
+[[file:../../lisp/integrations/emacsvox-which-key.el::86][Page feedback]] and the [[file:../../test/emacsvox-which-key-tests.el::94][paging test]] assume a property list and a
+zero-based index. The installed Which-Key uses a structure whose current
+page is the first element of a one-based list. Use its accessors and test
+with a real page object, including cached speech after dismissal.
+
+* Missing semantic facts
+
+A correct string can still be hard to customise. Rules and Recent Feedback
+use the facts attached to the text. A separate cue or a change of voice
+cannot supply missing facts to that text. The cases below have a working
+comparison using the existing vocabulary.
+
+** 20. Company omits the candidate role, index and acceptance event
+
+Start Company with =jordan= and =joseph=, move to the second row and accept
+it with =company-complete-selection=. The text and insertion were correct.
+The plans identified Company and used =navigation= then =state-change=.
+Neither carried the candidate role or index, and the final one lacked
+=accepted=.
+
+[[file:../../lisp/integrations/emacsvox-company.el::76][Selection]] and [[file:../../lisp/integrations/emacsvox-company.el::110][acceptance]] already use native submission. Give them
+the [[file:../../lisp/aural/emacsvox-aural-provider-workflows.el::609][candidate role]]. The [[file:../../lisp/integrations/emacsvox-corfu.el::174][Corfu control]] for the same second choice
+produced =focus-entered=, =selected= and =completion-index= 1. Capture
+the index while it is available and distinguish acceptance from dismissal.
+Keep the [[file:../../test/emacsvox-company-tests.el::53][existing single-announcement checks]].
+
+** 21. Built-in completion movement is recorded as continuous reading
+
+Display =alpha= and =beta= with =display-completion-list=. In the
+Completions window, invoke =next-completion= and then Space. Both names
+were correct, each with a separate selection cue. Both plans used
+=continuous= with no candidate facts.
+
+[[file:../../lisp/core/emacsvox-advice-completion.el::234][Candidate feedback]] calls =tts-speak= directly. The [[file:../../lisp/aural/emacsvox-aural-source.el::213][delivery defaults]]
+give navigation replaceable delivery. These submissions instead select
+ordered delivery. Use navigation with the candidate role, selection state
+and focus event. Test the resulting plan alongside the existing
+[[file:../../test/emacsvox-speak-command-tests.el::39][graphical completion check]].
+
+** 22. Buffer lists lose state and can give contradictory cues
+
+Modify a temporary buffer and make it read-only. On its [[file:../../lisp/integrations/emacsvox-buff-menu.el::57][Buffer Menu row]],
+the summary requested =modified-object= followed by =unmodified-object=.
+The latter cue means [[file:../../lisp/aural/emacsvox-aural-resources.el::335][no unsaved modifications]]. The text arrived as
+continuous speech without either state. [[file:../../lisp/integrations/emacsvox-ibuffer.el::43][Ibuffer]] supplied navigation
+and the printed markers but no buffer role or states.
+
+For the same buffer, [[file:../../lisp/integrations/emacsvox-bs.el::43][BS]] supplied =buffer-entry= with both =modified=
+and =read-only=. Use the target buffer's independent flags in both lists.
+Check all four combinations and keep the movement cue with the row.
+
+** 23. EWW table keys discard cell identity and empty state
+
+Render an offline HTML table with a Role column containing Engineer,
+Writer and an empty cell. ~M-.~, ~M-Down~ and ~M-Down~ queued “Engineer”,
+“Writer” and “blank”. All three used =continuous= with no module, role
+or empty state. ~C-M-Up~ also used continuous speech for movement.
+
+The [[file:../../lisp/integrations/emacsvox-shr.el::207][SHR snapshot]] knew the column and the empty value. The
+[[file:../../lisp/integrations/emacsvox-eww.el::2526][EWW cell reader]] retained only the displayed text and a local index.
+Use the [[file:../../lisp/integrations/emacsvox-tabulated-list.el::57][existing field and empty facts]] and distinguish movement from
+inspection. Keep the movement cue and the cell in the same submission.
+
+* How the checks worked
+
+The [[file:../../utils/emacsvox-aural-audit.el::155][source walker]] scanned the Lisp tree, including all 231 integration
+files, without parse errors. It found 341 direct =tts-speak= forms in 113
+files and 425 =emacsvox-speak-line= forms in 137 files. These counts guide
+sampling. A caller can inherit valid facts, so each finding above required
+a runtime observation. The review sampled commands and settings across
+those files. It does not claim exhaustive behavioural coverage.
+
+The aural and TTS audits passed. The batch unit suite reported 4,754
+expected results, 271 skips and no unexpected results. The separate
+integration suite passed all 852 tests. Under Xvfb, all 44 graphical
+reading tests and all 31 graphical integration tests passed. These suites
+overlap, and some optional and graphical cases remain untested.
+
+The probes used fresh Emacs processes with current repository byte-code,
+the plain voice adapter, silent local processes for both lanes and disabled
+sound playback. Graphical probes used X11 under Xvfb. Agent Shell used the
+verified test dependency at version 1.0.5 and a synthetic chat buffer.
+The completion comparison used Company 20261130.238 and Corfu 20261101.1614.
+The archive checks used generated ZIP and tar members without extraction.
+
+To repeat a check, use synthetic data in an isolated test process. Load
+the relevant integration and core advice, then invoke the command
+interactively. For graphical commands, display the source and redisplay
+before moving. Observe three points in the same command.
+
+1. Check the source before and after the command. Compare the actual point,
+   selected object or deleted span with what the command announced.
+2. At [[file:../../lisp/aural/emacsvox-aural-transport.el::2310][plan completion]], inspect =emacsvox-aural-concrete-plan-facts= and
+   the module and occasion in =emacsvox-aural-concrete-plan-context=.
+   Look at every run, including action-only runs.
+3. Compare =tts--protocol-queue-text= and =tts--protocol-letter= with the
+   plan. A silent run can still exist in the plan. Let pending delivery
+   finish before inspecting history. The password checks also verified
+   receipt by a local echo process using synthetic markers.
+
+These checks establish what Emacsvox prepared and, where indicated, what
+the local process received. They do not establish which engine a live
+server selected, how it pronounced the text or what anyone heard.
