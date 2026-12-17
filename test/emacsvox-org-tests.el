@@ -70,8 +70,9 @@
        ,@body)
      (nreverse captured)))
 
-(defun emacsvox-test--org-command-output (command &optional prefix)
-  "Run COMMAND with PREFIX and collect speech packets and delivered plans."
+(defun emacsvox-test--org-command-output (command &optional prefix include-history)
+  "Collect packets and plans for COMMAND with PREFIX.
+If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   (let* ((speaker (make-pipe-process :name "org-test" :noquery t))
          (tts-speaker-process speaker)
          (tts-notify-process nil)
@@ -96,7 +97,8 @@
                    (lambda (process text) (when (eq process speaker) (push text writes)))))
           (call-interactively command)
           (emacsvox-aural-flush-pending-deliveries speaker)
-          (list (apply #'concat (nreverse writes)) (nreverse plans)))
+          (append (list (apply #'concat (nreverse writes)) (nreverse plans))
+                  (when include-history (list emacsvox-aural-presentation-history))))
       (delete-process speaker))))
 
 (defun emacsvox-test--org-line-runs (&optional command arg)
@@ -695,7 +697,7 @@
     org-cut-subtree org-copy-subtree org-paste-subtree
     org-narrow-to-subtree
     org-toggle-archive-tag org-toggle-comment
-    end-of-line org-toggle-checkbox
+    end-of-line
     org-beginning-of-item org-beginning-of-item-list
     org-end-of-item org-end-of-item-list
     org-beginning-of-line org-end-of-line
@@ -713,7 +715,7 @@
   '(org-todo org-priority org-set-tags-command org-schedule org-deadline
     org-set-effort org-inc-effort org-set-property
     org-set-property-and-value org-toggle-ordered-property
-    org-update-statistics-cookies org-toggle-radio-button
+    org-update-statistics-cookies org-toggle-checkbox org-toggle-radio-button
     org-toggle-fixed-width org-toggle-pretty-entities
     org-toggle-timestamp-overlays
     org-insert-heading-respect-content
@@ -968,6 +970,180 @@
            (cdr submission) :compatibility-actions)))
         'item)))))
 
+(ert-deftest emacsvox-org-checkbox-words-states-and-review ()
+  "Read the actual checkbox state once even with punctuation off."
+  (dolist (key '("C-c C-c" "C-c C-x C-b"))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "- [ ] Review mail\n")
+      (search-backward "mail")
+      (let ((tts-punctuation-mode 'none))
+        (dolist (step '((nil "[X]" checked "Checked")
+                        (nil "[ ]" unchecked "Unchecked")
+                        ((16) "[-]" partial "Partial")
+                        ((4) nil absent "Checkbox removed")
+                        ((4) "[ ]" unchecked "Unchecked")))
+          (ert-info ((format "%s %S" key step))
+            (font-lock-ensure)
+            (pcase-let* ((`(,prefix ,box ,state ,word) step)
+                         (`(,wire ,plans ,history)
+                          (emacsvox-test--org-command-output (key-binding (kbd key)) prefix t))
+                         (plan (car plans))
+                         (facts (emacsvox-aural-concrete-plan-facts plan))
+                         (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (equal (buffer-string)
+                             (concat "- " (when box (concat box " ")) "Review mail\n")))
+              (should (equal (emacsvox-test--org-queued-words wire)
+                             (split-string (concat word " Review mail"))))
+              (should (string-search "/button." wire))
+              (should (= 1 (length plans)))
+              (should (= 1 (length history)))
+              (should (eq (plist-get context :module) 'org))
+              (should (eq (plist-get context :occasion) 'state-change))
+              (should (eq (plist-get facts :role) 'org-item))
+              (should (eq (plist-get facts :org-action) 'checkbox-toggled))
+              (should (eq (plist-get facts :org-checkbox-state) state))
+              (should (equal (plist-get facts :events) '(state-changed)))
+              (dolist (run (emacsvox-aural-presentation-record-effective-plans (car history)))
+                (should (eq (plist-get (emacsvox-aural-concrete-plan-facts run)
+                                       :org-checkbox-state)
+                            state))))))))))
+
+(ert-deftest emacsvox-org-checkbox-no-change ()
+  "A plain item or a mixed parent can stay as it was after a direct toggle."
+  (dolist (sample '(("- Read\n" absent ("No" "checkbox"))
+                    ("- [-] Read\n  - [ ] First\n  - [X] Second\n"
+                     partial ("Partial" "Read"))))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert (car sample))
+      (search-backward "Read")
+      (pcase-let* ((`(,wire ,plans) (emacsvox-test--org-command-output 'org-toggle-checkbox))
+                   (plan (car plans))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (equal (buffer-string) (car sample)))
+        (should (equal (emacsvox-test--org-queued-words wire) (nth 2 sample)))
+        (should-not (string-search "/button." wire))
+        (should (eq (plist-get facts :org-checkbox-state) (cadr sample)))
+        (should-not (plist-get facts :events))
+        (should-not (plist-get facts :org-action))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
+                    'inspection))))))
+
+(ert-deftest emacsvox-org-checkbox-radio-choice ()
+  "The command and the two radio list shortcuts report the selected item."
+  (dolist (key '("C-c C-c" "C-c C-x C-b" "C-c C-x C-r"))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "#+ATTR_ORG: :radio t\n- [ ] Red\n- [X] Blue\n")
+      (search-backward "Red")
+      (dolist (step '(("Checked" checked "[X]") ("Unchecked" unchecked "[ ]")))
+        (pcase-let* ((`(,wire ,plans) (emacsvox-test--org-command-output (key-binding (kbd key))))
+                     (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+          (should (string-suffix-p (concat "- " (nth 2 step) " Red\n- [ ] Blue\n")
+                                   (buffer-string)))
+          (should (equal (emacsvox-test--org-queued-words wire) (list (car step) "Red")))
+          (should (eq (plist-get facts :org-action) 'radio-button-toggled))
+          (should (eq (plist-get facts :org-checkbox-state) (cadr step)))
+          (should (= 1 (length plans))))))))
+
+(ert-deftest emacsvox-org-checkbox-context-respects-other-actions ()
+  "C-c C-c can act on a timestamp or a plain list without toggling a box."
+  (dolist (sample '(("- [ ] Call <2026-12-18 Fri>\n" "2026") ("- Call\n" "Call")))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert (car sample))
+      (search-backward (cadr sample))
+      (let* ((output (emacsvox-test--org-command-output 'org-ctrl-c-ctrl-c))
+             (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+        (should (equal (buffer-string) (car sample)))
+        (should-not (plist-get facts :org-checkbox-state))
+        (should (eq (plist-get facts :org-action) 'context-action))))))
+
+(ert-deftest emacsvox-org-checkbox-preserves-item-presentation ()
+  "Preserve the description, suppressed text and emphasis of the item."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "- [ ] Title :: Review notes quiet\n")
+    (goto-char 1)
+    (search-forward "Title")
+    (font-lock-ensure)
+    (save-excursion
+      (search-forward "notes")
+      (put-text-property (- (point) 5) (point) 'secret ?x)
+      (search-forward "quiet")
+      (put-text-property (- (point) 5) (point) 'personality 'inaudible))
+    (let* ((tts-punctuation-mode 'none)
+           (output (emacsvox-test--org-command-output 'org-toggle-checkbox nil t))
+           (words (emacsvox-test--org-queued-words (car output))))
+      (should (equal (car words) "Checked"))
+      (dolist (word '("Title" "Review")) (should (member word words)))
+      (should-not (member "quiet" words))
+      (should-not (string-search "notes" (prin1-to-string output)))
+      (should (string-search "notes quiet" (buffer-string))))))
+
+(ert-deftest emacsvox-org-checkbox-uses-the-box-voice ()
+  "Use the mapped checkbox voice for its state word and retain item voices."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "- [ ] Read mail\n")
+    (search-backward "mail")
+    (font-lock-ensure)
+    (put-text-property (point) (+ (point) 4) 'personality 'voice-bolden)
+    (setq-local voice-lock-mode t)
+    (let* ((runs (emacsvox-test--org-line-runs
+                  (lambda (_) (call-interactively 'org-toggle-checkbox))))
+           (voices (mapcar (lambda (run)
+                             (emacsvox-aural-concrete-content-voice-request
+                              (emacsvox-aural-concrete-plan-content (car run))))
+                           runs)))
+      (should (eq (car voices) 'animate))
+      (should (memq 'bolden voices)))))
+
+(ert-deftest emacsvox-org-checkbox-rules-can-distinguish-outcomes ()
+  "A rule for checked items leaves the usual cue on unchecking."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "- [ ] Answer\n")
+    (goto-char 3)
+    (let ((emacsvox-aural-user-rules
+           '((:id suppress-checked-cue
+              :match (:role org-item :module org :org-checkbox-state checked
+                      :legacy-cue button)
+              :render (:before (:remove (legacy-cue)))))))
+      (dolist (step '(("Checked" nil) ("Unchecked" t)))
+        (let ((wire (car (emacsvox-test--org-command-output 'org-toggle-checkbox))))
+          (should (equal (emacsvox-test--org-queued-words wire) (list (car step) "Answer")))
+          (should (eq (and (string-search "/button." wire) t) (cadr step))))))))
+
+(ert-deftest emacsvox-org-checkbox-repeated-partial ()
+  "Requesting the existing partial state must not announce a fresh change."
+  (dolist (command '(org-ctrl-c-ctrl-c org-toggle-checkbox))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "- [-] Answer\n")
+      (search-backward "Answer")
+      (pcase-let* ((`(,wire ,plans) (emacsvox-test--org-command-output command '(16)))
+                   (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+        (should (equal (emacsvox-test--org-queued-words wire) '("Partial" "Answer")))
+        (should-not (string-search "/button." wire))
+        (should (eq (plist-get facts :org-checkbox-state) 'partial))
+        (should-not (plist-get facts :events))))))
+
+(ert-deftest emacsvox-org-checkbox-ordinary-review-does-not-announce-toggle ()
+  "Do not turn a programmatic edit or ordinary line review into a command result."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "- [ ] Answer\n")
+    (goto-char 5)
+    (should-not (emacsvox-test--capture-org-submissions (org-toggle-checkbox)))
+    (should (equal (buffer-string) "- [X] Answer\n"))
+    (let* ((result (emacsvox-test--org-command-output 'emacsvox-speak-line))
+           (words (emacsvox-test--org-queued-words (car result))))
+      (should (member "Answer" words))
+      (should-not (member "Checked" words))
+      (should-not (string-search "/button." (car result))))))
+
 (ert-deftest emacsvox-org-owned-semantics-are-registered ()
   "Org roles and operation intent are part of the inspectable contract."
   (dolist
@@ -975,7 +1151,7 @@
        '(org-content org-item org-paragraph org-agenda-entry org-table
                      org-capture org-edit-buffer org-export
                      org-source-block org-babel-result org-clock org-timer
-                     org-link org-action
+                     org-link org-action org-checkbox-state
                      org-table-row org-table-column
                      org-table-presentation))
     (should (emacsvox-aural-semantic semantic)))

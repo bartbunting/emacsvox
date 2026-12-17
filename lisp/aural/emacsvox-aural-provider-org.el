@@ -138,6 +138,13 @@
                       narrowed agenda-context-action agenda-undo
                       agenda-saved sync-completed agenda-inspected
                       export-completed publish-completed))
+    (org-checkbox-state
+     :kind attribute
+     :summary "The checkbox on an Org list item after a checkbox or radio command"
+     :owner org
+     :roles (org-item)
+     :value-type symbol
+     :allowed-values (checked unchecked partial absent))
     (org-table-row
      :kind attribute
      :summary "The one-based logical row of an Org table cell"
@@ -166,7 +173,7 @@
             org-content org-item org-paragraph org-agenda-entry org-table
             org-capture org-edit-buffer org-export org-source-block
             org-babel-result org-clock org-timer org-link org-action
-            org-table-row org-table-column org-table-presentation)
+            org-checkbox-state org-table-row org-table-column org-table-presentation)
   "Semantic identifiers interpreted by the Org integration.")
 
 (defconst emacsvox-org-aural-level-voices

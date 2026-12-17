@@ -1664,18 +1664,82 @@ FALLBACK is used when neither provides useful content."
  'end-of-line :after #'emacsvox--advice-end-of-line-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-org-toggle-checkbox-after (&rest _)
-  "Cue and speak after interactively toggling an Org checkbox."
-  (when (ems-interactive-p 'org-toggle-checkbox)
+(defun emacsvox-org--checkbox-state ()
+  "Return the current item's checkbox state, or nil outside an item."
+  (save-match-data
+    (save-excursion
+      (beginning-of-line)
+      (when (looking-at org-list-full-item-re)
+        (pcase (match-string-no-properties 3)
+          ("[X]" 'checked)
+          ("[ ]" 'unchecked)
+          ("[-]" 'partial)
+          (_ 'absent))))))
+
+(defun emacsvox-org--checkbox-text (state)
+  "Name STATE and read the item without repeating its checkbox or counter."
+  (save-excursion
+    (save-match-data
+      (beginning-of-line)
+      (looking-at org-list-full-item-re)
+      (let* ((box (match-beginning 3))
+             (body (or (match-beginning 4) (match-end 0)))
+             (number (when (string-match-p "\\`[[:alnum:]]" (match-string 1))
+                       (emacsvox-aural-source-substring (match-beginning 1) (match-end 1))))
+             (label (if box (capitalize (symbol-name state)) "Checkbox removed")))
+        (when box
+          (let ((source (emacsvox-aural-source-substring (1+ box) (+ box 2))))
+            (set-text-properties 0 (length label) (text-properties-at 0 source) label)
+            (unless (get-text-property 0 'face label)
+              (put-text-property 0 (length label) 'face 'org-checkbox label))))
+        (string-trim-right
+         (concat label " " number
+                 (emacsvox-aural-source-substring body (line-end-position))
+                 (ems--display-props-get)))))))
+
+(defun emacsvox-org--present-checkbox (before state radio)
+  "Describe a checkbox or RADIO choice that went from BEFORE to STATE."
+  (let* ((changed (not (eq before state)))
+         (action (if radio 'radio-button-toggled 'checkbox-toggled)))
     (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
-     (emacsvox-org--feedback-facts
-      'org-item 'state-changed 'checkbox-toggled)
-     'state-change 'button)))
+     (if (and (eq state 'absent) (not changed)) "No checkbox"
+       (emacsvox-org--checkbox-text state))
+     (append (emacsvox-org--feedback-facts
+              'org-item (and changed 'state-changed) (and changed action))
+             (list :org-checkbox-state state))
+     (if changed 'state-change 'inspection) (and changed 'button))))
+
+(defun emacsvox--advice-org-toggle-checkbox-around (original &rest arguments)
+  "Describe the resulting item after an interactive checkbox command."
+  (if (not (ems-interactive-p 'org-toggle-checkbox))
+      (apply original arguments)
+    (let* ((radio (org-at-radio-list-p))
+           (before (when (or radio (not (or (org-region-active-p) (org-at-heading-p))))
+                     (emacsvox-org--checkbox-state))))
+      (prog1 (apply original arguments)
+        (if before
+            (emacsvox-org--present-checkbox before (emacsvox-org--checkbox-state) radio)
+          (emacsvox-org--submit-text
+           (emacsvox-org--line-content)
+           (emacsvox-org--feedback-facts 'org-item 'state-changed 'checkbox-toggled)
+           'state-change 'button))))))
 
 (advice-add
- 'org-toggle-checkbox :after
- #'emacsvox--advice-org-toggle-checkbox-after
+ 'org-toggle-checkbox :around
+ #'emacsvox--advice-org-toggle-checkbox-around
+ '((name . emacsvox)))
+
+(defun emacsvox--advice-org-toggle-radio-button-around (original &rest arguments)
+  "Report the resulting radio choice when called interactively."
+  (if (not (ems-interactive-p 'org-toggle-radio-button))
+      (apply original arguments)
+    (let ((before (emacsvox-org--checkbox-state)) (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-checkbox before (emacsvox-org--checkbox-state) t)))))
+
+(advice-add
+ 'org-toggle-radio-button :around
+ #'emacsvox--advice-org-toggle-radio-button-around
  '((name . emacsvox)))
 
 ;;;  fix misc commands:
@@ -2347,7 +2411,6 @@ Only use the change cue when CHANGED is non-nil."
    (org-set-property-and-value property-changed button)
    (org-toggle-ordered-property property-changed button)
    (org-update-statistics-cookies statistics-updated button)
-   (org-toggle-radio-button radio-button-toggled button)
    (org-toggle-fixed-width display-changed button)
    (org-toggle-pretty-entities display-changed button)
    (org-toggle-timestamp-overlays display-changed button)
@@ -2464,18 +2527,23 @@ Only use the change cue when CHANGED is non-nil."
   "Own interactive Org context-action feedback, including field-editor exit."
   (if (not (eq ems--interactive-fn-name 'org-ctrl-c-ctrl-c))
       (apply original arguments)
-    (let ((field-editor-p
-           (eq
-            (and (boundp 'org-finish-function) org-finish-function)
-            'org-table-finish-edit-field))
-          (emacsvox-speak-messages nil))
-      (prog1
-          (apply original arguments)
-        (if field-editor-p
-            (emacsvox-org--present-table-change
-             'table-editor-closed 'close-object)
-          (emacsvox-org--present-document-state
-           'context-action 'button))))))
+    (let* ((finish (bound-and-true-p org-finish-function))
+           (item (and (not finish) (derived-mode-p 'org-mode) (org-at-item-p)))
+           (before (and item (emacsvox-org--checkbox-state)))
+           (radio (and item (or (bound-and-true-p org-list-checkbox-radio-mode)
+                                (org-at-radio-list-p))))
+           (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (let ((state (and before (emacsvox-org--checkbox-state))))
+          (cond
+           ((eq finish 'org-table-finish-edit-field)
+            (emacsvox-org--present-table-change 'table-editor-closed 'close-object))
+           ((and state
+                 (or (not (eq before state))
+                     (and (eq state 'partial) (equal (car arguments) '(16))
+                          (org-element-type-p (org-element-context) '(item paragraph)))))
+            (emacsvox-org--present-checkbox before state radio))
+           (t (emacsvox-org--present-document-state 'context-action 'button))))))))
 
 (advice-add
  'org-ctrl-c-ctrl-c :around

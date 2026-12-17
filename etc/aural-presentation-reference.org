@@ -349,6 +349,7 @@ Operational semantic contract version: =1=.
 | =org-agenda-entry= | =role= | =org= | - | - | - | - | - | - | - | - | One entry in an Org agenda |
 | =org-babel-result= | =role= | =org= | - | - | - | - | - | - | - | - | The result of executing an Org Babel source block |
 | =org-capture= | =role= | =org= | - | - | - | - | - | - | - | - | An Org capture target or capture lifecycle operation |
+| =org-checkbox-state= | =attribute= | =org= | =checked=, =unchecked=, =partial=, =absent= | =org-item= | - | - | - | - | - | - | The checkbox on an Org list item after a checkbox or radio command |
 | =org-clock= | =role= | =org= | - | - | - | - | - | - | - | - | An Org clock lifecycle or clock navigation operation |
 | =org-content= | =role= | =org= | - | - | - | - | - | - | - | - | Ordinary content in an Org document |
 | =org-edit-buffer= | =role= | =org= | - | - | - | - | - | - | - | - | A temporary Org source-editing buffer |
