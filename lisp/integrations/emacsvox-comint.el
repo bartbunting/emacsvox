@@ -1223,24 +1223,20 @@ Routine Comint history-position messages are silenced while ORIGINAL runs."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-comint-kill-input-before (&rest _)
-  "Cue and speak input about to be killed interactively."
-  (when (ems-interactive-p 'comint-kill-input)
-    (when-let* ((process (get-buffer-process (current-buffer)))
-                (pmark (process-mark process))
-                ((marker-position pmark)))
-      (emacsvox-comint--present-feedback
-       (emacsvox-comint-facts
-        'command-input 'object-changed 'kill-input
-        '(:command-input-origin current))
-       'edit 'delete-object
-       (lambda ()
-         (when (> (point) (marker-position pmark))
-           (emacsvox-speak-region pmark (point))))))))
+(defun emacsvox--advice-comint-kill-input-around (original &rest args)
+  "Confirm the input that ORIGINAL removed with ARGS."
+  (emacsvox--deletion-around
+   'comint-kill-input original args nil
+   (lambda (removed)
+     (emacsvox-comint--call-with-aural-presentation
+      (emacsvox-comint-facts
+       'command-input 'object-changed 'kill-input
+       '(:command-input-origin current))
+      'edit #'emacsvox-aural--submit-passage removed 'delete-object))))
 
 (advice-add
- 'comint-kill-input :before
- #'emacsvox--advice-comint-kill-input-before
+ 'comint-kill-input :around
+ #'emacsvox--advice-comint-kill-input-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-comint-dynamic-list-filename-completions-after

@@ -298,15 +298,27 @@ personalities.")
  #'emacsvox--advice-eshell-delete-output-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-eshell-kill-input-before (&rest _)
-  "Speak."
-  (when (ems-interactive-p 'eshell-kill-input)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-line)))
+(defun emacsvox--advice-eshell-kill-input-around (original &rest args)
+  "Read the text ORIGINAL removed with ARGS, which may be on an earlier line."
+  (let ((input (and (bound-and-true-p eshell-last-output-end)
+                    (> (point) eshell-last-output-end))))
+    (emacsvox--deletion-around
+     'eshell-kill-input original args nil
+     (lambda (removed)
+       (emacsvox-aural-call-with-submission
+        #'emacsvox-aural--submit-passage
+        :arguments (list removed 'delete-object)
+        :module 'eshell :occasion 'edit
+        :facts (if input
+                   '(:role command-input :command-interaction-kind shell
+                     :command-input-origin current :command-operation kill-input
+                     :events (object-changed))
+                 '(:role command-interaction :command-interaction-kind shell
+                   :command-operation kill-input :events (object-changed))))))))
 
 (advice-add
- 'eshell-kill-input :before
- #'emacsvox--advice-eshell-kill-input-before
+ 'eshell-kill-input :around
+ #'emacsvox--advice-eshell-kill-input-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-eshell-toggle-after (&rest _)

@@ -60,7 +60,7 @@
     (eshell-delete-output
      :after emacsvox--advice-eshell-delete-output-after)
     (eshell-kill-input
-     :before emacsvox--advice-eshell-kill-input-before)
+     :around emacsvox--advice-eshell-kill-input-around)
     (eshell-complete-lisp-symbol
      :around emacsvox--advice-eshell-complete-lisp-symbol-around))
   "Current Eshell editing commands and their direct advice.")
@@ -231,15 +231,54 @@
   "Insert one command with output TEXT followed by unfinished input."
   (use-local-map eshell-mode-map)
   (setq-local eshell-modules-list '(eshell-prompt))
-  (insert "Test $ ")
+  (insert (propertize "Test $ " 'field 'prompt 'rear-nonsticky t))
   (setq-local eshell-last-input-start (copy-marker (point)))
   (insert "Previous command\n")
   (setq-local eshell-last-input-end (copy-marker (point)))
   (insert text)
   (setq-local eshell-last-output-start (copy-marker (point)))
-  (insert "Test $ ")
+  (insert (propertize "Test $ " 'field 'prompt 'rear-nonsticky t))
   (setq-local eshell-last-output-end (copy-marker (point)))
   (insert "Draft"))
+
+(ert-deftest emacsvox-eshell-kill-input-reports-only-the-actual-range ()
+  "Confirm one kill from a draft or an earlier line without reading ahead."
+  (save-window-excursion
+    (dolist (case '(draft earlier empty protected))
+      (ert-info ((symbol-name case))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--eshell-output "Pears\n")
+          (let ((kill-ring (list "old")) (interprogram-cut-function nil))
+            (pcase case
+              ('draft (goto-char (+ 3 eshell-last-output-end)))
+              ('earlier (goto-char (+ 3 eshell-last-input-end)))
+              ('empty (goto-char eshell-last-output-end))
+              ('protected (overlay-put (make-overlay eshell-last-output-end (point)) 'secret ?*)))
+            (pcase-let ((`(,wire ,plans ,history ,log)
+                         (emacsvox-test--command-output (key-binding (kbd "C-c C-u")))))
+              (if (eq case 'empty)
+                  (progn
+                    (should-not plans)
+                    (should-not (string-search "delete-object" wire)))
+                (should (string-search "delete-object" wire))
+                (should-not (string-match-p "^t \\|Test\\|Pears" wire))
+                (dolist (record (list wire history log))
+                  (should-not (string-search "Draft" record)))
+                (if (eq case 'protected)
+                    (should (equal (car kill-ring) "Draft"))
+                  (let ((part (if (eq case 'draft) "Dra" "Pea")))
+                    (should (equal (car kill-ring) part))
+                    (should (string-search part wire))))
+                (should (= (length plans) 1))
+                (let* ((plan (car plans))
+                       (facts (emacsvox-aural-concrete-plan-facts plan)))
+                  (should (eq 'eshell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                 :module)))
+                  (should (eq (if (eq case 'earlier) 'command-interaction 'command-input)
+                              (plist-get facts :role)))
+                  (should (eq 'kill-input (plist-get facts :command-operation)))
+                  (should (equal '(object-changed) (plist-get facts :events))))))))))))
 
 (ert-deftest emacsvox-eshell-review-follows-output-and-keeps-mark ()
   "Review the last output even when the mark is missing or in the draft."

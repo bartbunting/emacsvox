@@ -1252,7 +1252,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
          (comint-send-input
           :after emacsvox--advice-comint-send-input-after)
          (comint-kill-input
-          :before emacsvox--advice-comint-kill-input-before)))
+          :around emacsvox--advice-comint-kill-input-around)))
     (pcase-let ((`(,target ,where ,function) entry))
       (should (advice-member-p function target)))))
 
@@ -1430,18 +1430,61 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
         (nreverse events)
         `((region ,origin ,(point)) (icon yank-object)))))))
 
-(ert-deftest emacsvox-comint-kill-input-is-safe-without-a-live-process ()
-  "A dead Shell buffer does not fail while preparing kill-input feedback."
-  (with-temp-buffer
-    (comint-mode)
-    (let ((ems--interactive-fn-name 'comint-kill-input)
-          presented)
-      (cl-letf (((symbol-function 'get-buffer-process)
-                 (lambda (&rest _) nil))
-                ((symbol-function 'emacsvox-comint--present-feedback)
-                 (lambda (&rest _) (setq presented t))))
-        (should-not (emacsvox--advice-comint-kill-input-before)))
-      (should-not presented))))
+(ert-deftest emacsvox-comint-kill-input-reports-only-what-was-killed ()
+  "Confirm one actual kill from the process mark to point."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (case '(start middle secret folded))
+      (ert-info ((format "%s %s" mode case))
+        (emacsvox-test--with-comint-output
+         mode "Apples\nTest $ "
+         (lambda ()
+           (let* ((start (marker-position (process-mark (get-buffer-process (current-buffer)))))
+                  (kill-ring (list "old")) (interprogram-cut-function nil))
+             (pcase case
+               ('start (goto-char start))
+               ('middle (goto-char (+ start 5)))
+               ('secret (overlay-put (make-overlay start (+ start 5)) 'secret ?*))
+               ('folded (overlay-put (make-overlay start (+ start 5)) 'invisible t)))
+             (pcase-let ((`(,wire ,plans ,history ,log)
+                          (emacsvox-test--command-output (key-binding (kbd "C-c C-u")))))
+               (if (eq case 'start)
+                   (progn
+                     (should-not plans)
+                     (should-not (string-search "delete-object" wire))
+                     (should (equal (car kill-ring) "old")))
+                 (should (equal (car kill-ring) (if (eq case 'middle) "Draft" "Draft text")))
+                 (should (string-search "delete-object" wire))
+                 (should-not (string-match-p "^t \\|Apples\\|Test" wire))
+                 (if (eq case 'middle)
+                     (progn
+                       (should (string-search "Draft" wire))
+                       (should-not (string-search "text" wire)))
+                   (should (string-search "text" wire))
+                   (dolist (record (list wire log history))
+                     (should-not (string-search "Draft" record))))
+                 (should (= (length plans) 1))
+                 (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                   (should (eq 'command-input (plist-get facts :role)))
+                   (should (eq 'current (plist-get facts :command-input-origin)))
+                   (should (eq 'kill-input (plist-get facts :command-operation)))
+                   (should (equal '(object-changed) (plist-get facts :events)))))))))))))
+
+(ert-deftest emacsvox-comint-kill-input-never-confirms-a-failed-kill ()
+  "Leave failed input edits to Comint, including a disconnected session."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nTest $ "
+   (lambda ()
+     (let ((command (key-binding (kbd "C-c C-u")))
+           (interprogram-cut-function nil) (kill-ring nil)
+           (buffer-read-only t) (kill-read-only-ok nil)
+           presented)
+       (let ((emacsvox-aural-plan-presented-hook
+              (list (lambda (plan) (push plan presented)))))
+         (should-error (call-interactively command) :type 'buffer-read-only)
+         (should (string-suffix-p "Draft text" (buffer-string)))
+         (delete-process (get-buffer-process (current-buffer)))
+         (should-error (call-interactively command))
+         (should-not presented))))))
 
 (ert-deftest emacsvox-comint-output-policy-is-independent-of-voice-controls ()
   "Voice Lock and face policy do not suppress native Shell output events."
