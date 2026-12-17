@@ -1495,37 +1495,58 @@ for use as a DOM filter."
    `#'(lambda (node)
         (when (memq (dom-tag node) (quote ,element-list)) node))))
 
-(defun emacsvox-eww-view-helper  (filtered-dom)
+(defun emacsvox-eww--render-filter (dom)
+  "Render DOM, keeping the current page and history if rendering fails."
+  (let* ((page eww-data)
+         (history eww-history) (index eww-history-position)
+         (header header-line-format) (position (point))
+         (modified (buffer-modified-p))
+         (window (get-buffer-window)) (start (and window (window-start window)))
+         rendered)
+    (unwind-protect
+        (progn
+          ;; Saving a page updates its plist and can replace a history
+          ;; entry.  Keep both originals intact until SHR finishes.
+          (setq eww-data (copy-sequence page)
+                eww-history (copy-sequence history))
+          (eww-save-history)
+          (eww--before-browse)
+          (setq eww-data (plist-put (copy-sequence page) :emacsvox-article-position nil))
+          (setq rendered
+                (condition-case nil
+                    (atomic-change-group
+                      (erase-buffer)
+                      (shr-insert-document dom)
+                      t)
+                  (error nil))))
+      (unless rendered
+        (setq eww-data page eww-history history eww-history-position index
+              header-line-format header)
+        (goto-char position)
+        (set-buffer-modified-p modified)
+        (when (and start (window-live-p window) (eq (window-buffer window) (current-buffer)))
+          (set-window-start window start t))))))
+
+(defun emacsvox-eww-view-helper (filtered-dom)
   "View helper called by various filtering viewers."
   (let ((emacsvox-eww-rename-buffer nil)
         (url (eww-current-url))
         (title (or (emacsvox-eww-current-title) ""))
         (inhibit-read-only t)
         (shr-external-rendering-functions emacsvox-eww-filter-renderers))
-    ;; EWW retains the page plist itself.  Give the filtered view its own
-    ;; copy so that Back restores the original title, content and position.
-    (let ((page (copy-sequence eww-data)))
-      (eww-save-history)
-      (eww--before-browse)
-      (setq eww-data (plist-put page :emacsvox-article-position nil)))
-    (erase-buffer)
-    (goto-char (point-min))
-    (condition-case
-        nil
-        (shr-insert-document filtered-dom)
-      (error nil))
-    (emacsvox-eww--clear-filter-choices)
-    (emacsvox-eww-set-dom filtered-dom)
-    (emacsvox-eww-set-url url)
-    (emacsvox-eww-set-title
-     (if (string-suffix-p ": Filtered" title)
-         title
-       (concat title ": Filtered")))
-    (set-buffer-modified-p nil)
-    (goto-char (point-min))
-    (setq buffer-read-only t))
-  (eww-update-header-line-format)
-  (emacsvox-eww--read-view))
+    (when (emacsvox-eww--render-filter filtered-dom)
+      (emacsvox-eww--clear-filter-choices)
+      (emacsvox-eww-set-dom filtered-dom)
+      (emacsvox-eww-set-url url)
+      (emacsvox-eww-set-title
+       (if (string-suffix-p ": Filtered" title)
+           title
+         (concat title ": Filtered")))
+      (set-buffer-modified-p nil)
+      (goto-char (point-min))
+      (setq buffer-read-only t)
+      (eww-update-header-line-format)
+      (emacsvox-eww--read-view))))
 
 (defun emacsvox-eww-read-list (reader)
   "Return list of values  read using reader."
@@ -1841,10 +1862,12 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
                       #'(lambda (node)
                           (string-match text (emacsvox-dom-inner-text node)))
                       dom)))
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url)))
-      (emacsvox-icon 'open-object)
-      (emacsvox-speak-header-line))
+      (let ((previous eww-data))
+        (emacsvox-eww-view-helper
+         (dom-html-from-nodes dom (eww-current-url)))
+        (unless (eq previous eww-data)
+          (emacsvox-icon 'open-object)
+          (emacsvox-speak-header-line))))
      (t (message "Filtering failed.")))))
 
 (defun eww-view-dom-not-having-elements (multi)

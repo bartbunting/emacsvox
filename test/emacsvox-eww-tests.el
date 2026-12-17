@@ -1973,6 +1973,46 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                     (should (string-search "mark-object" wire))
                     (should (string-search "Guide" wire))))))))))))
 
+(ert-deftest emacsvox-eww-filter-abort-preserves-page-and-history ()
+  "A renderer failure or quit must not replace the page with a partial result."
+  (dolist (abort '(error quit))
+    (emacsvox-test--eww-filter-page
+     (concat "<p id='one'>First</p><p id='two'>Second</p>"
+             "<p><a href='next.html'>Last</a></p>")
+     (lambda ()
+       (emacsvox-test--eww-filter "I" '("one"))
+       (emacsvox-test--eww-output
+        (lambda () (call-interactively #'emacsvox-eww-restore)))
+       (search-forward "Sec")
+       (let* ((here (point)) (text (buffer-string)) (title header-line-format)
+              (page (copy-tree eww-data)) (history (copy-tree eww-history))
+              (position eww-history-position)
+              (modified (buffer-modified-p))
+              (emacsvox-eww-filter-renderers
+               (cons (cons 'p (lambda (node)
+                                (if (equal (dom-attr node 'id) "two")
+                                    (progn
+                                      (insert "Partial")
+                                      (signal abort '("Example renderer failure")))
+                                  (shr-tag-p node))))
+                     emacsvox-eww-filter-renderers))
+              (result (condition-case nil (emacsvox-test--eww-filter "E" '("p"))
+                        (quit 'quit))))
+         (if (eq abort 'quit)
+             (should (eq 'quit result))
+           (should-not (string-match-p "Partial\\|open-object\\|renderer failure"
+                                       (car result))))
+         (should (= here (point)))
+         (should (equal-including-properties text (buffer-string)))
+         (should (equal title header-line-format))
+         (should (equal page eww-data))
+         (should (equal history eww-history))
+         (should (= position eww-history-position))
+         (should (eq modified (buffer-modified-p)))
+         (should buffer-read-only)
+         (emacsvox-test--eww-output (lambda () (call-interactively #'eww-forward-url)))
+         (should (equal (split-string (buffer-string)) '("First"))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))
