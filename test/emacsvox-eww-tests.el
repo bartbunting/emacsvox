@@ -1940,6 +1940,43 @@ With MULTI, supply a universal prefix.  Return speech and plans."
              (call-interactively command))))
       (should-not answers))))
 
+(ert-deftest emacsvox-eww-filter-empty-choice-keeps-the-page ()
+  "An empty first choice preserves the view and never opens a second prompt."
+  (emacsvox-test--eww-filter-page
+   (concat "<p id='one' class='text' role='note' property='part' itemprop='word'>"
+           "Alpha</p><p>Beta</p>")
+   (lambda ()
+     (search-forward "Bet")
+     (let ((here (point)) (data eww-data) (history (copy-tree eww-history))
+           (position eww-history-position) (header header-line-format))
+       (cl-letf (((symbol-function 'read-from-minibuffer)
+                  (lambda (&rest _) (ert-fail "Unexpected text prompt"))))
+         (dolist (key '("C" "I" "R" "A" "E" "M" "M-c" "M-i" "M-r" "M-e" "M-a"
+                        eww-view-dom-having-property eww-view-dom-not-having-property
+                        eww-view-dom-having-itemprop eww-view-dom-not-having-itemprop))
+           (dolist (multi '(nil t))
+             (dolist (answers (if (member key '("A" "M-a")) '(("") ("id" "")) '((""))))
+               (ert-info ((format "Filter %S, prefix %S, answers %S" key multi answers))
+                 (let ((result (emacsvox-test--eww-filter key answers multi)))
+                   (should-not (cadr result))
+                   (should-not (string-match-p "Alpha\\|Beta\\|Filtering failed" (car result))))
+                 (should (= here (point)))
+                 (should (eq data eww-data))
+                 (should (equal header header-line-format))
+                 (should (equal history eww-history))
+                 (should (= position eww-history-position))
+                 (should (equal (split-string (buffer-string)) '("Alpha" "Beta"))))))))))))
+
+(ert-deftest emacsvox-eww-filter-empty-value-finishes-complete-choices ()
+  "Only completed attribute pairs count toward a multiple selection."
+  (dolist (key '("A" "M-a"))
+    (emacsvox-test--eww-filter-page
+     "<p id='one'>Alpha</p><p class='two'>Beta</p>"
+     (lambda ()
+       (let ((words (if (equal key "A") '("Alpha") '("Beta"))))
+         (emacsvox-test--eww-filter key '("id" "one" "class" "") t)
+         (should (equal words (split-string (buffer-string)))))))))
+
 (ert-deftest emacsvox-eww-filter-multiple-attributes ()
   "Select or exclude rows matching either pair, with a repeated choice."
   (dolist (key '("A" "M-a"))

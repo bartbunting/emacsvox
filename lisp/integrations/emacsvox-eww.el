@@ -1598,12 +1598,26 @@ for use as a DOM filter."
   (let ((value (completing-read "Value: " eww-id-cache nil 'must-match)))
     (unless (zerop (length value)) value)))
 
+(defun emacsvox-eww--filter-choices (reader multi)
+  "Return the chosen values from READER, or nil for an empty first answer.
+With MULTI, stop after the last complete choice."
+  (if multi (emacsvox-eww-read-list reader)
+    (when-let* ((choice (funcall reader))) (list choice))))
+
+(defun emacsvox-eww--exclude-attribute (attribute reader multi)
+  "Remove nodes with an ATTRIBUTE value chosen using READER.
+With MULTI, allow several choices."
+  (when-let* ((values (emacsvox-eww--filter-choices reader multi))
+              (pairs (mapcar (lambda (value) (list attribute value)) values))
+              (dom (eww-dom-remove-if (emacsvox-eww-current-dom)
+                                      (eww-attribute-list-tester pairs))))
+    (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
+
 (defun emacsvox-eww--view-attribute (attribute reader multi)
   "Show elements with the ATTRIBUTE value chosen using READER.
 With MULTI, accept several choices.  Match literal values, including
 individual class names within a list."
-  (when-let* ((values (if multi (emacsvox-eww-read-list reader)
-                        (ensure-list (funcall reader))))
+  (when-let* ((values (emacsvox-eww--filter-choices reader multi))
               (pattern (if (eq attribute 'class)
                            (concat "\\(?:\\`\\|[ \t\r\n\f]\\)" (regexp-opt values)
                                    "\\(?:[ \t\r\n\f]\\|\\'\\)")
@@ -1625,19 +1639,7 @@ Optional interactive arg `multi' prompts for multiple ids."
 Optional interactive arg `multi' prompts for multiple ids."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for i in (emacsvox-eww-read-list 'emacsvox-eww-read-id)
-                collect (list 'id i))
-             (list (list 'id (emacsvox-eww-read-id))))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'id #'emacsvox-eww-read-id multi))
 
 (defun emacsvox-eww-read-attr-and-value ()
   "Read attr-value pair and return as a list."
@@ -1663,7 +1665,7 @@ Optional interactive arg `multi' prompts for multiple ids."
               ((eq attr 'class)eww-class-cache)
               ((eq attr 'role)eww-role-cache))
              nil 'must-match))
-      (list attr value))))
+      (unless (string-empty-p value) (list attr value)))))
 
 (defun emacsvox-eww--filter-root ()
   "Return the HTML document, including when it is the root of a filtered view."
@@ -1675,32 +1677,22 @@ Optional interactive arg `multi' prompts for multiple ids."
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-keep-if
-          (emacsvox-eww--filter-root)
-          (eww-attribute-list-tester
-           (if multi
-               (emacsvox-eww-read-list 'emacsvox-eww-read-attr-and-value)
-             (list  (emacsvox-eww-read-attr-and-value)))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base dom   (eww-current-url))))))
+  (when-let* ((pairs (emacsvox-eww--filter-choices
+                      #'emacsvox-eww-read-attr-and-value multi))
+              (dom (eww-dom-keep-if (emacsvox-eww--filter-root)
+                                    (eww-attribute-list-tester pairs))))
+    (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
 
 (defun eww-view-dom-not-having-attribute (&optional multi)
   "Display DOM filtered by specified nodes not passing  attribute=value test.
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww--filter-root)
-          (eww-attribute-list-tester
-           (if multi
-               (emacsvox-eww-read-list 'emacsvox-eww-read-attr-and-value)
-             (list  (emacsvox-eww-read-attr-and-value)))))))
-    (when dom
-      (dom-html-add-base dom   (eww-current-url))
-      (emacsvox-eww-view-helper dom))))
+  (when-let* ((pairs (emacsvox-eww--filter-choices
+                      #'emacsvox-eww-read-attr-and-value multi))
+              (dom (eww-dom-remove-if (emacsvox-eww--filter-root)
+                                      (eww-attribute-list-tester pairs))))
+    (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
 
 (defun emacsvox-eww-read-class ()
   "Return class value read from minibuffer."
@@ -1721,19 +1713,7 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for c in (emacsvox-eww-read-list 'emacsvox-eww-read-class)
-                collect (list 'class c))
-             (list (list 'class (emacsvox-eww-read-class))))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'class #'emacsvox-eww-read-class multi))
 
 (defun emacsvox-eww-read-role ()
   "Return role value read from minibuffer."
@@ -1769,20 +1749,7 @@ Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for r in (emacsvox-eww-read-list 'emacsvox-eww-read-role)
-                collect (list 'role r))
-             (list (list 'role (emacsvox-eww-read-role))))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom
-        (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'role #'emacsvox-eww-read-role multi))
 
 (defun eww-view-dom-having-property (multi)
   "Display DOM filtered by specified property=value test.
@@ -1797,20 +1764,7 @@ Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for r in (emacsvox-eww-read-list 'emacsvox-eww-read-prop)
-                collect (list 'property r))
-             (list (list 'property (emacsvox-eww-read-prop))))))))
-    (when
-        dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base dom
-                          (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'property #'emacsvox-eww-read-prop multi))
 
 (defun eww-view-dom-having-itemprop (multi)
   "Display DOM filtered by specified itemprop=value test.
@@ -1825,20 +1779,7 @@ Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for r in
-                (emacsvox-eww-read-list 'emacsvox-eww-read-itemprop)
-                collect (list 'itemprop r))
-             (list (list 'itemprop (emacsvox-eww-read-itemprop))))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'itemprop #'emacsvox-eww-read-itemprop multi))
 (defun emacsvox-eww-read-element ()
   "Return element  value read from minibuffer."
   
@@ -1859,17 +1800,10 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive prefix arg `multi' prompts for multiple elements."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter  (if multi #'dom-by-tag-list #'dom-by-tag))
-        (tag (if multi
-                 (emacsvox-eww-read-list 'emacsvox-eww-read-element)
-               (emacsvox-eww-read-element))))
-    (setq dom (funcall filter dom tag))
-    (cond
-     (dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))
-     (t (message "Filtering failed.")))))
+  (when-let* ((tags (emacsvox-eww--filter-choices #'emacsvox-eww-read-element multi)))
+    (if-let* ((dom (dom-by-tag-list (emacsvox-eww-current-dom) tags)))
+        (emacsvox-eww-view-helper (dom-html-from-nodes dom (eww-current-url)))
+      (message "Filtering failed."))))
 
 (defun eww-view-dom-element-having-text (element text &optional reverse )
   "Display DOM filtered by specific element instances  containing
@@ -1878,41 +1812,26 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
   (interactive
    (progn
      (emacsvox-eww-prepare-eww)
-     (list
-      (emacsvox-eww-read-element)
-      (read-from-minibuffer "Text:")
-      current-prefix-arg)))
-  
-  (let ((dom (dom-by-tag  (emacsvox-eww-current-dom) element))
-        (transform (if reverse 'nreverse 'identity)))
-    (cond
-     (                                 ; filter by text:
-      (setq dom
-            (funcall transform
-                     (cl-remove-if-not
-                      #'(lambda (node)
-                          (string-match text (emacsvox-dom-inner-text node)))
-                      dom)))
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))
-     (t (message "Filtering failed.")))))
+     (let ((element (emacsvox-eww-read-element)))
+       (list element (and element (read-from-minibuffer "Text:")) current-prefix-arg))))
+  (when element
+    (if-let* ((matches
+               (cl-remove-if-not
+                (lambda (node) (string-match text (emacsvox-dom-inner-text node)))
+                (dom-by-tag (emacsvox-eww-current-dom) element))))
+        (emacsvox-eww-view-helper
+         (dom-html-from-nodes (if reverse (nreverse matches) matches) (eww-current-url)))
+      (message "Filtering failed."))))
 
 (defun eww-view-dom-not-having-elements (multi)
   "Display DOM filtered by specified nodes not passing   el list.
 Optional interactive prefix arg `multi' prompts for multiple elements."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-elements-tester
-           (if multi
-               (emacsvox-eww-read-list 'emacsvox-eww-read-element)
-             (list  (emacsvox-eww-read-element)))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom (eww-current-url))))))
+  (when-let* ((tags (emacsvox-eww--filter-choices #'emacsvox-eww-read-element multi))
+              (dom (eww-dom-remove-if (emacsvox-eww-current-dom)
+                                      (eww-elements-tester tags))))
+    (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
 
 (defun emacsvox-eww-restore ()
   "Restore buffer to pre-filtered canonical state."
