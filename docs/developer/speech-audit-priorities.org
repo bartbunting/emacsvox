@@ -1,0 +1,396 @@
+#+title: Remaining work in the second speech audit
+#+date: 2026-12-17
+#+startup: overview
+
+* How to use this list
+
+Finish the confirmed bookshelf data loss fixes first. Then work through
+Org, Markdown, Notmuch and shell interaction, in that order.
+If a lower priority check reveals a risk to data or privacy, move it
+to the top. Run focused tests with each fix.
+
+This inventory covers all 403 tracked Lisp files at =86fe9a59b=.
+It includes 232 files in the integrations directory. Each file has
+one main area here. Some commands use several of them. Short names
+omit the directory, the usual =emacsvox-= prefix and the =.el= suffix.
+The two Tetris files keep their distinct names.
+
+“Recheck changes” identifies the 86 Lisp files that differ from
+=2c27b7204=, including 44 integrations. The other 317 files include
+support code, unchanged integrations and code exercised indirectly.
+A file count cannot tell you how many commands have passed. See the
+[[file:speech-audit-2.org][audit record]] for reproduced failures, fixes and test results.
+The checks below describe work to do, including gaps in otherwise
+tested areas. They do not imply a known defect in every module.
+
+* 1. Confirmed data loss risks and the next four areas
+
+** EPUB shelves
+
+Check where Save writes, what a named shelf refreshes and what a copy
+contains. Protect open edits and the original file on failed copies.
+Check the file at point before confirming a deletion. Recheck marks,
+book links and the opening sound.
+
+Recheck changes in =epub=.
+
+** Org
+
+Check headings, body movement, folds and visibility, links, lists,
+TODO states and timestamps. Trace table movement and edits, row and
+column names, formulas, empty cells and repeated keys. Check captures,
+agenda actions and return to the original window.
+
+Recheck changes in =org=, =outline=.
+
+Also check =org-srs=, =orgalist=, =muggle-org-navigation=,
+=muggle-org-table=, =muggle-outliner=, =aural-provider-org-srs=,
+=aural-provider-org=.
+
+** Markdown
+
+Compare reading and navigation through headings, links, emphasis,
+lists, task boxes, tables, code spans and fenced blocks. Check what
+survives rendering, folding, editing and review, including voice
+overrides and boundary cues.
+
+Check =markdown=, =aural-provider-markdown=.
+
+** Notmuch
+
+Recheck search results, thread and message focus, unread movement,
+marks, tags, replies, quoted text, attachments and returning to the
+search. Include empty searches, repeated keys, prefixes and updates
+after a buffer switch.
+
+Recheck changes in =notmuch-show=, =notmuch=.
+
+Also check =notmuch-events=, =notmuch-operations=, =notmuch-search=,
+=aural-provider-notmuch=.
+
+** Shell, terminal and assistant output
+
+Exercise Eshell, terminal buffers and Comint, especially the prompt
+after empty input, silent commands and output arriving in pieces.
+Check assistant text as it streams, focus changes, action prompts and
+table review. Coordinate changes to Agent Shell with other work.
+
+Recheck changes in =comint=, =agent-shell-motion=, =agent-shell=.
+
+Also check =eshell=, =eterm=, =vterm=, =agent-shell-events=,
+=agent-shell-frames=, =agent-shell-interaction=,
+=agent-shell-navigation=, =agent-shell-presentation=,
+=agent-shell-render=, =agent-shell-tables=, =gptel=, =ellama=.
+
+* 2. Files, safety and everyday speech
+
+** Files, buffers and bookmarks
+
+Compare the selected name with the object actually renamed, removed,
+opened or restored. Try declined confirmations, read-only buffers,
+missing files, duplicate names and empty lists. Include remote
+listings and large numeric prefixes.
+
+Recheck changes in =dired=, =buff-menu=, =ibuffer=.
+
+Also check =wdired=, =bs=, =bookmark=, =desktop=, =arc=, =tar=,
+=ffap=, =ffip=, =ebuku=.
+
+** Questions, credentials and private fields
+
+Check confirmation readers, protected inputs, password prompts,
+credential tools and configurable values. Trace synthetic secrets
+through speech, Recent Feedback and diagnostics. Distinguish
+deliberate review of folded text from a password mask.
+
+Recheck changes in =advice-input=, =advice-messages=,
+=speak-messages=, =widget=, =aural-history=, =aural-recent-feedback=.
+
+Also check =epa=, =forms=, =custom=, =aural-feedback-details=,
+=aural-recording=.
+
+** Completion and choice
+
+Start with built-in Icomplete and Fido, then Corfu, Company, Consult,
+Helm and their annotations and actions. Check what Tab inserts, what
+Return accepts, what changed after typing, empty results, a single
+choice, marks, previews, dismissal, delayed updates and repeated
+movement. Recheck Vertico with Orderless in Doom.
+
+Recheck changes in =advice-completion=, =speak-completion=, =corfu=,
+=company=, =consult=, =ivy=, =vertico=, =ido=.
+
+Also check =helm=, =marginalia=, =embark=, =popup=.
+
+** Interruption, replay and engine support
+
+Compare selected text and tracked position after rapid commands,
+cancellations, speech restarts and connection loss. Check one and two
+speech connections and engines without playback tracking. Compare
+Recent Feedback with what reached the server.
+
+Recheck changes in =tracked-reading=, =tts-lifecycle=,
+=tts-queue-state=, =tts-speak=, =tts-voice-api=, =omnivox-remote=,
+=aural-transport=.
+
+Also check =frame-speech=, =windows-speech=, =omnivox-audio-channels=,
+=omnivox-audio-devices=, =omnivox-discovery=, =omnivox-native-codec=,
+=omnivox-native-guard=, =omnivox-choice-codec=,
+=omnivox-control-codec=, =omnivox-parameters-codec=, =aural-replay=,
+=aural-timeline-codec=.
+
+** Roles, events, identity and presentation rules
+
+Check that runs for one object share its identity. Compare roles,
+states, events, module, occasion and output order from source through
+the delivered plan. Exercise overrides and the legacy path. Verify
+failure and fallback reports.
+
+Recheck changes in =aural=, =aural-inspection=, =aural-planner=,
+=aural-provider-workflows=, =aural-source=, =aural-submission=.
+
+Also check =aural-compiler=, =aural-concrete=, =aural-description=,
+=aural-explanation=, =aural-providers=, =aural-rules=,
+=aural-validation=, =aural-semantics=.
+
+** Voices, sounds and pronunciation
+
+Compare face mappings, properties, nesting, muted text and Voice Lock
+on and off. Check punctuation, capitals, emoji, scripts and fallback
+voices. Compare icons and tones separately, including disabled icons
+and missing sounds. Listen on each available engine.
+
+Recheck changes in =aural-compatibility-voice=, =aural-schemes=,
+=sox-gen=, =speak-characters=.
+
+Also check =aural-resources=, =aural-spatial=, =sounds=, =soundscape=,
+=caps-lock=, =emoji=, =pronounce=, =voice-setup=, =voice-defs=,
+=dectalk-voices=, =espeak-voices=, =mac-voices=, =omnivox-voices=,
+=outloud-voices=, =plain-voices=, =swiftmac-voices=, =pip=,
+=omnivox-language=, =omnivox-punctuation-profiles=,
+=aural-voice-runtime=.
+
+** Typing, reading and selection
+
+Compare actual edits with spoken text for undo, replacement, deletion,
+kill, yank, expansion, repeated keys and multiple cursors. Check
+display rows, long ranges, narrowing, muted runs, folds and movement
+at both ends.
+
+Recheck changes in =advice=, =advice-editing=, =speak=,
+=speak-navigation=, =hide=, =evil=.
+
+Also check =speak-filters=, =speak-presentation=, =reading-lines=,
+=filtertext=, =iedit=, =multiple-cursors=, =browse-kill-ring=,
+=muggle-yank=, =kmacro=, =tempo=, =typo=, =yasnippet=.
+
+** Search, spelling and dictionaries
+
+Compare visible matches, the selected correction and inserted text.
+Try no match, failed replacement, a changed query, a repeat and a
+cancelled suggestion. Recheck Query Replace after a speech restart.
+
+Recheck changes in =advice-search=.
+
+Also check =re-builder=, =rg=, =deadgrep=, =flyspell=, =ispell=,
+=dictionary=, =sdcv=.
+
+* 3. Other documents and communication
+
+** Other structured documents and tables
+
+Check nested headings, collapsing, table headers, cell coordinates,
+row and column movement, prefix arguments, links, export messages and
+review of hidden material. Include XML, TeX and text tables.
+
+Check =rst=, =texinfo=, =nxml=, =sgml-mode=, =auctex=, =reftex=,
+=bibtex=, =enriched=, =denote=, =annotate=, =folding=, =hide-lines=,
+=hideshow=, =gridtext=, =table-reader=, =table-ui=, =table=,
+=table-settings=, =tabulate=, =text-tree=, =etable=, =ses=.
+
+** Mail, contacts and chat
+
+Check actual recipients and drafts, thread changes, attachments,
+sending outcomes and background notices. Compare quote levels,
+emphasis, scroll boundaries and search destinations. Use local
+synthetic mail and chat.
+
+Recheck changes in =gnus=, =message=, =mail-quotes=,
+=mail-quote-settings=, =erc=.
+
+Also check =mu4e=, =rmail=, =supercite=, =gm-nnir=, =bbdb=, =eudc=.
+
+** Web pages, feeds, reading and libraries
+
+Check rendered links, title versus content, page movement, failed
+retrieval, media markers and filtering. Check library searches,
+downloads, local files and reading marks. Use local pages and fixtures
+before any live service checks.
+
+Recheck changes in =eww=, =shr=, =we=, =url-template=, =google=,
+=bookshare=, =calibredb=.
+
+Also check =dom-addons=, =xslt=, =websearch=, =webspace=, =elpher=,
+=feeds=, =elfeed=, =newsticker=, =g-utils=, =gweb=, =nov=, =librivox=.
+
+* 4. Development, navigation and settings
+
+** Errors, code navigation and debugging
+
+Match the reported error, symbol, function and source location with
+point. Check stale diagnostics, empty results, narrowing, failed
+jumps, returning from a definition, evaluation and debugger exits.
+
+Recheck changes in =compile=, =debugger=, =treesit=, =combobulate=.
+
+Also check =flycheck=, =flymake=, =eglot=, =xref=, =dumb-jump=,
+=elisp-refs=, =gud=, =smartparens=, =muggle-smartparens=, =speedbar=,
+=project=, =projectile=, =related=, =devdocs=.
+
+** Languages and interactive evaluation
+
+Use actual mode commands, structured edits and local interpreters
+where available. Check error locations, prompt voices, folded syntax,
+evaluation results and changes in mapped faces.
+
+Recheck changes in =cider=.
+
+Also check =c=, =clojure=, =cmuscheme=, =cperl=, =ein=, =elpy=, =ess=,
+=geiser=, =go-mode=, =haskell=, =js2=, =lispy=, =lua=, =make-mode=,
+=perl=, =py=, =pydoc=, =python=, =racket=, =rpm-spec=, =ruby=,
+=rust-mode=, =sage=, =sh-script=, =slime=, =sql=, =tcl=, =yaml=.
+
+** Version control and package management
+
+Compare selected files, hunks, marks, pending operations and
+confirmation questions with the change applied. Check partial success,
+cancellation, updates arriving after leaving and commands with the
+same name in several modes.
+
+Recheck changes in =magit-repositories=, =magit=, =package=.
+
+Also check =magit-commit=, =magit-rebase=, =forge=, =add-log=,
+=diff-mode=, =ediff=, =vdiff=.
+
+** Windows, Help, shortcuts and lists
+
+Check the selected window, frame, tab, buffer and entry before
+speaking. Test repeated moves, boundary sounds, hidden windows, exit,
+prefix Help and the last page. Include process identity, list sorting,
+window tones, and manual pages.
+
+Recheck changes in =advice-windows=, =speak-windows=, =speak-status=,
+=advice-help=, =which-key=, =info=, =woman=, =proced=, =transient=.
+
+Also check =ace-window=, =windmove=, =tab-bar=, =exwm=, =avy=,
+=helpful=, =muggle-info=, =muggle-navigate=, =man=, =view=,
+=muggle-view=, =tabulated-list=, =keymap=, =hydra=, =muggles-core=,
+=muggles=, =muggles-ui=, =extra-muggles=.
+
+** Settings, previews and diagnostics
+
+Compare every applied, cancelled or failed change with the saved value
+and audible preview. Test immediate adjustments, restore defaults,
+overrides, new sessions, missing devices and connection failures. Pay
+particular attention to voice, language, tone and routing controls.
+
+Recheck changes in =aural-menu=, =aural-ui=, =settings-integrations=,
+=settings=.
+
+Also check =aural-preview=, =aural-profile-service=,
+=aural-routing-profiles=, =aural-tools=, =aural-change-feedback=,
+=aural-doctor=, =aural-editor=, =aural-feature-fragments=,
+=aural-home=, =aural-overrides=, =aural-profiles=,
+=aural-sound-packs=, =aural-voice-bulk=, =aural-voice-context=,
+=aural-voice-editor=, =aural-voice-engine-controls=,
+=aural-voice-menu=, =aural-voice-palettes=,
+=aural-voice-workbench-apply=, =aural-voice-workbench-library=,
+=aural-voice-workbench-preview=, =aural-voice-workbench-routing=,
+=aural-voice-workbench-views=, =aural-voice-workbench=,
+=aural-voice-data=, =aural-voice-drafts=, =aural-voice-editing=,
+=capitalization=, =caps-lock-settings=, =indentation=, =interaction=,
+=line-cues=, =omnivox-components=, =output-settings=,
+=reading-settings=, =settings-changes=, =settings-workflows=,
+=sound-library=, =spelling=, =tone-editor=, =tree-settings=,
+=voice-languages=, =welcome=, =omnivox-catalogue=,
+=omnivox-engine-settings=, =omnivox-engine-configuration=,
+=omnivox-espeak-variants=, =omnivox-library-apply=,
+=omnivox-library-runtime=, =omnivox-library=,
+=omnivox-output-devices=, =omnivox-punctuation=, =omnivox-inventory=,
+=omnivox-parameters=, =omnivox-preferences=, =omnivox-preview=.
+
+** Startup and support files
+
+Check loading order, optional packages, absent services and startup
+feedback in a clean profile. Review templates and metadata only where
+they affect loading or generated guidance.
+
+Recheck changes in =emacsvox=, =setup=, =wizards=.
+
+Also check =preamble=, =autoload=, =paths=, =version=, =.skeleton=,
+=extras=.
+
+* 5. Specialist tools
+
+** Dates, calculations and accessible graphics
+
+Check time, date and unit announcements, arithmetic, mathematical
+notation, plots, diagrams, OCR, locations and map search results.
+
+Recheck changes in =gmaps=.
+
+Also check =calendar=, =speak-time=, =todo-mode=, =calc=,
+=calculator=, =maths=, =gnuplot=, =mermaid=, =ocr=, =omaps=.
+
+** Media, sound controls and audio marks
+
+Compare playback state, title, location, volume and selected output
+with the actual result. Check failures, silent previews and missing
+external programs without changing live devices.
+
+Check =amark=, =abc-mode=, =emms=, =empv=, =m-player=, =amixer=,
+=ladspa=, =pipewire=, =sox=.
+
+** Desktop and system tools
+
+Check network selection, device or service failures and log navigation
+with synthetic records. Keep the live desktop and connections
+unchanged.
+
+Check =dbus=, =enwc=, =nm=, =net-utils=, =journalctl=, =syslog=,
+=light=, =xbacklight=.
+
+** Games and entertainment
+
+Check move legality, turn, coordinates, end states and distinguishing
+voices or tones. Test with small local positions.
+
+Check =2048=, =chess=, =gomoku=, =mines=, =solitaire=, =sudoku=,
+=emacsvox-tetris=, =tetris=, =entertain=, =xkcd=.
+
+* Separate work
+
+** EAT
+
+The [[file:../evidence/eat-audit.org][terminal audit]] covers EAT.
+Keep its edits separate. Recheck shared behaviour after integration.
+
+Separate files include =eat-core=, =eat-focus=, =eat-input=,
+=eat-output=, =eat-presentation=, =eat-review=, =eat-screen=,
+=eat-vim=, =eat=.
+
+* 6. Final verification and listening
+
+1. Review the workflows in the [[file:speech-audit-2.org::*Limits and acceptance][listening checklist]]. Add new cases as
+   fixes land. In particular compare rapid typing and held arrows,
+   repeated completion, long readings, the start and end of cues and
+   voice changes. A queued event does not prove it was audible.
+2. Reconcile the manual with bounded reading, completion settings,
+   Shell, EWW, books and other changed commands. Regenerate the public
+   reference and manuals. Check the links and the documentation gate.
+3. Run the core, unit, pinned integration, graphical, speech, voice
+   and trace tests. Record unavailable dependencies and skipped cases
+   separately. Verify a fresh compiled profile and run the privacy
+   check on the staged snapshot.
+4. Record which systems were available for listening, the remaining
+   decisions and the final branch and commits. Keep captures private.

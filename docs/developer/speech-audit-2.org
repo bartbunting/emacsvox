@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =e0329ed1e= the branch differs from =2c27b7204= in
+integrations. At =86fe9a59b= the branch differs from =2c27b7204= in
 86 Lisp files, including 44 integrations, and 81 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -63,14 +63,18 @@ tests for keys, voices, paging and cancellation. Separate checks
 loaded the compiled modules and captured the speech protocol. Listening
 checks remain open.
 
-1. Check bookshelf movement by book with numeric prefixes, empty lists
-   and removal of a book. After removal, prefer the next row or the
-   previous one at the end. Keep the completion sound and say
-   “No books” when empty.
-2. Check Icomplete, Fido, Corfu, Company and the other integrations.
-   Check actual commands and their results against speech plans,
-   voices, sounds, queued output and replay. Confirm any additional
-   feedback before adding it. Commit each verified fix separately.
+Both versions passed 40 graphical EPUB tests after the shelf
+navigation, removal, sorting and metadata fixes. The batch run passed
+39 and skipped the graphical opening check. A fresh compiled Emacs
+confirmed the title and author voices and the completion sound.
+
+1. Finish the confirmed data loss fixes for named shelves, unsaved
+   edits and copy failures. Use disposable lists and book files.
+2. Check Org, Markdown, Notmuch and shell interaction next, in that
+   order. See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
+   module inventory and follow-up checks. Compare actual commands
+   with speech plans, voices, sounds, queued output and replay.
+   Confirm any additional feedback before adding it.
 3. Reconcile the manual with bounded reading, the Vertico sole match
    setting, Shell, EWW and EPUB. Check the generated reference and run
    the full unit, integration, graphical and documentation checks on
@@ -2958,6 +2962,38 @@ title in the sorted list. They now find the selected file on the
 shelf. The reader gets the same book that supplied the metadata.
 The announcement identifies the shelf row without recording its
 filename as the object identifier. (=e0329ed1e=)
+
+** Moving by book
+
+On the EPUB shelf, =n= could reach the blank line after the last
+entry. The book commands could raise a Lisp error at either end.
+Now =n= and =p= move by book. A negative count reverses direction
+and zero reads the current entry. Overshooting stops on the nearest
+book. The boundary messages are “First book”, “Last book” and
+“No books”. (=51052fad4=)
+
+** Acting at the end of a shelf row
+
+Sorting moved each book’s text but left the file identity on its
+newline behind. At the end of Alpha’s row, Return opened Charlie
+and =C-k= offered to delete Charlie. Sorting now moves each whole
+entry, including the newline. Tests checked both ends of rows in
+both orders and declined deletion. (=e34575f8b=)
+
+** Removing a shelf entry
+
+After =d= the old position could skip a book or leave you on a
+blank line. The shelf now selects the next file in the displayed
+order, or the previous one at the end. The completion sound precedes
+the new entry or “No books”. The book stays on disk. (=12d5cdfbf=)
+
+** Reading titles that span several lines
+
+A line break in a title could make =a= read only the second half
+and =n= read only the first. Blank fields could produce “nil”.
+The shelf keeps the title and author on one row, separates long
+fields and uses “Untitled” and “Unknown” for blank values. It also
+handles older saved lists. (=86fe9a59b=)
 
 ** Opening a book without a contents processor
 
