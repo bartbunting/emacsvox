@@ -5668,6 +5668,54 @@ Return the beginning of the inserted row."
               (delete-process tts-speaker-process)
               (delete-file emacsvox-aural-diagnostic-log-file))))))))
 
+(ert-deftest emacsvox-notmuch-archive-at-search-end ()
+  "Archive the last result and report the boundary once, with the outcome."
+  (require 'emacsvox-advice)
+  (dolist (key '("a" "A" "SPC"))
+    (ert-info (key)
+      (save-window-excursion
+        (let ((search (generate-new-buffer " *Archive search*"))
+              (show (generate-new-buffer " *Archive thread*"))
+              (notmuch-show-mark-read-tags nil)
+              (notmuch-archive-tags '("-unread"))
+              (emacsvox-speak-messages nil)
+              notices spoken changes)
+          (unwind-protect
+              (progn
+                (switch-to-buffer search)
+                (notmuch-search-mode)
+                (let ((inhibit-read-only t))
+                  (emacsvox-notmuch-test--insert-search-result
+                   "Only result" '(:thread "only" :subject "Apricots"))
+                  (insert "End of search results.\n")
+                  (goto-char (point-min)))
+                (switch-to-buffer show)
+                (notmuch-show-mode)
+                (setq-local notmuch-show-parent-buffer search)
+                (emacsvox-notmuch-test--insert-quote-mail
+                 "Only message" '((:id 1 :content-type "text/plain" :content "Last line")))
+                (goto-char (if (equal key "SPC") (point-max) (point-min)))
+                (let ((emacsvox--message-presenter
+                       (lambda (args _result) (push (car args) notices) nil)))
+                  (cl-letf (((symbol-function 'notmuch-tag)
+                             (lambda (_query tags &rest _)
+                               (push tags changes)
+                               (message "Archive hook ran")))
+                            ((symbol-function 'tts-speak)
+                             (lambda (text) (push text spoken))))
+                    (call-interactively (key-binding (kbd key)))))
+                (should (eq search (current-buffer)))
+                (should-not (notmuch-search-get-result))
+                (should (equal changes '(("-unread"))))
+                (should (equal spoken (list (concat (if (equal key "a")
+                                                        "Archived message"
+                                                      "Archived thread")
+                                                    "\nEnd of search results"))))
+                (should (member "Archive hook ran" notices))
+                (should-not (member "End of search results." notices)))
+            (when (buffer-live-p show) (kill-buffer show))
+            (when (buffer-live-p search) (kill-buffer search))))))))
+
 (ert-deftest emacsvox-notmuch-thread-navigation-reports-the-destination ()
   "Read the actual thread, search result or search boundary after leaving Show."
   (dolist (key '("n" "N" "M-n" "M-p" next-thread))

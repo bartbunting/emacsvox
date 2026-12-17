@@ -1170,10 +1170,11 @@ and folding while presenting the visible row through the core path."
 (defun emacsvox--advice-notmuch-show-next-thread-around (original &rest arguments)
   "Report the thread or search destination reached by ORIGINAL with ARGUMENTS."
   (if (not (and (eq major-mode 'notmuch-show-mode)
-                (memq ems--interactive-fn-name
-                      '(notmuch-show-next-thread notmuch-show-next-thread-show
-                        notmuch-show-previous-thread-show))
-                (ems-interactive-p ems--interactive-fn-name)))
+                (or (bound-and-true-p emacsvox-notmuch--archive-context)
+                    (and (memq ems--interactive-fn-name
+                               '(notmuch-show-next-thread notmuch-show-next-thread-show
+                                 notmuch-show-previous-thread-show))
+                         (ems-interactive-p ems--interactive-fn-name)))))
       (apply original arguments)
     (let* ((parent (bound-and-true-p notmuch-show-parent-buffer))
            (backward (cadr arguments))
@@ -1188,6 +1189,8 @@ and folding while presenting the visible row through the core path."
                   (and outer (funcall outer args value)))))
            (result (apply original arguments)))
       (cond
+       ;; An archive command includes the destination in its own confirmation.
+       ((bound-and-true-p emacsvox-notmuch--archive-context) nil)
        ((and result (eq major-mode 'notmuch-show-mode))
         (emacsvox-notmuch--show-feedback))
        ((and (eq parent (current-buffer)) (eq major-mode 'notmuch-search-mode))
