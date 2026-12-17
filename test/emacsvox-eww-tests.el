@@ -2299,6 +2299,50 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                  (should-not (string-search "SampleValue" (car result)))
                  (should (string-search (if private "hidden password" "Alex") (car result))))))))))))
 
+(ert-deftest emacsvox-eww-media-hint-follows-the-line-on-the-main-speaker ()
+  "Deliver the movement cue, the destination and its hint together."
+  (let ((shr-use-xwidgets-for-media nil) (shr-width 64) (shr-use-fonts nil))
+    (emacsvox-test--eww-filter-page
+     (concat "<p>Start</p><p>First <video src='one.mp4'></video></p>"
+             "<p>Second <audio src='two.ogg'></audio></p><p>End</p>")
+     (lambda ()
+       (let ((next (key-binding (kbd ";"))) ids)
+         (dolist (step (list (list next "First" 'video) (list next "Second" 'audio t)
+                             (list (key-binding (kbd "M-;")) "First" 'video)))
+           (let* ((output (emacsvox-test--eww-output
+                           (lambda ()
+                             (let ((tts-notify-process
+                                    (when (nth 3 step)
+                                      (make-pipe-process :name "eww-hint" :noquery t))))
+                               (unwind-protect (call-interactively (car step))
+                                 (when tts-notify-process
+                                   (emacsvox-aural-flush-pending-deliveries tts-notify-process)
+                                   (delete-process tts-notify-process)))))))
+                  (wire (car output))
+                  (plans (cadr output))
+                  (id (list 'eww-media (nth 2 step) (point))))
+             (should (string-match "^s$" wire))
+             (should-not (string-match-p "^s$" wire (match-end 0)))
+             (should (string-match "large-movement" wire (match-end 0)))
+             (should (string-match (cadr step) wire (match-end 0)))
+             (should (string-match "Press semicolon" wire (match-end 0)))
+             (should (string-match "to play" wire (match-end 0)))
+             (should-not (string-match-p "Press" wire (match-end 0)))
+             (should (= 1 (cl-count "d" (split-string wire "\n") :test #'equal)))
+             (should (memq 'focus-entered
+                           (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                      :events)))
+             (should (eq 'navigation
+                         (plist-get (emacsvox-aural-concrete-plan-context (car plans))
+                                    :occasion)))
+             (dolist (plan plans)
+               (should (eq 'eww (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                           :module)))
+               (should (equal id (emacsvox-aural-concrete-plan-object-id plan))))
+             (push id ids)))
+         (should (equal (car ids) (nth 2 ids)))
+         (should-not (equal (car ids) (cadr ids))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))

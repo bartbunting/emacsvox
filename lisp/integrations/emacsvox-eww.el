@@ -1976,9 +1976,13 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
                    (text-property-search-forward 'emacsvox-eww-media nil nil t)))))
     (unless match (user-error "No audio/video elements"))
     (goto-char (prop-match-beginning match))
-    (emacsvox-speak-line)
-    (tts-notify "Press ; to play")
-    (emacsvox-icon 'large-movement)))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :arguments (list nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+                      (list 'eww-media (car (prop-match-value match)) (point))
+                      "Press semicolon to play"))))
 
 (defun emacsvox-eww-next-audio/video ()
   "Go to the next audio or video link."

@@ -690,21 +690,24 @@ interruption so native submissions can apply their complete delivery policy."
        emacsvox-aural-submission-facts '(:states (folded) :visibility folded))
     (copy-tree emacsvox-aural-submission-facts)))
 
-(defun emacsvox-speak--line-object (text block)
-  "Identify BLOCK in TEXT unless the source has a more specific object."
-  (if (and block (not (text-property-not-all
-                       0 (length text) emacsvox-aural-object-property nil text)))
-      (propertize text emacsvox-aural-object-property block)
+(defun emacsvox-speak--line-object (text object)
+  "Identify OBJECT in TEXT unless the source has a more specific object."
+  (if (and object
+           (not (text-property-not-all
+                 0 (length text) emacsvox-aural-object-property nil text)))
+      (propertize text emacsvox-aural-object-property object)
     text))
 
 (defun emacsvox-speak--present-physical-line
-    (&optional arg compatibility-actions)
+    (&optional arg compatibility-actions object hint)
   "Present the current physical line as one native transaction.
 
 ARG has the same selection meaning as in `emacsvox-speak-line'.  Cues emitted
 while extracting the line become ordered compatibility actions, and semantic
 line conditions remain action-only submissions.  COMPATIBILITY-ACTIONS are
-placed around the same content without escaping replaceable delivery."
+placed around the same content without escaping replaceable delivery.
+OBJECT identifies the destination unless the text supplies its own identity.
+Read HINT after the text in the same utterance so it cannot cut off the line."
   (when arg (setq arg (prefix-numeric-value arg)))
   (let* ((block (emacsvox-speak--line-block))
          (context
@@ -747,7 +750,8 @@ placed around the same content without escaping replaceable delivery."
         (cond
          (content
           (emacsvox-aural-submit
-           (emacsvox-speak--line-object content block)
+           (emacsvox-speak--line-object
+            (if hint (concat content " " hint) content) (or object block))
            :facts facts
            :context context
            :module module
