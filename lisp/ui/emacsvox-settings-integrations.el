@@ -34,6 +34,7 @@
 (declare-function emacsvox-eat--control-buffer "emacsvox-eat-core" ())
 (declare-function emacsvox-eat--terminal-buffer-p "emacsvox-eat-core" ())
 (declare-function emacsvox-eat--set-application-profile "emacsvox-eat-core" (profile))
+(declare-function emacsvox-eat--set-alternate-policy "emacsvox-eat-core" (kind value))
 (defvar emacsvox-eat--generation)
 (defvar emacsvox-eat--screen-snapshot)
 (declare-function emacsvox-eww-shr-outline-toggle "emacsvox-eww" ())
@@ -269,28 +270,37 @@ A nil group denotes a focused menu with buffer-only controls.")
   (interactive)
   (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-background-monitoring))
 (defun emacsvox-settings-integrations--eat-editing ()
-  "Hear editing and inline Tab completions in a tmux or GNU Screen shell.
-In the Terminal profile, hear typing, horizontal moves and deletions.
-Other alternate-screen programs can also trigger feedback.  Command
-output has its own switch.  This switch starts off for each new process.
-Save defaults leaves it out."
+  "Choose typing, deletion, movement and Tab feedback in the Terminal profile.
+Automatic follows recognised tmux and GNU Screen shells and finder fields.
+On also permits other applications on that display to trigger feedback.
+Output is independent.  Each process starts on Automatic.  Save defaults
+leaves this choice out."
   (interactive)
-  (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-alternate-screen-editing))
+  (emacsvox-settings-integrations--eat-choose 'editing))
 (defun emacsvox-settings-integrations--eat-output ()
-  "Hear shell replies and pages in less inside tmux or GNU Screen.
-Use the Terminal profile with automatic foreground speech.  Choose
-normal or verbose detail for pages.  Starting less from the main
-screen needs no extra switch.
-At a recognised empty prompt, Enter in line mode can send a newline.
-This switch affects this terminal only and starts off for each new
-process.  Save defaults leaves it out."
+  "Choose shell replies, pages and controls in the Terminal profile.
+Automatic follows recognised tmux and GNU Screen windows.  On also
+permits other layouts and an empty Return in line mode at a recognised
+prompt.  Apps can imitate a shell.  Use foreground speech at normal or
+verbose detail for pages and controls, including direct less, fzf and
+alsamixer.  Each process starts on Automatic.  Save defaults omits it."
   (interactive)
-  (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-alternate-screen-output))
+  (emacsvox-settings-integrations--eat-choose 'output))
 (defconst emacsvox-settings-integrations--eat-choices
   '((profile emacsvox-eat-application-profile "Application profile"
              emacsvox-settings-integrations--eat-profile
              (terminal "Terminal, ordinary shell and application feedback")
              (vim "Vim, hear modes, movements, edits and command results"))
+    (editing emacsvox-eat--alternate-screen-editing "Editing on alternate screens"
+             emacsvox-settings-integrations--eat-editing
+             (automatic "Automatic, follow recognised tmux and Screen fields")
+             (t "On, also follow verified edits in other layouts")
+             (nil "Off, silence alternate-screen shell and finder edits"))
+    (output emacsvox-eat--alternate-screen-output "Output on alternate screens"
+            emacsvox-settings-integrations--eat-output
+            (automatic "Automatic, follow recognised tmux and Screen windows")
+            (t "On, also allow other layouts and empty Return at a shell prompt")
+            (nil "Off, keep direct applications and manual review"))
     (prompt emacsvox-eat-prompt-feedback "Prompt feedback"
             emacsvox-settings-integrations--eat-prompt
             (earcon "Ready cue") (text "Read prompt") (silent "Silent"))
@@ -321,7 +331,7 @@ process.  Save defaults leaves it out."
          (value (buffer-local-value (nth 1 spec) source))
          (index (or (seq-position (nthcdr 4 spec) value
                                  (lambda (choice selected) (eq (car choice) selected))) 0)))
-    (when (eq kind 'profile)
+    (when (memq kind '(profile editing output))
       (with-current-buffer source
         (setq context (plist-put context :eat-generation emacsvox-eat--generation)
               context (plist-put context :eat-alternate
@@ -348,8 +358,8 @@ process.  Save defaults leaves it out."
   (emacsvox-settings-integrations--eat-choose 'detail))
 (defun emacsvox-settings-integrations--eat-prompt ()
   "Choose a cue, text or silence for ready prompts in this terminal.
-With foreground speech on, this applies to shell integration, a prompt
-recognised after clear and matching prompts with alternate output on."
+With foreground speech on, this applies to shell integration and
+confirmed prompt returns, including after clear."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'prompt))
 (defun emacsvox-settings-integrations--eat-choice-back ()
@@ -363,15 +373,18 @@ recognised after clear and matching prompts with alternate output on."
          (value (car (nth index (nthcdr 4 spec))))
          label prompt)
     (with-current-buffer (emacsvox-settings-integrations--eat-source)
-      (if (eq (car spec) 'profile)
-          (let ((context (emacsvox-aural-menu--context)))
-            (when (and (eq value 'vim)
-                       (or (/= emacsvox-eat--generation (plist-get context :eat-generation))
-                           (and (plist-get context :eat-alternate)
-                                (not (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))))
-              (user-error "The terminal session or application screen has ended"))
-            (setq prompt (emacsvox-eat--set-application-profile value)))
-        (set (make-local-variable (nth 1 spec)) value)))
+      (let ((context (emacsvox-aural-menu--context)))
+        (when (and (memq (car spec) '(profile editing output))
+                   (/= emacsvox-eat--generation (plist-get context :eat-generation)))
+          (user-error "The terminal session has ended"))
+        (pcase (car spec)
+          ('profile
+           (when (and (eq value 'vim) (plist-get context :eat-alternate)
+                      (not (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
+             (user-error "The terminal application screen has ended"))
+           (setq prompt (emacsvox-eat--set-application-profile value)))
+          ((or 'editing 'output) (emacsvox-eat--set-alternate-policy (car spec) value))
+          (_ (set (make-local-variable (nth 1 spec)) value)))))
     (setq label (emacsvox-settings-integrations--eat-label (nth 1 spec) (nth 2 spec)))
     (emacsvox-settings-integrations--return (nth 3 spec))
     (emacsvox-settings-integrations--say (if prompt (concat label ". " prompt) label))))
@@ -451,11 +464,11 @@ recognised after clear and matching prompts with alternate output on."
    ("t" (lambda () (emacsvox-settings-integrations--eat-label
                     'emacsvox-eat--alternate-screen-editing "Editing on alternate screens"))
     emacsvox-settings-integrations--eat-editing
-    :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
+    :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("o" (lambda () (emacsvox-settings-integrations--eat-label
                     'emacsvox-eat--alternate-screen-output "Output on alternate screens"))
     emacsvox-settings-integrations--eat-output
-    :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)]
+    :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)]
   ["Defaults and advanced settings"
    ("c" "Line and boundary cues, including Vim words (global)" emacsvox-aural-menu-line-cues
     :transient transient--do-stack)

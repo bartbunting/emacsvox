@@ -45,6 +45,12 @@
 (defvar-local emacsvox-eat-review--snapshot nil
   "Immutable concealed-redacted EAT screen copied for this review buffer.")
 
+(defvar-local emacsvox-eat-review--active-area nil
+  "Bounded active area speech copied when this review was opened.")
+
+(defvar-local emacsvox-eat-review--explanation nil
+  "Content-free decision explanation captured with this frozen review.")
+
 (defvar-local emacsvox-eat-review--completion nil
   "Immutable completion/help presentation copied for this review buffer.")
 
@@ -58,6 +64,7 @@
   "Visible Vim selection rows copied when opening this review.")
 
 (autoload 'emacsvox-eat--vim-selected-rows "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-review-rows "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-selection-row-text "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-blank-row "emacsvox-eat-vim")
 
@@ -106,14 +113,15 @@
      (mapcar #'emacsvox-eat-review--copy-data (append value nil))))
    (t value)))
 
-(defun emacsvox-eat--ensure-review-context ()
-  "Require a reviewable EAT terminal and give inspection priority."
+(defun emacsvox-eat--ensure-review-context (&optional inspect)
+  "Check for a reviewable terminal and give inspection priority.
+When supplied, call INSPECT before cancelling pending results."
   (unless (emacsvox-eat--terminal-buffer-p)
     (user-error "This is not an EAT terminal buffer"))
   (when emacsvox-eat--secure-input-active-p
     (user-error "Terminal review is unavailable during secure input"))
-  (when (eq emacsvox-eat-application-profile 'terminal)
-    (emacsvox-eat--cancel-terminal-action)))
+  (prog1 (when inspect (funcall inspect))
+    (emacsvox-eat--interrupt-interaction)))
 
 (defun emacsvox-eat--review-facts (&optional operation)
   "Return semantic facts for explicit terminal review of OPERATION."
@@ -233,6 +241,175 @@ This explicit command works regardless of autospeak or prompt preference."
              (format "%d additional retained rows not spoken"
                      (- total-lines shown-count)))))
     (unless (string-empty-p (string-trim text)) text)))
+
+(defun emacsvox-eat--active-review-text ()
+  "Describe the active part of the retained redacted terminal display.
+An unresolved split must never widen the request to a whole terminal."
+  (let* ((screen emacsvox-eat--screen-snapshot)
+         (rows (plist-get screen :rows))
+         (layout (plist-get screen :layout))
+         (activity (plist-get screen :activity))
+         (vim (eq emacsvox-eat-application-profile 'vim))
+         (size (plist-get screen :size))
+         (pager (and (not vim) (not activity) size
+                     (or (plist-get screen :pager) (emacsvox-eat--pager-at-prompt screen))))
+         (area (or pager (and size (emacsvox-eat--application-area screen))))
+         (uncertain "Active area uncertain. Use row or frozen screen review"))
+    (cond
+     ((null screen) "No terminal screen snapshot is available")
+     ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-eat--vim-suspended
+          (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
+     ((and (not vim) (eq (plist-get activity :kind) 'mixer))
+      (emacsvox-eat--bounded-review-output (list (emacsvox-eat--mixer-control-text activity))))
+     ((and (not vim) (eq (plist-get activity :kind) 'finder))
+      (emacsvox-eat--bounded-review-output
+       (delq nil (list (unless (string-empty-p (plist-get activity :field))
+                         (concat "Filter " (plist-get activity :field)))
+                       (emacsvox-eat--finder-result nil activity 'open)))))
+     (t
+      (let ((body
+             (cond
+              (vim (emacsvox-eat--vim-review-rows screen))
+              ((plist-get emacsvox-eat--alternate-submission :pager-action) nil)
+              (pager
+               (emacsvox-eat--less-page-rows
+                area (emacsvox-eat--pager-document screen area) (emacsvox-eat--pager-prompt screen)))
+              (t
+               (let ((lines (emacsvox-eat--list-slice rows (plist-get area :top)
+                                                  (min (length rows) (plist-get area :bottom)))))
+                 (when (or (not (plist-get screen :alternate-screen))
+                           (and (or (plist-get area :window) layout)
+                                (not (emacsvox-eat--divided-area-p screen area lines))))
+                   lines))))))
+        (if (null body) uncertain
+          (or (emacsvox-eat--bounded-review-output
+               (reverse (seq-drop-while #'string-blank-p (reverse body))))
+              "Active area is blank")))))))
+
+(defun emacsvox-eat-speak-active-area ()
+  "Read the current EAT pane, document, editor window or selected control.
+Exclude recognised status bars and previews.  If the bounds are uncertain,
+use row or frozen screen review.  In frozen review read the captured area."
+  (interactive)
+  (let ((text (if (derived-mode-p 'emacsvox-eat-review-mode)
+                  emacsvox-eat-review--active-area
+                (emacsvox-eat--ensure-review-context #'emacsvox-eat--active-review-text))))
+    (emacsvox-eat--submit-review (or text "No active area was captured") 'output-navigation)))
+
+(defun emacsvox-eat--decision-description (reason)
+  "Describe a fixed REASON without including terminal text."
+  (pcase reason
+    ('pager-page "Page selected for speech")
+    ('pager-line "New line selected for speech")
+    ('scroll "Scroll selected for speech")
+    ('page-incomplete "Page incomplete at the deadline")
+    ('scroll-unconfirmed "One-line scroll unconfirmed at the deadline")
+    ('finder-choice "Current match selected for speech")
+    ('mixer-control "Control selected for speech")
+    ('editor "Editor feedback selected for speech")
+    ('activity-unconfirmed "Change unconfirmed at the deadline")
+    ('completion "Completion selected for speech")
+    ('editing-window-unconfirmed "Automatic editing needs a recognised window")
+    ('alternate-editing-off "Alternate editing is off")
+    ('typing "Typing echo selected")
+    ('input-movement "Input movement selected for speech")
+    ('focus "Focus change selected for speech")
+    ('prompt-text "Prompt text selected for speech")
+    ('prompt-cue "Ready cue selected")
+    ('prompt-silent "Prompt feedback is silent")
+    ('deletion "Deletion feedback selected")
+    ('question "Question or choice selected for speech")
+    ('status "Status selected for speech")
+    ('screen-transition "Screen change selected for speech")
+    ((or 'collected-output 'screen-output) "Output selected for speech")
+    ('continuity-unproven "Could not separate new output from existing text")
+    ('window-changed "Window changed. Previous actions discarded")
+    ('reviewing-scrollback "Reviewing scrollback")
+    ('interrupted "Pending feedback interrupted")
+    ('resumed "Resumed without replaying earlier updates")
+    ((or 'burst-ineligible 'automatic-feedback-boundary) "Earlier output held for review")
+    (_ "No confirmed result to report")))
+
+(defun emacsvox-eat--explain-view ()
+  "Describe the retained profile, layout, activity and speech decision.
+Use only fixed descriptions.  Neither a session name nor the contents
+of a terminal field belong in a decision explanation."
+  (let* ((screen emacsvox-eat--screen-snapshot)
+         (vim (eq emacsvox-eat-application-profile 'vim))
+         (alternate (plist-get screen :alternate-screen))
+         (layout (plist-get screen :layout))
+         (area (and (plist-get screen :size) (emacsvox-eat--application-area screen)))
+         (activity (plist-get screen :activity))
+         (pending (plist-get emacsvox-eat--alternate-submission :pager-action))
+         (pager (or (plist-get screen :pager) (plist-get pending :area)))
+         (direct (or (plist-get pager :direct) (plist-get activity :direct)))
+         (layers (append (mapcar #'car layout)
+                         (when-let* ((window (plist-get area :window))) (list (car window)))))
+         (place
+          (cond
+           ((null screen) "No retained screen")
+           (direct "Direct EAT")
+           (layers (mapconcat (lambda (layer)
+                                (pcase layer
+                                  ('tmux "tmux") ('screen "GNU Screen")
+                                  ('multiplexer "Multiplexer controls")
+                                  (_ "Layout uncertain")))
+                              (reverse layers) " inside "))
+           (alternate "Unidentified alternate screen")
+           (t "Main screen")))
+         (kind
+          (cond
+           (vim (if emacsvox-eat--vim-suspended "Waiting for editor evidence" "Editor"))
+           ((eq (plist-get activity :kind) 'finder) "Finder")
+           ((eq (plist-get activity :kind) 'mixer) "Mixer")
+           ((plist-get pager :search) "Pager search")
+           (pager "Pager")
+           ((and area (or (emacsvox-eat--alternate-prompt screen)
+                          (emacsvox-eat--shell-editing-row-p screen))) "Shell")
+           ((eq emacsvox-eat--last-decision 'question) "Question")
+           ((not alternate) "Terminal output")
+           (t "Interaction uncertain")))
+         (why
+          (cond
+           (emacsvox-eat--interpretation-paused "Terminal speech is paused")
+           ((memq (caar layout) '(uncertain multiplexer)) "Active area unavailable")
+           ;; Input and requested navigation can speak independently of
+           ;; foreground output, verbosity and the alternate output choice.
+           ((memq emacsvox-eat--last-decision
+                  '(typing input-movement deletion completion focus scroll
+                    editing-window-unconfirmed alternate-editing-off))
+            (emacsvox-eat--decision-description emacsvox-eat--last-decision))
+           ((not emacsvox-eat-autospeak) "Foreground output is off")
+           (pending (if (plist-get pending :direction)
+                        "Review interrupted a pending scroll" "Review interrupted a pending page"))
+           (emacsvox-eat--completion-snapshot "Review interrupted a pending completion")
+           ((and emacsvox-eat--activity-action (not (eq (plist-get emacsvox-eat--activity-action :operation) 'launch)))
+            "Review interrupted a pending change")
+           ;; A failed opening can leave no application identity. Explain
+           ;; the expired action before considering the fallback policy.
+           ((memq emacsvox-eat--last-decision '(page-incomplete scroll-unconfirmed activity-unconfirmed))
+            (emacsvox-eat--decision-description emacsvox-eat--last-decision))
+           ((and alternate (not vim) (not direct)
+                 (not (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output area)))
+            (if (eq emacsvox-eat--alternate-screen-output 'automatic)
+                "Automatic output needs a recognised window" "Alternate output is off"))
+           ((and (eq emacsvox-eat-verbosity 'terse) (not vim)
+                 (not (memq emacsvox-eat--last-decision '(prompt-cue prompt-text prompt-silent))))
+            "Terse output")
+           ((plist-get activity :incomplete) "Incomplete display held for review")
+           (t (emacsvox-eat--decision-description emacsvox-eat--last-decision)))))
+    (string-join (list (if vim "Vim profile" "Terminal profile") place kind why) ". ")))
+
+(defun emacsvox-eat-explain-speech ()
+  "Explain this EAT profile, active layout, interaction and last decision.
+Read no terminal text.  A result selected for speech can still be
+interrupted before playback.  In frozen review use the captured decision."
+  (interactive)
+  (emacsvox-eat--submit-review
+   (if (derived-mode-p 'emacsvox-eat-review-mode)
+       (or emacsvox-eat-review--explanation "No terminal decision was captured")
+     (emacsvox-eat--ensure-review-context #'emacsvox-eat--explain-view))
+   'output-navigation))
 
 (defun emacsvox-eat--row-range-label (start end)
   "Return a human one-based row label for zero-based START through END."
@@ -417,7 +594,7 @@ This explicit command works regardless of autospeak or prompt preference."
   "Speak a bounded frozen copy of the latest retained visible EAT screen."
   (interactive)
   (emacsvox-eat--ensure-review-context)
-  (if-let* ((snapshot emacsvox-eat--screen-snapshot))
+  (if-let* ((snapshot (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot)))
       (let* ((rows (plist-get snapshot :rows))
              (count (length rows))
              (cursor-row (plist-get snapshot :cursor-row))
@@ -851,11 +1028,27 @@ without sending terminal input; and q kills the content-bearing review buffer."
   (buffer-disable-undo)
   (add-hook 'kill-buffer-hook #'emacsvox-eat-review--forget-source nil t))
 
+(defun emacsvox-eat--freeze-focus (screen focus)
+  "Translate the copied FOCUS in SCREEN into full terminal coordinates."
+  (let ((copy (emacsvox-eat-review--copy-data focus)))
+    (when copy
+      (dolist (layer (plist-get screen :layout))
+        (dolist (key '(:row-start :row-end :column-start :column-end))
+          (when (integerp (plist-get copy key))
+            (cl-incf (plist-get copy key)
+                     (nth (if (memq key '(:row-start :row-end)) 2 3) layer))))))
+    copy))
+
 (defun emacsvox-eat-review-screen ()
   "Open a read-only review copied from retained EAT screen state.
 The command never captures mutable live terminal-buffer text."
   (interactive)
-  (emacsvox-eat--ensure-review-context)
+  (let ((context (emacsvox-eat--ensure-review-context
+                  (lambda () (cons (emacsvox-eat--active-review-text) (emacsvox-eat--explain-view))))))
+    (emacsvox-eat--open-frozen-review (car context) (cdr context))))
+
+(defun emacsvox-eat--open-frozen-review (active explanation)
+  "Open a snapshot with its ACTIVE area and decision EXPLANATION."
   (if (null emacsvox-eat--screen-snapshot)
       (progn
         (emacsvox-eat--submit-review
@@ -864,18 +1057,16 @@ The command never captures mutable live terminal-buffer text."
     (let* ((source (current-buffer))
            (snapshot
             (emacsvox-eat-review--copy-data
-             emacsvox-eat--screen-snapshot))
+                 (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot)))
            (completion
             (emacsvox-eat-review--copy-data
              emacsvox-eat--last-completion-output))
-           (focus
-            (emacsvox-eat-review--copy-data
-             emacsvox-eat--last-likely-focus))
+           (focus (emacsvox-eat--freeze-focus emacsvox-eat--screen-snapshot emacsvox-eat--last-likely-focus))
            (status
             (emacsvox-eat-review--copy-data
              emacsvox-eat--last-status-text))
-           (selection (when (eq emacsvox-eat-application-profile 'vim)
-                        (emacsvox-eat--vim-selected-rows snapshot)))
+           (selection (when (and (eq emacsvox-eat-application-profile 'vim) (not emacsvox-eat--vim-suspended))
+                        (emacsvox-eat--vim-selected-rows emacsvox-eat--screen-snapshot)))
            (metadata
             (emacsvox-eat-review--copy-data
              emacsvox-eat--last-metadata-change))
@@ -891,6 +1082,8 @@ The command never captures mutable live terminal-buffer text."
         (emacsvox-eat-review-mode)
         (setq-local emacsvox-eat-review--source-buffer source
                     emacsvox-eat-review--snapshot snapshot
+                    emacsvox-eat-review--active-area active
+                    emacsvox-eat-review--explanation explanation
                     emacsvox-eat-review--completion completion
                     emacsvox-eat-review--focus focus
                     emacsvox-eat-review--status status
@@ -922,6 +1115,9 @@ motion, edits and command results in local or remote Vim sessions."
 
 (define-prefix-command 'emacsvox-eat-review-map)
 (define-key emacsvox-eat-review-map (kbd "a") #'emacsvox-eat-select-application-profile)
+(define-key emacsvox-eat-review-map (kbd "b") #'emacsvox-eat-speak-active-area)
+(define-key emacsvox-eat-review-map (kbd "e") #'emacsvox-eat-explain-speech)
+(define-key emacsvox-eat-review-map (kbd "z") #'emacsvox-eat-toggle-interpretation-pause)
 (define-key emacsvox-eat-review-map (kbd "x") #'emacsvox-eat-speak-vim-selection)
 (define-key emacsvox-eat-review-map (kbd "l")
             #'emacsvox-eat-speak-current-row)

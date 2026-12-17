@@ -68,6 +68,7 @@
 
 (declare-function eat-self-input "eat" (n &optional event))
 (defvar emacsvox-eat-application-profile)
+(defvar emacsvox-eat-verbosity)
 
 (defun emacsvox-eat--vim-escape ()
   "Send one Escape through EAT's normal input path."
@@ -181,12 +182,13 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
     ("SELECT" . "Select") ("SELECT LINE" . "Select line") ("SELECT BLOCK" . "Select block")))
 
 (defun emacsvox-eat--vim-status-index (screen)
-  "Locate Vim's command row, accounting for an outer tmux status bar."
-  (let* ((rows (plist-get screen :rows)) (bottom (1- (length rows)))
+  "Locate Vim's command row inside the active terminal area."
+  (let* ((rows (plist-get screen :rows))
+         (bottom (1- (plist-get (emacsvox-eat--application-area screen) :bottom)))
          (line (nth bottom rows)) (previous (and (> bottom 0) (nth (1- bottom) rows))))
     (cond
-     ((< bottom (1- (cdr (plist-get screen :size)))) (1- (cdr (plist-get screen :size))))
-     ((and previous
+     ;; Retain the Vim-specific fallback for custom status rows.
+     ((and line previous (= bottom (1- (cdr (plist-get screen :size))))
              (or (string-match-p "\\`\\[[^]\n]+\\] +[0-9]+:" line)
                  (and (string-match-p emacsvox-eat--vim-ruler previous)
                       (not (string-match-p emacsvox-eat--vim-ruler line))
@@ -332,6 +334,42 @@ A PAGER needs evidence of a swap listing because other Vim lists also page."
     (when (or pager (equal prompt question))
       (emacsvox-eat--vim-recovery-choices above width pager))))
 
+(defun emacsvox-eat--vim-wrapped-line (screen row prefix)
+  "Read a line ending on ROW of SCREEN whose first row matches PREFIX.
+Join only adjacent rows that filled the available width.  At a vertical
+border the pane projection can have trimmed a single trailing space."
+  (let* ((rows (plist-get screen :rows))
+         (width (car (plist-get screen :size)))
+         (top (plist-get (emacsvox-eat--application-area screen) :top))
+         (line (and (>= row top) (nth row rows)))
+         (parts (list line)))
+    (while (and line (not (string-match-p prefix line)) (> row top))
+      (setq row (1- row) line (nth row rows))
+      (when line
+        (let ((gap (- width (string-width line))))
+          (cond ((zerop gap) (push line parts))
+                ((and (= gap 1) (plist-get screen :layout)) (push (concat line " ") parts))
+                (t (setq line nil))))))
+    (when (and line (string-match-p prefix line))
+      (cons row (string-trim-right (apply #'concat parts))))))
+
+(defun emacsvox-eat--vim-continue (screen)
+  "Return the starting row and full Vim continuation question at the cursor."
+  (when-let* ((row (plist-get screen :cursor-row))
+              (line (nth row (plist-get screen :rows)))
+              (tail (string-trim-right line))
+              ((not (string-empty-p tail)))
+              ((or (string-suffix-p tail "Press ENTER or type command to continue")
+                   (string-suffix-p tail "Press ENTER to continue")))
+              (width (car (plist-get screen :size)))
+              ;; A cursor at the right margin can remain on the last cell.
+              ((>= (plist-get screen :cursor-column)
+                   (min (1- width) (string-width tail))))
+              (prompt (emacsvox-eat--vim-wrapped-line screen row (rx string-start "Press ENTER")))
+              ((member (cdr prompt) '("Press ENTER or type command to continue"
+                                      "Press ENTER to continue"))))
+    prompt))
+
 (defun emacsvox-eat--vim-blocking-prompt (screen)
   "Read a Vim startup or continuation prompt at the cursor on SCREEN.
 After the profile menu resizes EAT, the prompt can sit above the last row."
@@ -341,7 +379,6 @@ After the profile menu resizes EAT, the prompt can sit above the last row."
          (width (car (plist-get screen :size))))
     (when (and end (>= (plist-get screen :cursor-column) (string-width end)))
       (cond
-       ((member end '("Press ENTER or type command to continue" "Press ENTER to continue")) end)
        ((string-prefix-p "-- More --" end)
         (or (emacsvox-eat--vim-recovery-prompt rows row width t) end))
        ((string-match-p (rx (or string-start ":") (* blank) (* digit) string-end) end)
@@ -398,10 +435,10 @@ Use only the cursor's pane and stop before COMMAND-ROW."
          (mode (cond (completion "Insert")
                      ((string-match "\\`-- \\([A-Z ]+\\) --" text)
                       (cdr (assoc (match-string 1 text) emacsvox-eat--vim-modes)))))
-         (blocking (and (or at-command (not (or mode ruler)))
-                        (emacsvox-eat--vim-blocking-prompt screen)))
+         (can-block (or at-command (not (or mode ruler))))
+         (continue (and can-block (emacsvox-eat--vim-continue screen)))
+         (blocking (or (cdr continue) (and can-block (emacsvox-eat--vim-blocking-prompt screen))))
          (prompt (and at-command (string-match-p "\\`[:/?]" text) (aref text 0)))
-         (previous (when-let* ((line (and (> row 0) (nth (1- row) rows)))) (string-trim line)))
          (confirmation
           (when (and at-command (string-match (rx string-start "replace with " (group (* nonl))
                                                    " (y/n/a/q/l/" (* nonl) ")?") text))
@@ -417,21 +454,23 @@ Use only the cursor's pane and stop before COMMAND-ROW."
            ((string-match-p (rx string-start (+ digit) blank
                                 (or "match" "matches" "substitution" "substitutions")
                                 " on " (+ digit) " line" (optional "s") string-end) text) text)
-           ((string-match-p "\\`\\(?:Press ENTER\\|-- More --\\)" text)
-            (if-let* ((result (or (and previous (string-match-p "\\`[EW][0-9]+:" previous) previous)
-                                  (emacsvox-eat--vim-buffer-list rows row)
-                                  (emacsvox-eat--vim-table-result rows row))))
-                (concat result ". " text) (or blocking text)))
+           ((or continue (string-match-p "\\`\\(?:Press ENTER\\|-- More --\\)" text))
+            (let ((end (or (car continue) row)))
+              (if-let* ((result (or (cdr (emacsvox-eat--vim-wrapped-line
+                                          screen (1- end) (rx string-start (any "EW") (+ digit) ":")))
+                                    (emacsvox-eat--vim-buffer-list rows end)
+                                    (emacsvox-eat--vim-table-result rows end))))
+                  (concat result ". " (or (cdr continue) text)) (or blocking text))))
            ((string-match-p "\\`\\(?:[EW][0-9]+:\\|search hit \\|Pattern not found\\)" text) text)
            (blocking)
            ((and (string-prefix-p "\"" text)
                  (string-match-p "\\b\\(?:written\\|appended\\)\\'" text)) text))))
     (list :mode mode :completion completion :prompt prompt :message message :ruler ruler :text text
-          :blocking blocking
+          :blocking blocking :continue-row (car continue)
           :recording (when (string-match (rx (or string-start blank) "recording @" (group alnum)
                                              (* blank) string-end) text) (match-string 1 text))
           :file-completion (and completion (string-prefix-p "-- File name completion" text))
-          :pager (string-match-p (rx string-start (or "Press ENTER" "-- More --")) text)
+          :pager (or (consp continue) (string-match-p (rx string-start (or "Press ENTER" "-- More --")) text))
           :confirmation confirmation
           :command (and (string-prefix-p ":" text) text)
           :pending-yank (string-match-p (rx (or string-start blank) (* digit) "y" (* digit) string-end) text)
@@ -443,6 +482,48 @@ Use only the cursor's pane and stop before COMMAND-ROW."
     (let ((state (emacsvox-eat--vim-status screen)))
       (when (or (plist-get state :blocking) (plist-get state :pager) (plist-get state :confirmation))
         (plist-get state :message)))))
+
+(defun emacsvox-eat--vim-visible-p (screen)
+  "Whether SCREEN shows fresh Vim evidence in the new terminal window."
+  (let ((status (emacsvox-eat--vim-status screen)))
+    (or (plist-get status :ruler) (plist-get status :mode)
+        (plist-get status :confirmation)
+        (and (plist-get status :blocking) (not (plist-get status :continue-row))
+             (not (string-prefix-p "-- More --" (plist-get status :blocking)))))))
+
+(defun emacsvox-eat--vim-resuming-p ()
+  "Whether Return at a continuation question can restore the Vim display."
+  (and (equal emacsvox-eat--vim-keys '(return)) (<= (float-time) emacsvox-eat--vim-deadline)
+       (emacsvox-eat--vim-continue emacsvox-eat--vim-origin)))
+
+(defun emacsvox-eat--vim-shell-output (screen end command)
+  "Read output for a submitted shell COMMAND before the question at END.
+Screen may keep the echoed command above the reply.  A restored shell
+instead shows the invocation, an empty row and the output.  Never read
+back through an unidentified boundary into the file or shell history."
+  (when (and end command (string-prefix-p "!" command)
+             emacsvox-eat--vim-shell-command-until (<= (float-time) emacsvox-eat--vim-shell-command-until))
+    (let* ((rows (plist-get screen :rows))
+           (top (plist-get (emacsvox-eat--application-area screen) :top))
+           (echo (concat ":" command))
+           (bottom (if (and (> end top) (string-blank-p (nth (1- end) rows))) (1- end) end))
+           (start bottom))
+      (while (and (> start top)
+                  (let ((line (nth (1- start) rows)))
+                    (not (or (string-blank-p line) (string-prefix-p ":!" line)))))
+        (setq start (1- start)))
+      (when (and (< start bottom)
+                 (or (and (= start top) (= bottom (1+ top))
+                          (not (plist-get screen :alternate-screen))
+                          (not (string-match-p (rx (any "$#%>❯") (* blank)
+                                                   (or "vi" "vim" "nvim") word-end)
+                                               (nth top rows))))
+                     (and (> start top) (equal (string-trim-right (nth (1- start) rows)) echo))
+                     (and (> start (1+ top)) (string-blank-p (nth (1- start) rows))
+                          (emacsvox-eat--vim-wrapped-line
+                           screen (- start 2)
+                           (rx (any "$#%>❯") (* blank) (or "vi" "vim" "nvim") word-end)))))
+        (emacsvox-eat--bounded-output (seq-subseq rows start bottom))))))
 
 (defun emacsvox-eat--vim-quit-command-p (state keys)
   "Whether KEYS submit a Vim quit from the command or editing screen in STATE."
@@ -466,17 +547,20 @@ Use only the cursor's pane and stop before COMMAND-ROW."
         (let* ((state (emacsvox-eat--vim-status screen))
                (rows (plist-get screen :rows)) (row (plist-get screen :cursor-row))
                (line (and row (nth row rows)))
-               (previous (and row (> row 0) (nth (1- row) rows)))
                (command-row (emacsvox-eat--vim-status-index screen)))
           (and line (not (or (plist-get state :mode) (plist-get state :ruler)
                              (plist-get state :command) (plist-get state :message)))
                (string-match-p (rx (any "$#%>❯") (* blank) string-end) line)
                (>= (plist-get screen :cursor-column) (string-width (string-trim-right line)))
                (or (= row command-row)
-                   ;; A restored tmux pane can put the prompt anywhere on screen.
-                   (and previous (string-prefix-p line previous)
-                        (string-match-p (rx word-start (or "vi" "vim" "nvim") word-end)
-                                        (substring previous (length line))))
+                   ;; A restored pane can put the prompt anywhere on screen.
+                   (let ((launch (rx string-start (literal line) (*? nonl) word-start
+                                     (or "vi" "vim" "nvim") word-end)))
+                     (or (emacsvox-eat--vim-wrapped-line screen (1- row) launch)
+                         ;; A completed :! command can remain in the restored shell.
+                         (and (> row 0)
+                              (emacsvox-eat--vim-wrapped-line screen (1- row) (rx string-start "Press ENTER"))
+                              (seq-some (lambda (s) (string-match-p launch s)) (seq-take rows row)))))
                    (and (< command-row (1- (length rows)))
                         (string-match-p
                          (rx (+ digit) ":" (or "sh" "bash" "dash" "zsh" "ksh" "fish") "*")
@@ -512,6 +596,47 @@ Use only the cursor's pane and stop before COMMAND-ROW."
   "Return the visible portion of ROW in WINDOW on SCREEN."
   (when-let* ((line (and (natnump row) (nth row (plist-get screen :rows)))))
     (if window (truncate-string-to-width line (cdr window) (car window)) line)))
+
+(defun emacsvox-eat--vim-review-rows (screen)
+  "Return visible rows in the active Vim window or question on SCREEN.
+Stop at styled status rows and changes of vertical split.  Only inspect
+other rows on an explicit review request."
+  (let* ((rows (plist-get screen :rows))
+         (row (plist-get screen :cursor-row))
+         (status (emacsvox-eat--vim-status screen))
+         (command (emacsvox-eat--vim-status-index screen))
+         (window (emacsvox-eat--vim-window screen))
+         (top (plist-get (emacsvox-eat--application-area screen) :top))
+         (bottom (min command (length rows))))
+    (cond
+     ((or (plist-get status :blocking) (plist-get status :confirmation))
+      (list (plist-get status :message)))
+     ((= row command) (list (plist-get status :text)))
+     ((<= top row (1- bottom))
+      (cl-labels
+          ((boundary (n)
+             (let* ((line (nth n rows))
+                    (start (emacsvox-eat--snapshot-row-start screen n)))
+               (or (not (equal window (emacsvox-eat--vim-window (append (list :cursor-row n) screen))))
+                   (and start (not (string-empty-p line))
+                        (or (emacsvox-eat--vim-read-ruler line)
+                            (= (string-width line) (car (plist-get screen :size))))
+                        (emacsvox-eat--inverse-range-p screen start (+ start (length line))))))))
+        (let ((first row) (last row))
+          (while (and (> first top) (not (boundary (1- first)))) (cl-decf first))
+          (while (and (< (1+ last) bottom) (not (boundary (1+ last)))) (cl-incf last))
+          (cl-loop for n from first to last
+                   for line = (string-trim-right (emacsvox-eat--vim-line screen n window))
+                   ;; Vim pads the view below the end of the file with styled tildes.
+                   until (and (> n row) (equal line "~")
+                              (let ((at (+ (emacsvox-eat--snapshot-row-start screen n)
+                                           (length (truncate-string-to-width
+                                                    (nth n rows) (or (car window) 0))))))
+                                (cl-some (lambda (run)
+                                           (and (<= (car run) at) (< at (cadr run))
+                                                (memq 'foreground-color (plist-get (caddr run) :traits))))
+                                         (plist-get screen :styles))))
+                   collect line)))))))
 
 (defun emacsvox-eat--vim-number-margin (screen row pane line column status)
   "Identify the line-number margin in LINE at ROW and COLUMN within PANE.
@@ -566,6 +691,7 @@ STATUS supplies an already parsed ruler when available."
 
 (defun emacsvox-eat--vim-say (content kind &optional icon)
   "Present CONTENT for KIND using the usual edit tone or optional auditory ICON."
+  (emacsvox-eat--diagnose-output 'presentation-selected 'editor)
   (pcase kind
     ((or 'navigation 'starts-offscreen 'continues-offscreen)
      (emacsvox-eat--submit content (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation
@@ -1684,6 +1810,9 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
                                  ((plist-get to :ruler)
                                   (list 'match-location (format "%s. Match on line %d" message
                                                                 (car (plist-get to :ruler)))))))
+                         (and after (plist-get to :ruler) (not (or mode prompt message))
+                              (not same-display) (emacsvox-eat--vim-resuming-p)
+                              (list 'row (emacsvox-eat--vim-navigation-line after)))
                          (and same-display (not mode) (not prompt) (not (and announcement message))
                               (emacsvox-eat--vim-window-switch keys before after))
                          (and compatible (not (or (plist-get from :confirmation) (plist-get to :confirmation)))
@@ -1726,6 +1855,9 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
     (when announcement
       (setq emacsvox-eat--last-status-text announcement)
       (when (and (or automatic keys) (not (and wrapped-search feedback)))
+        (when-let* ((automatic) ((not (eq emacsvox-eat-verbosity 'terse)))
+                    (reply (emacsvox-eat--vim-shell-output screen (plist-get to :continue-row) command)))
+          (emacsvox-eat--submit reply (emacsvox-eat--facts 'command-output 'command-output-received) 'continuous))
         (emacsvox-eat--vim-say
          (if (and message prior-message (string-prefix-p (concat prior-message ". ") message))
              (substring message (+ 2 (length prior-message))) announcement)

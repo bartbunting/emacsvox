@@ -1,26 +1,25 @@
 #+title: Predictable speech in EAT
-#+date: 2026-12-17
+#+date: 2026-12-18
 #+startup: content
 
-* Proposal for discussion
+* Interaction design and current scope
 
 The goal is equivalent speech in ordinary EAT, tmux and GNU Screen.
-You should be able to start either terminal multiplexer and continue
-working with your usual speech settings without turning on two extra
-switches.
+The Terminal profile now follows a shell, =less=, =fzf= and =alsamixer=
+in recognised windows, including split and nested layouts. Selecting
+Vim is still explicit. Editing and output have independent
+[[*When to reconsider the two switches][automatic settings and overrides]].
 
 Down in a pager should read the line that came into view. Down in Vim
 should read the line under the cursor. Down in a menu should read the
 selected choice, even if the cursor never moves. Down on a volume
 control should read the new level.
 
-Keep the Terminal and Vim profiles. Let the active profile interpret the
-interaction. Share the evidence about the display, the safety checks and
-the standard ways of speaking results.
-
-The first experiment covers a shell and =less= in a single window.
-Keep Vim's command handling and both profiles' keys, settings and defaults
-intact while testing the design with other applications.
+The profile interprets the interaction. Both profiles share display
+bounds, safety checks, review and the usual ways of speaking results.
+Use the [[file:manual/chapters/eat.org::*Speech Access To EAT][EAT guide]] for the controls. The [[file:evidence/eat-audit.org::*Active areas and application results][application checks]] distinguish
+automated evidence from listening still to do. The remaining examples
+under [[*Which applications to try next][candidate applications]] describe future comparisons.
 
 ** First experiment
 
@@ -36,18 +35,33 @@ updates. Enter and Down both request one line at the navigation
 prompt. Enter in a search field submits the query. The original key
 always goes to EAT.
 
+The opening filename can fill a narrow pane. Check the highlighted
+prompt and the final cursor position together. GNU Screen can omit
+the last cell. Only accept that partial match in a recognised Screen
+layout with the preceding path separator and all but the final
+character of the filename, or the filename with a clipped end marker.
+
+With short files the shell can remain visible above the text.
+Compare the rows through the submitted command with the start of
+the display. Keep only the number of matching rows to skip when
+reviewing the same page. This also keeps blank lines inside the file.
+
 A visual bell in GNU Screen can cover the pager prompt or caption.
 When only that row changes, end the current action and keep the
 original bounds for the next key. Check the window again before
 reading the result. Restoring the prompt alone cannot confirm a page.
 
-The [[file:../test/emacsvox-eat-tests.el][replays]] now give one complete page in all four timing cases.
-The [[file:evidence/eat-audit.org::*Shell and pager comparisons][shell and pager comparisons]] cover real applications and speech
-delivery. Emacsvox withholds automatic pages when it detects a split.
-With the status line hidden, it can miss a window change. The next
-steps are to check the results by ear, isolate the active pane and test
-nested layouts. Keep the two alternate-screen switches independent until the
-[[*When to reconsider the two switches][comparisons]] are complete.
+A resize cancels the pending key. EAT can briefly truncate the display
+before the pager redraws. For a direct pager or an identified window,
+check for two distinct matching document rows at the start and the
+return of the navigation prompt in the same area. New input or expiry
+ends this check. A match restores navigation without replaying the key.
+
+The [[file:../test/emacsvox-eat-tests.el][replays]] give one complete page in all four timing cases.
+The original [[file:evidence/eat-audit.org::*Shell and pager comparisons][shell and pager comparisons]] used a single window.
+That version withheld pages on detecting a split. Subsequent work
+isolates the active pane before comparing document rows. An unmarked
+window change can still be impossible to detect.
 
 * Baseline before the first experiment
 
@@ -134,8 +148,8 @@ slower redraw.
 
 ** Give applications one view of the active area
 
-Use a common internal interface to locate the area receiving input.
-Keep the differences between layouts in three small adapters.
+The [[file:../lisp/integrations/emacsvox-eat-layout.el][layout code]] works from the redacted screen. It keeps the complete
+display for explicit review and identifies the part receiving input.
 
 - *Ordinary EAT.* Start with the visible terminal display. Preserve the
   separate collection of new output that scrolls out of view.
@@ -146,12 +160,14 @@ Keep the differences between layouts in three small adapters.
   line. The window shown in a region can change while its bounds stay
   the same.
 
-Each adapter reports the bounds, the cursor relative to those bounds
-and any reliable evidence that the active window or area changed. Give
-application handlers only the corresponding redacted text and styles.
-Keep Vim's own splits and status lines inside that view. The shell,
-completion, pager, menu and Vim handlers can then work the same way in
-all three layouts.
+The active view has its own rows, styles and cursor. Its layout lists
+the enclosing regions, their window identities where available, and
+half-open bounds in rows and display columns. Repeatedly narrow the
+view at complete borders and adjacent status lines. Refuse an invalid
+cut through a wide cell, an ambiguous shared caption or more than eight
+layers. A recognised outer status line can remain in the view. Use
+=emacsvox-eat--application-area= to exclude it from the application.
+Vim's own splits and status lines belong inside these bounds.
 
 A confirmed switch ends the old interaction even if both windows show
 identical prompts. A clock refresh leaves it alone. When the multiplexer
@@ -194,19 +210,20 @@ usable over SSH without installing anything on the remote host.
 
 ** When to reconsider the two switches
 
-During the experiments, keep editing and output independent and off by
-default for each new process. Apply the same policy to both multiplexers.
-Editing enables shell edit feedback. Output enables shell replies and
-page reading. A direct pager still reads automatically with foreground
-speech at normal verbosity. Hiding a status line cannot grant permission
-to read a page.
+Automatic is the starting choice for both editing and output in each
+process. Require a recognised window number in the current status line,
+caption or enclosing layout. A clock alone cannot enable either. Editing
+also needs evidence of a shell field or finder query. Output covers
+shell replies, pages and control results. On permits other layouts
+subject to the same checks on the result. Off suppresses that category
+in the multiplexer. Both choices leave direct application results and
+Vim independent. The focused settings menu can restore Automatic.
 
-Before proposing automatic feedback for a layout, verify the comparisons
-above, protected input and the ability to silence unwanted speech. The
-output switch also affects empty Return in line mode. Separate that input
-behaviour from any change to speech defaults so that recognising a pane
-can never submit a blank answer. Decide whether to retain the switches as
-overrides after listening tests.
+Only explicit On for output permits the empty Return workaround in line
+mode. Keep its separate prompt and input checks even when the layout
+looks certain. Reconsider the defaults if listening shows false matches,
+unwanted interruptions or gaps in common layouts. A hidden status row
+can still prevent identification or conceal a window change.
 
 * Who interprets each action
 
@@ -225,16 +242,25 @@ recognise a complete result and what ends the interaction. Turning a page
 completes one action. The pager remains active for the next. Keep the
 interface private while testing these choices.
 
-Leave key delivery, redaction, timers, cancellation, speech preferences
-and presentation in shared code. A new application should be able to
-reuse them without adding tests for its name throughout the EAT observer.
-Keep EAT accessors at the point of observation so the same interpretations
-can eventually be tried with another terminal such as vterm.
+The [[file:../lisp/integrations/emacsvox-eat-activity.el][activity code]] associates a delivered key with a previous view and
+a deadline. It checks the calling shell on return. The [[file:../lisp/integrations/emacsvox-eat-finder.el][finder]] and
+[[file:../lisp/integrations/emacsvox-eat-mixer.el][mixer]] recognise displayed fields and describe confirmed changes.
+The [[file:../lisp/integrations/emacsvox-eat-core.el][observer]] handles settling, interruption and presentation. Shell replies
+and pages share the existing submission path. Vim keeps its command
+history and mode checks.
+
+To add an interaction, first specify the evidence that distinguishes
+it from a shell prompt or ordinary output. Replay a partial redraw,
+an unrelated update, a complete action and a return to the caller.
+Reuse input delivery, the active view and standard speech operations.
+Avoid checking for an executable throughout the observer. Keep EAT
+accessors at the point of observation so interpretations can eventually
+be tried with another terminal such as vterm.
 
 ** Keep three lifetimes separate
 
-1. Each EAT buffer has a selected profile and two switches. A fresh
-   terminal process resets them. The profile limits how keys may be
+1. Each EAT buffer has a profile, editing and output choices and a
+   temporary pause. Restarting resets them. The profile limits how keys may be
    interpreted. Emacs owns local draft edits. Discard provisional evidence
    if sending fails. Input that reaches a multiplexer may still be a
    command for the multiplexer itself.
@@ -367,10 +393,11 @@ matching rules. Try both full-screen and part-height layouts.
    application regains control in both cases. Preserve any genuine output
    it produces. A cancelled search must never sound like a selection.
 
-Repeat inside both multiplexers. The preview belongs to the finder even
-if it looks like another pane. If this exercise requires special cases
-for fzf in key delivery, timing or speech policy, revise the common
-interface before adding more applications.
+The finder uses the bold query prompt, adjacent count and inverse
+selection. A query and a changing count can arrive before the selection.
+Reserve that view until it settles. Use the list width to exclude a
+preview even if it contains another query or a plausible match. Keep
+partial-height displays out of ordinary output collection.
 
 * Vim as a test of the design
 
@@ -417,17 +444,15 @@ it ran. Never infer a shell result from the expiry of a timer.
   the shell without changing displays. Require the pending quit and fresh
   shell evidence on that path. Preserve ordinary direct exit and reset.
 - A shell escape such as =:!echo hello= can temporarily leave the alternate
-  screen. Preserve Vim through its continuation prompt and resume editing
-  on Return. In a synthetic replay both builds submitted the prompt alone,
-  then the generic screen-entry announcement on return. The next =j= read
-  the correct line. A later experiment should compare this with hearing
-  the command result followed by the prompt, then the restored editor line.
+  screen. Preserve Vim and identify the reply from its visible boundaries.
+  Read it before the continuation prompt. When the boundary is unclear,
+  keep the prompt and omit the uncertain text. On Return, read the
+  restored editor line without announcing another application screen.
 - Switching windows in either multiplexer can hide a running Vim. Drop
   pending keys and selection evidence on a confirmed switch. Keep the
-  explicit profile choice local to the EAT buffer. Until the new view
-  provides fresh evidence, withhold Vim command guesses. Use ~C-e q a~
-  to choose Terminal at a shell. Automatic restoration would require
-  a dependable way to identify the returning application.
+  explicit profile choice local to the EAT buffer. Wait for new editor
+  evidence before interpreting commands again. Use ~C-e q a~ to choose
+  Terminal at a shell or to reselect Vim in an unfamiliar view.
 
 * Other cases that should constrain the design
 
@@ -453,18 +478,15 @@ it ran. Never infer a shell result from the expiry of a timer.
   and status as the live application changes. Reviewing it cannot send a
   key, satisfy a pending action or restore stale live feedback.
 
-* Which applications to try next
+* Adjustable controls in an audio mixer
 
-Prioritise interactions that can improve several programs. These are
-candidates for testing and design, with a specific result to listen for
-in each case. Add a dedicated adapter only where shared behaviour falls
-short.
+The [[file:../lisp/integrations/emacsvox-eat-mixer.el][mixer recogniser]] matches the English item header, the bracketed
+control name and the value or switch in its column. It can wait for
+the label and slider to agree across updates.
 
-** Adjustable controls in an audio mixer
-
-After =less= and =fzf=, try [[https://man.archlinux.org/man/alsamixer.1.en][alsamixer]]. Moving between controls changes
-what you are adjusting. Moving a slider changes its value while focus
-stays put. These actions need different speech.
+Moving between controls in [[https://man.archlinux.org/man/alsamixer.1.en][alsamixer]] changes what you are adjusting.
+Moving a slider changes its value while focus stays put. These actions
+need different speech.
 
 - On entering a control, say “Master, 60 percent, unmuted.” Announce
   the device and playback or capture view on entry or when they change.
@@ -475,15 +497,21 @@ stays put. These actions need different speech.
   the same. Preserve per-channel differences. Zero volume alone cannot
   establish mute. Say whether capture is enabled when the mixer shows it.
 
-Read only states the display confirms. Compare with [[https://github.com/tsowell/wiremix][wiremix]] for PipeWire
-to check that the same feedback works while peak meters move. Leave
-meter activity and neighbouring controls quiet and available for review.
+Read only states the display confirms. Leave changing meters and
+neighbouring controls quiet and available for review. A future comparison
+with [[https://github.com/tsowell/wiremix][wiremix]] for PipeWire can test whether this transfers to a different
+mixer with peak meters.
 
 Keep the existing [[file:../lisp/integrations/amixer.el][Emacs mixer controls]] separate. Read the displayed result
 the same way locally and over SSH. EAT must never issue an extra mixer
 command or redirect speech. Muting the device carrying speech can silence
 the confirmation. Use synthetic displays for mute tests and a separate
 speech device for live listening.
+
+* Which applications to try next
+
+These are candidates for comparison. Add a dedicated adapter only
+where shared behaviour falls short.
 
 ** Prompts and decisions
 
@@ -511,32 +539,33 @@ speech device for live listening.
 
 * Review a result or recover from a wrong guess
 
-Offer an on-demand explanation of the active layout, profile, interaction
-and last decision. For example, “Terminal profile. GNU Screen. Pager.
-Page held for review because the document bounds are uncertain.”
-Report uncertainty explicitly when the layout itself is unknown.
+The [[file:manual/chapters/eat.org::*Explicit Review Commands][review commands]] work locally without repeating the key that
+changed the display.
 
-Extend the existing [[file:manual/chapters/eat.org::*Explicit Review Commands][review commands]] so you can hear the active area
-again without repeating the key that changed it. If the bounds are
-uncertain, explain why and offer row or frozen review. Reading the whole
-terminal should remain an explicit choice.
+- ~C-e q b~ reads the active area. Prefer the document, active editor
+  window, finder field and match, or selected control. If the bounds
+  are uncertain, offer row or frozen review. Reading the whole terminal
+  remains an explicit choice.
+- ~C-e q e~ gives the selected profile, layout, interaction and reason
+  for the last speech decision. A clock update can leave that decision
+  relevant. A new key starts afresh. Distinguish a silent ready prompt
+  from a missing one, and an editing restriction from an output choice.
+  Report a pending or expired action even when the new display is
+  unrecognisable. Capture the explanation and active area with frozen
+  review.
+- ~C-e q z~ pauses or resumes automatic interpretation in this terminal.
+  Keep review and normal key delivery available. Discard pending feedback
+  on both transitions. The next action uses the current display.
 
-Try a temporary pause for automatic interpretation in this terminal.
-Keep local review and normal key delivery available. On resuming,
-recheck the current view and discard pending feedback from before or
-during the pause. Test the behaviour before choosing any new bindings
-or settings.
+Opt-in =eat-output-decision= records contain fixed decisions and reasons
+plus the terminal, generation and update identifiers. Omit commands,
+filenames and screen text. Selecting speech cannot prove delivery.
 
-Extend the existing opt-in =eat-output-decision= records with fixed reasons
-such as “waiting for a pager prompt”, “page incomplete at deadline” or
-“alternate output off”. Include the terminal, generation and update IDs.
-Omit commands, filenames and screen text. Distinguish selecting speech
-from delivering it.
-
-Keep the current screen announcement during the first experiment. Then
-compare it by ear with going straight to the first page when a pager is
-confirmed. Keep an orientation cue for an unidentified display change.
-Make that listening decision separately from recognising the document.
+For a confirmed direct pager, finder or mixer, the first result serves
+as orientation. A pending launch can defer the entry announcement until
+its original deadline. On expiry, announce an unidentified application
+screen once if it is still eligible. Stop, review, pause and exit
+cancel that delayed announcement.
 
 * Ideas from other screen readers
 
@@ -613,12 +642,11 @@ leave the page available for review without restarting speech.
    rapid adjustments in =alsamixer=. Move to a second control and deliver
    a late update for the first. The second control should be the last
    thing heard. Toggle mute at zero volume and verify the announcement.
-4. Keep Vim regression tests running from the first stage. Once the other
-   applications pass, try sharing one helper at a time with Vim.
-   With both alternate switches enabled, repeat Normal and Insert =j=,
-   command completion, paged recovery, split movement, delayed search,
-   silent yank, shell escape and failed and successful quits. Check
-   the active profile and speech order.
+4. Keep Vim regression tests running throughout. Repeat Normal and
+   Insert =j=, command completion, paged recovery, split movement,
+   delayed search, silent yank, shell escape and failed and successful
+   quits. Check the profile and speech order with the Terminal choices
+   on Automatic, On and Off.
 
 ** Check every stage
 

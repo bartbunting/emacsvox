@@ -427,10 +427,22 @@ Read only an unanswered question ending in a colon, never input after it."
                 ((string-match "\\`? \\([^:]+:\\)\\'" prompt)))
       (emacsvox-eat--bounded-focus-text (match-string 1 prompt)))))
 
+(defun emacsvox-eat--arrow-scroll-area (snapshot)
+  "Locate the document bounds for a generic scroll in SNAPSHOT.
+Respect the output choice inside recognised windows. Elsewhere a
+single verified shift can be useful even in an unknown application."
+  (let* ((pager (plist-get snapshot :pager))
+         (area (or pager (emacsvox-eat--application-area snapshot))))
+    (cond
+     ((or (plist-get pager :search) (plist-get pager :notice)) nil)
+     ((plist-get pager :direct) pager)
+     ((or pager (plist-get area :window) (plist-get area :layout))
+      (and (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output area) area))
+     (t (list :top 0 :bottom (cdr (plist-get snapshot :size)))))))
+
 (defun emacsvox-eat--arrow-scroll-row (diff snapshot)
   "Return the row exposed by a single vertical arrow in DIFF and SNAPSHOT.
-A recognised pager and its arrows share document bounds.  For other
-programs require a stationary cursor on the last terminal row."
+Require a stationary cursor on the last application row."
   (when-let* ((navigation (plist-get diff :navigation))
               ((eq (plist-get navigation :unit) 'arrow))
               ((equal (plist-get navigation :count) 1))
@@ -439,7 +451,7 @@ programs require a stationary cursor on the last terminal row."
               ((not (plist-get diff :size-changed)))
               ((not (plist-get diff :alternate-screen-changed)))
               (height (cdr (plist-get snapshot :size)))
-              (area (or (plist-get snapshot :pager) (list :top 0 :bottom height)))
+              (area (emacsvox-eat--arrow-scroll-area snapshot))
               (prompt (1- (plist-get area :bottom)))
               ((>= (- prompt (plist-get area :top)) 3))
               ((not (or (plist-get diff :prompt-output)
@@ -571,6 +583,7 @@ resulting rendered input or history row without its observed prompt prefix."
   "Present observed terminal editing movement in DIFF and SNAPSHOT."
   (when-let* ((content
                (emacsvox-eat--main-screen-navigation-text diff snapshot)))
+    (emacsvox-eat--diagnose-output 'presentation-selected 'input-movement)
     (emacsvox-eat--submit
      content
      (emacsvox-eat--facts
@@ -594,6 +607,7 @@ resulting rendered input or history row without its observed prompt prefix."
                (not
                 (equal identity
                        emacsvox-eat--last-focus-presentation-identity)))
+      (emacsvox-eat--diagnose-output 'presentation-selected 'focus)
       (emacsvox-eat--submit
        (format
         (if (eq (plist-get focus :kind) 'highlight)

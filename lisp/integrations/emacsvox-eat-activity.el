@@ -1,0 +1,262 @@
+;;; emacsvox-eat-activity.el --- Track actions across EAT application redraws  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: Emacsvox contributors
+;; Maintainer: Emacsvox contributors
+;; Keywords: accessibility, terminals
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Keep the recognised display across keys, but retain an action only
+;; until a matching result, cancellation or its original deadline.
+;; Application readers return data. They never send keys or speak.
+
+;;; Code:
+
+(require 'emacsvox-eat-finder)
+(require 'emacsvox-eat-mixer)
+(eval-when-compile (require 'cl-lib))
+
+(defvar emacsvox-eat--navigation-timeout)
+(defvar emacsvox-eat--completion-timeout)
+(defvar emacsvox-eat--alternate-screen-output)
+(defvar emacsvox-eat--alternate-screen-editing)
+(defvar emacsvox-eat-verbosity)
+(declare-function emacsvox-eat--diagnose-output "emacsvox-eat-output" (decision reason))
+(declare-function emacsvox-eat--unconfirmed-entry "emacsvox-eat-core" (action))
+(defconst emacsvox-eat--activity-view-timeout 3.0
+  "Maximum association in seconds for a full application view repaint.")
+
+(defvar-local emacsvox-eat--activity-action nil
+  "Action awaiting a change in the current application.")
+
+(defun emacsvox-eat--cancel-activity-action ()
+  "Forget this application's pending action without changing its display."
+  (when-let* ((timer (plist-get emacsvox-eat--activity-action :timer)))
+    (cancel-timer timer))
+  (setq emacsvox-eat--activity-action nil))
+
+(defun emacsvox-eat--expire-activity-action (buffer action)
+  "Release ACTION if it still belongs to BUFFER."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (eq action emacsvox-eat--activity-action)
+        (unless (eq (plist-get action :operation) 'launch)
+          (emacsvox-eat--diagnose-output 'retained 'activity-unconfirmed))
+        (emacsvox-eat--cancel-activity-action)
+        (emacsvox-eat--unconfirmed-entry action)))))
+
+(defun emacsvox-eat--begin-activity-action (activity operation &optional edit count)
+  "Wait for OPERATION in ACTIVITY, optionally verifying EDIT of COUNT keys."
+  (let* ((delay (pcase operation
+                  ('view emacsvox-eat--activity-view-timeout)
+                  ((or 'launch 'edit) emacsvox-eat--completion-timeout)
+                  (_ emacsvox-eat--navigation-timeout)))
+         ;; Reserve mutable slots so updates preserve the identity held
+         ;; by the expiry timer even when plist-put prepends new keys.
+         (action (list :before activity :operation operation :edit edit :count count
+                       :timer nil :entry nil :partial nil :deadline (+ (float-time) delay))))
+    (emacsvox-eat--cancel-activity-action)
+    (setq emacsvox-eat--activity-action
+          (plist-put action :timer
+                     (run-at-time delay nil
+                                  #'emacsvox-eat--expire-activity-action (current-buffer) action)))))
+
+(defun emacsvox-eat--activity-output-p (activity)
+  "Whether ACTIVITY may present automatic results in this terminal."
+  (and (or (plist-get activity :direct)
+           (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output (plist-get activity :area)))
+       (not (eq emacsvox-eat-verbosity 'terse))))
+
+(defun emacsvox-eat--activity-key (activity event action direction count)
+  "Classify COUNT copies of EVENT with ACTION and DIRECTION in ACTIVITY."
+  (let ((operation
+         (pcase (plist-get activity :kind)
+           ('mixer (emacsvox-eat--mixer-operation event direction))
+           ('finder
+            (cond
+             ((eq action 'submit) 'accept)
+             ((memq event '(escape 27 3 7)) 'cancel)
+             ((or (memq direction '(up down)) (memq event '(14 16 prior next))) 'move)
+             ((or action (and (characterp event) (>= event 32))) 'edit))))))
+    (if operation
+        (emacsvox-eat--begin-activity-action activity operation action count)
+      (emacsvox-eat--cancel-activity-action))
+    operation))
+
+(defun emacsvox-eat--calling-shell (screen)
+  "Identify the shell in SCREEN without saving its command.
+Keep the prompt, the submitted row number and a fingerprint of that row.
+Require the same command and prompt before speaking intervening results."
+  (when-let* ((rows (plist-get screen :rows))
+              (row (plist-get screen :cursor-row))
+              (line (nth row rows))
+              (first (or (when-let* (((> row 0)) (prior (nth (1- row) rows)))
+                           (and (= (string-width prior) (car (plist-get screen :size))) prior))
+                         line))
+              ((string-match (rx string-start (group (*? anything) (any "$#%❯") (+ blank))
+                                 (not blank)) first))
+              (prompt (match-string 1 first))
+              ((emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take rows row))))
+    (list :prompt prompt :row row :fingerprint (secure-hash 'sha256 line))))
+
+(defun emacsvox-eat--remember-caller (screen)
+  "Remember a possible calling shell before SCREEN scrolls or clears.
+This cannot identify a particular application or confirm it started."
+  (when-let* ((parent (emacsvox-eat--calling-shell screen)))
+    (emacsvox-eat--begin-activity-action
+     (list :area (emacsvox-eat--application-area screen) :parent parent
+           :direct (not (plist-get screen :alternate-screen))) 'launch)))
+
+(defun emacsvox-eat--resumed-field (old new activity operation)
+  "Locate a restored prompt drawn over the old application.
+Check the exact prefix in OLD, the known calling prompt and the cursor
+in NEW. Retain the offset while typing at this prompt. OPERATION must
+be a cancellation for the first such redraw of ACTIVITY."
+  (when-let* ((row (plist-get new :cursor-row))
+              ((not (eq (plist-get new :cursor-type) :invisible)))
+              ((equal (plist-get old :size) (plist-get new :size)))
+              (prior (nth row (plist-get old :rows)))
+              (line (nth row (plist-get new :rows)))
+              (continued
+               (or (and (eql row (plist-get old :cursor-row)) (plist-get old :shell-start))
+                   (when-let* (((eq operation 'cancel))
+                               (prompt (plist-get (plist-get activity :parent) :prompt))
+                               (cut (cond
+                                     ((and (plist-get activity :field)
+                                           (eql row (plist-get old :cursor-row)))
+                                      (emacsvox-eat--column-index prior (plist-get old :cursor-column)))
+                                     ((and (string-match-p (rx string-start "└" (+ "─") "┘"
+                                                              string-end) prior)
+                                           (string-suffix-p "─┘" line)) 0))))
+                     (cons cut prompt))))
+              (cut (car continued))
+              ((<= cut (length prior)))
+              (prefix (concat (substring prior 0 cut) (cdr continued)))
+              ((string-prefix-p prefix line))
+              ((or (plist-get old :shell-start)
+                   (= (string-width prefix) (plist-get new :cursor-column)))))
+    continued))
+
+(defun emacsvox-eat--activity-return (activity screen operation)
+  "Confirm the calling shell's result in SCREEN after OPERATION in ACTIVITY."
+  (when-let* ((parent (plist-get activity :parent))
+              (prompt (emacsvox-eat--alternate-prompt screen))
+              ((equal prompt (plist-get parent :prompt)))
+              (rows (plist-get screen :rows))
+              (row (plist-get parent :row))
+              (end (plist-get screen :cursor-row))
+              ((< row end)))
+    (let* ((line (nth row rows))
+           (results
+            (cond
+             ((plist-get screen :shell-start) nil)
+             ((equal (secure-hash 'sha256 line) (plist-get parent :fingerprint))
+              (emacsvox-eat--list-slice rows (1+ row) end))
+             ;; Screen without alternate buffer support can print the
+             ;; result beside the old query. Require the actual output.
+             ((and (eq operation 'accept) (plist-get activity :choice)
+                   (equal (string-trim-right (emacsvox-eat--application-tail (nth (1- end) rows)))
+                          (concat "> " (substring (plist-get activity :field) 0
+                                                  (plist-get activity :point))
+                                  (plist-get activity :choice))))
+              (list (plist-get activity :choice))))))
+      (list :prompt prompt :output (and results (emacsvox-eat--bounded-output results))))))
+
+(defun emacsvox-eat--observe-activity (old new eligible)
+  "Return NEW with the recognised activity after OLD.
+ELIGIBLE permits starting an opening announcement. The application
+continues to own its display when automatic feedback is disabled."
+  ;; The calling row and cursor offsets are relative to the previous
+  ;; size. No action, including a pending return, can outlive a resize.
+  (when (and emacsvox-eat--activity-action (not (equal (plist-get old :size) (plist-get new :size))))
+    (emacsvox-eat--cancel-activity-action))
+  (let* ((prior (plist-get old :activity))
+         (operation (plist-get emacsvox-eat--activity-action :operation))
+         (entry (plist-get emacsvox-eat--activity-action :entry))
+         (origin (plist-get emacsvox-eat--activity-action :before))
+         (area (emacsvox-eat--application-area new))
+         (resumed (and (or prior (plist-get old :shell-start))
+                       (emacsvox-eat--resumed-field old new prior operation)))
+         (current (unless (or resumed (plist-get new :pager)
+                              (plist-get emacsvox-eat--alternate-submission :pager-action))
+                    (or (emacsvox-eat--finder-display new area)
+                        (emacsvox-eat--mixer-display new area))))
+         (continuing (and prior current (eq (plist-get prior :kind) (plist-get current :kind))))
+         (same (and continuing
+                    (emacsvox-eat--same-area-p (plist-get prior :area) area)
+                    (equal (plist-get old :size) (plist-get new :size)))))
+    (when resumed (setq new (plist-put new :shell-start resumed)))
+    (cond
+     (current
+      (let* ((caller (cond (same prior)
+                           ((and (eq operation 'launch)
+                                 (emacsvox-eat--same-window-p (plist-get origin :area) area))
+                            origin)))
+             (direct (and (not (or (plist-get area :window) (plist-get area :layout)))
+                          (or (plist-get caller :direct)
+                              (and continuing (plist-get prior :direct))
+                              (and old (not (plist-get old :alternate-screen))))))
+             (parent (plist-get caller :parent))
+             (activity (append current (list :area area :direct direct :parent parent))))
+        (emacsvox-eat--cancel-submission)
+        (unless same
+          (emacsvox-eat--cancel-activity-action)
+          (when (and eligible (not prior) (emacsvox-eat--activity-output-p activity))
+            (emacsvox-eat--begin-activity-action activity 'open)
+            (when entry (setf (plist-get emacsvox-eat--activity-action :entry) t))))
+        (plist-put new :activity activity)))
+     ((or prior (memq operation '(accept cancel)))
+      (unless (memq operation '(accept cancel)) (emacsvox-eat--cancel-activity-action))
+      (plist-put new :activity-exit t))
+     (t new))))
+
+(defun emacsvox-eat--finish-activity-return (screen)
+  "Check the original action and caller at speech time, after SCREEN settles."
+  (when-let* ((action emacsvox-eat--activity-action)
+              (op (plist-get action :operation))
+              ((memq op '(accept cancel)))
+              ((< (float-time) (plist-get action :deadline)))
+              (before (plist-get action :before))
+              ((emacsvox-eat--activity-output-p before))
+              ((emacsvox-eat--same-window-p (plist-get before :area) (emacsvox-eat--application-area screen)))
+              (result (emacsvox-eat--activity-return before screen op)))
+    (emacsvox-eat--cancel-activity-action)
+    result))
+
+(defun emacsvox-eat--activity-result (activity)
+  "Return a confirmed change in ACTIVITY, consuming only the matching action."
+  (when-let* ((action emacsvox-eat--activity-action)
+              ((< (float-time) (plist-get action :deadline)))
+              (before (plist-get action :before))
+              ((not (plist-get activity :incomplete)))
+              ((not (plist-get action :partial)))
+              ((eq (plist-get before :kind) (plist-get activity :kind)))
+              ((emacsvox-eat--activity-output-p activity))
+              (op (plist-get action :operation))
+              (text (pcase (plist-get activity :kind)
+                      ('mixer (emacsvox-eat--mixer-result before activity op))
+                      ('finder (emacsvox-eat--finder-result before activity op)))))
+    (emacsvox-eat--cancel-activity-action)
+    text))
+
+(provide 'emacsvox-eat-activity)
+;;; emacsvox-eat-activity.el ends here

@@ -666,11 +666,10 @@ Recorded on 2026-12-15 and 2026-12-16.
   arrow in a pager. The overlap above the status line must show the
   direction. Four less configurations confirmed the expected lines.
   Page jumps and ambiguous changes add no scroll announcement.
-- Accepted, medium priority, =1a9bace9a=. For shells inside tmux, use
-  ~C-e S t~ or ~M-x emacsvox-eat-toggle-alternate-screen-editing~.
-  This enables verified typing, horizontal movement and deletion in
-  the Terminal profile. It starts off for each new process. Other
-  programs can use the same keys. Vim and output speech are unchanged.
+- Accepted, medium priority, =1a9bace9a=. The original switch enabled
+  verified typing, horizontal movement and deletion inside tmux.
+  The subsequent [[*Active areas and application results][layout checks]] led to Automatic with an independent
+  editing override.
 - Accepted, high priority, =dc3388ae8=. Warn that a program can visibly
   echo a password. A synthetic reply confirmed that automatic speech
   skipped the echo and explicit reading and frozen review included it.
@@ -828,20 +827,28 @@ in semi-character mode with automatic speech on.
 3. Run =seq 1 200 | less=. Press Down twice and Up once. Expect two
    successive bottom rows, then the new top row. A 34-row terminal
    gave “34”, “35” and “2”. Press q to exit.
-4. Run =tmux -L eat-audit-$$ -f /dev/null new-session=. At the inner
-   prompt, press ~C-e S t~. Wait for “Editing on alternate screens on”
-   and press ~q~. Type =echo hello= and press Left, Right and Control-W.
+4. Run =tmux -L eat-audit-$$ -f /dev/null new-session=. Check the
+   recognised window with ~C-e q e~. Leave editing and output on
+   Automatic. Type =echo hello= and press Left, Right and Control-W.
    Expect “o”, “End of terminal row” and the deletion cue with “hello”.
    Check for overlap and press ~C-c C-c~ to cancel the unfinished line.
-5. With normal feedback and the ready cue selected, press ~C-e S o~.
-   Wait for “Output on alternate screens on” and press ~q~. Run
-   =echo hello=. Listen for “hello” once followed by the ready cue.
-   Press ~C-e q r~ and then ~p~ to hear “hello” again. Press ~q~.
-   With no draft, press ~C-c C-l~ and then Return. Expect one ready cue.
-   Press ~C-c C-j~ and run =exit= to leave tmux.
+5. With normal feedback and the ready cue selected, run =echo hello=.
+   Listen for “hello” once followed by the cue. Press ~C-e q r~ and
+   then ~p~ to hear “hello” again. Press ~q~. Run =clear= and listen
+   for the cue alone. For the empty Return workaround, first choose
+   On with ~C-e S o 2~ and close the menu. Check the prompt and draft,
+   then press ~C-c C-l~ and Return. Expect one ready cue. Press ~C-c C-j~
+   and run =exit= to leave tmux.
 6. In the outer disposable shell run =echo done && exit 7=. Check
    whether “done” and the notice of status seven are both clear.
    Bash may also print “exit”.
+7. In fresh sessions repeat the [[file:../manual/chapters/eat.org::*Read a file with less][less]], [[file:../manual/chapters/eat.org::*Filter a list with fzf][finder]] and [[file:../manual/chapters/eat.org::*Check a control in alsamixer][mixer]] exercises
+   directly and in split windows. Keep speech on a separate device for
+   mixer changes. Listen for the first result, rapid moves, interruption
+   and the return to the shell. Compare ~C-e q b~, ~C-e q e~ and
+   ~C-e q z~ with the full display in frozen review.
+8. Select Vim with ~C-e q a~. Compare movement, completion, ~:!echo hello~
+   and failed and successful quits across a pane switch and over SSH.
 
 * Evidence still needed
 
@@ -866,13 +873,12 @@ found while developing the new control. Two were high and one was medium.
 
 ** Decision and scope
 
-Editing on alternate screens intentionally covers typing, movement
-and deletion. It leaves results silent because an application can
-redraw unrelated panes or its status bar. The independent output switch
-in =ffbd95cc1= starts off for each new process. The menu in =7ce10460e=
-leaves it out of Save defaults. Use ~C-e S o~ or
-~M-x emacsvox-eat-toggle-alternate-screen-output~. See the
-[[file:../manual/chapters/eat.org::*Hear a shell inside tmux or GNU Screen][tmux guide]] for limits and safe ways to review a quiet reply.
+The first editing switch covered typing, movement and deletion.
+The independent output switch in =ffbd95cc1= started off for each
+new process. The menu in =7ce10460e= excluded it from Save defaults.
+The [[*Active areas and application results][current policy]] enables speech automatically for recognised layouts
+and keeps empty Return opt-in. See the [[file:../manual/chapters/eat.org::*Hear a shell inside tmux or GNU Screen][tmux guide]] for limits and safe
+ways to review a quiet reply.
 
 ** U-08. Medium. Empty Return in line mode. Workaround in 39a1edbc4.
 
@@ -969,10 +975,10 @@ checks in fresh graphical sessions with disposable terminals.
   over the prompt or caption. After the bell, Up and Enter each read
   the newly exposed line. A replay that switched windows while the
   message was visible stayed quiet.
-- In separate checks, horizontal and vertical splits in both multiplexers
-  suppressed automatic page reading. This avoids reading an inactive
-  pane but leaves the active pane for review. Vim 9.1 retained movement
-  in Normal mode, literal input in Insert mode and the return to the
+- At this stage, horizontal and vertical splits in both multiplexers
+  suppressed automatic page reading. The subsequent [[*Active areas and application results][active area checks]]
+  cover reading within a split. Vim 9.1 retained movement in Normal
+  mode, literal input in Insert mode and the return to the
   Terminal profile on exit in all three environments.
 
 For each EAT package, a separate replay sent the opening page, Space,
@@ -991,3 +997,123 @@ the experiment took 35 to 39 ms with 1,000 scrollback lines and 36 to
 to 0.70 ms and 6.6 to 6.9 ms respectively before the change. These
 replays delivered the redraw immediately and excluded the settling
 delay, synthesis and playback.
+
+* Active areas and application results
+
+The [[file:../eat-interaction-design.org][interaction design]] now follows a recognised window automatically.
+Editing and output can be overridden separately. Only explicit On
+for output enables the line-mode workaround for empty Return. The
+[[file:../manual/chapters/eat.org::*Choose editing and output independently][EAT settings guide]] describes the scope of each choice.
+
+** What the application checks established
+
+Fresh graphical Emacs 31.0.90 sessions used Bash, tmux 3.6 and GNU
+Screen 4.09.01 in private terminals with synthetic data. The checks
+compared the speech requests in order, including expected silence.
+EAT 0.9.4 from NonGNU ELPA and the pinned revision =c10a9b8d6= share
+a version number. The runs checked the loaded files separately.
+
+- In horizontal and vertical splits, the active area followed the
+  cursor and excluded the other pane. Both orders of nesting covered
+  editing, Tab, a shell reply, =clear=, opening =less=, Space, Enter
+  and both vertical arrows. Replays varied the timing of updates from
+  the inactive pane and switched windows during an unfinished action.
+- After =cd sr= in the test home directory, Tab read =src/=. After
+  =clear= the configured feedback gave the ready cue or the prompt
+  text. In a 39-column pane an expanded path filled the bottom row
+  of =less=. The cursor could land on the divider in tmux, and GNU
+  Screen could omit the last character. On either side of each split,
+  speech now includes the first page, the next page on Space and each
+  newly exposed line. GNU Screen left earlier output above a second,
+  two-line file. Opening it and pressing ~C-e q b~ each read only
+  the two lines. All nine layouts passed in semi-character mode
+  with the installed package and in character mode with the pinned
+  revision. Both builds also passed the long and short file checks
+  with the multiplexers nested in either order.
+- A direct =less= could lose the pager after opening it. Resizing
+  reproduced the loss directly and with a Screen caption. EAT reported
+  a document row at the cursor before the pager restored its prompt.
+  The new checks shrink and enlarge the display, read the active area
+  and press Enter. No old page turn speaks after the size changes.
+- A pipe, shell alias, =man=, =git log= and =git diff= exercised cases
+  where the caller alone cannot establish a pager. A verified one-row
+  scroll can answer an arrow above the status line. Full pages still
+  require pager evidence. Short output and a missing file did not
+  establish a pager. Text menus such as =whiptail= and the staging
+  prompt in =git add -p= remain candidates for better feedback.
+- =fzf= 0.67.0 exercised entry, filtering, a preview, a change of
+  selection, no matches, acceptance and cancellation. The mixer test
+  used =alsamixer= from alsa-utils 1.2.15.2 with a simulated ALSA
+  device. It covered rapid adjustments, unequal channels, playback
+  mute at zero volume, capture and the return to the shell. No system
+  audio controls changed.
+- With the Vim profile selected, =j= moved in Normal mode and inserted
+  text in Insert mode. Review followed the active editor split.
+  A local pseudo-terminal delayed replies by 175 ms between nested
+  multiplexers. Switching the outer pane before a search returned
+  suppressed the late result. On return, the next movement read the
+  expected line. A visible =vim= command also allowed the shell escape
+  reply, continuation prompt, restored line and successful quit to be
+  identified in both layouts. A launcher script can hide the evidence
+  needed to recognise the restored shell. An actual SSH connection
+  and remote terminal configuration remain untested.
+- The review keys read the active area and described the decision
+  before and during a pause. Resuming did not replay a page. Tests
+  used distinct text in inactive panes, previews, protected input
+  and concealed cells. Decision records contained fixed reasons and
+  identifiers. With both packages a paste echo arriving in one
+  update stayed quiet. When the terminal paused partway through a
+  word, speech included part of the paste. The decision records
+  contained no pasted text. The [[*Decisions][partial paste ambiguity]] and EAT's
+  limits on concealment still apply.
+
+** Limits seen during the checks
+
+On Emacs 31, EAT 0.9.4 could lose updates containing terminal graphics.
+The mixer check used ~NCURSES_NO_UTF8_ACS=1 alsamixer -D sim~ with the
+simulated device. The pinned revision rendered the original borders.
+A hidden or customised status line can prevent recognition. The
+explicit overrides cannot reveal an unmarked window switch.
+
+A side-by-side GNU Screen test used a 171-column, 52-row display.
+With the pinned EAT loaded from source, rendering the first finder
+display sometimes took several seconds. Individual updates could
+outlast the 750 ms navigation deadline. With the same EAT source
+byte-compiled, all 108 finder and mixer checks passed across vertical
+and horizontal splits in both multiplexers. The observer continues
+to reject late results. Manual review remains available.
+
+** Delivery and response time
+
+Each of the two EAT packages supplied 36 requests to Omnivox 1.19.2
+on Linux. The synthetic displays covered direct use, tmux and GNU
+Screen. Each layout supplied a first page, Space, Enter, Up, active
+review, three finder results and four mixer results. The 72 requests
+each matched one dispatch, one admission, eSpeak synthesis with
+nonempty audio, a mixer event and completed playback on a null device.
+These checks leave the desktop voice, audible timing and interruption
+for the [[*Listening acceptance still open][listening exercises]].
+
+Two runs compared Automatic in =ed4c7f893= with both switches on
+in the earlier build, =be5c41fa4=. The runs reversed the order
+of the builds. Both used compiled Emacsvox in Emacs 31.0.90 and
+the same pinned EAT source. Each entry spans the two medians of five
+trials. The key timings cover the delivered key, immediate synthetic
+redraw and speech submission. Each trial checked all 200 typing
+echoes and 100 arrow results. The tests excluded waiting for output
+to settle, synthesis and playback.
+
+| Interaction                  | Earlier build, ms | Automatic, ms |
+|------------------------------+-------------------+---------------|
+| Main screen, one typed key   |       0.329–0.392 |   0.354–0.361 |
+| Main screen, one arrow       |       0.414–0.496 |   0.439–0.445 |
+| tmux, one typed key          |       0.367–0.379 |   0.371–0.405 |
+| tmux, one arrow              |       0.443–0.476 |   0.460–0.466 |
+| 100 status changes           |         54.3–58.7 |     56.4–59.6 |
+| 200 captures, 1,000 lines    |         31.3–35.2 |     27.7–30.9 |
+| 200 captures, 50,000 lines   |         29.4–30.9 |     29.2–34.3 |
+
+Both scrollback sizes showed the same 1,288 characters in 80 columns
+and 24 rows. Each capture included a comparison of the unchanged screen.
+The larger scrollback did not produce a consistent increase across the
+two runs.

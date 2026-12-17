@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 391 loaded; 0 intentionally omitted.
+@c Modules: 395 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -28,59 +28,59 @@
 @c Loaded: integrations/emacsvox-compile.elc integrations/emacsvox-consult.elc integrations/emacsvox-corfu.elc integrations/emacsvox-cperl.elc integrations/emacsvox-custom.elc
 @c Loaded: integrations/emacsvox-dbus.elc integrations/emacsvox-deadgrep.elc integrations/emacsvox-debugger.elc integrations/emacsvox-denote.elc integrations/emacsvox-desktop.elc
 @c Loaded: integrations/emacsvox-devdocs.elc integrations/emacsvox-dictionary.elc integrations/emacsvox-diff-mode.elc integrations/emacsvox-dired.elc integrations/emacsvox-dumb-jump.elc
-@c Loaded: integrations/emacsvox-eat-core.elc integrations/emacsvox-eat-focus.elc integrations/emacsvox-eat-input.elc integrations/emacsvox-eat-output.elc integrations/emacsvox-eat-presentation.elc
-@c Loaded: integrations/emacsvox-eat-review.elc integrations/emacsvox-eat-screen.elc integrations/emacsvox-eat-vim.elc integrations/emacsvox-eat.elc integrations/emacsvox-ebuku.elc
-@c Loaded: integrations/emacsvox-ediff.elc integrations/emacsvox-eglot.elc integrations/emacsvox-ein.elc integrations/emacsvox-elfeed.elc integrations/emacsvox-elisp-refs.elc
-@c Loaded: integrations/emacsvox-ellama.elc integrations/emacsvox-elpher.elc integrations/emacsvox-elpy.elc integrations/emacsvox-embark.elc integrations/emacsvox-emms.elc
-@c Loaded: integrations/emacsvox-empv.elc integrations/emacsvox-enriched.elc integrations/emacsvox-entertain.elc integrations/emacsvox-enwc.elc integrations/emacsvox-epa.elc
-@c Loaded: integrations/emacsvox-epub.elc integrations/emacsvox-erc.elc integrations/emacsvox-eshell.elc integrations/emacsvox-ess.elc integrations/emacsvox-etable.elc
-@c Loaded: integrations/emacsvox-eterm.elc integrations/emacsvox-eudc.elc integrations/emacsvox-evil.elc integrations/emacsvox-eww.elc integrations/emacsvox-exwm.elc
-@c Loaded: integrations/emacsvox-feeds.elc integrations/emacsvox-ffap.elc integrations/emacsvox-ffip.elc integrations/emacsvox-flycheck.elc integrations/emacsvox-flymake.elc
-@c Loaded: integrations/emacsvox-flyspell.elc integrations/emacsvox-folding.elc integrations/emacsvox-forge.elc integrations/emacsvox-forms.elc integrations/emacsvox-geiser.elc
-@c Loaded: integrations/emacsvox-gnuplot.elc integrations/emacsvox-gnus.elc integrations/emacsvox-go-mode.elc integrations/emacsvox-gomoku.elc integrations/emacsvox-google.elc
-@c Loaded: integrations/emacsvox-gptel.elc integrations/emacsvox-gud.elc integrations/emacsvox-haskell.elc integrations/emacsvox-helm.elc integrations/emacsvox-helpful.elc
-@c Loaded: integrations/emacsvox-hide-lines.elc integrations/emacsvox-hideshow.elc integrations/emacsvox-hydra.elc integrations/emacsvox-ibuffer.elc integrations/emacsvox-ido.elc
-@c Loaded: integrations/emacsvox-iedit.elc integrations/emacsvox-info.elc integrations/emacsvox-ispell.elc integrations/emacsvox-ivy.elc integrations/emacsvox-journalctl.elc
-@c Loaded: integrations/emacsvox-js2.elc integrations/emacsvox-kmacro.elc integrations/emacsvox-librivox.elc integrations/emacsvox-lispy.elc integrations/emacsvox-lua.elc
-@c Loaded: integrations/emacsvox-m-player.elc integrations/emacsvox-magit-commit.elc integrations/emacsvox-magit-rebase.elc integrations/emacsvox-magit-repositories.elc integrations/emacsvox-magit.elc
-@c Loaded: integrations/emacsvox-mail-quotes.elc integrations/emacsvox-make-mode.elc integrations/emacsvox-man.elc integrations/emacsvox-marginalia.elc integrations/emacsvox-markdown.elc
-@c Loaded: integrations/emacsvox-maths.elc integrations/emacsvox-mermaid.elc integrations/emacsvox-message.elc integrations/emacsvox-mines.elc integrations/emacsvox-mu4e.elc
-@c Loaded: integrations/emacsvox-multiple-cursors.elc integrations/emacsvox-net-utils.elc integrations/emacsvox-newsticker.elc integrations/emacsvox-nm.elc integrations/emacsvox-notmuch-events.elc
-@c Loaded: integrations/emacsvox-notmuch-operations.elc integrations/emacsvox-notmuch-search.elc integrations/emacsvox-notmuch-show.elc integrations/emacsvox-notmuch.elc integrations/emacsvox-nov.elc
-@c Loaded: integrations/emacsvox-nxml.elc integrations/emacsvox-ocr.elc integrations/emacsvox-org-srs.elc integrations/emacsvox-org.elc integrations/emacsvox-orgalist.elc
-@c Loaded: integrations/emacsvox-outline.elc integrations/emacsvox-package.elc integrations/emacsvox-perl.elc integrations/emacsvox-pipewire.elc integrations/emacsvox-popup.elc
-@c Loaded: integrations/emacsvox-proced.elc integrations/emacsvox-project.elc integrations/emacsvox-projectile.elc integrations/emacsvox-py.elc integrations/emacsvox-pydoc.elc
-@c Loaded: integrations/emacsvox-python.elc integrations/emacsvox-racket.elc integrations/emacsvox-re-builder.elc integrations/emacsvox-reftex.elc integrations/emacsvox-related.elc
-@c Loaded: integrations/emacsvox-rg.elc integrations/emacsvox-rmail.elc integrations/emacsvox-rpm-spec.elc integrations/emacsvox-rst.elc integrations/emacsvox-ruby.elc
-@c Loaded: integrations/emacsvox-rust-mode.elc integrations/emacsvox-sage.elc integrations/emacsvox-sdcv.elc integrations/emacsvox-ses.elc integrations/emacsvox-sgml-mode.elc
-@c Loaded: integrations/emacsvox-sh-script.elc integrations/emacsvox-shr.elc integrations/emacsvox-slime.elc integrations/emacsvox-smartparens.elc integrations/emacsvox-solitaire.elc
-@c Loaded: integrations/emacsvox-speedbar.elc integrations/emacsvox-sql.elc integrations/emacsvox-sudoku.elc integrations/emacsvox-supercite.elc integrations/emacsvox-syslog.elc
-@c Loaded: integrations/emacsvox-tab-bar.elc integrations/emacsvox-tabulated-list.elc integrations/emacsvox-tar.elc integrations/emacsvox-tcl.elc integrations/emacsvox-tempo.elc
-@c Loaded: integrations/emacsvox-tetris.elc integrations/emacsvox-texinfo.elc integrations/emacsvox-todo-mode.elc integrations/emacsvox-transient.elc integrations/emacsvox-treesit.elc
-@c Loaded: integrations/emacsvox-typo.elc integrations/emacsvox-url-template.elc integrations/emacsvox-vdiff.elc integrations/emacsvox-vertico.elc integrations/emacsvox-view.elc
-@c Loaded: integrations/emacsvox-vterm.elc integrations/emacsvox-wdired.elc integrations/emacsvox-we.elc integrations/emacsvox-websearch.elc integrations/emacsvox-webspace.elc
-@c Loaded: integrations/emacsvox-which-key.elc integrations/emacsvox-widget.elc integrations/emacsvox-windmove.elc integrations/emacsvox-woman.elc integrations/emacsvox-xkcd.elc
-@c Loaded: integrations/emacsvox-xref.elc integrations/emacsvox-yaml.elc integrations/emacsvox-yasnippet.elc integrations/gm-nnir.elc integrations/gmaps.elc
-@c Loaded: integrations/ladspa.elc integrations/light.elc integrations/omaps.elc integrations/sox.elc integrations/tetris.elc
-@c Loaded: integrations/xbacklight.elc speech/dectalk-voices.elc speech/emacsvox-frame-speech.elc speech/emacsvox-windows-speech.elc speech/espeak-voices.elc
-@c Loaded: speech/mac-voices.elc speech/omnivox-audio-channels.elc speech/omnivox-audio-devices.elc speech/omnivox-choice-codec.elc speech/omnivox-control-codec.elc
-@c Loaded: speech/omnivox-discovery.elc speech/omnivox-engine-settings.elc speech/omnivox-inventory.elc speech/omnivox-language.elc speech/omnivox-library-apply.elc
-@c Loaded: speech/omnivox-library-runtime.elc speech/omnivox-native-codec.elc speech/omnivox-native-guard.elc speech/omnivox-parameters-codec.elc speech/omnivox-parameters.elc
-@c Loaded: speech/omnivox-preferences.elc speech/omnivox-preview.elc speech/omnivox-punctuation-profiles.elc speech/omnivox-remote.elc speech/omnivox-voices.elc
-@c Loaded: speech/outloud-voices.elc speech/pip.elc speech/plain-voices.elc speech/swiftmac-voices.elc speech/tts-lifecycle.elc
-@c Loaded: speech/tts-queue-state.elc speech/tts-speak.elc speech/tts-voice-api.elc speech/voice-setup.elc ui/emacsvox-aural-change-feedback.elc
-@c Loaded: ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc
-@c Loaded: ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc
-@c Loaded: ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc
-@c Loaded: ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc
-@c Loaded: ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc
-@c Loaded: ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc
-@c Loaded: ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc
-@c Loaded: ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc
-@c Loaded: ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc
-@c Loaded: ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc
-@c Loaded: voices/voice-defs.elc
+@c Loaded: integrations/emacsvox-eat-activity.elc integrations/emacsvox-eat-core.elc integrations/emacsvox-eat-finder.elc integrations/emacsvox-eat-focus.elc integrations/emacsvox-eat-input.elc
+@c Loaded: integrations/emacsvox-eat-layout.elc integrations/emacsvox-eat-mixer.elc integrations/emacsvox-eat-output.elc integrations/emacsvox-eat-presentation.elc integrations/emacsvox-eat-review.elc
+@c Loaded: integrations/emacsvox-eat-screen.elc integrations/emacsvox-eat-vim.elc integrations/emacsvox-eat.elc integrations/emacsvox-ebuku.elc integrations/emacsvox-ediff.elc
+@c Loaded: integrations/emacsvox-eglot.elc integrations/emacsvox-ein.elc integrations/emacsvox-elfeed.elc integrations/emacsvox-elisp-refs.elc integrations/emacsvox-ellama.elc
+@c Loaded: integrations/emacsvox-elpher.elc integrations/emacsvox-elpy.elc integrations/emacsvox-embark.elc integrations/emacsvox-emms.elc integrations/emacsvox-empv.elc
+@c Loaded: integrations/emacsvox-enriched.elc integrations/emacsvox-entertain.elc integrations/emacsvox-enwc.elc integrations/emacsvox-epa.elc integrations/emacsvox-epub.elc
+@c Loaded: integrations/emacsvox-erc.elc integrations/emacsvox-eshell.elc integrations/emacsvox-ess.elc integrations/emacsvox-etable.elc integrations/emacsvox-eterm.elc
+@c Loaded: integrations/emacsvox-eudc.elc integrations/emacsvox-evil.elc integrations/emacsvox-eww.elc integrations/emacsvox-exwm.elc integrations/emacsvox-feeds.elc
+@c Loaded: integrations/emacsvox-ffap.elc integrations/emacsvox-ffip.elc integrations/emacsvox-flycheck.elc integrations/emacsvox-flymake.elc integrations/emacsvox-flyspell.elc
+@c Loaded: integrations/emacsvox-folding.elc integrations/emacsvox-forge.elc integrations/emacsvox-forms.elc integrations/emacsvox-geiser.elc integrations/emacsvox-gnuplot.elc
+@c Loaded: integrations/emacsvox-gnus.elc integrations/emacsvox-go-mode.elc integrations/emacsvox-gomoku.elc integrations/emacsvox-google.elc integrations/emacsvox-gptel.elc
+@c Loaded: integrations/emacsvox-gud.elc integrations/emacsvox-haskell.elc integrations/emacsvox-helm.elc integrations/emacsvox-helpful.elc integrations/emacsvox-hide-lines.elc
+@c Loaded: integrations/emacsvox-hideshow.elc integrations/emacsvox-hydra.elc integrations/emacsvox-ibuffer.elc integrations/emacsvox-ido.elc integrations/emacsvox-iedit.elc
+@c Loaded: integrations/emacsvox-info.elc integrations/emacsvox-ispell.elc integrations/emacsvox-ivy.elc integrations/emacsvox-journalctl.elc integrations/emacsvox-js2.elc
+@c Loaded: integrations/emacsvox-kmacro.elc integrations/emacsvox-librivox.elc integrations/emacsvox-lispy.elc integrations/emacsvox-lua.elc integrations/emacsvox-m-player.elc
+@c Loaded: integrations/emacsvox-magit-commit.elc integrations/emacsvox-magit-rebase.elc integrations/emacsvox-magit-repositories.elc integrations/emacsvox-magit.elc integrations/emacsvox-mail-quotes.elc
+@c Loaded: integrations/emacsvox-make-mode.elc integrations/emacsvox-man.elc integrations/emacsvox-marginalia.elc integrations/emacsvox-markdown.elc integrations/emacsvox-maths.elc
+@c Loaded: integrations/emacsvox-mermaid.elc integrations/emacsvox-message.elc integrations/emacsvox-mines.elc integrations/emacsvox-mu4e.elc integrations/emacsvox-multiple-cursors.elc
+@c Loaded: integrations/emacsvox-net-utils.elc integrations/emacsvox-newsticker.elc integrations/emacsvox-nm.elc integrations/emacsvox-notmuch-events.elc integrations/emacsvox-notmuch-operations.elc
+@c Loaded: integrations/emacsvox-notmuch-search.elc integrations/emacsvox-notmuch-show.elc integrations/emacsvox-notmuch.elc integrations/emacsvox-nov.elc integrations/emacsvox-nxml.elc
+@c Loaded: integrations/emacsvox-ocr.elc integrations/emacsvox-org-srs.elc integrations/emacsvox-org.elc integrations/emacsvox-orgalist.elc integrations/emacsvox-outline.elc
+@c Loaded: integrations/emacsvox-package.elc integrations/emacsvox-perl.elc integrations/emacsvox-pipewire.elc integrations/emacsvox-popup.elc integrations/emacsvox-proced.elc
+@c Loaded: integrations/emacsvox-project.elc integrations/emacsvox-projectile.elc integrations/emacsvox-py.elc integrations/emacsvox-pydoc.elc integrations/emacsvox-python.elc
+@c Loaded: integrations/emacsvox-racket.elc integrations/emacsvox-re-builder.elc integrations/emacsvox-reftex.elc integrations/emacsvox-related.elc integrations/emacsvox-rg.elc
+@c Loaded: integrations/emacsvox-rmail.elc integrations/emacsvox-rpm-spec.elc integrations/emacsvox-rst.elc integrations/emacsvox-ruby.elc integrations/emacsvox-rust-mode.elc
+@c Loaded: integrations/emacsvox-sage.elc integrations/emacsvox-sdcv.elc integrations/emacsvox-ses.elc integrations/emacsvox-sgml-mode.elc integrations/emacsvox-sh-script.elc
+@c Loaded: integrations/emacsvox-shr.elc integrations/emacsvox-slime.elc integrations/emacsvox-smartparens.elc integrations/emacsvox-solitaire.elc integrations/emacsvox-speedbar.elc
+@c Loaded: integrations/emacsvox-sql.elc integrations/emacsvox-sudoku.elc integrations/emacsvox-supercite.elc integrations/emacsvox-syslog.elc integrations/emacsvox-tab-bar.elc
+@c Loaded: integrations/emacsvox-tabulated-list.elc integrations/emacsvox-tar.elc integrations/emacsvox-tcl.elc integrations/emacsvox-tempo.elc integrations/emacsvox-tetris.elc
+@c Loaded: integrations/emacsvox-texinfo.elc integrations/emacsvox-todo-mode.elc integrations/emacsvox-transient.elc integrations/emacsvox-treesit.elc integrations/emacsvox-typo.elc
+@c Loaded: integrations/emacsvox-url-template.elc integrations/emacsvox-vdiff.elc integrations/emacsvox-vertico.elc integrations/emacsvox-view.elc integrations/emacsvox-vterm.elc
+@c Loaded: integrations/emacsvox-wdired.elc integrations/emacsvox-we.elc integrations/emacsvox-websearch.elc integrations/emacsvox-webspace.elc integrations/emacsvox-which-key.elc
+@c Loaded: integrations/emacsvox-widget.elc integrations/emacsvox-windmove.elc integrations/emacsvox-woman.elc integrations/emacsvox-xkcd.elc integrations/emacsvox-xref.elc
+@c Loaded: integrations/emacsvox-yaml.elc integrations/emacsvox-yasnippet.elc integrations/gm-nnir.elc integrations/gmaps.elc integrations/ladspa.elc
+@c Loaded: integrations/light.elc integrations/omaps.elc integrations/sox.elc integrations/tetris.elc integrations/xbacklight.elc
+@c Loaded: speech/dectalk-voices.elc speech/emacsvox-frame-speech.elc speech/emacsvox-windows-speech.elc speech/espeak-voices.elc speech/mac-voices.elc
+@c Loaded: speech/omnivox-audio-channels.elc speech/omnivox-audio-devices.elc speech/omnivox-choice-codec.elc speech/omnivox-control-codec.elc speech/omnivox-discovery.elc
+@c Loaded: speech/omnivox-engine-settings.elc speech/omnivox-inventory.elc speech/omnivox-language.elc speech/omnivox-library-apply.elc speech/omnivox-library-runtime.elc
+@c Loaded: speech/omnivox-native-codec.elc speech/omnivox-native-guard.elc speech/omnivox-parameters-codec.elc speech/omnivox-parameters.elc speech/omnivox-preferences.elc
+@c Loaded: speech/omnivox-preview.elc speech/omnivox-punctuation-profiles.elc speech/omnivox-remote.elc speech/omnivox-voices.elc speech/outloud-voices.elc
+@c Loaded: speech/pip.elc speech/plain-voices.elc speech/swiftmac-voices.elc speech/tts-lifecycle.elc speech/tts-queue-state.elc
+@c Loaded: speech/tts-speak.elc speech/tts-voice-api.elc speech/voice-setup.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc
+@c Loaded: ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc
+@c Loaded: ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc
+@c Loaded: ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc
+@c Loaded: ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc
+@c Loaded: ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc
+@c Loaded: ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc
+@c Loaded: ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc
+@c Loaded: ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc
+@c Loaded: ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc
+@c Loaded: voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -88,7 +88,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1788 commands and 276 options.
+This chapter documents a total of 1791 commands and 276 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -218,9 +218,13 @@ This chapter documents a total of 1788 commands and 276 options.
 * emacsvox-dired:: Speech enable Dired Mode.
 * emacsvox-dumb-jump:: DUMB-JUMP.
 * emacsvox-eat:: Speech-enable EAT.
+* emacsvox-eat-activity:: Track actions across EAT application redraws.
 * emacsvox-eat-core:: EAT lifecycle and observation coordination.
+* emacsvox-eat-finder:: Read the current EAT finder selection.
 * emacsvox-eat-focus:: EAT focus inference and navigation feedback.
 * emacsvox-eat-input:: EAT interactive input feedback.
+* emacsvox-eat-layout:: Locate the active EAT terminal pane.
+* emacsvox-eat-mixer:: Read the selected EAT mixer control.
 * emacsvox-eat-output:: EAT rendered output collection.
 * emacsvox-eat-presentation:: EAT status and output presentation.
 * emacsvox-eat-review:: Frozen EAT screen review.
@@ -9906,14 +9910,25 @@ This module speech-enables dumb-jump
 Public entry point for Emacsvox speech access to EAT terminals.
 The implementation is split by responsibility:
 - `emacsvox-eat-screen' owns screen snapshots and differences.
+- `emacsvox-eat-layout' identifies active terminal regions and nested displays.
 - `emacsvox-eat-focus' owns focus inference and navigation feedback.
 - `emacsvox-eat-output' owns prompt boundaries and output collection.
+- `emacsvox-eat-activity' coordinates actions across application redraws.
+- `emacsvox-eat-finder' identifies the query and current fzf choice.
+- `emacsvox-eat-mixer' reads visible alsamixer controls.
 - `emacsvox-eat-presentation' owns status, metadata, bells, and output cues.
 - `emacsvox-eat-core' owns observation, lifecycle, and presentation timing.
 - `emacsvox-eat-input' owns input, deletion, navigation, and completion.
 - `emacsvox-eat-review' owns frozen screen review and inspection.
 
 Keep requiring `emacsvox-eat'; the internal features are load-order details.
+
+@node emacsvox-eat-activity
+@section emacsvox-eat-activity
+
+Keep the recognised display across keys, but retain an action only
+until a matching result, cancellation or its original deadline.
+Application readers return data. They never send keys or speak.
 
 @node emacsvox-eat-core
 @section emacsvox-eat-core
@@ -9943,14 +9958,13 @@ The command also works from the terminal’s frozen review buffer.
 @findex emacsvox-eat-toggle-alternate-screen-editing
 
 @format
-Toggle editing feedback on alternate screens for this EAT session.
-Use this for a shell in tmux or GNU Screen.  In the Terminal profile,
-hear verified typing, horizontal movement, deletions and inline Tab
-completions.  Other applications using the same screen can also trigger
-feedback.  Output speech and the Vim profile are unaffected.
-The switch starts off for each new process.
-From frozen review it controls the source terminal.  With a positive
-prefix ARGUMENT enable it, with zero or a negative prefix disable it.
+Override automatic alternate-screen editing for this EAT process.
+Automatic follows recognised tmux and GNU Screen shells and finder fields.
+On also permits verified edits in other alternate screens.  Off suppresses
+this editing feedback.  Output and the Vim profile remain independent.
+Toggle based on the current layout, or enable with a positive prefix
+ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
+to return to Automatic.  Frozen review controls its source terminal.
 
 (fn &optional ARGUMENT)
 @end format
@@ -9961,18 +9975,15 @@ prefix ARGUMENT enable it, with zero or a negative prefix disable it.
 @findex emacsvox-eat-toggle-alternate-screen-output
 
 @format
-Toggle alternate-screen shell replies and pager reading for this EAT session.
-Use the Terminal profile and foreground speech in tmux or GNU Screen.
-Hear new output when the same prompt returns.  At normal or verbose
-detail, hear the page when you open a file with ‘less’ or press Space.
-Return reads the newly exposed line.  When you start ‘less’ directly
-from the main screen, it needs no extra switch.
-In line mode, Return with no draft at a recognised live shell prompt
-can send a newline even before the editable input area.  Other programs
-can imitate a shell.
-The switch starts off for each new process.  From frozen review it
-controls the source terminal.  A positive prefix ARGUMENT enables the
-switch and zero or a negative prefix disables it.
+Override automatic alternate-screen output for this EAT process.
+Automatic follows recognised tmux and GNU Screen windows.  On also
+permits other layouts and enables sending an empty Return at a confirmed
+line-mode shell prompt.  Other programs can imitate that prompt.
+Off suppresses alternate output.  Direct pagers and controls still use
+foreground speech at normal or verbose detail.
+Toggle based on the current layout, or enable with a positive prefix
+ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
+to return to Automatic.  Frozen review controls its source terminal.
 
 (fn &optional ARGUMENT)
 @end format
@@ -10007,6 +10018,24 @@ With positive prefix ARGUMENT, enable monitoring; with zero or a negative
 prefix, disable it.  The command also works from its frozen review buffer.
 
 (fn &optional ARGUMENT)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-toggle-interpretation-pause
+@deffn {Command} emacsvox-eat-toggle-interpretation-pause
+@table @kbd
+@item C-e q z
+@kindex C-e q z
+@end table
+
+@findex emacsvox-eat-toggle-interpretation-pause
+
+@format
+Pause or resume automatic speech for the current EAT process.
+Pause terminal output, application feedback and raw key echo.  Keys still
+reach EAT and explicit review remains available.  Resume from the current
+screen without replaying updates.  This preserves your profile and speech
+preferences.  From frozen review control the source terminal.
 @end format
 @end deffn
 
@@ -10088,6 +10117,14 @@ normal
 
 @end defvar
 
+@node emacsvox-eat-finder
+@section emacsvox-eat-finder
+
+The query retains the cursor while the result highlight moves.
+Work on already redacted rows and require agreement between the
+prompt, the match count and the highlighted choice. Do not parse
+the launching command or the contents of a preview.
+
 @node emacsvox-eat-focus
 @section emacsvox-eat-focus
 
@@ -10099,6 +10136,19 @@ Load `emacsvox-eat' rather than requiring this module directly.
 
 Input, navigation, deletion, paste, mode, and completion feedback for EAT.
 Load `emacsvox-eat' rather than requiring this module directly.
+
+@node emacsvox-eat-layout
+@section emacsvox-eat-layout
+
+Work only with rendered, redacted cells.  A pane has its own coordinates.
+Keep the complete terminal separately for explicit screen review.
+
+@node emacsvox-eat-mixer
+@section emacsvox-eat-mixer
+
+Follow the selected control in a rendered mixer. Meter activity,
+neighbouring channels and the terminal cursor do not identify focus.
+Never query or change a sound device from the speech integration.
 
 @node emacsvox-eat-output
 @section emacsvox-eat-output
@@ -10119,6 +10169,22 @@ Frozen, read-only review and explicit inspection for EAT screen state.
 Load `emacsvox-eat' rather than requiring this module directly.
 
 @subsection Emacsvox-Eat-Review Commands
+
+@subsubsection emacsvox-eat-explain-speech
+@deffn {Command} emacsvox-eat-explain-speech
+@table @kbd
+@item C-e q e
+@kindex C-e q e
+@end table
+
+@findex emacsvox-eat-explain-speech
+
+@format
+Explain this EAT profile, active layout, interaction and last decision.
+Read no terminal text.  A result selected for speech can still be
+interrupted before playback.  In frozen review use the captured decision.
+@end format
+@end deffn
 
 @subsubsection emacsvox-eat-review-goto-cursor
 @deffn {Command} emacsvox-eat-review-goto-cursor
@@ -10311,6 +10377,22 @@ Speak a bounded overview of the current immutable review view.
 Choose Terminal or Vim speech for this EAT buffer.
 Browse with the arrows and press Return to apply. Vim speaks visible modes,
 motion, edits and command results in local or remote Vim sessions.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-active-area
+@deffn {Command} emacsvox-eat-speak-active-area
+@table @kbd
+@item C-e q b
+@kindex C-e q b
+@end table
+
+@findex emacsvox-eat-speak-active-area
+
+@format
+Read the current EAT pane, document, editor window or selected control.
+Exclude recognised status bars and previews.  If the bounds are uncertain,
+use row or frozen screen review.  In frozen review read the captured area.
 @end format
 @end deffn
 

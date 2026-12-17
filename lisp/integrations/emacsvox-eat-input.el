@@ -351,6 +351,12 @@ reaches this advice."
 
 (defun emacsvox-eat--remember-alternate-submit ()
   "Remember eligible alternate replies and commands that replace the display."
+  (when (and (eq emacsvox-eat-application-profile 'terminal)
+             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+             (not (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-output emacsvox-eat--screen-snapshot))
+             (not (plist-get (plist-get emacsvox-eat--screen-snapshot :pager) :direct))
+             (emacsvox-eat--automatic-eligible-p))
+    (emacsvox-eat--diagnose-output 'retained 'alternate-output-off))
   (when (and (not emacsvox-eat--alternate-multiline-input-p)
              (eq emacsvox-eat-application-profile 'terminal)
              (not (plist-get emacsvox-eat--screen-snapshot :pager))
@@ -358,7 +364,7 @@ reaches this advice."
              (not emacsvox-eat--secure-input-active-p)
              (emacsvox-eat--automatic-eligible-p)
              (or (not (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
-                 emacsvox-eat--alternate-screen-output))
+                 (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-output emacsvox-eat--screen-snapshot)))
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
     (let* ((screen emacsvox-eat--screen-snapshot)
@@ -380,12 +386,14 @@ reaches this advice."
         (emacsvox-eat--begin-pager-action
          screen (emacsvox-eat--application-area screen (not alternate))
          emacsvox-eat--completion-timeout file))
-       (alternate (setq emacsvox-eat--alternate-submission screen)))))
+       (t
+        (unless (or emacsvox-eat--submitted-paste emacsvox-eat--paste-echo) (emacsvox-eat--remember-caller screen))
+        (when alternate (setq emacsvox-eat--alternate-submission screen))))))
   (setq emacsvox-eat--alternate-multiline-input-p nil))
 
 (defun emacsvox-eat--interrupt-for-submit ()
   "Stop main speech before submitting foreground terminal input."
-  (when (and eat-terminal (emacsvox-eat--foreground-p))
+  (when (and eat-terminal (not emacsvox-eat--interpretation-paused) (emacsvox-eat--foreground-p))
     ;; Output chunks remain ordered.  The input boundary, rather than every
     ;; arriving chunk, makes the preceding response obsolete.
     (tts-stop)))
@@ -394,7 +402,8 @@ reaches this advice."
   "Whether an interactive Return is at a live shell prompt with no draft.
 Moving to the input area can send a newline.  Require a matching earlier
 prompt or a recognisable shell prompt and corroborating tmux status."
-  (and emacsvox-eat--alternate-screen-output
+  ;; A speech policy must never authorise sending a blank answer.
+  (and (eq emacsvox-eat--alternate-screen-output t)
        (eq emacsvox-eat-application-profile 'terminal)
        (bound-and-true-p eat--line-mode)
        (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
@@ -451,16 +460,25 @@ NO-NEWLINE and edits before the terminal end leave speech running."
     (emacsvox-eat--interrupt-for-submit)
     (emacsvox-eat--remember-alternate-submit)))
 
+(defun emacsvox--advice-eat-line-send-input-around (original &optional no-newline)
+  "Call ORIGINAL with NO-NEWLINE and discard provisional feedback on failure."
+  (let (completed)
+    (unwind-protect
+        (progn
+          (emacsvox--advice-eat-line-send-input-before no-newline)
+          (prog1 (funcall original no-newline) (setq completed t)))
+      (unless completed (emacsvox-eat--cancel-terminal-action)))))
+
 (defconst emacsvox-eat--before-advice
   '((eat-reset . emacsvox--advice-eat-reset-before)
     (eat-reload . emacsvox--advice-eat-reload-before)
-    (eat-line-send-input . emacsvox--advice-eat-line-send-input-before)
     (eat-term-send-string-as-yank . emacsvox-eat--before-terminal-paste))
   "EAT targets and native before-advice used for state invalidation.")
 
 (defconst emacsvox-eat--around-advice
   (append
    '((eat-send-password . emacsvox--advice-eat-send-password-around)
+     (eat-line-send-input . emacsvox--advice-eat-line-send-input-around)
      (eat-term-process-output . emacsvox-eat--process-rendered-output)
      (eat-self-input . emacsvox--advice-eat-self-input-around))
    (mapcar
@@ -471,6 +489,9 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 
 (defun emacsvox-eat--install-advice ()
   "Install native advice after the optional Eat package loads."
+  ;; Preparation now runs inside the guard for a failed line submission.
+  (when (fboundp 'eat-line-send-input)
+    (advice-remove 'eat-line-send-input #'emacsvox--advice-eat-line-send-input-before))
   ;; Reloads must remove the superseded fixed-label raw-input adapter before
   ;; installing observed deletion feedback.
   (when (fboundp 'eat-self-input)
@@ -579,6 +600,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 (defun emacsvox-eat--raw-input-feedback-eligible-p ()
   "Return non-nil when raw input feedback is safe and useful."
   (and eat-terminal
+       (not emacsvox-eat--interpretation-paused)
        (not emacsvox-eat--secure-input-active-p)
        (not (eq emacsvox-eat--output-skip-row-p 'protected))
        (emacsvox-eat--selected-buffer-p)
@@ -671,9 +693,10 @@ Check rendered wraps before a key can change the display."
   "Begin an observed terminal deletion for ACTION repeated COUNT times.
 Return its serial, or nil when rendered feedback would be unsafe."
   (when (and (memq action emacsvox-eat--deletion-actions)
+             (not (plist-get emacsvox-eat--screen-snapshot :activity))
              (not (eq emacsvox-eat-application-profile 'vim))
              (emacsvox-eat--raw-input-feedback-eligible-p))
-    (when-let* ((screen (ignore-errors (emacsvox-eat--capture-screen))))
+    (when-let* ((screen (ignore-errors (emacsvox-eat--capture-view))))
       (let* ((now (float-time))
              (old (emacsvox-eat--current-deletion-intent))
              (merge-p (and old (eq action (plist-get old :action))))
@@ -728,13 +751,6 @@ Return its serial, or nil when rendered feedback would be unsafe."
            nil #'emacsvox-eat--expire-deletion
            (current-buffer) emacsvox-eat--generation serial))))
 
-(defun emacsvox-eat--snapshot-row-start (snapshot row)
-  "Return the text offset at which ROW begins in SNAPSHOT, or nil."
-  (when-let* ((text (plist-get snapshot :text))
-              ((integerp row)))
-    (let ((starts (emacsvox-eat--row-start-offsets text)))
-      (when (< -1 row (length starts)) (aref starts row)))))
-
 (defun emacsvox-eat--snapshot-row-local-cursor (snapshot row)
   "Return SNAPSHOT's logical cursor offset relative to ROW, or nil."
   (when-let* ((offset (plist-get snapshot :cursor-offset))
@@ -761,15 +777,6 @@ Return its serial, or nil when rendered feedback would be unsafe."
   "Keep screen offsets intact in ROWS from FIRST through LAST."
   (if (= first last) (nth first rows)
     (string-join (seq-subseq rows first (1+ last)) "\n")))
-
-(defun emacsvox-eat--snapshot-range-concealed-p (snapshot start end)
-  "Return non-nil when SNAPSHOT range START through END is concealed."
-  (cl-some
-   (lambda (run)
-     (and (< start (cadr run))
-          (< (car run) end)
-          (memq 'concealed (plist-get (caddr run) :traits))))
-   (plist-get snapshot :styles)))
 
 (defun emacsvox-eat--observed-deleted-text (intent snapshot)
   "Return text unambiguously deleted between INTENT and rendered SNAPSHOT.
@@ -887,22 +894,22 @@ padding and a known outer status row.  Require other rows to match."
                     content additional)))
     content))
 
+(defun emacsvox-eat--present-removed-text (text intent)
+  "Present verified deletion of TEXT for INTENT using ordinary edit feedback."
+  (if (length= text 1)
+      (emacsvox-eat--speak-deleted-character (aref text 0))
+    (emacsvox-eat--submit
+     (emacsvox-eat--deleted-text-content text intent)
+     (emacsvox-eat--facts 'command-input 'object-changed nil
+             '(:command-input-origin current :edit-operation deletion))
+     'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'deletion))))
+
 (defun emacsvox-eat--present-observed-deletion (intent snapshot)
   "Present INTENT from SNAPSHOT and return non-nil if this handled the update."
   (let ((text (emacsvox-eat--observed-deleted-text intent snapshot)))
     (emacsvox-eat--cancel-deletion)
     (when (or text (emacsvox-eat--deletion-cue-allowed-p intent))
-      (cond
-       ((null text) (emacsvox-eat--present-deletion-cue))
-       ((length= text 1) (emacsvox-eat--speak-deleted-character (aref text 0)))
-       (t
-        (emacsvox-eat--submit
-         (emacsvox-eat--deleted-text-content text intent)
-         (emacsvox-eat--facts
-          'command-input 'object-changed nil
-          '(:command-input-origin current :edit-operation deletion))
-         'edit nil 'replaceable
-         (emacsvox-eat--terminal-delivery-key 'deletion))))
+      (if text (emacsvox-eat--present-removed-text text intent) (emacsvox-eat--present-deletion-cue))
       t)))
 
 (defun emacsvox-eat--navigation-intent-current-p (intent)
@@ -952,7 +959,7 @@ padding and a known outer status row.  Require other rows to match."
   (let* ((now (float-time))
          (screen
           (or emacsvox-eat--screen-snapshot
-              (ignore-errors (emacsvox-eat--capture-screen)))))
+              (ignore-errors (emacsvox-eat--capture-view)))))
     (setq emacsvox-eat--recent-input nil
           emacsvox-eat--recent-navigation-intent
           (list
@@ -979,7 +986,7 @@ padding and a known outer status row.  Require other rows to match."
   (setq emacsvox-eat--completion-serial
         (1+ emacsvox-eat--completion-serial))
   (when-let* ((cursor)
-              (screen (emacsvox-eat--capture-screen)))
+              (screen (emacsvox-eat--capture-view)))
     (let* ((started-at (float-time))
            (deadline (+ started-at emacsvox-eat--completion-timeout)))
       (setq emacsvox-eat--completion-snapshot
@@ -1097,19 +1104,45 @@ padding and a known outer status row.  Require other rows to match."
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
          pager)
+    ;; A page can be visible before its speech timer fires. Preserve
+    ;; its confirmed bounds when this key supersedes the announcement.
+    (when-let* ((alternate-screen-p)
+                ((plist-get emacsvox-eat--alternate-submission :pager-action))
+                ((not (plist-get emacsvox-eat--screen-snapshot :pager)))
+                ((emacsvox-eat--automatic-eligible-p))
+                (result (emacsvox-eat--pager-result
+                         emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot)))
+      (setq emacsvox-eat--screen-snapshot
+            (plist-put emacsvox-eat--screen-snapshot :pager (car result))))
+    (unless (plist-get emacsvox-eat--screen-snapshot :activity)
+      (emacsvox-eat--cancel-activity-action))
     (emacsvox-eat--output-input-boundary (eq action 'submit))
     (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
     (cond
+     (emacsvox-eat--interpretation-paused)
      ;; Tab and navigation can capture the screen even without a baseline.
      ;; Keep passing keys through without observing the protected row.
      ((eq emacsvox-eat--output-skip-row-p 'protected)
       (when (and (eq action 'submit) (> (or count 1) 0))
         (emacsvox-eat--interrupt-for-submit)))
      ((eq emacsvox-eat-application-profile 'vim)
-      (when (and (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p))
+      (when (and (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--vim-suspended)
+                 (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
         (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
         (emacsvox-eat--vim-record-key event count emacsvox-eat--screen-snapshot)))
+     ((plist-get emacsvox-eat--screen-snapshot :activity)
+      (emacsvox-eat--cancel-completion)
+      (emacsvox-eat--cancel-deletion)
+      (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
+      (let ((activity (plist-get emacsvox-eat--screen-snapshot :activity)))
+        (unless (and (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p)
+                     (emacsvox-eat--following-live-p)
+                     (eq (emacsvox-eat--activity-key activity event action direction count) 'edit)
+                     (or (plist-get activity :direct) (emacsvox-eat--alternate-editing-p))
+                     (not action) (characterp event) (>= event 32)
+                     (emacsvox-eat--record-input event))
+          (setq emacsvox-eat--recent-input nil))))
      ((and eat-terminal tab-p
            (or (not alternate-screen-p)
                (and (emacsvox-eat--alternate-editing-p)
@@ -1126,7 +1159,8 @@ padding and a known outer status row.  Require other rows to match."
            (not (and emacsvox-eat--recent-input
                      (<= (float-time) (caddr emacsvox-eat--recent-input))))
            (setq pager (emacsvox-eat--pager-at-prompt emacsvox-eat--screen-snapshot))
-           (or emacsvox-eat--alternate-screen-output (plist-get pager :direct)))
+           (or (plist-get pager :direct)
+               (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output pager)))
       (emacsvox-eat--cancel-completion)
       (setq emacsvox-eat--recent-input nil
             emacsvox-eat--recent-navigation-intent nil
@@ -1139,6 +1173,12 @@ padding and a known outer status row.  Require other rows to match."
        nil (if (eq action 'submit) 'down direction)))
      (direction
       (emacsvox-eat--cancel-completion)
+      (when (and tab-p alternate-screen-p
+                 (not (emacsvox-eat--alternate-editing-p))
+                 (emacsvox-eat--alternate-shell-input emacsvox-eat--screen-snapshot))
+        (emacsvox-eat--diagnose-output
+         'retained (if (eq emacsvox-eat--alternate-screen-editing 'automatic)
+                       'editing-window-unconfirmed 'alternate-editing-off)))
       (when (and (memq direction '(up down))
                  (not alternate-screen-p))
         (emacsvox-eat--remember-input-row-offset))
@@ -1180,12 +1220,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
           (progn
             (emacsvox-eat--commit-deletion serial)
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
-        (emacsvox-eat--cancel-submission)
-        (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
-        (when (and serial emacsvox-eat--deletion-intent
-                   (= serial
-                      (plist-get emacsvox-eat--deletion-intent :serial)))
-          (emacsvox-eat--cancel-deletion))))
+        (emacsvox-eat--cancel-terminal-action)))
     result))
 
 (defun emacsvox-eat--screen-cursor-input (snapshot)
@@ -1560,7 +1595,9 @@ real wraps, since a full-width row can also end in a hard newline."
                      snapshot (+ start offset) (1+ index))))
               ((save-excursion
                  (goto-char (plist-get snapshot :display-beginning))
-                 (forward-line row)
+                 ;; The EAT buffer still contains every pane.
+                 (forward-line (+ row (cl-loop for layer in (plist-get snapshot :layout)
+                                               sum (nth 2 layer))))
                  (not (emacsvox-eat--forward-output-line
                        cursor (car (plist-get snapshot :size))))))
               (extra (string-replace "\n" "" (substring after old-end index)))
@@ -1608,6 +1645,50 @@ Leave an isolated character to the standard character reader."
           (emacsvox-eat--bounded-output (list (string-trim-right echo))))))
      (words
       (emacsvox-eat--bounded-output (list (string-join (nreverse words) " ")))))))
+
+(defun emacsvox-eat--speak-field-change (old new)
+  "Confirm an input echo between the active fields of OLD and NEW.
+The surrounding list and preview may have changed independently."
+  (when-let* ((action emacsvox-eat--activity-action)
+              ((eq (plist-get action :operation) 'edit))
+              ((< (float-time) (plist-get action :deadline)))
+              (before (if emacsvox-eat--recent-input (plist-get action :before) (plist-get old :activity)))
+              (after (plist-get new :activity))
+              ((or (plist-get after :direct) (emacsvox-eat--alternate-editing-p)))
+              ((emacsvox-eat--foreground-p)) ((emacsvox-eat--following-live-p))
+              (a (plist-get before :field)) (b (plist-get after :field))
+              ((not (equal a b)))
+              (left (plist-get before :point)) (right (plist-get after :point)))
+    (let* ((input emacsvox-eat--recent-input)
+           (edit (plist-get action :edit))
+           (size (- (length a) (length b)))
+           (added (- right left)))
+      (setq emacsvox-eat--recent-input nil)
+      (setf (plist-get emacsvox-eat--activity-action :partial) nil)
+      (cond
+       ((and input (not edit) (< 0 added (nth 4 input)) (= added (- size))
+             (equal a (concat (substring b 0 left) (substring b right))))
+        ;; The rest of a burst can arrive after quiescence. Keep the
+        ;; original fingerprint and deadline until the field agrees.
+        (setq emacsvox-eat--recent-input input)
+        (setf (plist-get emacsvox-eat--activity-action :partial) t))
+       ((and input (not edit) (> added 0) (= added (- size))
+             (= (car input) emacsvox-eat--generation)
+             (<= added emacsvox-eat--maximum-echo-keys) (= added (nth 4 input))
+             (equal a (concat (substring b 0 left) (substring b right)))
+             (eq (aref b (1- right)) (cadr input))
+             (equal (nth 3 input)
+                    (seq-reduce #'emacsvox-eat--extend-input-digest (substring b left (1- right)) nil)))
+        (if-let* ((feedback (emacsvox-eat--typing-feedback (substring b 0 right) left)))
+            (emacsvox-eat--submit feedback (emacsvox-eat--facts 'command-input 'object-changed nil
+                                      '(:command-input-origin current))
+                      'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
+          (when emacsvox-character-echo (emacsvox-speak-this-char (cadr input)))))
+       ((and (> size 0) (memq edit emacsvox-eat--deletion-actions)
+             (if (memq edit '(backspace backward-kill)) (= left (+ right size)) (= left right))
+             (equal b (concat (substring a 0 right) (substring a (+ right size)))))
+        (emacsvox-eat--present-removed-text
+         (substring a right (+ right size)) (list :action edit :count (plist-get action :count))))))))
 
 (defun emacsvox-eat--speak-input-correlated-update (cursor previous)
   "Echo verified input at CURSOR after a change from PREVIOUS."
@@ -1684,6 +1765,7 @@ Leave an isolated character to the standard character reader."
           (setq emacsvox-eat--recent-input input)
           nil)
          (feedback
+          (emacsvox-eat--diagnose-output 'presentation-selected 'typing)
           (emacsvox-eat--submit
            feedback (emacsvox-eat--facts 'command-input 'object-changed nil
                                          '(:command-input-origin current))
@@ -1691,6 +1773,7 @@ Leave an isolated character to the standard character reader."
           t)
          ((and changed emacsvox-character-echo (eq (aref text index) (cadr input))
                (or (not alternate) visible))
+          (emacsvox-eat--diagnose-output 'presentation-selected 'typing)
           (emacsvox-speak-this-char (aref text index))
           t))))))
 
