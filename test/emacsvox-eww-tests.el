@@ -1718,6 +1718,37 @@
                               (plist-get (emacsvox-aural-concrete-plan-facts
                                           (car (cadr result))) :level))))))))))))
 
+(ert-deftest emacsvox-eww-large-element-jumps-keep-their-cue-before-scroll ()
+  "A screenful keeps the destination cue on direct and repeated jumps."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--eww-page
+       '(div nil "Start"
+             (h5 nil "First heading") (h5 nil "Second heading")
+             (p nil "First paragraph") (p nil "Second paragraph")
+             (ul nil (li nil "First item") (li nil "Second item"))))
+      (let ((ems--large-text-size 6)
+            (emacsvox-eww-autospeak t)
+            (emacsvox-eww-el-nav-history nil))
+        (pcase-dolist
+            (`(,key ,cue ,word)
+             '((emacsvox-eww-next-h5 "section" "First") ("N" "section" "Second")
+               ("]" "paragraph" "First") ("N" "paragraph" "Second")
+               ("o" "item" "First") ("N" "item" "Second") ("P" "item" "First")))
+          (let* ((command (if (stringp key) (key-binding (kbd key)) key))
+                 (output (emacsvox-test--eww-output
+                          (lambda () (call-interactively command))))
+                 (wire (car output))
+                 (plan (car (cadr output))))
+            (should (string-match (concat "/" cue "\\.") wire))
+            (should (string-match "/scroll\\." wire (match-end 0)))
+            (should (string-match-p word wire (match-end 0)))
+            (should-not (string-match-p (if (equal word "First") "Second" "First") wire))
+            (should (memq 'focus-entered
+                          (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                     :events)))))))))
+
 (ert-deftest emacsvox-eww-mark-confirmations-keep-their-sound ()
   "On a shared speaker, stop before the cue and confirm each change once."
   (skip-unless (display-graphic-p))

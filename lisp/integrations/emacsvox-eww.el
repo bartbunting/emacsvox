@@ -2012,7 +2012,7 @@ INSPECT means to review the current element instead of moving."
                              (emacsvox-eww--item-content start end)
                            (emacsvox-speak-region-content start end))))
              (emacsvox-aural--submit-passage text icon)
-           (emacsvox-speak--windowful-in-range start end)))
+           (emacsvox-speak--windowful-in-range start end (unless inspect icon))))
         (icon
          (emacsvox-aural-submit-actions
           :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))
