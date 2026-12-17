@@ -141,18 +141,10 @@
 (declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
 
 (defun emacsvox-smartparens--copy-around (target original arguments)
-  "Read only the text TARGET adds to the kill ring.
-Calling current-kill here can import an unrelated clipboard entry.
-Observe acceptance by the normal filter, even for duplicate copies."
+  "Read only the text TARGET adds to the kill ring."
   (let* ((previous (and (eq last-command 'kill-region) (car kill-ring)))
-         (transform kill-transform-function) accepted
-         (result
-          (let ((kill-transform-function
-                 (lambda (text)
-                   (setq accepted (if transform (funcall transform text) text)))))
-            (apply original arguments)))
-         ;; The final entry includes protection restored after the filter.
-         (entry (and (stringp accepted) (equal accepted (car kill-ring)) (car kill-ring)))
+         (copy (emacsvox--observe-copy original arguments))
+         (entry (cdr copy))
          (text (cond ((not previous) entry)
                      ((not entry) nil)
                      ((string-prefix-p previous entry) (substring entry (length previous)))
@@ -164,7 +156,7 @@ Observe acceptance by the normal filter, even for duplicate copies."
        :facts (list :role 'code-operation :code-operation-kind target
                     :events '(operation-completed))
        :delivery-policy 'replaceable :replacement-key target :interruption-policy 'lane))
-    result))
+    (car copy)))
 
 (defun emacsvox-smartparens--report-kill (target &optional text)
   "Present the deletion made by TARGET, including TEXT when known."

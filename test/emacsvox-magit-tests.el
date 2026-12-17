@@ -12,6 +12,8 @@
 (require 'git-commit)
 (require 'git-rebase)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
+(require 'magit-extras)
 
 (let* ((directory
         (expand-file-name
@@ -1163,13 +1165,10 @@
 
 (ert-deftest emacsvox-magit-copy-feedback-summarizes-large-content ()
   "Copy feedback does not unexpectedly speak a large patch."
-  (let ((kill-ring '("one\ntwo\nthree")))
-    (should (equal (emacsvox-magit--copied-content) "Copied 3 lines")))
-  (let ((kill-ring (list (make-string 201 ?x))))
-    (should
-     (equal
-      (emacsvox-magit--copied-content)
-      "Copied 201 characters"))))
+  (should (equal (emacsvox-magit--copied-content "one\ntwo\nthree") "Copied 3 lines"))
+  (should (equal (emacsvox-magit--copied-content "one\n") "Copied 1 line"))
+  (should (equal (emacsvox-magit--copied-content (make-string 201 ?x))
+                 "Copied 201 characters")))
 
 (ert-deftest emacsvox-magit-process-kill-reports-interrupt ()
   "The first process-kill request is identified as an interrupt."
@@ -2653,6 +2652,61 @@
       ;; Follow actual visibility even when Magit's implementation differs
       ;; from the show-headings command's advertised behavior.
       (should (string-prefix-p "Expanded." (car call))))))
+
+(ert-deftest emacsvox-magit-copy-observes-only-accepted-content ()
+  "Copy a section with clipboard sharing and a filter active."
+  (dolist (case '(normal rejected transformed save-first))
+    (ert-info ((symbol-name case))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (magit-section-mode)
+          (let ((inhibit-read-only t))
+            (magit-insert-section (root)
+              (magit-insert-section (file "Reed")
+                (magit-insert-heading "Reed"))))
+          (goto-char (point-min))
+          (let* ((emacsvox-speak-messages t) (emacsvox-last-message nil)
+                 (save-interprogram-paste-before-kill (eq case 'save-first))
+                 (kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+                 (kill-transform-function
+                  (pcase case ('rejected #'ignore) ('transformed #'downcase)))
+                 (reads 0) writes
+                 (interprogram-paste-function
+                  (lambda () (cl-incf reads) "Other clipboard"))
+                 (interprogram-cut-function (lambda (value) (push value writes)))
+                 (output (emacsvox-test--command-output 'magit-copy-section-value))
+                 (wire (car output)) (plans (cadr output))
+                 (rejected (eq case 'rejected))
+                 (value (if (eq case 'transformed) "reed" "Reed")))
+            (should (equal reads (if save-interprogram-paste-before-kill 1 0)))
+            (should (equal writes (unless rejected (list value))))
+            (should (equal (car kill-ring) (if rejected "Older" value)))
+            (should (eq kill-ring-yank-pointer kill-ring))
+            (should (= (length plans) 1))
+            (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (equal (plist-get facts :events)
+                             (if rejected '(operation-failed) '(operation-completed))))
+              (should (eq (plist-get facts :vcs-operation) 'magit-copy-section-value)))
+            (dolist (s (cons wire (cddr output)))
+              (should-not (string-search "Older" s))
+              (should-not (string-search "Other clipboard" s)))
+            (should (string-search (if rejected "Nothing to copy here" value) wire))
+            (should (string-search (if rejected "warn-user" "mark-object") wire))))))))
+
+(ert-deftest emacsvox-magit-copy-region-counts-lines-once ()
+  "A final newline ends the last selected line."
+  (dolist (command '(magit-copy-section-value magit-copy-buffer-revision))
+    (emacsvox-magit-test--with-sections
+      (let* ((transient-mark-mode t) (select-active-regions nil)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (kill-ring nil) (kill-ring-yank-pointer nil))
+        (forward-line 1)
+        (push-mark (save-excursion (forward-line 2) (point)) t t)
+        (let ((output (emacsvox-test--command-output command)))
+          (should (equal (car kill-ring) "123456789 First commit\nabcdef123 Second commit\n"))
+          (should (string-search "Copied 2 lines" (car output)))
+          (should (= 1 (length (cadr output)))))))))
 
 (ert-deftest emacsvox-magit-copy-empty-heading-does-not-claim-old-kill ()
   (emacsvox-magit-test--with-sections

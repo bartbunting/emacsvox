@@ -35,6 +35,7 @@
 
 (require 'cl-lib)
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-provider-workflows)
 
@@ -1229,41 +1230,33 @@ ARGUMENTS are passed to ORIGINAL unchanged."
      (emacsvox-magit--call-browse-command
       original ',target arguments))))
 
-(defun emacsvox-magit--copied-content ()
-  "Return concise feedback for the latest kill-ring entry."
-  (let ((text (ignore-errors (current-kill 0 t))))
-    (cond
-     ((not (stringp text)) "Copied repository data")
-     ((string-match-p "\n" text)
-      (format "Copied %d lines" (1+ (cl-count ?\n text))))
-     ((> (length text) 200)
-      (format "Copied %d characters" (length text)))
-     (t
-      (concat
-       (propertize "Copied. " 'personality 'voice-annotate)
-       text)))))
+(defun emacsvox-magit--copied-content (text)
+  "Return concise feedback for the copied TEXT."
+  (cond
+   ((string-match-p "\n" text)
+    (let ((lines (+ (cl-count ?\n text) (if (string-suffix-p "\n" text) 0 1))))
+      (format "Copied %d %s" lines (if (= lines 1) "line" "lines"))))
+   ((> (length text) 200)
+    (format "Copied %d characters" (length text)))
+   (t
+    (concat (propertize "Copied. " 'personality 'voice-annotate) text))))
 
-(defun emacsvox-magit--call-copy-command
-    (original target arguments)
+(defun emacsvox-magit--call-copy-command (original target arguments)
   "Call copy command ORIGINAL for TARGET with ARGUMENTS."
-  (if (not (eq ems--interactive-fn-name target))
+  (if (not (ems-interactive-p target))
       (apply original arguments)
-    (let ((kill-new-function (symbol-function 'kill-new))
-          copied result)
-      (cl-letf (((symbol-function 'kill-new)
-                 (lambda (&rest args)
-                   (prog1 (apply kill-new-function args)
-                     (setq copied t)))))
-        (setq result (apply original arguments)))
-      (when (ems-interactive-p target)
-        (emacsvox-magit--submit-text
-         (if copied (emacsvox-magit--copied-content) "Nothing to copy here")
-         (append
-          (emacsvox-magit-view-facts
-           (emacsvox-magit-current-view-kind)
-           (if copied 'operation-completed 'operation-failed))
-          (list :vcs-operation target))
-         'state-change (if copied 'mark-object 'warn-user)))
+    ;; Magit displays the value before Emacs decides whether to accept it.
+    (pcase-let ((`(,result . ,copied)
+                 (let ((emacsvox-speak-messages nil))
+                   (emacsvox--observe-copy original arguments))))
+      (emacsvox-magit--submit-text
+       (if copied (emacsvox-magit--copied-content copied) "Nothing to copy here")
+       (append
+        (emacsvox-magit-view-facts
+         (emacsvox-magit-current-view-kind)
+         (if copied 'operation-completed 'operation-failed))
+        (list :vcs-operation target))
+       'state-change (if copied 'mark-object 'warn-user))
       result)))
 
 (cl-loop

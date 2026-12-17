@@ -557,6 +557,19 @@ text from a previous cut.  Capture ranges before either filter runs."
             (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text))))
       text)))
 
+(defun emacsvox--observe-copy (original arguments)
+  "Call ORIGINAL with ARGUMENTS and return (RESULT . COPIED-TEXT).
+Emacs offers the accepted text to the clipboard writer after filtering,
+even for a duplicate.  A rejected or absent copy leaves COPIED-TEXT nil.
+Reading the clipboard here could import an unrelated value into the ring."
+  (let* ((write interprogram-cut-function) copied
+         (interprogram-cut-function
+          (lambda (text)
+            (let ((interprogram-cut-function write))
+              (setq copied text)
+              (when write (funcall write text))))))
+    (cons (apply original arguments) copied)))
+
 (defun emacsvox--extract-kill (extract beg end &optional delete)
   "Pass BEG, END and DELETE to EXTRACT, retaining source protection."
   (let ((filter-buffer-substring-function extract))
