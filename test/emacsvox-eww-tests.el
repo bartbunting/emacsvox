@@ -1742,6 +1742,33 @@
                               (plist-get (emacsvox-aural-concrete-plan-facts
                                           (car (cadr result))) :level))))))))))))
 
+(ert-deftest emacsvox-eww-inspects-tags-and-empty-separators ()
+  "Colon reports the enclosing tags or explains an empty result."
+  (with-temp-buffer
+    (emacsvox-test--eww-page '(div nil (p nil "First") (p nil "Second")))
+    (dolist (gap '(t nil t))
+      (goto-char (point-min))
+      (search-forward "Fir")
+      (when gap (goto-char (point-max)))
+      (let* ((start (point))
+             (standard-output #'ignore)
+             (result (emacsvox-test--eww-output
+                      (lambda () (call-interactively (key-binding ":")))))
+             (wire (car result))
+             (plan (car (cadr result))))
+        (should (= start (point)))
+        (if gap
+            (progn
+              (should (string-match "No element here" wire))
+              (should-not (string-match-p "No element here" wire (match-end 0)))
+              (should (memq 'operation-failed
+                            (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))
+          (should (string-match-p "div" wire))
+          (should (string-match-p "\\bp\\b" wire)))
+        (let ((context (emacsvox-aural-concrete-plan-context plan)))
+          (should (eq (plist-get context :module) 'eww))
+          (should (eq (plist-get context :occasion) 'inspection)))))))
+
 (ert-deftest emacsvox-eww-large-element-jumps-keep-their-cue-before-scroll ()
   "A screenful keeps the destination cue on direct and repeated jumps."
   (save-window-excursion

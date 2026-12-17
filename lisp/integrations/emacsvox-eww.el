@@ -2360,8 +2360,15 @@ From Lisp, pass t for SPEAK to request speech." f)
   "Display tags at point."
   (interactive)
   (let ((tags (emacsvox-eww-here-tags)))
-    (print tags)
-    (tts-speak-list tags)))
+    (if tags
+        (progn
+          (print tags)
+          (emacsvox-aural-call-with-submission
+           #'tts-speak-list :module 'eww :occasion 'inspection :arguments (list tags)))
+      (emacsvox-aural-submit
+       "No element here" :module 'eww :occasion 'inspection
+       :facts '(:events (operation-failed))
+       :interruption-policy (if tts-stop-immediately 'lane 'none)))))
 
 ;;;  Handling Media (audio/video)
 
