@@ -108,9 +108,16 @@ and enabled diagnostic logs.
   filter, case and literal settings before the new choices.
 - Decide whether to read the insertion after ~C-u C-h c~ and how to
   pronounce modified and named keys in key descriptions.
-- Check the opening sound and first passage in EWW. Review empty filter
-  choices, repeated text in nested matches and the header that can
-  interrupt ~M~ results. Decide whether to announce a rendering failure.
+- Decide how to handle a password requested in a visible EWW field.
+  Inspecting the field properties can expose it even on padding.
+- Listen to the opening sound and first passage in EWW. Review empty
+  filter choices, repeated text in nested matches and the header that
+  can interrupt ~M~ results. Decide whether to announce a rendering
+  failure, how to signal an empty tag list and which cues to use on
+  explicit review of a large element.
+- On a shared speaker the EWW playback hint cancels the destination
+  line. With two speakers they can overlap. Check the order and
+  pronunciation of the play key.
 - Check copied folds in completion and the boundaries between EPUB
   chapters.
 - Continue with file operations, voice overrides, structured documents,
@@ -233,6 +240,25 @@ A masked widget revealed the original character as a number. The
 command now says that nothing was copied and leaves the previous kill
 intact. You can still inspect ordinary properties such as the name of a
 face or the setting that hides a fold.  (=0d63e2297=)
+
+** Reviewing a password immediately after an edit
+
+Emacs 31 can attach field properties on a timer. A paste or a fill
+with ~C-RET~ already gave a safe response. In a keyboard macro, an
+immediate line review could then speak the value and store it in
+Recent Feedback and diagnostics. Emacsvox now marks new text in a
+password field until EWW applies its own properties. Graphical
+checks covered typing, filling, pasting, character and word review
+and reading a copy on Emacs 30 and 31. (=9ac5516ae=)
+
+** Requesting a password in an ordinary field
+
+Choosing a password with ~C-RET p~ in a text or email field said
+“hidden password” but left the value visible. On Emacs 30 and 31,
+reading the line or a copy exposed it. Inspecting the field properties
+even on padding could also read and copy it. Tests used a local page
+and dummy values. Until this case is resolved, use the command only
+in password fields.
 
 ** Display properties containing private data
 
@@ -2620,6 +2646,26 @@ choices now match literal values, respecting case and individual class
 names. The separate Lisp filters still accept regular expressions.
 (=902b92c74=)
 
+** Unrelated controls disappearing
+
+Excluding one paragraph joined words across a line break. It also
+removed an image description, an audio link and two form controls.
+The filter now keeps elements that have no children unless they
+match the exclusion. A retained password field stays masked.
+(=88dae120d=)
+
+** Choosing class names and multiword values
+
+Tabs and line breaks could join several class names into one
+completion. Repeated spaces could add a blank choice. The prompt
+now offers each class name once. (=0402eef7b=)
+
+Choosing the role “switch button” could leave both it and “button”
+in the result when excluding it. Choosing “button” could remove both.
+The general and reverse filters now compare the complete offered
+value, including for properties. Classes still match individual
+names. (=7cf1463c1=)
+
 ** Identifying a filtered view
 
 A filter replaced a custom or disabled header and added another copy
@@ -2792,6 +2838,23 @@ tracked playback. Either assumption could leave an article silent. The
 template now skips a header only if another paragraph follows and reads
 the article using the available server.  (=f38213494=)
 
+** Focusing on the current section
+
+~C-d~ could open a parent section while point was in a nested one.
+It could also miss the parent's remaining text or a wrapped line.
+The renderer now keeps the innermost section across line breaks and
+on either side of a nested section. A marker with no source leaves
+the page intact. ~DEL~ restored the original position. (=d7495c9b0=)
+
+** Audio and video links
+
+The semicolon key could skip an earlier video to find an audio clip.
+Going back could land beyond the link and still offer playback.
+An empty source could pass the page itself to the player. Media
+navigation now follows playable links in page order, including
+adjacent clips. The checks compared the actual key binding and the
+destination passed to a substitute player. (=d723c9de8=)
+
 ** Finding the next element
 
 A gap between headings could send point to the wrong heading. At the
@@ -2848,6 +2911,14 @@ Jumping directly to heading level five or six could omit the section
 sound. Repeating a jump with =N= or =P= could also lose the sound.
 Each successful jump now uses the same sound as the corresponding
 heading, paragraph or item command.  (=fd3f50452=)
+
+** Reading one screenful after a jump
+
+Large elements lost their usual heading, paragraph or item sound.
+Direct and repeated jumps now keep it before the scroll sound.
+On a page of over 105,000 characters, the forward and reverse
+jumps kept the emphasis and stayed inside the requested paragraph.
+(=09639134c=)
 
 ** Lists
 
