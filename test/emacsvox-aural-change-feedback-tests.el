@@ -694,7 +694,15 @@
   (message "Vertico %s: %s"
            (package-version-join (package-desc-version (cadr (assq 'vertico package-alist))))
            (symbol-file 'vertico--exhibit))
-  (let ((original-vertico-mode vertico-mode))
+  ;; The completion cue needs a speaker even when text delivery is stubbed.
+  ;; Own a silent pipe so cleanup never has to close a server's buffer.
+  (let* ((original-vertico-mode vertico-mode)
+         (speaker (make-pipe-process :name "guided-completion" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process speaker)
+         (tts-program "log-null")
+         (emacsvox-play-program nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal)))
     (unwind-protect
         (progn
           (vertico-mode 1)
@@ -771,6 +779,7 @@
                         (should (eq (not (null (plist-get (emacsvox-aural-concrete-plan-context plan)
                                                          :history-recording-inhibited)))
                                     (not retain)))))))))))
+      (delete-process speaker)
       (vertico-mode (if original-vertico-mode 1 -1)))))
 
 (ert-deftest emacsvox-aural-inspection-consumers-agree-on-later-parts ()
