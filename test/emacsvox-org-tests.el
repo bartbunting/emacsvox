@@ -779,10 +779,10 @@
   "Agenda commands whose native result prefers Org's final message.")
 
 (defconst emacsvox-test--org-table-change-around-targets
-  '(org-table-delete-column org-table-move-column-left
+  '(org-table-delete-column org-table-move-column org-table-move-column-left
     org-table-move-column-right org-table-insert-column
     org-table-kill-row org-table-insert-row
-    org-table-move-row-up org-table-move-row-down
+    org-table-move-row org-table-move-row-up org-table-move-row-down
     org-table-paste-rectangle org-table-wrap-region
     org-table-insert-hline org-table-copy-down org-table-blank-field
     org-table-eval-formula org-table-recalculate org-table-sort-lines
@@ -2222,6 +2222,53 @@
       (should-error (call-interactively 'org-table-previous-row) :type 'user-error)
       (should (= before (point)))
       (should (equal "Here" (org-table-get nil nil))))))
+
+(ert-deftest emacsvox-org-table-move-describes-the-resulting-cell ()
+  "Use one table change for direct row and column moves and their Meta keys."
+  (dolist (step '(("M-<left>" nil 2 1)
+                  ("M-<right>" nil 2 3)
+                  ("M-<up>" nil 1 2)
+                  ("M-<down>" nil 3 2)
+                  (org-table-move-column (4) 2 1)
+                  (org-table-move-column nil 2 3)
+                  (org-table-move-row (4) 1 2)
+                  (org-table-move-row nil 3 2)
+                  (org-table-move-column-left nil 2 1)
+                  (org-table-move-row-down nil 3 2)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "| Blue | West  | 1 |\n| Gold | North | 2 |\n| Grey | South | 3 |\n")
+      (goto-char (point-min))
+      (search-forward "Nor")
+      (pcase-let* ((`(,key ,prefix ,row ,column) step)
+                   (command (if (symbolp key) key (key-binding (kbd key))))
+                   (`(,wire ,plans) (emacsvox-test--org-command-output command prefix))
+                   (plan (car plans)))
+        (ert-info ((format "%S" step))
+          (should (equal (org-table-get row column) "North"))
+          (should (equal (org-table-get nil nil) "North"))
+          (should (= 1 (length plans)))
+          (should (equal (emacsvox-test--org-queued-words wire) '("North")))
+          (should (string-search "/button." wire))
+          (should-not (string-search "/large-movement." wire))
+          (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (eq (plist-get facts :role) 'org-table))
+            (should (eq (plist-get facts :org-action) 'table-changed))
+            (should (equal (plist-get facts :events) '(state-changed)))
+            (should (= row (plist-get facts :org-table-row)))
+            (should (= column (plist-get facts :org-table-column)))))))))
+
+(ert-deftest emacsvox-org-table-move-error-does-not-report-success ()
+  "Keep the table and the original error when the row cannot move."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| North | West |\n")
+    (goto-char 4)
+    (should-not (emacsvox-test--capture-org-submissions
+                  (should-error (call-interactively 'org-table-move-row)
+                                :type 'user-error)))
+    (should (= (point) 4))
+    (should (equal (buffer-string) "| North | West |\n"))))
 
 (ert-deftest emacsvox-org-meta-table-keys-keep-only-the-edit-result ()
   "Table editing through the Meta keys must not interrupt the new cell."

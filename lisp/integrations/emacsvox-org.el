@@ -2521,11 +2521,13 @@ while Org owns the single `open-object' cue confirming the transition."
 (cl-loop
  for (target action icon) in
  '((org-table-delete-column table-changed delete-object)
+   (org-table-move-column table-changed button)
    (org-table-move-column-left table-changed button)
    (org-table-move-column-right table-changed button)
    (org-table-insert-column table-changed open-object)
    (org-table-kill-row table-changed delete-object)
    (org-table-insert-row table-changed open-object)
+   (org-table-move-row table-changed button)
    (org-table-move-row-up table-changed button)
    (org-table-move-row-down table-changed button)
    (org-table-paste-rectangle table-changed yank-object)
