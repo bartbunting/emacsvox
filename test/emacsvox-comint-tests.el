@@ -473,12 +473,40 @@
        (should-not (string-match-p "Final result\\|Draft" wire))
        (should (= (point) comint-last-input-end))))))
 
+(ert-deftest emacsvox-comint-clear-output-reports-one-change ()
+  "Deleting output must not turn a successful change into a speech error."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (auto '(nil t))
+      (emacsvox-test--with-comint-output
+       mode "Apples\nBananas\nTest $ "
+       (lambda ()
+         (let ((emacsvox-comint-autospeak auto)
+               (kill-ring (list "old"))
+               (interprogram-cut-function nil))
+           (pcase-let ((`(,wire ,plans . ,_)
+                        (emacsvox-test--command-output (key-binding (kbd "C-c C-o"))
+                                                       (and auto '(4)))))
+             (should (string-suffix-p "Test $ Draft text" (buffer-string)))
+             (should-not (string-search "Apples" (buffer-string)))
+             (should (equal (car kill-ring) (if auto "Apples\nBananas\n" "old")))
+             (should (eq auto emacsvox-comint-autospeak))
+             (should (string-search "delete-object" wire))
+             (should-not (string-match-p "Apples\\|Bananas\\|/item\\." wire))
+             (should (= 1 (length plans)))
+             (let* ((plan (car plans))
+                    (ctx (emacsvox-aural-concrete-plan-context plan))
+                    (facts (emacsvox-aural-concrete-plan-facts plan)))
+               (should (eq (if (eq mode 'shell-mode) 'shell 'comint) (plist-get ctx :module)))
+               (should (eq 'state-change (plist-get ctx :occasion)))
+               (should (eq 'command-interaction (plist-get facts :role)))
+               (should (eq 'delete-output (plist-get facts :command-operation)))
+               (should (equal '(object-changed) (plist-get facts :events)))))))))))
+
 (ert-deftest emacsvox-comint-editing-keeps-line-cues-atomic ()
   "Editing and state-change cues precede speech in one line submission."
   (dolist
       (case
-       '((comint-delete-output state-change delete-object nil delete-output)
-         (comint-clear-buffer state-change delete-object nil clear-buffer)
+       '((comint-clear-buffer state-change delete-object nil clear-buffer)
          (comint-accumulate edit select-object 1 accumulate)
          (comint-copy-old-input edit yank-object nil copy-input)))
     (pcase-let ((`(,target ,occasion ,icon ,argument ,operation) case))
@@ -511,7 +539,7 @@
   (dolist
       (entry
        '((comint-delete-output
-          :after emacsvox--advice-comint-delete-output-after)
+          :around emacsvox--advice-comint-delete-output-around)
          (comint-clear-buffer
           :after emacsvox--advice-comint-clear-buffer-after)
          (shell-dirstack-message

@@ -651,17 +651,21 @@ replace pending progress output."
 
 ;;;  Advice comint:
 
-(defun emacsvox--advice-comint-delete-output-after (&rest _)
-  "Cue and speak after interactively deleting Comint output."
-  (when (ems-interactive-p 'comint-delete-output)
-    (emacsvox-comint--present-line-feedback
-     (emacsvox-comint-facts
-      'command-output 'object-changed 'delete-output)
-     'state-change 'delete-object 'before)))
+(defun emacsvox--advice-comint-delete-output-around (original &rest args)
+  "Call ORIGINAL with ARGS and confirm one interactive transcript change."
+  (if (not (ems-interactive-p 'comint-delete-output))
+      (apply original args)
+    ;; Comint passes its replacement message and the old prompt through
+    ;; the output filter.  Neither came from the subprocess.
+    (prog1 (let ((emacsvox-comint-autospeak nil)) (apply original args))
+      (emacsvox-comint--present-line-feedback
+       (emacsvox-comint-facts
+        'command-interaction 'object-changed 'delete-output)
+       'state-change 'delete-object 'before))))
 
 (advice-add
- 'comint-delete-output :after
- #'emacsvox--advice-comint-delete-output-after
+ 'comint-delete-output :around
+ #'emacsvox--advice-comint-delete-output-around
  '((name . emacsvox)))
 
 (cl-loop
