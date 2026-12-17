@@ -301,6 +301,46 @@
       (should (string-search "First book" (car (emacsvox-test--shelf-command "p"))))
       (should (= (point) (point-min))))))
 
+(ert-deftest emacsvox-epub-removal-selects-a-neighbour-and-announces-an-empty-shelf ()
+  "d follows the adjacent file in the displayed order, even from the last column."
+  (dolist (by-author '(nil t))
+    (with-temp-buffer
+      (let ((emacsvox-epub-db (make-hash-table :test #'equal))
+            (emacsvox-epub-db-file (make-temp-file "shelf" nil ".bsf")))
+        (unwind-protect
+            (progn
+              (emacsvox-test--shelf-rows)
+              (setf (emacsvox-epub-metadata-author (gethash "A" emacsvox-epub-db))
+                    "Youngblood")
+              (emacsvox-epub-bookshelf-redraw by-author)
+              (dolist (sample (if by-author
+                                  '(("C" "B" "Bravo") ("A" "B" "Bravo") ("B" nil "No books"))
+                                '(("A" "B" "Bravo") ("C" "B" "Bravo") ("B" nil "No books"))))
+                (pcase-let ((`(,source ,target ,words) sample))
+                  (goto-char (point-min))
+                  (unless (equal source (get-text-property (point) 'epub))
+                    (forward-line 1))
+                  (end-of-line)
+                  (should (equal source (get-text-property (point) 'epub)))
+                  (let* ((result (emacsvox-test--shelf-command "d"))
+                         (wire (car result))
+                         (facts (emacsvox-aural-concrete-plan-facts (caadr result))))
+                    (should-not (gethash source emacsvox-epub-db))
+                    (should (equal target (get-text-property (point) 'epub)))
+                    (should (bolp))
+                    (when target (should (looking-at (if by-author "Brown" "Bravo"))))
+                    (should (string-match "/task-done[.]" wire))
+                    (should (string-match words wire (match-end 0)))
+                    (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+                    (should (memq 'operation-completed (plist-get facts :events)))
+                    (unless target
+                      (should (memq 'empty (plist-get facts :states)))
+                      (should (zerop (buffer-size)))))))
+              (with-temp-buffer
+                (insert-file-contents emacsvox-epub-db-file)
+                (should (zerop (hash-table-count (read (current-buffer)))))))
+          (delete-file emacsvox-epub-db-file))))))
+
 (ert-deftest emacsvox-epub-shelf-distinguishes-books-with-the-same-title ()
   "Both a and C-o select the requested file after the shelf has been sorted."
   (skip-unless (and (libxml-available-p) (executable-find "zip")

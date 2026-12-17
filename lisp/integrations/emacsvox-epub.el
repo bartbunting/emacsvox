@@ -688,6 +688,9 @@ A nil member in a page mark identifies the file list."
       (propertize (emacsvox-epub-metadata-title epub) 'face 'italic)))
     (put-text-property start (point) 'epub key)))
 
+(defvar-local emacsvox-epub--author-first nil
+  "Whether the displayed bookshelf starts each entry with the author.")
+
 (defun emacsvox-epub-bookshelf-redraw (&optional author-first)
   "Redraw Bookshelf.
 Optional interactive prefix arg author-first prints author at the
@@ -698,6 +701,7 @@ Optional interactive prefix arg author-first prints author at the
         (formatter (if author-first
                        #'emacsvox-epub-insert-author-title
                      #'emacsvox-epub-insert-title-author)))
+    (setq emacsvox-epub--author-first author-first)
     (erase-buffer)
     (maphash formatter emacsvox-epub-db)
     ;; `sort-lines' leaves the newlines behind.  Each newline carries the
@@ -930,16 +934,24 @@ Interactive prefix arg searches recursively in directory."
   "Remove the book on current line from this bookshelf.
 No book files are deleted."
   (interactive)
-  
-  (let ((epub (get-text-property (point) 'epub))
-        (orig (point)))
-    (when epub
-      (remhash epub emacsvox-epub-db)
+  (when-let* ((book (get-text-property (point) 'epub))
+              ((gethash book emacsvox-epub-db)))
+    (let ((neighbour (or (emacsvox-epub--adjacent-book nil)
+                         (emacsvox-epub--adjacent-book t))))
+      (remhash book emacsvox-epub-db)
       (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw)
-      (emacsvox-icon 'task-done)
-      (goto-char orig)
-      (emacsvox-speak-line))))
+      (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)
+      (goto-char (point-min))
+      (if neighbour
+          (let ((row (text-property-search-forward 'epub (prop-match-value neighbour) t)))
+            (goto-char (prop-match-beginning row))
+            (emacsvox-epub--read-book 'state-change 'task-done))
+        (emacsvox-aural-submit
+         "No books" :module 'epub :occasion 'inspection
+         :facts '(:role field :field-kind summary :states (empty)
+                  :events (operation-completed))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'task-done)))))))
 
 (defun emacsvox-epub-bookshelf-clear ()
   "Clear all books from bookshelf."
