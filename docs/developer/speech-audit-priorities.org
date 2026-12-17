@@ -4,8 +4,8 @@
 
 * How to use this list
 
-Start with Org, Markdown, Notmuch and shell interaction, in that
-order. The confirmed bookshelf data loss fixes have regression tests.
+Start with Org, Markdown, Notmuch, shell interaction and Flyspell,
+in that order. The bookshelf data loss fixes have regression tests.
 If a lower priority check reveals a risk to data or privacy, move it
 to the top. Run focused tests with each fix.
 
@@ -23,7 +23,7 @@ A file count cannot tell you how many commands have passed. See the
 The checks below describe work to do, including gaps in otherwise
 tested areas. They do not imply a known defect in every module.
 
-* 1. Org, Markdown, mail and shell interaction
+* 1. Org, Markdown, Notmuch, shell interaction and Flyspell
 
 ** Org
 
@@ -72,6 +72,16 @@ Also check =eshell=, =eterm=, =vterm=, =agent-shell-events=,
 =agent-shell-frames=, =agent-shell-interaction=,
 =agent-shell-navigation=, =agent-shell-presentation=,
 =agent-shell-render=, =agent-shell-tables=, =gptel=, =ellama=.
+
+** Flyspell
+
+Check the voice and tone when you type a misspelling, move into it
+and read it again. Compare the selected correction with the word
+inserted. Try repeated corrections, cancellation, no suggestions
+and the last error in a buffer. Include quoted mail, ordinary text
+and code, with automatic checking both on and off.
+
+Check =flyspell=.
 
 * 2. Files, safety and everyday speech
 
@@ -191,7 +201,7 @@ cancelled suggestion. Recheck Query Replace after a speech restart.
 
 Recheck changes in =advice-search=.
 
-Also check =re-builder=, =rg=, =deadgrep=, =flyspell=, =ispell=,
+Also check =re-builder=, =rg=, =deadgrep=, =ispell=,
 =dictionary=, =sdcv=.
 
 * 3. Other documents and communication
