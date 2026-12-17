@@ -550,8 +550,7 @@ current page."
      `(defun ,advice-function (&rest _)
         ,(format "Provide speech feedback after `%s'." target)
         (when (ems-interactive-p ',target)
-          (emacsvox-icon 'task-done)
-          (emacsvox-speak-rest-of-buffer))))))
+          (emacsvox-speak--read-from-point 'gmaps 'task-done))))))
 
 (defun emacsvox--advice-gmaps-set-current-location-after (&rest _)
   "Speak the current location after setting it."

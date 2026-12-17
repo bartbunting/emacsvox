@@ -53,8 +53,9 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-speak-messages)
-(declare-function company-call-backend "company" (&rest args))
 (declare-function company-fetch-metadata "company" nil)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
+                  (&optional arg compatibility-actions))
 
 ;;;  map faces:
 (voice-setup-add-map
@@ -70,6 +71,16 @@
 (defvar-local emacsvox-company--last-selection 'closed
   "Last presented (INDEX . CANDIDATE), nil for no selection, or `closed'.")
 
+(defvar-local emacsvox-company--preview-key nil
+  "Replacement key for pending previews in this buffer.")
+
+(defun emacsvox-company--cancel-preview ()
+  "Discard a pending selection when its list or selected row disappears."
+  (when emacsvox-company--preview-key
+    (emacsvox-aural-cancel-pending-deliveries
+     tts-speaker-process emacsvox-company--preview-key)
+    (setq emacsvox-company--preview-key nil)))
+
 (defun ems-company-current ()
   "Return the selected Company candidate, if any."
   (when company-selection (nth company-selection company-candidates)))
@@ -82,7 +93,8 @@
 
 (defun emacsvox-company-speak-this ()
   "Echo the Company selection and speak it when message speech is enabled."
-  (when-let* ((candidate (ems-company-current)))
+  (when-let* (((not (emacsvox-aural--protected-input-p)))
+              (candidate (ems-company-current)))
     (let* ((metadata (company-fetch-metadata))
            (text (if (and metadata (not (string-empty-p metadata)))
                      (concat candidate " "
@@ -95,8 +107,11 @@
                  (not (and ems--message-filter
                            (string-match-p ems--message-filter text))))
         (tts-with-punctuations 'all
+          (unless emacsvox-company--preview-key
+            (setq emacsvox-company--preview-key (make-symbol "company-preview")))
           (emacsvox-aural-submit
            text :module 'company :occasion 'navigation
+           :replacement-key emacsvox-company--preview-key
            :facts (emacsvox-company--candidate-facts 'focus-entered company-selection)))
         (setq emacsvox-last-message text)))))
 
@@ -105,23 +120,34 @@
 (defun emacsvox-company-frontend (command)
   "Present the first visible Company list and changes to its selection."
   (cl-case command
-    ((show hide) (setq emacsvox-company--last-selection 'closed))
+    ((show hide)
+     (emacsvox-company--cancel-preview)
+     (setq emacsvox-company--last-selection 'closed))
     (post-command
-     (when company-candidates
-       (let* ((candidate (ems-company-current))
-              (selection (and candidate (cons company-selection candidate))))
-         (unless (equal selection emacsvox-company--last-selection)
-           (when (eq emacsvox-company--last-selection 'closed)
-             (emacsvox-icon 'open-object))
-           (setq emacsvox-company--last-selection selection)
-           (when candidate (emacsvox-company-speak-this))))))))
+     (if (emacsvox-aural--protected-input-p)
+         (progn
+           (emacsvox-company--cancel-preview)
+           (setq emacsvox-company--last-selection 'closed))
+       (when company-candidates
+         (let* ((candidate (ems-company-current))
+                (selection (and candidate (cons company-selection candidate))))
+           (unless (equal selection emacsvox-company--last-selection)
+             (when (eq emacsvox-company--last-selection 'closed)
+               (emacsvox-icon 'open-object))
+             (setq emacsvox-company--last-selection selection)
+             (if candidate (emacsvox-company-speak-this)
+               (emacsvox-company--cancel-preview)))))))))
 
 (defvar emacsvox-company--accepted-index nil
   "Index of the candidate being inserted during this completion.")
 
+(defvar emacsvox-company--private-completion nil
+  "Non-nil when Company started inserting in a protected field.")
+
 (defun emacsvox--advice-company-finish-around (original candidate)
   "Remember CANDIDATE's index while ORIGINAL clears the list and runs hooks."
-  (let ((emacsvox-company--accepted-index
+  (let ((emacsvox-company--private-completion (emacsvox-aural--protected-input-p))
+        (emacsvox-company--accepted-index
          (if (eq candidate (ems-company-current))
              company-selection
            ;; A numbered choice can differ from the highlighted row.
@@ -130,39 +156,54 @@
 
 (defun emacsvox-company--finished (candidate)
   "Confirm insertion of CANDIDATE after Company accepts it."
-  (if (and (ems-interactive-p 'company-complete-selection)
+  (unless (or emacsvox-company--private-completion
+              (emacsvox-aural--protected-input-p))
+    (emacsvox-company--present-acceptance candidate)))
+
+(defun emacsvox-company--present-acceptance (candidate)
+  "Present the accepted CANDIDATE or the line updated by a numbered choice."
+  (let ((facts (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index))
+        (actions (list (emacsvox-aural-compatibility-icon 'close-object))))
+    (cond
+     ((and (ems-interactive-p 'company-complete-selection)
            (not (string-empty-p candidate)))
       (emacsvox-aural-submit
-       candidate :module 'company :occasion 'state-change
-       :facts (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index)
-       :interruption-policy 'lane
-       :compatibility-actions
-       (list (emacsvox-aural-compatibility-icon 'close-object)))
-    (emacsvox-icon 'close-object)
-    (when (ems-interactive-p 'company-complete-tooltip-row)
+       candidate :module 'company :occasion 'state-change :facts facts
+       :interruption-policy 'lane :compatibility-actions actions))
+     ((ems-interactive-p 'company-complete-tooltip-row)
       (let ((emacsvox-aural-submission-module 'company)
             (emacsvox-aural-submission-occasion 'state-change)
-            (emacsvox-aural-submission-facts
-             (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index)))
-        (emacsvox-speak-line)))))
+            (emacsvox-aural-submission-interruption-policy 'lane)
+            (emacsvox-aural-submission-facts facts))
+        (emacsvox-speak--present-physical-line nil actions)))
+     (t (emacsvox-icon 'close-object)))))
 
 ;;;  Advice Interactive Commands:
 
-(defun emacsvox--advice-company-show-doc-buffer-before (&rest _)
-  "Speak."
-  (let* ((selection (or company-selection 0))
-       (selected (nth selection company-candidates))
-       (doc-buffer
-        (or (company-call-backend 'doc-buffer selected)
-            (error "No documentation available"))))
-    (when (consp doc-buffer)
-      (setq doc-buffer (car doc-buffer)))
-    (with-current-buffer doc-buffer (tts-speak (buffer-string)))))
+(defun emacsvox--advice-company-show-doc-buffer-around (original &rest args)
+  "Read the documentation displayed by ORIGINAL with ARGS."
+  (if (or (not company-candidates) (emacsvox-aural--protected-input-p))
+      (apply original args)
+    (let* ((index (or company-selection 0))
+           doc
+           ;; Observe the display request without changing its window rules.
+           ;; Asking the backend again can produce different documentation.
+           (display-buffer-alist
+            (cons (list (lambda (name _action) (setq doc (get-buffer name)) nil))
+                  display-buffer-alist))
+           (result (apply original args)))
+      (when (and (buffer-live-p doc) (get-buffer-window doc t))
+        (with-current-buffer doc
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring (point-min) (point-max))
+           :module 'company :occasion 'inspection
+           :facts (list :completion-index index))))
+      result)))
 
 (defconst emacsvox-company--advice
   '((company-finish :around emacsvox--advice-company-finish-around)
-    (company-show-doc-buffer :before
-     emacsvox--advice-company-show-doc-buffer-before))
+    (company-show-doc-buffer :around
+     emacsvox--advice-company-show-doc-buffer-around))
   "Current Company targets and their native advice functions.")
 
 (defun emacsvox-company--install-advice ()

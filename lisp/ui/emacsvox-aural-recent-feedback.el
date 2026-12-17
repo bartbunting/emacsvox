@@ -35,6 +35,7 @@
 (require 'subr-x)
 (require 'tabulated-list)
 (require 'emacsvox-aural-history)
+(require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-tools)
 (require 'emacsvox-aural-explanation)
 (require 'emacsvox-aural-description)
@@ -194,8 +195,17 @@
   "Speak interface TEXT with retained content voices where annotated."
   (if (not (fboundp 'tts-speak))
       (message "%s" text)
-    (let ((prepared (emacsvox-aural-prepare-text text))
-          (position 0))
+    ;; Keep the recorded voices when presenting this review.  Replanning
+    ;; the prepared string as a new submission would replace them.
+    (let* ((id (cl-incf emacsvox-aural--submission-sequence))
+           (context (copy-sequence
+                     (or emacsvox-aural-submission-context
+                         (emacsvox-aural-capture-context 'aural-tools 'navigation))))
+           (prepared
+            (emacsvox-aural-prepare-text
+             text (or emacsvox-aural-submission-facts '(:role aural-interface))
+             (plist-put context :presentation-transaction-id id)))
+           (position 0))
       (while (< position (length text))
         (let* ((start position)
                (original (emacsvox-aural-concrete-plan-at start prepared))
@@ -227,7 +237,9 @@
               (put-text-property
                position end emacsvox-aural-concrete-plan-property plan prepared)
               (setq position end)))))
-      (tts-speak prepared))))
+      (let ((emacsvox-aural--current-submission-id id))
+        (emacsvox-aural-call-with-presentation-transaction
+         id #'tts-speak prepared)))))
 
 (defun emacsvox-aural-recent-feedback--entry (record)
   "Return a tabulated-list entry for RECORD."
@@ -341,9 +353,10 @@ the value across sessions."
          (summary
           (format
            (concat
-            "%s. Object %s. Source %s. Occasion %s. Voice %s. "
-            "Earcons %s. Status %s. Heard at %s.")
+            "%s%s Object %s. Source %s. Occasion %s. Voice %s. "
+            "Earcons %s. Status %s. Queued at %s.")
            (aref entry 0)
+           (if (string-match-p (rx (any ".?!…") eos) (aref entry 0)) "" ".")
            (aref entry 1)
            (aref entry 2)
            (aref entry 3)
@@ -351,9 +364,12 @@ the value across sessions."
            (aref entry 5)
            (aref entry 6)
            (aref entry 7))))
-    (if (fboundp 'tts-speak)
-        (tts-speak summary)
-      (message "%s" summary))
+    (emacsvox-aural-ui--speak-feedback
+     (propertize summary
+                 emacsvox-aural-facts-property '(:role aural-interface)
+                 emacsvox-aural-object-property
+                 (list 'recent-feedback (tabulated-list-get-id)))
+     nil)
     summary))
 
 (defun emacsvox-aural-recent-feedback-explain ()

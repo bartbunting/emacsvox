@@ -10,6 +10,7 @@
 (require 'cl-lib)
 (require 'benchmark)
 (require 'ert)
+(require 'ert-x)
 (require 'seq)
 (require 'emacsvox-sounds)
 (require 'emacsvox-aural-description)
@@ -133,6 +134,7 @@ Use a private process advertising structured delivery, without sending audio."
                       (base64-decode-string (match-string 1 wire)) 'utf-8)
                      :object-type 'plist :array-type 'list))))
             (list :wire wire :timeline timeline :submission submission)))
+      (tts--cancel-process-tracked-dispatches process 'cancelled)
       (delete-process process))))
 
 (ert-deftest emacsvox-aural-native-rule-rich-style-reaches-final-wire ()
@@ -2356,6 +2358,7 @@ write.  State synchronization lines in a combined write are ignored."
              (equal (plist-get envelope :delivery_policy) "replaceable"))
             (should
              (equal (plist-get envelope :replacement_key) "navigation"))))
+      (tts--cancel-process-tracked-dispatches process 'cancelled)
       (delete-process process))))
 
 (ert-deftest emacsvox-aural-navigation-hard-stops-only-its-main-lane ()
@@ -2401,6 +2404,7 @@ write.  State synchronization lines in a combined write are ignored."
           (should (= (length writes) 1))
           (should
            (string-match-p "\\`emacsvox_timeline " (car writes))))
+      (tts--cancel-process-tracked-dispatches process 'cancelled)
       (delete-process process))))
 
 (ert-deftest emacsvox-aural-notification-submission-is-atomic-and-lane-owned ()
@@ -2569,6 +2573,7 @@ write.  State synchronization lines in a combined write are ignored."
                         (plist-get position :utf8_offset))))
                    tones)
                   (list (list 440.0 0) (list 1300.0 wedge-offset)))))))
+        (tts--cancel-process-tracked-dispatches process 'cancelled)
         (delete-process process))))))
 
 (ert-deftest emacsvox-aural-keeps-whole-legacy-packet-on-raw-write ()
@@ -7354,6 +7359,284 @@ is the default inherited by a newly created TTS scratch buffer."
           (should (= (length plans) 4))
           (should (equal before '(warning-enter)))
           (should (equal after '(warning-leave))))))))
+
+(ert-deftest emacsvox-aural-submission-diagnostics-respect-source-visibility ()
+  "Diagnostics and the final timeline should omit the same protected runs."
+  (emacsvox-test--with-transport-scheme
+    (ert-with-temp-directory directory
+      (let* ((emacsvox-aural-diagnostic-log-file
+              (expand-file-name "visibility.log" directory))
+             (captured
+              (with-temp-buffer
+                (setq buffer-invisibility-spec '(folded))
+                (insert (propertize "Keep" 'invisible 'other) " omit ")
+                (overlay-put (make-overlay 6 10) 'invisible 'folded)
+                (emacsvox-aural-source-substring (point-min) (point-max))))
+             (buffer-invisibility-spec '(other))
+             (raw (concat captured (propertize "raw" 'invisible 'other)
+                          (propertize "passphrase" 'eww-form '(:type "password"))))
+             (result (emacsvox-test--capture-native-timeline raw))
+             (spans (plist-get (plist-get result :timeline) :spans))
+             (spoken (mapconcat (lambda (span) (plist-get span :text)) spans "")))
+        (should (string-match-p (rx "Keep" (+ blank) "hidden password") spoken))
+        (with-temp-buffer
+          (insert-file-contents emacsvox-aural-diagnostic-log-file)
+          (goto-char (point-min))
+          (let ((entry (read (current-buffer))))
+            (should (eq (plist-get entry :event) 'submission-start))
+            (should (equal (plist-get entry :content) "Keep  hidden password"))
+            (should (= (plist-get entry :content-characters)
+                       (length "Keep  hidden password"))))
+          (should-not (string-match-p (rx (or "omit" "passphrase" "Keep  raw"))
+                                      (buffer-string))))
+        (should (equal raw "Keep omit rawpassphrase"))))))
+
+(ert-deftest emacsvox-aural-source-backward-capture-keeps-overlay-facts ()
+  "A backwards range must keep the same visibility, icons and face evidence."
+  (require 'org)
+  (emacsvox-test--with-transport-scheme
+    (with-temp-buffer
+      ;; Org does not mirror overlay visibility into buffer text.
+      (let ((org-mode-hook nil)) (org-mode))
+      (setq-local buffer-invisibility-spec '(example))
+      (insert "First folded Last")
+      (overlay-put (make-overlay 7 13) 'invisible 'example)
+      (overlay-put (make-overlay 1 6) 'face 'bold)
+      (overlay-put (make-overlay 14 18) 'auditory-icon 'mark-object)
+      (let* ((forward (emacsvox-aural-source-substring (point-min) (point-max)))
+             (backward (emacsvox-aural-source-substring (point-max) (point-min)))
+             (result (emacsvox-test--capture-native-timeline backward))
+             (spans (plist-get (plist-get result :timeline) :spans))
+             (spoken (mapconcat (lambda (span) (plist-get span :text)) spans "")))
+        (should (string-match-p (rx "First" (+ blank) "Last") spoken))
+        (should (equal-including-properties backward forward))
+        (should-not (string-search "folded" (prin1-to-string
+                                               emacsvox-aural-presentation-history)))))))
+
+(ert-deftest emacsvox-aural-submission-protects-secret-properties-and-overlays ()
+  "Only the protected description can reach diagnostics or the speech timeline."
+  (require 'wid-edit)
+  (emacsvox-test--with-transport-scheme
+    (dolist (kind '(text overlay widget legacy))
+      (ert-info ((symbol-name kind))
+        (ert-with-temp-directory directory
+          (let* ((emacsvox-aural-diagnostic-log-file
+                  (expand-file-name "secret.log" directory))
+                 (secret "MangoSample")
+                 (captured
+                  (with-temp-buffer
+                    (pcase kind
+                      ('widget
+                       (let ((field (widget-create 'editable-field :secret ?* :value secret)))
+                         (widget-setup)
+                         (should (equal (widget-value field) secret))
+                         (emacsvox-aural-source-substring
+                          (widget-field-start field) (widget-field-end field))))
+                      ('legacy (propertize secret 'secret ?*))
+                      (_
+                       (insert secret)
+                       (if (eq kind 'text)
+                           (put-text-property (point-min) (point-max) 'secret ?*)
+                         (overlay-put (make-overlay (point-min) (point-max)) 'secret ?*))
+                       (emacsvox-aural-source-substring (point-min) (point-max))))))
+                 (text (concat "Keep " captured " after"))
+                 (result (emacsvox-test--capture-native-timeline text))
+                 (spans (plist-get (plist-get result :timeline) :spans))
+                 (spoken (mapconcat (lambda (span) (plist-get span :text)) spans "")))
+            (should (equal spoken "Keep hidden password after"))
+            (unless (eq kind 'legacy)
+              ;; Wid-edit stores the original character as the property value.
+              (should-not (text-property-not-all 0 (length captured) 'secret nil captured))
+              (should-not (string-search secret captured)))
+            (with-temp-buffer
+              (insert-file-contents emacsvox-aural-diagnostic-log-file)
+              (should-not (string-search secret (buffer-string)))
+              (should (string-search "Keep hidden password after" (buffer-string))))))))))
+
+(ert-deftest emacsvox-aural-ordered-acceptance-respects-lane-interruption ()
+  "A requested stop discards a pending preview and leaves the other lane alone."
+  (emacsvox-test--with-transport-scheme
+    (let* ((tts-speaker-process (make-pipe-process :name "lane-main" :noquery t))
+           (tts-notify-process (make-pipe-process :name "lane-notify" :noquery t))
+           (tts-program "log-null") (tts-quiet nil) (tts-stop-immediately nil)
+           (tts-punctuation-mode 'all) (emacsvox-use-icons nil)
+           (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+           writes)
+      (unwind-protect
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'process-send-string)
+                     (lambda (process packet) (push (cons process packet) writes))))
+            (dolist (interrupt '(none lane))
+              (emacsvox-aural-submit "Preview" :module 'company :occasion 'navigation)
+              (emacsvox-aural-submit "Other" :lane 'notification
+                                     :delivery-policy 'replaceable)
+              (should (= (hash-table-count emacsvox-aural--pending-deliveries) 2))
+              (setq writes nil)
+              (emacsvox-aural-submit "Accepted" :module 'company :occasion 'state-change
+                                     :interruption-policy interrupt)
+              (should (= (hash-table-count emacsvox-aural--pending-deliveries) 1))
+              (should (= (length writes) 2))
+              (should (eq tts-speaker-process (caar writes)))
+              (should (eq tts-speaker-process (caadr writes)))
+              (should (string-search "Accepted" (cdar writes)))
+              (if (eq interrupt 'lane)
+                  (should (equal "s\n" (cdadr writes)))
+                (should (string-search "Preview" (cdadr writes))))
+              (emacsvox-aural-flush-pending-deliveries tts-notify-process)
+              (should (eq tts-notify-process (caar writes)))
+              (should (string-search "Other" (cdar writes)))))
+        (emacsvox-aural-cancel-pending-deliveries tts-speaker-process)
+        (emacsvox-aural-cancel-pending-deliveries tts-notify-process)
+        (delete-process tts-notify-process)
+        (delete-process tts-speaker-process)))))
+
+(ert-deftest emacsvox-aural-skipped-formatting-run-keeps-its-opening-actions ()
+  "A separate initial voice can own a pause and a tone before the first word."
+  (emacsvox-test--with-transport-scheme
+    (dolist (prefix '(" \t " ";;; " "[] "))
+      (let* ((text (concat (propertize prefix 'personality 'voice-bolden 'pause 150)
+                           "Alpha"))
+             (result (emacsvox-test--capture-native-timeline
+                      text :occasion 'edit :facts '(:edit-operation deletion)))
+             (timeline (plist-get result :timeline))
+             (actions (plist-get timeline :actions)))
+        (should (equal (mapcar (lambda (s) (plist-get s :text)) (plist-get timeline :spans))
+                       '("Alpha")))
+        (should (equal (mapcar (lambda (a) (plist-get a :type)) actions)
+                       '("silence" "tone" "semantic_event")))
+        (should (= (plist-get (car actions) :duration_ms) 150))
+        (dolist (action actions)
+          (should (equal (plist-get action :position)
+                         '(:position "span_boundary" :span_id 1 :affinity "before"))))))))
+
+(ert-deftest emacsvox-aural-whitespace-edit-keeps-only-its-actions ()
+  "A cleaned-up deletion must play its configured tone without speaking spaces."
+  (emacsvox-test--with-transport-scheme
+    (dolist (text '("\n" " \t \n" "[]" ";;;"))
+      (let* ((emacsvox-aural-presentation-history nil)
+             (result (emacsvox-test--capture-native-timeline
+                      text :occasion 'edit :facts '(:edit-operation deletion)))
+             (wire (plist-get result :wire)))
+        (should (string-match-p "t 500 75" wire))
+        (should-not (string-match-p "q {" wire))
+        (should (= (length emacsvox-aural-presentation-history) 1))
+        (let* ((record (car emacsvox-aural-presentation-history))
+               (plan (emacsvox-aural-presentation-record-plan record)))
+          (should (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :edit-operation)
+                      'deletion))
+          (should-not (emacsvox-aural-concrete-content-text
+                       (emacsvox-aural-concrete-plan-content plan))))))
+    (dolist (text (list " " (propertize "secret" 'invisible t)))
+      (let* ((emacsvox-aural-presentation-history nil)
+             (result (emacsvox-test--capture-native-timeline
+                      text :occasion 'edit :facts (unless (equal text " ") '(:edit-operation deletion)))))
+        (should-not (string-match-p "t 500 75" (plist-get result :wire)))
+        (should-not emacsvox-aural-presentation-history)))))
+
+(ert-deftest emacsvox-aural-protected-descriptions-have-word-boundaries ()
+  "Keep visible words distinct in speech and replay without exposing the value."
+  (emacsvox-test--with-transport-scheme
+    (let ((password (propertize "RedApple" 'secret t))
+          (hidden (propertize "GreenPear" 'emacsvox-aural--password-source 'hidden))
+          (completion (let ((emacsvox-aural--private-completions t))
+                        (emacsvox-aural--password-mask 7))))
+      (dolist (case
+               `((,(concat "Top" password "42") "Top hidden password 42")
+                 (,(concat "Été" hidden "Après") "Été hidden text Après")
+                 (,(concat "Name" completion) "Name hidden completion")
+                 (,(concat hidden password) "hidden text hidden password")
+                 (,(concat "Left" (propertize " " 'invisible t) hidden
+                           (propertize " " 'invisible t) "Right")
+                  "Left hidden text Right")
+                 (,(concat "Start " hidden " end") "Start hidden text end")))
+        (let* ((text (car case))
+               (expected (cadr case))
+               (result (emacsvox-test--capture-native-timeline text))
+               (spans (plist-get (plist-get result :timeline) :spans)))
+          (should (equal (mapconcat (lambda (span) (plist-get span :text)) spans "")
+                         expected))
+          (should (equal (emacsvox-aural--feedback-copy text) expected))
+          (should-not (string-match-p (rx (or "RedApple" "GreenPear"))
+                                      (prin1-to-string emacsvox-aural-presentation-history)))))
+      (let ((name (concat (propertize "File" 'face 'bold) hidden ".txt")))
+        (should (equal-including-properties
+                 (emacsvox-aural--feedback-copy name)
+                 (concat (propertize "File" 'face 'bold) " hidden text.txt")))
+        (should (equal name "FileGreenPear.txt"))))))
+
+(ert-deftest emacsvox-aural-diagnostics-omit-command-contents ()
+  "Log the command without disclosing its captured values or recorded keys."
+  (emacsvox-test--with-transport-scheme
+    (let* ((file (make-temp-file "speech-commands-"))
+           (private (propertize "Anemone" 'secret t))
+           (emacsvox-aural-diagnostic-log-file file)
+           records)
+      (unwind-protect
+          (progn
+            (save-window-excursion
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (local-set-key (kbd "<f8>")
+                               (lambda ()
+                                 (interactive)
+                                 (emacsvox-aural-submit (concat "Field " private))))
+                (cl-letf (((symbol-function 'tts-speak) #'ignore))
+                  (execute-kbd-macro (kbd "<f8>")))))
+            (dolist (command (list 'forward-char "Anemone" (vconcat "Anemone")))
+              (emacsvox-aural-diagnostic-log-event 'test :command command))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (goto-char (point-min))
+              (should-not (search-forward "Anemone" nil t))
+              (condition-case nil
+                  (while t (push (read (current-buffer)) records))
+                (end-of-file nil)))
+            (setq records (nreverse records))
+            (should (equal (mapcar (lambda (record) (plist-get record :command))
+                                   records)
+                           '("anonymous command" "anonymous command"
+                             forward-char "keyboard macro" "keyboard macro")))
+            (should (equal (plist-get (car records) :content) "Field hidden password")))
+        (delete-file file)))))
+
+(ert-deftest emacsvox-aural-diagnostics-protect-observer-errors ()
+  "A failing observer cannot copy masked input into the log or Messages."
+  (let* ((file (make-temp-file "speech-observer-"))
+         (tts-speaker-process (make-pipe-process :name "observer" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages nil) (message-log-max 1000)
+         (emacsvox-use-icons nil) (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural-diagnostic-log-file file)
+         (field (propertize "Chrysanthemum" 'secret t))
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (_)
+                  (cond
+                   ((eq this-command 'in-field)
+                    (error "Invalid %s" (substring-no-properties field)))
+                   ((eq this-command 'outside)
+                    (signal 'wrong-type-argument (list 'symbolp (list field))))
+                   (t (error "Missing label"))))))
+         (mark (with-current-buffer "*Messages*" (point-max-marker))))
+    (unwind-protect
+        (with-temp-buffer
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+            (dolist (this-command '(in-field outside simple))
+              (when (eq this-command 'in-field) (insert field))
+              (emacsvox-aural-submit (concat "Value " field) :module 'core)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (erase-buffer)))
+          (let ((messages (with-current-buffer "*Messages*"
+                            (buffer-substring-no-properties mark (point-max))))
+                (log (with-temp-buffer (insert-file-contents file) (buffer-string))))
+            (should (= 3 (length emacsvox-aural-presentation-history)))
+            (should (string-search "presentation-observer-error" log))
+            (should (string-search "wrong-type-argument" log))
+            (dolist (text (list messages log))
+              (should (string-search "Missing label" text))
+              (should-not (string-search "Chrysanthemum" text)))))
+      (delete-process tts-speaker-process)
+      (delete-file file))))
 
 (provide 'emacsvox-aural-transport-tests)
 ;;; emacsvox-aural-transport-tests.el ends here

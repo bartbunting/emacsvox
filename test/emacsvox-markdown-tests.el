@@ -9,6 +9,54 @@
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
 
+(defun emacsvox-markdown-test--command (command &optional prefix)
+  "Return protocol output, delivered plans, history and diagnostics for COMMAND."
+  (let* ((speaker (make-pipe-process :name "markdown-test" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-program "log-null") (tts-quiet nil) (tts-stopped-hook nil)
+         (tts-stop-immediately t) (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil) (emacsvox-use-icons t)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural-diagnostic-log-file (make-temp-file "markdown-command"))
+         (current-prefix-arg prefix) (this-command command) (real-this-command command)
+         writes plans
+         (emacsvox-aural-plan-presented-hook (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process text) (when (eq process speaker) (push text writes)))))
+          (call-interactively command)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)
+                (prin1-to-string emacsvox-aural-presentation-history)
+                (with-temp-buffer
+                  (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                  (buffer-string))))
+      (delete-process speaker)
+      (delete-file emacsvox-aural-diagnostic-log-file))))
+
+(defun emacsvox-markdown-test--protect (word kind)
+  "Mark WORD with a secret property or overlay of KIND."
+  (save-excursion
+    (goto-char (point-min))
+    (search-forward word)
+    (let ((start (- (point) (length word))))
+      (if (eq kind 'overlay)
+          (overlay-put (make-overlay start (point)) 'secret ?x)
+        (put-text-property start (point) 'secret ?x)))))
+
+(defun emacsvox-markdown-test--check-mask (output)
+  "Expect public words and no protected value at every output boundary."
+  (pcase-let ((`(,wire ,plans ,history ,diagnostics) output))
+    (should plans)
+    (should (string-search "hidden password" wire))
+    (dolist (text (list wire history diagnostics))
+      (should (string-search "Public" text))
+      (should (string-search "After" text))
+      (should-not (string-search "PrivateWord" text)))))
+
 (defun emacsvox-markdown-test--presentation-snapshot ()
   "Return copied semantic state at the current output boundary."
   (list
@@ -320,6 +368,89 @@
    (gethash
     'markdown-compatibility emacsvox-aural-module-fragment-registry)))
 
+(ert-deftest emacsvox-markdown-headings-retain-secret-marks-during-reading-and-navigation ()
+  "Heading descriptions keep both text and overlay protection, including underlines."
+  (dolist (header '("## Public PrivateWord After ##" "Public PrivateWord After\n----------------------"))
+    (dolist (kind '(text overlay))
+      (with-temp-buffer
+        (insert "Intro\n\n" header "\n\nBody\n")
+        (markdown-mode)
+        (font-lock-ensure)
+        (emacsvox-markdown-test--protect "PrivateWord" kind)
+        (dolist (step '((markdown-next-visible-heading "Intro")
+                        (emacsvox-speak-line "Public")
+                        (emacsvox-speak-line "Public" t)
+                        (emacsvox-markdown-speak-heading "After")
+                        (emacsvox-markdown-speak-heading "-----")))
+          (goto-char (point-min))
+          (when (search-forward (cadr step) nil t)
+            (let* ((emacsvox-markdown-reading-mode (nth 2 step))
+                   (output (emacsvox-markdown-test--command (car step)))
+                   (plan (caadr output))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+              (emacsvox-markdown-test--check-mask output)
+              (should (eq (plist-get facts :role) 'heading))
+              (should (= (plist-get facts :level) 2))
+              (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                          'markdown))
+              (should (string-search "PrivateWord" (buffer-string))))))))))
+
+(ert-deftest emacsvox-markdown-heading-level-preserves-muted-words ()
+  "Keep the heading voice while skipping text marked inaudible."
+  (with-temp-buffer
+    (insert "## Before " (propertize "MutedWord" 'personality 'inaudible) " After\n")
+    (markdown-mode)
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (let* ((output (emacsvox-markdown-test--command 'emacsvox-markdown-speak-heading))
+           (wire (car output)))
+      (should (string-search "Before" wire))
+      (should (string-search "After" wire))
+      (should-not (string-search "MutedWord" wire))
+      (should (eq 'heading-2
+                  (emacsvox-aural-concrete-content-voice-request
+                   (emacsvox-aural-concrete-plan-content (caadr output))))))))
+
+(ert-deftest emacsvox-markdown-divider-does-not-turn-a-task-or-blank-into-a-heading ()
+  "Reading a task above a divider must not attach its checked state to a heading."
+  (dolist (line '("- [x] Send" "* [x] Send" "+ [x] Send" "" "  "))
+    (with-temp-buffer
+      (insert "Before\n\n" line "\n---\n\nAfter\n")
+      (markdown-mode)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (forward-line 2)
+      (dolist (emacsvox-markdown-reading-mode '(nil t))
+        (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-markdown-test--command 'emacsvox-speak-line))
+                     (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+          (should-not (string-search "heading level" wire))
+          (should-not (string-search "/section." wire))
+          (if (string-blank-p line)
+              (should (eq (plist-get facts :role) 'markdown-content))
+            (should (string-search "Send" wire))
+            (should (eq (plist-get facts :role) 'markdown-task))
+            (should (eq (plist-get facts :markdown-task-state) 'checked)))))
+      (forward-line)
+      (let* ((output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+             (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+        (should (eq (plist-get facts :role) 'markdown-separator))))))
+
+(ert-deftest emacsvox-markdown-heading-hash-can-be-part-of-the-title ()
+  "Keep attached hash marks and remove a separate closing sequence."
+  (dolist (title '("## C#" "## C# ###" "## C# ##   "))
+    (with-temp-buffer
+      (insert "Intro\n\n" title "\n")
+      (markdown-mode)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (let* ((tts-punctuation-mode 'all)
+             (output (emacsvox-markdown-test--command 'markdown-next-visible-heading)))
+        (should (= 3 (line-number-at-pos)))
+        (should (equal (emacsvox-markdown--get-heading-info) "heading level 2: C#"))
+        (should (string-search "C pound" (car output)))
+        (should (string-search "C#" (nth 3 output)))
+        (should-not (string-search "C# ##" (nth 3 output)))))))
+
 (ert-deftest emacsvox-markdown-headings-cover-atx-and-setext ()
   "ATX and Setext headings expose the same heading-level contract."
   (with-temp-buffer
@@ -541,6 +672,76 @@
                              '(button)))))
           (should (equal (buffer-string) source)))))))
 
+(ert-deftest emacsvox-markdown-link-navigation-preserves-the-selected-label ()
+  "Read the actual label span even when another part has identical text."
+  (dolist (sample '(("[Public PrivateWord After](destination)" text)
+                    ("![Public **PrivateWord** After](image)" overlay)
+                    ("[Public _PrivateWord_ After][ref]" text)
+                    ("[`Public PrivateWord After`](destination)" overlay)
+                    ("[[Public PrivateWord After]]" overlay)
+                    ("[[Public PrivateWord After|Target]]" text t)
+                    ("[[Public PrivateWord After|Public PrivateWord After]]" overlay nil)))
+    (with-temp-buffer
+      (markdown-mode)
+      (setq-local markdown-enable-wiki-links t
+                  markdown-wiki-link-alias-first (nth 2 sample))
+      (insert "before " (car sample) " after\n")
+      (font-lock-ensure)
+      (if (string-search "|Public" (car sample))
+          (progn
+            (search-backward "PrivateWord")
+            (overlay-put (make-overlay (point) (+ (point) 11)) 'secret ?x))
+        (emacsvox-markdown-test--protect "PrivateWord" (cadr sample)))
+      (dolist (key '("M-n" "M-p"))
+        (ert-info ((format "%s on %s" key (car sample)))
+          (goto-char (if (equal key "M-n") (point-min) (point-max)))
+          (let* ((output (emacsvox-markdown-test--command (key-binding (kbd key))))
+                 (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+            (emacsvox-markdown-test--check-mask output)
+            (should (string-search "/button." (car output)))
+            (should (eq (plist-get facts :role) 'markdown-link))
+            (should (equal (plist-get facts :events) '(markdown-link-navigated)))
+            (should (string-search (car sample) (buffer-string)))))))))
+
+(ert-deftest emacsvox-markdown-link-navigation-preserves-muted-emphasis ()
+  "Removing label markup must preserve the voice on the enclosed text."
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "before [Public **" (propertize "MutedWord" 'personality 'inaudible)
+            "** After](destination)\n")
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (let ((wire (car (emacsvox-markdown-test--command 'markdown-next-link))))
+      (should (string-search "Public" wire))
+      (should (string-search "After" wire))
+      (should-not (string-search "MutedWord" wire))
+      (should-not (string-search "destination" wire)))))
+
+(ert-deftest emacsvox-markdown-unlabeled-links-use-the-protected-target ()
+  "Keep the mask on an inline URL, reference, definition or angle URI."
+  (dolist (sample '(("[](https://example.invalid/PublicPrivateWordAfter)" text)
+                    ("![](https://example.invalid/PublicPrivateWordAfter \"Title\")" overlay)
+                    ("[](https://example.invalid/Public%20PrivateWord%20After)" text)
+                    ("[](https://example.invalid/Public(PrivateWord)After)" overlay)
+                    ("<https://example.invalid/PublicPrivateWordAfter>" text)
+                    ("[][PublicPrivateWordAfter]" overlay)
+                    ("[][ref]" text)
+                    ("[][ref]" overlay)))
+    (with-temp-buffer
+      (markdown-mode)
+      (insert "before " (car sample) " after\n\n"
+              "[ref]: https://example.invalid/PublicPrivateWordAfter\n")
+      (font-lock-ensure)
+      (emacsvox-markdown-test--protect "PrivateWord" (cadr sample))
+      (dolist (key '("M-n" "M-p"))
+        (ert-info ((format "%s on %s" key (car sample)))
+          (goto-char (if (equal key "M-n") (point-min) (point-max)))
+          (let ((output (emacsvox-markdown-test--command (key-binding (kbd key)))))
+            (emacsvox-markdown-test--check-mask output)
+            (should (string-search "/button." (car output)))
+            (should-not (string-search "Title" (car output)))
+            (should (string-search (car sample) (buffer-string)))))))))
+
 (ert-deftest emacsvox-markdown-link-navigation-label-forms ()
   "Use link labels, image descriptions, wiki aliases and unlabeled destinations."
   (dolist (case '(("[**Bold** and `code`](file.md)" "Bold and code")
@@ -739,6 +940,32 @@
                                  130.8 261.6)
                        150 'overlay)
                  'dispatch))))))))))
+
+(ert-deftest emacsvox-markdown-table-row-starting-with-dash-is-still-data ()
+  "Reading mode must not drop data after a missing first value."
+  (with-temp-buffer
+    (insert "| Name | City | Cost |\n|:-----|:----:|-----:|\n"
+            "| - | London | 9 |\n| --- | Perth | 7 |\n")
+    (markdown-mode)
+    (font-lock-ensure)
+    (dolist (emacsvox-markdown-reading-mode '(nil t))
+      (dolist (word '("London" "Perth"))
+        (goto-char (point-min))
+        (search-forward word)
+        (let* ((output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+               (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+          (should (string-search word (car output)))
+          (should (string-search word (nth 2 output)))
+          (should (eq 'markdown-table-row (plist-get facts :role)))
+          (should-not (plist-get facts :line-condition))
+          (should-not (string-search "/item." (car output))))))
+    (let ((emacsvox-markdown-reading-mode t))
+      (goto-char (point-min))
+      (forward-line 1)
+      (let* ((output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+             (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+        (should (eq 'markdown-separator (plist-get facts :role)))
+        (should (eq 'separator (plist-get facts :line-condition)))))))
 
 (ert-deftest emacsvox-markdown-structural-lines-submit-action-feedback ()
   "Table separators and reference definitions cannot leave stale speech."

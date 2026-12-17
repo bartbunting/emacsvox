@@ -604,6 +604,7 @@
                   (json-parse-string
                    (decode-coding-string (base64-decode-string (match-string 1 wire)) 'utf-8)
                    :object-type 'plist :array-type 'list))))
+      (tts--cancel-process-tracked-dispatches process 'cancelled)
       (delete-process process))))
 
 (ert-deftest emacsvox-capitalization-preview-transmits-camel-case-choice ()

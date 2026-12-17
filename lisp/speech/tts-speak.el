@@ -368,12 +368,9 @@ Changes take effect when you restart speech with `tts-restart'."
    ". " "." "_" "-" "=" "/" "+" "*" ":" ";" "%"
    "\\/" "/\\" "{" "}" "~" "$" ")" "#" "<>" "^" "<" ">")
   "List of repeating patterns to clean up.
-Use `tts-add-cleanup-pattern'
- bound to \\[tts-add-cleanup-pattern]  to add  patterns.
-
-More than 3 consecutive occurrences
-of a  pattern   is
-replaced with a repeat count. ")
+Use \\[tts-add-cleanup-pattern] to add a pattern.
+With punctuation set to All, speak a count for three or more
+consecutive copies.  Otherwise omit them and keep words separate.")
 
 ;;;   internal variables
 
@@ -560,19 +557,16 @@ FIXEDCASE, LITERAL, and SUBEXP have the meanings accepted by
 `replace-match'.  Semantic and contextual decisions are frozen before this
 scratch-buffer cleanup, so replacement text must inherit the plan at the
 start of the source match."
-  (let ((start (match-beginning (or subexp 0)))
-        (plan
-         (get-text-property
-          (match-beginning (or subexp 0))
-          emacsvox-aural-concrete-plan-property))
-        (positioned
-         (get-text-property
-          (match-beginning (or subexp 0))
-          emacsvox-aural-concrete-positioned-actions-property)))
+  (let* ((start (match-beginning (or subexp 0)))
+         (plan (get-text-property start emacsvox-aural-concrete-plan-property))
+         (pause (get-text-property start 'pause))
+         (positioned (get-text-property start emacsvox-aural-concrete-positioned-actions-property)))
     (replace-match replacement fixedcase literal nil subexp)
     (when plan
       (put-text-property
        start (point) emacsvox-aural-concrete-plan-property plan))
+    (when pause
+      (put-text-property start (point) 'pause pause))
     (when positioned
       (put-text-property
        start (point) emacsvox-aural-concrete-positioned-actions-property
@@ -951,16 +945,8 @@ FACTS as an internal semantic position."
  'emacsvox-aural-source-annotation-functions
  #'tts--annotate-capitalization)
 
-;; Takes a string, and replaces occurrences  of this pattern
-;; that are longer than 3 by a string of the form \"count
-;; string\". Second argument, mode, is the pronunciation
-;; mode being used to speak.  Removing repeated chars, and
-;; replacing them by a count:
-
 (defun tts-replace-duplicates (string mode)
-  "Replace repeating patterns.
- `STRING' is  the repeating string to replace.
-` MODE' is  the current pronunciation mode."
+  "Count or omit repeated copies of STRING according to punctuation MODE."
   (let* ((inhibit-read-only t)
          (len (length string))
          (pattern (regexp-quote string))
@@ -971,15 +957,21 @@ FACTS as an internal semantic position."
          (start nil)
          (personality nil)
          (replacement nil))
-    (while (re-search-forward reg nil t)
+    ;; An empty pattern left in a running session cannot advance the
+    ;; search and has no length to divide by in the counted form.
+    (while (and (> len 0) (re-search-forward reg nil t))
       (setq personality (tts-get-style (match-beginning 0)))
+      ;; Dropping the separator in 18...25 makes it 1825.  In counted
+      ;; speech, the final dot could also join 25 to form a decimal.
       (setq replacement
             (if (eq 'all mode)
-                (format
-                 " aw %s %s"
-                 (/ (- (match-end 0) (match-beginning 0)) len)
-                 (if (string-equal " " string) " space " string))
-              ""))
+                (format " aw %s %s%s"
+                        (/ (- (match-end 0) (match-beginning 0)) len)
+                        (if (string-equal " " string) " space " string)
+                        (if (or (memq (char-after) '(nil ?\s ?\t ?\n ?\r))
+                                (memq (char-before) '(?\s ?\t ?\n ?\r)))
+                            "" " "))
+              " "))
       (tts--replace-match-preserving-aural-plan replacement nil t)
       (setq start (- (point) (length replacement)))
       (when personality
@@ -987,7 +979,7 @@ FACTS as an internal semantic position."
     (goto-char (point-min))))
 
 (defun tts-handle-repeating-patterns (mode)
-  "Handle repeating patterns by replacing them with  `aw <length> char-names'"
+  "Apply the configured repeat patterns for punctuation MODE."
   
   (when tts-cleanup-repeats
     (goto-char (point-min))
@@ -1135,6 +1127,28 @@ Argument COMPLEMENT  is the complement of separator."
    (tts-next-single-property-change
     start emacsvox-aural-concrete-plan-property
     (current-buffer) end)))
+
+(defun tts--queue-skipped-opening-actions (end)
+  "Keep actions from complete formatting runs skipped before END.
+Whitespace or punctuation cleanup can consume a whole run.  A run
+extending into the first spoken chunk keeps its own opening actions."
+  (let ((pos (point-min)) runs)
+    (while (< pos end)
+      (let* ((plan (emacsvox-aural-concrete-plan-at pos))
+             (next (next-single-property-change
+                    pos emacsvox-aural-concrete-plan-property nil (point-max))))
+        (when (and plan (<= next end))
+          (let ((pause (get-text-property pos 'pause))
+                (context (emacsvox-aural-concrete-plan-context plan)))
+            (when (or (and pause (< end (point-max)))
+                      (cl-some
+                       (lambda (action)
+                         (emacsvox-aural--concrete-action-output-p action context))
+                       (append (emacsvox-aural-concrete-plan-before plan)
+                               (emacsvox-aural-concrete-plan-after plan))))
+              (push (list plan nil pause) runs))))
+        (setq pos next)))
+    (when runs (emacsvox-aural-queue-concrete-runs (nreverse runs)))))
 
 (defun tts--concrete-plan-slice (plan start end)
   "Return PLAN and its leading pause clipped to START through END.
@@ -1298,21 +1312,17 @@ notification process."
 ;;;   adding cleanup patterns:
 
 (defun tts-add-cleanup-pattern (&optional delete)
-  "Add this pattern to the list of repeating patterns.
-  Optional interactive prefix arg deletes
-this pattern if previously added.    "
+  "Add a nonempty literal pattern to repeat cleanup.
+With a prefix argument DELETE, remove a pattern instead."
   (interactive "P")
-  
-  (cond
-   (delete
-    (setq tts-cleanup-repeats
-          (delete
-           (read-from-minibuffer "Specify repeating pattern to delete: ")
-           tts-cleanup-repeats)))
-   (t
-    (cl-pushnew (read-from-minibuffer "Specify repeating pattern: ")
-                tts-cleanup-repeats
-                :test #'string-equal))))
+  (if delete
+      (setq tts-cleanup-repeats
+            (delete (read-from-minibuffer "Specify repeating pattern to delete: ")
+                    tts-cleanup-repeats))
+    (let ((pattern (read-from-minibuffer "Specify repeating pattern: ")))
+      (when (string-empty-p pattern)
+        (user-error "Enter a nonempty repeating pattern"))
+      (cl-pushnew pattern tts-cleanup-repeats :test #'string-equal))))
 
 ;;;  helper --generate state switcher:
 
@@ -2361,14 +2371,15 @@ Signal a user error if no diagnostic buffer is available."
              (setq tts-notify-process nil)
              (when (and (processp stale) (not (eq stale new)))
                (tts--retire-process stale))))
-         (when (and (omnivox-remote-enabled-p)
-                    (tts--notification-process-configured-p)
-                    (not (process-live-p tts-notify-process)))
-           (setq omnivox-remote--last-error (error-message-string error-data))
-           (omnivox-remote--schedule-retry))
-         (message
-          "Notification speech server unavailable; using available speech: %s"
-          (error-message-string error-data)))))
+         (let ((detail (emacsvox-aural--feedback-error-text error-data)))
+           (when (and (omnivox-remote-enabled-p)
+                      (tts--notification-process-configured-p)
+                      (not (process-live-p tts-notify-process)))
+             (setq omnivox-remote--last-error detail)
+             (omnivox-remote--schedule-retry))
+           (message
+            "Notification speech server unavailable; using available speech: %s"
+            detail)))))
      (t
       ;; Do not leave a notifier from the previously selected engine alive.
       (let ((old-notifier tts-notify-process))
@@ -2731,7 +2742,6 @@ by the audio device's buffering latency."
                   (tts-org-fold)))
               ;; inherit environment
               (setq                           ; mirror snapshot
-               yank-excluded-properties tts-yank-excluded-properties
                char-property-alias-alist  char-alias
                emacsvox-pronounce-table pron-table
                emacsvox-pronounce-personality pron-personality
@@ -2749,7 +2759,15 @@ by the audio device's buffering latency."
                capitalization-presentation)
               (set-syntax-table syntax-table)
               (tts--protocol-sync)
-              (insert-for-yank text)          ; insert and pre-process text
+              ;; Preserve the standard face and category conversions.
+              ;; Running a paste here can rewrite the text, reveal folds
+              ;; and replace the undo action of the last real paste.
+              (insert text)
+              (let ((yank-excluded-properties tts-yank-excluded-properties)
+                    (yank-handled-properties
+                     '((font-lock-face . yank-handle-font-lock-face-property)
+                       (category . yank-handle-category-property))))
+                (remove-yank-excluded-properties (point-min) (point-max)))
               (tts--delete-invisible-text)
               (tts-handle-repeating-patterns mode)
               (when pron-table (tts-apply-pronunciations pron-table))
@@ -2767,6 +2785,8 @@ by the audio device's buffering latency."
               (goto-char (point-min))         ; text is ready to be spoken
               (skip-syntax-forward "-")       ;skip leading whitespace
               (setq start (point))
+              (when (> start (point-min))
+                (tts--queue-skipped-opening-actions start))
               (while (and (not (eobp))
                           (tts-move-across-a-chunk chunk-sep complement-sep))
                 (unless ;;;If  embedded punctuations, continue
@@ -2791,8 +2811,12 @@ by the audio device's buffering latency."
                 (tts--protocol-dispatch-tracked
                  tts--tracked-completion-function))
                (t (tts--protocol-dispatch)))))
-        (when (and nested-scratch-p (buffer-live-p tts-scratch-buffer))
-          (kill-buffer tts-scratch-buffer))))))
+        ;; Other buffers can supply words to Dabbrev and Hippie Expand.
+        ;; Leave the reusable buffer empty even if preparation fails.
+        (when (buffer-live-p tts-scratch-buffer)
+          (if nested-scratch-p
+              (kill-buffer tts-scratch-buffer)
+            (with-current-buffer tts-scratch-buffer (erase-buffer))))))))
 
 (defmacro ems-with-messages-silenced (&rest body)
   "Evaluate body  after temporarily silencing messages."
@@ -2943,7 +2967,7 @@ Notification is logged in the notifications buffer unless `dont-log' is T. "
           (plist-put context :occasion occasion))
          (emacsvox-aural-submission-occasion occasion))
     (unless dont-log (emacsvox-log-notification text))
-    (setq emacsvox-last-message text)
+    (setq emacsvox-last-message (emacsvox-aural--replay-copy text))
     (tts-notify-apply #'tts-speak text))
   text)
 

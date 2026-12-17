@@ -12,13 +12,13 @@
 
 (defconst emacsvox-test--formatting-direct-advice
   '((center-line :after emacsvox--advice-center-line-after)
-    (center-region :after emacsvox--advice-center-region-after)
+    (center-region :around emacsvox--advice-center-region-around)
     (center-paragraph :after
      emacsvox--advice-center-paragraph-after)
     (fill-paragraph :after emacsvox--advice-fill-paragraph-after)
     (lisp-fill-paragraph :after
      emacsvox--advice-lisp-fill-paragraph-after)
-    (fill-region :after emacsvox--advice-fill-region-after)
+    (fill-region :around emacsvox--advice-fill-region-around)
     (cycle-spacing :after emacsvox--advice-cycle-spacing-after)
     (just-one-space :after emacsvox--advice-just-one-space-after))
   "Formatting commands using individually named native advice.")
@@ -49,28 +49,6 @@
       (nreverse events)
       '((icon center) (message "Centered current line"))))))
 
-(ert-deftest emacsvox-center-region-uses-explicit-range ()
-  "Region-centering feedback counts the range passed to the command."
-  (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
-    (let ((ems--interactive-fn-name 'center-region)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push
-                    (list 'message
-                          (apply #'format format-string arguments))
-                    events))))
-        (emacsvox--advice-center-region-after
-         (point-min) (point-max)))
-      (should
-       (equal
-        (nreverse events)
-        '((icon center)
-          (message "Centered current region containing 3 lines")))))))
-
 (ert-deftest emacsvox-fill-paragraph-feedback-is-target-aware ()
   "Paragraph filling announces only the matching interactive command."
   (let ((ems--interactive-fn-name 'lisp-fill-paragraph)
@@ -91,28 +69,6 @@
       '((icon fill-object)
         (message "Filled current paragraph"))))))
 
-(ert-deftest emacsvox-fill-region-uses-explicit-range ()
-  "Region-filling feedback counts the range passed to the command."
-  (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
-    (let ((ems--interactive-fn-name 'fill-region)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push
-                    (list 'message
-                          (apply #'format format-string arguments))
-                    events))))
-        (emacsvox--advice-fill-region-after
-         (point-min) (point-max)))
-      (should
-       (equal
-        (nreverse events)
-        '((icon fill-object)
-          (message "Filled current region containing 3 lines")))))))
-
 (ert-deftest emacsvox-spacing-feedback-is-target-aware ()
   "Only the matching spacing command speaks the line and then whitespace."
   (let ((ems--interactive-fn-name 'just-one-space)
@@ -127,6 +83,113 @@
      (equal
       (nreverse events)
       '(speak-line speak-spaces)))))
+
+(ert-deftest emacsvox-format-region-counts-lines-before-reformatting ()
+  "Shortening the selection must not leave speech counting past its end."
+  (dolist (test '((fill-region ";; abc\n;; de\n;; f\n" "Filled 3 selected lines")
+                  (center-region "                     a\n                     b\n"
+                                 "Centered 2 selected lines")
+                  (center-region "a\nb\nc\nd\n" "Centered 4 selected lines")
+                  (center-region "a\n" "Centered 1 selected line")))
+    (pcase-let ((`(,command ,input ,result) test))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (insert input)
+        (set-marker (mark-marker) nil)
+        (let ((fill-column 20) (emacsvox-use-icons nil) spoken)
+          (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                    ((symbol-function 'tts--speak)
+                     (lambda (text) (push text spoken))))
+            (funcall-interactively command (point-min) (point-max))
+            (should-not (equal (buffer-string) input))
+            (should (equal spoken (list result)))
+            (funcall command (point-min) (point-max))
+            (should (equal spoken (list result)))))))))
+
+(ert-deftest emacsvox-format-region-does-not-confirm-empty-or-failed-edits ()
+  "Empty regions and failed changes do not get the formatting cue."
+  (dolist (command '(center-region fill-region))
+    (with-temp-buffer
+      (let ((fill-column 20) (emacsvox-use-icons nil) spoken icons)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'tts--speak)
+                   (lambda (text) (push text spoken)))
+                  ((symbol-function 'emacsvox-aural-compatibility-icon)
+                   (lambda (icon) (push icon icons))))
+          (funcall-interactively command 1 1)
+          (should (equal spoken '("No change")))
+          (insert "   one\ntwo\n")
+          (let ((buffer-read-only t))
+            (should-error (funcall-interactively command 1 (point-max))
+                          :type 'buffer-read-only))
+          (should (equal spoken '("No change")))
+          (should-not icons))))))
+
+(ert-deftest emacsvox-spacing-feedback-stays-in-the-current-line-and-field ()
+  "Follow positive, zero and negative prefixes, tabs and the prompt boundary."
+  (dolist (case '((just-one-space 1 "a\n  b" 2 "a \n  b" "1 space")
+                  (just-one-space -2 "a\n b" 2 "a  b" "2 spaces")
+                  (cycle-spacing nil "a\n b" 2 "a \n b" "1 space")
+                  (just-one-space 0 "a  b" 2 "ab" "0 spaces")
+                  (emacsvox-speak-spaces nil "a\t b" 3 "a\t b" "1 space and 1 tab")
+                  (emacsvox-speak-spaces nil "a\t\t" 4 "a\t\t" "2 tabs")
+                  (emacsvox-speak-spaces nil "p:   x" 5 "p:   x" "1 space")))
+    (pcase-let ((`(,command ,prefix ,input ,pos ,output ,expected) case))
+      (ert-info ((format "%S" case))
+        (with-temp-buffer
+          (insert input)
+          (when (string-prefix-p "p:" input)
+            (add-text-properties 1 5 '(field t front-sticky t rear-nonsticky t)))
+          (goto-char pos)
+          (let ((current-prefix-arg prefix) (this-command command)
+                (last-command nil) (emacsvox-last-message nil) spoken)
+            (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                      ((symbol-function 'tts--speak)
+                       (lambda (text) (push text spoken))))
+              (call-interactively command)
+              (should (equal (buffer-string) output))
+              (should (equal (car spoken) expected))
+              (should (equal emacsvox-last-message expected)))))))))
+
+(ert-deftest emacsvox-spacing-position-distinguishes-tabs-and-newlines ()
+  "The review command names the character and its place on the current line."
+  (with-temp-buffer
+    (insert "a\n\t  b")
+    (dolist (case '((2 "Newline") (3 "Tab 1 of 3") (5 "Space 3 of 3")
+                    (6 "Not on white space")))
+      (goto-char (car case))
+      (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
+                     (cadr case))))))
+
+(ert-deftest emacsvox-spacing-review-conceals-protected-spacing ()
+  "Space counts must not expose a password or folded range in replay."
+  (dolist (property '(eww-form secret invisible))
+    (with-temp-buffer
+      (insert "   ")
+      (goto-char 2)
+      (if (eq property 'eww-form)
+          (put-text-property 1 4 property '(:type "password"))
+        (overlay-put (make-overlay 1 4) property t))
+      (let ((emacsvox-last-message nil) spoken)
+        (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                  ((symbol-function 'tts--speak) (lambda (text) (push text spoken))))
+          (call-interactively #'emacsvox-speak-spaces)
+          (should (equal spoken '("Hidden text")))
+          (should (equal emacsvox-last-message "Hidden text"))
+          (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
+                         "Hidden text")))))))
+
+(ert-deftest emacsvox-spacing-edit-has-no-second-password-announcement ()
+  "The masked line already reports the edited field."
+  (with-temp-buffer
+    (insert (propertize "a  b" 'eww-form '(:type "password")))
+    (goto-char 2)
+    (let (spoken)
+      (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                ((symbol-function 'tts--speak) (lambda (text) (push text spoken))))
+        (call-interactively #'just-one-space)
+        (should (equal (buffer-string) "a b"))
+        (should (equal spoken '("hidden password")))))))
 
 (provide 'emacsvox-formatting-tests)
 ;;; emacsvox-formatting-tests.el ends here

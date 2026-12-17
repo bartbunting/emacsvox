@@ -233,6 +233,10 @@
     (should (equal omnivox-remote--last-error "notification handshake failed"))
     (omnivox-remote--schedule-retry)
     (should (= 1 (length timers)))
+    ;; Speaking the warning can sync the main worker.  Check the retry
+    ;; separately so it must sync exactly the replacement notifier.
+    (should (cl-every (lambda (worker) (eq worker speaker)) synchronized))
+    (setq synchronized nil)
     (funcall (timer--function omnivox-remote--retry-timer))
     (should (eq tts-speaker-process speaker))
     (should (eq tts-notify-process notifier))
@@ -243,6 +247,79 @@
     (should-not omnivox-remote--retry-timer)
     (should-not omnivox-remote--last-error)
     (should (= 1 omnivox-remote--retry-delay))))
+
+(ert-deftest omnivox-remote-protects-notification-errors-through-retry ()
+  "Keep protected file details out of the warning and the later status."
+  (omnivox-remote-tests--with-partial-startup
+    (let ((secret (propertize "MangoSample" 'secret t))
+          (reason "Opening configuration") warning)
+      (cl-letf (((symbol-function 'tts-notify-initialize)
+                 (lambda () (signal 'file-error (list reason secret))))
+                ((symbol-function 'message)
+                 (lambda (control &rest args)
+                   (let ((text (apply #'format-message control args)))
+                     (when (string-prefix-p "Notification speech" text)
+                       (setq warning text))
+                     text))))
+        (omnivox-remote-connect)
+        (should (eq tts-speaker-process speaker))
+        (should (string-search "Opening configuration" warning))
+        (should-not (string-search "MangoSample" warning))
+        (should (string-search "hidden password" (omnivox-remote-status)))
+        (setq reason "Retry failed")
+        (funcall (timer--function omnivox-remote--retry-timer))
+        (let ((status (omnivox-remote-status)))
+          (should (string-search reason status))
+          (should-not (string-search "MangoSample" status))
+          (should-not (string-search "MangoSample" omnivox-remote--last-error)))))))
+
+(ert-deftest omnivox-remote-protects-frame-errors-through-retry ()
+  "A frame with failed workers can report an error without private text."
+  (let* ((frame (selected-frame))
+         (previous (frame-parameter frame 'omnivox-remote-connection))
+         (omnivox-remote-auto-reconnect nil)
+         (file (expand-file-name "unused-token" temporary-file-directory))
+         (owner (make-omnivox-remote--frame
+                 :frame frame :host "127.0.0.1" :port 6417 :token-file file
+                 :endpoint (emacsvox-frame-speech--create :frame frame)))
+         (secret (propertize "MangoSample" 'secret t))
+         (reason "Opening configuration"))
+    (unwind-protect
+        (cl-letf (((symbol-function 'omnivox-remote--frame-open)
+                   (lambda (_) (signal 'file-error (list reason secret)))))
+          (set-frame-parameter frame 'omnivox-remote-connection owner)
+          (let ((err (should-error (omnivox-remote-connect-frame "127.0.0.1" 6417 file)
+                                   :type 'file-error)))
+            (should (eq secret (caddr err))))
+          (should (string-search "hidden password" (omnivox-remote-frame-status)))
+          (setq reason "Frame retry failed")
+          (omnivox-remote--frame-retry owner)
+          (let ((status (omnivox-remote-frame-status)))
+            (should (string-search reason status))
+            (should-not (string-search "MangoSample" status))
+            (should-not (string-search "MangoSample" (omnivox-remote--frame-error owner)))))
+      (set-frame-parameter frame 'omnivox-remote-connection previous))))
+
+(ert-deftest omnivox-remote-status-follows-the-current-connection ()
+  "Manual recovery clears a stale error and records later startup failures."
+  (omnivox-remote-tests--with-partial-startup
+    (cl-letf (((symbol-function 'tts-make-process) (lambda (_) (error "Initial retry failed"))))
+      (omnivox-remote--retry))
+    ;; Speaking a status with no workers would itself retry the connection.
+    (let ((inhibit-message t))
+      (should (string-search "Initial retry failed" (omnivox-remote-status))))
+    (setq notify-attempts 1)
+    (call-interactively #'omnivox-remote-connect)
+    (should (and (process-live-p tts-speaker-process) (process-live-p tts-notify-process)))
+    (should-not (string-search "Initial retry failed" (omnivox-remote-status)))
+    (let ((secret (propertize "MangoSample" 'secret t)))
+      (cl-letf (((symbol-function 'tts-make-process)
+                 (lambda (_) (signal 'file-error (list "New attempt failed" secret)))))
+        (should-error (call-interactively #'omnivox-remote-connect) :type 'file-error))
+      (let* ((inhibit-message t)
+             (status (omnivox-remote-status)))
+        (should (string-search "New attempt failed" status))
+        (should-not (string-search "MangoSample" status))))))
 
 (ert-deftest omnivox-remote-partial-startup-respects-recovery-settings ()
   "Partial startup cannot schedule remote recovery when it is disabled."

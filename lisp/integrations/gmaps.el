@@ -636,13 +636,22 @@ origin/destination may be returned as a lat,long string."
         (name (gmaps-places-filter-name filter))
         (type (gmaps-places-filter-type filter))
         (types (gmaps-places-filter-types filter)))
-    (format "%s%s%s %s"
-            (if keyword (format "Keyword: %s" keyword) "")
-            (if name (format "Name: %s" name) "")
-            (if type (format "Type: %s" type) "")
-            (if types
-                (format "Types: %s" (mapconcat #'identity types "|"))
-              ""))))
+    (mapconcat
+     #'identity
+     (delq nil
+           (list (when (length> keyword 0) (format "Keyword: %s" keyword))
+                 (when (length> name 0) (format "Name: %s" name))
+                 (when (length> type 0) (format "Type: %s" type))
+                 (when types
+                   (format "Types: %s" (mapconcat #'identity types "|")))))
+     ", ")))
+
+(defun gmaps--filter-description ()
+  "Return the current filter description when at least one field is set."
+  (when gmaps-current-filter
+    (let ((text (gmaps-places-filter-as-string gmaps-current-filter)))
+      (when (length> text 0) text))))
+
 (defun gmaps-place-read-types ()
   "Returns a list of types."
   
@@ -730,17 +739,16 @@ Uses default radius. optional interactive prefix arg clears any active filters."
          (format "Places within %sm of  %s\n"
                  gmaps-current-radius
                  (gmaps--location-address gmaps-current-location)))
-        (when gmaps-current-filter
-          (insert
-           (format "Filter: %s\n"
-                   (gmaps-places-filter-as-string gmaps-current-filter))))
+        (when-let* ((filter (gmaps--filter-description)))
+          (insert "Filter: " filter "\n"))
         (gmaps-display-places .results)
         (goto-char start))
-       ((string= "ZERO_RESULTS"  .status)
-        (insert
-         (format "No places within %sm  matching %s.\n"
-                 gmaps-current-radius
-                 (gmaps-places-filter-as-string gmaps-current-filter))))
+       ((string= "ZERO_RESULTS" .status)
+        (save-excursion
+          (insert (format "No places within %sm" gmaps-current-radius))
+          (when-let* ((filter (gmaps--filter-description)))
+            (insert " matching " filter))
+          (insert ".\n")))
        (t (error "Status %s from Maps" .status))))))
 
 (defun gmaps-places-search (query &optional clear-filter)
@@ -769,14 +777,13 @@ Optional  prefix arg clears any active filters."
         (goto-char (point-max))
         (setq start (point))
         (insert (format "Places  matching %s\n" query))
-        (when gmaps-current-filter
-          (insert
-           (format "Filter: %s\n"
-                   (gmaps-places-filter-as-string gmaps-current-filter))))
+        (when-let* ((filter (gmaps--filter-description)))
+          (insert "Filter: " filter "\n"))
         (gmaps-display-places .results)
         (goto-char start))
-       ((string= "ZERO_RESULTS"  .status)
-        (insert (format "No places matching %s" query)))
+       ((string= "ZERO_RESULTS" .status)
+        (save-excursion
+          (insert (format "No places matching %s\n" query))))
        (t (error "Status %s from Maps" .status))))))
 
 (defun gmaps-display-places (places)

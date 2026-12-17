@@ -215,34 +215,40 @@ Argument BODY specifies forms to execute."
 (defvar-local  emacsvox-speak-voice-annotated-paragraphs nil
   "Records if paragraphs in this buffer have been voice annotated.")
 
+(defun emacsvox-speak--mark-paragraphs (start end &optional copy)
+  "Mark unvoiced parts of paragraph openings between START and END.
+Write to the speech COPY when supplied.  Only explicit annotation
+writes to the buffer."
+  (let ((offset (if copy start 0)))
+    (save-excursion
+      (save-match-data
+        (goto-char start)
+        (while (re-search-forward "\n[ \t\n\r]*\n" end t)
+          (skip-syntax-forward " " end)
+          (let ((pos (point)))
+            (skip-syntax-forward "^ " end)
+            (while (< pos (point))
+              (let ((next (next-char-property-change pos (point))))
+                ;; A single word can contain several voices, including
+                ;; a muted suffix.  Keep mapped faces and overlays too.
+                (unless (or (get-text-property (- pos offset) 'personality copy)
+                            (cl-some #'tts-get-voice-for-face
+                                     (emacsvox-aural--source-face-names
+                                      (emacsvox-aural-capture-source-faces pos))))
+                  (put-text-property (- pos offset) (- next offset)
+                                     'personality emacsvox-speak-paragraph-personality copy))
+                (setq pos next)))))))))
+
 (defun emacsvox-speak-voice-annotate-paragraphs ()
   "Locate paragraphs and voice annotate the first word.
 Here, paragraph is taken to mean a chunk of text preceded by a blank line.
 Useful to do this before you listen to an entire buffer."
   (interactive)
-  (when
-      (and  emacsvox-speak-paragraph-personality
-            (null emacsvox-speak-voice-annotated-paragraphs)) ; memoized
-    (save-excursion
-      (goto-char (point-min))
-      (condition-case
-          nil
-          (let ((start nil)
-                (blank-line "\n[ \t\n\r]*\n")
-                (inhibit-modification-hooks t)
-                (deactivate-mark nil))
-            (with-silent-modifications
-              (while
-                  (re-search-forward blank-line nil t)
-                (skip-syntax-forward " ")
-                (setq start (point))
-                (unless (get-text-property start 'personality)
-                  (skip-syntax-forward "^ ")
-                  (put-text-property
-                   start (point)
-                   'personality emacsvox-speak-paragraph-personality)))))
-        (error nil))
-      (setq emacsvox-speak-voice-annotated-paragraphs t))))
+  (when (and emacsvox-speak-paragraph-personality
+             (not emacsvox-speak-voice-annotated-paragraphs))
+    (with-silent-modifications
+      (emacsvox-speak--mark-paragraphs (point-min) (point-max)))
+    (setq emacsvox-speak-voice-annotated-paragraphs t)))
 
 (require 'emacsvox-speak-presentation)
 
@@ -265,12 +271,42 @@ Useful to do this before you listen to an entire buffer."
 
 ;;;   Speak units of text
 
+(defun emacsvox-speak--spacing-description (&optional position)
+  "Describe horizontal spacing in the current field or the POSITION in it.
+Return nil if the count could reveal protected text."
+  (unless (emacsvox-aural--protected-input-p)
+    (let* ((start (save-excursion
+                    (skip-chars-backward " \t" (field-beginning))
+                    (point)))
+           (end (save-excursion
+                  (skip-chars-forward " \t" (field-end))
+                  (point)))
+           (run (emacsvox-aural-source-substring start end))
+           (size (length run)))
+      (unless (or (text-property-not-all 0 size 'emacsvox-aural--masked-password nil run)
+                  (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil run))
+        (if position
+            (cond
+             ((eq (char-after) ?\n) "Newline")
+             ((>= (point) end) "Not on white space")
+             (t (format "%s %d of %d" (if (eq (char-after) ?\t) "Tab" "Space")
+                        (1+ (- (point) start)) size)))
+          (let* ((tabs (cl-count ?\t run))
+                 (spaces (- size tabs)))
+            (string-join
+             (delq nil
+                   (list (when (or (> spaces 0) (= tabs 0))
+                           (format "%d space%s" spaces (if (= spaces 1) "" "s")))
+                         (when (> tabs 0)
+                           (format "%d tab%s" tabs (if (= tabs 1) "" "s")))))
+             " and ")))))))
+
 (defun emacsvox-speak-spaces ()
-  "Speak number of spaces at point."
+  "Speak the number of spaces and tabs around point on this line."
   (interactive)
-  (let ((beg (save-excursion (skip-syntax-backward " ")))
-        (end (save-excursion (skip-syntax-forward " "))))
-    (tts-notify  (format "%s spaces " (+ (- end beg))))))
+  (let ((emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module emacsvox-aural-module 'core)))
+    (tts-notify (or (emacsvox-speak--spacing-description) "Hidden text"))))
 
 (defvar ems--large-text-size 40000
   "Upper limit on what we attempt to speak in one shot.")
@@ -281,14 +317,32 @@ Useful to do this before you listen to an entire buffer."
 For a region smaller than `ems--large-text-size', preserve source formatting
 and apply the paragraph voice annotation used by `emacsvox-speak-region'.
 Return nil for a region large enough to require windowful speech."
-  (let ((inhibit-modification-hooks t)
-        (deactivate-mark nil))
-    (when (< (abs (- start end)) ems--large-text-size)
-      (unless emacsvox-speak-voice-annotated-paragraphs
-        (save-restriction
-          (narrow-to-region start end)
-          (emacsvox-speak-voice-annotate-paragraphs)))
-      (emacsvox-aural-source-substring start end))))
+  (when (< (abs (- start end)) ems--large-text-size)
+    (let ((inhibit-modification-hooks t)
+          (deactivate-mark nil))
+      (when (> start end) (cl-rotatef start end))
+      (let ((text (emacsvox-aural-source-substring start end)))
+        (when (and emacsvox-speak-paragraph-personality
+                   (not emacsvox-speak-voice-annotated-paragraphs))
+          (emacsvox-speak--mark-paragraphs start end text))
+        text))))
+
+(defun emacsvox-speak--windowful-in-range (start end &optional icon)
+  "Read one windowful from START through END, with ICON before the scroll cue.
+Point may be at the far end of the selection or partway along a line.
+Measure the text in place without recentering or changing the layout."
+  (save-excursion
+    (save-restriction
+      (narrow-to-region start end)
+      (goto-char (point-min))
+      (let ((window (get-buffer-window (current-buffer))))
+        (vertical-motion (max 1 (window-body-height window)) window))
+      (emacsvox-aural--submit-passage
+       (emacsvox-aural-source-substring (point-min) (point))
+       (if icon (list icon 'scroll) 'scroll)))))
+
+(defvar emacsvox-speak--passage-icon nil
+  "Movement cue to present with the passage after interrupting old speech.")
 
 (defun emacsvox-speak-region (start end)
   "Speak region bounded by start and end. "
@@ -297,8 +351,8 @@ Return nil for a region large enough to require windowful speech."
         (deactivate-mark nil))
     (let ((content (emacsvox-speak-region-content start end)))
       (if content
-          (tts-speak content)
-        (call-interactively #'emacsvox-speak-windowful)))))
+          (emacsvox-aural--submit-passage content emacsvox-speak--passage-icon)
+        (emacsvox-speak--windowful-in-range start end emacsvox-speak--passage-icon)))))
 
 (defun emacsvox-speak-extent (beg end &optional no-case)
   "Speak extent delimited by beg and end.
@@ -517,6 +571,27 @@ number prefixes are added.  Other text properties and auditory icons remain."
            start end '(auditory-icon nil) result)))
       result)))
 
+(defvar emacsvox-speak--line-highlight nil
+  "Optional (START END PERSONALITY) to highlight in a spoken line copy.")
+
+(defun emacsvox-speak--highlight-text (text start end voice)
+  "Apply VOICE to audible parts of START through END in the speech copy TEXT.
+Look beneath temporary search overlays for a silenced face or personality."
+  (while (< start end)
+    (let* ((next (next-property-change start text end))
+           (faces (cl-remove-if
+                   (lambda (record)
+                     (let ((face (plist-get record :face)))
+                       (and (eq (plist-get record :source) 'overlay)
+                            (or (memq face '(query-replace isearch isearch-fail lazy-highlight))
+                                (string-prefix-p "isearch-group-" (symbol-name face))))))
+                   (emacsvox-aural--string-face-snapshot text start)))
+           (source (emacsvox-aural--string-style text start faces)))
+      (put-text-property start next 'personality
+                         (if (emacsvox-aural-voice-inaudible-p source) 'inaudible voice)
+                         text)
+      (setq start next))))
+
 (defun emacsvox-speak-line-with-speaker (speaker &optional arg)
   "Present the current line, delivering speakable text to SPEAKER.
 
@@ -551,11 +626,17 @@ interruption so native submissions can apply their complete delivery policy."
      (t (setq end orig)))
     (setq point-facts (emacsvox-speak--point-facts orig start end))
     (when icon (emacsvox-icon icon))
+    (setq line (emacsvox-aural-source-substring start end))
+    (when emacsvox-speak--line-highlight
+      ;; Apply buffer offsets before filtering columns or adding prefixes.
+      (pcase-let* ((`(,from ,to ,voice) emacsvox-speak--line-highlight)
+                   (left (max start from)) (right (min end to)))
+        (when (< left right)
+          (emacsvox-speak--highlight-text line (- left start) (- right start) voice))))
     (setq line
           (emacsvox-speak--annotate-point
            (emacsvox-speak--remove-captured-line-icon
-            (emacsvox-aural-source-substring start end)
-            icon (- orig start) (- end start))
+            line icon (- orig start) (- end start))
            orig start end point-facts))
     (when (and (null arg) emacsvox-speak-line-column-filter)
       (setq
@@ -597,20 +678,46 @@ interruption so native submissions can apply their complete delivery policy."
             (setq line (concat linenum " " line)))
           (funcall speaker line))))))
 
+(defun emacsvox-speak--line-block ()
+  "Return the block identity when reading a folded header."
+  (when (and (get-text-property (point) 'emacsvox-hidden-block)
+             (fboundp 'emacsvox-hide--block-bounds))
+    (pcase-let ((`(,start . ,end) (emacsvox-hide--block-bounds)))
+      (when (= start (line-beginning-position))
+        (list 'block start end)))))
+
+(defun emacsvox-speak--line-facts (block)
+  "Include the current state of BLOCK without announcing a change."
+  (if block
+      (emacsvox-aural-merge-facts
+       emacsvox-aural-submission-facts '(:states (folded) :visibility folded))
+    (copy-tree emacsvox-aural-submission-facts)))
+
+(defun emacsvox-speak--line-object (text object)
+  "Identify OBJECT in TEXT unless the source has a more specific object."
+  (if (and object
+           (not (text-property-not-all
+                 0 (length text) emacsvox-aural-object-property nil text)))
+      (propertize text emacsvox-aural-object-property object)
+    text))
+
 (defun emacsvox-speak--present-physical-line
-    (&optional arg compatibility-actions)
+    (&optional arg compatibility-actions object hint)
   "Present the current physical line as one native transaction.
 
 ARG has the same selection meaning as in `emacsvox-speak-line'.  Cues emitted
 while extracting the line become ordered compatibility actions, and semantic
 line conditions remain action-only submissions.  COMPATIBILITY-ACTIONS are
-placed around the same content without escaping replaceable delivery."
+placed around the same content without escaping replaceable delivery.
+OBJECT identifies the destination unless the text supplies its own identity.
+Read HINT after the text in the same utterance so it cannot cut off the line."
   (when arg (setq arg (prefix-numeric-value arg)))
-  (let* ((context
+  (let* ((block (emacsvox-speak--line-block))
+         (context
           (or
            emacsvox-aural-submission-context
            (emacsvox-aural-capture-context
-            emacsvox-aural-submission-module
+            (or emacsvox-aural-submission-module emacsvox-aural-module (and block 'core))
             (or emacsvox-aural-submission-occasion 'navigation))))
          (module
           (or
@@ -621,13 +728,14 @@ placed around the same content without escaping replaceable delivery."
            emacsvox-aural-submission-occasion
            (plist-get context :occasion)
            'navigation))
-         (facts (copy-tree emacsvox-aural-submission-facts))
+         (facts (emacsvox-speak--line-facts block))
          action-arguments
          content
          icons)
     (let ((emacsvox-aural-submission-context context)
           (emacsvox-aural-submission-module module)
-          (emacsvox-aural-submission-occasion occasion))
+          (emacsvox-aural-submission-occasion occasion)
+          (emacsvox-aural-submission-facts facts))
       (cl-letf
           (((symbol-function 'emacsvox-icon)
             (lambda (icon)
@@ -645,7 +753,8 @@ placed around the same content without escaping replaceable delivery."
         (cond
          (content
           (emacsvox-aural-submit
-           content
+           (emacsvox-speak--line-object
+            (if hint (concat content " " hint) content) (or object block))
            :facts facts
            :context context
            :module module
@@ -700,24 +809,22 @@ spoken using command \\[emacsvox-speak-overlay-properties]."
 (defun emacsvox-speak-overlay-properties ()
   "Speak display, before-string or after-string property if any."
   (interactive)
-  (let (
-        (disp
-         (if-let*
-             ((disp (get-char-property (point) 'display)))
-             (prin1-to-string disp)
-           "No display properties here"))
-        (icon
-         (cond
-          ((get-char-property (point) 'before-string) 'left)
-          ((get-char-property (point) 'after-string) 'right)
-          ((get-char-property (point) 'display) 'more)))
-        (result (ems--display-props-get)))
+  (let ((display (get-char-property (point) 'display))
+        (text (ems--display-props-get)))
     (cond
-     ((or (null result) (= 0 (length result)))
-      (message disp))
-     (t
-      (emacsvox-icon icon)
-      (tts-speak result)))))
+     ((not (string-empty-p text))
+      (let ((icon (cond ((get-char-property (point) 'before-string) 'left)
+                        ((get-char-property (point) 'after-string) 'right)
+                        (t 'more))))
+        (if tts-quiet
+            (emacsvox-icon icon)
+          (emacsvox-aural-submit
+           text :module (or emacsvox-aural-module 'core) :occasion 'inspection
+           :interruption-policy (if tts-stop-immediately 'lane 'none)
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))
+     ((null display) (message "No display properties here"))
+     ((emacsvox-aural--private-printed-value-p display) (message "Hidden text"))
+     (t (message "%S" display)))))
 
 (defun emacsvox-speak--visible-text-p (start end)
   "Return non-nil if START to END contains visible, nonblank text."
@@ -786,11 +893,12 @@ use independent first, middle and last cues in the same speech transaction."
           (cond
            ((looking-at "^ *") 'left)
            ((looking-at " *$") 'right)))
+         (block (emacsvox-speak--line-block))
          (context
           (or
            emacsvox-aural-submission-context
            (emacsvox-aural-capture-context
-            emacsvox-aural-submission-module
+            (or emacsvox-aural-submission-module emacsvox-aural-module (and block 'core))
             (or emacsvox-aural-submission-occasion 'navigation))))
          (module
           (or
@@ -801,7 +909,7 @@ use independent first, middle and last cues in the same speech transaction."
            emacsvox-aural-submission-occasion
            (plist-get context :occasion)
            'navigation))
-         (facts (copy-tree emacsvox-aural-submission-facts))
+         (facts (emacsvox-speak--line-facts block))
          (compatibility-actions
           (when
               (and icon (not (memq condition '(empty whitespace-only))))
@@ -824,6 +932,8 @@ use independent first, middle and last cues in the same speech transaction."
     (unless (or condition (eq (plist-get row :type) 'complete))
       ;; A wrapped row has one meaning; do not also emit the generic boundary.
       (setq compatibility-actions nil))
+    (when (and block (memq (plist-get row :type) '(first complete)))
+      (push (emacsvox-aural-compatibility-icon 'ellipses) compatibility-actions))
     (when condition (setq emacsvox-reading-lines--last-visit nil))
     (unless condition
       (pcase-let ((`(,new-context ,new-facts)
@@ -840,7 +950,7 @@ use independent first, middle and last cues in the same speech transaction."
          condition compatibility-actions))
        ((not (string-empty-p line))
         (emacsvox-aural-submit
-         line
+         (emacsvox-speak--line-object line block)
          :facts facts
          :context context
          :module module
@@ -938,7 +1048,7 @@ Negative prefix arg speaks from start of sentence to point."
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (tts-speak (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage (emacsvox-aural-source-substring start end)))))
 
 (defun emacsvox-speak-sexp (&optional arg)
   "Speak current sexp.
@@ -963,8 +1073,8 @@ Negative prefix arg speaks from start of sexp to point. "
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (emacsvox-icon 'select-object)
-      (tts-speak (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage
+       (emacsvox-aural-source-substring start end) 'select-object))))
 
 (defun emacsvox-speak-page (&optional arg)
   "Speak a page.
@@ -983,7 +1093,8 @@ Negative prefix arg will read from start of current page to point. "
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (tts-speak (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage
+       (emacsvox-aural-source-substring start end) emacsvox-speak--passage-icon))))
 
 (defun emacsvox-speak-paragraph (&optional arg)
   "Speak paragraph.
@@ -1003,7 +1114,8 @@ Negative prefix arg will read from start of current paragraph to point. "
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (tts-speak (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage
+       (emacsvox-aural-source-substring start end) emacsvox-speak--passage-icon))))
 
 ;;;   Speak buffer objects such as help, completions minibuffer etc
 
@@ -1012,14 +1124,14 @@ Negative prefix arg will read from start of current paragraph to point. "
 With prefix ARG, speaks the rest of the buffer from point.
 Negative prefix arg speaks from start of buffer to point. "
   (interactive "P")
-  (when
-      (and
-       (< (buffer-size) ems--large-text-size)
-       (not emacsvox-speak-voice-annotated-paragraphs))
-    (emacsvox-speak-voice-annotate-paragraphs))
+  (emacsvox-speak--buffer arg))
+
+(defun emacsvox-speak--buffer (arg &optional icon)
+  "Read the range selected by ARG, putting ICON on the first passage."
   (when arg (setq arg (prefix-numeric-value arg)))
   (tts-stop 'all)
-  (let ((start nil)
+  (let ((tts-stop-immediately nil) ; Both lanes have already stopped.
+        (start nil)
         (end nil))
     (cond
      ((null arg)
@@ -1030,9 +1142,15 @@ Negative prefix arg speaks from start of buffer to point. "
             end (point-max)))
      (t (setq start (point-min)
               end (point))))
-    (if (< (abs (- start end )) ems--large-text-size)
-        (tts-speak (emacsvox-aural-source-substring start end))
-      (emacsvox-speak-windowful))))
+    (if-let* ((text (emacsvox-speak-region-content start end)))
+        (emacsvox-aural--submit-passage text icon)
+      ;; A whole-buffer fallback starts on the current display line.
+      ;; A background buffer has no selected line, so start at its point.
+      (unless arg
+        (setq start (save-excursion
+                      (when (eq (current-buffer) (window-buffer)) (vertical-motion 0))
+                      (point))))
+      (emacsvox-speak--windowful-in-range start end icon))))
 
 (defun emacsvox-speak-other-buffer (buffer)
   "Speak specified buffer.
@@ -1047,8 +1165,36 @@ Useful to listen to a buffer without switching  contexts."
 
 (require 'emacsvox-tracked-reading)
 
+(defun emacsvox-speak--read-from-point (module &optional icon)
+  "Read a result from point for MODULE, following optional ICON.
+Use tracked reading when possible.  Otherwise read a short passage
+or one screenful without moving point or rearranging windows."
+  (emacsvox-aural-call-with-submission
+   (lambda ()
+     (emacsvox--tracked-reading-cancel)
+     (tts-stop 'all)
+     (when icon (emacsvox-icon icon))
+     (if (and (not tts-quiet) (tts-tracked-playback-completion-p))
+         (emacsvox--tracked-reading-start)
+       (let ((tts-stop-immediately nil)
+             (start (point)))
+         (emacsvox-aural--submit-passage
+          (or (emacsvox-speak-region-content start (point-max))
+              (save-excursion
+                (let ((window (get-buffer-window (current-buffer))))
+                  (vertical-motion (max 1 (window-body-height window)) window)
+                  (emacsvox-aural-source-substring start (point)))))
+          'select-object))))
+   :module module :occasion 'continuous))
+
 (declare-function emacsvox--choice-active-p "emacsvox-advice-input")
 (declare-function emacsvox--choice-help "emacsvox-advice-input")
+
+(defun emacsvox-speak--help-page (buffer)
+  "Select BUFFER and play one Help cue before reading its first page."
+  (pop-to-buffer buffer)
+  (goto-char (point-min))
+  (emacsvox-speak--buffer nil 'help))
 
 (defun emacsvox-speak-help ()
   "Select Help and read it from the beginning.
@@ -1056,15 +1202,15 @@ While answering a multiple-choice question, review its explanation
 and choices.  In that Help buffer, q returns to the question and
 C-g cancels it."
   (interactive)
-  (emacsvox-icon 'help)
   (cond
    ((and (fboundp 'emacsvox--choice-active-p) (emacsvox--choice-active-p))
     (emacsvox--choice-help))
-   ((get-buffer "*Help*")
-    (pop-to-buffer "*Help*")
-    (goto-char (point-min))
-    (emacsvox-speak-buffer))
-   (t (tts-speak "First ask for help"))))
+   ((get-buffer "*Help*") (emacsvox-speak--help-page "*Help*"))
+   (t
+    (emacsvox-aural-submit
+     "First ask for help" :module 'core :occasion 'inspection
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'help))))))
 
 (voice-setup-add-map '((header-line voice-bolden)))
 
@@ -1126,20 +1272,44 @@ offset. Default  is to speak the previous word. "
   (emacsvox-icon 'emacsvox)
   (message "Emacsvox %s" emacsvox-version))
 
+(defun emacsvox-speak--copy-content (text &optional source)
+  "Describe folds in TEXT without announcing Org markup around visible text.
+For a paste, SOURCE is the original copy, before Emacs removed properties."
+  (let ((inspect (null source))
+        (source (or source text))
+        (hidden emacsvox-aural-source-invisible-property)
+        (limit (length text)) (end 0) start parts)
+    (while (setq start (text-property-not-all end limit hidden nil text))
+      (push (substring text end start) parts)
+      (setq end (next-single-property-change start hidden text limit))
+      (cond
+       ((and inspect (eq (get-text-property start hidden text) 'org-fold))
+        ;; Open the copied prose for this inspection only.  The chooser
+        ;; and automatic paste feedback continue to respect the source fold.
+        (let ((body (substring text start end)))
+          (remove-list-of-text-properties 0 (length body) (list hidden) body)
+          (push body parts)))
+       ((and (< (- end start) limit)
+             (or (not (text-property-not-all start end 'invisible 'org-link source))
+                 (and (not (text-property-not-all start end 'invisible t source))
+                      (not (text-property-any start end 'org-emphasis nil source))))))
+       (t (push " hidden text " parts))))
+    (if parts (apply #'concat (nreverse (cons (substring text end) parts))) text)))
+
 (defun emacsvox-speak-current-kill (&optional count)
-  "Speak the current kill.
-This is what will be yanked by the next \\[yank]. Prefix numeric
-arg, COUNT, specifies that the text that will be yanked as a
-result of a \\[yank] followed by count-1 \\[yank-pop] be
-spoken. The kill number that is spoken says what numeric prefix
-arg to give to command yank."
-  (interactive "p")
-  (let ((context
-         (format "kill %s "
-                 (if current-prefix-arg (+ 1 count) 1))))
-    (put-text-property 0 (length context) 'personality 'voice-annotate context)
-    (tts-speak
-     (concat context (current-kill (if current-prefix-arg count 0) t)))))
+  "Speak the kill that \\[yank] would insert with the same prefix COUNT.
+With no prefix or a plain \\[universal-argument], read the current kill.
+A numeric prefix selects that entry without rotating the kill ring.
+This inspection reads copied Org sections even if they were folded.
+Automatic paste feedback keeps them brief.  Passwords stay masked."
+  (interactive "P")
+  (let* ((number (if (listp count) 1 (prefix-numeric-value count)))
+         (context (propertize (format "kill %d " number) 'personality 'voice-annotate))
+         (text (emacsvox-speak--copy-content (current-kill (1- number) t))))
+    (emacsvox-aural-submit
+     (concat context text) :module (or emacsvox-aural-module 'core)
+     :occasion 'inspection :delivery-policy 'replaceable
+     :replacement-key 'speaker :interruption-policy 'lane)))
 
 (defun emacsvox-zap-tts ()
   "Send this command to the TTS directly."
@@ -1192,34 +1362,29 @@ Argument STRING specifies the alphanumeric phone number."
 ;;
 
 (defun emacsvox-speak-current-mark (count)
-  "Speak the line containing the mark.
-With no argument, speaks the line containing the mark--this is
-where \\[exchange-point-and-mark] would
-jump.  Numeric prefix arg  `COUNT' speaks line containing mark  `n'
-where  `n' is one less than the number of times one has to jump
-using `set-mark-command' to get to this marked position.  The
-location of the mark is indicated by an aural highlight. "
+  "Speak the line at the mark without moving point.
+With no prefix or a zero prefix, review the current mark.
+A positive prefix COUNT reviews that entry in the local mark ring,
+starting at one for the most recent entry."
   (interactive "p")
-  (unless (mark) (error "No marks set in this buffer"))
-  (when (and current-prefix-arg (> count (length mark-ring)))
-    (error "Not that many marks in this buffer"))
-  (let ((line nil)
-        (pos nil)
-        (context
-         (format "mark %s " (if current-prefix-arg count 0))))
-    (put-text-property 0 (length context)
-                       'personality 'voice-annotate context)
-    (setq pos
-          (if current-prefix-arg
-              (elt mark-ring (1- count))
-            (mark)))
-    (save-excursion
+  (save-excursion
+    (let* ((index (if current-prefix-arg count 0))
+           (pos (emacsvox-speak--mark-position
+                 (cond ((zerop index) (mark-marker))
+                       ((> index 0) (nth (1- index) mark-ring)))))
+           (context (propertize (format "mark %d " index) 'personality 'voice-annotate))
+           (inhibit-field-text-motion t))
       (goto-char pos)
-      (ems-set-personality-temporarily
-       pos (1+ pos) 'voice-animate
-       (setq line (ems--this-line)))
-      (tts-speak
-       (concat context line)))))
+      (let* ((line (ems--this-line))
+             (offset (- pos (pos-bol)))
+             (condition (emacsvox-speak--line-condition line)))
+        (when (< offset (length line))
+          (put-text-property offset (1+ offset) 'personality 'voice-animate line))
+        (emacsvox-aural-submit
+         (concat context line) :module (or emacsvox-aural-module 'core)
+         :occasion 'inspection :facts (when condition (list :line-condition condition))
+         :delivery-policy 'replaceable :replacement-key 'speaker
+         :interruption-policy 'lane)))))
 
 ;;;   Intelligent interactive commands for reading:
 
@@ -1335,21 +1500,9 @@ Argument O specifies overlay."
 ;;;  Speaking spaces
 
 (defun emacsvox-speak-spaces-at-point ()
-  "Speak the white space at point."
+  "Name the white space at point and its position within the run."
   (interactive)
-  (cond
-   ((not (= 32 (char-syntax (following-char))))
-    (message "Not on white space"))
-   (t
-    (let ((orig (point))
-          (start (save-excursion
-                   (skip-syntax-backward " ")
-                   (point)))
-          (end (save-excursion
-                 (skip-syntax-forward " ")
-                 (point))))
-      (message "Space %s of %s"
-               (1+ (- orig start)) (- end start))))))
+  (message "%s" (or (emacsvox-speak--spacing-description t) "Hidden text")))
 
 ;; Make all occurrences of string inaudible
 (defun emacsvox-make-string-inaudible (string)
@@ -1362,7 +1515,8 @@ Argument O specifies overlay."
            (match-beginning 0) (match-end 0)
            'personality 'inaudible))))))
 
-(add-hook 'completion-setup-hook 'emacsvox-completion-setup-hook)
+;; Run after Emacs sets up completion-list-mode and clears local variables.
+(add-hook 'completion-setup-hook #'emacsvox-completion-setup-hook 90)
 
 (cl-declaim (special completion-list-mode-map))
 (define-key completion-list-mode-map
@@ -1383,11 +1537,12 @@ Argument O specifies overlay."
 
 (defun emacsvox-mark-speak-mark-line ()
   "Helper to speak line containing mark."
-  
-  (emacsvox-icon 'mark-object)
-  (ems-set-personality-temporarily (point) (1+ (point))
-                                   'voice-animate
-                                   (emacsvox-speak-line)))
+  (let ((emacsvox-speak--line-highlight (list (point) (1+ (point)) 'voice-animate))
+        (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon 'mark-object)))))
 
 ;;;  Directory specific settings
 

@@ -483,13 +483,16 @@
           (lambda () "default-voice"))
          ((symbol-function 'tts--protocol-dispatch)
           (lambda () (push '(dispatch) operations))))
-      (tts-default-voice-preview-sequence
-       '((:text "same text"
-          :selector (:kind exact :engine-id "dectalk" :voice-id "paul")
-          :acss (:stress 0.7) :effects (:reverb 0.5))
-         (:text "same text"
-          :selector (:kind exact :engine-id "dectalk" :voice-id "betty")))
-       (lambda (value) (setq result value))))
+      (let ((tts-speaker-process (make-pipe-process :name "preview" :noquery t)))
+        (unwind-protect
+            (tts-default-voice-preview-sequence
+             '((:text "same text"
+                :selector (:kind exact :engine-id "dectalk" :voice-id "paul")
+                :acss (:stress 0.7) :effects (:reverb 0.5))
+               (:text "same text"
+                :selector (:kind exact :engine-id "dectalk" :voice-id "betty")))
+             (lambda (value) (setq result value)))
+          (delete-process tts-speaker-process))))
     (should
      (equal
       (nreverse operations)
@@ -2069,6 +2072,101 @@
           (should-not (buffer-live-p assembly-buffer)))
       (kill-buffer outer))))
 
+(ert-deftest emacsvox-tts-reading-preserves-paste-settings-and-undo ()
+  "Reading text cannot change the next paste or disable a paste's undo action."
+  (let* ((tts-stop-immediately nil) (emacsvox-speak-messages nil)
+         (emacsvox-pronounce-table nil) (voice-lock-mode nil)
+         (emacsvox-use-icons nil) (last-command nil) (this-command 'yank)
+         (select-enable-clipboard nil) (select-enable-primary nil)
+         (interprogram-paste-function nil) (interprogram-cut-function nil)
+         (settings '(invisible intangible)) (yank-excluded-properties settings)
+         (yank-undo-function nil) (calls 0)
+         (cancel (lambda (start end) (cl-incf calls) (delete-region start end)))
+         (kill-ring (list (propertize "First" 'yank-handler (list nil nil nil cancel))
+                          (propertize "Second" 'invisible t 'intangible t)))
+         (kill-ring-yank-pointer kill-ring) queued)
+    (with-temp-buffer
+      (yank)
+      (should (eq yank-undo-function cancel))
+      (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+                ((symbol-function 'tts-voice-reset-code) (lambda () "reset"))
+                ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                ((symbol-function 'tts--protocol-queue-text) (lambda (s) (push s queued)))
+                ((symbol-function 'tts--protocol-dispatch) #'ignore))
+        (tts--speak-transaction "Reading"))
+      (should (equal queued '("Reading")))
+      (setq last-command 'yank this-command 'yank-pop)
+      (yank-pop 1)
+      (should (= calls 1))
+      (should (eq yank-excluded-properties settings))
+      (should (equal (buffer-string) "Second"))
+      (should-not (invisible-p 1))
+      (should-not (get-text-property 1 'intangible)))))
+
+(ert-deftest emacsvox-tts-reading-ignores-paste-handlers ()
+  "A paste filter must not rewrite speech or uncover invisible words."
+  (dolist (kind '(transform handler property))
+    (let* ((tts-stop-immediately nil) (voice-lock-mode nil)
+           (emacsvox-pronounce-table nil) (emacsvox-use-icons nil)
+           (text (concat "Left " (propertize "Middle" 'invisible t) " Right"))
+           (calls 0) queued
+           (yank-transform-functions
+            (when (eq kind 'transform)
+              (list (lambda (s) (cl-incf calls) (substring-no-properties s)))))
+           (yank-handled-properties
+            (cons (cons 'sample
+                        (lambda (value _start _end) (when value (cl-incf calls))))
+                  yank-handled-properties)))
+      (pcase kind
+        ('handler
+         (put-text-property 0 (length text) 'yank-handler
+                            (list (lambda (_) (cl-incf calls) (insert "Replacement"))) text))
+        ('property (put-text-property 0 (length text) 'sample t text)))
+      (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+                ((symbol-function 'tts-voice-reset-code) (lambda () "reset"))
+                ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                ((symbol-function 'tts--protocol-queue-text) (lambda (s) (push s queued)))
+                ((symbol-function 'tts--protocol-dispatch) #'ignore))
+        (tts--speak-transaction text))
+      (should (= calls 0))
+      (should (equal (split-string (apply #'concat (nreverse queued))) '("Left" "Right"))))))
+
+(ert-deftest emacsvox-tts-completion-cannot-insert-the-last-utterance ()
+  "Speech preparation must not add words to later buffer searches."
+  (require 'dabbrev)
+  (require 'hippie-exp)
+  (let ((tts-stop-immediately nil) (emacsvox-speak-messages nil)
+        (emacsvox-pronounce-table nil) (voice-lock-mode nil)
+        (emacsvox-use-icons nil) (last-command nil)
+        (scratch " *tts-scratch-buffer* "))
+    (dolist (failed '(nil t))
+      (dolist (cmd '(dabbrev-expand hippie-expand))
+        (ert-info ((format "%s, dispatch failure %S" cmd failed))
+          (let (queued)
+            (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+                      ((symbol-function 'tts-voice-reset-code) (lambda () "reset"))
+                      ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text queued)))
+                      ((symbol-function 'tts--protocol-dispatch)
+                       (lambda () (when failed (error "Test dispatch failed")))))
+              (if failed
+                  (should-error (tts--speak-transaction "zvqheard"))
+                (tts--speak-transaction "zvqheard")))
+            (should (equal queued '("zvqheard")))
+            (with-temp-buffer
+              (rename-buffer "Expansion example" t)
+              (insert "zvqwritten")
+              (let* ((this-command cmd)
+                     (buffers (list scratch (buffer-name)))
+                     (dabbrev-search-these-buffers-only buffers)
+                     (hippie-expand-only-buffers (mapcar #'regexp-quote buffers))
+                     (hippie-expand-try-functions-list '(try-expand-dabbrev-all-buffers)))
+                (with-temp-buffer
+                  (insert "zvq")
+                  (funcall cmd nil)
+                  (should (equal (buffer-string) "zvqwritten")))))))))))
+
 (ert-deftest emacsvox-tts-reentrant-speech-preserves-outer-text ()
   "Nested speech cannot erase the enclosing TTS preparation buffer."
   (when-let* ((scratch (get-buffer " *tts-scratch-buffer* ")))
@@ -2259,6 +2357,9 @@
            :name "emacsvox-lifecycle-diagnostic-test"
            :buffer nil :noquery t))
          (tts-program "omnivox")
+         (tts--prepared-owners (make-hash-table :test #'eql))
+         (tts--marker-dispatches (make-hash-table :test #'eql))
+         (tts--tracked-dispatches (make-hash-table :test #'eql))
          (tts--dispatch-lifecycles (make-hash-table :test #'eql))
          events)
     (unwind-protect
@@ -2308,6 +2409,9 @@
           (make-pipe-process
            :name "emacsvox-lifecycle-cancellation-test"
            :buffer nil :noquery t))
+         (tts--prepared-owners (make-hash-table :test #'eql))
+         (tts--marker-dispatches (make-hash-table :test #'eql))
+         (tts--tracked-dispatches (make-hash-table :test #'eql))
          (tts--dispatch-lifecycles (make-hash-table :test #'eql))
          events)
     (unwind-protect
@@ -5555,6 +5659,96 @@ variables; nil removes the variable."
     (should-not results)
     (should (= (hash-table-count (omnivox--pending-requests speaker)) 1))
     (should-not cancelled)))
+
+(ert-deftest emacsvox-tts-cleanup-rejects-empty-patterns-and-allows-removal ()
+  "Match the reading menu and keep a way to remove a previously added entry."
+  (let ((tts-cleanup-repeats (list "-")))
+    (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) "")))
+      (should-error (call-interactively #'tts-add-cleanup-pattern) :type 'user-error))
+    (should (equal tts-cleanup-repeats '("-")))
+    (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) " ")))
+      (call-interactively #'tts-add-cleanup-pattern))
+    (should (equal tts-cleanup-repeats '(" " "-")))
+    (push "" tts-cleanup-repeats)
+    (let ((current-prefix-arg '(4)))
+      (cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) "")))
+        (call-interactively #'tts-add-cleanup-pattern)))
+    (should (equal tts-cleanup-repeats '(" " "-")))))
+
+(ert-deftest emacsvox-tts-stale-empty-repeat-cannot-break-later-speech ()
+  "A bad entry must not stop the next valid pattern from taking effect."
+  (let ((tts-cleanup-repeats '("" "-")))
+    (dolist (mode '(all some none))
+      (with-temp-buffer
+        (insert "Ready ---")
+        (tts-handle-repeating-patterns mode)
+        (should (equal (string-trim (buffer-string))
+                       (if (eq mode 'all) "Ready  aw 3 -" "Ready")))))))
+
+(ert-deftest emacsvox-tts-repeat-cleanup-preserves-spoken-word-boundaries ()
+  "Inspect the final queued text after repeat cleanup and chunking."
+  (dolist (mode '(none some all))
+    (dolist (case '(("18...25" "18 25" "18 aw 3 . 25")
+                    ("one---two" "one two" "one aw 3 - two")
+                    ("a. . . b" "a b" "a aw 3 . b")
+                    ("one--two" "one--two" "one--two")))
+      (ert-info ((format "%s %s" mode (car case)))
+        (with-temp-buffer
+          (let ((tts-punctuation-mode mode) (tts-cleanup-repeats '(". " "." "-"))
+                (tts-stop-immediately nil) (tts-caps nil) (tts-handle-unicode nil)
+                (emacsvox-pronounce-table nil) (emacsvox-use-icons nil)
+                (tts-chunk-separator-syntax ".>)$\"") output)
+            (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
+                      ((symbol-function 'tts--protocol-dispatch) #'ignore)
+                      ((symbol-function 'tts--protocol-queue-code) #'ignore)
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text output))))
+              (tts--speak-transaction (car case)))
+            (should (equal (apply #'concat (nreverse output))
+                           (if (eq mode 'all) (nth 2 case) (cadr case))))))))))
+
+(ert-deftest emacsvox-tts-default-preview-needs-its-own-speaker ()
+  "A preview without a speech process cannot write or report success."
+  (let ((tts-speaker-process nil)
+        (tts-voice-preview-code-function (lambda (_) "sample-voice"))
+        writes result)
+    (cl-letf (((symbol-function 'tts--resolve-voice-preview-selector)
+               (lambda (selector &optional _) selector))
+              ((symbol-function 'tts-voice-reset-code) (lambda () "default"))
+              ((symbol-function 'process-send-string)
+               (lambda (process text) (push (list process text) writes))))
+      (should-error
+       (tts-default-voice-preview-sequence
+        '((:text "test phrase" :selector (:kind exact :engine-id "outloud" :voice-id "paul")))
+        (lambda (status) (setq result status)))
+       :type 'user-error)
+      (should-not result)
+      (should-not writes))))
+
+(ert-deftest emacsvox-tts-default-preview-stops-if-a-hook-replaces-the-speaker ()
+  "Voice codes chosen before Stop must stay with the original adapter."
+  (let* ((old (make-pipe-process :name "old-preview" :noquery t))
+         (new (make-pipe-process :name "new-preview" :noquery t))
+         (tts-speaker-process old)
+         (tts-voice-preview-code-function (lambda (_) "old-voice"))
+         (tts-stopped-hook (list (lambda (_) (setq tts-speaker-process new))))
+         writes result)
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts--resolve-voice-preview-selector)
+                   (lambda (selector &optional _) selector))
+                  ((symbol-function 'tts-voice-reset-code) (lambda () "default"))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process text) (push (list process text) writes))))
+          (should-error
+           (tts-default-voice-preview-sequence
+            '((:text "test phrase" :selector (:kind exact :engine-id "outloud" :voice-id "paul")))
+            (lambda (status) (setq result status)))
+           :type 'user-error)
+          (should (eq tts-speaker-process new))
+          (should-not result)
+          (should (equal writes (list (list old "s\n")))))
+      (delete-process old)
+      (delete-process new))))
 
 (provide 'emacsvox-tts-tests)
 ;;; emacsvox-tts-tests.el ends here

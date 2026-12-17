@@ -44,6 +44,26 @@
 (defvar emacsvox-hidden-header-line-personality 'voice-annotate
   "Personality used to identify header lines of blocks.")
 
+(defun emacsvox-hide--annotate (text)
+  "Apply the fold voice to plain text in a speech copy of TEXT.
+Resolve faces at reading time, including any added after folding."
+  (let ((start (and emacsvox-hidden-header-line-personality
+                    (text-property-not-all 0 (length text) 'emacsvox-hidden-block nil text))))
+    (when start
+      (setq text (copy-sequence text))
+      (while (< start (length text))
+        (let ((end (next-property-change start text (length text))))
+          (when (and (get-text-property start 'emacsvox-hidden-block text)
+                     (not (get-text-property start 'personality text))
+                     (not (emacsvox-aural--string-style
+                           text start (emacsvox-aural--string-face-snapshot text start))))
+            (put-text-property start end 'personality emacsvox-hidden-header-line-personality
+                               text))
+          (setq start end))))
+    text))
+
+(add-hook 'emacsvox-aural-source-annotation-functions #'emacsvox-hide--annotate)
+
 ;; forcibly set this to t to avoid a possible Emacs bug:
 (cl-declaim (special line-move-ignore-invisible))
 (setq line-move-ignore-invisible t)
@@ -100,6 +120,9 @@ doesn't try any of the regexps in emacsvox-hide-prefix-token-table.
 
 Regexp matching is done case-sensitively.")
 
+(defvar-local emacsvox-hide--word-prefixes nil
+  "Literal word prefixes explicitly chosen for this buffer.")
+
 ;;;   parse the prefix
 
 (defun emacsvox-hide-parse-prefix ()
@@ -117,6 +140,12 @@ STRING is the token's text."
     (save-excursion
       (forward-line 0)
       (catch 'done
+        ;; A local choice such as "From " takes precedence over the
+        ;; ordinary prose check.  Other buffers keep that protection.
+        (dolist (text emacsvox-hide--word-prefixes)
+          (when (looking-at (regexp-quote text))
+            (goto-char (match-end 0))
+            (throw 'done (list 'custom (current-column) text))))
         (setq not-token-table emacsvox-hide-prefix-not-token-table)
         (while not-token-table
           (if (looking-at (car not-token-table))
@@ -143,12 +172,79 @@ STRING is the token's text."
 ;; Return t if this line matches the specified prefix spec
 
 (defun emacsvox-hide-prefix-matches-this-line (prefix)
-  (unless (eobp)
-    (string-equal (nth 2 prefix)
-                  (buffer-substring-no-properties
-                   (point) (+ (point) (nth 1  prefix))))))
+  ;; The prefix column can include tabs.  Match its literal characters
+  ;; without reading past a short line at the end of the buffer.
+  (let ((text (nth 2 prefix)) (case-fold-search nil))
+    (and (not (string-empty-p text))
+         (looking-at-p (regexp-quote text)))))
 
 ;;;   hiding a block
+
+(defvar-local emacsvox-hide--added-invisibility nil
+  "Non-nil when folding added a category to this buffer's visibility rules.")
+
+(defun emacsvox-hide--fold-body (start end)
+  "Hide START through END without replacing other folds or cursor properties."
+  (unless (invisible-p 'emacsvox-hidden-block)
+    (add-to-invisibility-spec 'emacsvox-hidden-block)
+    (setq emacsvox-hide--added-invisibility t))
+  (remove-overlays start end 'emacsvox-hide--body t)
+  (let ((overlay (make-overlay start end)))
+    (overlay-put overlay 'emacsvox-hide--body t)
+    (overlay-put overlay 'evaporate t)
+    (overlay-put overlay 'cursor-intangible t)
+    (overlay-put overlay 'intangible t)
+    ;; A shorter overlay may have an inactive invisibility category.
+    (overlay-put overlay 'priority 1)
+    (overlay-put overlay 'invisible 'emacsvox-hidden-block)))
+
+(defvar emacsvox-last-message)
+
+(defvar emacsvox-hide--summarizing nil
+  "Non-nil when a single count will report the results for a whole buffer.")
+
+(defun emacsvox-hide--facts (visibility &optional kind)
+  "Describe the new VISIBILITY of a block of KIND or a set of blocks."
+  (append (list :events '(state-changed) :visibility visibility)
+          (when (eq visibility 'folded) '(:states (folded)))
+          (when (and (memq kind '(citation supercite))
+                     (memq emacsvox-aural-module '(message gnus notmuch)))
+            '(:role message-part :message-part-kind quotation))))
+
+(defun emacsvox-hide--count (count visibility)
+  "Report COUNT blocks that changed to VISIBILITY."
+  (unless tts-quiet
+    (let ((text (format "%s %d block%s"
+                        (if (eq visibility 'folded) "Hid" "Exposed")
+                        count (if (= count 1) "" "s"))))
+      ;; An article opening can supply the message role and its own event.
+      ;; Keep those facts and attach the fold result to the count itself.
+      (emacsvox-aural-submit
+       (propertize text
+                   emacsvox-aural-object-property 'blocks
+                   emacsvox-aural-facts-property
+                   (if (> count 0) (emacsvox-hide--facts visibility)
+                     '(:events (operation-completed))))
+       :module (or emacsvox-aural-module 'core) :occasion 'state-change
+       :interruption-policy (if tts-stop-immediately 'lane 'none)))))
+
+(defun emacsvox-hide--report (text facts)
+  "Announce TEXT with FACTS once for each explicit block command."
+  (cl-flet ((report ()
+              (emacsvox-speak--echo-result
+               (or emacsvox-aural-module 'core) text facts
+               (if (eq this-command 'emacsvox-hide-speak-block-sans-prefix)
+                   'inspection
+                 'state-change))))
+    (unless emacsvox-hide--summarizing
+      (cond
+       ((and (eq this-command 'emacsvox-hide-speak-block-sans-prefix)
+             (eq (plist-get facts :visibility) 'folded))
+        ;; Keep the confirmation in Messages without competing with the reading.
+        (let ((emacsvox-speak-messages nil)) (message "%s" text)))
+       ((equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+        (let ((emacsvox-last-message nil)) (report)))
+       (t (report))))))
 
 (defun emacsvox-hide-current-block (prefix)
   "Hide block starting on current line identified by  PREFIX.
@@ -162,10 +258,10 @@ Returns t if a block was found and hidden."
     (save-excursion
       (cond
        ((not prefix)
-        (message "Not on a block")
+        (emacsvox-hide--report "Not on a block" '(:events (operation-failed)))
         nil)
        ((= 1 (forward-line 1))
-        (message "At bottom of buffer. ")
+        (emacsvox-hide--report "At bottom of buffer." '(:events (operation-failed)))
         nil)
        (t                               ;start looking for a
                                         ;block
@@ -180,19 +276,21 @@ Returns t if a block was found and hidden."
         (cond
          ((> count 1)
           (with-silent-modifications
-            (add-text-properties start (point)
-                                 (list 'invisible t
-                                       'cursor-intangible t
-                                       'intangible t))
+            (emacsvox-hide--fold-body start (point))
             (add-text-properties
              begin (point)
-             (list 'emacsvox-hide-block-prefix (nth 2  prefix)
-                   'emacsvox-hidden-block (cl-first prefix)
-                   'personality emacsvox-hidden-header-line-personality)))
-          (message "Hid %s  %s lines"
-                   count (cl-first prefix))
+             ;; Each block needs a distinct boundary, even for equal lengths.
+             ;; Character Help can print these properties on any public word.
+             (list 'emacsvox-hide-block-prefix (list (length (nth 2 prefix)))
+                   'emacsvox-hidden-block (car prefix))))
+          (emacsvox-hide--report
+           (propertize (format "Hid %s %s lines" count (car prefix))
+                       emacsvox-aural-object-property (list 'block begin (point)))
+           (emacsvox-hide--facts 'folded (car prefix)))
           t)
-         (t (message "Not on a block") nil)))))))
+         (t
+          (emacsvox-hide--report "Not on a block" '(:events (operation-failed)))
+          nil)))))))
 
 ;;;   Exposing a block
 
@@ -200,6 +298,16 @@ Returns t if a block was found and hidden."
 ;; and marks the entire block
 ;; by setting property emacsvox-hidden-block to name of block
 ;; Use this to efficiently identify and unhide the block.
+
+(defun emacsvox-hide--block-bounds ()
+  "Return the bounds of the folded block containing point.
+Two consecutive citations can have different prefixes.  Point can
+also be inside the body when an article is folded automatically."
+  (let ((start (point-min)) (end (point-max)))
+    (dolist (property '(emacsvox-hidden-block emacsvox-hide-block-prefix))
+      (setq start (previous-single-property-change (1+ (point)) property nil start)
+            end (next-single-property-change (point) property nil end)))
+    (cons start end)))
 
 (defun emacsvox-hide-expose-block ()
   "Exposes currently hidden block."
@@ -210,33 +318,40 @@ Returns t if a block was found and hidden."
       (forward-line 0)
       (cond
        (block-name
-        (setq start (point))
-        (setq end
-              (next-single-property-change (point) 'emacsvox-hidden-block
-                                           (current-buffer) (point-max)))
+        (pcase-setq `(,start . ,end) (emacsvox-hide--block-bounds))
         (with-silent-modifications
-          (put-text-property start end
-                             'emacsvox-hidden-block nil)
-          (put-text-property start end
-                             'emacsvox-hide-block-prefix nil)
-          (add-text-properties start end
-                               (list 'invisible nil
-                                     'intangible nil
-                                     'cursor-intangible nil
-                                     'personality nil)))
-        (message "Exposed %s block containing %s lines"
-                 block-name
-                 (count-lines start end))
+          (remove-overlays start end 'emacsvox-hide--body t)
+          (remove-list-of-text-properties
+           start end '(emacsvox-hidden-block emacsvox-hide-block-prefix))
+          (when (and emacsvox-hide--added-invisibility
+                     (save-restriction
+                       (widen)
+                       (not (text-property-not-all
+                             (point-min) (point-max) 'emacsvox-hidden-block nil))))
+            (unless (eq buffer-invisibility-spec t)
+              (remove-from-invisibility-spec 'emacsvox-hidden-block))
+            (setq emacsvox-hide--added-invisibility nil)))
+        (emacsvox-hide--report
+         (propertize (format "Exposed %s block containing %s lines"
+                             block-name (count-lines start end))
+                     emacsvox-aural-object-property (list 'block start end))
+         (emacsvox-hide--facts 'expanded block-name))
         end)
-       (t (message "Not on a hidden block")
-          nil)))))
+       (t
+        (emacsvox-hide--report "Not on a hidden block" '(:events (operation-failed)))
+        nil)))))
 
 ;;;   Hiding and exposing  all blocks in a buffer
 ;;;###autoload
 (defun emacsvox-hide-all-blocks-in-buffer ()
   "Hide all blocks."
+  (emacsvox-hide--collapse-blocks nil))
+
+(defun emacsvox-hide--collapse-blocks (automatic)
+  "Fold blocks and report their count, omitting zero when AUTOMATIC."
   (ems-with-messages-silenced
-   (let ((count 0)
+   (let ((emacsvox-hide--summarizing t)
+         (count 0)
          (prefix nil))
      (save-excursion
        (goto-char (point-min))
@@ -246,50 +361,58 @@ Returns t if a block was found and hidden."
           ((and prefix
                 (emacsvox-hide-current-block prefix))
            (cl-incf count)
-           (goto-char
-            (next-single-property-change (point)
-                                         'emacsvox-hidden-block
-                                         (current-buffer)
-                                         (point-max))))
+           (goto-char (cdr (emacsvox-hide--block-bounds))))
           (t (forward-line 1)))))
-     (tts-speak
-      (format "Hid %s blocks" count)))))
+     (unless (and automatic (zerop count))
+       (emacsvox-hide--count count 'folded)))))
 
 (defun emacsvox-hide-expose-hidden-blocks-in-buffer ()
   "Expose any hidden blocks in current buffer."
   (ems-with-messages-silenced
-   (let ((count 0)
+   (let ((emacsvox-hide--summarizing t)
+         (count 0)
          (block-end nil))
      (save-excursion
        (goto-char (point-min))
        (while (not (eobp))
-         (setq block-end (emacsvox-hide-expose-block))
+         (setq block-end (and (get-text-property (point) 'emacsvox-hidden-block)
+                              (emacsvox-hide-expose-block)))
          (cond
           (block-end
            (goto-char block-end)
            (cl-incf count))
           (t (forward-line 1)))))
-     (tts-speak (format "Exposed %s blocks" count)))))
+     (emacsvox-hide--count count 'expanded))))
 
 ;;;  User interface
 ;; helper to get prefix
 (defun emacsvox-hide-get-block-prefix ()
-  
-  (let ((block-prefix nil))
+  (save-excursion
+    (forward-line 0)
     (or (emacsvox-hide-parse-prefix)
-        (when (and (not (looking-at "^[ \t]*$"))
-                   (y-or-n-p "Define a new block prefix? "))
-          (setq block-prefix
-                (read-from-minibuffer "Specify prefix: "))
-          (push
-           (list
-            (format "^%s" block-prefix)
-            'custom)
-           emacsvox-hide-prefix-token-table)
-          (setq block-prefix
-                (list 'custom
-                      (length block-prefix)
-                      block-prefix))))))
+        ;; Return from the minibuffer can replace the reading command.
+        (let* ((text (let ((this-command this-command))
+                       (when (and (not (looking-at-p "^[ \t]*$"))
+                                  (y-or-n-p "Define a new block prefix? "))
+                         (read-from-minibuffer "Specify prefix: "))))
+               (prefix (and text (list 'custom (length text) text))))
+          (cond
+           ((null text)
+            (when (eq this-command 'emacsvox-hide-speak-block-sans-prefix)
+              (emacsvox-hide--report "Not on a block" '(:events (operation-failed))))
+            nil)
+           ((string-empty-p text) nil)
+           ((or (string-search "\n" text)
+                (not (emacsvox-hide-prefix-matches-this-line prefix)))
+            (emacsvox-hide--report
+             "Prefix does not match this line" '(:events (operation-failed)))
+            nil)
+           (t
+            (if (string-match-p "\\`[ \t]*[[:word:]]+\\(?:[ \t]\\|\\'\\)" text)
+                (cl-pushnew text emacsvox-hide--word-prefixes :test #'equal)
+              (push (list (concat "^" (regexp-quote text)) 'custom)
+                    emacsvox-hide-prefix-token-table))
+            prefix))))))
 ;;;###autoload
 (defun emacsvox-hide-or-expose-block (&optional prefix)
   "Hide or expose a block of text.
@@ -327,43 +450,72 @@ buffer to be hidden or exposed."
 
 ;;;   speaking blocks sans prefix
 
+(defun emacsvox-hide--prefix-text (key start end)
+  "Recover the prefix for KEY within START and END only while reading.
+Use the first body line in case the visible header has been edited."
+  (if (stringp key) key                 ; Already folded by an older version.
+    (save-excursion
+      (goto-char start)
+      (let ((body (line-beginning-position 2)))
+        (when (< body end) (goto-char body)))
+      (buffer-substring-no-properties
+       (point) (min (line-end-position) end (+ (point) (car key)))))))
+
+(defun emacsvox-hide--review-copy (start end)
+  "Copy START through END as if only this block were open."
+  (let* ((body (cl-find-if (lambda (overlay) (overlay-get overlay 'emacsvox-hide--body))
+                           (overlays-in start end)))
+         (hidden (and body (overlay-get body 'invisible))))
+    ;; Let Emacs resolve overlapping folds using the current visibility rules.
+    ;; Restore the overlay before submitting speech, even if extraction fails.
+    (unwind-protect
+        (let ((inhibit-redisplay t))
+          (when hidden (overlay-put body 'invisible nil))
+          (emacsvox-aural-source-substring start end))
+      (when hidden (overlay-put body 'invisible hidden)))))
+
 (defun emacsvox-hide-speak-block-sans-prefix ()
   "Speaks current block after stripping its prefix. "
   (interactive)
-  (unless (get-text-property (point) 'emacsvox-hidden-block)
-    (emacsvox-hide-current-block
-     (emacsvox-hide-get-block-prefix)))
-  (let ((scratch-buffer (get-buffer-create " *tts-scratch-buffer* "))
-        (block nil)
-        (contents nil)
-        (start nil)
-        (end nil)
-        (block-prefix (get-text-property (point) 'emacsvox-hide-block-prefix)))
-    (save-excursion
-      (forward-line 0)
-      (cond
-       (block-prefix
-        (setq start (point))
-        (setq end
-              (next-single-property-change (point) 'emacsvox-hide-block-prefix
-                                           (current-buffer)
-                                           (point-max)))
-        (setq contents (buffer-substring start end))
-        (setq block (concat "^"
-                            (regexp-quote block-prefix)))
-        (set-buffer scratch-buffer)
-        (setq buffer-undo-list  t)
-        (with-silent-modifications
-          (erase-buffer)
-          (insert contents)
-          (put-text-property (point-min)
-                             (point-max)
-                             'invisible nil)
-          (goto-char (point-min))
-          (while (re-search-forward block nil t)
-            (replace-match " ")))
-        (emacsvox-speak-region (point-min) (point-max)))
-       (t (message "Not on a hidden block"))))))
+  (let* ((new (unless (get-text-property (point) 'emacsvox-hidden-block)
+                (when-let* ((prefix (emacsvox-hide-get-block-prefix)))
+                  (emacsvox-hide-current-block prefix))))
+         (key (get-text-property (point) 'emacsvox-hide-block-prefix)))
+    (when key
+      (emacsvox-hide--read-block key new))))
+
+(defun emacsvox-hide--read-block (key new)
+  "Read the block with prefix KEY.  Signal a fold only if NEW."
+  (let ((kind (get-text-property (point) 'emacsvox-hidden-block)))
+    (pcase-let* ((`(,start . ,end) (emacsvox-hide--block-bounds))
+                 (prefix (emacsvox-hide--prefix-text key start end))
+                 (copy (emacsvox-hide--review-copy start end))
+                 (text (replace-regexp-in-string
+                        (concat "^" (regexp-quote prefix)) " " copy t t))
+                 (icon nil))
+      ;; Finish preparing the copy before submitting it from the source.
+      ;; The reusable speech buffer is also searchable by word expansion.
+      (setq text (emacsvox-aural--feedback-copy text))
+      (remove-list-of-text-properties
+       0 (length text) '(intangible cursor-intangible emacsvox-hidden-block
+                         emacsvox-hide-block-prefix) text)
+      (with-temp-buffer
+        (insert text)
+        (if (>= (length text) ems--large-text-size)
+            (progn
+              (goto-char (point-min))
+              (vertical-motion (max 1 (window-body-height)))
+              (setq icon 'scroll text (substring text 0 (1- (point)))))
+          (when emacsvox-speak-paragraph-personality
+            (emacsvox-speak--mark-paragraphs (point-min) (point-max) text))))
+      (let ((emacsvox-aural-submission-facts
+             (emacsvox-aural-merge-facts
+              emacsvox-aural-submission-facts
+              (if new (emacsvox-hide--facts 'folded kind)
+                '(:states (folded) :visibility folded)))))
+        (emacsvox-aural--submit-passage
+         (emacsvox-speak--line-object text (list 'block start end))
+         (delq nil (list (when new 'ellipses) icon)))))))
 
 (provide 'emacsvox-hide)
 

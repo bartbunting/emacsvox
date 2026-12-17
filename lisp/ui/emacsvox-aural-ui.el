@@ -62,25 +62,27 @@ Respect PREDICATE and ignore case."
      ((null (cdr matches)) (cons (car matches) (length (car matches))))
      (t (cons string point)))))
 
+(autoload 'emacsvox-speak-completion--window "emacsvox-speak-completion")
+
 (defun emacsvox-aural-ui--voice-at-completion (choices)
   "Return the highlighted voice label in CHOICES or the unique typed match."
   (let* ((input (minibuffer-contents-no-properties))
-         (window (minibuffer--completions-visible))
+         (window (emacsvox-speak-completion--window))
          (selected (cond
                     ((and (bound-and-true-p vertico--input) (fboundp 'vertico--candidate)
                           (>= (or (bound-and-true-p vertico--index) -1) 0))
                      (vertico--candidate))
                     ((window-live-p window)
-                     (with-current-buffer (window-buffer window)
-                       (car (completion-list-candidate-at-point (window-point window)))))
+                     (get-text-property (window-point window) 'completion--string
+                                        (window-buffer window)))
                     ((and (bound-and-true-p icomplete-mode) (fboundp 'icomplete--sorted-completions))
                      (car (icomplete--sorted-completions))))))
-    (or (and selected (car (assoc-string selected choices t)))
-        (car (assoc-string input choices t))
+    (or (and selected (car (assoc-string selected choices)))
+        (car (assoc-string input choices))
         (let ((matches (and (not (string-empty-p input))
                             (completion-all-completions input minibuffer-completion-table
                                                         minibuffer-completion-predicate (length input)))))
-          (and (consp matches) (not (consp (cdr matches))) (car (assoc-string (car matches) choices t))))
+          (and (consp matches) (not (consp (cdr matches))) (car (assoc-string (car matches) choices))))
         (user-error "Highlight one voice or narrow the search"))))
 
 (defun emacsvox-aural-ui--with-voice-audition (audition reader)

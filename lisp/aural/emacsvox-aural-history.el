@@ -149,7 +149,8 @@ record only if that packet is actually sent.")
     (list
      :marker-position (marker-position value)
      :source-buffer-name
-     (and (marker-buffer value) (buffer-name (marker-buffer value)))))
+     (and (marker-buffer value)
+          (emacsvox-aural--feedback-buffer-name (marker-buffer value)))))
    ((stringp value) (substring-no-properties value))
    ((recordp value)
     (let ((copy (copy-sequence value)))
@@ -529,6 +530,12 @@ presentations keep independent history records."
        (emacsvox-aural-concrete-plan-content plan))
       pause))))
 
+(defun emacsvox-aural--record-source-id (record)
+  "Return the source identity saved in RECORD."
+  (plist-get (emacsvox-aural-concrete-plan-context
+              (emacsvox-aural-presentation-record-plan record))
+             :source-buffer-id))
+
 (defun emacsvox-aural-last-presentation (&optional source)
   "Return the latest frozen presentation record for optional SOURCE.
 
@@ -536,34 +543,41 @@ SOURCE may be a buffer or buffer name.  With nil, return the latest record
 from any source."
   (if (null source)
       (car emacsvox-aural-presentation-history)
-    (let ((name (if (bufferp source) (buffer-name source) source)))
-      (cl-find
-       name emacsvox-aural-presentation-history
-       :key #'emacsvox-aural-presentation-record-source-buffer-name
-       :test #'equal))))
+    (let ((buffer (get-buffer source)))
+      (if (and (buffer-live-p buffer)
+               (not (equal (buffer-name buffer)
+                           (emacsvox-aural--feedback-buffer-name buffer))))
+          ;; Several protected names can have the same visible label.
+          (let ((id (buffer-local-value 'emacsvox-aural-source-buffer-id buffer)))
+            (and id (cl-find id emacsvox-aural-presentation-history
+                             :key #'emacsvox-aural--record-source-id)))
+        (cl-find (if (bufferp source) (buffer-name source) source)
+                 emacsvox-aural-presentation-history
+                 :key #'emacsvox-aural-presentation-record-source-buffer-name
+                 :test #'equal)))))
 
 (defun emacsvox-aural-presentation-at-point ()
   "Return the latest non-notification record if it belongs to the current item.
 Require source identity, position, and modification tick.  Notifications such
 as key echo describe activity rather than the item at point.  They and older
 records remain available through Recent Feedback, including after edits."
-  (when-let* ((record
-              (cl-find-if
-               (lambda (candidate)
-                 (and (equal (buffer-name)
-                             (emacsvox-aural-presentation-record-source-buffer-name candidate))
-                      (not (eq 'notification
-                               (plist-get
-                                (emacsvox-aural-concrete-plan-context
-                                 (emacsvox-aural-presentation-record-plan candidate))
-                                :occasion)))))
-               emacsvox-aural-presentation-history))
+  (when-let* ((identity (bound-and-true-p emacsvox-aural-source-buffer-id))
+              (name (emacsvox-aural--feedback-buffer-name))
+              (record
+               (cl-find-if
+                (lambda (candidate)
+                  (and (equal name (emacsvox-aural-presentation-record-source-buffer-name
+                                    candidate))
+                       (eq (emacsvox-aural--record-source-id candidate) identity)
+                       (not (eq 'notification
+                                (plist-get
+                                 (emacsvox-aural-concrete-plan-context
+                                  (emacsvox-aural-presentation-record-plan candidate))
+                                 :occasion)))))
+                emacsvox-aural-presentation-history))
               (context (emacsvox-aural-concrete-plan-context
-                        (emacsvox-aural-presentation-record-plan record)))
-              (identity (plist-get context :source-buffer-id)))
-    (when (and (boundp 'emacsvox-aural-source-buffer-id)
-               (eq identity emacsvox-aural-source-buffer-id)
-               (equal (point) (emacsvox-aural-presentation-record-source-position record))
+                        (emacsvox-aural-presentation-record-plan record))))
+    (when (and (equal (point) (emacsvox-aural-presentation-record-source-position record))
                (equal (buffer-modified-tick)
                       (plist-get context :source-modification-tick)))
       record)))

@@ -386,7 +386,8 @@
                     (push (list 'icon icon) ,event-log)))
                  ((symbol-function 'emacsvox-aural-submit)
                   (lambda (text &rest arguments)
-                    (let ((facts
+                    (let ((notify (eq (plist-get arguments :lane) 'notification))
+                          (facts
                            (or
                             (plist-get arguments :facts)
                             emacsvox-aural-submission-facts)))
@@ -399,7 +400,7 @@
                              'legacy-icon)
                           (push
                            (list
-                            'icon
+                            (if notify 'notify-icon 'icon)
                             (emacsvox-aural-compatibility-action-value action))
                            ,event-log)))
                       (when (and
@@ -407,17 +408,18 @@
                              (plist-get facts :agent-tool-status))
                         (push
                          (list
-                          'icon
+                          (if notify 'notify-icon 'icon)
                           (pcase (plist-get facts :agent-tool-status)
                             ('completed 'task-done)
                             ('failed 'warn-user)
                             ('in-progress 'progress)
                             (_ 'item)))
-                         ,event-log)))
-                    (push (list 'speak text) ,event-log)))
+                         ,event-log))
+                      (push (list (if notify 'notify 'speak) text) ,event-log))))
                  ((symbol-function 'emacsvox-aural-submit-actions)
                   (lambda (&rest arguments)
-                    (let ((facts
+                    (let ((notify (eq (plist-get arguments :lane) 'notification))
+                          (facts
                            (or
                             (plist-get arguments :facts)
                             emacsvox-aural-submission-facts)))
@@ -430,7 +432,7 @@
                              'legacy-icon)
                           (push
                            (list
-                            'icon
+                            (if notify 'notify-icon 'icon)
                             (emacsvox-aural-compatibility-action-value action))
                            ,event-log)))
                       (when (and
@@ -438,7 +440,7 @@
                              (plist-get facts :agent-tool-status))
                         (push
                          (list
-                          'icon
+                          (if notify 'notify-icon 'icon)
                           (pcase (plist-get facts :agent-tool-status)
                             ('completed 'task-done)
                             ('failed 'warn-user)
@@ -5156,18 +5158,18 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (emacsvox-agent-shell-test--capture-events
           (dolist (event events)
             (emacsvox-agent-shell--handle-tool-call-update event)))
-        '((icon progress)
-          (speak "Tool started: search.")
-          (icon task-done)
-          (speak "Tool completed: search.")
-          (icon progress)
-          (speak "Tool started: README.org.")
-          (icon task-done)
-          (speak "Tool completed: README.org.")
-          (icon progress)
-          (speak "Tool started: acp.el.")
-          (icon task-done)
-          (speak "Tool completed: acp.el.")))))))
+        '((notify-icon progress)
+          (notify "Tool started: search.")
+          (notify-icon task-done)
+          (notify "Tool completed: search.")
+          (notify-icon progress)
+          (notify "Tool started: README.org.")
+          (notify-icon task-done)
+          (notify "Tool completed: README.org.")
+          (notify-icon progress)
+          (notify "Tool started: acp.el.")
+          (notify-icon task-done)
+          (notify "Tool completed: acp.el.")))))))
 
 (ert-deftest emacsvox-agent-shell-tool-status-policy-uses-semantic-cues ()
   "Tool lifecycle states resolve their default cues through aural policy."
@@ -5218,10 +5220,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (emacsvox-agent-shell--handle-tool-call-update
            (emacsvox-agent-shell-test--tool-call-event
             "future" "waiting_for_agent" "Future status")))
-        '((icon item)
-          (icon progress)
-          (icon task-done)
-          (icon warn-user)))))))
+        '((notify-icon item)
+          (notify-icon progress)
+          (notify-icon task-done)
+          (notify-icon warn-user)))))))
 
 (ert-deftest emacsvox-agent-shell-progress-skips-growing-tool-output ()
   "Repeated progress updates should track status without reading their output."
@@ -5250,7 +5252,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (setq emacsvox-agent-shell-tool-output-verbosity 'full)
         (should-not (emacsvox-agent-shell-test--capture-events
                       (complete "First result")))
-        (should (member '(speak "Tool completed: Build. Output: Updated result")
+        (should (member '(notify "Tool completed: Build. Output: Updated result")
                         (emacsvox-agent-shell-test--capture-events
                           (complete "Updated result"))))))))
 
@@ -5280,15 +5282,15 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                  "shell" "completed" "Run command"
                  nil nil "stdout\nstderr\n")))
             (emacsvox-agent-shell--handle-tool-call-update event)))
-        '((icon progress)
-          (speak "Tool started: Calculate total.")
-          (icon task-done)
-          (speak "Tool completed: Calculate total. Output: Total: 42")
-          (icon warn-user)
-          (speak
+        '((notify-icon progress)
+          (notify "Tool started: Calculate total.")
+          (notify-icon task-done)
+          (notify "Tool completed: Calculate total. Output: Total: 42")
+          (notify-icon warn-user)
+          (notify
            "Tool failed: Compile project. Output: Undefined function")
-          (icon task-done)
-          (speak
+          (notify-icon task-done)
+          (notify
            "Tool completed: Run command. Output: stdout\nstderr")))))))
 
 (ert-deftest emacsvox-agent-shell-tool-updates-speak-once-per-status ()
@@ -5304,8 +5306,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (emacsvox-agent-shell-test--capture-events
           (emacsvox-agent-shell--handle-tool-call-update event)
           (emacsvox-agent-shell--handle-tool-call-update event))
-        '((icon progress)
-          (speak "Tool started: Read README."))))
+        '((notify-icon progress)
+          (notify "Tool started: Read README."))))
       (should (= 1 (hash-table-count
                     emacsvox-agent-shell--tool-call-status-cache))))))
 
@@ -5340,8 +5342,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                   (emacsvox-agent-shell-test--tool-call-event
                    "reader" "completed" "Read README")
                   :data))))
-            '((icon task-done)
-              (speak "Tool completed: Read README."))))
+            '((notify-icon task-done)
+              (notify "Tool completed: Read README."))))
           (should (= 1 (hash-table-count
                         emacsvox-agent-shell--tool-call-status-cache)))
           (let ((emacsvox-agent-shell-signal-processing nil))
@@ -6926,26 +6928,22 @@ Return speech events plus the target character.  DIRECTION is `forward' or
   (with-temp-buffer
     (let ((kill-ring '("first paste" "second paste"))
           (kill-ring-yank-pointer nil)
-          (interprogram-paste-function nil)
-          events)
-      (cl-letf (((symbol-function 'window-system) (lambda (&optional _) nil))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end &rest _)
-                   (push (list 'speak (buffer-substring start end)) events))))
-        (call-interactively #'agent-shell-yank-dwim)
-        (should (equal (buffer-string) "first paste"))
-        (should (equal (nreverse events)
+          (interprogram-paste-function nil))
+      (cl-letf (((symbol-function 'window-system) (lambda (&optional _) nil)))
+        (should (equal (assq-delete-all
+                        'message (emacsvox-agent-shell-test--capture-events
+                                   (call-interactively #'agent-shell-yank-dwim)))
                        '((icon yank-object) (speak "first paste"))))
-        (setq events nil)
+        (should (equal (buffer-string) "first paste"))
         (let ((current-prefix-arg 2))
-          (call-interactively #'agent-shell-yank-dwim))
-        (should (equal (nreverse events)
-                       '((icon yank-object) (speak "second paste"))))
-        (setq events nil)
-        (agent-shell-yank-dwim)
-        (should-not events)))))
+          (should (equal (assq-delete-all
+                          'message (emacsvox-agent-shell-test--capture-events
+                                     (call-interactively #'agent-shell-yank-dwim)))
+                         '((icon yank-object) (speak "second paste")))))
+        (should (equal (buffer-string) "first pastesecond paste"))
+        (should-not (assq-delete-all
+                     'message (emacsvox-agent-shell-test--capture-events
+                                (agent-shell-yank-dwim))))))))
 
 (ert-deftest emacsvox-agent-shell-yank-dwim-image-does-not-speak-old-region ()
   "An image paste should not be mistaken for a text yank."
@@ -6963,10 +6961,11 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                (lambda (&rest _) "image context"))
               ((symbol-function 'agent-shell--shell-buffer) #'current-buffer)
               ((symbol-function 'agent-shell-insert)
-               (lambda (&rest args) (insert (plist-get args :text))))
-              ((symbol-function 'emacsvox-speak-region)
-               (lambda (&rest _) (ert-fail "Image paste spoke an old region"))))
-      (call-interactively #'agent-shell-yank-dwim)
+               (lambda (&rest args) (insert (plist-get args :text)))))
+      (let ((events (emacsvox-agent-shell-test--capture-events
+                      (call-interactively #'agent-shell-yank-dwim))))
+        (should-not (member '(icon yank-object) events))
+        (should-not (string-search "old text" (format "%S" events))))
       (should (equal (buffer-string) "old textimage context")))))
 
 (ert-deftest emacsvox-agent-shell-source-navigation-expands-parent ()
@@ -12318,7 +12317,7 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (should buffer-read-only)
         (should (equal draft (agent-shell--prompt-input)))
         (should-not (member '(speak "Browsing") events))
-        (should (= (cl-count '(icon agent-input-off) events :test #'equal)
+        (should (= (cl-count '(notify-icon agent-input-off) events :test #'equal)
                    (if (memq style '(earcon both)) 1 0)))
         (dolist (submission submissions)
           (should (eq (plist-get submission :lane) 'notification))
@@ -12685,11 +12684,11 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                         ((symbol-function 'yank-media--find-matching-media)
                          (lambda (&rest _) '(image/png)))
                         ((symbol-function 'yank-media--get-selection)
-                         (lambda (&rest _) "image bytes"))
-                        ((symbol-function 'emacsvox-speak-region)
-                         (lambda (&rest _) (ert-fail "Image paste read the old region"))))
-                (emacsvox-agent-shell-test--capture-events
-                  (call-interactively #'yank-media)))
+                         (lambda (&rest _) "image bytes")))
+                (let ((events (emacsvox-agent-shell-test--capture-events
+                                (call-interactively #'yank-media))))
+                  (should-not (member '(icon yank-object) events))
+                  (should-not (member '(speak "Describe this ") events))))
               (let ((input (agent-shell--prompt-input)))
                 (should (string-prefix-p "Describe this" input))
                 (should (string-match-p "@.*clipboard-.*\\.png" input))
@@ -13060,13 +13059,13 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                   (agent-shell--prompt-queue-process-next))
                 (agent-shell--prompt-queue-display))))
         (should (equal submitted (if merge "first\n\nsecond" "first")))
-        (should (member (list 'speak (if merge
+        (should (member (list 'notify (if merge
                                         "2 queued prompts started together. 0 remaining."
                                       "Queued prompt started. 1 remaining.")) events))
         (should (eq (not merge)
                     (not (null (seq-some
                                 (lambda (event)
-                                  (and (eq (car event) 'speak)
+                                  (and (eq (car event) 'notify)
                                        (string-prefix-p "Queue paused. 1 prompt waiting."
                                                         (cadr event))))
                                 events)))))))))
@@ -13085,8 +13084,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
              (emacsvox-agent-shell-test--capture-events
                (agent-shell--emit-event :event 'config-option-update
                                        :data (list (cons :config-options (list option)))))))
-        (should (equal (seq-filter (lambda (event) (eq (car event) 'speak)) events)
-                       (list (list 'speak expected))))))))
+        (should (equal (seq-filter (lambda (event) (eq (car event) 'notify)) events)
+                       (list (list 'notify expected))))))))
 
 (ert-deftest emacsvox-agent-shell-config-events-compare-confirmed-values ()
   "Initial config is silent; changed settings announce once across callback/event order."
@@ -13127,10 +13126,10 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (let ((events (emacsvox-agent-shell-test--capture-events
                       (dotimes (_ 2)
                         (agent-shell--emit-event :event 'tool-call-update :data (map-elt update :data))))))
-        (should (= 1 (cl-count-if (lambda (e) (and (eq (car e) 'speak)
+        (should (= 1 (cl-count-if (lambda (e) (and (eq (car e) 'notify)
                                                    (string-prefix-p "Permission details changed." (cadr e))))
                                   events)))
-        (should (seq-some (lambda (e) (and (eq (car e) 'speak)
+        (should (seq-some (lambda (e) (and (eq (car e) 'notify)
                                           (string-match-p "echo hello" (cadr e)))) events)))
       (emacsvox-agent-shell-test--capture-events
         (agent-shell--emit-event :event 'permission-response :data '((:request-id . 42))))
@@ -14580,6 +14579,105 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                      1))
           (should (string-match-p (regexp-quote expected)
                                   (cadr (assq 'notify events)))))))))
+
+(ert-deftest emacsvox-agent-shell-live-input-graphical-kill-owns-one-edit ()
+  "Speak the exact removal once and never confirm a read-only copy as an edit."
+  (require 'emacsvox-advice)
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(edit two-lines copy failure))
+    (ert-info ((symbol-name kind))
+      (emacsvox-agent-shell-test--with-explicit-input
+        (visual-line-mode 1)
+        (emacsvox-agent-shell-test--capture-events (emacsvox-agent-shell-edit-input))
+        (goto-char (+ 6 (agent-shell--prompt-input-start)))
+        (redisplay t)
+        (let ((command (key-binding (kbd "C-k")))
+              (current-prefix-arg (and (eq kind 'two-lines) 2))
+              (buffer-read-only (memq kind '(copy failure)))
+              (kill-read-only-ok (eq kind 'copy))
+              (size (buffer-size)) (last-command nil)
+              (kill-ring nil) (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+              reports)
+          (should (eq command 'kill-visual-line))
+          (cl-letf (((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (push (list (substring-no-properties text)
+                                   (plist-get emacsvox-aural-submission-context :module)
+                                   emacsvox-aural-submission-occasion
+                                   (plist-get emacsvox-aural-submission-facts :edit-operation))
+                             reports))))
+            (if (eq kind 'failure)
+                (should-error (call-interactively command) :type 'buffer-read-only)
+              (call-interactively command)))
+          (should (equal (car kill-ring) (if (eq kind 'two-lines) "line\nsecond line" "line")))
+          (if buffer-read-only
+              (progn (should (= size (buffer-size))) (should-not reports))
+            (should (= (- size (buffer-size)) (length (car kill-ring))))
+            (should (equal reports (list (list (car kill-ring) 'agent-shell 'edit 'deletion))))))))))
+
+(ert-deftest emacsvox-agent-shell-motion-line-diagnostics-respect-masks-and-prefix ()
+  "Latency logs must not capture a raw line before speech selects its range."
+  (require 'emacsvox-advice)
+  (emacsvox-agent-shell--install-advice)
+  (let* ((tts-speaker-process (make-pipe-process :name "line-diagnostics" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-quiet nil) (tts-program "log-null")
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil))
+    (unwind-protect
+        (dolist (mode '(agent-shell-mode fundamental-mode))
+          (with-temp-buffer
+            (setq major-mode mode)
+            (insert "OutsideRange ")
+            (let ((start (point)))
+              (insert "Public " (propertize "PrivatePassword" 'emacsvox-aural--password-source t)
+                      " FoldedValue end")
+              (overlay-put (make-overlay (- (point) 15) (- (point) 4)) 'invisible t)
+              (goto-char start))
+            (let ((current-prefix-arg '(4)) (this-command 'emacsvox-speak-line)
+                  (emacsvox-aural-presentation-history nil)
+                  (emacsvox-aural-diagnostic-log-file (make-temp-file "line-audit"))
+                  packets diagnostics)
+              (unwind-protect
+                  (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                            ((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text &rest _) (push text packets))))
+                    (call-interactively this-command)
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                    (setq diagnostics (with-temp-buffer
+                                        (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                                        (buffer-string)))
+                    (when (eq mode 'agent-shell-mode)
+                      (should (string-search "line-presentation-start" diagnostics)))
+                    (should (string-search "submission-start" diagnostics))
+                    (should emacsvox-aural-presentation-history)
+                    (dolist (data (list packets emacsvox-aural-presentation-history diagnostics))
+                      (let ((output (format "%S" data)))
+                        (should (string-search "Public" output))
+                        (should (string-search "hidden password" output))
+                        (dolist (hidden '("OutsideRange" "PrivatePassword" "FoldedValue"))
+                          (should-not (string-search hidden output))))))
+                (delete-file emacsvox-aural-diagnostic-log-file)))))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-agent-shell-motion-other-modes-keep-nontext-prompt ()
+  "Installing Agent Shell must leave the core line confirmation in other modes."
+  (require 'emacsvox-advice)
+  (emacsvox-agent-shell--install-advice)
+  (let ((emacsvox-agent-shell-line-speech-max-characters 5)
+        (emacsvox-speak-messages nil)
+        (emacsvox-use-icons nil))
+    (with-temp-buffer
+      (insert "Some\x01 text")
+      (goto-char 1)
+      (setq-local ems--speak-max-length 4)
+      (let (question presentations)
+        (cl-letf (((symbol-function 'y-or-n-p) (lambda (prompt) (setq question prompt) nil))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (content &rest _) (push content presentations))))
+          (call-interactively #'emacsvox-speak-line))
+        (should question)
+        (should (string-match-p "nontext" question))
+        (should-not presentations)))))
 
 (provide 'emacsvox-agent-shell-tests)
 ;;; emacsvox-agent-shell-tests.el ends here

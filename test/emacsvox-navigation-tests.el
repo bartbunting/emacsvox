@@ -31,7 +31,7 @@
     (help-goto-previous-page :after
      emacsvox--advice-help-goto-previous-page-after)
     (ielm :after emacsvox--advice-ielm-after)
-    (where-is :after emacsvox--advice-where-is-after)
+    (where-is :around emacsvox--advice-where-is-around)
     (find-tag :after emacsvox--advice-find-tag-after)
     (pop-tag-mark :after emacsvox--advice-pop-tag-mark-after)
     (tags-loop-continue :after
@@ -222,22 +222,102 @@
       (when (buffer-live-p working-buffer)
         (kill-buffer working-buffer)))))
 
-(ert-deftest emacsvox-where-is-uses-explicit-definition ()
-  "Interactive where-is feedback uses its native command definition."
-  (let ((ems--interactive-fn-name 'where-is)
-        events)
-    (cl-letf (((symbol-function 'ems--get-where-is)
-               (lambda (definition)
-                 (push (list 'lookup definition) events)
-                 "forward-char  control f"))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-where-is-after 'forward-char))
-    (should
-     (equal
-      (nreverse events)
-      '((lookup forward-char)
-        (speak "forward-char  control f"))))))
+(ert-deftest emacsvox-where-is-speaks-each-named-key ()
+  "Read each key in a list of bindings and preserve command names."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (let ((this-command 'where-is) spoken)
+      (cl-letf (((symbol-function 'test-M-RET) (lambda () (interactive) 5))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text spoken))))
+        (local-set-key (kbd "H-s") 'test-M-RET)
+        (local-set-key (kbd "C-S-<left>") 'test-M-RET)
+        (dolist (insert '(nil (4)))
+          (setq spoken nil)
+          (let* ((stream (with-output-to-string
+                           (funcall-interactively 'where-is 'test-M-RET insert)))
+                 (answer (if insert (buffer-string) stream))
+                 (template (if insert "test-M-RET (%s)" "test-M-RET is on %s"))
+                 (hyper-first (string-search "H-s, " answer)))
+            (should (equal answer (format template (if hyper-first "H-s, C-S-<left>"
+                                                   "C-S-<left>, H-s"))))
+            (let ((speech (car spoken)))
+              (should-not (get-text-property 0 'face speech))
+              (dolist (name '("hyper s" "control shift left"))
+                (let ((start (string-search name speech)))
+                  (should start)
+                  (should-not (text-property-not-all
+                               start (+ start (length name)) 'face 'help-key-binding speech)))))
+            (should (equal spoken
+                           (list (format template
+                                         (if hyper-first
+                                             "hyper s, control shift left"
+                                           "control shift left, hyper s")))))))))))
+
+(ert-deftest emacsvox-where-is-names-punctuation-keys ()
+  "A comma can be a key as well as the separator between bindings."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (let ((this-command 'where-is) (tts-punctuation-mode 'none) spoken)
+      (cl-letf (((symbol-function 'test-punctuation) (lambda () (interactive) 7))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text spoken))))
+        (local-set-key (kbd "C-c ,") 'test-punctuation)
+        (local-set-key (kbd "C-c ;") 'test-punctuation)
+        (funcall-interactively 'where-is 'test-punctuation '(4))
+        (should (member (buffer-string)
+                        '("test-punctuation (C-c ,, C-c ;)" "test-punctuation (C-c ;, C-c ,)")))
+        (should (equal (length spoken) 1))
+        (should (member (car spoken)
+                        '("test-punctuation (control c comma, control c semicolon)"
+                          "test-punctuation (control c semicolon, control c comma)")))))))
+
+(ert-deftest emacsvox-where-is-follows-remapping-and-aliases ()
+  "Speech and the printed answer agree, including with a prefix."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (let ((this-command 'where-is) (emacsvox-speak-messages nil) spoken)
+      (cl-letf (((symbol-function 'test-2C-command) (lambda () (interactive) 1))
+                ((symbol-function 'test-replacement) (lambda () (interactive) 2))
+                ((symbol-function 'test-original) (lambda () (interactive) 3))
+                ((symbol-function 'test-alias) 'test-original)
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args)
+                   (should (eq 'core (plist-get args :module)))
+                   (should (eq 'inspection (plist-get args :occasion)))
+                   (should (eq 'key-binding (plist-get (plist-get args :facts) :field-kind)))
+                   (push text spoken))))
+        (local-set-key (kbd "C-c a") 'test-2C-command)
+        (local-set-key (kbd "C-c b") 'test-alias)
+        (local-set-key (kbd "C-c d") 'test-replacement)
+        (local-set-key [remap test-2C-command] 'test-replacement)
+        (cl-labels
+            ((check (command insert printed announcement)
+               (setq spoken nil)
+               (erase-buffer)
+               (insert "Before. ")
+               (let ((stream (with-output-to-string
+                               (should-not (funcall-interactively 'where-is command insert)))))
+                 (should (equal stream (if insert "" printed)))
+                 (should (equal (buffer-string) (concat "Before. " (and insert printed))))
+                 (should (equal spoken (list announcement))))))
+          (check 'test-2C-command nil
+                 "test-2C-command is remapped to test-replacement, which is on C-c a"
+                 "test-2C-command is remapped to test-replacement, which is on control c a")
+          (check 'test-2C-command '(4)
+                 "test-2C-command, remapped to test-replacement (C-c a)"
+                 "test-2C-command, remapped to test-replacement (control c a)")
+          (check 'test-original nil
+                 "test-original is not on any key;\n its alias test-alias is on C-c b"
+                 "test-original is not on any key;\n its alias test-alias is on control c b")
+          (check 'test-original '(4)
+                 "M-x test-original RET;\n its alias test-alias (C-c b)"
+                 "meta x test-original return;\n its alias test-alias (control c b)"))
+        (setq spoken nil)
+        (should-error (funcall-interactively 'where-is nil))
+        (should (string-match-p "alias test-alias"
+                                (with-output-to-string (where-is 'test-original))))
+        (should-not spoken)))))
 
 (ert-deftest emacsvox-tag-navigation-feedback-is-target-aware ()
   "Only the matching tag command cues and speaks its destination."

@@ -4336,5 +4336,101 @@
                  (lambda (&rest _) (ert-fail "Invalid data reached persistence"))))
         (should-error (emacsvox-aural-editor-save) :type 'emacsvox-aural-resource-error)))))
 
+(ert-deftest emacsvox-aural-tools-recent-feedback-row-keeps-voices-and-silence ()
+  "Space uses the same recorded voices and mutes as the Content cell."
+  (let* ((tts-speaker-process (make-pipe-process :name "review" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (emacsvox-use-icons nil)
+         (emacsvox-aural-history-record-interface-presentations nil)
+         (emacsvox-aural-presentation-history-limit 8)
+         (emacsvox-aural-presentation-history nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+          (with-temp-buffer
+            (let ((voice-lock-mode t))
+              (emacsvox-aural-submit
+               (concat "Alpha " (propertize "Bravo" 'personality 'voice-animate)
+                       " " (propertize "Sample" 'personality 'inaudible) " Delta.")
+               :module 'core :occasion 'continuous)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+          (let ((record (car emacsvox-aural-presentation-history)))
+            (with-temp-buffer
+              (emacsvox-aural-recent-feedback-mode)
+              (setq tabulated-list-entries
+                    (list (emacsvox-aural-recent-feedback--entry record)))
+              (tabulated-list-print)
+              (emacsvox-aural-ui-goto-row (emacsvox-aural-presentation-record-id record))
+              (dolist (key '("." "SPC"))
+                (let* (queued plans
+                       (emacsvox-aural--presented-plan-collector
+                        (lambda (plan) (push plan plans))))
+                  (cl-letf (((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text) (push text queued))))
+                    (call-interactively (key-binding (kbd key)))
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                  (let ((words (apply #'concat (nreverse queued))))
+                    (should-not (string-search "Sample" words))
+                    (should (string-match-p (rx "Alpha Bravo" (+ space) "Delta") words))
+                    (when (equal key "SPC")
+                      (should (string-search "Delta. Object" words))
+                      (should (string-search "Queued at" words))
+                      (should-not (string-search "Heard at" words))
+                      (should (string-search "Occasion continuous" words))))
+                  (let* ((plan (cl-find "Bravo" plans :test #'equal
+                                        :key (lambda (item)
+                                               (emacsvox-aural-concrete-content-text
+                                                (emacsvox-aural-concrete-plan-content item)))))
+                         (context (emacsvox-aural-concrete-plan-context (should plan))))
+                    (should (eq (emacsvox-aural-concrete-content-voice-request
+                                 (emacsvox-aural-concrete-plan-content plan))
+                                'animate))
+                    (when (equal key "SPC")
+                      (should (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :role)
+                                  'aural-interface))
+                      (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                                     (list 'recent-feedback (tabulated-list-get-id)))))
+                    (should (eq (plist-get context :module) 'aural-tools))
+                    (should (eq (plist-get context :occasion) 'navigation))))
+                (should (equal emacsvox-aural-presentation-history (list record)))))))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-aural-tools-recent-feedback-one-review-per-entry ()
+  "Recording interface speech keeps the reviewed object in a short history."
+  (let* ((tts-speaker-process (make-pipe-process :name "interface" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (tts-program "log-null") (tts-quiet nil) (emacsvox-use-icons nil)
+         (emacsvox-aural-history-record-interface-presentations t)
+         (emacsvox-aural-presentation-history-limit 3)
+         (emacsvox-aural-presentation-history nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+          (with-temp-buffer
+            (let ((voice-lock-mode t))
+              (emacsvox-aural-submit
+               (concat "An " (propertize "important" 'personality 'voice-animate)
+                       " detail.")
+               :module 'core :occasion 'continuous)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+          (let ((source (car emacsvox-aural-presentation-history)) ids)
+            (with-temp-buffer
+              (emacsvox-aural-recent-feedback-mode)
+              (emacsvox-aural-recent-feedback-refresh)
+              (dolist (key '("." "SPC"))
+                (call-interactively (key-binding (kbd key)))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                (should (eq (emacsvox-aural-recent-feedback--record) source))
+                (let* ((entry (car emacsvox-aural-presentation-history))
+                       (id (emacsvox-aural-presentation-record-transaction-id entry))
+                       (runs (emacsvox-aural-presentation-record-runs entry)))
+                  (should (string-search "An important detail."
+                                         (mapconcat #'cadr runs "")))
+                  (should (and (natnump id) (not (member id ids))))
+                  (push id ids)
+                  (should (= (length emacsvox-aural-presentation-history)
+                             (1+ (length ids)))))))))
+      (delete-process tts-speaker-process))))
+
 (provide 'emacsvox-aural-tools-tests)
 ;;; emacsvox-aural-tools-tests.el ends here

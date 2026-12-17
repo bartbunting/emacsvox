@@ -61,43 +61,87 @@
 
 ;;;  Additional Commands
 
+(defvar emacsvox-last-message)
+(defvar ems--message-filter)
+(declare-function emacsvox-log-notification "emacsvox-speak-messages" (text))
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+
+(defun emacsvox-package--report (text facts occasion &optional icon)
+  "Announce TEXT with FACTS for OCCASION and optional ICON.
+Respect the message filter and repeat deliberate requests."
+  (cl-flet ((report () (emacsvox-speak--echo-result 'package text facts occasion icon)))
+    (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+        (let ((emacsvox-last-message nil)) (report))
+      (report))))
+
+(defun emacsvox-package--summary (occasion)
+  "Report the current package name, status cue and description for OCCASION."
+  (let* ((entry (tabulated-list-get-entry))
+         (name (propertize (car (aref entry 0)) 'personality 'voice-bolden-medium))
+         ;; Mask first so the spoken replacement belongs to the same row.
+         (text (propertize
+                (emacsvox-aural--replay-copy (concat name ": " (aref entry 4)))
+                emacsvox-aural-object-property (list 'package (line-beginning-position))))
+         (facts (append '(:role field :field-kind summary)
+                        (when (eq occasion 'navigation) '(:events (focus-entered)))
+                        (when (memq (char-after (line-beginning-position)) '(?D ?I))
+                          '(:states (marked)))))
+         (icon (pcase (aref entry 2)
+                 ("installed" 'select-object)
+                 ("built-in" 'mark-object)
+                 ("dependency" 'close-object)
+                 ("obsolete" 'deselect-object)
+                 ("incompat" 'alert-user)
+                 (_ 'item))))
+    (emacsvox-package--report text facts occasion icon)))
+
+(defun emacsvox-package--visit (count)
+  "Move COUNT rows, or review the current package when COUNT is zero."
+  (let ((origin (point))
+        (occasion (if (zerop count) 'inspection 'navigation)))
+    (if (and (or (zerop count) (zerop (forward-line count)))
+             (tabulated-list-get-entry))
+        (emacsvox-package--summary occasion)
+      ;; A menu can start with column labels and end with a blank row.
+      (let ((first (or (< count 0) (and (zerop count) (not (eobp))))))
+        (goto-char (if first (point-min) (point-max)))
+        (while (and (not (tabulated-list-get-entry))
+                    (zerop (forward-line (if first 1 -1)))))
+        (if (tabulated-list-get-entry)
+            (emacsvox-package--report
+             (if first "First package" "Last package")
+             '(:events (operation-failed)) occasion)
+          (goto-char origin)
+          (emacsvox-package--report
+           "No packages"
+           '(:role field :field-kind summary :states (empty) :events (operation-failed))
+           occasion))))))
+
 (defun emacsvox-package-summarize-line ()
-  "Succinct Summary."
+  "Read the name and description of the current package."
   (interactive)
-  (let* ((entry   (get-text-property (point) 'tabulated-list-entry))
-         (name (copy-sequence (cl-first (aref entry 0))))
-         (desc (aref entry 4))
-         (state (aref entry 2)))
-    (cond
-     ((string= state "installed")
-      (emacsvox-icon 'select-object))
-     ((string= state "built-in")
-      (emacsvox-icon 'mark-object))
-     ((string= state "dependency")
-      (emacsvox-icon 'close-object))
-     ((string= state "obsolete")
-      (emacsvox-icon 'deselect-object))
-     ((string= state "incompat")
-      (emacsvox-icon 'alert-user))
-     (t (emacsvox-icon 'item)))
-    (put-text-property 0 (length name)
-                       'personality 'voice-bolden-medium name)
-    (message  (concat name ": "desc))))
+  (emacsvox-package--visit 0))
 
 (defun emacsvox-package-next-line ()
-  "Move to next line and speak it."
+  "Move to the next package and read its summary.
+A prefix gives the number of rows to move.  Zero reviews the current row."
   (interactive)
-  (forward-line 1)
-  (emacsvox-package-summarize-line))
+  (emacsvox-package--visit (if (ems-interactive-p 'emacsvox-package-next-line)
+                                (prefix-numeric-value current-prefix-arg)
+                              1)))
 
 (defun emacsvox-package-previous-line ()
-  "Move to next line and speak it."
+  "Move to the previous package and read its summary.
+A prefix gives the number of rows to move.  Zero reviews the current row."
   (interactive)
-  (forward-line -1)
-  (emacsvox-package-summarize-line))
+  (emacsvox-package--visit (if (ems-interactive-p 'emacsvox-package-previous-line)
+                                (- (prefix-numeric-value current-prefix-arg))
+                              -1)))
 
 (defun emacsvox-package-mode-hook ()
   "Emacsvox setup hook for package-mode."
+  (setq-local emacsvox-aural-module 'package)
   (define-key package-menu-mode-map " " 'emacsvox-package-summarize-line)
   (define-key package-menu-mode-map "n" 'emacsvox-package-next-line)
   (define-key package-menu-mode-map "p" 'emacsvox-package-previous-line)
@@ -112,50 +156,256 @@
 (defun emacsvox--advice-package-menu-describe-package-after (&rest _)
   "Speak displayed description."
   (when (ems-interactive-p 'package-menu-describe-package)
-    (emacsvox-icon 'help) (emacsvox-speak-help)))
+    (emacsvox-speak-help)))
 
 (advice-add 'package-menu-describe-package :after
             #'emacsvox--advice-package-menu-describe-package-after)
 
-(defun emacsvox--advice-package-menu-execute-around (orig-fun &rest args)
-  "Silence messages while installing packages. "
-  (let ((result
-         (ems-with-messages-silenced
-           (apply orig-fun args))))
-    (emacsvox-speak-message-again)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defvar-local emacsvox-package--opening-window nil
+  "Window waiting for its first package list after an interactive opening.")
+
+(defun emacsvox-package--read-opening (actions &optional loading)
+  "Read the first available package with ACTIONS or wait if still LOADING."
+  ;; A header printed inside the buffer can precede the first package.
+  (unless (tabulated-list-get-entry)
+    (when-let* ((row (text-property-not-all
+                      (point-min) (point-max) 'tabulated-list-entry nil)))
+      (goto-char row)))
+  (cond
+   ((tabulated-list-get-entry)
+    (let ((emacsvox-aural-submission-facts
+           '(:role field :field-kind summary :events (focus-entered))))
+      (emacsvox-speak--present-physical-line
+       nil actions (list 'package (line-beginning-position)))))
+   (loading
+    (setq emacsvox-package--opening-window (selected-window))
+    (emacsvox-aural-submit-actions
+     :module 'package :occasion 'navigation :facts '(:events (focus-entered))
+     :compatibility-actions actions))
+   (t
+    (emacsvox-aural-submit
+     "No packages" :module 'package :occasion 'navigation
+     :facts '(:role field :field-kind summary :states (empty))
+     :compatibility-actions actions))))
+
+(defun emacsvox--advice-package-show-package-list-after (&rest _)
+  "Read the list requested interactively, including an empty filter."
+  (when (and (ems-interactive-p 'package-show-package-list)
+             (derived-mode-p 'package-menu-mode))
+    (emacsvox-package--read-opening
+     (list (emacsvox-aural-compatibility-icon 'open-object)))))
+
+(advice-add 'package-show-package-list :after
+            #'emacsvox--advice-package-show-package-list-after)
+
+(defun emacsvox--advice-list-packages-after (&optional no-fetch)
+  "Announce the menu, waiting only for a refresh requested without NO-FETCH."
+  ;; Both the alias and the no-fetch command call `list-packages'.
+  (when (and (or (ems-interactive-p 'list-packages)
+                 (ems-interactive-p 'package-list-packages)
+                 (ems-interactive-p 'package-list-packages-no-fetch))
+             (derived-mode-p 'package-menu-mode))
+    (emacsvox-package--read-opening
+     (list (emacsvox-aural-compatibility-icon 'open-object))
+     (and (not no-fetch) package--downloads-in-progress))))
+
+(advice-add 'list-packages :after #'emacsvox--advice-list-packages-after)
+
+(defun emacsvox--advice-package-menu--post-refresh-after ()
+  "Finish a pending opening once, while its window is still selected."
+  (when-let* ((buffer (get-buffer "*Packages*"))
+              ((not package--downloads-in-progress)))
+    (with-current-buffer buffer
+      (when-let* ((window emacsvox-package--opening-window))
+        (setq emacsvox-package--opening-window nil)
+        (when (and (eq window (selected-window)) (eq buffer (window-buffer window)))
+          (emacsvox-package--read-opening nil))))))
+
+(advice-add 'package-menu--post-refresh :after
+            #'emacsvox--advice-package-menu--post-refresh-after)
+
+(defvar emacsvox--message-presenter)
+
+(defvar emacsvox-package--transaction-answer nil
+  "Answer to the current interactive package transaction, if any.")
+
+(defun emacsvox-package--remember-answer (answer)
+  "Record a package confirmation ANSWER without changing it."
+  (when emacsvox-package--transaction-answer
+    (setq emacsvox-package--transaction-answer (if answer 'accepted 'declined)))
+  answer)
+
+(advice-add 'package-menu--prompt-transaction-p :filter-return
+            #'emacsvox-package--remember-answer)
+
+(defun emacsvox--advice-package-menu-execute-around (original &rest args)
+  "Announce only the result of ORIGINAL with ARGS.
+A successful operation returns its final message.  A declined
+operation and a failed deletion both return nil.  Keep the errors
+that Package Menu reports while progress messages are silent."
+  (let* (errors
+         (emacsvox-package--transaction-answer
+          (when (ems-interactive-p 'package-menu-execute) 'pending))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (result
+          (ems-with-messages-silenced
+            (let ((emacsvox--message-presenter
+                   (lambda (arguments text)
+                     (if (and (stringp text)
+                              ;; Emacs 30 prints the error object, 31 its description.
+                              (member (car arguments)
+                                      '("Error trying to delete `%s': %S"
+                                        "Error trying to delete `%s': %s")))
+                         (push (emacsvox-aural--replay-copy text) errors)
+                       (and outer (funcall outer arguments text))))))
+              (apply original args))))
+         (declined (eq emacsvox-package--transaction-answer 'declined))
+         (report (cond (declined "Cancelled")
+                       (errors (string-join (nreverse errors) "\n"))
+                       ((stringp result) (emacsvox-aural--replay-copy result)))))
+    (when report
+      (emacsvox-aural-submit
+       report :module 'package :occasion 'state-change
+       :facts (cond (declined '(:role field :field-kind confirmation))
+                    (errors '(:events (operation-failed)))
+                    (t '(:events (operation-completed))))
+       ;; The question reader just stopped speech and played the answer.
+       :interruption-policy (if (or declined (not tts-stop-immediately)) 'none 'lane))
+      (setq emacsvox-last-message report))
     result))
 
 (advice-add 'package-menu-execute :around
             #'emacsvox--advice-package-menu-execute-around)
 
+(defvar emacsvox-package--upgrade-marks nil
+  "Cons of packages flagged for installation and deletion during U.")
+
+(defun emacsvox-package--mark-report (position entry flag)
+  "Read the change to FLAG for ENTRY at POSITION before the next row."
+  (let* ((cleared (eq flag ?\s))
+         (action (pcase flag
+                   (?I "Marked for installation.")
+                   (?D "Marked for deletion.")
+                   (_ "Unmarked")))
+         ;; Delete moves back to the row it clears.  The line already names it.
+         (text (if (= position (line-beginning-position)) action
+                 (concat action " "
+                         (propertize (car (aref entry 0)) 'font-lock-face 'package-name)))))
+    (emacsvox-aural-submit
+     (propertize (emacsvox-aural--replay-copy text)
+                 emacsvox-aural-object-property (list 'package position))
+     :module 'package :occasion 'state-change
+     :facts (append '(:role field :field-kind mark :events (operation-completed))
+                    (unless cleared '(:states (marked))))
+     :interruption-policy 'lane
+     :compatibility-actions
+     (list (emacsvox-aural-compatibility-icon (if cleared 'deselect-object 'mark-object))))))
+
+(defun emacsvox-package--change-mark (command original args)
+  "Report the effect of COMMAND when calling ORIGINAL with ARGS."
+  (cond
+   (emacsvox-package--upgrade-marks
+    (let ((row (line-beginning-position)))
+      (prog1 (apply original args)
+        (pcase (char-after row)
+          (?I (push (tabulated-list-get-id row) (car emacsvox-package--upgrade-marks)))
+          (?D (push (tabulated-list-get-id row) (cdr emacsvox-package--upgrade-marks)))))))
+   ((ems-interactive-p command)
+    (let* ((origin (line-beginning-position))
+           (row (if (eq command 'package-menu-backup-unmark)
+                    (line-beginning-position 0) origin))
+           (entry (tabulated-list-get-entry row))
+           (before (char-after row))
+           (result (apply original args))
+           (after (char-after row))
+           (changed (and entry (not (eq before after)))))
+      (when changed (emacsvox-package--mark-report row entry after))
+      ;; Keep the two packages distinct.  The destination should not
+      ;; interrupt the report of the change on the original row.
+      (let ((emacsvox-aural-submission-delivery-policy (when changed 'ordered))
+            (emacsvox-aural-submission-interruption-policy (when changed 'none))
+            (emacsvox-aural-submission-facts
+             (when (tabulated-list-get-entry)
+               (append (unless (= origin (line-beginning-position))
+                         '(:events (focus-entered)))
+                       (when (memq (char-after (line-beginning-position)) '(?I ?D))
+                         '(:states (marked)))))))
+        (emacsvox-speak-line))
+      result))
+   (t (apply original args))))
+
 (cl-loop
- for target in
- '(
-   package-menu-mark-delete package-menu-mark-install package-show-package-list
-   package-menu-mark-unmark package-menu-backup-unmark)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in '(package-menu-mark-delete package-menu-mark-install
+                 package-menu-mark-unmark package-menu-backup-unmark)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Speak and cue an interactive Package menu marking command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-speak-line)
-         (emacsvox-icon 'mark-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+     (defun ,function (original &rest args)
+       "Report any flag change and the package at the destination."
+       (emacsvox-package--change-mark ',target original args))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
 
 ;;;  Advice Upgrade:
 
+(defvar-local emacsvox-package--pending-upgrades nil
+  "Non-nil when an interactive U is waiting for the package list.")
+
 (defun emacsvox--advice-package-menu-mark-upgrades-after (&rest _)
-  "Speak list of packages we marked for upgrading."
+  "Remember an interactive request if marking had to wait for a refresh."
   (when (ems-interactive-p 'package-menu-mark-upgrades)
-    (let ((upgrades (package-menu--find-upgrades)))
-      (when upgrades
-        (tts-notify (format "%s" (mapcar #'car upgrades)))))))
+    (setq emacsvox-package--pending-upgrades package-menu--mark-upgrades-pending)))
 
 (advice-add 'package-menu-mark-upgrades :after
             #'emacsvox--advice-package-menu-mark-upgrades-after)
+
+(defun emacsvox-package--upgrade-report (marks)
+  "Describe the installation and deletion MARKS as the x command will."
+  (let ((actions (package-menu--partition-transaction (car marks) (cdr marks)))
+        groups)
+    (pcase-dolist (`(,action . ,label)
+                   '((delete . "deletion") (install . "installation") (upgrade . "upgrade")))
+      (when-let* ((descs (alist-get action actions)))
+        (let ((names (mapcar (lambda (desc) (symbol-name (package-desc-name desc))) descs)))
+          (push (format "Marked for %s. %s%s" label
+                        (if (cdr names) (format "%d packages. " (length names)) "")
+                        (string-join names ", "))
+                groups))))
+    (if groups (string-join (nreverse groups) ". ") "No upgrades marked")))
+
+(defun emacsvox--advice-package-menu-mark-upgrades-1-around (original &rest args)
+  "Report the marks made by ORIGINAL with ARGS when U actually runs.
+Emacs can find upgrades outside the filtered view.  Only the flags
+on the rows it visited tell us what will happen on confirmation."
+  (let ((requested (or (ems-interactive-p 'package-menu-mark-upgrades)
+                       (and emacsvox-package--pending-upgrades
+                            package-menu--mark-upgrades-pending))))
+    (setq emacsvox-package--pending-upgrades nil)
+    (if (not requested) (apply original args)
+      (let* ((emacsvox-package--upgrade-marks (cons nil nil))
+             (result (let ((emacsvox-speak-messages nil)) (apply original args)))
+             (report (emacsvox-package--upgrade-report emacsvox-package--upgrade-marks))
+             (state (if (or (car emacsvox-package--upgrade-marks)
+                            (cdr emacsvox-package--upgrade-marks)) 'marked 'empty)))
+        (emacsvox-log-notification report)
+        (emacsvox-aural-submit
+         report :module 'package :lane 'notification
+         :occasion (if (eq state 'empty) 'inspection 'state-change)
+         :facts (list :role 'field :field-kind 'mark :states (list state))
+         :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions
+         (when (and emacsvox-speak-messages (not inhibit-message)
+                    (not (and ems--message-filter (stringp result)
+                              (string-match-p ems--message-filter result))))
+           (list (emacsvox-aural-compatibility-icon 'key))))
+        (setq emacsvox-last-message report)
+        result))))
+
+(advice-add 'package-menu--mark-upgrades-1 :around
+            #'emacsvox--advice-package-menu-mark-upgrades-1-around)
 
 (provide 'emacsvox-package)
 

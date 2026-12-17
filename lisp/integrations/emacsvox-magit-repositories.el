@@ -39,6 +39,7 @@
 (declare-function emacsvox-magit--collect-finished-processes "emacsvox-magit" nil)
 (defvar emacsvox-magit--git-processes)
 (defvar emacsvox-magit--git-results)
+(defvar emacsvox--message-presenter)
 (declare-function emacsvox-magit--line-content "emacsvox-magit" (&optional visibility))
 (declare-function emacsvox-magit--submit-text "emacsvox-magit" (content facts occasion &optional icon icon-phase))
 (declare-function emacsvox-magit-repository-facts "emacsvox-magit" (operation &optional event))
@@ -155,7 +156,20 @@ TARGET, OPERATION, EVENT, and ICON describe the interaction."
        (format "Fetching %s" description)
        facts 'notification 'progress)
       (condition-case error-data
-          (let* ((result (apply original repositories arguments))
+          (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+                 (result
+                  ;; Magit says "done" even when the update failed.  Keep
+                  ;; the messages on screen and let Git errors through.
+                  (let ((emacsvox--message-presenter
+                         (lambda (args message)
+                           (or (and (null (cdr args)) (stringp (car args))
+                                    (string-match-p
+                                     (rx bos "(" (+ digit) "/" (+ digit)
+                                         ") Fetching in " (literal default-directory)
+                                         "..." (? "done") eos)
+                                     (car args)))
+                               (and outer (funcall outer args message))))))
+                    (apply original repositories arguments)))
                  (_ (emacsvox-magit--collect-finished-processes))
                  (total (aref emacsvox-magit--git-results 0))
                  (failed (length (aref emacsvox-magit--git-results 1))))

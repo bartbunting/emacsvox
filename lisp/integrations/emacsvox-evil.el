@@ -35,6 +35,9 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-completion)
+(autoload 'emacsvox--speak-navigation-character "emacsvox-advice")
 
 ;;;  Map Faces:
 
@@ -61,7 +64,9 @@
       (eval
        `(defun ,advice-function (&rest _)
           ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
+          ;; An operator calls its motion interactively to compute a range.
+          (when (and (ems-interactive-p ',target)
+                     (not (eq (bound-and-true-p evil-state) 'operator)))
             (,feedback))))
       (push (list target :after advice-function) emacsvox-evil--advice))))
 
@@ -147,66 +152,29 @@
 
 ;;;  Char Motion :
 
-(defun emacsvox--advice-evil-backward-char-after (&rest _)
-  "Speak the character selected by backward Evil motion."
-  (when (ems-interactive-p 'evil-backward-char)
-    (let ((emacsvox-aural-submission-occasion 'navigation))
-      (emacsvox-speak-this-char (following-char)))))
+(defun emacsvox-evil--character-feedback ()
+  "Review the character at the destination of Evil motion."
+  (let ((emacsvox-aural-submission-module 'evil))
+    (emacsvox--speak-navigation-character
+     (memq this-command '(evil-forward-char evil-backward-char)))))
 
-(push '(evil-backward-char :after
-        emacsvox--advice-evil-backward-char-after)
-      emacsvox-evil--advice)
-
-(defun emacsvox--advice-evil-forward-char-after (&rest _)
-  "Speak the character selected by forward Evil motion."
-  (when (ems-interactive-p 'evil-forward-char)
-    (let ((emacsvox-aural-submission-occasion 'navigation))
-      (emacsvox-speak-this-char (following-char)))))
-
-(push '(evil-forward-char :after
-        emacsvox--advice-evil-forward-char-after)
-      emacsvox-evil--advice)
+(emacsvox-evil--register-after-group
+ '(evil-backward-char evil-forward-char)
+ #'emacsvox-evil--character-feedback)
 
 ;;;  Deletion:
 
-(defun emacsvox--advice-evil-delete-char-before (&rest _)
-  "Speak char we are deleting."
-  (when (ems-interactive-p 'evil-delete-char)
-    (emacsvox-speak-char t)
-    (emacsvox-speak-edit-operation 'deletion)))
-
-(push '(evil-delete-char :before
-        emacsvox--advice-evil-delete-char-before)
-      emacsvox-evil--advice)
-
-(defun emacsvox--advice-evil-delete-backward-char-before (&rest _)
-  "Speak char we are deleting."
-  (when (ems-interactive-p 'evil-delete-backward-char)
-    (emacsvox-speak-this-char (preceding-char))
-    (emacsvox-speak-edit-operation 'deletion)))
-
-(push '(evil-delete-backward-char :before
-        emacsvox--advice-evil-delete-backward-char-before)
-      emacsvox-evil--advice)
-
-(defun emacsvox--advice-evil-delete-line-after (&rest _)
-  "Report deleting to the end of the line."
-  (when (ems-interactive-p 'evil-delete-line)
-    (tts-speak "Deleted to end of line.")
-    (emacsvox-icon 'delete-object)))
-
-(push '(evil-delete-line :after
-        emacsvox--advice-evil-delete-line-after)
-      emacsvox-evil--advice)
-
-(defun emacsvox--advice-evil-delete-before (beg end &rest _)
-  "Speak the Evil deletion between BEG and END."
-  (when (ems-interactive-p 'evil-delete)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-region beg end)))
-
-(push '(evil-delete :before emacsvox--advice-evil-delete-before)
-      emacsvox-evil--advice)
+(cl-loop
+ for target in '(evil-delete-char evil-delete-backward-char evil-delete-line evil-delete)
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(defun ,advice-function (original &rest args)
+     ,(format "Report the text removed by `%s' after the edit succeeds." target)
+     (let ((emacsvox-aural-submission-module 'evil))
+       (emacsvox--deletion-around
+        ',target original args (when (eq (nth 2 args) 'block) "\n")))))
+ (push (list target :around advice-function) emacsvox-evil--advice))
 
 ;;;  Searching:
 (defun emacsvox-evil--search-feedback ()
@@ -223,37 +191,18 @@
 
 (cl-loop
  for target in
- '(evil-complete-next evil-complete-previous)
+ '(evil-complete-next evil-complete-previous
+   evil-complete-next-line evil-complete-previous-line)
+ for method = (if (memq target '(evil-complete-next-line evil-complete-previous-line))
+                  'hippie-expand 'dabbrev-expand)
  for advice-function =
  (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(defun ,advice-function (original &rest args)
      ,(format "Call `%s' and speak the completed text." target)
-     (if (ems-interactive-p ',target)
-         (let ((start
-                (save-excursion
-                  (skip-syntax-backward "^ >")
-                  (point))))
-           (ems-with-messages-silenced
-            (let ((result (apply original args)))
-              (emacsvox-icon 'complete)
-              (if (< start (point))
-                  (tts-speak (buffer-substring start (point)))
-                (tts-speak (word-at-point)))
-              result)))
-       (apply original args))))
+     (emacsvox--expanding-completion-around ',target original args 'evil ',method)))
  (push (list target :around advice-function) emacsvox-evil--advice))
-
-(defun emacsvox-evil--line-completion-feedback ()
-  "Speak a line completed by Evil."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'complete)
-    (emacsvox-speak-line)))
-
-(emacsvox-evil--register-after-group
- '(evil-complete-next-line evil-complete-previous-line)
- #'emacsvox-evil--line-completion-feedback)
 
 ;;;  Marks:
 
@@ -309,10 +258,11 @@
 
 ;;;  State Hooks:
 
-(defun  emacsvox-evil-state-change-hook  ()
+(defun emacsvox-evil-state-change-hook ()
   "State change feedback."
-  
-  (when (and evil-previous-state evil-next-state
+  ;; Evil temporarily changes state while running commands such as Help.
+  (when (and (not (bound-and-true-p evil-no-display))
+             evil-previous-state evil-next-state
              (not (eq evil-previous-state evil-next-state)))
     (emacsvox-icon 'select-object)
     (tts-notify

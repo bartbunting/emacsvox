@@ -136,6 +136,7 @@ ui/emacsvox-spelling.elc \
 ui/emacsvox-tone-editor.elc \
 ui/emacsvox-caps-lock-settings.elc \
 ui/emacsvox-line-cues.elc \
+ui/emacsvox-mail-quote-settings.elc \
 ui/emacsvox-reading-settings.elc \
 ui/emacsvox-output-settings.elc \
 ui/emacsvox-settings.elc \
@@ -358,6 +359,7 @@ integrations/emacsvox-magit-repositories.elc \
 integrations/emacsvox-magit-commit.elc \
 integrations/emacsvox-magit-rebase.elc \
 integrations/emacsvox-magit.elc \
+integrations/emacsvox-mail-quotes.elc \
 integrations/emacsvox-make-mode.elc \
 integrations/emacsvox-man.elc \
 integrations/emacsvox-marginalia.elc \
@@ -537,6 +539,7 @@ ui/emacsvox-output-settings.elc: ui/emacsvox-aural-menu.elc aural/emacsvox-aural
 ui/omnivox-output-devices.elc: speech/omnivox-audio-devices.elc ui/emacsvox-aural-menu.elc
 ui/emacsvox-reading-settings.elc: core/emacsvox-reading-lines.elc ui/emacsvox-tone-editor.elc ui/emacsvox-aural-menu.elc
 ui/emacsvox-line-cues.elc: ui/emacsvox-tone-editor.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-editor.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-tools.elc
+ui/emacsvox-mail-quote-settings.elc: ui/emacsvox-tone-editor.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-editor.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-tools.elc integrations/emacsvox-mail-quotes.elc
 ui/emacsvox-interaction.elc: ui/emacsvox-aural-menu.elc
 ui/emacsvox-tone-editor.elc: ui/emacsvox-aural-menu.elc
 ui/emacsvox-caps-lock-settings.elc: core/emacsvox-caps-lock.elc ui/emacsvox-tone-editor.elc aural/emacsvox-aural-preview.elc
@@ -570,7 +573,7 @@ aural/emacsvox-aural-planner.elc: \
 aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc \
 aural/emacsvox-aural-schemes.elc aural/emacsvox-aural-source.elc
 aural/emacsvox-aural-timeline-codec.elc: speech/omnivox-language.elc aural/emacsvox-aural-concrete.elc speech/omnivox-choice-codec.elc
-aural/emacsvox-aural-transport.elc: \
+aural/emacsvox-aural-transport.elc: aural/emacsvox-aural-submission.elc \
 aural/emacsvox-aural-timeline-codec.elc \
 aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc \
 aural/emacsvox-aural-history.elc aural/emacsvox-aural-planner.elc \
@@ -591,6 +594,7 @@ core/emacsvox-advice-messages.elc: emacsvox-preamble.elc
 core/emacsvox-advice-messages.elc: aural/emacsvox-aural-submission.elc
 core/emacsvox-advice.elc: core/emacsvox-advice-completion.elc \
 core/emacsvox-advice-input.elc core/emacsvox-advice-messages.elc
+core/emacsvox-wizards.elc: aural/emacsvox-aural-submission.elc
 core/emacsvox-speak-characters.elc: speech/tts-speak.elc
 core/emacsvox-speak-presentation.elc: speech/tts-speak.elc
 core/emacsvox-speak-completion.elc: speech/tts-speak.elc
@@ -633,7 +637,7 @@ aural/emacsvox-aural-description.elc aural/emacsvox-aural-preview.elc \
 aural/emacsvox-aural-inspection.elc ui/emacsvox-aural-semantics.elc \
 aural/emacsvox-aural-explanation.elc
 ui/emacsvox-aural-recent-feedback.elc: \
-aural/emacsvox-aural-tools.elc aural/emacsvox-aural-explanation.elc
+aural/emacsvox-aural-tools.elc aural/emacsvox-aural-explanation.elc aural/emacsvox-aural-submission.elc
 ui/emacsvox-aural-feedback-details.elc: \
 ui/emacsvox-aural-recent-feedback.elc aural/emacsvox-aural-planner.elc
 ui/emacsvox-aural-change-feedback.elc: ui/emacsvox-aural-feedback-details.elc
@@ -777,8 +781,11 @@ ui/emacsvox-aural-voice-workbench.elc: ui/emacsvox-aural-voice-workbench-routing
 ui/emacsvox-aural-voice-workbench-apply.elc: ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench-routing.elc
 ui/emacsvox-aural-voice-workbench.elc: ui/emacsvox-aural-voice-workbench-apply.elc
 
+integrations/emacsvox-mail-quotes.elc: emacsvox-preamble.elc aural/emacsvox-aural-provider-workflows.elc
+integrations/emacsvox-gnus.elc integrations/emacsvox-message.elc integrations/emacsvox-notmuch-show.elc: integrations/emacsvox-mail-quotes.elc
+
 integrations/emacsvox-notmuch-search.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
-integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-search.elc
+integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-search.elc integrations/emacsvox-widget.elc
 
 integrations/emacsvox-notmuch-show.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc integrations/emacsvox-shr.elc
 integrations/emacsvox-notmuch.elc: integrations/emacsvox-notmuch-show.elc

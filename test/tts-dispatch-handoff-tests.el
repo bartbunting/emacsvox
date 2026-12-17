@@ -375,6 +375,126 @@
          (cancel-timer timer))
        (delete-process notification)))))
 
+(ert-deftest tts-handoff-tracked-reader-continues-in-its-source ()
+  "A completion in a shorter buffer must not restart the article."
+  (tts-handoff-test--with-process
+    (save-window-excursion
+      (delete-other-windows)
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((article-window (split-window-below))
+               (summary (current-buffer))
+               (emacsvox--tracked-reading-session nil)
+               (emacsvox-tracked-reading-max-chars 22)
+               (emacsvox-aural-presentation-history nil)
+               (emacsvox-use-icons nil)
+               (tts-quiet nil)
+               (tts-get-voice-command (lambda (_voice) ""))
+               (tts-handle-unicode nil)
+               writes plans
+               (emacsvox-aural-plan-presented-hook
+                (list (lambda (plan) (push plan plans)))))
+          (insert "One.")
+          (with-temp-buffer
+            (insert "Header only.\n\nFirst sentence.  Second sentence.")
+            (goto-char (point-min))
+            (set-window-buffer article-window (current-buffer))
+            (forward-line 2)
+            (unwind-protect
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'process-send-string)
+                           (lambda (target text)
+                             (when (and (eq target process)
+                                        (string-match
+                                         "emacsvox_timeline {\\([^}]+\\)}" text))
+                               (push (base64-decode-string (match-string 1 text))
+                                     writes)))))
+                  (emacsvox-aural-call-with-submission
+                   #'emacsvox-speak-rest-of-buffer
+                   :module 'gnus :occasion 'navigation
+                   :facts '(:role message-part :message-part-kind body
+                            :events (focus-entered)))
+                  (should
+                   (string-match-p "First sentence" (apply #'concat writes)))
+                  (setq writes nil plans nil)
+                  (with-current-buffer summary
+                    (tts--speaker-process-filter
+                     process "__EMACSVOX_TRACKED__ 1 completed\n")
+                    (tts--dispatch-drain process)
+                    (should (eobp)))
+                  (let ((wire (apply #'concat writes)))
+                    (should-not (string-match-p "only\\|First sentence" wire))
+                    (should (string-match-p "Second sentence" wire)))
+                  (should (looking-at "Second sentence"))
+                  (let* ((plan (car plans))
+                         (facts (emacsvox-aural-concrete-plan-facts plan))
+                         (context (emacsvox-aural-concrete-plan-context plan)))
+                    (should (eq 'gnus (plist-get context :module)))
+                    (should (eq 'continuous (plist-get context :occasion)))
+                    (should (eq 'body (plist-get facts :message-part-kind)))
+                    (should-not (plist-get facts :events)))
+                  (should (eq (window-buffer) summary))
+                  (should (= (window-point article-window) (point)))
+                  (save-excursion
+                    (goto-char (point-max))
+                    (insert "New arrival."))
+                  (with-current-buffer summary
+                    (tts--speaker-process-filter
+                     process "__EMACSVOX_TRACKED__ 2 completed\n")
+                    (tts--dispatch-drain process))
+                  (should (looking-at "New arrival"))
+                  (should-not emacsvox--tracked-reading-session))
+              (emacsvox--tracked-reading-cancel))))))))
+
+(ert-deftest tts-handoff-unsubmitted-reading-does-not-stop-the-next-command ()
+  "Clean up a failed write and a muted reading, including between chunks."
+  (dolist (scenario '(failure quiet mute-during narrow-during))
+    (ert-info ((format "Reading with %s" scenario))
+      (tts-handoff-test--with-process
+        (with-temp-buffer
+          (insert "First sentence.  Second sentence.")
+          (goto-char (point-min))
+          (let* ((emacsvox--tracked-reading-session nil)
+                 (emacsvox-tracked-reading-max-chars 22)
+                 (emacsvox-aural-last-delivery-failure nil)
+                 (emacsvox-aural-presentation-history nil)
+                 (emacsvox-use-icons nil)
+                 (pre-command-hook nil)
+                 (tts-quiet (eq scenario 'quiet))
+                 (tts-get-voice-command (lambda (_voice) ""))
+                 (tts-handle-unicode nil)
+                 (stops 0)
+                 (tts-stopped-hook (list (lambda (_) (cl-incf stops)))))
+            (unwind-protect
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'process-send-string)
+                           (lambda (_target text)
+                             (when (and (eq scenario 'failure)
+                                        (string-match-p "emacsvox_timeline" text))
+                               (error "Synthetic write failure")))))
+                  (if (eq scenario 'failure)
+                      (should
+                       (string-match-p
+                        "Tracked speech was not submitted"
+                        (error-message-string
+                         (should-error (emacsvox-speak-rest-of-buffer)))))
+                    (emacsvox-speak-rest-of-buffer))
+                  (when (memq scenario '(mute-during narrow-during))
+                    (should emacsvox--tracked-reading-session)
+                    (if (eq scenario 'mute-during)
+                        (setq tts-quiet t)
+                      (narrow-to-region 1 12))
+                    (tts--speaker-process-filter
+                     process "__EMACSVOX_TRACKED__ 1 completed\n")
+                    (tts--dispatch-drain process))
+                  (let ((prior stops))
+                    (run-hooks 'pre-command-hook)
+                    (should (= prior stops)))
+                  (should-not emacsvox--tracked-reading-session)
+                  (should-not (memq #'emacsvox--tracked-reading-buffer-killed
+                                    kill-buffer-hook)))
+              (emacsvox--tracked-reading-cancel))))))))
+
 (ert-deftest tts-handoff-tracked-reader-advances-after-early-completion ()
   (tts-handoff-test--with-process
    (with-temp-buffer
@@ -403,6 +523,57 @@
              (should (= 2 (emacsvox--tracked-reading-session-identifier session)))
              (should (>= (point) first-end)))
          (emacsvox--tracked-reading-cancel))))))
+
+(ert-deftest tts-handoff-callback-errors-keep-protected-values-out-of-messages ()
+  "Preserve the diagnostic and conceal values before printing error data."
+  (tts-handoff-test--with-process
+    (let* ((value (propertize "HiddenExampleValue" 'secret t))
+           (fail (lambda (&rest _)
+                   (signal 'wrong-type-argument (list 'integerp value))))
+           (emacsvox-aural-last-delivery-failure nil)
+           (start (with-current-buffer "*Messages*" (copy-marker (point-max)))))
+      (cl-letf (((symbol-function 'process-send-string) #'ignore))
+        (let ((id (tts-handoff-test--submit fail fail)))
+          (tts--dispatch-playback-marker-event
+           process (tts-handoff-test--event id))
+          (tts--complete-tracked-dispatch
+           process (format "__EMACSVOX_TRACKED__ %d completed" id))
+          (tts--dispatch-drain process)))
+      (puthash 7 (tts--marker-dispatch-create :process process :callback fail)
+               tts--marker-dispatches)
+      (tts--dispatch-legacy-playback-marker-event
+       process (tts-handoff-test--event 7))
+      (cl-letf (((symbol-function 'emacsvox-aural-diagnostic-log-event) fail))
+        (tts--diagnostic-log-dispatch-event 'test))
+      (let ((tts-stopped-hook (list fail))
+            (emacsvox-aural-delivery-failed-hook (list fail)))
+        (set-process-sentinel process #'tts--speech-process-sentinel)
+        (delete-process process))
+      (let ((log (with-current-buffer "*Messages*"
+                   (buffer-substring-no-properties start (point-max)))))
+        (should (= 2 (cl-count-if
+                      (lambda (line)
+                        (string-match-p "Marker speech callback" line))
+                      (split-string log "\n"))))
+        (dolist (prefix '("Tracked speech callback" "Speech lifecycle diagnostic"
+                          "Speech stopped hook" "Speech failure hook"))
+          (should (string-match-p (concat prefix " failed: .*integerp") log)))
+        (should-not (string-match-p value log))))))
+
+(ert-deftest tts-handoff-retirement-errors-conceal-protected-values ()
+  "Cleanup can still identify the failed stage without revealing its input."
+  (tts-handoff-test--with-process
+    (let* ((value (propertize "HiddenDuringShutdown" 'secret t))
+           (start (with-current-buffer "*Messages*" (copy-marker (point-max))))
+           (tts-stopped-hook
+            (list (lambda (_process)
+                    (signal 'wrong-type-argument (list 'integerp value))))))
+      (cl-letf (((symbol-function 'process-send-string) #'ignore))
+        (tts--retire-process process))
+      (let ((log (with-current-buffer "*Messages*"
+                   (buffer-substring-no-properties start (point-max)))))
+        (should (string-match-p "cleanup error in stopped hook" log))
+        (should-not (string-match-p value log))))))
 
 (ert-deftest tts-handoff-reentrant-drain-and-callback-errors-preserve-order ()
   (tts-handoff-test--with-process

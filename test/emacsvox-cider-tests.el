@@ -56,5 +56,22 @@
       (emacsvox-cider--pretty-printing-feedback))
     (should (equal events '(on)))))
 
+(ert-deftest emacsvox-cider-repl-separates-error-and-output-voices ()
+  "Check the voice requested for text emitted through CIDER's REPL."
+  (with-temp-buffer
+    (cider-repl-mode)
+    (cider-repl-reset-markers)
+    (cider-repl-emit-stdout (current-buffer) "Result\n")
+    (cider-repl-emit-stderr (current-buffer) "Problem\n")
+    (let* ((voice-lock-mode t)
+           (text (emacsvox-aural-source-substring (point-min) (point-max)))
+           (prepared (emacsvox-aural-prepare-text text)))
+      (dolist (sample '(("Result" bolden-medium) ("Problem" animate)))
+        (let* ((pos (string-search (car sample) prepared))
+               (plan (get-text-property pos emacsvox-aural-concrete-plan-property prepared)))
+          (should (eq (emacsvox-aural-concrete-content-voice-request
+                       (emacsvox-aural-concrete-plan-content plan))
+                      (cadr sample))))))))
+
 (provide 'emacsvox-cider-tests)
 ;;; emacsvox-cider-tests.el ends here

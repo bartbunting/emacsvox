@@ -521,8 +521,13 @@
 (ert-deftest emacsvox-aural-schemes-validate-provider-references ()
   "Registry validation rejects a scheme naming an unavailable provider."
   (emacsvox-test--with-isolated-schemes
+    ;; Registering an empty pack must not refresh the live sound cache.
     (let ((emacsvox-aural-resource-pack-registry
-           (make-hash-table :test #'eq)))
+           (make-hash-table :test #'eq))
+          (emacsvox-aural-resource-packs-changed-hook nil)
+          (emacsvox-aural-resource-generation 0)
+          (emacsvox-aural--effective-assets-cache (make-hash-table :test #'equal))
+          (emacsvox-aural--resource-spatialization-cache (make-hash-table :test #'equal)))
       (emacsvox-aural-register-resource-pack
        'chimes :summary "Test chimes" :directory temporary-file-directory)
       (emacsvox-aural-register-scheme

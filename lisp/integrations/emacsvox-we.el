@@ -113,7 +113,7 @@ a rewrite rule even if one is already defined."
     (emacsvox-icon 'button)
     (cond
      ((functionp emacsvox-we-url-executor)
-      (if prefix
+      (if (and prefix (not (eq (cdr (func-arity emacsvox-we-url-executor)) 1)))
           (funcall emacsvox-we-url-executor url prefix)
         (funcall emacsvox-we-url-executor url)))
      ((string-match "reddit" url)       ; use reddit url template

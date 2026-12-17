@@ -45,9 +45,7 @@
                   (lambda (text &rest options)
                     (dolist (action (plist-get options :compatibility-actions))
                       (push (emacsvox-aural-compatibility-action-value action) ,events))
-                    (push (list (plist-get options :occasion) text) ,events)))
-                 ((symbol-function 'emacsvox-speak-line)
-                  (lambda () (push 'line ,events))))
+                    (push (list (plist-get options :occasion) text) ,events))))
          ,@body))))
 
 (ert-deftest emacsvox-company-address-completion-speaks-changes-once ()
@@ -109,7 +107,7 @@
     (let ((last-command-event ?2))
       (call-interactively #'company-complete-tooltip-row))
     (should (equal (buffer-string) "To: beta"))
-    (should (equal (reverse events) '(close-object line)))))
+    (should (equal (reverse events) '(close-object (state-change "To: beta"))))))
 
 (ert-deftest emacsvox-company-metadata-retains-annotation ()
   "The visible echo preserves literal text and metadata without a second cue."
@@ -137,20 +135,53 @@
           (emacsvox-company-speak-this)
           (should-not events))))))
 
-(ert-deftest emacsvox-company-doc-advice-handles-buffer-position-pair ()
-  "Company documentation may return a buffer-position pair."
-  (let ((company-selection 0)
-        (company-candidates '("candidate"))
-        spoken)
-    (with-temp-buffer
-      (insert "Documentation")
-      (let ((buffer (current-buffer)))
-        (cl-letf (((symbol-function 'company-call-backend)
-                   (lambda (&rest _) (cons buffer 4)))
-                  ((symbol-function 'tts-speak)
-                   (lambda (text) (setq spoken text))))
-          (emacsvox--advice-company-show-doc-buffer-before))))
-    (should (equal spoken "Documentation"))))
+(ert-deftest emacsvox-company-reads-the-displayed-documentation-once ()
+  "Company may return a buffer and position, or generate new text on each call."
+  (dolist (kind '(visible private missing no-list))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert (if (eq kind 'private) (propertize "Te" 'secret ?*) "Te"))
+        (let* ((company--electric-saved-window-configuration nil)
+               (company-auto-update-doc nil)
+               (company-selection 1)
+               (company-candidates (unless (eq kind 'no-list) '("Team" "Test")))
+               (doc (generate-new-buffer " *Company Example*"))
+               (calls 0)
+               (company-backend
+                (lambda (what &rest args)
+                  (when (eq what 'doc-buffer)
+                    (cl-incf calls)
+                    (should (equal (car args) "Test"))
+                    (unless (eq kind 'missing)
+                      (with-current-buffer doc
+                        (erase-buffer)
+                        (insert (format "Example %d" calls)))
+                      (cons doc 4)))))
+               (current-prefix-arg '(4))
+               spoken)
+          (unwind-protect
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest options)
+                           (push (list text (plist-get options :module)
+                                       (plist-get options :occasion)
+                                       (plist-get (plist-get options :facts)
+                                                  :completion-index))
+                                 spoken)))
+                        ((symbol-function 'tts-speak)
+                         (lambda (text) (push text spoken))))
+                (if (eq kind 'missing)
+                    (should-error (call-interactively #'company-show-doc-buffer)
+                                  :type 'user-error)
+                  (call-interactively #'company-show-doc-buffer))
+                (should company-auto-update-doc)
+                (should (= calls (if (eq kind 'no-list) 0 1)))
+                (when (memq kind '(visible private))
+                  (should (get-buffer-window doc)))
+                (if (eq kind 'visible)
+                    (should (equal spoken '(("Example 1" company inspection 1))))
+                  (should-not spoken)))
+            (kill-buffer doc)))))))
 
 (ert-deftest emacsvox-company-acceptance-retains-index-after-list-cleanup ()
   "Use the accepted index once and keep it out of the next cancelled list."
@@ -180,6 +211,90 @@
                           :states (selected) :completion-index 1))
                 ("alpha" (:role candidate :events (focus-entered)
                          :states (selected) :completion-index 0))))))))
+
+(ert-deftest emacsvox-company-keeps-hidden-completions-out-of-speech-and-messages ()
+  "Company can select and accept a private value without announcing it."
+  (require 'eww)
+  (dolist (kind '(password hidden plain))
+    (emacsvox-company-test--with-feedback events
+      (eww-form-text
+       `(input ((type . ,(if (eq kind 'password) "password" "text"))
+                (value . "Mango") (size . "20"))))
+      (goto-char (+ (point-min) 5))
+      (when (eq kind 'hidden)
+        (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (let (messages)
+        (cl-letf (((symbol-function 'message)
+                   (lambda (&rest args) (push (apply #'format-message args) messages))))
+          (company-begin-with '("MangoSample" "MangoSimple") 5)
+          (company-call-frontends 'post-command)
+          (company-select-next)
+          (company-call-frontends 'post-command)
+          (unless (eq kind 'plain)
+            (should (eq emacsvox-company--last-selection 'closed)))
+          (call-interactively #'company-complete-selection))
+        (should (equal (buffer-substring-no-properties (point-min) (point))
+                       "MangoSimple"))
+        (if (eq kind 'plain)
+            (should (equal (car events) '(state-change "MangoSimple")))
+          (should-not
+           (string-search "Mango" (prin1-to-string
+                                   (list events messages emacsvox-last-message)))))))))
+
+(ert-deftest emacsvox-company-does-not-deliver-obsolete-previews ()
+  "Accept, change or cancel a choice before its navigation timer fires."
+  (dolist (case '(accept numbered abort deselect private changed))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (let* ((company-frontends '(emacsvox-company-frontend))
+               (company-idle-delay nil)
+               (emacsvox-last-message nil)
+               (emacsvox-speak-messages t) (inhibit-message nil)
+               (tts-speaker-process (make-pipe-process :name "company" :noquery t))
+               (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+               (tts-punctuation-mode 'all)
+               (emacsvox-use-icons t) (emacsvox-play-program nil)
+               (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+               writes)
+          (unwind-protect
+              (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                        ((symbol-function 'process-send-string)
+                         (lambda (_ packet) (push packet writes))))
+                (company-mode 1)
+                (insert "Choose ")
+                (company-begin-with '("Mango" "Orange"))
+                (company-call-frontends 'post-command)
+                (should (= 1 (hash-table-count emacsvox-aural--pending-deliveries)))
+                (setq writes nil)
+                (pcase case
+                  ('accept (call-interactively #'company-complete-selection))
+                  ('numbered (let ((last-command-event ?2))
+                               (call-interactively #'company-complete-tooltip-row)))
+                  ('abort (call-interactively #'company-abort))
+                  ('deselect
+                   (company-set-selection nil)
+                   (company-call-frontends 'post-command))
+                  ('private
+                   (overlay-put (make-overlay (point-min) (point)) 'invisible t)
+                   (company-call-frontends 'post-command))
+                  ('changed
+                   (emacsvox-aural-submit "Another line" :occasion 'navigation)
+                   (call-interactively #'company-abort)))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                (let ((text (pcase case ('accept "Mango") ('numbered "Orange") (_ ""))))
+                  (should (equal (buffer-string) (concat "Choose " text))))
+                (pcase case
+                  ((or 'abort 'deselect 'private) (should-not writes))
+                  ('changed (should (string-search "Another line" (car writes))))
+                  (_ (should (= (length writes) 2))
+                     (should (equal (cadr writes) "s\n"))
+                     (should (string-search "close-object." (car writes)))
+                     (should (string-search (if (eq case 'accept) "Mango" "Choose Orange")
+                                            (car writes)))))
+                (unless (eq case 'accept)
+                  (should-not (string-search "Mango" (string-join writes)))))
+            (emacsvox-aural-cancel-pending-deliveries tts-speaker-process)
+            (delete-process tts-speaker-process)))))))
 
 (provide 'emacsvox-company-tests)
 ;;; emacsvox-company-tests.el ends here

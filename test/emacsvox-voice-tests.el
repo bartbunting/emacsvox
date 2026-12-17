@@ -456,6 +456,32 @@
           (voice voice-one "one")
           (voice voice-two "two")))))))
 
+(ert-deftest emacsvox-voice-typing-after-muted-text-is-audible ()
+  "Read the new words without extending the preceding voice or silence."
+  (dolist (voice '(inaudible voice-bolden))
+    (with-temp-buffer
+      (text-mode)
+      (let* ((tts-speaker-process (make-pipe-process :name "typed" :noquery t))
+             (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+             (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+             (voice-lock-mode t) (tts-get-voice-command (lambda (_voice) ""))
+             (queue (symbol-function 'tts--protocol-queue-text)) packets)
+        (unwind-protect
+            (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                      ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text packets) (funcall queue text))))
+              (insert "Before " (propertize "note" 'personality voice))
+              (insert-and-inherit " again")
+              (call-interactively #'emacsvox-speak-line)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (let ((text (apply #'concat (nreverse packets))))
+                (should (string-search "again" text))
+                (should (eq (and (string-search "note" text) t) (eq voice 'voice-bolden))))
+              (should (eq voice (get-text-property 8 'personality)))
+              (should-not (get-text-property (1- (point)) 'personality)))
+          (delete-process tts-speaker-process))))))
+
 (ert-deftest emacsvox-voice-inaudible-suppresses-content ()
   "The legacy inaudible personality sends neither voice code nor text."
   (let (events)
@@ -765,6 +791,92 @@
         (should (equal revision "abcdef1"))
         (should (eq (get-text-property 0 'personality revision)
                     'voice-smoothen))))))
+
+(ert-deftest emacsvox-voice-lock-startup-inherits-the-initial-setting ()
+  "New buffers use the default or saved Voice Lock setting before any toggle."
+  (let ((library (symbol-file 'voice-lock-mode 'defun))
+        (program (expand-file-name invocation-name invocation-directory)))
+    (dolist (setting '(default off))
+      (ert-info ((format "Fresh start with Voice Lock %s" setting))
+        (with-temp-buffer
+          (should
+           (zerop
+            (call-process
+             program nil t nil "-Q" "--batch" "-L" (file-name-directory library)
+             "--eval" (if (eq setting 'off)
+                          "(custom-set-variables '(global-voice-lock-mode nil))"
+                        "nil")
+             "-l" library "--eval"
+             (prin1-to-string
+              '(with-temp-buffer
+                 (text-mode)
+                 (prin1 (list global-voice-lock-mode
+                              (emacsvox-aural-compatibility-voice-enabled-p))))))))
+          (should (equal (buffer-string)
+                         (if (eq setting 'off) "(nil nil)" "(t t)"))))))))
+
+(ert-deftest emacsvox-voice-graphical-toggle-reports-safe-effective-state ()
+  "Identify the affected buffer and distinguish changes from repeated requests."
+  (skip-unless (display-graphic-p))
+  (let* ((target (generate-new-buffer "PrivateVoice: Reader"))
+         (origin (generate-new-buffer "Voice origin"))
+         (tts-speaker-process (make-pipe-process :name "voice-change" :noquery t))
+         (tts-notify-process nil) (tts-quiet nil) (tts-program "log-null")
+         (emacsvox-speak-messages nil) (emacsvox-play-program nil)
+         (emacsvox-aural-face-presentation-enabled nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (with-current-buffer origin
+          (voice-lock-mode -1)
+          (with-current-buffer target
+            (voice-lock-mode -1)
+            (setq-local header-line-format (propertize "PrivateVoice" 'secret t)))
+          (dolist (control '(local face))
+            (dolist (step '((1 t state-change) (1 t inspection) (0 nil state-change)
+                            (-1 nil inspection) (nil t state-change) (nil nil state-change)))
+              (pcase-let ((`(,arg ,enabled ,occasion) step))
+                (let* ((emacsvox-aural-presentation-history nil) plans packets
+                       (emacsvox-aural-plan-presented-hook
+                        (list (lambda (plan) (push plan plans)))))
+                  (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                            ((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text &rest _) (push text packets))))
+                    (if (eq control 'local)
+                        (funcall-interactively
+                         #'emacsvox-aural-toggle-compatibility-voice arg target)
+                      (funcall-interactively #'emacsvox-aural-toggle-face-presentation arg))
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                  (should-not voice-lock-mode)
+                  (when (eq control 'face)
+                    (should-not (emacsvox-aural-voice-lock-enabled-p target)))
+                  (should (eq enabled (if (eq control 'local)
+                                         (emacsvox-aural-voice-lock-enabled-p target)
+                                       emacsvox-aural-face-presentation-enabled)))
+                  (should (equal
+                           (apply #'concat (nreverse packets))
+                           (format (if (eq control 'local)
+                                       "Legacy compatibility voices %s in hidden password: Reader."
+                                     "Visual face presentation %s. Voice Lock remains independent.")
+                                   (if enabled "enabled" "disabled"))))
+                  (should emacsvox-aural-presentation-history)
+                  (should-not (string-search
+                               "PrivateVoice"
+                               (prin1-to-string emacsvox-aural-presentation-history)))
+                  (should plans)
+                  (dolist (plan plans)
+                    (let ((context (emacsvox-aural-concrete-plan-context plan))
+                          (facts (emacsvox-aural-concrete-plan-facts plan)))
+                      (should (eq 'core (plist-get context :module)))
+                      (should (eq occasion (plist-get context :occasion)))
+                      (should (equal (plist-get facts :events)
+                                     (and (eq occasion 'state-change) '(state-changed))))
+                      (should (equal (plist-get context :source-buffer-name)
+                                     (if (eq control 'local)
+                                         "hidden password: Reader" "Voice origin"))))))))))
+      (delete-process tts-speaker-process)
+      (kill-buffer origin)
+      (kill-buffer target))))
 
 (provide 'emacsvox-voice-tests)
 ;;; emacsvox-voice-tests.el ends here

@@ -54,6 +54,7 @@
 (require 'emacsvox-text-tree)
 (require 'subr-x)
 (require 'wid-edit)
+(require 'emacsvox-widget)
 
 (declare-function notmuch-sanitize "notmuch-lib" (str))
 (declare-function notmuch-interactive-region "notmuch-lib" ())
@@ -81,6 +82,7 @@
 (defvar notmuch-hello-thousands-separator)
 (defvar outline--cycle-buffer-state)
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
 (declare-function outline--cycle-state "outline" ())
 (declare-function notmuch-tag-format-tags "notmuch-tag"
                   (tags orig-tags &optional face))
@@ -982,7 +984,8 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 (defun emacsvox-notmuch--hello-widget-summary ()
   "Speak the Notmuch Hello widget at point."
   (when-let* ((widget (widget-at (point))))
-    (let* ((label (emacsvox-notmuch--prepare-field-text (widget-value widget) "widget label"))
+    (let* ((label (emacsvox-notmuch--prepare-field-text
+                   (emacsvox-widget--field-value widget) "widget label"))
            (search-field (and (eq (widget-type widget) 'editable-field)
                               (eq (widget-get widget :action) 'notmuch-hello-search)))
            (count
@@ -1164,6 +1167,44 @@ and folding while presenting the visible row through the core path."
        "End of search results"
      "Beginning of search results")))
 
+(defun emacsvox--advice-notmuch-show-next-thread-around (original &rest arguments)
+  "Report the thread or search destination reached by ORIGINAL with ARGUMENTS."
+  (if (not (and (eq major-mode 'notmuch-show-mode)
+                (memq ems--interactive-fn-name
+                      '(notmuch-show-next-thread notmuch-show-next-thread-show
+                        notmuch-show-previous-thread-show))
+                (ems-interactive-p ems--interactive-fn-name)))
+      (apply original arguments)
+    (let* ((parent (bound-and-true-p notmuch-show-parent-buffer))
+           (backward (cadr arguments))
+           (before (and (buffer-live-p parent)
+                        (with-current-buffer parent
+                          (emacsvox-notmuch--current-search-thread-id))))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (or (and (eq parent (current-buffer))
+                       (equal args '("End of search results.")))
+                  (and outer (funcall outer args value)))))
+           (result (apply original arguments)))
+      (cond
+       ((and result (eq major-mode 'notmuch-show-mode))
+        (emacsvox-notmuch--show-feedback))
+       ((and (eq parent (current-buffer)) (eq major-mode 'notmuch-search-mode))
+        (let ((after (emacsvox-notmuch--current-search-thread-id)))
+          (cond
+           ((or (not after) (equal before after))
+            (emacsvox-notmuch--search-boundary-feedback
+             (if backward 'backward 'forward)))
+           ;; When opening a thread fails, keep Notmuch's explanation.
+           ((not (car arguments)) (emacsvox-notmuch-speak-search-result))))))
+      result)))
+
+(push
+ '(notmuch-show-next-thread
+   :around emacsvox--advice-notmuch-show-next-thread-around)
+ emacsvox-notmuch--advice)
+
 (defun emacsvox-notmuch--search-navigation-around
     (target direction original arguments)
   "Provide boundary-aware search navigation feedback for TARGET.
@@ -1234,9 +1275,15 @@ BACKWARD means to start from the top of the current message."
            (window (and (eq buffer (window-buffer)) (selected-window)))
            (start (and window (copy-marker (window-start window))))
            (vscroll (and window (window-vscroll window t)))
+           (parent (and (car arguments) (bound-and-true-p notmuch-show-parent-buffer)))
            (before-id (emacsvox-notmuch--current-show-message-id)))
       (when backward (notmuch-show-move-to-message-top))
       (let ((result (apply original arguments)))
+        ;; With a prefix, n and N can close Show and advance in the parent.
+        (when (and (eq (current-buffer) parent) (eq major-mode 'notmuch-search-mode))
+          (if-let* ((result-at-point (notmuch-search-get-result)))
+              (emacsvox-notmuch-speak-search-result result-at-point)
+            (emacsvox-notmuch--search-boundary-feedback 'forward)))
         (when (eq major-mode 'notmuch-show-mode)
           ;; Open-message commands can finish at the physical buffer boundary
           ;; on a closed message when there is no further open one.

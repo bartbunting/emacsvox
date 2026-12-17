@@ -40,6 +40,8 @@
 ;;; Forward variable declarations:
 
 (defvar emacsvox-gnus-large-article)
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-speak-messages)
 (defvar gnus-article-buffer)
 (defvar gnus-article-mode-map)
 (defvar gnus-group-mmode-map)
@@ -51,10 +53,12 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-hide)
+(require 'emacsvox-tracked-reading)
 (require 'gnus)
 (require 'gnus-art)
 (require 'gnus-sum)
@@ -241,29 +245,46 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
    (emacsvox-gnus-message-facts 'focus-entered)
    'navigation))
 
+(defun emacsvox-gnus--first-page-end (start)
+  "Return the end of the first screenful of article text from START."
+  (let* ((window (get-buffer-window (current-buffer)))
+         (bottom (and window (<= (window-start window) start)
+                      (window-end window t))))
+    ;; A long header can fill the whole window.  In that case or without
+    ;; an article window, measure a screenful from the body itself.
+    (save-excursion
+      (goto-char start)
+      (vertical-motion (max 1 (window-body-height window)) window)
+      (if (and bottom (> bottom start)) (min bottom (point)) (point)))))
+
 (defun emacsvox-gnus-speak-article-body ()
   "Speak the visible Gnus article body with semantic context."
-  (emacsvox-gnus--call-with-aural-presentation
-   (emacsvox-gnus-message-part-facts 'body 'show 'focus-entered)
-   'navigation #'emacsvox-gnus--speak-article-body-compatibility))
+  (when (gnus-buffer-live-p gnus-article-buffer)
+    (with-current-buffer gnus-article-buffer
+      (emacsvox-gnus--read-body nil))))
 
-(defun emacsvox-gnus--speak-article-body-compatibility ()
-  "Speak the Gnus article body using the established feedback."
-  (with-current-buffer gnus-article-buffer
-    (goto-char (point-min))
-    (search-forward "\n\n")
-    (cond
-     ((< (count-lines (point) (point-max))
-         emacsvox-gnus-large-article)
-      (emacsvox-speak-rest-of-buffer))
-     (t (emacsvox-icon 'large-movement)
-        (let ((start (point))
-              (window (get-buffer-window (current-buffer))))
-          (with-selected-window window
-            (save-excursion
-              (move-to-window-line -1)
-              (end-of-line)
-              (emacsvox-speak-region start (point)))))))))
+(defun emacsvox-gnus--read-body (opened)
+  "Read the current article body, following the opening cue when OPENED."
+  (when (and (article-goto-body) (not (eobp)))
+    (emacsvox-gnus--call-with-aural-presentation
+     (emacsvox-gnus-message-part-facts 'body 'show (unless opened 'focus-entered))
+     (if opened 'continuous 'navigation)
+     #'emacsvox-gnus--speak-article-body-compatibility opened)))
+
+(defun emacsvox-gnus--speak-article-body-compatibility (opened)
+  "Read from point, preserving earlier cues when OPENED."
+  (let* ((start (point))
+         (short (<= (count-lines start (point-max)) emacsvox-gnus-large-article)))
+    (if (and short (not tts-quiet) (tts-tracked-playback-completion-p))
+        (if opened
+            (emacsvox--tracked-reading-start)
+          (emacsvox-speak-rest-of-buffer))
+      (let ((body (and short (emacsvox-speak-region-content start (point-max)))))
+        (emacsvox-aural--submit-passage
+         (or body
+             (emacsvox-aural-source-substring
+              start (emacsvox-gnus--first-page-end start)))
+         (if body 'select-object 'large-movement))))))
 
 ;;;  Advise top-level gnus command
 
@@ -730,6 +751,14 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
 
 ;;;   Article reading
 
+(defun emacsvox-gnus--render-html-quotations (original &rest args)
+  "Keep quotation depth when ORIGINAL renders an HTML article."
+  (if (derived-mode-p 'gnus-article-mode)
+      (emacsvox-mail-quotes--render-html original args)
+    (apply original args)))
+
+(advice-add 'mm-shr :around #'emacsvox-gnus--render-html-quotations)
+
 (defun emacsvox-gnus-summary-catchup-quietly-and-exit ()
   "Catch up on all articles in current group."
   (interactive)
@@ -754,51 +783,125 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
       '((name . emacsvox-disable-shr))))))
 
 (defun emacsvox--advice-gnus-summary-show-article-after (&rest _)
-  "Start speaking the article. "
-  (when (ems-interactive-p 'gnus-summary-show-article)
-    (with-current-buffer gnus-article-buffer
-      (emacsvox-gnus--call-with-aural-presentation
-       (emacsvox-gnus-message-facts 'message-opened)
-       'state-change
-       (lambda ()
-         (visual-line-mode)
-         (emacsvox-icon 'open-object)
-         (condition-case nil
-             (emacsvox-hide-all-blocks-in-buffer)
-           (error nil))
-         (emacsvox-gnus-speak-article-body))))))
+  "Cue an interactive opening, announce any folds, then read the body."
+  (when (and (ems-interactive-p 'gnus-summary-show-article)
+             (gnus-buffer-live-p gnus-article-buffer))
+    (let ((facts (save-excursion (emacsvox-gnus-message-facts 'message-opened))))
+      (with-current-buffer gnus-article-buffer
+        (visual-line-mode 1)
+        (tts-stop)
+        (let ((tts-stop-immediately nil))
+          (emacsvox-gnus--present-feedback
+           facts 'state-change 'open-object
+           (lambda ()
+             (condition-case nil
+                 (emacsvox-hide--collapse-blocks t)
+               (error nil))))
+          (emacsvox-gnus--read-body t))))))
 
 (advice-add
  'gnus-summary-show-article :after
  #'emacsvox--advice-gnus-summary-show-article-after
  '((name . emacsvox)))
 
+(defvar emacsvox-gnus--page-motion nil
+  "`lines' for Return, `scroll' for pages or `restart' after wrapping.")
+
+(defun emacsvox-gnus--visible-page ()
+  "Return the displayed article, its text revision and visible bounds."
+  (when-let* ((article (gnus-buffer-live-p gnus-article-buffer))
+              (window (get-buffer-window article)))
+    (with-current-buffer article
+      ;; A circular page command moves point to the beginning before
+      ;; redisplay has replaced the last page in the article window.
+      (let ((start (if (eq emacsvox-gnus--page-motion 'restart)
+                       (point-min)
+                     (max (point-min) (window-start window)))))
+        (list article (buffer-chars-modified-tick)
+              start (emacsvox-gnus--first-page-end start))))))
+
+(defun emacsvox-gnus--present-new-page (before page)
+  "Read the visible article PAGE after moving from BEFORE.
+Gnus can leave the cursor near the bottom after scrolling backwards."
+  (pcase-let ((`(,article ,revision ,start ,end) page))
+    ;; Compare the displayed ranges.  A prefix can reverse the direction
+    ;; or move by more than a screen, and lines can wrap or be folded.
+    (when (and (eq emacsvox-gnus--page-motion 'lines)
+               (eq article (car before)) (eq revision (cadr before)))
+      (if (< start (nth 2 before))
+          (setq end (min end (nth 2 before)))
+        (setq start (max start (nth 3 before)))))
+    (when (< start end)
+      (with-current-buffer article
+        (emacsvox-gnus--call-with-aural-presentation
+         (emacsvox-gnus-message-part-facts 'page 'scroll 'focus-entered)
+         'navigation #'emacsvox-aural--submit-passage
+         (emacsvox-aural-source-substring start end) 'scroll)))))
+
+(defun emacsvox-gnus--page-boundary (target arguments page)
+  "Identify the edge reached by TARGET with ARGUMENTS when PAGE adds no text."
+  (unless (eq target 'gnus-mouse-pick-article)
+    (let* ((count (prefix-numeric-value (car arguments)))
+           (lines (if (memq target '(gnus-summary-scroll-down gnus-summary-prev-page
+                                     gnus-summary-prev-page-or-article))
+                      (- count) count)))
+      (cond
+       ((and (< lines 0) (= (nth 2 page) (point-min))) "Beginning of message")
+       ((and (> lines 0) (= (nth 3 page) (point-max))) "End of message")))))
+
+(defun emacsvox-gnus--scroll-summary (target original arguments)
+  "Report a page change or boundary after TARGET runs ORIGINAL with ARGUMENTS."
+  (let* ((before (emacsvox-gnus--visible-page))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         notice
+         (presenter
+          (lambda (args value)
+            ;; Keep unrelated results such as a failed search for more articles.
+            (cond
+             ((and before (member args '(("End of message") ("Beginning of message"))))
+              (setq notice (car args)))
+             (t (when value (setq notice 'other))
+                (and outer (funcall outer args value)))))))
+    (prog1 (let ((emacsvox--message-presenter presenter))
+             (apply original arguments))
+      (when-let* ((page (emacsvox-gnus--visible-page)))
+        ;; Overscrolling can discard rows without revealing any new text.
+        (if (or (eq emacsvox-gnus--page-motion 'restart)
+                (not (eq (car page) (car before)))
+                (not (eq (cadr page) (cadr before)))
+                (< (nth 2 page) (nth 2 before))
+                (> (nth 3 page) (nth 3 before)))
+            (emacsvox-gnus--present-new-page before page)
+          (with-current-buffer (car page)
+            (when-let* ((text (or notice (emacsvox-gnus--page-boundary target arguments page)))
+                        ((stringp text)))
+              (emacsvox-aural-submit
+               text :module 'gnus :occasion 'navigation
+               :facts (emacsvox-gnus-message-part-facts 'page 'scroll 'operation-failed)
+               :interruption-policy (if tts-stop-immediately 'lane 'none)
+               :compatibility-actions
+               (when (and notice emacsvox-speak-messages)
+                 (list (emacsvox-aural-compatibility-icon 'key)))))))))))
+
 (cl-loop
  for target in
- '(gnus-summary-next-page gnus-summary-prev-page)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ '(gnus-summary-next-page gnus-summary-prev-page
+   gnus-summary-prev-page-or-article gnus-mouse-pick-article
+   gnus-summary-scroll-up gnus-summary-scroll-down)
+ for motion = (if (memq target '(gnus-summary-scroll-up gnus-summary-scroll-down))
+                  'lines 'scroll)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Cue and speak the visible article page."
-       (emacsvox-gnus--call-with-aural-presentation
-        (emacsvox-gnus-message-part-facts
-         'page 'scroll 'focus-entered)
-        'navigation
-        (lambda ()
-          (tts-stop 'all)
-          (emacsvox-icon 'scroll)
-          (with-current-buffer gnus-article-buffer
-            (let ((start (point))
-                  (window (get-buffer-window (current-buffer))))
-              (with-selected-window window
-                (save-excursion
-                  (move-to-window-line -1)
-                  (end-of-line)
-                  (emacsvox-speak-region start (point)))))))))
+     (defun ,function (original &rest arguments)
+       "Report one interactive page change after ORIGINAL runs with ARGUMENTS."
+       (if (not (ems-interactive-p ',target))
+           (apply original arguments)
+         (let ((emacsvox-gnus--page-motion ',motion))
+           (emacsvox-gnus--scroll-summary ',target original arguments))))
      (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+      ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
  for target in
@@ -809,11 +912,20 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Speak the current line in the Gnus article buffer."
-       (with-current-buffer gnus-article-buffer
-         (emacsvox-speak-line)))
+       "Read the boundary line unless the enclosing command reads its page."
+       (if (and emacsvox-gnus--page-motion
+                (eq ',target 'gnus-summary-beginning-of-article))
+           (setq emacsvox-gnus--page-motion 'restart)
+         (when (gnus-buffer-live-p gnus-article-buffer)
+           (with-current-buffer gnus-article-buffer
+             (emacsvox-speak-line)))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
+
+(defun emacsvox-gnus--article-revision ()
+  "Identify the current article buffer and its text, ignoring face changes."
+  (when-let* ((article (gnus-buffer-live-p gnus-article-buffer)))
+    (cons article (buffer-chars-modified-tick article))))
 
 (cl-loop
  for target in
@@ -824,16 +936,23 @@ When ICON-AFTER is non-nil, preserve speaker-before-icon ordering."
    gnus-summary-next-same-subject
    gnus-summary-first-unread-article
    gnus-summary-goto-last-article)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Speak after interactive movement to a Gnus article."
-       (when (ems-interactive-p ',target)
-         (emacsvox-gnus-speak-article-body)))
+     (defun ,function (original &rest arguments)
+       "Read an article only when ORIGINAL displays one with ARGUMENTS."
+       (if (not (ems-interactive-p ',target))
+           (apply original arguments)
+         ;; At a boundary Gnus can return a message string, which is
+         ;; non-nil even though the previous article is still displayed.
+         (let ((before (emacsvox-gnus--article-revision)))
+           (prog1 (apply original arguments)
+             (when-let* ((after (emacsvox-gnus--article-revision))
+                         ((not (equal before after))))
+               (emacsvox-gnus-speak-article-body))))))
      (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+      ',target :around #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-gnus-article-show-summary-after (&rest _)
   "Speak the modeline.\nIndicate change of selection with\n  an auditory icon if possible."

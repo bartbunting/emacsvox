@@ -39,14 +39,219 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 
+(declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
+(defvar occur-mode-find-occurrence-hook)
+(defvar occur-revert-arguments)
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
+(defvar emacsvox--replacement-status)
+(defvar emacsvox-speak--line-highlight)
+(defvar emacsvox-speak--reading-transform-function)
+(defvar emacsvox-speak-line-column-filter)
+(defvar menu-bar-last-search-type)
+
+(defvar emacsvox-replace--prompt-state nil
+  "Non-nil during query replacement.
+`private' protects one match.  `private-query' protects every match.")
+
+(defun emacsvox-search--private-p (string)
+  "Return non-nil if STRING contains protected or hidden text."
+  (not (equal-including-properties string (emacsvox-aural--feedback-copy string))))
+
+(defun emacsvox-search--hidden-hit (start)
+  "Identify a protected match at START without quoting any copy of it."
+  (save-excursion
+    (goto-char start)
+    (format "Hidden match, line %d, column %d"
+            (line-number-at-pos nil t) (current-column))))
+
+(defconst emacsvox-search--commands
+  '(search-forward search-backward word-search-forward word-search-backward
+    word-search-forward-lax word-search-backward-lax
+    re-search-forward re-search-backward search-forward-regexp search-backward-regexp
+    nonincremental-search-forward nonincremental-search-backward
+    nonincremental-re-search-forward nonincremental-re-search-backward
+    nonincremental-repeat-search-forward nonincremental-repeat-search-backward)
+  "Commands that locate one nonincremental search result.")
+
+(defun emacsvox-search--command-query (command input)
+  "Return the query used by COMMAND, including history for empty menu INPUT."
+  (if (and (string-prefix-p "nonincremental-" (symbol-name command))
+           (or (null input) (equal input "")))
+      (car (if (eq menu-bar-last-search-type 'regexp) regexp-search-ring search-ring))
+    input))
+
+(defun emacsvox-search--present-match (start end query)
+  "Announce the match from START to END without changing QUERY or the buffer."
+  (let* ((inhibit-field-text-motion t)
+         (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+         (emacsvox-aural-submission-occasion 'navigation)
+         (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+         (actions (list (emacsvox-aural-compatibility-icon 'search-hit 'after)))
+         (text (cond
+                ((emacsvox-search--private-p query) (emacsvox-search--hidden-hit start))
+                ;; Preserve mode-specific line presentation and column filtering.
+                ((and (not emacsvox-speak-line-column-filter)
+                      (not emacsvox-speak--reading-transform-function)
+                      (save-excursion
+                        (goto-char start)
+                        (and (< (pos-eol) (1- end)) (<= (1- end) (pos-eol 2)))))
+                 (emacsvox-search--hit-text (if (= (point) start) end start))))))
+    (if text
+        (emacsvox-aural-submit
+         text :module emacsvox-aural-submission-module :occasion 'navigation
+         :facts emacsvox-aural-submission-facts :compatibility-actions actions)
+      (save-excursion
+        (when (and (< start end) (= (point) end) (bolp)) (goto-char (1- end)))
+        (let ((emacsvox-speak--line-highlight (list start end 'voice-bolden)))
+          (emacsvox-speak--present-physical-line nil actions))))))
+
+(defun emacsvox-search--interactive-around (original command &rest args)
+  "Report successful interactive searches without advising inner search loops."
+  (let ((result (apply original command args)))
+    (when (and result (memq command emacsvox-search--commands)
+               (not (eq (nth 3 args) 0)))
+      (save-match-data
+        (let ((start (match-beginning 0))
+              (end (match-end 0))
+              (query (emacsvox-search--command-query command (car args))))
+          (when (and start end (<= (point-min) start end (point-max)))
+            (emacsvox-search--present-match start end query)))))
+    result))
+
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)
-  "Call ORIGINAL with replacement messages silenced."
-  (ems-with-messages-silenced (apply original arguments)))
+  "Silence repeated prompts from ORIGINAL and report interactive results."
+  (let* ((command ems--interactive-fn-name)
+         (query (nth 2 arguments))
+         (emacsvox-replace--prompt-state
+          (when query
+            (if (emacsvox-search--private-p (car arguments)) 'private-query 'query)))
+         (emacsvox--replacement-status
+          (when (and (memq command '(query-replace query-replace-regexp
+                                     map-query-replace-regexp replace-string replace-regexp
+                                     isearch-query-replace isearch-query-replace-regexp))
+                     (ems-interactive-p command))
+            'pending))
+         (result (ems-with-messages-silenced (apply original arguments))))
+    (when (consp emacsvox--replacement-status)
+      ;; Query replacement returns nil on an early stop, even after edits.
+      (let ((completed (and (> (car emacsvox--replacement-status) 0)
+                            (or (not query) result))))
+        (emacsvox-aural-submit
+         (cdr emacsvox--replacement-status)
+         :module (or emacsvox-aural-module 'core) :occasion 'state-change
+         :facts (if completed '(:events (operation-completed)) '(:events (activity-ended)))
+         :compatibility-actions
+         (when (and completed (memq command '(query-replace query-replace-regexp)))
+           (list (emacsvox-aural-compatibility-icon 'task-done))))))
+    result))
 
-(defun emacsvox--advice-replace-highlight-after (&rest _)
-  "Speak the line after highlighting a replacement."
-  (emacsvox-speak-line))
+(defun emacsvox--advice-replace-highlight-after (&optional start end &rest _)
+  "Read the line containing the start of the match from START to END."
+  (if (eq emacsvox-replace--prompt-state 'private-query)
+      (emacsvox-isearch--present (emacsvox-search--hidden-hit start) nil 'focus-entered)
+    (when (and emacsvox-replace--prompt-state start end)
+      (setq emacsvox-replace--prompt-state
+            (if (emacsvox-search--private-p
+                 (emacsvox-aural-source-substring start end))
+                'private 'query)))
+    (let ((emacsvox-speak--line-highlight
+           (when-let* (((and start end (bound-and-true-p query-replace-highlight)))
+                       (voice (tts-get-voice-for-face 'query-replace)))
+             (list start end voice)))
+          (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+          (emacsvox-aural-submission-occasion 'navigation))
+      (save-excursion
+        (when start (goto-char start))
+        (emacsvox-speak-line)))))
+
+(defun emacsvox-replace--protect-key-prompt (args)
+  "Keep captured text from a protected match out of the key prompt in ARGS.
+Emacs 31 reads the answer with `read-key'.  Backreferences in its preview
+can lose the overlay that hid the original.  Leave the replacement intact."
+  (if (and (memq emacsvox-replace--prompt-state '(private private-query))
+           (stringp (car args)) (string-prefix-p "Query replacing " (car args)))
+      (cons "Replace hidden text? Press question mark for help." (cdr args))
+    args))
+
+(defvar emacsvox-isearch--private-yank nil
+  "Non-nil while Isearch transforms protected text into a query.")
+
+(defvar emacsvox-isearch--ring-start nil
+  "Start of the addition while Isearch reads a kill in the minibuffer.")
+
+(defun emacsvox--advice-isearch-yank-from-kill-ring-around (original)
+  "Track a kill selected while ORIGINAL suspends Isearch.
+This path builds the resumed query without calling `isearch-yank-string'."
+  (let ((emacsvox-isearch--ring-start (length isearch-string))
+        emacsvox-isearch--private-yank)
+    (funcall original)))
+
+(defun emacsvox-isearch--selected-kill (text)
+  "Remember whether TEXT needs protection before Isearch transforms it."
+  (when emacsvox-isearch--ring-start
+    (setq emacsvox-isearch--private-yank (emacsvox-search--private-p text)))
+  text)
+
+(defun emacsvox-isearch--protect-resumed-query (query)
+  "Restore protection after Isearch lowercases or quotes the selected kill."
+  (when (and emacsvox-isearch--ring-start emacsvox-isearch--private-yank
+             (< emacsvox-isearch--ring-start (length query)))
+    (put-text-property emacsvox-isearch--ring-start (length query)
+                       'emacsvox-aural--password-source 'hidden query)
+    (setq emacsvox-isearch--private-yank nil)))
+
+(defun emacsvox--advice-isearch-yank-internal-around (original jump)
+  "Remember the source range before ORIGINAL strips its properties.
+JUMP runs at the actual yank position, even in failed or reverse searches."
+  (let (emacsvox-isearch--private-yank)
+    (funcall original
+             (lambda ()
+               (let* ((start (point)) (end (funcall jump)))
+                 (setq emacsvox-isearch--private-yank
+                       (emacsvox-search--private-p
+                        (emacsvox-aural-source-substring start end)))
+                 end)))))
+
+(defun emacsvox--advice-isearch-yank-string-around (original string)
+  "Carry protection through case conversion and regexp quoting in ORIGINAL."
+  (let ((emacsvox-isearch--private-yank
+         (or emacsvox-isearch--private-yank
+             (emacsvox-search--private-p string)
+             ;; These commands copy the text at point without properties.
+             (and (memq this-command '(isearch-forward-symbol-at-point
+                                       isearch-forward-thing-at-point))
+                  (let ((end (+ (point) (length string))))
+                    (and (<= end (point-max))
+                         (emacsvox-search--private-p
+                          (emacsvox-aural-source-substring (point) end))))))))
+    (funcall original string)))
+
+(defun emacsvox--advice-isearch-process-search-string-args (args)
+  "Protect the query addition in ARGS without changing what it matches."
+  (if (not emacsvox-isearch--private-yank) args
+    (setq emacsvox-isearch--private-yank nil)
+    (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
+          (cdr args))))
+
+(defvar emacsvox-isearch--query-cue nil
+  "Cue for an interactive yank or search history selection.")
+
+(defun emacsvox--advice-isearch-message-around (original &rest args)
+  "Protect the rendered query and speak only the final search status.
+With ELLIPSIS in ARGS, ORIGINAL displays a prompt before trying the query."
+  (let ((emacsvox-speak-messages (and emacsvox-speak-messages (not (cadr args))
+                                      (not emacsvox-isearch--query-cue)))
+        (isearch-message
+         (if (emacsvox-search--private-p isearch-string)
+             (propertize isearch-message 'emacsvox-aural--password-source 'hidden)
+           isearch-message)))
+    (apply original args)))
 
 (defvar emacsvox-isearch--message-states nil
   "Stack of message-speech states owned by active Isearch sessions.
@@ -85,32 +290,140 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
     (emacsvox-isearch--restore-message-state)
     (emacsvox-icon 'close-object)))
 
+(defun emacsvox-search--hit-text (other)
+  "Highlight a match between point and OTHER in a speech copy of its lines.
+Include both lines of a match across a line break.  For longer spans,
+keep the line at the destination.  A final newline belongs to the line
+it ends, even when point has advanced to the following line."
+  (let* ((inhibit-field-text-motion t)
+         (first (min (point) other))
+         (limit (max (point) other))
+         (last (max first (1- limit)))
+         (destination (if (= first (point)) first last))
+         (short (save-excursion (goto-char first) (<= last (pos-eol 2))))
+         (start (save-excursion (goto-char (if short first destination)) (pos-bol)))
+         (end (save-excursion (goto-char (if short last destination)) (pos-eol)))
+         (line (emacsvox-aural-source-substring start end))
+         (from (- (max start first) start))
+         (to (- (min end limit) start)))
+    (when (< from to)
+      (emacsvox-speak--highlight-text line from to 'voice-bolden))
+    line))
+
+(defun emacsvox-isearch--present (text cue &optional event condition)
+  "Present TEXT and CUE together for a search EVENT and line CONDITION."
+  (let ((options
+         (list :module (or emacsvox-aural-module 'core) :occasion 'navigation
+               :facts (append (when event (list :events (list event)))
+                              (when condition (list :line-condition condition)))
+               :compatibility-actions
+               (append (when cue (list (emacsvox-aural-compatibility-icon cue)))
+                       (when emacsvox-isearch--query-cue
+                         (list (emacsvox-aural-compatibility-icon
+                                emacsvox-isearch--query-cue 'after))))
+               :delivery-policy 'replaceable :replacement-key 'speaker
+               :interruption-policy 'lane)))
+    (if text (apply #'emacsvox-aural-submit text options)
+      (apply #'emacsvox-aural-submit-actions options))))
+
 (defun emacsvox--isearch-speak-hit ()
-  "Highlight the visible part of the current hit in the speech copy."
-  (let* ((start (line-beginning-position))
-         (end (line-end-position))
-         (line (emacsvox-aural-source-substring start end)))
-    (when isearch-other-end
-      (let ((from (max start (min (point) isearch-other-end)))
-            (to (min end (max (point) isearch-other-end))))
-        (when (< from to)
-          (put-text-property (- from start) (- to start)
-                             'personality 'voice-bolden line))))
-    (let ((emacsvox-aural-submission-occasion 'navigation))
-      (tts-speak line))))
+  "Present a single hit with its cue, or just the cue during rapid input."
+  (if (not (sit-for 0.1))
+      (emacsvox-isearch--present nil 'search-hit 'focus-entered)
+    (let* ((private (emacsvox-search--private-p isearch-string))
+           (text (if private
+                     (emacsvox-search--hidden-hit
+                      (min (point) (or isearch-other-end (point))))
+                   (emacsvox-search--hit-text (or isearch-other-end (point)))))
+           (blank (cond ((string-empty-p text) 'empty)
+                        ((string-match-p emacsvox-speak-blank-line-regexp text)
+                         'whitespace-only))))
+      (when (and emacsvox-isearch--query-cue (not blank))
+        (unless (or private (equal text isearch-string))
+          (setq text (concat text ", " (propertize isearch-string 'personality 'voice-bolden))))
+        (when isearch-lazy-count
+          (setq text (concat (isearch-lazy-count-format) text
+                             (isearch-lazy-count-format t)))))
+      (emacsvox-isearch--present
+       (unless blank text) 'search-hit 'focus-entered blank))))
+
+(defun emacsvox-isearch--report-nonmatch (&optional review)
+  "Report an error, miss or empty search and return non-nil when handled.
+REVIEW includes the restored query after undo.  The live Isearch message
+already includes the query and failure when match counting is enabled."
+  (cond
+   ((or isearch-error (not isearch-success))
+    (let* ((status (cond ((equal isearch-error "incomplete input") "Incomplete regexp")
+                         ((equal isearch-error "No previous search string") isearch-error)
+                         (isearch-error "Search error")
+                         ((not emacsvox-use-icons) "No match")))
+           (query (when (and review (not (string-empty-p isearch-string)))
+                    (propertize isearch-string 'personality 'voice-bolden))))
+      (emacsvox-isearch--present
+       (unless emacsvox-speak-messages
+         (if (and status query) (concat status ", " query) (or status query)))
+       'search-miss 'operation-failed))
+    t)
+   ((string-empty-p isearch-string)
+    (unless emacsvox-speak-messages
+      (emacsvox-isearch--present "Empty search" nil))
+    t)))
+
+(defvar emacsvox-isearch--defer-result nil
+  "Non-nil while Isearch computes the final result of one command.")
+
+(defun emacsvox-isearch--query-around (original &rest args)
+  "Present the final query and result of ORIGINAL together."
+  (let* ((command ems--interactive-fn-name)
+         (yank (memq command '(isearch-yank-word isearch-yank-kill isearch-yank-line))))
+    (if (not (and (or yank (memq command '(isearch-ring-advance isearch-ring-retreat
+                                            isearch-ring-advance-edit isearch-ring-retreat-edit)))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((before (if isearch-mode isearch-string ""))
+            (history (if isearch-regexp regexp-search-ring search-ring))
+            (emacsvox-isearch--query-cue (if yank 'yank-object 'item)))
+        (prog1 (let ((emacsvox-isearch--defer-result t)) (apply original args))
+          (when isearch-mode
+            ;; An empty ring can still repeat an active search.
+            (when (or (string-empty-p isearch-string)
+                      (if yank (equal before isearch-string) (not history)))
+              (setq emacsvox-isearch--query-cue nil))
+            (cond
+             ((string-empty-p isearch-string)
+              (emacsvox-isearch--present
+               (cond (yank "Nothing to yank")
+                     (history "Empty search")
+                     (t "Search history is empty"))
+               'search-miss 'operation-failed))
+             ((let ((emacsvox-speak-messages nil))
+                (emacsvox-isearch--report-nonmatch t)))
+             (t (emacsvox--isearch-speak-hit)))))))))
 
 (defun emacsvox--advice-isearch-search-after (&rest _)
-  "Speak the hit."
-  (if (not isearch-success)
-      (emacsvox-icon 'search-miss)
-    (emacsvox-icon 'search-hit)
-    (when (sit-for 0.1) (emacsvox--isearch-speak-hit))))
+  "Speak a hit only when a complete query matched."
+  (unless (or emacsvox-isearch--defer-result
+              (emacsvox-isearch--report-nonmatch))
+    (emacsvox--isearch-speak-hit)))
+
+(defun emacsvox--advice-isearch-result-around (original &rest args)
+  "Report the result when ORIGINAL finishes a search command.
+Repeating can cross several matches, wrap or restore the direction.
+Extending a reverse match can skip `isearch-search' altogether."
+  (if (or emacsvox-isearch--defer-result (not isearch-mode))
+      (apply original args)
+    (let ((start (point)) (query isearch-string))
+      (prog1 (let ((emacsvox-isearch--defer-result t)) (apply original args))
+        (when (and isearch-mode
+                   (not (and (eq 0 (car args)) (= start (point))
+                             (equal query isearch-string))))
+          (emacsvox--advice-isearch-search-after))))))
 
 (defun emacsvox--advice-isearch-delete-char-after (&rest _)
-  "Speak the shortened isearch string and current hit."
-  (tts-speak (propertize isearch-string 'personality 'voice-bolden))
-  (when (sit-for 0.1)
-    (emacsvox-icon 'search-hit)
+  "Speak the restored query and match after undo or failure recovery."
+  (unless (emacsvox-isearch--report-nonmatch t)
+    (unless emacsvox-speak-messages
+      (tts-speak (propertize isearch-string 'personality 'voice-bolden)))
     (emacsvox--isearch-speak-hit)))
 
 (defun emacsvox--advice-isearch-toggle-case-fold-after (&rest _)
@@ -125,10 +438,151 @@ Keep the owner because multi-buffer searches can end in a different buffer.")
   (emacsvox-icon (if isearch-regexp 'on 'off))
   (tts-speak (if isearch-regexp "Regexp search" "text search")))
 
-(defun emacsvox--advice-isearch-occur-after (&rest _)
-  "Cue interactively opening isearch matches in Occur."
-  (when (ems-interactive-p 'isearch-occur)
-    (emacsvox-icon 'open-object)))
+(defun emacsvox-isearch--protect-occur-regexp (args)
+  "Restore protection lost when Isearch quoted its query for Occur in ARGS.
+The regexp is also saved in the results buffer for later refreshes."
+  (if (and (eq ems--interactive-fn-name 'isearch-occur)
+           (emacsvox-search--private-p isearch-string))
+      (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
+            (cdr args))
+    args))
+
+(defvar emacsvox-occur--collection nil
+  "The active Occur collection pattern, or nil for a regular listing.")
+
+(defvar emacsvox-occur--private-query nil
+  "Non-nil when an Occur result could disclose a protected query.")
+
+(defun emacsvox-occur--collect-around (original regexp lines &rest args)
+  "Track query protection while ORIGINAL gathers matches for REGEXP.
+When LINES is a string, Occur substitutes captures instead of copying lines."
+  (let* ((emacsvox-occur--collection (and (stringp lines) lines))
+         (emacsvox-occur--private-query (emacsvox-search--private-p regexp))
+         (command ems--interactive-fn-name)
+         result found
+         (emacsvox--message-presenter
+          (if (and (memq command '(isearch-occur occur list-matching-lines
+                                   multi-occur multi-occur-in-matching-buffers))
+                   (ems-interactive-p command))
+              (lambda (args text)
+                ;; Occur reports its count before removing an empty buffer.
+                ;; Its return value can also come from a custom Occur hook.
+                (when (and (equal (car args) "Searched %d %s%s; %s %s%s")
+                           (stringp (nth 4 args)) (stringp text))
+                  (setq result (emacsvox-aural--feedback-copy text)
+                        found (> (string-to-number (nth 4 args)) 0)
+                        emacsvox--message-presenter nil)
+                  t))
+            emacsvox--message-presenter)))
+    (prog1 (apply original regexp lines args)
+      (when result
+        (setq emacsvox-last-message result)
+        (emacsvox-aural-submit
+         result :module (or emacsvox-aural-module 'core) :occasion 'state-change
+         :facts (if found '(:events (operation-completed)) '(:events (activity-ended)))
+         :compatibility-actions
+         (list (emacsvox-aural-compatibility-icon
+                (if found 'open-object 'search-miss))))))))
+
+(defun emacsvox-occur--protect-collection (original replacement &rest args)
+  "Keep hidden matches out of speech when ORIGINAL expands REPLACEMENT."
+  (let ((text (apply original replacement args)))
+    (if (and emacsvox-occur--collection (eq replacement emacsvox-occur--collection)
+             (not args) (stringp text)
+             (or emacsvox-occur--private-query
+                 (save-match-data
+                   (emacsvox-search--private-p
+                    (emacsvox-aural-source-substring (match-beginning 0) (match-end 0))))))
+        ;; A pattern may reorder or repeat groups, changing their offsets.
+        (propertize text 'emacsvox-aural--password-source 'hidden)
+      text)))
+
+(defun emacsvox-occur--protect-line (original start end &rest args)
+  "Keep speech protection when ORIGINAL copies START to END for Occur.
+Occur uses the text to find matches and map edits back to their source.
+Preserve its characters and offsets, even when copying without properties."
+  (let ((line (apply original start end args))
+        (pos start))
+    (while (< pos end)
+      (let ((next (next-char-property-change pos end)))
+        (when (or emacsvox-occur--private-query
+                  (emacsvox-aural--password-at-p pos)
+                  (get-char-property pos 'secret) (invisible-p pos))
+          (put-text-property (- pos start) (- next start)
+                             'emacsvox-aural--password-source 'hidden line)
+          (emacsvox--overlay-nonsticky
+           (- pos start) (- next start) '(emacsvox-aural--password-source) line))
+        (setq pos next)))
+    line))
+
+(defun emacsvox-occur--protected-results-p (buffer)
+  "Return non-nil when BUFFER lists matches for a protected query."
+  (and (buffer-live-p buffer)
+       (with-current-buffer buffer
+         (and (derived-mode-p 'occur-mode)
+              (emacsvox-search--private-p (car occur-revert-arguments))))))
+
+(defun emacsvox-occur--present-target (private cue)
+  "Announce an Occur destination and CUE, giving only the position if PRIVATE."
+  (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+        (actions (list (emacsvox-aural-compatibility-icon
+                        cue (if (eq cue 'open-object) 'before 'after)))))
+    (if private
+        (emacsvox-aural-submit
+         (emacsvox-search--hidden-hit (point))
+         :module emacsvox-aural-submission-module :occasion 'navigation
+         :facts emacsvox-aural-submission-facts :compatibility-actions actions)
+      (emacsvox-speak--present-physical-line nil actions))))
+
+(defun emacsvox-occur--move-around (original &rest args)
+  "Mark point on the result line when ORIGINAL moved to another match."
+  (let ((start (point)) (command ems--interactive-fn-name))
+    (prog1 (apply original args)
+      (when (and (memq command '(occur-next occur-prev))
+                 (ems-interactive-p command)
+                 (/= (point) start))
+        (let ((emacsvox-show-point t))
+          (emacsvox-occur--present-target nil 'large-movement))))))
+
+(defun emacsvox-occur--display-around (original &rest args)
+  "Read the temporary source window before ORIGINAL returns to the list."
+  (if (not (ems-interactive-p 'occur-mode-display-occurrence))
+      (apply original args)
+    (let* ((private (emacsvox-occur--protected-results-p (current-buffer)))
+           (occur-mode-find-occurrence-hook
+            (append occur-mode-find-occurrence-hook
+                    (list (lambda () (emacsvox-occur--present-target private 'open-object))))))
+      (prog1 (apply original args)
+        (let ((emacsvox-speak-messages nil))
+          (message "Displayed occurrence in other window"))))))
+
+(defun emacsvox-occur--visit-around (original &rest args)
+  "Remember the query before ORIGINAL leaves its results buffer."
+  ;; Next Error calls occur-next-error with the results current.  Read its
+  ;; target before a preview restores the old window and before generic
+  ;; compilation feedback can read an unprotected copy of the query.
+  (let* ((command ems--interactive-fn-name)
+         (preview (memq command '(next-error-no-select previous-error-no-select
+                                  next-error-this-buffer-no-select
+                                  previous-error-this-buffer-no-select))))
+    (if (not (and (or preview
+                      (memq command '(occur-mode-goto-occurrence occur-mode-mouse-goto
+                                      occur-mode-goto-occurrence-other-window occur-next-error
+                                      next-error previous-error first-error
+                                      goto-next-locus next-match)))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let* ((event (and (memq command '(occur-mode-goto-occurrence occur-mode-mouse-goto))
+                         (car args)))
+             (window (when event (posn-window (event-end event))))
+             (private (emacsvox-occur--protected-results-p
+                       (if (window-live-p window) (window-buffer window) (current-buffer)))))
+        (prog1 (apply original args)
+          (with-current-buffer (window-buffer)
+            (emacsvox-occur--present-target
+             private (if preview 'select-object 'large-movement))))))))
 
 (provide 'emacsvox-advice-search)
 ;;; emacsvox-advice-search.el ends here

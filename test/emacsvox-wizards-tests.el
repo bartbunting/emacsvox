@@ -116,5 +116,133 @@
       (let ((buffer (get-buffer buffer-name)))
         (when buffer (kill-buffer buffer))))))
 
+(ert-deftest emacsvox-wizards-inspecting-fields-protects-values-and-last-kill ()
+  "Inspect real password fields without copying or announcing their values."
+  (require 'eww)
+  (require 'wid-edit)
+  (let* ((kill-ring (list "Previous")) (kill-ring-yank-pointer kill-ring)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (message-log-max 1000) (inhibit-message nil)
+         (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+         (tts-quiet nil) (tts-program "log-null")
+         (tts-speaker-process (make-pipe-process :name "inspect" :noquery t))
+         (tts-notify-process tts-speaker-process)
+         (emacsvox-aural-presentation-history nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (property '(eww-form field secret detail nested face invisible))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (pcase property
+                ((or 'eww-form 'field 'face)
+                 (eww-form-text
+                  '(input ((type . "password") (value . "Cardamom") (size . "8")))))
+                ('secret (widget-create 'editable-field :secret ?* :value "Cardamom")
+                         (widget-setup))
+                ('invisible (insert (propertize "Fold" 'invisible 'outline)))
+                (_ (let ((value (propertize "Cardamom" 'secret t)))
+                     (insert (propertize "Description" property
+                                         (if (eq property 'nested) (list value) value))))))
+              (goto-char (point-min))
+              (let ((completing-read-function (lambda (&rest _) (symbol-name property)))
+                    (emacsvox-last-message nil)
+                    (start (with-current-buffer "*Messages*" (point-max-marker)))
+                    (expected (pcase property
+                                ('face "eww-form-text")
+                                ('invisible "outline")
+                                ((or 'nested 'detail) "Hidden text. Nothing copied")
+                                (_ "Hidden password. Nothing copied"))))
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+                  (call-interactively #'emacsvox-show-property-at-point)
+                  (emacsvox-aural-flush-pending-deliveries tts-notify-process))
+                (if (memq property '(face invisible))
+                    (should (equal (car kill-ring) expected))
+                  (should (equal kill-ring '("Previous"))))
+                (when (display-graphic-p)
+                  (should (equal emacsvox-last-message expected)))
+                (with-current-buffer "*Messages*"
+                  (let ((printed (buffer-substring-no-properties start (point-max))))
+                    (should-not (string-search "Cardamom" printed))))
+                (when (eq property 'secret)
+                  (should (= ?C (get-text-property (point) 'secret))))
+                (when (eq property 'eww-form)
+                  (should (equal "Cardamom" (plist-get (get-text-property 1 property)
+                                                       :value))))))))
+      (delete-process tts-speaker-process))))
+
+(defvar tts-default-voice)
+(defvar emacsvox-test--wizard-evaluations 0)
+
+(ert-deftest emacsvox-wizards-review-printed-evaluation ()
+  "Review printed results without reading protected values or their properties."
+  (require 'emacsvox-advice)
+  (require 'emacsvox-aural-history)
+  (let* ((secret (propertize "PrivateSample" 'secret ?*))
+         (label (propertize "Title" 'help-echo secret))
+         (tts-speaker-process (make-pipe-process :name "review" :noquery t))
+         (tts-notify-process nil) (tts-default-voice 'neutral)
+         (tts-quiet nil) (tts-program "log-null")
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 12)
+         (emacsvox-aural-presentation-history nil)
+         (queue (symbol-function 'tts--protocol-queue-text)) packets)
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                    ((symbol-function 'tts--protocol-queue-text)
+                     (lambda (text) (push text packets) (funcall queue text))))
+            (dolist (value (list secret (list 'item secret) label (vector label)
+                                 '(ordinary "Visible")))
+              (let ((emacsvox-test--wizard-evaluations 0))
+                (funcall-interactively
+                 #'emacsvox-wizards-show-eval-result
+                 (list 'progn '(cl-incf emacsvox-test--wizard-evaluations)
+                       (list 'quote value)))
+                (should (= emacsvox-test--wizard-evaluations 1)))
+              (should (equal (buffer-name) "*emacsvox:Eval*"))
+              (should (eq major-mode 'emacs-lisp-mode))
+              (setq packets nil)
+              (call-interactively #'emacsvox-speak-buffer)
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+              (let ((spoken (apply #'concat (nreverse packets))))
+                (if (equal (car-safe value) 'ordinary)
+                    (should (string-search "Visible" spoken))
+                  (should (string-search "PrivateSample" (buffer-string)))
+                  (should (string-search "hidden text" (downcase spoken))))
+                (should-not (string-search "PrivateSample" spoken))
+                (should-not (string-search "PrivateSample"
+                                           (prin1-to-string emacsvox-aural-presentation-history)))))))
+      (delete-process tts-speaker-process)
+      (when-let* ((buffer (get-buffer "*emacsvox:Eval*"))) (kill-buffer buffer)))))
+
+(ert-deftest emacsvox-wizards-graphical-open-eval-result ()
+  "Interrupt old speech before the opening sound and the result buffer name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (require 'emacsvox-keymap)
+  (let* ((tts-speaker-process (make-pipe-process :name "result" :noquery t))
+         (tts-notify-process nil) (tts-default-voice 'neutral)
+         (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-play-program nil) (emacsvox-speak-messages nil)
+         (emacs-lisp-mode-hook (list (lambda () (setq-local emacsvox-use-icons t))))
+         events)
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'emacsvox--sox-multiwindow) #'ignore)
+                    ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                    ((symbol-function 'process-send-string)
+                     (lambda (p text)
+                       (when (eq p tts-speaker-process)
+                         (cond
+                          ((equal text "s\n") (push 'stop events))
+                          ((string-search "open-object" text) (push 'open events))
+                          ((string-search "emacsvox:Eval" text) (push 'name events)))))))
+            (funcall-interactively (key-binding (kbd "ESC M-:")) '(list 4 5))
+            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+            (should (string-search "(4 5)" (buffer-string)))
+            (should (equal (nreverse events) '(stop open name)))))
+      (delete-process tts-speaker-process)
+      (when-let* ((buffer (get-buffer "*emacsvox:Eval*"))) (kill-buffer buffer)))))
+
 (provide 'emacsvox-wizards-tests)
 ;;; emacsvox-wizards-tests.el ends here

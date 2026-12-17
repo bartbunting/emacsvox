@@ -39,6 +39,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-speak-completion)
 (require 'comint)
 (require 'shell)
 
@@ -120,6 +121,9 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 (defvar-local emacsvox-comint--pending-buffer nil
   "Owned, undo-free accumulator for a long unfinished output line.")
 
+(defvar-local emacsvox-comint--pending-start nil
+  "Marker at the start of unfinished output, even after process exit.")
+
 (defconst emacsvox-comint--pending-string-limit 8192
   "Maximum unfinished characters assembled with string concatenation.")
 
@@ -127,7 +131,8 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
   "Discard pending text and release its owned accumulator."
   (let ((buffer emacsvox-comint--pending-buffer))
     (setq emacsvox-comint--pending-output ""
-          emacsvox-comint--pending-buffer nil)
+          emacsvox-comint--pending-buffer nil
+          emacsvox-comint--pending-start nil)
     (when (buffer-live-p buffer) (kill-buffer buffer))))
 
 (defun emacsvox-comint--pending-output-text ()
@@ -138,6 +143,9 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 
 (defvar-local emacsvox-comint--last-prompt nil
   "Most recently recognized command prompt, without text properties.")
+
+(defvar-local emacsvox-comint--read-next-prompt nil
+  "Non-nil after interactive Shell input until output or the next prompt.")
 
 (defvar-local emacsvox-comint--prompt-awaiting-padding nil
   "Non-nil when a just-recognized prompt may receive trailing whitespace.")
@@ -426,16 +434,55 @@ accumulator until a line/prompt boundary or final flush."
     emacsvox-comint-output-monitor
     (eq (current-buffer) (window-buffer (selected-window))))))
 
-(defun emacsvox-comint--present-process-output (text raw-output)
+(defun emacsvox-comint--check-pending-masks (text start end)
+  "Apply late masks between START and END to the pending prefix of TEXT.
+A filter may recognise a secret only once it has seen the next chunk.
+Keep any protection captured earlier, even if an overlay has since gone."
+  (when (and start (not (string-empty-p text)))
+    (let ((pos (max (point-min) start))
+          (limit (min (point-max) end (+ start (length text)))))
+      (while (< pos limit)
+        (let ((next (next-char-property-change pos limit)))
+          (cond
+           ((get-char-property pos 'secret)
+            (put-text-property (- pos start) (- next start) 'secret t text))
+           ((invisible-p pos)
+            (put-text-property (- pos start) (- next start)
+                               emacsvox-aural-source-invisible-property t text)))
+          (setq pos next)))
+      (setq text (emacsvox-aural--mask-passwords text))))
+  text)
+
+(defun emacsvox-comint--present-process-output (text raw-output &optional start)
   "Present normalized inserted TEXT corresponding to RAW-OUTPUT.
-Arbitrary process chunks are assembled into complete output and prompt
-events.  Carriage-return chunks replace pending progress output."
-  (let* ((partition
-          (emacsvox-comint--partition-output
-           text (string-prefix-p "\r" raw-output)))
+START marks the new chunk in the process buffer.  Check earlier chunks
+only when a complete line or prompt is ready.  Carriage-return chunks
+replace pending progress output."
+  (let* ((replace (string-prefix-p "\r" raw-output))
+         (begin (and start (not replace) emacsvox-comint--pending-start))
+         (partition (emacsvox-comint--partition-output text replace))
          (output (plist-get partition :output))
          (prompt (plist-get partition :prompt))
-         (present-p (emacsvox-comint--automatic-feedback-p)))
+         (present-p (emacsvox-comint--automatic-feedback-p))
+         (has-output (and output (not (string-blank-p output))))
+         (read-prompt (and emacsvox-comint--read-next-prompt (not has-output))))
+    ;; A command's output and the next prompt can arrive in separate chunks.
+    (when (or prompt has-output (not present-p))
+      (setq emacsvox-comint--read-next-prompt nil))
+    (setq emacsvox-comint--pending-start
+          (when (and start
+                     (or (buffer-live-p emacsvox-comint--pending-buffer)
+                         (not (string-empty-p emacsvox-comint--pending-output))))
+            (if (zerop (length output))
+                (or begin (copy-marker start))
+              (copy-marker (+ (or begin start) (length output))))))
+    (when begin
+      (when output
+        (setq output (emacsvox-comint--check-pending-masks output begin start)))
+      (when prompt
+        (setq prompt (emacsvox-comint--check-pending-masks
+                      prompt (+ begin (length output)) start)
+              emacsvox-comint--last-prompt (substring-no-properties prompt))))
     (when
         (and
          prompt
@@ -446,26 +493,26 @@ events.  Carriage-return chunks replace pending progress output."
         ;; Never announce output later merely because autospeak or monitoring
         ;; was enabled after it arrived.
         (emacsvox-comint--clear-pending-output)
-      (when
-          (and
-           output
-           (not (string-empty-p (string-trim output))))
+      (when has-output
         (emacsvox-comint--submit
          output
          (emacsvox-comint-facts
           'command-output 'command-output-received)
          'continuous))
       (when prompt
-        (emacsvox-comint--present-feedback
-         (emacsvox-comint-facts
-          'command-prompt 'command-prompt-ready)
-         'notification 'item #'ignore)))))
+        (let ((facts (emacsvox-comint-facts 'command-prompt 'command-prompt-ready)))
+          (if read-prompt
+              (emacsvox-comint--submit prompt facts 'notification 'item)
+            (emacsvox-comint--present-feedback facts 'notification 'item #'ignore)))))))
 
 (defun emacsvox-comint--flush-pending-output ()
   "Present and clear any final non-newline process output."
-  (let ((output (emacsvox-comint--pending-output-text)))
+  (let ((output (emacsvox-comint--check-pending-masks
+                 (emacsvox-comint--pending-output-text)
+                 emacsvox-comint--pending-start (point-max))))
     (emacsvox-comint--clear-pending-output)
-    (setq emacsvox-comint--prompt-awaiting-padding nil)
+    (setq emacsvox-comint--prompt-awaiting-padding nil
+          emacsvox-comint--read-next-prompt nil)
     (when
         (and
          (emacsvox-comint--automatic-feedback-p)
@@ -544,7 +591,7 @@ events.  Carriage-return chunks replace pending progress output."
       (let ((beginning (marker-position start))
             (end (marker-position process-mark)))
         (when (<= beginning end)
-          (buffer-substring beginning end))))))
+          (emacsvox-aural-source-substring beginning end))))))
 
 ;;;###autoload
 (defun emacsvox-comint-speech-setup ()
@@ -909,7 +956,7 @@ events.  Carriage-return chunks replace pending progress output."
                               (emacsvox-comint--inserted-output
                                process start)))))
             (with-current-buffer (marker-buffer start)
-              (emacsvox-comint--present-process-output text output)))
+              (emacsvox-comint--present-process-output text output start)))
           result)
       (when start (set-marker start nil)))))
 
@@ -939,8 +986,7 @@ events.  Carriage-return chunks replace pending progress output."
               (next-single-property-change
                (point) 'completion--string nil limit)
               limit))))
-        (when-let* ((candidate (completion-list-candidate-at-point)))
-          (car candidate))))))
+        (emacsvox-speak-completion--candidate (point))))))
 
 (defun emacsvox--advice-comint-dynamic-list-completions-around
     (original completions &optional common-substring)
@@ -1026,8 +1072,11 @@ Routine Comint history-position messages are silenced while ORIGINAL runs."
 
 (defun emacsvox--advice-comint-send-input-after (&rest _)
   "Flush speech and cue an interactively submitted Comint input."
-  (setq emacsvox-comint--prompt-awaiting-padding nil)
+  (setq emacsvox-comint--prompt-awaiting-padding nil
+        emacsvox-comint--read-next-prompt nil)
   (when (ems-interactive-p 'comint-send-input)
+    (setq emacsvox-comint--read-next-prompt
+          (and (derived-mode-p 'shell-mode) (emacsvox-comint--automatic-feedback-p)))
     (tts-stop 'all)
     (emacsvox-comint--present-feedback
      (emacsvox-comint-facts
@@ -1094,8 +1143,9 @@ Routine Comint history-position messages are silenced while ORIGINAL runs."
                       (lambda (&rest _) 'emacsvox-comint-nonblocking)))
              (setq result
                    (save-current-buffer (funcall original))))))
-        (when-let* ((history-buffer (get-buffer " *Input History*")))
-          (emacsvox-comint--select-visible-completion history-buffer))
+        (when-let* ((history-buffer (get-buffer " *Input History*"))
+                    (entry (emacsvox-comint--select-visible-completion history-buffer)))
+          (setq first-history entry))
         (with-current-buffer source-buffer
           (emacsvox-comint--submit
            first-history

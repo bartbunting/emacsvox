@@ -28,5 +28,23 @@
       (emacsvox--advice-calibredb-next-entry-after))
     (should (equal (nreverse events) '(select-object line)))))
 
+(ert-deftest emacsvox-calibredb-favorite-keeps-named-voice ()
+  "Follow a real favourite marker from Calibre to a routed speech span."
+  (let* ((calibredb-favorite-icon "Fav")
+         (calibredb-detailed-view nil) (calibredb-format-nerd-icons nil)
+         (voice-lock-mode t)
+         (entry (calibredb-format-item
+                 (list '(:id "1") '(:book-title "Title") '(:book-format "EPUB")
+                       '(:author-sort "Author") (list :tag calibredb-favorite-keyword)
+                       '(:comment "Demo") '(:ids "Demo") '(:size 4)
+                       '(:last_modified "2026-01-01 12:00:00"))))
+         (text (emacsvox-aural-prepare-text entry))
+         (index (text-property-any 0 (length text) 'face 'calibredb-favorite-face text))
+         (plan (get-text-property index emacsvox-aural-concrete-plan-property text))
+         (request (car (emacsvox-aural--build-structured-timeline
+                        1 2 (list (list plan (substring text index (+ index 3)) nil))))))
+    (should (equal (plist-get (aref (plist-get request :spans) 0) :logical_voice_id)
+                   "bolden"))))
+
 (provide 'emacsvox-calibredb-tests)
 ;;; emacsvox-calibredb-tests.el ends here

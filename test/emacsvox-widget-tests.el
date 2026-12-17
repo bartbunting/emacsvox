@@ -38,7 +38,7 @@
      :after emacsvox--advice-widget-end-of-line-after)
     (widget-forward :after emacsvox--advice-widget-forward-after)
     (widget-backward :after emacsvox--advice-widget-backward-after)
-    (widget-kill-line :after emacsvox--advice-widget-kill-line-after)
+    (widget-kill-line :around emacsvox--advice-widget-kill-line-around)
     (widget-setup :after emacsvox--advice-widget-setup-after))
   "Directly migrated Widget motion and setup advice.")
 
@@ -85,7 +85,7 @@
   (let ((ems--interactive-fn-name 'widget-end-of-line)
         events)
     (cl-letf (((symbol-function 'widget-at)
-               (lambda (_pos) 'field-widget))
+               (lambda (_pos) '(editable-field)))
               ((symbol-function 'widget-value)
                (lambda (_widget) "field value"))
               ((symbol-function 'emacsvox-icon)
@@ -121,37 +121,48 @@
       (nreverse events)
       '((icon item) (summary next-widget))))))
 
-(ert-deftest emacsvox-widget-kill-line-preserves-feedback-order ()
-  "Widget line killing presents its existing feedback in order."
-  (let ((ems--interactive-fn-name 'widget-kill-line)
-        events)
-    (cl-letf
-        (((symbol-function 'emacsvox-icon)
-          (lambda (icon) (push (list 'icon icon) events)))
-         ((symbol-function 'emacsvox-speak-current-kill)
-          (lambda (index) (push (list 'kill index) events)))
-         ((symbol-function 'emacsvox-speak-edit-operation)
-          (lambda (operation)
-            (push (list 'edit operation) events))))
-      (emacsvox--advice-widget-kill-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon delete-object) (kill 0) (edit deletion))))))
+(ert-deftest emacsvox-widget-kill-line-reports-only-actual-deletions ()
+  "Exercise both the field and delegated line kills, including an empty kill."
+  (dolist (case '(("Story" 1 nil "S" "tory")
+                  ("Story" 5 nil "Story" nil)
+                  ("Story\nLine" 1 nil "S\nLine" "tory")
+                  ("Story" 2 t "St" "dot")))
+    (pcase-let ((`(,value ,offset ,masked ,remaining ,expected) case))
+      (with-temp-buffer
+        (let* ((field (widget-create 'editable-field :secret (and masked ?*)
+                                     :value value))
+               (kill-ring (list "unrelated")) (kill-ring-yank-pointer kill-ring)
+               (last-command nil)
+               (interprogram-cut-function nil) (interprogram-paste-function nil)
+               speech)
+          (widget-setup)
+          (goto-char (+ (widget-field-start field) offset))
+          (cl-letf (((symbol-function 'tts--speak)
+                     (lambda (text)
+                       (should (eq emacsvox-aural-submission-module 'widget))
+                       (push (list (substring-no-properties text)
+                                   (plist-get emacsvox-aural-submission-facts
+                                              :edit-operation)
+                                   emacsvox-aural-submission-interruption-policy)
+                             speech))))
+            (call-interactively 'widget-kill-line))
+          (should (equal (widget-value field) remaining))
+          (should (equal speech
+                         (cond
+                          (masked '(("dot" nil none)))
+                          (expected (list (list expected 'deletion 'lane)))))))))))
 
 (ert-deftest emacsvox-widget-kill-line-is-quiet-programmatically ()
-  "Programmatic Widget line killing does not present feedback."
-  (let ((ems--interactive-fn-name nil)
-        feedback)
-    (cl-letf
-        (((symbol-function 'emacsvox-icon)
-          (lambda (&rest _) (setq feedback t)))
-         ((symbol-function 'emacsvox-speak-current-kill)
-          (lambda (&rest _) (setq feedback t)))
-         ((symbol-function 'emacsvox-speak-edit-operation)
-          (lambda (&rest _) (setq feedback t))))
-      (emacsvox--advice-widget-kill-line-after))
-    (should-not feedback)))
+  "Programmatic field editing must leave speech alone."
+  (with-temp-buffer
+    (let ((field (widget-create 'editable-field :value "Example"))
+          (interprogram-cut-function nil) (kill-ring nil))
+      (widget-setup)
+      (goto-char (widget-field-start field))
+      (cl-letf (((symbol-function 'tts--speak)
+                 (lambda (&rest _) (ert-fail "Unexpected field announcement"))))
+        (widget-kill-line))
+      (should (equal (widget-value field) "")))))
 
 (ert-deftest emacsvox-widget-setup-preserves-emacsvox-bindings ()
   "Widget setup restores Emacsvox bindings in both field keymaps."
@@ -377,6 +388,123 @@
        (eq
         (get-text-property 2 'personality)
         'original-personality)))))
+
+(ert-deftest emacsvox-widget-masked-field-and-parent-hide-values ()
+  "Keep masked values out of navigation, messages and aggregate summaries."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let* ((secret "SyntheticTestValue")
+           (parent (widget-create
+                    '(group :tag "Account"
+                            (editable-field :tag "Alias")
+                            (editable-field :tag "Key" :secret ?*))
+                    :value (list "Example" secret)))
+           (alias (car (widget-get parent :children)))
+           (key (cadr (widget-get parent :children)))
+           speech messages)
+      (widget-setup)
+      (goto-char (widget-field-start alias))
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+                ((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (when fmt (push (apply #'format fmt args) messages)))))
+        (call-interactively #'widget-forward)
+        (should (eq (widget-at (point)) key))
+        (call-interactively #'emacsvox-widget-summarize-parent)
+        (call-interactively #'widget-end-of-line)
+        (call-interactively #'widget-beginning-of-line)
+        (call-interactively #'widget-backward))
+      (should (equal (widget-value key) secret))
+      (should-not (string-match-p secret (prin1-to-string (list speech messages))))
+      (should (string-match-p "Key.*hidden" (nth 2 speech)))
+      (should (string-match-p "Account.*hidden" (nth 1 speech)))
+      (should (string-match-p "Example" (car speech)))
+      (should (seq-some (lambda (msg) (string-match-p "start.*hidden" msg)) messages))
+      (should (seq-some (lambda (msg) (string-match-p "end.*hidden" msg)) messages)))))
+
+(ert-deftest emacsvox-widget-update-masked-field-privately ()
+  "Use a password prompt and report the updated field without its value."
+  (with-temp-buffer
+    (let* ((buffer (current-buffer))
+           (global-map (copy-keymap global-map))
+           (field (widget-create 'editable-field :tag "Key" :secret ?*
+                                 :value "OldSample"))
+           (minibuffer-history nil)
+           observed speech)
+      (widget-setup)
+      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+                ((symbol-function 'emacsvox-icon) #'ignore)
+                ((symbol-function 'emacsvox-test--edit-field)
+                 (lambda ()
+                   (interactive)
+                   (goto-char (widget-field-start field))
+                   (minibuffer-with-setup-hook
+                       (lambda ()
+                         (setq observed
+                               (list (bound-and-true-p read-passwd-mode)
+                                     (minibuffer-contents-no-properties))))
+                     (call-interactively #'emacsvox-widget-update-from-minibuffer)))))
+        (define-key global-map (kbd "C-c i") #'emacsvox-test--edit-field)
+        (save-window-excursion
+          (switch-to-buffer buffer)
+          (execute-kbd-macro (kbd "C-c i N e w S a m p l e RET"))))
+      (should (equal observed '(t "")))
+      (should (equal (widget-value field) "NewSample"))
+      (should-not (string-match-p "Sample" (prin1-to-string
+                                            (list minibuffer-history speech))))
+      (should (string-match-p "Key.*hidden" (car speech))))))
+
+(ert-deftest emacsvox-widget-protected-span-stays-in-place ()
+  "Do not expand a protected part of a field into speech or a prompt."
+  (dolist (kind '(text overlay paste))
+    (ert-info ((format "Protection by %s" kind))
+      (with-temp-buffer
+        (use-local-map widget-keymap)
+        (let* ((value "Before PrivateSample After")
+               (parent (widget-create
+                        '(group :tag "Form"
+                                (editable-field :tag "Name")
+                                (editable-field :tag "Note"))
+                        :value (list "Example" value)))
+               (name (car (widget-get parent :children)))
+               (note (cadr (widget-get parent :children)))
+               speech messages)
+          (widget-setup)
+          (goto-char (widget-field-start note))
+          (search-forward "PrivateSample")
+          (let ((beg (match-beginning 0)) (end (point)))
+            (pcase kind
+              ('text (put-text-property beg end 'secret ?*))
+              ('overlay (overlay-put (make-overlay beg end) 'secret ?*))
+              ('paste (emacsvox--protect-yanked-range beg end t)))
+            (goto-char (widget-field-start name))
+            (cl-letf (((symbol-function 'tts-speak)
+                       (lambda (text) (push text speech)))
+                      ((symbol-function 'emacsvox-icon) #'ignore)
+                      ((symbol-function 'message)
+                       (lambda (fmt &rest args)
+                         (when fmt (push (apply #'format fmt args) messages)))))
+              (call-interactively #'widget-forward)
+              (should (eq note (widget-at (point))))
+              (call-interactively #'emacsvox-widget-summarize-parent)
+              (call-interactively #'widget-end-of-line)
+              (call-interactively #'widget-beginning-of-line)
+              (call-interactively #'widget-backward))
+            (should-not (string-match-p
+                         "PrivateSample" (prin1-to-string (list speech messages))))
+            (should (string-match-p "Note.*hidden" (nth 2 speech)))
+            (should (string-match-p "Form.*hidden" (nth 1 speech)))
+            (should (string-match-p "Example" (car speech)))
+            (goto-char (widget-field-start note))
+            (cl-letf (((symbol-function 'read-from-minibuffer)
+                       (lambda (&rest _) (ert-fail "Opened an unprotected prompt"))))
+              (should-error
+               (call-interactively #'emacsvox-widget-update-from-minibuffer)
+               :type 'user-error))
+            (should (equal value (widget-value note)))
+            (should (or (get-char-property beg 'secret)
+                        (emacsvox-aural--password-at-p beg)))))))))
 
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here

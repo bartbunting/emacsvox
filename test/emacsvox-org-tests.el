@@ -70,6 +70,35 @@
        ,@body)
      (nreverse captured)))
 
+(defun emacsvox-test--org-command-output (command &optional prefix)
+  "Run COMMAND with PREFIX and collect speech packets and delivered plans."
+  (let* ((speaker (make-pipe-process :name "org-test" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-use-icons t)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         (current-prefix-arg prefix)
+         (this-command command)
+         (real-this-command command)
+         writes plans
+         (emacsvox-aural-plan-presented-hook (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process text) (when (eq process speaker) (push text writes)))))
+          (call-interactively command)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)))
+      (delete-process speaker))))
+
 (defun emacsvox-test--org-line-runs (&optional command arg)
   "Return final TTS runs for COMMAND with ARG, defaulting to line reading."
   (let ((tts-stop-immediately nil)
@@ -630,12 +659,10 @@
     org-up-element org-down-element org-up-heading
     org-next-link org-previous-link
     org-goto org-goto-ret org-goto-left org-goto-right org-goto-quit
-    org-metaleft org-metaright org-metaup org-metadown org-meta-return
-    org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown
     org-mark-element org-mark-subtree
     org-backward-paragraph org-forward-paragraph
     org-agenda-forward-block org-agenda-backward-block
-    org-cycle-list-bullet org-cycle org-shifttab
+    org-cycle-list-bullet
     org-overview org-content org-tree-to-indirect-buffer)
   "Native after-advice targets in the Org structure and folding slice.")
 
@@ -656,7 +683,7 @@
     org-agenda-sunrise-sunset org-agenda
     orgtbl-mode org-return
     org-table-next-field org-table-previous-field
-    org-table-next-row org-table-previous-row)
+    org-table-next-row)
   "Native after-advice targets in the Org agenda and table slice.")
 
 (defconst emacsvox-test--org-editing-after-targets
@@ -752,10 +779,10 @@
   "Agenda commands whose native result prefers Org's final message.")
 
 (defconst emacsvox-test--org-table-change-around-targets
-  '(org-table-delete-column org-table-move-column-left
+  '(org-table-delete-column org-table-move-column org-table-move-column-left
     org-table-move-column-right org-table-insert-column
     org-table-kill-row org-table-insert-row
-    org-table-move-row-up org-table-move-row-down
+    org-table-move-row org-table-move-row-up org-table-move-row-down
     org-table-paste-rectangle org-table-wrap-region
     org-table-insert-hline org-table-copy-down org-table-blank-field
     org-table-eval-formula org-table-recalculate org-table-sort-lines
@@ -814,7 +841,7 @@
   "Org link and refile commands with native result ownership.")
 
 (defconst emacsvox-test--org-visibility-around-targets
-  '(org-fold-reveal org-fold-show-children org-fold-show-subtree
+  '(org-cycle org-shifttab org-fold-reveal org-fold-show-children org-fold-show-subtree
     org-cycle-force-archived org-occur org-sparse-tree
     org-match-sparse-tree)
   "Org visibility and outline-search commands with native feedback.")
@@ -827,6 +854,10 @@
 
 (ert-deftest emacsvox-org-structure-advice-is-directly-registered ()
   "Org structure advice uses native advice directly."
+  (dolist (target '(org-metaleft org-metaright org-metaup org-metadown org-meta-return
+                    org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+      (should (advice-member-p function target))))
   (dolist (target emacsvox-test--org-structure-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -1538,17 +1569,34 @@
           'before))))))
 
 (ert-deftest emacsvox-org-cycle-keeps-table-feedback-unconditional ()
-  "Org visibility cycling always reports the current table cell."
-  (let* ((ems--interactive-fn-name nil)
-         events
-         (emacsvox-org-table-after-movement-function
-          (lambda () (push 'table-cell events))))
-    (cl-letf (((symbol-function 'org-at-table-p)
-               (lambda (&rest _) t))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-org-cycle-after))
-    (should (equal events '(table-cell)))))
+  "Direct and interactive cycling both call the selected reader once."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Blue | North |\n| Gold | South |\n")
+    (goto-char (point-min))
+    (search-forward "Blu")
+    (let* ((ems--interactive-fn-name nil)
+           (calls 0)
+           (emacsvox-org-table-after-movement-function
+            (lambda ()
+              (cl-incf calls)
+              (emacsvox-org-table-speak-current-element))))
+      (dolist (sample '(("TAB" "North" 2) ("<backtab>" "Blue" 1)))
+        (pcase-let* ((`(,key ,word ,column) sample)
+                     (command (key-binding (kbd key)))
+                     (output (emacsvox-test--org-command-output command))
+                     (wire (car output))
+                     (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+          (should (= 1 calls))
+          (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+          (should (string-search word wire))
+          (should (= column (org-table-current-column)))
+          (should (= column (plist-get facts :org-table-column)))
+          (should (eq 'table-navigation (plist-get facts :org-action)))
+          (setq calls 0)))
+      (let ((tts-quiet t)) (org-cycle))
+      (should (= 1 calls))
+      (should (= 2 (org-table-current-column))))))
 
 (ert-deftest emacsvox-org-cycle-nontable-feedback-is-target-aware ()
   "Only matching interactive non-table cycling submits the line."
@@ -1562,8 +1610,8 @@
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (push (cons content arguments) submissions))))
-        (emacsvox--advice-org-cycle-after)
-        (emacsvox--advice-org-shifttab-after))
+        (emacsvox--advice-org-cycle-around #'ignore)
+        (emacsvox--advice-org-shifttab-around #'ignore))
       (should (= (length submissions) 1))
       (should
        (equal
@@ -1583,7 +1631,7 @@
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq submission (cons content arguments)))))
-        (emacsvox--advice-org-cycle-after))
+        (emacsvox--advice-org-cycle-around #'ignore))
       (should
        (equal
         (plist-get (cdr submission) :facts)
@@ -1595,6 +1643,8 @@
 
 (ert-deftest emacsvox-org-agenda-table-advice-is-directly-registered ()
   "Org agenda and table advice uses native advice directly."
+  (should (advice-member-p #'emacsvox--advice-org-table-previous-row-around
+                           'org-table-previous-row))
   (dolist (target emacsvox-test--org-agenda-table-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -2080,6 +2130,320 @@
           (lambda () (push 'table-cell events))))
     (emacsvox--advice-org-table-next-field-after)
     (should (equal events '(table-cell)))))
+
+(ert-deftest emacsvox-org-table-copy-down-reports-only-the-result ()
+  "The intermediate row move sees the displaced value before Org replaces it."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Name | State |\n|------+-------|\n| Blue | North |\n| Gold | South |\n")
+    (goto-char (point-min))
+    (search-forward "Nor")
+    (let* ((org-table-copy-increment nil)
+           (emacsvox-org-table-after-movement-function #'emacsvox-org-table-speak-current-element)
+           (output (emacsvox-test--org-command-output 'org-table-copy-down))
+           (wire (car output))
+           (facts (mapcar #'emacsvox-aural-concrete-plan-facts (cadr output))))
+      (should (equal (org-table-get 3 2) "North"))
+      (should-not (string-search "South" wire))
+      (should (string-search "/yank-object." wire))
+      (should (string-search "North" wire))
+      (should-not (seq-find (lambda (f) (eq (plist-get f :org-action) 'table-navigation))
+                            facts))
+      (should (seq-find
+               (lambda (f)
+                 (and (eq (plist-get f :org-action) 'table-changed)
+                      (equal (plist-get f :org-table-row) 3)
+                      (equal (plist-get f :org-table-column) 2)))
+               facts)))))
+
+(defun emacsvox-test--org-queued-words (wire)
+  "Collect spoken words from the plain text packets in WIRE."
+  (cl-loop for line in (split-string wire "\n")
+           when (string-match "\\`q {\\(.*\\)}\\'" line)
+           append (split-string (match-string 1 line))))
+
+(ert-deftest emacsvox-org-table-shift-return-moves-up-without-overwriting ()
+  "Both forms of Shift Return must skip separators without copying a value."
+  (require 'emacsvox-keymap)
+  (dolist (key '("S-<return>" "S-RET"))
+    (with-temp-buffer
+      (let ((org-mode-map (copy-keymap org-mode-map))
+            (source (concat "Before\n| Name | State |\n|------+-------|\n"
+                            "| Blue | North |\n| Gold | South |\n| Grey | East  |\n"))
+            (emacsvox-org-table-after-movement-function
+             #'emacsvox-org-table-speak-current-element))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (emacsvox-org-update-keys)
+        (insert source)
+        (goto-char (point-min))
+        (search-forward "Sou")
+        (let ((command (key-binding (kbd key)))
+              (org-table-may-need-update nil))
+          (dolist (step '((2 "North") (1 "State") (1 "First row") (1 "First row")))
+            (pcase-let* ((before (point))
+                         (`(,wire ,plans) (emacsvox-test--org-command-output command))
+                         (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (equal source (buffer-string)))
+              (should (equal (org-table-current-line) (car step)))
+              (should (= 2 (org-table-current-column)))
+              (should-not (org-at-table-hline-p))
+              (should (= (length plans) 1))
+              (should (equal (emacsvox-test--org-queued-words wire) (split-string (cadr step))))
+              (should-not (string-search "/yank-object." wire))
+              (should (eq (plist-get facts :role) 'org-table))
+              (should (= (car step) (plist-get facts :org-table-row)))
+              (should (= 2 (plist-get facts :org-table-column)))
+              (if (equal (cadr step) "First row")
+                  (progn
+                    (should (= before (point)))
+                    (should-not (memq 'focus-entered (plist-get facts :events))))
+                (should (memq 'focus-entered (plist-get facts :events)))))))))))
+
+(ert-deftest emacsvox-org-table-previous-row-requires-a-data-field ()
+  "No new line or movement outside a table cell, including at the separator."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (let ((source "Before\n| Data |\n|------|\n| Row  |\n"))
+      (insert source)
+      (dolist (pos '(1 4 8 19))
+        (goto-char pos)
+        (should-error (emacsvox-test--org-command-output 'org-table-previous-row)
+                      :type 'user-error)
+        (should (= pos (point)))
+        (should (equal source (buffer-string)))))))
+
+(ert-deftest emacsvox-org-table-previous-row-keeps-point-without-matching-column ()
+  "Preserve point when the previous row lacks this field and alignment is off."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| One |\n| Two | Here |\n")
+    (search-backward "Here")
+    (let ((before (point)) (org-table-automatic-realign nil))
+      (should-error (call-interactively 'org-table-previous-row) :type 'user-error)
+      (should (= before (point)))
+      (should (equal "Here" (org-table-get nil nil))))))
+
+(ert-deftest emacsvox-org-table-move-describes-the-resulting-cell ()
+  "Use one table change for direct row and column moves and their Meta keys."
+  (dolist (step '(("M-<left>" nil 2 1)
+                  ("M-<right>" nil 2 3)
+                  ("M-<up>" nil 1 2)
+                  ("M-<down>" nil 3 2)
+                  (org-table-move-column (4) 2 1)
+                  (org-table-move-column nil 2 3)
+                  (org-table-move-row (4) 1 2)
+                  (org-table-move-row nil 3 2)
+                  (org-table-move-column-left nil 2 1)
+                  (org-table-move-row-down nil 3 2)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "| Blue | West  | 1 |\n| Gold | North | 2 |\n| Grey | South | 3 |\n")
+      (goto-char (point-min))
+      (search-forward "Nor")
+      (pcase-let* ((`(,key ,prefix ,row ,column) step)
+                   (command (if (symbolp key) key (key-binding (kbd key))))
+                   (`(,wire ,plans) (emacsvox-test--org-command-output command prefix))
+                   (plan (car plans)))
+        (ert-info ((format "%S" step))
+          (should (equal (org-table-get row column) "North"))
+          (should (equal (org-table-get nil nil) "North"))
+          (should (= 1 (length plans)))
+          (should (equal (emacsvox-test--org-queued-words wire) '("North")))
+          (should (string-search "/button." wire))
+          (should-not (string-search "/large-movement." wire))
+          (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (eq (plist-get facts :role) 'org-table))
+            (should (eq (plist-get facts :org-action) 'table-changed))
+            (should (equal (plist-get facts :events) '(state-changed)))
+            (should (= row (plist-get facts :org-table-row)))
+            (should (= column (plist-get facts :org-table-column)))))))))
+
+(ert-deftest emacsvox-org-table-move-error-does-not-report-success ()
+  "Keep the table and the original error when the row cannot move."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| North | West |\n")
+    (goto-char 4)
+    (should-not (emacsvox-test--capture-org-submissions
+                  (should-error (call-interactively 'org-table-move-row)
+                                :type 'user-error)))
+    (should (= (point) 4))
+    (should (equal (buffer-string) "| North | West |\n"))))
+
+(ert-deftest emacsvox-org-meta-table-keys-keep-only-the-edit-result ()
+  "Table editing through the Meta keys must not interrupt the new cell."
+  (dolist (step '(("M-S-<up>" "South" delete-object 2 2)
+                  ("M-S-<down>" "space" open-object 2 1)
+                  ("M-S-<left>" "2" delete-object 2 2)
+                  ("M-S-<right>" "space" open-object 2 2)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "| Name | State | Count |\n|------+-------+-------|\n"
+              "| Blue | North |     2 |\n| Gold | South |     4 |\n")
+      (goto-char (point-min))
+      (search-forward "Nort")
+      (pcase-let* ((`(,key ,word ,icon ,row ,column) step)
+                   (`(,wire ,plans)
+                    (emacsvox-test--org-command-output (key-binding (kbd key))))
+                   (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+        (should (= (length plans) 1))
+        (should (equal (emacsvox-test--org-queued-words wire) (list word)))
+        (should (string-search (format "/%s." icon) wire))
+        (should-not (string-search "/large-movement." wire))
+        (should (eq (plist-get facts :org-action) 'table-changed))
+        (should (= row (org-table-current-line) (plist-get facts :org-table-row)))
+        (should (= column (org-table-current-column) (plist-get facts :org-table-column)))
+        (should (equal (org-table-get row column)
+                       (if (equal word "space") "" word)))))))
+
+(ert-deftest emacsvox-org-meta-keys-keep-one-heading-edit-and-list-fallback ()
+  "Check delegated edits and a Meta command with no nested feedback."
+  (dolist (step '(("M-<down>" "Plan" 5 ("Plan") heading-edited)
+                  ("M-<right>" "Draft" 3 ("Draft") heading-edited)
+                  ("M-RET" "Pl" 3 ("an") heading-edited)
+                  ("M-<up>" "blue" 4 ("-" "blue") nil)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Work\n** Plan\n** Draft\n- red\n- blue\n")
+      (goto-char (point-min))
+      (pcase-let* ((`(,key ,source ,line ,expected ,action) step)
+                   (_ (search-forward source))
+                   (`(,wire ,plans)
+                    (emacsvox-test--org-command-output (key-binding (kbd key))))
+                   (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+        (should (= (line-number-at-pos) line))
+        (should (= (length plans) 1))
+        (should (equal (emacsvox-test--org-queued-words wire) expected))
+        (when action
+          (should (eq (plist-get facts :org-action) action))
+          (should (eq (plist-get facts :role) 'heading))
+          (should (equal (plist-get facts :events) '(object-changed)))
+          (should (= (org-outline-level) (plist-get facts :level))))))))
+
+(ert-deftest emacsvox-org-table-headers-distinguish-positions-with-equal-text ()
+  "Read each requested cell once even at the top or left edge."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Name | State |\n|------+-------|\n| Blue | Blue  |\n")
+    (dolist (sample '((1 1 ("Name") cell)
+                      (1 2 ("Name" "State") cell-with-row-header)
+                      (2 1 ("Name" "Blue") cell-with-column-header)
+                      (2 2 ("Blue" "State" "Blue") cell-with-both-headers)
+                      (2 1 ("Blue") cell emacsvox-org-table-speak-row-header-and-element)
+                      (1 2 ("State") cell emacsvox-org-table-speak-column-header-and-element)))
+      (pcase-let* ((`(,row ,column ,words ,presentation . ,command) sample))
+        (goto-char (point-min))
+        (org-table-goto-line row)
+        (org-table-goto-column column)
+        (let* ((output (emacsvox-test--org-command-output
+                        (or (car command) #'emacsvox-org-table-speak-both-headers-and-element)))
+               (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+          (should (equal (emacsvox-test--org-queued-words (car output)) words))
+          (should (eq (plist-get facts :org-table-presentation) presentation))
+          (should (= row (plist-get facts :org-table-row)))
+          (should (= column (plist-get facts :org-table-column))))))))
+
+(ert-deftest emacsvox-org-table-reads-empty-fields-and-skips-empty-titles ()
+  "Give empty values a word and identify the headers actually spoken."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "|      | Count |      |\n|------+-------+------|\n| Gold |       | West |\n|      |     2 |      |\n")
+    (dolist (sample '((1 1 ("space") cell)
+                      (2 2 ("Gold" "Count" "space") cell-with-both-headers)
+                      (2 3 ("Gold" "West") cell-with-row-header)
+                      (3 2 ("Count" "2") cell-with-column-header)
+                      (3 3 ("space") cell)
+                      (2 3 ("space") column-header emacsvox-org-table-speak-column-header)
+                      (3 2 ("space") row-header emacsvox-org-table-speak-row-header)))
+      (pcase-let ((`(,row ,column ,words ,presentation . ,command) sample))
+        (goto-char (point-min))
+        (org-table-goto-line row)
+        (org-table-goto-column column)
+        (pcase-let* ((before (point))
+                     (`(,wire ,plans)
+                      (emacsvox-test--org-command-output
+                       (or (car command) #'emacsvox-org-table-speak-both-headers-and-element))))
+          (should (= before (point)))
+          (should (equal words (emacsvox-test--org-queued-words wire)))
+          (should (= 1 (length plans)))
+          (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+            (should (eq (plist-get facts :org-table-presentation) presentation))
+            (should (= row (plist-get facts :org-table-row)))
+            (should (= column (plist-get facts :org-table-column)))))))))
+
+(ert-deftest emacsvox-org-table-custom-empty-phrase ()
+  "Read an empty value or requested header with the shared wording."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Name |      |\n|------+------|\n| Gold |      |\n| Blue | West |\n")
+    (goto-char (point-min))
+    (search-forward "Gold")
+    (org-table-goto-column 2)
+    (let ((emacsvox-table-reader-empty-cell-phrase "No value"))
+      (dolist (command '(emacsvox-org-table-speak-current-element
+                         emacsvox-org-table-speak-column-header
+                         emacsvox-org-table-speak-both-headers-and-element
+                         org-table-move-row))
+        (let* ((output (emacsvox-test--org-command-output command))
+               (words (emacsvox-test--org-queued-words (car output))))
+          (should (equal words (if (eq command 'emacsvox-org-table-speak-both-headers-and-element)
+                                   '("Gold" "No" "value")
+                                 '("No" "value"))))))
+      (should (equal (org-table-get 3 2) "")))
+    (let ((emacsvox-table-reader-empty-cell-phrase "  "))
+      (should (equal (emacsvox-test--org-queued-words
+                      (car (emacsvox-test--org-command-output
+                            'emacsvox-org-table-speak-current-element)))
+                     '("space"))))))
+
+(ert-deftest emacsvox-org-table-separator-has-no-cell-coordinates ()
+  "Review the horizontal rule in place even in a table with no data."
+  (dolist (text '("| Name | Size |\n|------+------|\n| Gold |    2 |\n" "|------+------|\n"))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert text)
+      (goto-char (point-min))
+      (search-forward "+")
+      (let ((before (point)))
+        (dolist (command '(emacsvox-org-table-speak-current-element
+                           emacsvox-org-table-speak-row-header
+                           emacsvox-org-table-speak-column-header
+                           emacsvox-org-table-speak-coordinates
+                           emacsvox-org-table-speak-both-headers-and-element
+                           emacsvox-org-table-speak-row-header-and-element
+                           emacsvox-org-table-speak-column-header-and-element))
+          (pcase-let ((`(,wire ,plans) (emacsvox-test--org-command-output command)))
+            (should (= before (point)))
+            (should (equal text (buffer-string)))
+            (should (equal (emacsvox-test--org-queued-words wire) '("Table" "separator")))
+            (should (= 1 (length plans)))
+            (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (eq 'org-table (plist-get facts :role)))
+              (should (eq 'table-inspection (plist-get facts :org-action)))
+              (dolist (key '(:org-table-presentation :org-table-row :org-table-column))
+                (should-not (plist-member facts key))))))))))
+
+(ert-deftest emacsvox-org-table-review-preserves-the-next-edit ()
+  "Review the field from its middle, then type at the original position."
+  (dolist (command '(emacsvox-org-table-speak-current-element
+                     emacsvox-org-table-speak-both-headers-and-element
+                     emacsvox-org-table-speak-row-header-and-element
+                     emacsvox-org-table-speak-column-header-and-element))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "| Name | State |\n|------+-------|\n| Blue | North |\n")
+      (goto-char (point-min))
+      (search-forward "Nor")
+      (let* ((point-before (point))
+             (output (emacsvox-test--org-command-output command))
+             (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+        (should (string-search "North" (car output)))
+        (should (eq 'table-inspection (plist-get facts :org-action)))
+        (should (= 2 (plist-get facts :org-table-row)))
+        (should (= 2 (plist-get facts :org-table-column)))
+        (should (= point-before (point)))
+        (insert "X")
+        (should (equal "NorXth" (org-table-get nil nil)))))))
 
 (ert-deftest emacsvox-org-table-presentation-is-semantic-and-contextual ()
   "Table inspection and movement identify the cell, coordinates, and occasion."
@@ -2571,6 +2935,52 @@
           :org-action source-block-navigation)))
       (should (eq (plist-get (cdar submissions) :occasion) 'navigation)))))
 
+(ert-deftest emacsvox-org-shift-arrows-report-the-command-they-ran-once ()
+  "Keep the actual state, bullet or list destination after a Shift arrow."
+  (dolist (step '(("Buy" "S-<right>" "DONE Buy" ("DONE") todo-changed state-change)
+                  ("Buy" "S-<left>" "** Buy" ("State" "unset") todo-changed state-change)
+                  ("red" "S-<right>" "+ red" ("+" "red") list-style-changed state-change)
+                  ("red" "S-<down>" "- blue" ("-" "blue") item-navigation navigation)
+                  ("blue" "S-<up>" "- red" ("-" "red") item-navigation navigation)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Work\n** TODO Buy\n- red\n- blue\n")
+      (goto-char (point-min))
+      (let ((org-support-shift-select nil)
+            (org-use-fast-todo-selection nil)
+            (org-log-done nil))
+        (pcase-let* ((`(,source ,key ,result ,words ,action ,occasion) step)
+                     (_ (search-forward source))
+                     (`(,wire ,plans)
+                      (emacsvox-test--org-command-output (key-binding (kbd key))))
+                     (plan (car plans)))
+          (should (string-search result (thing-at-point 'line t)))
+          (should (= (length plans) 1))
+          (should (equal (emacsvox-test--org-queued-words wire) words))
+          (should (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :org-action)
+                      action))
+          (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
+                      occasion)))))))
+
+(ert-deftest emacsvox-org-shift-right-leaves-a-blocked-task-alone ()
+  "Let Org explain the blocking child without confirming a state change."
+  (with-temp-buffer
+    ;; Org signals a blocked edit only when called interactively.
+    (let ((noninteractive nil)
+          (org-enforce-todo-dependencies t)
+          (org-blocker-hook nil)
+          (org-treat-S-cursor-todo-selection-as-state-change t)
+          (org-use-fast-todo-selection nil))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* TODO Project\n** TODO Buy\n")
+      (goto-char (point-min))
+      (let ((submissions
+             (emacsvox-test--capture-org-submissions
+               (should-error (call-interactively (key-binding (kbd "S-<right>")))
+                             :type 'user-error))))
+        (should-not submissions)
+        (should (equal "TODO" (org-get-todo-state)))))))
+
 (ert-deftest emacsvox-org-todo-feedback-reports-current-state ()
   "Interactive TODO changes submit the resulting state once."
   (let ((ems--interactive-fn-name 'org-todo)
@@ -2702,6 +3112,44 @@
          (car
           (plist-get arguments :compatibility-actions)))
         'large-movement)))))
+
+(ert-deftest emacsvox-org-capture-save-and-cancel-match-the-stored-note ()
+  "C-c C-k also calls finalization.  Only a stored note should signal Save."
+  (dolist (case '(cancel save))
+    (let* ((file (make-temp-file "org-capture-" nil ".org" "* Existing\n"))
+           (org-capture-templates (list (list "t" "Test" 'entry (list 'file file) "* Note %?")))
+           (org-capture-last-stored-marker (make-marker))
+           (org-capture-plist nil)
+           (org-capture-bookmark nil)
+           (org-capture-after-finalize-hook nil)
+           (org-capture-prepare-finalize-hook nil)
+           (org-mode-hook (remq #'emacsvox-org-mode-setup org-mode-hook))
+           (org-note-abort nil)
+           (kill-ring nil)
+           (kill-ring-yank-pointer nil)
+           (interprogram-cut-function nil)
+           (tts-quiet t)
+           (cancel (eq case 'cancel)))
+      (unwind-protect
+          (save-window-excursion
+            (org-capture nil "t")
+            (insert "sample")
+            (pcase-let* ((command (key-binding (kbd (if cancel "C-c C-k" "C-c C-c"))))
+                         (`(,wire ,plans) (emacsvox-test--org-command-output command))
+                         (actions (delq nil (mapcar
+                                             (lambda (plan)
+                                               (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                          :org-action))
+                                             plans))))
+              (should (equal actions (if cancel '(capture-cancelled) '(capture-saved))))
+              (should (string-search (if cancel "/close-object." "/save-object.") wire))
+              (should-not (string-search (if cancel "/save-object." "/close-object.") wire))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (should (equal (not (search-forward "Note sample" nil t)) cancel)))))
+        (when-let* ((base (find-buffer-visiting file)))
+          (with-current-buffer base (set-buffer-modified-p nil) (kill-buffer)))
+        (delete-file file)))))
 
 (ert-deftest emacsvox-org-capture-lifecycle-cues-remain-unconditional ()
   "Finalizing and cancelling captures submit their lifecycle cues natively."
@@ -2989,6 +3437,40 @@
         (search-forward "Two")
         (let ((last-command 'self-insert-command))
           (emacsvox-speak-line-with-speaker (lambda (s) (should (equal s "└── Two")))))))))
+
+(ert-deftest emacsvox-org-ebook-follow-never-deletes-the-mark ()
+  "Org passes a prefix to the link handler.  Following a link only opens it."
+  (require 'emacsvox-eww)
+  (save-window-excursion
+    (let ((emacsvox-eww-marks (make-hash-table :test #'equal))
+          (emacsvox-eww-marks-file (make-temp-file "emacsvox-book-marks-"))
+          (emacsvox-speak-messages nil)
+          (tts-quiet t)
+          (emacsvox-use-icons nil))
+      (unwind-protect
+          (with-temp-buffer
+            (let ((eww-mode-hook nil)) (eww-mode))
+            (setq-local eww-data '(:url "file:///example/reader.html"
+                                   :source "First\nSaved place\n"))
+            (let ((inhibit-read-only t)) (insert "First\nSaved place\n"))
+            (let ((book (current-buffer)))
+              (puthash "place" (make-emacsvox-eww-mark
+                                :type 'local-file :book "/example/reader.html"
+                                :name "place" :point 7)
+                       emacsvox-eww-marks)
+              (dolist (prefix '(nil (4) (16)))
+                (with-current-buffer book (goto-char (point-min)))
+                (with-temp-buffer
+                  (switch-to-buffer (current-buffer))
+                  (emacsvox-test--activate-org-mode #'org-mode)
+                  (insert "[[ebook:place][My book]]")
+                  (goto-char 3)
+                  (let ((current-prefix-arg prefix))
+                    (call-interactively (key-binding (kbd "C-c C-o"))))
+                  (should (gethash "place" emacsvox-eww-marks))
+                  (should (eq book (window-buffer)))
+                  (should (looking-at "Saved place"))))))
+        (delete-file emacsvox-eww-marks-file)))))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

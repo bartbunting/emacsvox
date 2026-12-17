@@ -59,9 +59,10 @@
 (declare-function markdown-heading-at-point "markdown-mode")
 (declare-function markdown-outline-level "markdown-mode")
 (declare-function markdown-link-at-pos "markdown-mode")
-(declare-function markdown-link-url "markdown-mode")
+(declare-function markdown-reference-definition "markdown-mode")
+(declare-function markdown--unhex-url-string "markdown-mode")
 (declare-function markdown-wiki-link-p "markdown-mode")
-(declare-function markdown-wiki-link-alias "markdown-mode")
+(defvar markdown-wiki-link-alias-first)
 
 ;;;  Customization:
 
@@ -122,24 +123,39 @@
 
 ;;;  Heading helpers:
 
+(defun emacsvox-markdown--heading-text (start end)
+  "Copy a heading title with its source voices and protected spans."
+  (save-match-data
+    (string-trim (emacsvox-aural-source-substring start end))))
+
+(defun emacsvox-markdown--setext-title-p (start)
+  "Check whether the line at START can supply an underlined heading title."
+  (save-match-data
+    (save-excursion
+      (goto-char start)
+      (not (or (looking-at-p "[ \t]*$")
+               (emacsvox-markdown--at-list-item-p)
+               (emacsvox-markdown--at-code-fence-p)
+               (emacsvox-markdown--at-horizontal-rule-p))))))
+
 (defun emacsvox-markdown--heading-data ()
   "Return heading level and text at point, or nil outside a heading."
   (save-excursion
     (beginning-of-line)
     (cond
-     ((looking-at "^\\(#+\\)[ \t]+\\(.*?\\)[ \t]*#*[ \t]*$")
+     ((looking-at "^\\(#+\\)[ \t]+\\(.*?\\)\\(?:[ \t]+#+\\)?[ \t]*$")
       (list
        :level (length (match-string 1))
-       :text (string-trim (match-string-no-properties 2))))
+       :text (emacsvox-markdown--heading-text (match-beginning 2) (match-end 2))))
      ((and
        (< (line-end-position) (point-max))
        (save-excursion
          (forward-line 1)
-         (looking-at "^[ \t]*\\([=-]+\\)[ \t]*$")))
+         (looking-at "^[ \t]*\\(=+\\|-+\\)[ \t]*$"))
+       (emacsvox-markdown--setext-title-p (point)))
       (let ((text
-             (string-trim
-              (buffer-substring-no-properties
-               (line-beginning-position) (line-end-position)))))
+             (emacsvox-markdown--heading-text
+              (line-beginning-position) (line-end-position))))
         (save-excursion
           (forward-line 1)
           (list
@@ -147,17 +163,17 @@
            :text text))))
      ((and (fboundp 'markdown-heading-at-point)
            (fboundp 'markdown-outline-level))
-      (when (markdown-heading-at-point)
+      (when (and (markdown-heading-at-point)
+                 (or (not (match-beginning 1))
+                     (emacsvox-markdown--setext-title-p (match-beginning 1))))
         ;; The predicate sets header match data; its return value is boolean.
         ;; Group 1 is Setext text, including when point is on its underline.
-        (let ((heading (or (match-string-no-properties 1)
-                           (match-string-no-properties 5)))
-              (underline (and (match-beginning 1)
-                              (> (line-beginning-position) (match-beginning 1)))))
-          (list
-           :level (markdown-outline-level)
-           :text (string-trim heading)
-           :underline underline)))))))
+        (let* ((group (if (match-beginning 1) 1 5))
+               (heading (emacsvox-markdown--heading-text
+                         (match-beginning group) (match-end group)))
+               (underline (and (match-beginning 1)
+                               (> (line-beginning-position) (match-beginning 1)))))
+          (list :level (markdown-outline-level) :text heading :underline underline)))))))
 
 (defun emacsvox-markdown--get-heading-info (&optional line)
   "Return spoken heading information at point.
@@ -349,7 +365,9 @@ as the optional argument to `emacsvox-speak-line'."
   "Return non-nil if point is at a table separator line."
   (save-excursion
     (beginning-of-line)
-    (looking-at-p "^[ \t]*|[ \t]*[-:]+[ \t]*|")))
+    (and (looking-at-p "^[ \t]*|[ \t]*[-:]+[ \t]*|")
+         (emacsvox-markdown--table-separator-p
+          (buffer-substring-no-properties (point) (line-end-position))))))
 
 (defun emacsvox-markdown--at-reference-link-def-p ()
   "Return non-nil if point is at a reference link definition."
@@ -619,19 +637,58 @@ When reading mode is active, strip markup from speech."
         'markdown-heading-navigated))))
  (push (list target :after advice-function) emacsvox-markdown--advice))
 
+(defun emacsvox-markdown--link-label (start end)
+  "Read a link label from its source, keeping voices inside markup."
+  ;; Expand password masks before a string of stars can become emphasis.
+  (emacsvox-markdown--table-plain-text
+   (emacsvox-aural--describe-passwords
+    (emacsvox-aural-source-substring start end))))
+
+(defun emacsvox-markdown--link-target (link label-start)
+  "Read the source destination of an unlabeled LINK with optional LABEL-START."
+  (pcase-let ((`(,begin ,end ,text ,url ,ref ,title ,_) link))
+    (cond
+     (ref
+      ;; Reference definitions can be far from the link at point.
+      (if-let* ((definition (markdown-reference-definition
+                             (if (string-empty-p ref) text ref))))
+          (emacsvox-aural-source-substring (nth 1 definition) (nth 2 definition))
+        (emacsvox-aural-source-substring (- end 1 (length ref)) (1- end))))
+     ((and url label-start)
+      ;; Use the parsed end, which also covers parentheses in the URL.
+      ;; Decode spaces only after capturing source properties and masks.
+      (let* ((raw (string-trim (emacsvox-aural-source-substring
+                                (+ label-start (length text) 2) (1- end))))
+             (address (cond
+                       ((and (string-prefix-p "<" raw) (string-suffix-p ">" raw))
+                        (substring raw 1 -1))
+                       (title (substring raw 0 (string-search " " raw)))
+                       (t raw))))
+        (if (fboundp 'markdown--unhex-url-string)
+            (markdown--unhex-url-string address)
+          address)))
+     (url
+      (let ((start (if (eq (char-after begin) ?<) (1+ begin) begin)))
+        (emacsvox-aural-source-substring start (+ start (length url))))))))
+
 (defun emacsvox-markdown--link-text ()
   "Return the selected link's label, or its destination when unlabeled."
   (save-match-data
     (if (markdown-wiki-link-p)
-        (emacsvox-markdown--table-plain-text (markdown-wiki-link-alias))
+        ;; Wiki link groups 3 and 5 are the two sides of the separator.
+        (let ((group (if (or markdown-wiki-link-alias-first
+                             (not (match-beginning 5))) 3 5)))
+          (emacsvox-markdown--link-label (match-beginning group) (match-end group)))
       (let* ((link (markdown-link-at-pos (point)))
-             (label (and (nth 2 link)
-                         (string-trim
-                          (emacsvox-markdown--table-plain-text (nth 2 link))))))
+             (text (nth 2 link))
+             ;; An image starts with ![ and an ordinary link with [.
+             (start (and text (+ (car link) (if (nth 6 link) 2 1))))
+             (label (when start
+                      (string-trim
+                       (emacsvox-markdown--link-label start (+ start (length text)))))))
         (when (car link)
           (or (and label (not (string-empty-p label)) label)
-              (markdown-link-url)
-              (nth 4 link)
+              (emacsvox-markdown--link-target link start)
               "Unnamed link"))))))
 
 (cl-loop
@@ -974,7 +1031,7 @@ Outer-pipe tables may omit the header delimiter."
                      (pcase (char-after)
                        (?\( (emacsvox-markdown--table-delimited-end ?\( ?\)))
                        (?\[ (emacsvox-markdown--table-delimited-end ?\[ ?\])))))
-          (cons (buffer-substring-no-properties (1+ start) (1- end)) finish))))))
+          (cons (buffer-substring (1+ start) (1- end)) finish))))))
 
 (defun emacsvox-markdown--table-plain-text (text)
   "Return logical TEXT, preserving literal code and escaped punctuation.
@@ -988,7 +1045,7 @@ literal; cell values are never truncated to their displayed width."
 	(while (not (eobp))
           (cond
            ((looking-at "\\\\\\([[:punct:]]\\)")
-            (push (match-string-no-properties 1) pieces)
+            (push (match-string 1) pieces)
             (goto-char (match-end 0)))
            ((eq (char-after) ?`)
             (let* ((begin (point)) (width (skip-chars-forward "`"))
@@ -997,9 +1054,9 @@ literal; cell values are never truncated to their displayed width."
 		(when (= width (- (match-end 0) (match-beginning 0)))
                   (setq close (match-beginning 0) finish (match-end 0))))
               (if close
-                  (progn (push (buffer-substring-no-properties start close) pieces)
+                  (progn (push (buffer-substring start close) pieces)
 			 (goto-char finish))
-		(push (buffer-substring-no-properties begin start) pieces)
+		(push (buffer-substring begin start) pieces)
 		(goto-char start))))
            ((when-let* ((link (emacsvox-markdown--table-link)))
               (push (emacsvox-markdown--table-plain-text (car link)) pieces)
@@ -1009,12 +1066,14 @@ literal; cell values are never truncated to their displayed width."
                  (or (bobp) (save-excursion
                               (backward-char) (looking-at-p "[^[:alnum:]_]")))
                  (looking-at "\\(__?\\)\\([^_ \t\n]\\(?:.*?[^ \t\n]\\)?\\)\\(\\1\\)\\(?:\\'\\|[^[:alnum:]_]\\)"))
-            (push (match-string-no-properties 2) pieces)
+            (push (match-string 2) pieces)
             (goto-char (match-end 3)))
            ((looking-at "\\(\\*\\*\\|~~\\|\\*\\)\\([^ \t\n].*?\\)\\1")
-            (push (match-string-no-properties 2) pieces)
+            (push (match-string 2) pieces)
             (goto-char (match-end 0)))
-           (t (push (string (char-after)) pieces) (forward-char))))
+           (t
+            (push (buffer-substring (point) (1+ (point))) pieces)
+            (forward-char))))
 	(apply #'concat (nreverse pieces))))))
 
 (defun emacsvox-markdown--table-snapshot ()

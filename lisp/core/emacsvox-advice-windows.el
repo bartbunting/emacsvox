@@ -38,41 +38,132 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+(declare-function emacsvox-aural--buffer-entry-facts "emacsvox-aural-provider-workflows"
+                  (buffer))
+
+(defun emacsvox--speak-scrolled-window ()
+  "Read the selected window at its actual size and scroll position."
+  (let ((text (emacsvox-get-window-contents))
+        (module (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
+        (actions (list (emacsvox-aural-compatibility-icon 'scroll))))
+    (if (string-empty-p text)
+        (emacsvox-aural-submit-actions
+         :module module :occasion 'navigation :compatibility-actions actions)
+      (emacsvox-aural-submit
+       text :module module :occasion 'navigation :compatibility-actions actions))))
+
+(defun emacsvox--advice-scroll-other-window-around (original &rest arguments)
+  "Read the window scrolled by ORIGINAL with ARGUMENTS.
+The window selector can display a buffer or return a different window
+on a second call.  Remember Emacs's choice during the command."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(scroll-other-window scroll-other-window-up
+                                  scroll-other-window-down))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let* ((selector (symbol-function 'other-window-for-scrolling))
+             target
+             (result
+              (cl-letf (((symbol-function 'other-window-for-scrolling)
+                         (lambda ()
+                           (let ((window (funcall selector)))
+                             (unless target (setq target window))
+                             window))))
+                (apply original arguments))))
+        (when (window-live-p target)
+          (with-selected-window target (emacsvox--speak-scrolled-window)))
+        result))))
 
 (defun emacsvox--advice-find-file-after (&rest _)
   "Play an auditory icon if possible."
   (when (ems-interactive-p 'find-file)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'open-object)))
+
+(defvar emacsvox--batch-save-observer nil
+  "Function to call for each completed save in an interactive batch.")
+
+(defun emacsvox--present-save ()
+  "Confirm a completed save without repeating Emacs's file messages."
+  (emacsvox-aural-submit-actions
+   :module 'core :occasion 'state-change :facts '(:events (operation-completed))
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon 'save-object))))
+
+(defun emacsvox--advice-save-buffer-around (original &rest arguments)
+  "Confirm a write by ORIGINAL, including a save from an indirect buffer."
+  (let ((report (if (ems-interactive-p 'save-buffer)
+                    #'emacsvox--present-save
+                  emacsvox--batch-save-observer)))
+    (if (not report) (apply original arguments)
+      ;; The return value also covers an unchanged buffer.  A hook can
+      ;; edit the buffer again immediately after a successful write.
+      (let* ((base (or (buffer-base-buffer) (current-buffer)))
+             (saved nil)
+             (observe (lambda () (setq saved t))))
+        (unwind-protect
+            (progn
+              (with-current-buffer base (add-hook 'after-save-hook observe nil t))
+              (prog1 (apply original arguments)
+                (when saved (funcall report))))
+          (when (buffer-live-p base)
+            (with-current-buffer base (remove-hook 'after-save-hook observe t))))))))
+
+(defun emacsvox--advice-save-some-buffers-around (original &rest arguments)
+  "Confirm once if ORIGINAL saved at least one buffer."
+  (if (not (ems-interactive-p 'save-some-buffers)) (apply original arguments)
+    (let* ((saved nil)
+           (emacsvox--batch-save-observer (lambda () (setq saved t))))
+      (prog1 (apply original arguments)
+        (when saved (emacsvox--present-save))))))
 
 (defun emacsvox--advice-kill-buffer-around (original &rest arguments)
   "Announce the destination after ORIGINAL finishes killing a buffer.
 Consume the interactive marker before cleanup can kill related buffers."
-  (let* ((interactive (ems-interactive-p 'kill-buffer))
+  (let* ((interactive (or (ems-interactive-p 'kill-buffer)
+                          (ems-interactive-p 'kill-current-buffer)))
          (result (apply original arguments)))
     (when (and interactive result)
-      (emacsvox-icon 'close-object)
-      (tts-stop 'all)
-      (emacsvox-speak-mode-line))
+      (emacsvox-speak--destination 'close-object 'all))
     result))
 
 (defun emacsvox--advice-pop-to-buffer-after (&rest _)
   "Announce an interactive buffer pop."
   (when (ems-interactive-p 'pop-to-buffer)
-    (emacsvox-icon 'tick-tick) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'tick-tick)))
 
 (defun emacsvox--advice-scratch-buffer-after (&rest _)
   "Announce switching to the scratch buffer."
   (when (ems-interactive-p 'scratch-buffer)
-    (emacsvox-icon 'tick-tick) (emacsvox-speak-mode-line)))
+    (emacsvox-speak--destination 'tick-tick)))
 
-(defun emacsvox--advice-display-buffer-after (buffer-or-name &rest _)
-  "Announce interactively displaying BUFFER-OR-NAME."
-  (when (ems-interactive-p 'display-buffer)
-    (emacsvox-icon 'open-object)
-    (message "Displayed %s"
-             (if (bufferp buffer-or-name)
-                 (buffer-name buffer-or-name)
-               buffer-or-name))))
+(defvar emacsvox-last-message)
+
+(defun emacsvox--present-displayed-window (window module)
+  "Report the actual WINDOW displayed by MODULE, including a suppressed display."
+  (let* ((buffer (and (window-live-p window) (window-buffer window)))
+         (text (if buffer
+                   (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
+                 "No window opened"))
+         (facts (if buffer
+                    (append (emacsvox-aural--buffer-entry-facts buffer)
+                            '(:events (operation-completed)))
+                  '(:events (operation-failed)))))
+    (cl-flet ((report ()
+                (emacsvox-speak--echo-result
+                 module text facts 'state-change (and buffer 'open-object))))
+      ;; Each explicit display deserves its result, even for the same
+      ;; window.  Keep the normal message filters and cache new results.
+      (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+          (let ((emacsvox-last-message nil)) (report))
+        (report)))))
+
+(defun emacsvox--advice-display-buffer-around (original &rest arguments)
+  "Report the window returned by interactive calls to ORIGINAL with ARGUMENTS."
+  (let* ((interactivep (ems-interactive-p 'display-buffer))
+         (window (apply original arguments)))
+    (when interactivep (emacsvox--present-displayed-window window 'core))
+    window))
 
 (defun emacsvox--advice-make-frame-command-after (&rest _)
   "Announce interactively creating a frame."
@@ -94,11 +185,21 @@ Consume the interactive marker before cleanup can kill related buffers."
   (when (ems-interactive-p 'rename-uniquely)
     (emacsvox-speak-mode-line)))
 
-(defun emacsvox--advice-delete-other-windows-after (&rest _)
-  "Announce interactively deleting all other windows."
-  (when (ems-interactive-p 'delete-other-windows)
-    (message "Deleted all other windows")
-    (emacsvox-icon 'window-resize) (emacsvox-speak-mode-line)))
+(defun emacsvox--advice-delete-other-windows-around (original &rest arguments)
+  "Announce the windows ORIGINAL actually deletes with ARGUMENTS.
+Protected windows can remain, and a window parameter can veto the command."
+  (if (not (ems-interactive-p 'delete-other-windows))
+      (apply original arguments)
+    (let* ((before (window-list nil 'nomini))
+           (result (apply original arguments))
+           (deleted (cl-count-if-not #'window-live-p before)))
+      ;; Emacs can already explain why no other window was deleted.
+      (when (> deleted 0)
+        (if (one-window-p 'nomini)
+            (message "Deleted all other windows")
+          (message "Deleted %d window%s" deleted (if (= deleted 1) "" "s"))))
+      (emacsvox-speak--destination (and (> deleted 0) 'window-resize))
+      result)))
 
 (defun emacsvox--advice-split-window-vertically-after (&rest _)
   "Announce an interactive vertical window split."
@@ -107,10 +208,14 @@ Consume the interactive marker before cleanup can kill related buffers."
              (window-height))
     (emacsvox-speak-mode-line)))
 
-(defun emacsvox--advice-delete-window-after (&rest _)
-  "Announce interactively deleting the selected window."
-  (when (ems-interactive-p 'delete-window)
-    (emacsvox-icon 'close-object) (emacsvox-speak-mode-line)))
+(defun emacsvox--advice-delete-window-around (original &rest arguments)
+  "Play the close cue only if ORIGINAL with ARGUMENTS removed the window."
+  (let* ((window (and (ems-interactive-p 'delete-window)
+                      (or (car arguments) (selected-window))))
+         (result (apply original arguments)))
+    (when window
+      (emacsvox-speak--destination (unless (window-live-p window) 'close-object)))
+    result))
 
 (defun emacsvox--advice-split-window-horizontally-after (&rest _)
   "Announce an interactive horizontal window split."
@@ -125,10 +230,15 @@ Consume the interactive marker before cleanup can kill related buffers."
   (emacsvox-speak-mode-line)
   (emacsvox-icon 'open-object))
 
-(defun emacsvox--advice-revert-buffer-quick-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'revert-buffer-quick)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+(defun emacsvox--advice-revert-buffer-quick-around (original &rest arguments)
+  "Announce a successful refresh by ORIGINAL, leaving a refusal quiet."
+  (if (not (ems-interactive-p 'revert-buffer-quick)) (apply original arguments)
+    (let* ((tick (buffer-chars-modified-tick))
+           (result (apply original arguments)))
+      ;; A mode-specific reverter can replace the contents and return nil.
+      (when (or result (/= tick (buffer-chars-modified-tick)))
+        (emacsvox-speak--destination 'open-object))
+      result)))
 
 (provide 'emacsvox-advice-windows)
 ;;; emacsvox-advice-windows.el ends here

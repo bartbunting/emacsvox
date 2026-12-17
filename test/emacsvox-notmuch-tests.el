@@ -3158,13 +3158,17 @@ Return the beginning of the inserted row."
       (forward-char 2)
       (recenter)
       (redisplay t)
-      (let ((origin (point)) (start (window-start)) said)
-        (cl-letf (((symbol-function 'emacsvox-aural-submit)
-                   (lambda (text &rest _) (setq said text))))
-          (dolist (key '("p" "n" "P" "N"))
-            (call-interactively (key-binding key))
-            (redisplay t)
-            (should (equal said (if (member key '("p" "P")) "Beginning of thread" "End of thread")))
+      (let ((origin (point)) (start (window-start))
+            (current-prefix-arg nil))
+        (dolist (key '("p" "n" "P" "N"))
+          (let (said)
+            (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text said))))
+              (call-interactively (key-binding key))
+              (redisplay t))
+            (should (equal said (if (member key '("p" "P"))
+                                    '("Beginning of thread")
+                                  '("End of thread"))))
             (should (= origin (point)))
             (should (= start (window-start)))))))))
 
@@ -5383,6 +5387,7 @@ Return the beginning of the inserted row."
             (should (equal interruptions (list (list main nil))))
             (should (= (length writes) 2))
             (should (eq (caar writes) main))))
+      (tts--cancel-process-tracked-dispatches main 'cancelled)
       (delete-process main)
       (delete-process notification))))
 
@@ -5573,6 +5578,168 @@ Return the beginning of the inserted row."
         :mail-action-kind refresh :events (refresh-failed))))
     (should-not
      (alist-get emacsvox-notmuch--search-process-property properties))))
+
+(ert-deftest emacsvox-notmuch-quoted-mail-uses-plain-and-html-depths ()
+  "Plain replies and nested block quotations use the same presentation."
+  (dolist (part '((:id 1 :content-type "text/plain"
+                   :content "Before\n> First\n> > Second\n>>> Third\n> Outer\nAfter\n")
+                  (:id 1 :content-type "text/html"
+                   :content "<p>Before</p><blockquote>First<blockquote>Second<blockquote>Third</blockquote></blockquote>Outer</blockquote><p>After</p>")))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (notmuch-show-mode)
+        (let ((notmuch-wash-citation-lines-prefix 10))
+          (emacsvox-notmuch-test--insert-quote-mail "example" (list part)))
+        (dolist (case '(("Before") ("First" 1 bolden-medium) ("Second" 2 lighten)
+                        ("Third" 3 lighten-extra) ("Outer" 1 bolden-medium) ("After")))
+          (ert-info ((format "%s %s" (plist-get part :content-type) (car case)))
+            (emacsvox-notmuch-test--find-text (car case))
+            (let* ((text (emacsvox-aural-prepare-text
+                          (emacsvox-aural-source-substring (point) (+ (point) (length (car case))))
+                          '(:role message-part :message-part-kind page)
+                          (emacsvox-aural-capture-context 'notmuch 'navigation)))
+                   (plan (get-text-property 0 emacsvox-aural-concrete-plan-property text))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+              (should (equal (car case) text))
+              (should (equal (plist-get facts :level) (cadr case)))
+              (if (cadr case)
+                  (progn
+                    (should (eq (plist-get facts :message-part-kind) 'quotation))
+                    (should (eq (emacsvox-aural-concrete-content-voice-request
+                                 (emacsvox-aural-concrete-plan-content plan)) (nth 2 case))))
+                (should (eq (plist-get facts :message-part-kind) 'page))))))))))
+
+(ert-deftest emacsvox-notmuch-hello-search-respects-field-protection ()
+  "Tab in either direction reads an ordinary query and protects a secret."
+  (save-window-excursion
+    (dolist (kind '(widget overlay text ordinary))
+      (ert-info ((format "Query type %s" kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (notmuch-hello-mode)
+          (let* ((inhibit-read-only t)
+                 (query "SampleQuery")
+                 (expected (if (eq kind 'ordinary) query "hidden value"))
+                 (tts-speaker-process (make-pipe-process :name "hello" :noquery t))
+                 (tts-notify-process tts-speaker-process)
+                 (tts-quiet nil) (tts-program "log-null") (emacsvox-use-icons nil)
+                 (emacsvox-speak-messages t)
+                 (emacsvox-aural-presentation-history nil)
+                 (emacsvox-aural-presentation-history-limit 10)
+                 (emacsvox-aural-diagnostic-log-file (make-temp-file "hello-test"))
+                 packets)
+            (unwind-protect
+                (progn
+                  (insert "Search: ")
+                  (let ((field (widget-create 'editable-field
+                                              :secret (and (eq kind 'widget) ?*)
+                                              :action #'notmuch-hello-search query)))
+                    (notmuch-hello-insert-buttons
+                     '((:name "Review" :query "tag:x" :count 2)))
+                    (widget-setup)
+                    (let ((beg (1+ (widget-field-start field)))
+                          (end (widget-field-end field)))
+                      (pcase kind
+                        ('text (put-text-property beg end 'secret ?*))
+                        ('overlay (overlay-put (make-overlay beg end) 'secret ?*))))
+                    (goto-char (point-min))
+                    (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                              ((symbol-function 'tts--protocol-queue-text)
+                               (lambda (text) (push text packets))))
+                      (dolist (key '("TAB" "TAB" "<backtab>"))
+                        (setq packets nil)
+                        (call-interactively (key-binding (kbd key)))
+                        (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                        (should (equal (apply #'concat (nreverse packets))
+                                       (if (eq (widget-at (point)) field)
+                                           (concat "Search field, " expected)
+                                         "Review, 2 messages")))))
+                    (should (eq (widget-at (point)) field))
+                    (should (equal (widget-value field) query)))
+                  (let ((history (prin1-to-string emacsvox-aural-presentation-history))
+                        (log (with-temp-buffer
+                               (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                               (buffer-string))))
+                    (dolist (output (list history log))
+                      (should (string-search expected output))
+                      (unless (eq kind 'ordinary)
+                        (should-not (string-search query output))))))
+              (delete-process tts-speaker-process)
+              (delete-file emacsvox-aural-diagnostic-log-file))))))))
+
+(ert-deftest emacsvox-notmuch-thread-navigation-reports-the-destination ()
+  "Read the actual thread, search result or search boundary after leaving Show."
+  (dolist (key '("n" "N" "M-n" "M-p" next-thread))
+    (dolist (last '(nil t))
+      (ert-info ((format "%s, last %S" key last))
+        (save-window-excursion
+          (let ((search (generate-new-buffer " *Search results*"))
+                (show (generate-new-buffer " *Thread*"))
+                (notmuch-show-mark-read-tags nil)
+                (emacsvox-notmuch-search-result-fields '(subject))
+                (emacsvox-use-icons t)
+                opened spoken)
+            (unwind-protect
+                (progn
+                  (switch-to-buffer search)
+                  (notmuch-search-mode)
+                  (let ((inhibit-read-only t))
+                    (emacsvox-notmuch-test--insert-search-result
+                     "First result" '(:thread "first" :subject "Clouds"))
+                    (let ((start (emacsvox-notmuch-test--insert-search-result
+                                  "Last result" '(:thread "last" :subject "Sunshine"))))
+                      (insert "End of search results.\n")
+                      (goto-char (if last start (point-min)))))
+                  (switch-to-buffer show)
+                  (notmuch-show-mode)
+                  (setq-local notmuch-show-parent-buffer search)
+                  (emacsvox-notmuch-test--insert-quote-mail
+                   "Only message" '((:id 1 :content-type "text/plain" :content "Hello world")))
+                  (emacsvox-notmuch-test--find-text "Hello")
+                  (let ((current-prefix-arg (and (member key '("n" "N")) '(4)))
+                        (msg '(:id "new" :match t :tags ("inbox") :date_relative "today"
+                               :headers (:From "Reader" :Subject "Destination")
+                               :body ((:id 1 :content-type "text/plain" :content "Body text")))))
+                    (cl-letf (((symbol-function 'notmuch--run-show)
+                               (lambda (&rest _) (list (list (list msg)))))
+                              ((symbol-function 'tts-speak)
+                               (lambda (text) (push text spoken))))
+                      (call-interactively
+                       (if (eq key 'next-thread)
+                           #'notmuch-show-next-thread
+                         (key-binding (kbd key))))))
+                  (when (eq major-mode 'notmuch-show-mode)
+                    (setq opened (current-buffer)))
+                  (should (= (length spoken) 1))
+                  (let* ((plan (emacsvox-aural-concrete-plan-at 0 (car spoken)))
+                         (context (emacsvox-aural-concrete-plan-context plan))
+                         (facts (emacsvox-aural-concrete-plan-facts plan)))
+                    (should (eq (plist-get context :module) 'notmuch))
+                    (if (or (and (equal key "M-n") (not last))
+                            (and (equal key "M-p") last))
+                        (progn
+                          (should opened)
+                          (should (equal (notmuch-show-get-message-id) "id:new"))
+                          (should (string-search "Body text" (car spoken)))
+                          (should (equal (plist-get facts :events) '(message-opened)))
+                          (should (eq (plist-get context :occasion) 'state-change)))
+                      (should (eq (current-buffer) search))
+                      (should (eq (plist-get context :occasion) 'navigation))
+                      (let ((boundary (or last (equal key "M-p"))))
+                        (should (equal (plist-get (notmuch-search-get-result) :thread)
+                                       (cond (last nil) (boundary "first") (t "last"))))
+                        (should (equal (car spoken)
+                                       (cond (last "End of search results")
+                                             (boundary "Beginning of search results")
+                                             (t "Sunshine"))))
+                        (should (equal (plist-get facts :events)
+                                       (if boundary '(operation-failed) '(focus-entered))))
+                        (when boundary
+                          (should (eq (plist-get facts :mail-view-kind) 'search)))))))
+              (when (buffer-live-p opened) (kill-buffer opened))
+              (when (buffer-live-p show) (kill-buffer show))
+              (when (buffer-live-p search) (kill-buffer search)))))))))
 
 (provide 'emacsvox-notmuch-tests)
 ;;; emacsvox-notmuch-tests.el ends here

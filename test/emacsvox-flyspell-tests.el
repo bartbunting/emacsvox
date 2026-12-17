@@ -214,6 +214,7 @@
         (ispell-process nil)
         (text-mode-hook (list (lambda () (flyspell-mode 1))))
         (message-mode-hook nil)
+        (message-auto-save-directory nil)
         (message-signature nil)
         (message-directory (make-temp-file "emacsvox-spelling-mail-" t))
         (notmuch-mua-user-agent-function nil)
@@ -270,6 +271,7 @@
   (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
   (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
         (ispell-process nil) (text-mode-hook nil) (message-mode-hook nil)
+        (message-auto-save-directory nil)
         (message-send-method-alist '((mail always always))) ; In-memory delivery.
         (message-mail-alias-type nil) (message-buffer-list nil)
         (emacsvox-use-icons t) (emacsvox-flyspell-use-tone t)
@@ -335,7 +337,8 @@
         (ispell-dictionary "en_AU")
         (ispell-process nil)
         (text-mode-hook nil)
-        (message-mode-hook nil))
+        (message-mode-hook nil)
+        (message-auto-save-directory nil))
     (unwind-protect
         (dolist (mode '(text-mode message-mode))
           (with-temp-buffer
@@ -406,7 +409,8 @@
   (skip-unless (executable-find "hunspell"))
   (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
   (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
-        (ispell-process nil) (text-mode-hook nil) (message-mode-hook nil))
+        (ispell-process nil) (text-mode-hook nil) (message-mode-hook nil)
+        (message-auto-save-directory nil))
     (unwind-protect
         (with-temp-buffer
           (message-mode)

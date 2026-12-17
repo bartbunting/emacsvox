@@ -48,10 +48,12 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function custom-file "cus-edit" (&optional no-error))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
 
 (require 'emacsvox-advice-input)
 
 (defvar emacsvox-speak--word-navigation-p)
+(defvar emacsvox-speak--passage-icon)
 (defvar emacsvox-aural-submission-facts nil
   "Dynamically bound semantic facts for the current speech submission.")
 (defvar emacsvox-aural-submission-occasion nil
@@ -97,13 +99,6 @@ DOCSTRING and BODY define the feedback function for each command."
 
 ;;;   Advice Replace
 
-(voice-setup-add-map '((query-replace voice-animate)))
-
-(emacsvox-advice--define-interactive-after-advice
-    (query-replace query-replace-regexp)
-    "Cue completion of an interactive query replacement."
-  (emacsvox-icon 'task-done))
-
 (require 'emacsvox-advice-search)
 
 (advice-add
@@ -114,83 +109,184 @@ DOCSTRING and BODY define the feedback function for each command."
  'replace-highlight :after #'emacsvox--advice-replace-highlight-after
  '((name . emacsvox)))
 
+(advice-add 'read-key :filter-args #'emacsvox-replace--protect-key-prompt
+            '((name . emacsvox-replace) (depth . -10)))
+
 ;;;  advice overlays
 
 ;;; Helpers:
 
-(defun ems--add-personality (start end voice &optional object)
-  "Apply personality VOICE."
-  (when
-      (and
-       (integerp start) (integerp end)
-       (not (= start end)))
-    (with-current-buffer
-        (if (bufferp object) object (current-buffer))
-      (with-silent-modifications
-        (put-text-property start end 'personality voice object)
-        ;; Overlay boundaries and inherited text properties move differently:
-        ;; Flyspell excludes typing at its end, but a sticky mirrored voice
-        ;; would spread into that typing and survive deletion of the overlay.
-        ;; Protect every character so shortening the overlay remains safe.
-        (let ((position start))
-          (while (< position end)
-            (let ((next (next-single-property-change
-                         position 'rear-nonsticky object end))
-                  (nonsticky (get-text-property
-                              position 'rear-nonsticky object)))
-              (unless (or (eq nonsticky t) (memq 'personality nonsticky))
-                (put-text-property position next 'rear-nonsticky
-                                   (cons 'personality nonsticky) object))
-              (setq position next))))))))
-
-(defun ems--remove-personality  (start end voice &optional object)
-  "Remove  personality. "
-  (when
-      (and
-       voice
-       (integerp start) (integerp end)
-       (not (= start end))
-       (eq voice (get-text-property start 'personality object)))
-    (with-current-buffer
-        (if (bufferp object) object (current-buffer))
-      (with-silent-modifications
-        (put-text-property start end 'personality nil object)))))
+(defun emacsvox--overlay-nonsticky (start end properties &optional object)
+  "Keep mirrored PROPERTIES on START through END out of following text.
+Protect every character since the overlay may shrink before insertion.
+Preserve other stickiness choices in OBJECT."
+  (while (< start end)
+    (let ((next (next-single-property-change start 'rear-nonsticky object end))
+          (nonsticky (get-text-property start 'rear-nonsticky object)))
+      (unless (eq nonsticky t)
+        (let ((missing (cl-set-difference properties nonsticky)))
+          (when missing
+            (put-text-property start next 'rear-nonsticky
+                               (append missing nonsticky) object))))
+      (setq start next))))
 
 (defvar ems--voiceify-overlays t
   "Voicify overlays")
 
-(defun ems--mirror-overlay-invisibility (buffer start end value)
-  "Mirror overlay VALUE between START and END in BUFFER for legacy readers.
-Org owns invisible text properties for link targets.  Its reader captures
-effective visibility from the original text and overlays at speech time."
-  (with-current-buffer buffer
-    (unless (derived-mode-p 'org-mode)
-      (save-restriction
-        (widen)
-        (with-silent-modifications
-          (put-text-property start end 'invisible value))))))
+(defun emacsvox--mirror-overlay-run (start end property marker value)
+  "Mirror VALUE for PROPERTY between START and END.
+Store the mirror and the source value in MARKER.  Keep later source
+changes if the mirror has been replaced in the meantime."
+  (let* ((source (get-text-property start property))
+         (record (get-text-property start marker))
+         (original (if (and record (equal (car record) source))
+                       (cdr record)
+                     source)))
+    (cond
+     ((and value (not (equal value original)))
+      (add-text-properties
+       start end (list property value marker (cons value original)))
+      (emacsvox--overlay-nonsticky start end (list property marker)))
+     (record
+      (put-text-property start end property original)
+      (remove-list-of-text-properties start end (list marker))))))
 
-(defun emacsvox--advice-remove-overlays-around
-    (original &rest arguments)
-  "Clean up properties mirrored from overlays."
-  (let ((ems--voiceify-overlays nil)
-        (beg (or (nth 0 arguments) (point-min)))
-        (end (or (nth 1 arguments) (point-max)))
-        (name (nth 2 arguments)))
-    (when (and (integerp beg) (zerop beg))
-      (setq beg (point-min)))
-    ;; `remove-overlays' accepts bounds just outside the accessible portion
-    ;; of a narrowed buffer.  Text-property primitives do not, so clamp only
-    ;; the mirrored-property cleanup and leave ORIGINAL's arguments intact.
-    (let ((property-beg (max (point-min) (min beg (point-max))))
-          (property-end (max (point-min) (min end (point-max)))))
-      (when (< property-beg property-end)
-        (if (eq name 'invisible)
-            (ems--mirror-overlay-invisibility
-             (current-buffer) property-beg property-end nil)
-          (with-silent-modifications
-            (put-text-property property-beg property-end name nil)))))
-    (apply original arguments)))
+(defun emacsvox--refresh-overlay-property (buffer start end property marker value-at)
+  "Refresh PROPERTY in BUFFER from START to END using VALUE-AT and MARKER.
+Check each overlay boundary so removing an overlay can reveal another."
+  (with-current-buffer buffer
+    (save-restriction
+      (widen)
+      (with-silent-modifications
+        (while (< start end)
+          (let ((next (min (next-overlay-change start)
+                           (next-single-property-change start property nil end)
+                           (next-single-property-change start marker nil end))))
+            (emacsvox--mirror-overlay-run
+             start next property marker (funcall value-at start))
+            (setq start next)))))))
+
+(defun ems--mirror-overlay-invisibility (buffer start end)
+  "Refresh visibility in BUFFER from START to END outside Org.
+Org manages its own link visibility."
+  (unless (with-current-buffer buffer (derived-mode-p 'org-mode))
+    (emacsvox--refresh-overlay-property
+     buffer start end 'invisible 'emacsvox--overlay-invisible
+     (lambda (position)
+       (let ((effective (get-char-property-and-overlay position 'invisible)))
+         (and (cdr effective) (car effective)))))))
+
+(defvar-local emacsvox--secret-overlays nil
+  "Secret overlays and their distinct speech masks in this buffer.")
+
+(put 'emacsvox--secret-overlays 'permanent-local t)
+(put 'emacsvox--mirror-secret-edits 'permanent-local-hook t)
+(put 'emacsvox--watch-secret-edits 'permanent-local-hook t)
+
+(defun emacsvox--watch-secret-edits ()
+  "Keep the next insertion protected after a major mode change.
+Emacs 30 and 31 can skip the first edit when the local hook survives
+a mode change but the global value of `after-change-functions' is nil."
+  (add-hook 'after-change-functions #'emacsvox--mirror-secret-edits nil t))
+
+(defun emacsvox--unwatch-secret-edits ()
+  "Stop watching edits when the last secret overlay goes away."
+  (remove-hook 'after-change-functions #'emacsvox--mirror-secret-edits t)
+  (remove-hook 'after-change-major-mode-hook #'emacsvox--watch-secret-edits t))
+
+(defun emacsvox--refresh-overlay-secrets (start end &optional released)
+  "Protect copies of text inserted under a secret overlay from START to END.
+When the mask RELEASED disappears, another overlay may still protect the
+same range.  Leave all other masks intact, including pasted copies."
+  (let ((property 'emacsvox--overlay-secret))
+    (with-silent-modifications
+      (while (< start end)
+        (let* ((next (min (next-overlay-change start)
+                          (next-single-property-change start property nil end)))
+               (mask (get-text-property start property)))
+          (when (eq mask released)
+            (let ((active (cl-loop for overlay in (overlays-at start)
+                                   thereis (alist-get overlay emacsvox--secret-overlays))))
+              (when (or mask active)
+                (put-text-property start next property active)
+                (when active (emacsvox--overlay-nonsticky start next (list property))))))
+          (setq start next))))))
+
+(defun emacsvox--mirror-secret-edits (start end old-length)
+  "Refresh new text from START to END and forget vanished overlays.
+A deletion of OLD-LENGTH characters can make overlays evaporate."
+  (when (> old-length 0)
+    (setq emacsvox--secret-overlays
+          (cl-delete-if-not (lambda (pair) (eq (overlay-buffer (car pair)) (current-buffer)))
+                            emacsvox--secret-overlays))
+    (unless emacsvox--secret-overlays
+      (emacsvox--unwatch-secret-edits)))
+  (when emacsvox--secret-overlays
+    (save-restriction
+      (widen)
+      (emacsvox--refresh-overlay-secrets start end))))
+
+(defun emacsvox--update-overlay-secret (overlay buffer start end active)
+  "Update protection on copies of BUFFER from START through END for OVERLAY.
+Use an anonymous marker while ACTIVE.  The actual value of `secret'
+can be a password character and must never be copied."
+  (with-current-buffer buffer
+    (save-restriction
+      (widen)
+      (if active
+          (progn
+            (unless (assq overlay emacsvox--secret-overlays)
+              (push (cons overlay (make-symbol "secret")) emacsvox--secret-overlays)
+              (add-hook 'after-change-major-mode-hook #'emacsvox--watch-secret-edits nil t)
+              (emacsvox--watch-secret-edits))
+            (emacsvox--refresh-overlay-secrets start end))
+        (when-let* ((mask (alist-get overlay emacsvox--secret-overlays)))
+          (setq emacsvox--secret-overlays (assq-delete-all overlay emacsvox--secret-overlays))
+          (emacsvox--refresh-overlay-secrets start end mask)
+          (unless emacsvox--secret-overlays
+            (emacsvox--unwatch-secret-edits)))))))
+
+(defun emacsvox--mirror-overlay-voice (buffer start end)
+  "Mirror the highest priority voiced overlay in BUFFER from START to END."
+  (emacsvox--refresh-overlay-property
+   buffer start end 'personality 'emacsvox--overlay-personality
+   (lambda (position)
+     (cl-loop for overlay in (overlays-at position t)
+              for face = (or (overlay-get overlay 'face)
+                             (overlay-get overlay 'font-lock-face))
+              thereis (and face (emacsvox--overlay-voice overlay face))))))
+
+(defun emacsvox--advice-remove-overlays-around (original &rest arguments)
+  "Clear only properties mirrored from the overlays ORIGINAL removes.
+ARGUMENTS name a selector, which need not be a speech or visibility
+property.  Emacs may split a matching overlay into two surviving pieces."
+  (if (not ems--voiceify-overlays)
+      (apply original arguments)
+    (let ((beg (or (nth 0 arguments) (point-min)))
+          (end (or (nth 1 arguments) (point-max)))
+          (name (nth 2 arguments)) (value (nth 3 arguments))
+          ranges)
+      (when (> beg end) (cl-rotatef beg end))
+      (dolist (overlay (overlays-in beg end))
+        (when (eq (overlay-get overlay name) value)
+          (let ((hidden (overlay-get overlay 'invisible))
+                (voice (emacsvox--overlay-voice
+                        overlay (or (overlay-get overlay 'face)
+                                    (overlay-get overlay 'font-lock-face)))))
+            (when (or hidden voice)
+              (push (list (max beg (overlay-start overlay))
+                          (min end (overlay-end overlay)) hidden voice)
+                    ranges)))))
+      (prog1 (let ((ems--voiceify-overlays nil))
+               (apply original arguments))
+        (save-restriction
+          ;; The native operation may have removed an overlay that
+          ;; extended outside the narrowing.
+          (widen)
+          (pcase-dolist (`(,start ,limit ,hidden ,voice) ranges)
+            (when (and hidden (< start limit))
+              (ems--mirror-overlay-invisibility (current-buffer) start limit))
+            (when voice (emacsvox--mirror-overlay-voice (current-buffer) start limit))))))))
 
 (advice-add
  'remove-overlays :around #'emacsvox--advice-remove-overlays-around
@@ -198,82 +294,78 @@ effective visibility from the original text and overlays at speech time."
 
 (defun emacsvox--overlay-voice (overlay face)
   "Return the voice to mirror for FACE on OVERLAY.
-Search highlights already reach the speech copy.  Mirroring them in
-the buffer would overwrite existing voices as the match moves."
-  (unless (or (eq overlay (bound-and-true-p isearch-overlay))
+Selection and search highlights already reach the speech copy.
+Mirroring them in the buffer would overwrite existing voices and
+carry the temporary highlight into the kill ring."
+  (unless (or (and (eq face 'region) (windowp (overlay-get overlay 'window)))
+              (eq overlay (bound-and-true-p isearch-overlay))
+              (eq overlay (bound-and-true-p replace-overlay))
               (memq face '(isearch isearch-fail lazy-highlight))
               (and (symbolp face)
                    (string-prefix-p "isearch-group-" (symbol-name face))))
     (tts-get-voice-for-face face)))
 
-(defun emacsvox--advice-delete-overlay-before (overlay)
-  "Augment voice lock."
-  (when ems--voiceify-overlays
-    (let* ((buffer (overlay-buffer overlay))
-           (start (overlay-start overlay))
-           (end (overlay-end overlay))
-           (voice
-            (emacsvox--overlay-voice overlay (overlay-get overlay 'face)))
-           (invisible (overlay-get overlay 'invisible)))
-      (when (and start end voice buffer)
-        (with-current-buffer buffer
-          (save-restriction
-            (widen) (ems--remove-personality start end voice buffer))))
-      (when (and start end invisible)
-        (ems--mirror-overlay-invisibility buffer start end nil)))))
+(defun emacsvox--advice-relocate-overlay-around (original overlay &rest arguments)
+  "Transfer the mirrored properties of OVERLAY after a successful move or deletion.
+Call ORIGINAL with ARGUMENTS unchanged.  Use the actual destination because
+Emacs can reverse, clamp or resolve marker arguments, even outside a narrowing."
+  (let ((source (overlay-buffer overlay))
+        (start (overlay-start overlay))
+        (end (overlay-end overlay))
+        (voice (and ems--voiceify-overlays
+                    (emacsvox--overlay-voice
+                     overlay (or (overlay-get overlay 'face)
+                                 (overlay-get overlay 'font-lock-face)))))
+        (hidden (and ems--voiceify-overlays (overlay-get overlay 'invisible)))
+        (secret (overlay-get overlay 'secret)))
+    (prog1 (apply original overlay arguments)
+      (when source
+        (when voice (emacsvox--mirror-overlay-voice source start end))
+        (when hidden (ems--mirror-overlay-invisibility source start end))
+        (when secret (emacsvox--update-overlay-secret overlay source start end nil)))
+      (when-let* ((target (overlay-buffer overlay))
+                  (from (overlay-start overlay))
+                  (to (overlay-end overlay)))
+        (when voice (emacsvox--mirror-overlay-voice target from to))
+        (when hidden (ems--mirror-overlay-invisibility target from to))
+        (when secret (emacsvox--update-overlay-secret overlay target from to t))))))
 
 (advice-add
- 'delete-overlay :before #'emacsvox--advice-delete-overlay-before
+ 'delete-overlay :around #'emacsvox--advice-relocate-overlay-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-overlay-put-after (overlay property value)
-  "Augment voice lock."
-  (when (and (overlay-buffer overlay) ems--voiceify-overlays)
-    (let ((start (overlay-start overlay))
-          (end (overlay-end overlay))
-          voice)
-      (cond
-       ((and
-         (or (memq property '(font-lock-face face))
-             (and (eq property 'category) (get value 'face)))
-         (integerp start) (integerp end))
-        (when (eq property 'category)
-          (setq value (get value 'face)))
-        (setq voice (emacsvox--overlay-voice overlay value))
-        (when voice
-          (ems--add-personality start end voice
-                                (overlay-buffer overlay))))
-       ((eq property 'invisible)
-        (ems--mirror-overlay-invisibility
-         (overlay-buffer overlay) start end value))))))
+(advice-add
+ 'move-overlay :around #'emacsvox--advice-relocate-overlay-around
+ '((name . emacsvox)))
+
+(defun emacsvox--advice-overlay-put-after (overlay property _value)
+  "Update the source copy after PROPERTY changes on OVERLAY."
+  (when (and (overlay-buffer overlay)
+             (or (memq property '(secret category))
+                 (and ems--voiceify-overlays
+                      (memq property '(face font-lock-face invisible priority)))))
+    (let ((buffer (overlay-buffer overlay))
+          (start (overlay-start overlay))
+          (end (overlay-end overlay)))
+      (when (or (eq property 'secret)
+                (and (eq property 'category)
+                     (or (overlay-get overlay 'secret)
+                         (assq overlay (buffer-local-value 'emacsvox--secret-overlays buffer)))))
+        (emacsvox--update-overlay-secret
+         overlay buffer start end (overlay-get overlay 'secret)))
+      ;; A fold can change priority without supplying a face.  Reapplying
+      ;; other overlays here would overwrite later voices and muted words.
+      (when (and ems--voiceify-overlays
+                 (or (memq property '(face font-lock-face category))
+                     (and (eq property 'priority)
+                          (or (overlay-get overlay 'face)
+                              (overlay-get overlay 'font-lock-face)))))
+        (emacsvox--mirror-overlay-voice buffer start end))
+      (when (and ems--voiceify-overlays (memq property '(invisible category priority)))
+        (ems--mirror-overlay-invisibility buffer start end)))))
 
 (advice-add
  'overlay-put :after #'emacsvox--advice-overlay-put-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-move-overlay-before
-    (overlay beginning end &optional object)
-  "Used by emacsvox to augment voice lock."
-  (when ems--voiceify-overlays
-    (let* ((buffer (overlay-buffer overlay))
-           (voice
-            (emacsvox--overlay-voice overlay (overlay-get overlay 'face)))
-           (invisible (overlay-get overlay 'invisible)))
-      (unless object (setq object (or buffer (current-buffer))))
-      (when
-          (and voice (integerp (overlay-start overlay))
-               (integerp (overlay-end overlay)))
-        (ems--remove-personality (overlay-start overlay)
-                                 (overlay-end overlay) voice buffer)
-        (ems--add-personality beginning end voice object))
-      (when invisible
-        (when buffer
-          (ems--mirror-overlay-invisibility
-           buffer (overlay-start overlay) (overlay-end overlay) nil))
-        (ems--mirror-overlay-invisibility object beginning end invisible)))))
-
-(advice-add
- 'move-overlay :before #'emacsvox--advice-move-overlay-before
  '((name . emacsvox)))
 
 ;;;  advice cursor movement commands to speak
@@ -320,17 +412,6 @@ beginning or end of a physical line produces an  auditory icon."
     (cond
      ((or line-move-visual visual-line-mode) (emacsvox-speak-visual-line))
      (t (emacsvox-speak-line)))))
-
-(emacsvox-advice--define-interactive-after-advice
-    (delete-horizontal-space)
-    "Indicate deleted horizontal space."
-  (emacsvox-icon 'delete-object))
-
-(emacsvox-advice--define-interactive-before-advice
-    (kill-visual-line)
-    "Speak the visual line before killing it."
-  (emacsvox-icon 'delete-object)
-  (emacsvox-speak-visual-line))
 
 (emacsvox-advice--define-interactive-after-advice
     (beginning-of-visual-line end-of-visual-line)
@@ -390,15 +471,61 @@ beginning or end of a physical line produces an  auditory icon."
  #'emacsvox--advice-blink-matching-open-after
  '((name . emacsvox)))
 
+(defun emacsvox--speak-adjusted-character ()
+  "Read the final position after Emacs skips invisible text.
+The command loop adjusts point after even the post-command hooks.
+Discard the pending review on new input, speech, edits or a focus change."
+  (let ((buffer (current-buffer))
+        (window (selected-window))
+        (tick (buffer-chars-modified-tick))
+        (sequence emacsvox-aural--submission-sequence)
+        (module emacsvox-aural-submission-module)
+        (command this-command)
+        cancel timer)
+    (setq cancel (lambda ()
+                   (remove-hook 'pre-command-hook cancel)
+                   (cancel-timer timer))
+          timer
+          (run-at-time
+           0 nil
+           (lambda ()
+             (funcall cancel)
+             (when (and (eq command last-command)
+                        (eq window (selected-window))
+                        (eq buffer (window-buffer window))
+                        (= sequence emacsvox-aural--submission-sequence)
+                        (not (input-pending-p)))
+               (with-current-buffer buffer
+                 (when (= tick (buffer-chars-modified-tick))
+                   (let ((emacsvox-aural-submission-occasion 'navigation)
+                         (emacsvox-aural-submission-module module))
+                     (emacsvox-speak-char t))))))))
+    (add-hook 'pre-command-hook cancel)))
+
+(defun emacsvox--speak-navigation-character (adjustable)
+  "Read the destination character, allowing for point motion when ADJUSTABLE."
+  (let ((emacsvox-aural-submission-occasion 'navigation))
+    (if (and adjustable (invisible-p (point))
+             (eq (current-buffer) (window-buffer))
+             (not (or disable-point-adjustment global-disable-point-adjustment)))
+        (emacsvox--speak-adjusted-character)
+      (emacsvox-speak-char t)
+      ;; Landing after the last character already announced this edge.
+      (when (and adjustable (eobp))
+        (emacsvox--repeat-navigation-boundary-p 'end-of-buffer)))))
+
 (emacsvox-advice--define-interactive-after-advice
     (left-char right-char backward-char forward-char)
     "Speak char under point.
 When on a close delimiter, speak matching delimiter after a small delay. "
   (let ((emacsvox-aural-submission-occasion 'navigation))
     (and tts-stop-immediately (tts-stop))
-    (emacsvox-speak-char t)
+    (emacsvox--speak-navigation-character
+     (memq this-command '(left-char right-char backward-char forward-char)))
     (when
         (and
+         (not (emacsvox-speak--character-placeholder (point)))
+         (not (emacsvox-aural--password-at-p (point)))
          (= ?\) (char-syntax (following-char)))
          (sit-for 0.25))
       (emacsvox-icon 'tick-tick)
@@ -460,11 +587,11 @@ When on a close delimiter, speak matching delimiter after a small delay. "
             result)
         (setq result (apply original arguments))
         (let ((emacsvox-aural-submission-occasion 'navigation))
-          (emacsvox-icon 'large-movement)
-          (cond
-           ((>= end (point))
-            (emacsvox-speak-region start (point)))
-           (t (emacsvox-speak-line))))
+          (if (>= end (point))
+              (let ((emacsvox-speak--passage-icon 'large-movement))
+                (emacsvox-speak-region start (point)))
+            (emacsvox-icon 'large-movement)
+            (emacsvox-speak-line)))
         result)
     (apply original arguments)))
 
@@ -490,8 +617,8 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (emacsvox-advice--define-interactive-after-advice
     (forward-paragraph backward-paragraph)
     "Speak the paragraph after moving."
-  (let ((emacsvox-aural-submission-occasion 'navigation))
-    (emacsvox-icon 'paragraph)
+  (let ((emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-speak--passage-icon 'paragraph))
     (emacsvox-speak-paragraph)))
 
 ;; list navigation:
@@ -507,28 +634,27 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (emacsvox-advice--define-interactive-after-advice
     (forward-page backward-page)
     "Speak the page after moving."
-  (let ((emacsvox-aural-submission-occasion 'navigation))
-    (emacsvox-icon 'scroll)
+  (let ((emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-speak--passage-icon 'scroll))
     (emacsvox-speak-page)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (scroll-other-window scroll-other-window-up scroll-other-window-down)
-    "Speak the window that was scrolled."
-  (let ((emacsvox-aural-submission-occasion 'navigation))
-    (save-window-excursion
-      (with-selected-window (other-window-for-scrolling)
-        (emacsvox-speak-windowful)))))
+(require 'emacsvox-advice-windows)
+
+(dolist (command '(scroll-other-window scroll-other-window-up scroll-other-window-down))
+  (advice-add command :around #'emacsvox--advice-scroll-other-window-around
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (scroll-up scroll-down scroll-up-command scroll-down-command)
+    (scroll-up scroll-down scroll-up-command scroll-down-command
+     scroll-up-line scroll-down-line)
     "Speak the newly displayed screenful."
-  (let ((emacsvox-aural-submission-occasion 'navigation))
-    (emacsvox-icon 'scroll)
-    (tts-speak (emacsvox-get-window-contents)))
-  (tts-notify
-   (propertize
-    (format "%s " (emacsvox-get-current-percentage-into-buffer))
-    'personality 'voice-smoothen)))
+  (let ((emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module emacsvox-aural-module 'core)))
+    (emacsvox--speak-scrolled-window)
+    (tts-notify
+     (propertize
+      (concat (emacsvox-speak--position-percentage) " ")
+      'personality 'voice-smoothen))))
 
 ;;;  Advise modify case commands to speak
 
@@ -602,12 +728,20 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  '((name . emacsvox)))
 
 (advice-add
+ 'kill-visual-line :around #'emacsvox--advice-kill-visual-line-around
+ '((name . emacsvox)))
+
+(advice-add
  'kill-whole-line :around #'emacsvox--advice-kill-whole-line-around
  '((name . emacsvox)))
 
 (advice-add
- 'delete-blank-lines :before #'emacsvox--advice-delete-blank-lines-before
+ 'delete-blank-lines :around #'emacsvox--advice-delete-blank-lines-around
  '((name . emacsvox)))
+
+(dolist (command '(delete-horizontal-space delete-all-space))
+  (advice-add command :around #'emacsvox--advice-delete-space-around
+              '((name . emacsvox))))
 
 ;;;  advice tabify:
 
@@ -618,10 +752,6 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 ;;;  Advice PComplete
 
 (require 'emacsvox-advice-completion)
-
-(advice-add
- 'pcomplete-list :after #'emacsvox--advice-pcomplete-list-after
- '((name . emacsvox)))
 
 (advice-add
  'pcomplete-show-completions :around
@@ -660,8 +790,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
               '((name . emacsvox-choice-review) (depth . -90))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (minibuffer-complete-history
-     next-history-element previous-history-element
+    (next-history-element previous-history-element
      next-line-or-history-element previous-line-or-history-element
      previous-matching-history-element next-matching-history-element)
     "Speak the history or completion element just inserted."
@@ -673,6 +802,12 @@ When on a close delimiter, speak matching delimiter after a small delay. "
                                 minibuffer-previous-line-completion)
     "Speak the newly selected minibuffer completion."
   (emacsvox-advice-completion--minibuffer-candidate))
+
+(static-if (fboundp 'minibuffer-next-column-completion)
+    (emacsvox-advice--define-interactive-after-advice
+        (minibuffer-next-column-completion minibuffer-previous-column-completion)
+        "Speak the selected column from the minibuffer."
+      (emacsvox-advice-completion--minibuffer-candidate)))
 
 (require 'emacsvox-advice-messages)
 
@@ -744,14 +879,12 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  #'emacsvox--advice-completion-at-point-around
  '((name . emacsvox)))
 
-(advice-add
- 'minibuffer-choose-completion :around
- #'emacsvox--advice-minibuffer-choose-completion-around
- '((name . emacsvox)))
+(emacsvox-advice--define-completion-around-advice
+ (choose-completion minibuffer-choose-completion minibuffer-choose-completion-or-exit)
+ emacsvox--completion-choice-around)
 
 (advice-add
- 'minibuffer-choose-completion-or-exit :after
- #'emacsvox--advice-minibuffer-choose-completion-or-exit-after
+ 'choose-completion-string :around #'emacsvox--advice-choose-completion-string-around
  '((name . emacsvox)))
 
 ;;;  advice various input functions to speak:
@@ -768,20 +901,31 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  #'emacsvox--advice-read-passwd-toggle-visibility-after
  '((name . emacsvox)))
 
+;; `read-key' passes the same prompt to `read-key-sequence-vector'.
 (emacsvox-advice--define-read-prompt-advice
- (read-key read-key-sequence read-key-sequence-vector
-           read-char read-char-exclusive))
+ (read-key-sequence read-key-sequence-vector read-char read-char-exclusive))
 
 (advice-add
- 'read-char-choice :before #'emacsvox--advice-read-char-choice-before
+ 'read-char-choice :around #'emacsvox--advice-read-char-choice-around
  '((name . emacsvox)))
 
 ;;;  advice completion functions to speak:
 
-(emacsvox-advice--define-interactive-after-advice
-    (dabbrev-expand dabbrev-completion)
-    "Speak the expanded dabbrev text."
-  (emacsvox-advice-completion--expansion))
+(advice-add 'dabbrev--abbrev-at-point :filter-return
+            #'emacsvox-advice-completion--abbreviation)
+(advice-add 'dabbrev--search :around #'emacsvox-advice-completion--found-word)
+(advice-add 'he-dabbrev-search :around #'emacsvox-advice-completion--found-word)
+(advice-add 'he-line-search :filter-return #'emacsvox-advice-completion--found-line)
+(advice-add 'he-list-search :around #'emacsvox-advice-completion--found-list)
+(advice-add 'he-dabbrev-kill-search :filter-return #'emacsvox-advice-completion--kill-word)
+(advice-add 'he-whole-kill-search :filter-return #'emacsvox-advice-completion--kill-tail)
+(advice-add 'dabbrev--substitute-expansion :around
+            #'emacsvox-advice-completion--dabbrev-replace)
+(advice-add 'he-init-string :after #'emacsvox-advice-completion--hippie-init)
+(advice-add 'he-substitute-string :after #'emacsvox-advice-completion--hippie-replace)
+
+(emacsvox-advice--define-completion-around-advice
+ (dabbrev-expand dabbrev-completion) emacsvox--dabbrev-around)
 
 (voice-setup-add-map
  '(
@@ -791,6 +935,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (emacsvox-advice--define-completion-around-advice
  (minibuffer-complete-word minibuffer-complete
+                           minibuffer-complete-history minibuffer-complete-defaults
                            crm-complete-word crm-complete
                            crm-complete-and-exit
                            crm-minibuffer-complete
@@ -803,6 +948,23 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (define-key minibuffer-local-completion-map "\C-o" 'switch-to-completions)
 
+(advice-add 'complete-with-action :around
+            #'emacsvox-advice-completion--observe-choices)
+
+;; Tab and explicit choice both replace the field before the prompt can close.
+(advice-add 'completion--replace :around
+            #'emacsvox-advice-completion--protect-replacement)
+
+;; The order table must see the same string objects as the renderer.
+(advice-add
+ 'display-completion-list :filter-args
+ #'emacsvox-advice-completion--protect-buffer-choices
+ '((name . emacsvox-buffer-labels) (depth . -10)))
+
+(advice-add
+ 'display-completion-list :after #'emacsvox-speak-completion--remember-order
+ '((name . emacsvox)))
+
 (advice-add
  'switch-to-completions :after
  #'emacsvox--advice-switch-to-completions-after
@@ -814,9 +976,11 @@ When on a close delimiter, speak matching delimiter after a small delay. "
     "Speak the newly selected completion."
   (emacsvox-advice-completion--candidate))
 
-(advice-add
- 'choose-completion :before #'emacsvox--advice-choose-completion-before
- '((name . emacsvox)))
+(static-if (fboundp 'next-column-completion)
+    (emacsvox-advice--define-interactive-after-advice
+        (next-column-completion previous-column-completion)
+        "Speak the selected column in the completion list."
+      (emacsvox-advice-completion--candidate)))
 
 ;;;  tmm support
 
@@ -840,7 +1004,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  '((name . emacsvox)))
 
 (advice-add
- 'center-region :after #'emacsvox--advice-center-region-after
+ 'center-region :around #'emacsvox--advice-center-region-around
  '((name . emacsvox)))
 
 (advice-add
@@ -854,7 +1018,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
   (message "Filled current paragraph"))
 
 (advice-add
- 'fill-region :after #'emacsvox--advice-fill-region-after
+ 'fill-region :around #'emacsvox--advice-fill-region-around
  '((name . emacsvox)))
 
 ;;;  vc:
@@ -1048,17 +1212,30 @@ to ORIGINAL unchanged."
  '((name . emacsvox)))
 
 (advice-add
- 'comment-region :after #'emacsvox--advice-comment-region-after
+ 'comment-region :around #'emacsvox--advice-comment-region-around
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (save-buffer save-some-buffers)
-    "Indicate completion of an interactive save."
-  (emacsvox-icon 'save-object))
+(advice-add
+ 'uncomment-region :around #'emacsvox--advice-uncomment-region-around
+ '((name . emacsvox)))
+
+(advice-add 'save-buffer :around #'emacsvox--advice-save-buffer-around
+            '((name . emacsvox)))
+(advice-add 'save-some-buffers :around #'emacsvox--advice-save-some-buffers-around
+            '((name . emacsvox)))
 
 (advice-add
  'delete-region :around #'emacsvox--advice-delete-region-around
  '((name . emacsvox)))
+
+(dolist (cmd '(kill-region copy-region-as-kill))
+  (advice-add cmd :around #'emacsvox--advice-protect-kill-around
+              '((name . emacsvox-kill-protection))))
+
+(advice-add 'read-from-kill-ring :around #'emacsvox--advice-read-from-kill-ring-around
+            '((name . emacsvox)))
+(advice-add 'insert-for-yank :around #'emacsvox--advice-insert-for-yank-around
+            '((name . emacsvox)))
 
 (advice-add
  'kill-region :around #'emacsvox--advice-kill-region-around
@@ -1079,29 +1256,24 @@ to ORIGINAL unchanged."
  'kill-ring-save :after #'emacsvox--advice-kill-ring-save-after
  '((name . emacsvox)))
 
-(require 'emacsvox-advice-windows)
-
 (advice-add
  'find-file :after #'emacsvox--advice-find-file-after
  '((name . emacsvox)))
 
-(advice-add
- 'kill-buffer :around #'emacsvox--advice-kill-buffer-around
- '((name . emacsvox)))
+(dolist (command '(kill-buffer kill-current-buffer))
+  (advice-add command :around #'emacsvox--advice-kill-buffer-around
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
-    (kill-current-buffer quit-window)
-    "Announce closing a buffer or window."
-  (emacsvox-icon 'close-object)
-  (tts-stop 'all)
-  (emacsvox-speak-mode-line))
+    (quit-window)
+    "Announce the destination after quitting a window."
+  (emacsvox-speak--destination 'close-object 'all))
 
 (emacsvox-advice--define-interactive-after-advice
     (delete-windows-on delete-other-frames delete-completion-window
                        split-window-below split-window-right)
     "Announce a change to the window configuration."
-  (emacsvox-icon 'window-resize)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'window-resize))
 
 (emacsvox-advice--define-interactive-after-advice
     (other-frame other-window
@@ -1111,8 +1283,7 @@ to ORIGINAL unchanged."
                  next-buffer previous-buffer
                  switch-to-buffer-other-frame)
     "Announce a change of selected buffer, window, or frame."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'select-object))
 
 (advice-add
  'pop-to-buffer :after #'emacsvox--advice-pop-to-buffer-after
@@ -1123,7 +1294,7 @@ to ORIGINAL unchanged."
  '((name . emacsvox)))
 
 (advice-add
- 'display-buffer :after #'emacsvox--advice-display-buffer-after
+ 'display-buffer :around #'emacsvox--advice-display-buffer-around
  '((name . emacsvox)))
 
 (advice-add
@@ -1218,15 +1389,34 @@ to ORIGINAL unchanged."
  #'emacsvox--advice-describe-keymap-filter-return
  '((name . emacsvox)))
 
+(advice-add
+ 'what-cursor-position :around #'emacsvox--advice-what-cursor-position-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'describe-char :around #'emacsvox--advice-describe-char-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'describe-text-properties :around #'emacsvox--advice-describe-text-properties-around
+ '((name . emacsvox)))
+
+(advice-add 'describe-current-coding-system-briefly :around
+            #'emacsvox--advice-describe-current-coding-system-briefly-around
+            '((name . emacsvox)))
+
+(advice-add 'help-fns--editable-variable :around #'emacsvox--protect-variable-help-value
+            '((name . emacsvox)))
+(add-hook 'help-fns-describe-variable-functions #'emacsvox--protect-variable-help-title)
+
 (emacsvox-advice--define-interactive-after-advice
     (describe-function describe-variable describe-symbol
      describe-face describe-font
-     describe-text-properties describe-syntax
+     describe-syntax
      describe-package
-     describe-char describe-char-after describe-character-set
+     describe-char-after describe-character-set
      describe-chars-in-region
      describe-coding-system describe-current-coding-system
-     describe-current-coding-system-briefly
      describe-current-display-table describe-fontset
      describe-help-keys describe-input-method
      describe-language-environment
@@ -1234,7 +1424,6 @@ to ORIGINAL unchanged."
      describe-minor-mode-from-symbol
      describe-personal-keybindings describe-theme)
     "Speak help produced by an interactive description command."
-  (emacsvox-icon 'help)
   (emacsvox-speak-help))
 
 (emacsvox-advice--define-interactive-after-advice
@@ -1251,22 +1440,64 @@ to ORIGINAL unchanged."
   (let ((emacsvox-show-point t))
     (emacsvox-speak-line)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (newline newline-and-indent electric-newline-and-maybe-indent)
-    "Speak the previous line if line echo is on.
-See command \\[emacsvox-toggle-line-echo]. Otherwise cue the user to
-the newly created  line."
-  (if emacsvox-line-echo
-      (emacsvox-read-previous-line)
-    (emacsvox-speak-edit-operation 'line-created)))
+(dolist (command '(newline newline-and-indent electric-newline-and-maybe-indent))
+  (advice-add command :around #'emacsvox--advice-newline-around '((name . emacsvox))))
+
+(defun emacsvox--protect-eval-output (value output &optional no-truncate _char-limit)
+  "Keep a private VALUE protected when Emacs prints it to OUTPUT.
+Match the exact printed result, respecting NO-TRUNCATE.  Evaluation
+itself can edit the buffer, move point or switch to another buffer."
+  (when (and (or (buffer-live-p output) (and (eq output t) message-log-max))
+             (emacsvox-aural--private-printed-value-p value))
+    (let* ((print-length (unless no-truncate eval-expression-print-length))
+           (print-level (unless no-truncate eval-expression-print-level))
+           (text (prin1-to-string value))
+           (public (emacsvox--eval-public-abbreviation value nil text)))
+      (with-current-buffer (if (eq output t) (messages-buffer) output)
+        (save-restriction
+          (widen)
+          (let* ((end (if (eq output t) (point-max) (point)))
+                 (start (- end (length text))))
+            (when (and (not public) (>= start (point-min))
+                       (equal text (buffer-substring-no-properties start end)))
+              (emacsvox--protect-yanked-range start end 'hidden t))))))))
+
+(advice-add 'elisp--eval-last-sexp-print-value :after #'emacsvox--protect-eval-output
+            '((name . emacsvox)))
+
+(defun emacsvox--protect-eval-expression (original expression &rest arguments)
+  "Protect the result printed by ORIGINAL for EXPRESSION and ARGUMENTS."
+  (let ((value (apply original expression arguments)))
+    (emacsvox--protect-eval-output
+     value (if (car arguments) (current-buffer) t) (cadr arguments))
+    value))
+
+(advice-add 'eval-expression :around #'emacsvox--protect-eval-expression
+            '((name . emacsvox-eval-output) (depth . 10)))
+
+(defun emacsvox--protect-last-sexp-display (start end value &rest _)
+  "Keep VALUE protected from START to END when Return replaces the output."
+  (when (emacsvox-aural--private-printed-value-p value)
+    (let ((print-length eval-expression-print-length)
+          (print-level eval-expression-print-level))
+      (unless (emacsvox--eval-public-abbreviation
+               value nil (buffer-substring-no-properties start end))
+        (emacsvox--protect-yanked-range start end 'hidden t)))))
+
+(advice-add 'last-sexp-setup-props :after #'emacsvox--protect-last-sexp-display
+            '((name . emacsvox)))
 
 (defun emacsvox--eval-filter-return (target result)
   "Speak an interactive evaluation RESULT and return it unchanged.
 TARGET identifies the evaluation command."
   (when (ems-interactive-p target)
-    (let ((tts-chunk-separator-syntax " .<>()$\"'"))
-      (tts-with-punctuations 'all
-        (tts-speak (format "%s" result)))))
+    (let ((tts-chunk-separator-syntax " .<>()$\"'")
+          (text (emacsvox--eval-result-text result)))
+      (unless (string-empty-p text)
+        (tts-with-punctuations 'all
+          (emacsvox-aural-submit
+           text :module 'core :occasion 'inspection
+           :interruption-policy (if tts-stop-immediately 'lane 'none))))))
   result)
 
 (defun emacsvox--advice-eval-last-sexp-filter-return (result)
@@ -1351,45 +1582,82 @@ TARGET identifies the evaluation command."
  '((name . emacsvox)))
 
 (advice-add
- 'downcase-region :after #'emacsvox--advice-downcase-region-after
+ 'downcase-region :around #'emacsvox--advice-downcase-region-around
  '((name . emacsvox)))
 
 (advice-add
- 'upcase-region :after #'emacsvox--advice-upcase-region-after
- '((name . emacsvox)))
-
-(emacsvox-advice--define-interactive-after-advice
-    (narrow-to-region narrow-to-page)
-    "Announce the size of the resulting accessible buffer restriction."
-  (emacsvox-icon 'mark-object)
-  (message "Narrowed editing region to %s lines"
-           (count-lines (point-min) (point-max))))
-
-(declare-function which-function "which-func" nil)
-
-(defun emacsvox--advice-narrow-to-defun-after (&rest _)
-  "Announce the function selected by interactive narrowing."
-  (when (ems-interactive-p 'narrow-to-defun)
-    (require 'which-func)
-    (emacsvox-icon 'mark-object)
-    (message "Narrowed to function %s" (which-function))))
-
-(advice-add
- 'narrow-to-defun :after #'emacsvox--advice-narrow-to-defun-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-widen-after ()
-  "Announce restoration of the complete buffer restriction."
-  (when (ems-interactive-p 'widen)
-    (emacsvox-icon 'open-object)
-    (message "You can now edit the entire buffer ")))
-
-(advice-add
- 'widen :after #'emacsvox--advice-widen-after
+ 'upcase-region :around #'emacsvox--advice-upcase-region-around
  '((name . emacsvox)))
 
 (advice-add
- 'delete-other-windows :after #'emacsvox--advice-delete-other-windows-after
+ 'capitalize-region :around #'emacsvox--advice-capitalize-region-around
+ '((name . emacsvox)))
+
+(defun emacsvox--restriction-description (command)
+  "Describe the text accessible after COMMAND."
+  (let ((narrowed (buffer-narrowed-p)))
+    (cond
+     ((eq command 'narrow-to-defun)
+      (concat (if narrowed "Narrowed to " "Whole buffer, ")
+              (pcase (emacsvox-speak--function-name)
+                ('hidden "a function with a hidden name")
+                ('nil "a function")
+                (name (concat "function " name)))))
+     ((not narrowed)
+      (if buffer-read-only "Whole buffer accessible, read-only" "Whole buffer accessible"))
+     (t
+      (let ((lines (count-lines (point-min) (point-max))))
+        (concat (if (eq command 'widen) "Still narrowed to " "Narrowed to ")
+                (pcase lines
+                  (0 "an empty region")
+                  (1 "1 line")
+                  (_ (format "%d lines" lines)))))))))
+
+(defun emacsvox--restriction-around (command original arguments)
+  "Report the actual restriction after ORIGINAL runs with ARGUMENTS.
+Only a change in bounds warrants a change cue.  A labelled restriction
+can prevent COMMAND from exposing the whole buffer."
+  (if (not (ems-interactive-p command)) (apply original arguments)
+    (let ((start (point-min)) (end (point-max)))
+      (prog1 (apply original arguments)
+        (let* ((changed (or (/= start (point-min)) (/= end (point-max))))
+               (icon (when changed
+                       (cond ((not (buffer-narrowed-p)) 'open-object)
+                             ((not (eq command 'widen)) 'mark-object)))))
+          (emacsvox--speak-region-result
+           (emacsvox--restriction-description command)
+           (if changed 'state-change 'inspection) nil icon))))))
+
+(defun emacsvox--advice-narrow-to-region-around (original &rest arguments)
+  "Report the result of `narrow-to-region' after ORIGINAL runs with ARGUMENTS."
+  (emacsvox--restriction-around 'narrow-to-region original arguments))
+
+(advice-add 'narrow-to-region :around #'emacsvox--advice-narrow-to-region-around
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-narrow-to-page-around (original &rest arguments)
+  "Report the result of `narrow-to-page' after ORIGINAL runs with ARGUMENTS."
+  (emacsvox--restriction-around 'narrow-to-page original arguments))
+
+(advice-add 'narrow-to-page :around #'emacsvox--advice-narrow-to-page-around
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-narrow-to-defun-around (original &rest arguments)
+  "Report the result of `narrow-to-defun' after ORIGINAL runs with ARGUMENTS."
+  (emacsvox--restriction-around 'narrow-to-defun original arguments))
+
+(advice-add 'narrow-to-defun :around #'emacsvox--advice-narrow-to-defun-around
+            '((name . emacsvox)))
+
+(defun emacsvox--advice-widen-around (original &rest arguments)
+  "Report the result of `widen' after ORIGINAL runs with ARGUMENTS."
+  (emacsvox--restriction-around 'widen original arguments))
+
+(advice-add 'widen :around #'emacsvox--advice-widen-around
+            '((name . emacsvox)))
+
+(advice-add
+ 'delete-other-windows :around #'emacsvox--advice-delete-other-windows-around
  '((name . emacsvox)))
 
 (advice-add
@@ -1398,7 +1666,7 @@ TARGET identifies the evaluation command."
  '((name . emacsvox)))
 
 (advice-add
- 'delete-window :after #'emacsvox--advice-delete-window-after
+ 'delete-window :around #'emacsvox--advice-delete-window-around
  '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice
@@ -1412,29 +1680,9 @@ TARGET identifies the evaluation command."
  #'emacsvox--advice-split-window-horizontally-after
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (transpose-chars)
-    "Cue a character transpose and speak the resulting character."
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-char t))
-
-(emacsvox-advice--define-interactive-after-advice
-    (transpose-lines)
-    "Cue a line transpose and speak the resulting line."
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-line))
-
-(emacsvox-advice--define-interactive-after-advice
-    (transpose-words)
-    "Cue a word transpose and speak the resulting word."
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-word))
-
-(emacsvox-advice--define-interactive-after-advice
-    (transpose-sexps)
-    "Cue a sexp transpose and speak the resulting expression."
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-sexp))
+(dolist (command '(transpose-chars transpose-lines transpose-words transpose-sexps))
+  (advice-add command :around #'emacsvox--advice-transpose-around
+              '((name . emacsvox))))
 
 (advice-add
  'open-line :after #'emacsvox--advice-open-line-after
@@ -1469,22 +1717,32 @@ TARGET identifies the evaluation command."
   :type 'boolean
   :group 'emacsvox)
 
-(defun emacsvox--tooltip-show-around
-    (original help &rest arguments)
-  "Call ORIGINAL quietly, then optionally speak HELP.
-ARGUMENTS are the remaining arguments passed to ORIGINAL."
-  (let (result)
-    (ems-with-messages-silenced
-      (setq result (apply original help arguments)))
-    (when (and emacsvox-speak-tooltips help)
-      (tts-speak help))
-    result))
+(defun emacsvox--tooltip-show-after (help &optional popup)
+  "Speak nonblank HELP once.  Play the final Help cue unless POPUP is set."
+  (when (and emacsvox-speak-tooltips (stringp help))
+    (let ((text (emacsvox-aural--feedback-copy help)))
+      (unless (string-blank-p text)
+        (emacsvox-aural-submit
+         text :module 'core :occasion 'inspection
+         :delivery-policy (if tts-stop-immediately 'replaceable 'ordered)
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions
+         (unless popup (list (emacsvox-aural-compatibility-icon 'help 'after))))))))
+
+(declare-function tooltip-help-tips "tooltip" (event))
+(defvar tooltip-functions)
 
 (defun emacsvox--advice-tooltip-show-help-around
     (original help &rest arguments)
-  "Call `tooltip-show-help' quietly and optionally speak HELP."
-  (apply
-   #'emacsvox--tooltip-show-around original help arguments))
+  "Call `tooltip-show-help' quietly and speak a new popup tip."
+  (let ((result (ems-with-messages-silenced (apply original help arguments))))
+    ;; A new popup schedules a timer.  On a text display the echo area
+    ;; handles the tip directly in Emacs 30 or via the timer in Emacs 31.
+    (when (and (timerp result)
+               (or (display-graphic-p)
+                   (not (memq #'tooltip-help-tips (bound-and-true-p tooltip-functions)))))
+      (emacsvox--tooltip-show-after help t))
+    result))
 
 (advice-add
  'tooltip-show-help :around
@@ -1493,20 +1751,13 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 (defun emacsvox--advice-tooltip-show-help-non-mode-around
     (original help &rest arguments)
-  "Call `tooltip-show-help-non-mode' quietly and optionally speak HELP."
-  (apply
-   #'emacsvox--tooltip-show-around original help arguments))
+  "Silence the echo message.  The after advice presents HELP and its cue."
+  (ems-with-messages-silenced (apply original help arguments)))
 
 (advice-add
  'tooltip-show-help-non-mode :around
  #'emacsvox--advice-tooltip-show-help-non-mode-around
  '((name . emacsvox-tooltip-around)))
-
-(defun emacsvox--tooltip-show-after (help)
-  "Speak HELP and play its icon when tooltip speech is enabled."
-  (when emacsvox-speak-tooltips
-    (tts-speak help)
-    (emacsvox-icon 'help)))
 
 (defun emacsvox--advice-tooltip-show-help-non-mode-after
     (help &rest _)
@@ -1568,16 +1819,28 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 (defun emacsvox--advice-byte-compile-file-around
     (original &rest arguments)
-  "Call ORIGINAL once and announce interactive byte compilation."
-  (if (ems-interactive-p 'byte-compile-file)
-      (let (result)
-        (ems-with-messages-silenced
-          (tts-speak "Byte compiling ")
-          (setq result (apply original arguments))
-          (emacsvox-icon 'task-done)
-          (tts-speak "Done byte compiling "))
-        result)
-    (apply original arguments)))
+  "Call ORIGINAL and report the outcome of interactive byte compilation."
+  (if (not (ems-interactive-p 'byte-compile-file))
+      (apply original arguments)
+    (emacsvox-aural-submit
+     "Byte compiling" :module 'core :occasion 'state-change
+     :facts '(:role code-operation :code-operation-kind byte-compile-file
+              :events (operation-started)))
+    (let ((result (ems-with-messages-silenced (apply original arguments))))
+      (pcase-let ((`(,text ,event ,cue)
+                   (pcase result
+                     ('no-byte-compile '("Byte compilation skipped" activity-ended nil))
+                     ('nil '("Byte compilation failed" operation-failed warn-user))
+                     (_ (list (if (cadr arguments)
+                                  "Byte compiled and loaded"
+                                "Byte compiled")
+                              'operation-completed 'task-done)))))
+        (emacsvox-aural-submit
+         text :module 'core :occasion 'state-change
+         :facts (list :role 'code-operation :code-operation-kind 'byte-compile-file
+                      :events (list event))
+         :compatibility-actions (when cue (list (emacsvox-aural-compatibility-icon cue)))))
+      result)))
 
 (advice-add
  'byte-compile-file :around #'emacsvox--advice-byte-compile-file-around
@@ -1604,34 +1867,60 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 ;;;  yanking and popping
 
+(dolist (command '(yank yank-pop yank-from-kill-ring yank-in-context))
+  (advice-add command :around #'emacsvox--advice-yank-review-around
+              '((name . emacsvox-yank-review) (depth . -10))))
+
+(defun emacsvox--yank-text (start end)
+  "Describe the paste from START to END without reading outside it."
+  (let ((size (- end start)))
+    (cond
+     ((emacsvox--password-yank-p start end) "dot")
+     ((cdr emacsvox--yank-review)
+      (emacsvox--folded-yank-text (cdr emacsvox--yank-review) start end))
+     ;; Explicit region reading can switch to a windowful for a large
+     ;; region.  A paste must leave the window layout and point alone.
+     ((>= size ems--large-text-size)
+      (if (emacsvox--selection-private-p start end)
+          "Pasted text includes hidden content"
+        (format "Pasted %d characters" size)))
+     (t
+      (let ((text (emacsvox-speak-region-content start end)))
+        (cond
+         ((not (text-property-not-all 0 size emacsvox-aural-source-invisible-property t text))
+          "Pasted hidden text")
+         ((not (string-blank-p text)) text)
+         ((emacsvox--selection-private-p start end) "Pasted text includes hidden content")
+         ((string-match-p "\\` +\\'" text)
+          (format "Pasted %d space%s" size (if (= size 1) "" "s")))
+         ((string-match-p "\\`\t+\\'" text)
+          (format "Pasted %d tab%s" size (if (= size 1) "" "s")))
+         ((equal text "\n") "Pasted a line break")
+         (t (format "Pasted %d whitespace characters" size))))))))
+
 (emacsvox-advice--define-interactive-after-advice
-    (yank yank-pop)
+    (yank yank-pop yank-from-kill-ring yank-in-context)
     "Speak the text inserted by an interactive yank command."
-  (emacsvox-icon 'yank-object)
-  (let ((other (mark 'force)))
-    (unless (emacsvox-speak--password-edit
-             (min other (point)) (max other (point)))
-      (emacsvox-speak-region other (point)))))
+  (let* ((other (or (mark t) (point)))
+         (start (min other (point))) (end (max other (point))))
+    (cond
+     ((= start end) (emacsvox--speak-region-result "Nothing pasted"))
+     ;; The password reader supplies its own edit echo.
+     ((emacsvox-aural--password-input-start) (emacsvox-icon 'yank-object))
+     (t
+      (emacsvox-aural-submit
+       (emacsvox--yank-text start end)
+       :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+       :occasion 'edit
+       :facts '(:events (object-changed))
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
+       :delivery-policy 'replaceable :replacement-key 'speaker
+       :interruption-policy 'lane)))))
 
 ;;;  advice non-incremental searchers
 
-(emacsvox-advice--define-interactive-after-advice
-    (search-forward search-backward
-                    word-search-forward word-search-backward
-                    nonincremental-search-forward nonincremental-search-backward
-                    nonincremental-re-search-forward
-                    nonincremental-re-search-backward
-                    nonincremental-repeat-search-forward
-                    nonincremental-repeat-search-backward)
-    "Speak the line reached by an interactive search."
-  (save-match-data
-    (let ((start (match-beginning 0))
-          (end (match-end 0)))
-      (if (and start end (<= (point-min) start end (point-max)))
-          (ems-set-personality-temporarily start end 'voice-bolden
-            (emacsvox-speak-line))
-        (emacsvox-speak-line))))
-  (emacsvox-icon 'search-hit))
+(advice-add 'funcall-interactively :around #'emacsvox-search--interactive-around
+            '((name . emacsvox-search)))
 
 ;;;  customize isearch:
 
@@ -1655,28 +1944,41 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 ;; `isearch-mode-end-hook-quit' is a boolean bound while the end hook runs,
 ;; not a separate hook.  The end hook above handles both exit and quit.
 
-;; Advice isearch-search to speak
+(advice-add 'isearch-yank-internal :around #'emacsvox--advice-isearch-yank-internal-around
+            '((name . emacsvox)))
+(advice-add 'isearch-yank-string :around #'emacsvox--advice-isearch-yank-string-around
+            '((name . emacsvox)))
+(advice-add 'isearch-yank-from-kill-ring :around
+            #'emacsvox--advice-isearch-yank-from-kill-ring-around '((name . emacsvox)))
+(advice-add 'read-from-kill-ring :filter-return #'emacsvox-isearch--selected-kill
+            '((name . emacsvox-isearch)))
+(advice-add 'isearch-update-from-string-properties :before
+            #'emacsvox-isearch--protect-resumed-query '((name . emacsvox)))
+(advice-add 'isearch-process-search-string :filter-args
+            #'emacsvox--advice-isearch-process-search-string-args '((name . emacsvox)))
+(advice-add 'isearch-message :around #'emacsvox--advice-isearch-message-around
+            '((name . emacsvox)))
+
+(dolist (command '(isearch-repeat-forward isearch-repeat-backward
+                   isearch-beginning-of-buffer isearch-end-of-buffer
+                   isearch-search-and-update))
+  (advice-add command :around #'emacsvox--advice-isearch-result-around
+              '((name . emacsvox))))
 
 (advice-add
  'isearch-search :after #'emacsvox--advice-isearch-search-after
  '((name . emacsvox)))
 
-(advice-add
- 'isearch-delete-char :after #'emacsvox--advice-isearch-delete-char-after
- '((name . emacsvox)))
+;; On a successful search `isearch-abort' signals quit.  It returns
+;; normally only when it has restored an earlier search state.
+(dolist (command '(isearch-delete-char isearch-abort))
+  (advice-add command :after #'emacsvox--advice-isearch-delete-char-after
+              '((name . emacsvox))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (isearch-yank-word isearch-yank-kill isearch-yank-line)
-    "Speak text yanked into an incremental search."
-  (tts-speak (propertize isearch-string 'personality 'voice-bolden))
-  (emacsvox-icon 'yank-object))
-
-(emacsvox-advice--define-interactive-after-advice
-    (isearch-ring-advance isearch-ring-retreat
-                          isearch-ring-advance-edit isearch-ring-retreat-edit)
-    "Speak the incremental search ring item."
-  (tts-speak (propertize isearch-string 'personality 'voice-bolden))
-  (emacsvox-icon 'item))
+(dolist (command '(isearch-yank-word isearch-yank-kill isearch-yank-line
+                   isearch-ring-advance isearch-ring-retreat
+                   isearch-ring-advance-edit isearch-ring-retreat-edit))
+  (advice-add command :around #'emacsvox-isearch--query-around '((name . emacsvox))))
 
 ;; Note the advice on the next two toggle commands
 ;; checks the variable being toggled.
@@ -1693,9 +1995,8 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
  #'emacsvox--advice-isearch-toggle-regexp-after
  '((name . emacsvox)))
 
-(advice-add
- 'isearch-occur :after #'emacsvox--advice-isearch-occur-after
- '((name . emacsvox)))
+(advice-add 'isearch-occur :filter-args #'emacsvox-isearch--protect-occur-regexp
+            '((name . emacsvox-privacy)))
 
 ;;;  marking objects produces auditory icons
 
@@ -1711,34 +2012,98 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
  'push-mark :around #'emacsvox--advice-push-mark-around
  '((name . emacsvox)))
 
+(defun emacsvox--present-local-mark (jump)
+  "Present the line after a mark JUMP or a change in activation."
+  (let* ((cleared (and (not jump) (not mark-active)))
+         (emacsvox-show-point t)
+         (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+         (emacsvox-aural-submission-occasion (if jump 'navigation 'state-change))
+         ;; Activation also rereads the current line.  Replace stale readings.
+         (emacsvox-aural-submission-delivery-policy 'replaceable)
+         (emacsvox-aural-submission-interruption-policy 'lane)
+         (emacsvox-aural-submission-facts
+          (cond (jump (emacsvox-advice--navigation-facts))
+                (cleared '(:events (selection-cleared)))
+                ((use-region-p) '(:events (state-changed) :states (selected)))
+                (t '(:events (state-changed))))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon
+                (if cleared 'deselect-object 'mark-object))))))
+
+(defun emacsvox--present-global-mark ()
+  "Read the destination and identify its buffer on the notification channel."
+  (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core)))
+    (let ((emacsvox-show-point t)
+          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts)))
+      (emacsvox-speak-line))
+    (emacsvox-aural-submit-notification
+     (emacsvox-aural--feedback-buffer-name)
+     :occasion 'navigation :module emacsvox-aural-submission-module
+     :facts (emacsvox-aural--buffer-entry-facts (current-buffer))
+     :replacement-key 'global-mark)))
+
 (emacsvox-advice--define-interactive-after-advice
-    (set-mark-command pop-to-mark-command)
-    "Announce an interactive mark-ring operation."
-  (emacsvox-icon 'mark-object)
-  (let ((emacsvox-show-point t))
-    (emacsvox-speak-line)))
+    (set-mark-command push-mark-command)
+    "Distinguish activation from a repeated mark jump."
+  ;; Emacs sets this-command to the operation it delegated to.
+  (if (eq this-command 'pop-global-mark)
+      (emacsvox--present-global-mark)
+    (emacsvox--present-local-mark (eq this-command 'pop-to-mark-command))))
+
+(emacsvox-advice--define-interactive-after-advice
+    (pop-to-mark-command)
+    "Announce the destination of a local mark jump."
+  (emacsvox--present-local-mark t))
 
 (defun emacsvox--advice-pop-global-mark-after ()
   "Speak the destination and buffer after popping the global mark."
   (when (ems-interactive-p 'pop-global-mark)
-    (let ((emacsvox-show-point t))
-      (emacsvox-speak-line))
-    (tts-notify (buffer-name))))
+    (emacsvox--present-global-mark)))
 
 (advice-add
  'pop-global-mark :after #'emacsvox--advice-pop-global-mark-after
  '((name . emacsvox)))
 
+(defun emacsvox--selection-result (text selected)
+  "Present TEXT once, with selection feedback only for a nonempty SELECTED range."
+  (let ((emacsvox-aural-submission-facts (when selected '(:states (selected)))))
+    (setq emacsvox-last-message (emacsvox-aural--feedback-copy text))
+    (emacsvox--speak-region-result text 'state-change nil (and selected 'mark-object))))
+
+(defun emacsvox--selection-private-p (start end)
+  "Check START through END before reporting a character count."
+  (let ((pos start))
+    (while (and (< pos end)
+                (not (or (emacsvox-aural--password-at-p pos)
+                         (get-char-property pos 'secret)
+                         (invisible-p pos))))
+      (setq pos (next-char-property-change pos end)))
+    (< pos end)))
+
 (defun emacsvox--marked-lines-after (target object)
-  "Announce lines marked by TARGET as OBJECT."
+  "Announce the extent of OBJECT marked by TARGET."
   (when (ems-interactive-p target)
-    (emacsvox-icon 'mark-object)
-    (message "Marked %s containing %s lines"
-             object (count-lines (point) (mark 'force)))))
+    (let* ((other (or (mark t) (point)))
+           (start (min (point) other)) (end (max (point) other))
+           (lines (count-lines start end))
+           (short (memq target '(mark-sexp mark-end-of-sentence))))
+      (emacsvox--selection-result
+       (cond
+        ((= start end) "No text marked")
+        ((and short (= lines 1))
+         (if (emacsvox--selection-private-p start end)
+             "Marked text includes hidden content"
+           (format "Marked %s containing %d character%s"
+                   object (- end start) (if (= 1 (- end start)) "" "s"))))
+        ((and (eq target 'mark-whole-buffer) (buffer-narrowed-p))
+         (format "Marked %d line%s in the narrowed buffer" lines (if (= 1 lines) "" "s")))
+        (t (format "Marked %s %s %d line%s"
+                   object (if short "spanning" "containing") lines (if (= 1 lines) "" "s"))))
+       (< start end)))))
 
 (defun emacsvox--advice-mark-defun-after (&rest _)
-  "Announce the function marked interactively."
-  (emacsvox--marked-lines-after 'mark-defun "function"))
+  "Announce the definition marked interactively."
+  (emacsvox--marked-lines-after 'mark-defun "definition"))
 
 (advice-add
  'mark-defun :after #'emacsvox--advice-mark-defun-after
@@ -1772,11 +2137,15 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 (defun emacsvox--advice-mark-word-after (&rest _)
   "Announce the word marked interactively."
   (when (ems-interactive-p 'mark-word)
-    (emacsvox-icon 'mark-object)
-    (message "Word %s marked"
-             (substring-no-properties
-              (emacsvox-aural--describe-passwords
-               (emacsvox-aural-source-substring (point) (mark 'force)))))))
+    (let* ((other (mark 'force))
+           (source (and other (emacsvox-aural-source-substring (point) other))))
+      (if (or (not source) (string-blank-p source))
+          (message "No word marked")
+        (emacsvox-icon 'mark-object)
+        (let ((text (emacsvox-aural--feedback-copy source)))
+          (if (string-blank-p text)
+              (message "Marked hidden text")
+            (message "Word %s marked" (substring-no-properties text))))))))
 
 (advice-add
  'mark-word :after #'emacsvox--advice-mark-word-after
@@ -1784,24 +2153,15 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 
 (defun emacsvox--advice-mark-sexp-after (&rest _)
   "Announce the S-expression marked interactively."
-  (when (ems-interactive-p 'mark-sexp)
-    (let
-        ((lines (count-lines (point) (marker-position (mark-marker))))
-         (chars (abs (- (point) (marker-position (mark-marker))))))
-      (emacsvox-icon 'mark-object)
-      (message
-       (if (> lines 1)
-         (format "Marked S expression spanning %s lines" lines)
-         (format "marked S expression containing %s characters" chars))))))
+  (emacsvox--marked-lines-after 'mark-sexp "S expression"))
 
 (advice-add
  'mark-sexp :after #'emacsvox--advice-mark-sexp-after
  '((name . emacsvox)))
 
 (defun emacsvox--advice-mark-end-of-sentence-after (&rest _)
-  "Cue an interactively marked sentence."
-  (when (ems-interactive-p 'mark-end-of-sentence)
-    (emacsvox-icon 'mark-object)))
+  "Announce the sentence marked interactively."
+  (emacsvox--marked-lines-after 'mark-end-of-sentence "sentence"))
 
 (advice-add
  'mark-end-of-sentence :after
@@ -1914,22 +2274,21 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
 (define-key minibuffer-local-ns-map (kbd "C-c b") 'emacsvox-filter-before)
 ;;;  Advice occur
 
-(emacsvox-advice--define-interactive-after-advice
-    (occur-prev occur-next occur-mode-goto-occurrence)
-    "Announce the destination of interactive Occur navigation."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'large-movement))
+(advice-add 'occur-1 :around #'emacsvox-occur--collect-around
+            '((name . emacsvox)))
+(advice-add 'match-substitute-replacement :around #'emacsvox-occur--protect-collection
+            '((name . emacsvox-occur)))
+(advice-add 'occur-engine-line :around #'emacsvox-occur--protect-line
+            '((name . emacsvox)))
+(dolist (command '(occur-mode-goto-occurrence occur-mode-goto-occurrence-other-window
+                   occur-next-error))
+  (advice-add command :around #'emacsvox-occur--visit-around '((name . emacsvox))))
 
-(defun emacsvox--advice-occur-mode-display-occurrence-after ()
-  "Announce interactively displaying an occurrence."
-  (when (ems-interactive-p 'occur-mode-display-occurrence)
-    (emacsvox-icon 'open-object)
-    (message "Displayed occurrence in other window")))
+(dolist (command '(occur-prev occur-next))
+  (advice-add command :around #'emacsvox-occur--move-around '((name . emacsvox))))
 
-(advice-add
- 'occur-mode-display-occurrence :after
- #'emacsvox--advice-occur-mode-display-occurrence-after
- '((name . emacsvox)))
+(advice-add 'occur-mode-display-occurrence :around #'emacsvox-occur--display-around
+            '((name . emacsvox)))
 
 ;;;  abbrev mode advice
 
@@ -1975,7 +2334,7 @@ ARGUMENTS are the remaining arguments passed to ORIGINAL."
  '((name . emacsvox)))
 
 (advice-add
- 'where-is :after #'emacsvox--advice-where-is-after
+ 'where-is :around #'emacsvox--advice-where-is-around
  '((name . emacsvox)))
 
 ;;;  apropos and friends
@@ -2477,7 +2836,7 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
 ;;; C-x x commands
 
 (advice-add
- 'revert-buffer-quick :after #'emacsvox--advice-revert-buffer-quick-after
+ 'revert-buffer-quick :around #'emacsvox--advice-revert-buffer-quick-around
  '((name . emacsvox)))
 
 ;;; Battery:
@@ -2581,7 +2940,8 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
     (cycle-spacing just-one-space)
     "Speak the line and resulting whitespace after normalizing spaces."
   (emacsvox-speak-line)
-  (emacsvox-speak-spaces))
+  (unless (emacsvox-aural--protected-input-p)
+    (emacsvox-speak-spaces)))
 
 ;;; psession:
 

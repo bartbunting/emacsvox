@@ -198,6 +198,29 @@
         (should (equal (caar spoken) "Alice, Role, Engineer.")))
       (should-not (buffer-modified-p)))))
 
+(ert-deftest emacsvox-table-reader-empty-phrase-affects-speech-only ()
+  "Use one phrase for movement and review while copying real cell values."
+  (dolist (case `((markdown-mode ,emacsvox-table-reader-test--markdown)
+                  (org-mode ,emacsvox-table-reader-test--org)))
+    (emacsvox-table-reader-test--with-table (car case) (cadr case)
+      (emacsvox-table-reader-mode 1)
+      (emacsvox-table-reader-next-row 2)
+      (let ((emacsvox-table-reader-empty-cell-phrase "No value"))
+        (emacsvox-table-reader-next-column)
+        (should (equal (caar spoken) "No value, Role."))
+        (emacsvox-table-reader-speak-row)
+        (should (equal (caar spoken) "Bob, Name. No value, Role."))
+        (emacsvox-table-reader-speak-column)
+        (should (equal (caar spoken) "Role. Engineer. No value."))
+        (emacsvox-table-reader-copy-row)
+        (should (equal (car kill-ring) "Bob\t"))
+        (emacsvox-table-reader-copy-cell)
+        (should (equal (car kill-ring) ""))
+        (should-not (buffer-modified-p)))
+      (dolist (emacsvox-table-reader-empty-cell-phrase '(nil "" "  "))
+        (emacsvox-table-reader-speak-cell)
+        (should (equal (caar spoken) "blank, Role."))))))
+
 (ert-deftest emacsvox-table-reader-markdown-quoting-and-optional-pipes ()
   "Cell boundaries survive escapes, inline code and optional outer pipes."
   (emacsvox-table-reader-test--with-table 'markdown-mode

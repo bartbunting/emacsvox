@@ -41,6 +41,7 @@
 (require 'seq)
 (require 'subr-x)
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-agent-shell-presentation)
 (require 'emacsvox-agent-shell-navigation)
 
@@ -1391,25 +1392,16 @@ selected by TARGET."
 
 (defun emacsvox-agent-shell--kill-visual-line-around
     (original-function &rest arguments)
-  "Mark an interactive Agent Shell visual-line kill.
-Call ORIGINAL-FUNCTION with ARGUMENTS unchanged.  The marker lets the nested
-`kill-region' announce its exact bounds instead of repeating the whole prompt
-line."
-  (let ((emacsvox-agent-shell--visual-line-kill-p
-         (and (derived-mode-p 'agent-shell-mode)
-              (eq ems--interactive-fn-name 'kill-visual-line))))
+  "Report text removed by ORIGINAL-FUNCTION without the chat label.
+The shared deletion handler consumes the interactive command once, even
+when core advice also wraps ORIGINAL-FUNCTION.  Pass ARGUMENTS unchanged."
+  (if (and (eq ems--interactive-fn-name 'kill-visual-line)
+           (derived-mode-p 'agent-shell-mode))
+      (let ((emacsvox-agent-shell--visual-line-kill-p t)
+            (emacsvox-agent-shell--chat-label-context nil)
+            (emacsvox-agent-shell--line-navigation-speech-p nil))
+        (emacsvox--deletion-around 'kill-visual-line original-function arguments))
     (apply original-function arguments)))
-
-(defun emacsvox-agent-shell--kill-region-around
-    (original-function beginning end &rest arguments)
-  "Speak an Agent Shell visual-line kill, then call ORIGINAL-FUNCTION.
-BEGINNING and END are the exact bounds selected by `kill-visual-line'.
-ARGUMENTS are passed to ORIGINAL-FUNCTION unchanged."
-  (when emacsvox-agent-shell--visual-line-kill-p
-    (let ((emacsvox-agent-shell--chat-label-context nil)
-          (emacsvox-agent-shell--line-navigation-speech-p nil))
-      (emacsvox-speak-region (min beginning end) (max beginning end))))
-  (apply original-function beginning end arguments))
 
 (defun emacsvox-agent-shell--live-input-source-bounds (visual-bounds)
   "Recover an empty or reversed VISUAL-BOUNDS interval in the live prompt.
@@ -1530,21 +1522,22 @@ Core visual-line presentation owns blank-line semantics and interruption."
 (defun emacsvox-agent-shell--speak-line-around
     (original-function &rest arguments)
   "Add semantic block-entry facts to vertical line speech."
-  (let* ((start (line-beginning-position))
-         (end (line-end-position))
-         (observed-at (float-time)))
-    (emacsvox-aural-diagnostic-log-event
-     'line-presentation-start
-     :command this-command
-     :buffer (buffer-name)
-     :mode major-mode
-     :point (point)
-     :line (line-number-at-pos)
-     :command-elapsed-ms
-     (emacsvox-aural--diagnostic-elapsed-ms
-      emacsvox-aural-command-start-time observed-at)
-     :content-characters (- end start)
-     :content (buffer-substring-no-properties start end))
+  (if (not (derived-mode-p 'agent-shell-mode
+                           'agent-shell-viewport-view-mode
+                           'agent-shell-viewport-edit-mode))
+      (apply original-function arguments)
+    ;; Only the submission knows the selected range and its protected text.
+    (when emacsvox-aural-diagnostic-log-file
+      (emacsvox-aural-diagnostic-log-event
+       'line-presentation-start
+       :command this-command
+       :buffer (buffer-name)
+       :mode major-mode
+       :point (point)
+       :line (line-number-at-pos)
+       :command-elapsed-ms
+       (emacsvox-aural--diagnostic-elapsed-ms
+        emacsvox-aural-command-start-time (float-time))))
     (let ((emacsvox-agent-shell--chat-label-context
            (emacsvox-agent-shell--chat-label-context-at-point))
           (emacsvox-agent-shell--line-navigation-speech-p t)

@@ -60,6 +60,7 @@
 (autoload 'emacsvox-output-settings "emacsvox-output-settings" nil t)
 (autoload 'omnivox-punctuation "omnivox-punctuation" nil t)
 (autoload 'emacsvox-line-cues-edit "emacsvox-line-cues" nil t)
+(autoload 'emacsvox-mail-quote-settings "emacsvox-mail-quote-settings" nil t)
 (autoload 'emacsvox-interaction "emacsvox-interaction" nil t)
 (autoload 'emacsvox-sound-library "emacsvox-sound-library" nil t)
 (defvar emacsvox-sound-library-preview-timing)
@@ -96,6 +97,7 @@
                          emacsvox-tone-editor emacsvox-tone-editor-waveform
                          emacsvox-tone-editor-envelope emacsvox-tone-editor-presets emacsvox-tone-editor-curve
                          emacsvox-aural-menu-line-cues
+                         emacsvox-mail-quote-settings emacsvox-mail-quote-settings--level
                          emacsvox-output-settings emacsvox-settings-buffer
                          emacsvox-settings-dictionaries emacsvox-settings-reading emacsvox-settings-reading-controls
                          emacsvox-settings-reading-repeats emacsvox-settings-reading-columns
@@ -1022,6 +1024,7 @@ Enter sets an exact value.  Save explicitly to retain volumes across restarts."
    ("n" "Notifications and spatial output" emacsvox-output-settings :transient transient--do-stack)]
   ["Cues and sound packs"
    ("c" "Line and boundary cues" emacsvox-aural-menu-line-cues :transient transient--do-stack)
+   ("m" "Mail quotation levels" emacsvox-mail-quote-settings :transient transient--do-stack)
    ("p" "Browse sound packs" emacsvox-aural-menu--sound-packs :transient transient--do-suspend)
    ("l" "Browse recording library" emacsvox-aural-menu--sound-library :transient transient--do-suspend)
    ("L" (lambda () (emacsvox-aural-menu--library-preview-label))

@@ -159,6 +159,9 @@ buffer's `buffer-invisibility-spec'.")
 (defvar read-passwd--password-hidden)
 (defvar read-passwd--hide-password)
 
+(defvar-local emacsvox-aural--private-completions nil
+  "Non-nil when this completion list came from a protected input field.")
+
 (defun emacsvox--password-hidden-p ()
   "Return whether password input is masked in the current minibuffer.
 Emacs 30 and 31 use different names for the visibility state.
@@ -169,10 +172,16 @@ Treat unknown state as hidden."
    (t t)))
 
 (defun emacsvox-aural--password-input-start ()
-  "Return the first protected position in a hidden password prompt."
-  (and (bound-and-true-p read-passwd-mode)
-       (emacsvox--password-hidden-p)
-       (minibuffer-prompt-end)))
+  "Return the first protected position in a masked prompt or its list."
+  (cond
+   (emacsvox-aural--private-completions (point-min))
+   ((and (bound-and-true-p read-passwd-mode) (emacsvox--password-hidden-p))
+    (minibuffer-prompt-end))))
+
+(defun emacsvox-aural--hidden-copy-p (position)
+  "Return non-nil for a source fold being reviewed in a prompt or candidate."
+  (and (get-text-property position emacsvox-aural-source-invisible-property)
+       (or (minibufferp) (derived-mode-p 'completion-list-mode))))
 
 (defun emacsvox-aural--password-at-p (position &optional insertion-end)
   "Return whether the character at POSITION belongs to a masked password.
@@ -181,7 +190,10 @@ POSITION.  EWW uses those positions to identify the field when it updates
 the display, which may happen after the command has spoken."
   (and (<= (point-min) position)
        (< position (point-max))
-       (or (when-let* ((start (emacsvox-aural--password-input-start)))
+       (or (get-text-property position 'emacsvox-aural--password-source)
+           (get-text-property position 'emacsvox--overlay-secret)
+           (emacsvox-aural--hidden-copy-p position)
+           (when-let* ((start (emacsvox-aural--password-input-start)))
              (>= position start))
            (let ((form (or (and insertion-end
                                 (get-text-property insertion-end 'eww-form))
@@ -190,10 +202,50 @@ the display, which may happen after the command has spoken."
                            (get-text-property position 'eww-form))))
              (equal (plist-get form :type) "password")))))
 
-(defun emacsvox-aural--replace-property-runs (text property replace)
+(defun emacsvox-aural--protected-input-p (&optional separate-choices)
+  "Return non-nil when feedback could quote masked or hidden input.
+For SEPARATE-CHOICES each candidate has its own masks.  Ignore a
+provisional mask on their common prefix when checking the field.
+Completion and error strings can lose source properties.  Inspect both
+sides of point because a completion can start or end at a field boundary."
+  (or (emacsvox-aural--password-input-start)
+      (cl-some (lambda (pos)
+                 (and (<= (point-min) pos) (< pos (point-max))
+                      (or (let ((mask (emacsvox-aural--password-at-p pos)))
+                            (and mask
+                                 (not (and separate-choices
+                                           (memq mask '(buffer-prefix completion-prefix
+                                                        hidden-prefix))))))
+                          (get-char-property pos 'secret)
+                          (invisible-p pos))))
+               (list (point) (1- (point))))))
+
+(defun emacsvox-aural--string-invisible-p (text position)
+  "Check visibility in TEXT at POSITION, preferring a captured source value."
+  (or (get-text-property position emacsvox-aural-source-invisible-property text)
+      (and (not (get-text-property
+                 position emacsvox-aural--source-visibility-captured-property text))
+           (when-let* ((value (get-text-property position 'invisible text)))
+             ;; An integer given to `invisible-p' denotes a buffer position.
+             (invisible-p (if (integer-or-marker-p value) (list value) value))))))
+
+(defun emacsvox-aural--word-neighbour-p (text position step)
+  "Does the next audible character in TEXT need a word separator?
+Start at POSITION and move by STEP over folded text."
+  (let ((limit (length text)))
+    (while (and (<= 0 position) (< position limit)
+                (emacsvox-aural--string-invisible-p text position))
+      (setq position (+ position step)))
+    (and (<= 0 position) (< position limit)
+         (or (string-match-p (rx alnum) (char-to-string (aref text position)))
+             ;; Adjacent descriptions need just one separator.
+             (and (< step 0)
+                  (get-text-property position 'emacsvox-aural--masked-password text))))))
+
+(defun emacsvox-aural--replace-property-runs (text property replace &optional words)
   "Replace runs of PROPERTY in TEXT, preserving surrounding text.
 REPLACE receives the property value and run length.  A nil result keeps
-the original run."
+the original run.  With WORDS, separate spoken descriptions from words."
   (let ((limit (length text)) (offset 0) (end 0) start parts)
     (while (setq start (text-property-not-all end limit property nil text))
       (setq end (next-single-property-change start property text limit))
@@ -201,15 +253,22 @@ the original run."
                    (funcall replace (get-text-property start property text)
                             (- end start))))
         (push (substring text offset start) parts)
+        (when (and words (emacsvox-aural--word-neighbour-p text (1- start) -1))
+          (push " " parts))
         (push replacement parts)
+        (when (and words (emacsvox-aural--word-neighbour-p text end 1))
+          (push " " parts))
         (setq offset end)))
     (if parts (apply #'concat (nreverse (cons (substring text offset) parts)))
       text)))
 
-(defun emacsvox-aural--password-mask (length)
-  "Keep LENGTH character positions for point and column calculations.
+(defun emacsvox-aural--password-mask (length &optional source)
+  "Keep LENGTH character positions and the kind of protected SOURCE.
 Build fresh text because EWW also stores the value in form properties."
-  (propertize (make-string length ?*) 'emacsvox-aural--masked-password t))
+  (propertize (make-string length ?*) 'emacsvox-aural--masked-password
+              (cond (emacsvox-aural--private-completions 'completion)
+                    ((memq source '(hidden hidden-prefix)) 'hidden)
+                    (t t))))
 
 (defun emacsvox-aural--mask-passwords (text &optional start)
   "Protect password spans in a speech copy of TEXT.
@@ -220,6 +279,11 @@ speech strings can still carry EWW form properties without a position."
         (let ((offset (max 0 (- input start))))
           (concat (substring text 0 offset)
                   (emacsvox-aural--password-mask (- (length text) offset))))
+      (dolist (property '(emacsvox-aural--password-source secret emacsvox--overlay-secret))
+        (setq text
+              (emacsvox-aural--replace-property-runs
+               text property
+               (lambda (value length) (emacsvox-aural--password-mask length value)))))
       (emacsvox-aural--replace-property-runs
        text 'eww-form
        (lambda (form length)
@@ -230,7 +294,12 @@ speech strings can still carry EWW form properties without a position."
   "Speak each protected span in TEXT once at any punctuation level."
   (emacsvox-aural--replace-property-runs
    (emacsvox-aural--mask-passwords text) 'emacsvox-aural--masked-password
-   (lambda (_value _length) "hidden password")))
+   (lambda (value _length)
+     (pcase value
+       ('completion "hidden completion")
+       ('hidden "hidden text")
+       (_ "hidden password")))
+   t))
 
 (defun emacsvox-aural-transform-source-text (text)
   "Apply the current mode-specific source transformation to TEXT."
@@ -500,6 +569,9 @@ ordinary text properties and annotates the returned string with ordered,
 data-only face provenance, effective invisibility, and effective auditory icons
 without changing BUFFER."
   (with-current-buffer (or buffer (current-buffer))
+    ;; `buffer-substring' accepts either order.  Walk the same range when
+    ;; collecting overlays and attaching their properties to the copy.
+    (when (> start end) (cl-rotatef start end))
     (let ((text (buffer-substring start end))
           (position start)
           previous-snapshot)
@@ -526,6 +598,12 @@ without changing BUFFER."
                     frozen-snapshot))
                  (when invisible
                    (list 'invisible (copy-tree invisible)))
+                 ;; A chooser can display text without its source overlay.
+                 ;; Wid-edit can store the original character in `secret'.
+                 (cond ((get-char-property position 'secret)
+                        '(emacsvox-aural--password-source t))
+                       ((emacsvox-aural--hidden-copy-p position)
+                        '(emacsvox-aural--password-source hidden)))
                  (list emacsvox-aural--source-visibility-captured-property t
                        emacsvox-aural-source-invisible-property
                        (and effectively-invisible t))
@@ -537,8 +615,8 @@ without changing BUFFER."
              properties
              text))
           (setq position next)))
-      (emacsvox-aural--mark-list-bullets text (min start end))
-      (emacsvox-aural--mask-passwords text (min start end)))))
+      (emacsvox-aural--mark-list-bullets text start)
+      (emacsvox-aural--mask-passwords text start))))
 
 (defun emacsvox-aural--string-face-snapshot (text position)
   "Return authoritative source-face records for TEXT at POSITION."

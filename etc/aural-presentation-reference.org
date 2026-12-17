@@ -238,7 +238,7 @@ Operational semantic contract version: =1=.
 | =completion-separator-inserted= | =event= | =corfu= | - | - | - | - | - | =edit= | =before=, =content=, =after= | - | A completion separator was inserted without accepting a candidate |
 | =completion-session-closed= | =event= | =core= | - | =candidate= | - | - | - | =state-change= | =before=, =content=, =after= | - | An interactive completion session was dismissed |
 | =confirmation-request= | =role= | =core= | - | - | - | - | - | =notification= | =before=, =content=, =after= | - | A prompt asking the user to confirm an action |
-| =deletion-flagged= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A filesystem entry is flagged for deletion |
+| =deletion-flagged= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change=, =inspection= | =before=, =content=, =after= | - | A filesystem entry is flagged for deletion |
 | =edit-operation= | =attribute= | =core= | =deletion=, =line-created=, =uppercase=, =lowercase=, =capitalize= | - | - | - | - | =edit= | - | - | The text-editing operation being presented |
 | =empty= | =state= | =core= | - | =field= | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | A structured field contains no text |
 | =entry-deletion-flagged= | =event= | =dired= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A filesystem entry was flagged for deletion |
@@ -302,6 +302,8 @@ Operational semantic contract version: =1=.
 | =line-condition= | =attribute= | =core= | =empty=, =whitespace-only=, =separator=, =decorative=, =unspeakable= | - | - | - | - | - | - | - | Why the selected line segment is represented without text |
 | =mail-action-kind= | =attribute= | =core= | =open=, =close=, =compose=, =select=, =unsubscribe=, =catch-up=, =restore=, =list=, =customize=, =toggle-topic=, =show=, =hide=, =scroll=, =activate=, =modify=, =save=, =archive=, =tag=, =search=, =refresh= | - | - | - | - | - | - | - | The mail-reader operation whose feedback is being presented |
 | =mail-group= | =role= | =gnus= | - | - | - | - | - | =navigation=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A mail or news group containing messages |
+| =mail-quote-level= | =attribute= | =core= | =positive-integer= | - | - | - | - | - | - | - | Quote presentation level, with depths four and above grouped together |
+| =mail-quote-prose= | =attribute= | =core= | =boolean= | - | - | - | - | - | - | - | Quoted text without an active inline voice |
 | =mail-view= | =role= | =core= | - | - | - | - | - | =navigation=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A mail reader group, summary, article, compose, or server view |
 | =mail-view-closed= | =event= | =core= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A mail reader view was closed, buried, or left |
 | =mail-view-kind= | =attribute= | =core= | =group=, =summary=, =article=, =compose=, =server=, =search=, =thread=, =topic=, =other= | =mail-view= | - | - | - | - | - | - | The kind of mail-reader view being presented |
@@ -325,13 +327,13 @@ Operational semantic contract version: =1=.
 | =markdown-table-row= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | One logical row of a Markdown table |
 | =markdown-task= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | A Markdown task-list item |
 | =markdown-task-state= | =attribute= | =markdown= | =checked=, =unchecked= | =markdown-task= | - | - | - | - | - | - | Whether a Markdown task is checked or unchecked |
-| =marked= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | An item is marked for a later operation |
+| =marked= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change=, =inspection= | =before=, =content=, =after= | - | An item is marked for a later operation |
 | =message= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A mail or communication message |
 | =message-deleted= | =event= | =core= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A message was marked or removed as deleted |
 | =message-marked= | =event= | =core= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A message mark or persistent attention state changed |
 | =message-opened= | =event= | =core= | - | - | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A mail or communication message was opened for reading |
-| =message-part= | =role= | =core= | - | - | - | - | - | =navigation=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A body, attachment, link, button, or other part of a message |
-| =message-part-kind= | =attribute= | =core= | =body=, =page=, =attachment=, =link=, =button=, =mime-part=, =header=, =other= | =message-part= | - | - | - | - | - | - | The kind of content part within a message |
+| =message-part= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A body, attachment, link, button, or other part of a message |
+| =message-part-kind= | =attribute= | =core= | =body=, =page=, =attachment=, =link=, =button=, =mime-part=, =header=, =quotation=, =other= | =message-part= | - | - | - | - | - | - | The kind of content part within a message |
 | =message-thread= | =role= | =core= | - | - | - | - | - | =navigation=, =state-change=, =inspection= | =before=, =content=, =after= | - | A conversation thread containing related messages |
 | =modified= | =state= | =core= | - | =buffer-entry= | - | - | - | =navigation=, =state-change=, =inspection= | =before=, =content=, =after= | - | A buffer has unsaved modifications |
 | =notebook= | =role= | =ein= | - | - | - | - | - | =navigation=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | An interactive computational notebook |
@@ -469,7 +471,10 @@ Operational semantic contract version: =1=.
 | =dired-entry-navigation= | =dired= | =1= | emacsvox-dired | State-aware navigation feedback for Dired entries |
 | =eat-separator-content= | =eat= | =1= | emacsvox-eat-output | Keep terminal separator placeholders silent |
 | =ein-notebook-feedback= | =ein= | =16= | emacsvox-aural-provider-workflows | Present notebook cell identity, structure, and lifecycle |
+| =gnus-mail-quote-voices= | =gnus= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =markdown-compatibility= | =markdown= | =18= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |
+| =message-mail-quote-voices= | =message= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
+| =notmuch-mail-quote-voices= | =notmuch= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =org-compatibility= | =org= | =10= | emacsvox-aural-provider-org | Compatibility presentation for semantic Org headings |
 | =org-srs-review-feedback= | =org-srs= | =4= | emacsvox-aural-provider-org-srs | Present the question, reveal, and completion stages of Org-srs reviews |
 | =python-interaction-feedback= | =python= | =12= | emacsvox-aural-provider-workflows | Present Python navigation, editing, and operation outcomes |

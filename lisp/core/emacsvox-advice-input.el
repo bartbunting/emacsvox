@@ -46,10 +46,11 @@
 (defvar emacsvox-last-message)
 (cl-declaim (special emacsvox-media-shortcuts))
 
-(defun emacsvox--advice-quoted-insert-after (&rest _)
+(defun emacsvox--advice-quoted-insert-after (count)
   "Speak the character inserted by interactive `quoted-insert'."
   (when (and (ems-interactive-p 'quoted-insert)
-             (not (emacsvox-speak--password-edit (1- (point)) (point))))
+             (> count 0)
+             (not (emacsvox-speak--protected-insertion)))
     (emacsvox-speak-this-char (preceding-char))))
 
 (defun emacsvox--advice-read-event-before (&optional prompt &rest _)
@@ -62,7 +63,13 @@
   "Non-nil while a modal question is reading an event.")
 (defvar emacsvox-prefix)
 (defvar read-char-choice-use-read-key)
+(defvar y-or-n-p-use-read-key)
 (defvar ems--message-filter)
+(defvar emacsvox--message-presenter)
+
+(declare-function emacsvox--announce-message "emacsvox-advice-messages")
+(declare-function emacsvox--key-event-description "emacsvox-advice-help"
+                  (key &optional literal-punctuation))
 
 (declare-function rmc--show-help "rmc")
 (declare-function rmc--add-key-description "rmc")
@@ -77,12 +84,55 @@
   (when (emacsvox--choice-active-p)
     (plist-get emacsvox--choice-context :text)))
 
+(defvar emacsvox--confirmation nil
+  "Prompt, origin, input depth and cue state of the current yes or no question.")
+
+(defun emacsvox--matching-confirmation (prompt)
+  "Return the pending confirmation for PROMPT at this input depth."
+  (and emacsvox--confirmation (stringp prompt)
+       (= (plist-get emacsvox--confirmation :depth) (minibuffer-depth))
+       (string-prefix-p (plist-get emacsvox--confirmation :prompt) prompt)
+       emacsvox--confirmation))
+
+(defun emacsvox--begin-prompt (prompt &optional all)
+  "Stop old speech before the cues for PROMPT, including notifications if ALL.
+A confirmation has already stopped speech before its question cue.
+Only its first matching read can reuse that stop.  Return the matching question."
+  (let ((question (emacsvox--matching-confirmation prompt)))
+    (cond ((plist-get question :first)
+           (setf (plist-get question :first) nil))
+          ((or all (and tts-stop-immediately (not tts-quiet)
+                        (not emacsvox-aural-submission-controls-interruption)))
+           (tts-stop all)))
+    question))
+
+(defun emacsvox--speak-input-prompt (text question)
+  "Present TEXT with the origin of a matching confirmation QUESTION."
+  (if question
+      (emacsvox-aural-submit
+       text :facts '(:role confirmation-request)
+       :module (plist-get question :module) :occasion 'notification :lane 'main)
+    (tts-speak text)))
+
+(defun emacsvox--speak-choice (text &optional initial)
+  "Present TEXT in the context that asked the question.
+Only INITIAL speech follows the prompt stop and includes the question cue."
+  (let ((context (plist-get emacsvox--choice-context :origin)))
+    (emacsvox-aural-submit
+     text :lane 'main
+     :context (if initial context
+                (plist-put (copy-sequence context) :occasion 'inspection))
+     :interruption-policy (if (or initial (not tts-stop-immediately)) 'none 'lane)
+     :compatibility-actions
+     (when initial (list (emacsvox-aural-compatibility-icon 'ask-question))))))
+
 (defun emacsvox--choice-announce ()
   "Announce the pending question once, after its input is ready."
   (unless (plist-get emacsvox--choice-context :announced)
     (setf (plist-get emacsvox--choice-context :announced) t)
-    (emacsvox-icon 'ask-question)
-    (tts-speak (plist-get emacsvox--choice-context :text))))
+    (when (plist-get emacsvox--choice-context :modal)
+      (emacsvox--begin-prompt nil))
+    (emacsvox--speak-choice (plist-get emacsvox--choice-context :text) t)))
 
 (defun emacsvox--choice-return ()
   "Return from Help to the pending question."
@@ -91,7 +141,7 @@
       (exit-recursive-edit)
     (quit-window)
     (select-window (active-minibuffer-window))
-    (tts-speak (plist-get emacsvox--choice-context :prompt))))
+    (emacsvox--speak-choice (plist-get emacsvox--choice-context :prompt))))
 
 (defun emacsvox--choice-cancel ()
   "Cancel the pending question from its Help buffer."
@@ -117,15 +167,11 @@
     (with-current-buffer buffer (use-local-map map))
     (if (and (plist-get context :modal) (not (plist-get context :reviewing)))
         (save-window-excursion
-          (pop-to-buffer buffer)
-          (goto-char (point-min))
-          (emacsvox-speak-buffer)
+          (emacsvox-speak--help-page buffer)
           (setf (plist-get context :reviewing) t)
           (unwind-protect (recursive-edit)
             (setf (plist-get context :reviewing) nil)))
-      (pop-to-buffer buffer)
-      (goto-char (point-min))
-      (emacsvox-speak-buffer))))
+      (emacsvox-speak--help-page buffer))))
 
 (defun emacsvox--advice-read-multiple-choice-around
     (original prompt choices &optional help-string show-help long-form)
@@ -139,26 +185,34 @@ SHOW-HELP and LONG-FORM retain their native meaning."
          (emacsvox--choice-reading nil)
          (emacsvox--choice-context
           (list :prompt prompt :choices choices :maps nil :announced nil :reviewing nil
+                :origin (emacsvox-aural-capture-context
+                         (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+                         'notification)
                 :name (if (stringp show-help) show-help "*Multiple Choice Help*")
                 :modal modal :depth (+ (minibuffer-depth) (if modal 0 1))
                 :text
                 (concat
                  prompt "\n\n"
                  (when help-string (concat help-string "\n\n"))
+                 (when long-form "Type a name and press Return.\n")
                  (mapconcat
                   (lambda (choice)
-                    (format "%s: %s%s"
-                            (key-description (vector (car choice))) (cadr choice)
-                            (if (nth 2 choice) (concat ". " (nth 2 choice)) "")))
+                    (concat
+                     (unless long-form
+                       (format "%s: " (key-description (vector (car choice)))))
+                     (cadr choice)
+                     (when (nth 2 choice) (concat ". " (nth 2 choice)))))
                   choices "\n")
                  "\n"
                  (substitute-command-keys
                   "\\[emacsvox-speak-message-again] repeats this question. \\[emacsvox-speak-help] reviews Help; q returns to the question. C-g cancels."))))
-         ;; Native modal readers echo the prompt on every pass through the
-         ;; loop.  Keep that display without duplicating foreground speech.
+         ;; Match the same protected, trimmed text as message feedback.
+         ;; A retry begins with “Invalid choice” and should still be heard.
          (ems--message-filter
-          (concat ems--message-filter "\\|\\`\\(?:Invalid choice\\. \\)?"
-                  (regexp-quote prompt) " (")))
+          (concat ems--message-filter "\\|\\`"
+                  (regexp-quote
+                   (string-trim-left
+                    (concat (emacsvox-aural--feedback-copy prompt) " ("))))))
     (ems--log-message (plist-get emacsvox--choice-context :text))
     (unwind-protect
         (progn
@@ -214,6 +268,15 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
          (changed (and emacsvox--password-modified-tick
                        (/= tick emacsvox--password-modified-tick))))
     (setq emacsvox--password-modified-tick tick)
+    ;; A kill can outlive the minibuffer.  Carry the visibility decision
+    ;; with copies without changing the characters Emacs stores or yanks.
+    (when (and (minibufferp) (bound-and-true-p read-passwd-mode))
+      (with-silent-modifications
+        (if (emacsvox--password-hidden-p)
+            (put-text-property (minibuffer-prompt-end) (point-max)
+                               'emacsvox-aural--password-source t)
+          (remove-list-of-text-properties (minibuffer-prompt-end) (point-max)
+                                          '(emacsvox-aural--password-source)))))
     (when changed
       (tts-notify
        (if (or (emacsvox--password-hidden-p)
@@ -231,6 +294,38 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
 (defvar emacsvox-read-char-prompt-cache nil
   "Cache prompt from read-char etc.")
 
+(defun emacsvox--key-prompt-copy (prompt)
+  "Make a replayable copy of PROMPT using the current buffer's visibility."
+  (let ((copy (emacsvox-aural--feedback-copy prompt)))
+    ;; Hidden spans have been removed.  Another buffer's invisibility
+    ;; settings must not hide any of the remaining prompt.
+    (when (and copy (text-property-not-all 0 (length copy) 'invisible nil copy))
+      (remove-list-of-text-properties 0 (length copy) '(invisible) copy))
+    copy))
+
+(defvar emacsvox--char-choice nil
+  "The expected input depth, original prompt and spoken character choices.")
+
+(defun emacsvox--char-choice-text (prompt)
+  "Return the choices for PROMPT at the expected input depth."
+  (and emacsvox--char-choice
+       (= (minibuffer-depth) (car emacsvox--char-choice))
+       (equal prompt (cadr emacsvox--char-choice))
+       (nth 2 emacsvox--char-choice)))
+
+(defun emacsvox--read-key-prompt (prompt)
+  "Announce PROMPT with any choices supplied by the enclosing reader."
+  (let ((choices (emacsvox--char-choice-text prompt)))
+    (setq emacsvox-last-message (or choices (emacsvox--key-prompt-copy prompt))
+          emacsvox-read-char-prompt-cache emacsvox-last-message)
+    ;; A command can silence progress messages while it waits for an answer.
+    (when (or choices emacsvox-speak-messages (emacsvox--matching-confirmation prompt))
+      (let ((question (emacsvox--begin-prompt prompt))
+            (tts-stop-immediately nil))
+        (when emacsvox-speak-messages (emacsvox-icon 'char))
+        (tts-with-punctuations 'all
+          (emacsvox--speak-input-prompt (or choices prompt "key") question))))))
+
 (defmacro emacsvox-advice--define-read-prompt-advice (targets)
   "Define native prompt advice for each key reader in TARGETS."
   `(progn
@@ -241,26 +336,31 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
             `(progn
                (defun ,function (&optional prompt &rest _)
                  ,(format "Speak PROMPT before calling `%s'." target)
-                 (setq emacsvox-last-message prompt)
-                 (setq emacsvox-read-char-prompt-cache prompt)
-                 (when emacsvox-speak-messages
-                   (emacsvox-icon 'char)
-                   (tts-with-punctuations
-                    'all (tts-speak (or prompt "key")))))
+                 (emacsvox--read-key-prompt prompt))
                (advice-add
                 ',target :before #',function '((name . emacsvox))))))
         targets)))
 
-(defun emacsvox--advice-read-char-choice-before (prompt characters &rest _)
-  "Speak PROMPT and permitted CHARACTERS before reading a choice."
-  (let
-      ((message
-        (format "%s: %s" prompt
-                (mapconcat
-                 #'(lambda (character) (format "%c" character))
-                 characters ", "))))
-    (ems--log-message message)
-    (tts-with-punctuations 'all (tts-speak message))))
+(defun emacsvox--choice-key-name (character)
+  "Name CHARACTER as a key, including whitespace and control keys."
+  (pcase character
+    (?\s "space")
+    (?\e "escape")
+    (?\r "return")
+    (?\177 "delete")
+    (?\t "tab")
+    (_ (emacsvox--key-event-description (single-key-description character) t))))
+
+(defun emacsvox--advice-read-char-choice-around (original prompt characters &rest args)
+  "Present PROMPT and CHARACTERS once, when ORIGINAL is ready for input.
+Pass ARGS and the original prompt through without changing the display."
+  (let* ((text (concat (string-trim-right (emacsvox--key-prompt-copy prompt))
+                       " " (mapconcat #'emacsvox--choice-key-name characters ", ")))
+         (emacsvox--char-choice
+          (list (+ (minibuffer-depth) (if read-char-choice-use-read-key 0 1)) prompt text))
+         (emacsvox--message-presenter (emacsvox--answer-presenter prompt characters)))
+    (ems--log-message text)
+    (apply original prompt characters args)))
 
 (defvar emacsvox-minibuffer-dictionary
   (let ((table (make-hash-table)))
@@ -271,59 +371,316 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
 (declare-function emacsvox-vertico--owns-minibuffer-content-p
                   "emacsvox-vertico" nil)
 
+(declare-function emacsvox--logged-message-mask "emacsvox-advice-messages")
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+
+(defun emacsvox--prompt-default-copies (value)
+  "Locate VALUE in the formatted prompt and any matching initial input."
+  (let* ((prompt (minibuffer-prompt))
+         ;; Mark the conversion to distinguish the value from a word in the
+         ;; prompt.  A custom format can omit the default altogether.
+         (field (ignore-errors
+                  (format (substitute-command-keys minibuffer-default-prompt-format)
+                          (propertize value 'emacsvox--default-value t))))
+         (offset (and field (text-property-any 0 (length field)
+                                               'emacsvox--default-value t field)))
+         (pos 0) copies)
+    (when (and offset (stringp prompt)
+               (or (not (equal field value))
+                   (string-suffix-p (concat field ": ") prompt)
+                   (string-suffix-p field prompt))
+               (<= (+ offset (length value)) (length field))
+               (equal (substring field offset (+ offset (length value))) value))
+      (while (setq pos (string-search field prompt pos))
+        (push (+ (point-min) pos offset) copies)
+        (cl-incf pos (length field))))
+    (when (equal value (minibuffer-contents-no-properties))
+      (push (minibuffer-prompt-end) copies))
+    copies))
+
+(defun emacsvox--protect-default-copies (value copies &optional choice partial secrets-only)
+  "Keep masks from VALUE and its COPIES on each copy or on CHOICE.
+Mark CHOICE alone when supplied.  PARTIAL marks a shared prefix
+whose protection can be replaced when the choice is known.
+With SECRETS-ONLY, leave ordinary folds to the expansion announcement."
+  (let ((size (length value)) (property 'emacsvox-aural--masked-password)
+        (protect (if secrets-only #'emacsvox-aural--mask-passwords
+                   #'emacsvox--logged-message-mask)))
+    (dolist (source (cons nil copies))
+      (let ((mask (funcall protect (if source
+                                      (emacsvox-aural-source-substring source (+ source size))
+                                    value)))
+            (end 0) start)
+        (while (setq start (text-property-not-all end size property nil mask))
+          (setq end (next-single-property-change start property mask size))
+          (let ((kind (get-text-property start property mask)))
+            (if choice
+                (put-text-property start end 'emacsvox-aural--password-source kind choice)
+              (dolist (dest copies)
+                (emacsvox--protect-yanked-range
+                  (+ dest start) (+ dest end)
+                  (cond (partial (if (eq kind 'hidden) 'hidden-prefix 'completion-prefix))
+                        ((eq kind t) 'completion-default)
+                        (t kind))
+                  (null source))))))))))
+
+(defun emacsvox--buffer-name-prompt-p ()
+  "Return non-nil while a buffer reader owns this prompt."
+  (or (memq minibuffer-history-variable '(buffer-name-history ido-buffer-history))
+      (eq minibuffer-completion-table 'internal-complete-buffer)))
+
+(defun emacsvox--completion-field-mask (end &optional default)
+  "Return protection on editable input up to END, excluding candidate rows.
+Masks restored from DEFAULT protect that choice alone.  Independent field
+properties and overlays still protect the entire completion list."
+  (when (minibufferp)
+    (let* ((start (minibuffer-prompt-end))
+           (pos start)
+           (copy (and default (equal default (buffer-substring-no-properties start end))))
+           (titles (emacsvox--buffer-name-prompt-p))
+           kind)
+      (while (and (< pos end) (not kind))
+        (let ((source (emacsvox-aural--password-at-p pos))
+              (restored (and copy (get-text-property
+                                   (- pos start) 'emacsvox-aural--password-source default))))
+          (setq kind
+                (cond
+                 ((invisible-p pos) 'hidden)
+                 ((get-char-property pos 'secret) t)
+                 ((and restored (or (eq source 'completion-default)
+                                    (and (eq source 'hidden) (eq restored 'hidden)))) nil)
+                 ((memq source '(completion-prefix hidden-prefix)) nil)
+                 ((eq source 'hidden) 'hidden)
+                 ;; Each buffer candidate has its own title masks.
+                 ((and (not titles) source) t))
+                pos (next-char-property-change pos end))))
+      kind)))
+
+(defun emacsvox--protect-buffer-name (name)
+  "Restore the title's masks on a speech copy of NAME."
+  (when-let* ((buffer (get-buffer name))
+              ((not (equal name (emacsvox-aural--feedback-buffer-name buffer))))
+              (source (car (buffer-local-value 'emacsvox-aural--protected-source-name buffer)))
+              ((equal name source)))
+    (setq name (copy-sequence name))
+    (pcase-dolist (`(,start ,end ,props) (object-intervals source))
+      (when props (add-text-properties start end props name))))
+  name)
+
+(defun emacsvox--protect-command-buffer-names ()
+  "Keep live buffer title masks in the editable command history.
+Match the strings Emacs printed without reading or evaluating the input."
+  (when (and (minibufferp) (eq minibuffer-history-variable 'command-history))
+    (let ((input (minibuffer-contents-no-properties))
+          (start (minibuffer-prompt-end)))
+      (dolist (buffer (buffer-list))
+        (when-let* ((name (buffer-name buffer))
+                    (literal (prin1-to-string name))
+                    (pos (string-search literal input))
+                    (source (emacsvox--protect-buffer-name name))
+                    ((not (eq name source))))
+          ;; A quote or backslash needs more space in the printed string.
+          ;; Count the opening quote, omitting the closing one on each prefix.
+          (while pos
+            (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+              (when-let* ((kind (plist-get props 'emacsvox-aural--password-source)))
+                (emacsvox--protect-yanked-range
+                 (+ start pos -1 (length (prin1-to-string (substring name 0 from))))
+                 (+ start pos -1 (length (prin1-to-string (substring name 0 to))))
+                 kind)))
+            (setq pos (string-search literal input (+ pos (length literal))))))))))
+
+(defvar-local emacsvox--protected-completion-default nil
+  "Default with masks from the prompt, the value and matching input.")
+
+(defun emacsvox--completion-table-item (name table)
+  "Find the original string for NAME in TABLE without querying a provider."
+  (when (and (stringp name) (consp table) (not (functionp table)))
+    (let* ((entry (assoc-string name table))
+           (key (if (consp entry) (car entry) entry)))
+      (and (stringp key) key))))
+
+(defun emacsvox--remember-completion-default (value &optional candidate)
+  "Protect copies of VALUE and any matching CANDIDATE, returning the positions."
+  (when (and (stringp value) (not (string-empty-p value)))
+    (let ((copies (emacsvox--prompt-default-copies value))
+          (copy (substring-no-properties value)))
+      (emacsvox--protect-default-copies value copies copy)
+      (when (and (equal value candidate) (not (eq value candidate)))
+        (emacsvox--protect-default-copies candidate nil copy))
+      (when (text-property-not-all 0 (length copy) 'emacsvox-aural--password-source nil copy)
+        (setq emacsvox--protected-completion-default copy)
+        (emacsvox--protect-default-copies copy copies))
+      copies)))
+
+(defun emacsvox--protect-default-choice (name)
+  "Return NAME with the default's masks when it is the same choice."
+  (when (and emacsvox--protected-completion-default
+             (equal name emacsvox--protected-completion-default))
+    (setq name (copy-sequence name))
+    (emacsvox--protect-default-copies emacsvox--protected-completion-default nil name))
+  name)
+
+(defun emacsvox--protect-default-input (&optional partial)
+  "Restore the default's masks on matching input, allowing a prefix if PARTIAL."
+  (when-let* (((minibufferp))
+              (source emacsvox--protected-completion-default)
+              (input (minibuffer-contents-no-properties))
+              ((not (string-empty-p input)))
+              ((if partial (string-prefix-p input source) (equal input source))))
+    (emacsvox--protect-default-copies (substring source 0 (length input))
+                                       (list (minibuffer-prompt-end)) nil
+                                       (< (length input) (length source)))))
+
+(defun emacsvox--prepare-minibuffer-default ()
+  "Protect existing copies of the default and return any separate value."
+  (let* ((raw (if (consp minibuffer-default) (car minibuffer-default) minibuffer-default))
+         (value (if (and (stringp raw) (emacsvox--buffer-name-prompt-p))
+                    (emacsvox--protect-buffer-name raw)
+                  raw))
+         (copies (emacsvox--remember-completion-default
+                  value (emacsvox--completion-table-item value minibuffer-completion-table))))
+    (and (not copies) (stringp minibuffer-default) value)))
+
+(defun emacsvox--minibuffer-prompt-text ()
+  "Read the prompt, editable input and any separate default once."
+  (emacsvox--protect-command-buffer-names)
+  (let* ((value (emacsvox--prepare-minibuffer-default))
+         (text (emacsvox-aural-source-substring (point-min) (point-max))))
+    (if (and value (not (string-empty-p value))
+             (not (emacsvox-aural--protected-input-p)))
+        (cond
+         ((string-blank-p (emacsvox-aural--feedback-copy value)) text)
+         ((< (minibuffer-prompt-end) (point-max))
+          (concat text ", default " value))
+         ((or (string-empty-p text) (string-match-p "[[:space:]]\\'" text))
+          (concat text value))
+         (t (concat text " " value)))
+      text)))
+
+(declare-function emacsvox-ido--speak-directory-prompt "emacsvox-ido" (text))
+(declare-function emacsvox-ido--setting-refresh-p "emacsvox-ido" (&optional leaving))
+
 (defun emacsvox-minibuffer-setup-hook ()
   "Actions to take when entering the minibuffer with emacsvox running."
-  (tts-stop 'all)
-  (let ((inhibit-field-text-motion t)
+  (let ((question (emacsvox--begin-prompt (minibuffer-prompt) 'all))
+        (inhibit-field-text-motion t)
+        (tts-stop-immediately nil)
+        (ido-directory (bound-and-true-p emacsvox-ido--directory-prompt))
         (vertico-owns-content-p
          (and
           (fboundp 'emacsvox-vertico--owns-minibuffer-content-p)
           (emacsvox-vertico--owns-minibuffer-content-p))))
-    (setq emacsvox-pronounce-table emacsvox-minibuffer-dictionary)
-    (unless vertico-owns-content-p
+    ;; A nested prompt can use the same directory.  Keep this temporary
+    ;; abbreviation local even if the directory changes before exit.
+    (setq emacsvox-pronounce-table (copy-hash-table emacsvox-minibuffer-dictionary))
+    (unless (or vertico-owns-content-p ido-directory)
       (puthash default-directory "" emacsvox-pronounce-table))
-    (emacsvox-icon 'open-object)
-    (when minibuffer-default (emacsvox-icon 'help))
+    (unless (and (fboundp 'emacsvox-ido--setting-refresh-p)
+                 (emacsvox-ido--setting-refresh-p))
+      (emacsvox-icon 'open-object)
+      (when minibuffer-default (emacsvox-icon 'help)))
     (cond
      ((emacsvox--choice-active-p)
       (emacsvox--choice-announce))
+     ((emacsvox--char-choice-text (minibuffer-prompt))
+      (tts-with-punctuations 'all (tts-speak (nth 2 emacsvox--char-choice))))
      ((bound-and-true-p read-passwd-mode)
       ;; Announce after the setup stop, and never include a default secret.
       (emacsvox-icon 'pwd)
       (tts-speak (minibuffer-prompt)))
-     ((not vertico-owns-content-p)
+     ((or vertico-owns-content-p
+          (and (not question)
+               (eq (bound-and-true-p emacsvox-ido--initial-display) 'filter)))
+      ;; The refreshed choices include the input after an Ido filter change.
+      (emacsvox--prepare-minibuffer-default))
+     ((and ido-directory (not question))
+      (emacsvox-ido--speak-directory-prompt (emacsvox--minibuffer-prompt-text)))
+     (t
       (tts-with-punctuations
        'all
-       (tts-speak
-        (concat
-         (buffer-string)
-         (if (stringp minibuffer-default) minibuffer-default ""))))))))
+       (emacsvox--speak-input-prompt (emacsvox--minibuffer-prompt-text) question))))))
+
+(defvar-local emacsvox--minibuffer-choice nil
+  "Input count and presentation arguments for a choice that can exit the prompt.")
+
+(defun emacsvox--remember-minibuffer-choice (module facts icon)
+  "Save MODULE, FACTS and ICON until the prompt stops its previous speech."
+  (setq emacsvox--minibuffer-choice
+        (list num-input-keys :module module :facts facts
+              :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))
 
 (defun emacsvox-minibuffer-exit-hook ()
   "Actions performed when exiting the minibuffer with Emacsvox loaded."
   (tts-stop 'all)
-  (remhash  default-directory  emacsvox-pronounce-table)
-  (emacsvox-icon 'close-object))
+  (let ((choice emacsvox--minibuffer-choice))
+    (setq emacsvox--minibuffer-choice nil)
+    (if (and choice (= (car choice) num-input-keys))
+        (apply #'emacsvox-aural-submit-actions :occasion 'state-change (cdr choice))
+      (unless (and (fboundp 'emacsvox-ido--setting-refresh-p)
+                   (emacsvox-ido--setting-refresh-p t))
+        (emacsvox-icon 'close-object)))))
 
 (defun emacsvox--question-around
     (question-icon yes-icon no-icon original arguments)
   "Call ORIGINAL with ARGUMENTS and cue the question and answer.
 QUESTION-ICON is played before the call.  YES-ICON or NO-ICON is
 played afterward according to the result."
-  (emacsvox-icon question-icon)
-  (let ((result (apply original arguments)))
-    (emacsvox-icon (if result yes-icon no-icon))
-    result))
+  (let* ((key (and (eq question-icon 'ask-short-question) y-or-n-p-use-read-key))
+         (emacsvox--confirmation
+          (list :prompt (car arguments) :first t
+                :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+                :depth (+ (minibuffer-depth) (if key 0 1)))))
+    (emacsvox--begin-prompt nil (unless key 'all))
+    (emacsvox-icon question-icon)
+    (let ((result (apply original arguments)))
+      (emacsvox-icon (if result yes-icon no-icon))
+      result)))
 
 (defun emacsvox--advice-yes-or-no-p-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and cue a long question and answer."
-  (emacsvox--question-around
-   'ask-question 'yes-answer 'no-answer original arguments))
+  (if use-short-answers
+      ;; Emacs delegates to `y-or-n-p', which gives its own pair of cues.
+      (apply original arguments)
+    (emacsvox--question-around
+     'ask-question 'yes-answer 'no-answer original arguments)))
+
+(defun emacsvox--answer-presenter (prompt &optional characters)
+  "Speak just the answer when Emacs echoes PROMPT with the result.
+CHARACTERS lists the allowed keys for a character choice."
+  (let ((outer emacsvox--message-presenter)
+        (depth (minibuffer-depth)))
+    (lambda (args result)
+      (if (and (= depth (minibuffer-depth))
+               (if characters
+                   (and (equal (car args) "%s%s") (equal prompt (cadr args))
+                        (stringp (nth 2 args)) (= 1 (length (nth 2 args)))
+                        (memq (aref (nth 2 args) 0) characters))
+                 (and (equal (car args) "%s%c") (memq (nth 2 args) '(?y ?n))
+                      (stringp (cadr args)) (string-prefix-p prompt (cadr args))))
+               (stringp result) (> (length result) 0))
+          (progn
+            (when (and emacsvox-speak-messages (not inhibit-message))
+              (let* ((key (emacsvox-aural--feedback-copy (substring result -1)))
+                     (answer (if (and characters (= 1 (length key)))
+                                 (emacsvox--choice-key-name (aref key 0)) key))
+                     (copy (if characters
+                               (concat (string-trim-right
+                                        (emacsvox--key-prompt-copy (substring result 0 -1)))
+                                       " " answer)
+                             (emacsvox-aural--feedback-copy result))))
+                (unless (or (string-blank-p answer) (string-match-p ems--message-filter copy))
+                  (emacsvox--announce-message answer t)
+                  ;; Repeat should still give the question and its answer.
+                  (setq emacsvox-last-message copy))))
+            t)
+        (and outer (funcall outer args result))))))
 
 (defun emacsvox--advice-y-or-n-p-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and cue a short question and answer."
-  (emacsvox--question-around
-   'ask-short-question 'y-answer 'n-answer original arguments))
+  (let ((emacsvox--message-presenter (emacsvox--answer-presenter (car arguments))))
+    (emacsvox--question-around
+     'ask-short-question 'y-answer 'n-answer original arguments)))
 
 (defun emacsvox--advice-ask-user-about-lock-around
     (original &rest arguments)

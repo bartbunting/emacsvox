@@ -366,7 +366,9 @@ Preserve the source cursor.  Ordinary buffers use their current point."
   (if (emacsvox-aural-inspection-source-buffer)
       (condition-case nil
           (emacsvox-aural-inspection-call-in-source
-           (lambda () (format "%s, line %d" (buffer-name) (line-number-at-pos))))
+           (lambda ()
+             (format "%s, line %d" (emacsvox-aural--feedback-buffer-name)
+                     (line-number-at-pos))))
         (user-error "source item changed; reopen Home from the source"))
     "source buffer unavailable"))
 

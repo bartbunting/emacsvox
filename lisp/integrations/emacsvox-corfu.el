@@ -224,6 +224,12 @@ INDEX snapshots a selection that Corfu may clear while completing."
 ICON overrides the position-derived cue.  FORCE presents feedback even when
 the selection has not changed, which makes repeated boundary navigation
 audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
+  (if (emacsvox-aural--protected-input-p)
+      (emacsvox-corfu--reset-state)
+    (emacsvox-corfu--present-candidate icon force snapshot)))
+
+(defun emacsvox-corfu--present-candidate (icon force snapshot)
+  "Present SNAPSHOT with ICON when the selection changed or FORCE is set."
   (let* ((index (if (boundp 'corfu--index) corfu--index -1))
          (text
           (or snapshot
@@ -284,12 +290,13 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
 
 (defun emacsvox--advice-corfu-insert-around (orig-fun &rest args)
   "Call ORIG-FUN once with ARGS and present the accepted Corfu candidate."
-  (let ((interactive-p (ems-interactive-p 'corfu-insert))
-        (text (emacsvox-corfu--candidate-with-annotation))
-        (facts (emacsvox-corfu--candidate-facts t))
-        result)
+  (let* ((interactive-p (and (ems-interactive-p 'corfu-insert)
+                             (not (emacsvox-aural--protected-input-p))))
+         (text (and interactive-p (emacsvox-corfu--candidate-with-annotation)))
+         (facts (and text (emacsvox-corfu--candidate-facts t)))
+         result)
     (setq result (apply orig-fun args))
-    (when interactive-p
+    (when (and interactive-p (not (emacsvox-aural--protected-input-p)))
       (emacsvox-corfu--submit
        text
        (if text facts (emacsvox-corfu--closed-facts))
@@ -341,8 +348,9 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
 
 (defun emacsvox-corfu--complete-around (target orig-fun args)
   "Call ORIG-FUN with ARGS for TARGET and present its completion result."
-  (let* ((interactive-p (ems-interactive-p target))
-         (selected (emacsvox-corfu--candidate-with-annotation))
+  (let* ((interactive-p (and (ems-interactive-p target)
+                             (not (emacsvox-aural--protected-input-p))))
+         (selected (and interactive-p (emacsvox-corfu--candidate-with-annotation)))
          (selected-index (and selected corfu--index))
          (markers (and interactive-p (emacsvox-corfu--completion-markers)))
          (before (and markers (emacsvox-corfu--marker-text markers)))
@@ -350,7 +358,7 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
     (unwind-protect
         (progn
           (setq result (apply orig-fun args))
-          (when interactive-p
+          (when (and interactive-p (not (emacsvox-aural--protected-input-p)))
             (let* ((after (emacsvox-corfu--marker-text markers))
                    (changed-p (and after (not (equal before after))))
                    (finished-p
@@ -422,13 +430,15 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
 Keep expanded input until the popup update can announce it with the new
 candidate count.  Consuming the interactive marker prevents generic
 `completion-at-point' feedback from being cut off by that update."
-  (let* ((interactive-p (ems-interactive-p 'completion-at-point))
+  (let* ((interactive-p (and (ems-interactive-p 'completion-at-point)
+                             (not (emacsvox-aural--protected-input-p))))
          (markers (and interactive-p
                        (list (copy-marker beg) (copy-marker end t))))
          (before (emacsvox-corfu--marker-text markers)))
     (unwind-protect
         (let ((result (funcall original beg end table pred)))
-          (when (and interactive-p result)
+          (when (and interactive-p result
+                     (not (emacsvox-aural--protected-input-p)))
             (let ((after (emacsvox-corfu--marker-text markers)))
               (if (bound-and-true-p completion-in-region-mode)
                   (unless (equal before after)
@@ -443,47 +453,53 @@ candidate count.  Consuming the interactive marker prevents generic
 (defun emacsvox--advice-corfu--update-after (&rest _)
   "Present candidate availability after Corfu updates."
   (when (bound-and-true-p corfu-mode)
-    (if (bound-and-true-p corfu--candidates)
-        (let* ((opening-p (not emacsvox-corfu--session-active-p))
-               (total-changed-p
-                (/= (emacsvox-corfu--total)
-                    emacsvox-corfu--prev-total))
-               (snapshot
-                (or (emacsvox-corfu--candidate-with-annotation)
-                    (emacsvox-corfu--candidate-with-annotation 0 t)
-                    (emacsvox-corfu--count-text "Completion prompt, "))))
-          (setq emacsvox-corfu--session-active-p t)
-          (cond
-           (emacsvox-corfu--pending-expansion
-            (emacsvox-corfu--submit
-             (emacsvox-corfu--expansion-text
-              emacsvox-corfu--pending-expansion t)
-             '(:role candidate :events (completion-input-updated))
-             'state-change 'complete)
-            ;; Remember the popup snapshot too, so another unchanged update
-            ;; cannot replace the expansion with its first candidate.
-            (setq emacsvox-corfu--pending-expansion nil
-                  emacsvox-corfu--prev-candidate snapshot
-                  emacsvox-corfu--prev-index corfu--index))
-           ((or opening-p total-changed-p
-                (not (equal snapshot emacsvox-corfu--prev-candidate)))
-            (emacsvox-corfu--speak-candidate
-             (if opening-p 'open-object 'item) nil snapshot)))
-          (setq emacsvox-corfu--prev-total
-                (emacsvox-corfu--total)))
-      (unless (equal emacsvox-corfu--prev-candidate "No completions")
-        (let ((text
-               (emacsvox-corfu--voice
-                "No completions" 'voice-annotate)))
+    (if (emacsvox-aural--protected-input-p)
+        (emacsvox-corfu--reset-state)
+      (emacsvox-corfu--present-update))))
+
+(defun emacsvox-corfu--present-update ()
+  "Announce changes in the current completion session."
+  (if (bound-and-true-p corfu--candidates)
+      (let* ((opening-p (not emacsvox-corfu--session-active-p))
+             (total-changed-p
+              (/= (emacsvox-corfu--total)
+                  emacsvox-corfu--prev-total))
+             (snapshot
+              (or (emacsvox-corfu--candidate-with-annotation)
+                  (emacsvox-corfu--candidate-with-annotation 0 t)
+                  (emacsvox-corfu--count-text "Completion prompt, "))))
+        (setq emacsvox-corfu--session-active-p t)
+        (cond
+         (emacsvox-corfu--pending-expansion
           (emacsvox-corfu--submit
-           text
-           '(:role candidate :events (operation-failed))
-           'navigation
-           'warn-user)
-          (setq emacsvox-corfu--prev-candidate "No completions"
-                emacsvox-corfu--prev-index -1
-                emacsvox-corfu--prev-total 0
-                emacsvox-corfu--session-active-p t))))))
+           (emacsvox-corfu--expansion-text
+            emacsvox-corfu--pending-expansion t)
+           '(:role candidate :events (completion-input-updated))
+           'state-change 'complete)
+          ;; Remember the popup snapshot too, so another unchanged update
+          ;; cannot replace the expansion with its first candidate.
+          (setq emacsvox-corfu--pending-expansion nil
+                emacsvox-corfu--prev-candidate snapshot
+                emacsvox-corfu--prev-index corfu--index))
+         ((or opening-p total-changed-p
+              (not (equal snapshot emacsvox-corfu--prev-candidate)))
+          (emacsvox-corfu--speak-candidate
+           (if opening-p 'open-object 'item) nil snapshot)))
+        (setq emacsvox-corfu--prev-total
+              (emacsvox-corfu--total)))
+    (unless (equal emacsvox-corfu--prev-candidate "No completions")
+      (let ((text
+             (emacsvox-corfu--voice
+              "No completions" 'voice-annotate)))
+        (emacsvox-corfu--submit
+         text
+         '(:role candidate :events (operation-failed))
+         'navigation
+         'warn-user)
+        (setq emacsvox-corfu--prev-candidate "No completions"
+              emacsvox-corfu--prev-index -1
+              emacsvox-corfu--prev-total 0
+              emacsvox-corfu--session-active-p t)))))
 
 (defconst emacsvox-corfu--advice
   (append

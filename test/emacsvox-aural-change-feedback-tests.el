@@ -694,7 +694,15 @@
   (message "Vertico %s: %s"
            (package-version-join (package-desc-version (cadr (assq 'vertico package-alist))))
            (symbol-file 'vertico--exhibit))
-  (let ((original-vertico-mode vertico-mode))
+  ;; The completion cue needs a speaker even when text delivery is stubbed.
+  ;; Own a silent pipe so cleanup never has to close a server's buffer.
+  (let* ((original-vertico-mode vertico-mode)
+         (speaker (make-pipe-process :name "guided-completion" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process speaker)
+         (tts-program "log-null")
+         (emacsvox-play-program nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal)))
     (unwind-protect
         (progn
           (vertico-mode 1)
@@ -747,20 +755,31 @@
                         (if interface
                             (emacsvox-aural-change-feedback-lifetime)
                           (completing-read "Ordinary choice: " '("First" "Second") nil t)))
-                      (should (cl-some (lambda (plan)
-                                        (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :role)
-                                            'candidate)) observed))
-                      (dolist (cue '(open-object close-object))
-                        (should (cl-some
-                                 (lambda (plan)
-                                   (cl-find cue (append (emacsvox-aural-concrete-plan-before plan)
-                                                        (emacsvox-aural-concrete-plan-after plan))
-                                            :key #'emacsvox-aural-concrete-action-cue)) observed)))
+                      (let ((accepted
+                             (cl-loop for plan in observed
+                                      for facts = (emacsvox-aural-concrete-plan-facts plan)
+                                      when (memq 'accepted (plist-get facts :events))
+                                      collect plan))
+                            (cues
+                             (cl-loop for plan in observed
+                                      append (mapcar
+                                              #'emacsvox-aural-concrete-action-cue
+                                              (append (emacsvox-aural-concrete-plan-before plan)
+                                                      (emacsvox-aural-concrete-plan-after plan))))))
+                        ;; Return confirms the accepted choice once on exit.
+                        (should (length= accepted 1))
+                        (should (eq (plist-get (emacsvox-aural-concrete-plan-facts
+                                                (car accepted)) :role)
+                                    'candidate))
+                        (should (memq 'open-object cues))
+                        (should (= (cl-count 'complete cues) 1))
+                        (should-not (memq 'close-object cues)))
                       (should (eq (not (null emacsvox-aural-presentation-history)) retain))
                       (dolist (plan observed)
                         (should (eq (not (null (plist-get (emacsvox-aural-concrete-plan-context plan)
                                                          :history-recording-inhibited)))
                                     (not retain)))))))))))
+      (delete-process speaker)
       (vertico-mode (if original-vertico-mode 1 -1)))))
 
 (ert-deftest emacsvox-aural-inspection-consumers-agree-on-later-parts ()

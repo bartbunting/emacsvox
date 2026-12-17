@@ -41,10 +41,8 @@
 ;;;  Map faces to voices
 
 (voice-setup-add-map
- '(
-   (Man-overstrike   voice-animate)
-   (woman-unknown  voice-monotone-extra)
-   (woman-edition voice-bolden-medium)
+ '((woman-unknown voice-monotone-extra)
+   (woman-addition voice-bolden-medium)
    (woman-bold voice-bolden)
    (woman-italic voice-animate)))
 

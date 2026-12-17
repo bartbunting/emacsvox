@@ -23,7 +23,7 @@
                   ("emacsvox-advice-help" . ems-canonicalize-key-description)
                   ("emacsvox-advice-editing" . emacsvox--case-word-around)
                   ("emacsvox-advice-search" . emacsvox-isearch-setup)
-                  ("emacsvox-advice-completion" . emacsvox--completion-around)
+                  ("emacsvox-advice-completion" . emacsvox--advice-pcomplete-around)
                   ("emacsvox-advice-input" . emacsvox-minibuffer-setup-hook)
                   ("emacsvox-advice-messages" . emacsvox--message-around)))
        (targets '(pcomplete completion-at-point read-event read-passwd--hide-password
@@ -81,14 +81,6 @@
         (error "Wrong owner for %S: expected %s, got %s" (cdr module) expected actual))
       (message "%s: %s" (cdr module) actual))))
 
-;; This existing scrolling fixture replaces two defsubst functions.  Its mocks
-;; cannot intercept compiled callers; the same failure occurs before extraction.
-;; Keep it in the source run and report its exclusion from compiled verification.
-(if (equal (getenv "EMACSVOX_CORE_ADVICE_TEST_LOAD") "compiled")
-    (progn
-      (message "Source-only fixture excluded: emacsvox-core-scroll-advice-preserves-semantic-feedback (inlined helpers)")
-      (ert-run-tests-batch-and-exit
-       '(not (member emacsvox-core-scroll-advice-preserves-semantic-feedback))))
-  (ert-run-tests-batch-and-exit))
+(ert-run-tests-batch-and-exit)
 
 ;;; run-core-advice-tests.el ends here

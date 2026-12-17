@@ -46,6 +46,23 @@ This tests the namespace, not whether a handle has actually been issued."
   :group 'emacsvox
   :prefix "emacsvox-aural-")
 
+(defvar-local emacsvox-aural--protected-source-name nil
+  "Buffer name and protected label from the header and frame title.")
+
+(defvar emacsvox-aural--prepare-source-name-function nil
+  "Function to check a source name against its titles before recording it.")
+
+(defun emacsvox-aural--feedback-buffer-name (&optional buffer)
+  "Return the display name for feedback from BUFFER, defaulting to this buffer.
+Ignore an earlier label after a rename."
+  (when-let* ((name (buffer-name buffer)))
+    (with-current-buffer (or buffer (current-buffer))
+      (when emacsvox-aural--prepare-source-name-function
+        (funcall emacsvox-aural--prepare-source-name-function name))
+      (if (equal name (car emacsvox-aural--protected-source-name))
+          (cdr emacsvox-aural--protected-source-name)
+        name))))
+
 (defcustom emacsvox-aural-face-presentation-enabled t
   "Whether rules selected by explicit visual faces participate.
 
@@ -111,6 +128,16 @@ enabled before the sound compatibility layer has been loaded."
        (not (boundp 'emacsvox-use-icons))
        (not (null emacsvox-use-icons))))))
 
+(defun emacsvox-aural--report-voice-setting (text changed)
+  "Report TEXT for a voice control, marking an event only if it CHANGED."
+  (cond
+   ((not (fboundp 'tts-speak)) (message "%s" text))
+   ((fboundp 'emacsvox-aural-submit)
+    (emacsvox-aural-submit
+     text :module 'core :occasion (if changed 'state-change 'inspection)
+     :facts (and changed '(:events (state-changed)))))
+   (t (tts-speak text))))
+
 ;;;###autoload
 (defun emacsvox-aural-toggle-face-presentation (&optional arg)
   "Toggle explicit visual-face presentation.
@@ -118,23 +145,16 @@ enabled before the sound compatibility layer has been loaded."
 With a positive prefix ARG, enable it.  With zero or a negative prefix,
 disable it.  This does not change semantic presentation or Voice Lock."
   (interactive "P")
-  (setq
-   emacsvox-aural-face-presentation-enabled
-   (if (null arg)
-       (not emacsvox-aural-face-presentation-enabled)
-     (> (prefix-numeric-value arg) 0)))
-  (run-hooks 'emacsvox-aural-face-presentation-changed-hook)
-  (when (called-interactively-p 'interactive)
-    (let ((text
-           (format
-            "Visual face presentation %s. Voice Lock remains independent."
-            (if emacsvox-aural-face-presentation-enabled
-                "enabled"
-              "disabled"))))
-      (if (fboundp 'tts-speak)
-          (tts-speak text)
-        (message "%s" text))))
-  emacsvox-aural-face-presentation-enabled)
+  (let ((previous emacsvox-aural-face-presentation-enabled))
+    (setq emacsvox-aural-face-presentation-enabled
+          (if (null arg) (not previous) (> (prefix-numeric-value arg) 0)))
+    (run-hooks 'emacsvox-aural-face-presentation-changed-hook)
+    (when (called-interactively-p 'interactive)
+      (emacsvox-aural--report-voice-setting
+       (format "Visual face presentation %s. Voice Lock remains independent."
+               (if emacsvox-aural-face-presentation-enabled "enabled" "disabled"))
+       (not (eq previous emacsvox-aural-face-presentation-enabled))))
+    emacsvox-aural-face-presentation-enabled))
 
 (define-error
   'emacsvox-aural-registration-error

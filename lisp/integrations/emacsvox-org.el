@@ -598,6 +598,9 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
 
 ;;;  Structure Navigation:
 
+(defvar emacsvox-org--context-feedback-pending nil
+  "Non-nil while an interactive Org context command still needs feedback.")
+
 (defun emacsvox-org-speak-item  ()
   "Speak the current Org item through one semantic presentation."
   (interactive)
@@ -622,6 +625,7 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
      (defun ,function (&rest _)
        "Cue and speak after interactive Org item movement."
        (when (ems-interactive-p ',target)
+         (setq emacsvox-org--context-feedback-pending nil)
          (emacsvox-org-speak-item)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
@@ -639,9 +643,6 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
    org-goto  org-goto-ret
    org-goto-left org-goto-right
    org-goto-quit
-   org-metaleft org-metaright org-metaup org-metadown
-   org-meta-return
-   org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown
    org-mark-element org-mark-subtree
    )
  for function = (intern (format "emacsvox--advice-%s-after" target))
@@ -656,6 +657,27 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
           'structure-navigation 'large-movement)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
+
+(cl-loop
+ for target in
+ '(org-metaleft org-metaright org-metaup org-metadown org-meta-return
+   org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Read the destination unless a delegated edit already reported it."
+       (if (not (ems-interactive-p ',target))
+           (apply original arguments)
+         (let ((emacsvox-org--context-feedback-pending t))
+           (prog1 (apply original arguments)
+             (when emacsvox-org--context-feedback-pending
+               (emacsvox-org-speak-line-semantically
+                'navigation 'focus-entered
+                'structure-navigation 'large-movement))))))
+     (advice-add
+      ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
  for target in
@@ -684,6 +706,7 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
 (defun emacsvox--advice-org-cycle-list-bullet-after (&rest _)
   "Cue and speak after interactively cycling an Org list bullet."
   (when (ems-interactive-p 'org-cycle-list-bullet)
+    (setq emacsvox-org--context-feedback-pending nil)
     (emacsvox-org--submit-text
      (emacsvox-org--line-content)
      (emacsvox-org--feedback-facts
@@ -729,7 +752,7 @@ occasion.  EVENT defaults to `focus-entered'."
      (if (eq emacsvox-org--table-presentation-occasion 'navigation)
          'table-navigation
        'table-inspection)))
-   (when (or cell (org-at-table-p 'any))
+   (when (or cell (and (org-at-table-p 'any) (not (org-at-table-hline-p))))
      (list
       :org-table-row (if cell (1+ (plist-get cell :row-index)) (org-table-current-line))
       :org-table-column (if cell (1+ (plist-get cell :column-index)) (org-table-current-column))
@@ -739,7 +762,10 @@ occasion.  EVENT defaults to `focus-entered'."
   "Display and submit Org table TEXT described by PRESENTATION."
   (emacsvox-org--submit-message-feedback
    (emacsvox-org--table-facts presentation)
-   emacsvox-org--table-presentation-occasion nil text))
+   emacsvox-org--table-presentation-occasion nil
+   (cond ((org-at-table-hline-p) "Table separator")
+         (text)
+         (t (emacsvox-table-reader--empty-cell-text "space")))))
 
 (defun emacsvox-org--present-table-after-movement ()
   "Present the configured Org table information after navigation."
@@ -762,14 +788,21 @@ occasion.  EVENT defaults to `focus-entered'."
          (apply move args)))
      '((name . emacsvox)))))
 
+(defun emacsvox-org--table-field-text ()
+  "Return the spoken field value without moving point."
+  (let ((field (save-excursion (string-trim (org-table-get-field)))))
+    (if (string-empty-p field)
+        (emacsvox-table-reader--empty-cell-text "space")
+      field)))
+
 (defun emacsvox-org--table-cell-content ()
-  "Return the trimmed current table cell, or nil outside a table."
+  "Return the spoken field or separator, or nil outside a table."
   (when (org-at-table-p 'any)
-    (let ((field (string-trim (org-table-get-field))))
-      (if (string-empty-p field) "space" field))))
+    (if (org-at-table-hline-p) "Table separator" (emacsvox-org--table-field-text))))
 
 (defun emacsvox-org--present-table-change (action icon)
   "Present the current table cell after ACTION, with compatibility ICON."
+  (setq emacsvox-org--context-feedback-pending nil)
   (emacsvox-org--submit-text
    (or (emacsvox-org--table-cell-content)
        (and (not (eobp)) (emacsvox-org--line-content))
@@ -788,31 +821,29 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
      (emacsvox-org--table-facts 'cell action 'focus-entered)
      'inspection)))
 
-;; orgalist-mode defines structured navigators that in turn call org-cycle.
-;; Removing itneractive check in advice for org-cycle
-;; to speech enable all such nav commands.
-;; Note that org itself produces the folded state via org-unlogged-message
-;; Which gets spoken by Emacsvox
 (cl-loop
- for target in
- '(org-cycle org-shifttab)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in '(org-cycle org-shifttab)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Speak after Org visibility cycling or report the current table cell."
-       (cond
-        ((org-at-table-p 'any)
-         (emacsvox-org--present-table-after-movement))
-        (t
-         (let ((tts-stop-immediately nil))
-           (when (ems-interactive-p ',target)
+     (defun ,function (original &rest arguments)
+       "Present the final table cell or the result of visibility cycling."
+       (prog1
+           ;; Org delegates Tab and Shift Tab to advised field commands.
+           (let ((emacsvox-org-table-after-movement-function #'ignore))
+             (apply original arguments))
+         (cond
+          ((org-at-table-p 'any)
+           (emacsvox-org--present-table-after-movement))
+          ((ems-interactive-p ',target)
+           ;; Let Org's own visibility message finish before the line.
+           (let ((tts-stop-immediately nil))
              (emacsvox-org-refresh-aural-heading)
              (emacsvox-org-speak-line-semantically
               'state-change 'state-changed))))))
      (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+      ',target :around #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-org-overview-after (&rest _)
   "Announce an interactively requested Org overview."
@@ -918,6 +949,7 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
      (defun ,function (&rest _)
        "Speak after an interactive Org heading edit."
        (when (ems-interactive-p ',target)
+         (setq emacsvox-org--context-feedback-pending nil)
          (emacsvox-org-speak-line-semantically
           'edit 'object-changed 'heading-edited 'open-object)))
      (advice-add
@@ -1554,6 +1586,7 @@ FALLBACK is used when neither provides useful content."
      ("M-S-<up>" org-shiftmetaup)
      ("M-S-RET" org-insert-todo-heading)
      ("S-RET" org-table-previous-row)
+     ("S-<return>" org-table-previous-row)
      ("S-<down>" org-shiftdown)
      ("S-<left>" org-shiftleft)
      ("S-<right>" org-shiftright)
@@ -1710,11 +1743,12 @@ FALLBACK is used when neither provides useful content."
  '((name . emacsvox)))
 
 (defun emacsvox--advice-org-capture-finalize-after (&rest _)
-  "Cue after finalizing an Org capture."
-  (emacsvox-org--submit-actions
-   (emacsvox-org--feedback-facts
-    'org-capture 'object-changed 'capture-saved)
-   'notification 'save-object))
+  "Cue a completed capture.  Org also finalizes a cancelled capture."
+  (unless org-note-abort
+    (emacsvox-org--submit-actions
+     (emacsvox-org--feedback-facts
+      'org-capture 'object-changed 'capture-saved)
+     'notification 'save-object)))
 
 (advice-add
  'org-capture-finalize :after
@@ -1736,23 +1770,26 @@ FALLBACK is used when neither provides useful content."
 (defun emacsvox-org-table-speak-current-element ()
   "Speak the current Org table cell."
   (interactive)
-  (let ((field (string-trim (org-table-get-field))))
-    (emacsvox-org--submit-table-text
-     (if (string-empty-p field) "space" field)
-     'cell)))
+  (emacsvox-org--submit-table-text (emacsvox-org--table-field-text) 'cell))
+
+(defun emacsvox-org--table-header (row column face)
+  "Return a nonempty title at ROW and COLUMN with FACE, or nil."
+  (when-let* ((title (org-table-get row column))
+              ((not (string-blank-p title))))
+    (propertize (string-trim title) 'face face)))
 
 (defun emacsvox-org-table-speak-column-header ()
   "Speak the current Org table column header."
   (interactive)
   (emacsvox-org--submit-table-text
-   (propertize (string-trim (org-table-get 1 nil)) 'face 'bold)
+   (emacsvox-org--table-header 1 nil 'bold)
    'column-header))
 
 (defun emacsvox-org-table-speak-row-header ()
   "Speak the current Org table row header."
   (interactive)
   (emacsvox-org--submit-table-text
-   (propertize (string-trim (org-table-get nil 1)) 'face 'italic)
+   (emacsvox-org--table-header nil 1 'italic)
    'row-header))
 
 (defun emacsvox-org-table-speak-coordinates ()
@@ -1764,43 +1801,38 @@ FALLBACK is used when neither provides useful content."
            (org-table-current-column))
    'coordinates))
 
+(defun emacsvox-org--table-with-headers (row column)
+  "Read the current field with distinct ROW and COLUMN headers when requested."
+  ;; Compare coordinates.  Two different cells can contain the same word.
+  (let ((row-header (when (and row (> (org-table-current-column) 1))
+                      (emacsvox-org--table-header nil 1 'italic)))
+        (column-header (when (and column (> (org-table-current-line) 1))
+                         (emacsvox-org--table-header 1 nil 'bold))))
+    (emacsvox-org--submit-table-text
+     (string-join (delq nil (list row-header column-header (emacsvox-org--table-field-text))) " ")
+     (cond ((and row-header column-header) 'cell-with-both-headers)
+           (row-header 'cell-with-row-header)
+           (column-header 'cell-with-column-header)
+           (t 'cell)))))
+
 (defun emacsvox-org-table-speak-both-headers-and-element ()
   "Speak both headers and the current Org table cell."
   (interactive)
-  (emacsvox-org--submit-table-text
-   (concat
-    (propertize (string-trim (org-table-get nil 1)) 'face 'italic)
-    " "
-    (propertize (string-trim (org-table-get 1 nil)) 'face 'bold) " "
-    (string-trim (org-table-get-field)))
-   'cell-with-both-headers))
+  (emacsvox-org--table-with-headers t t))
 
 (defun emacsvox-org-table-speak-row-header-and-element ()
   "Speak the row header and current Org table cell."
   (interactive)
-  (emacsvox-org--submit-table-text
-   (concat
-    (propertize (string-trim (org-table-get nil 1)) 'face 'italic)
-    " "
-    (string-trim (org-table-get-field)))
-   'cell-with-row-header))
+  (emacsvox-org--table-with-headers t nil))
 
 (defun emacsvox-org-table-speak-column-header-and-element ()
   "Speak the column header and current Org table cell."
   (interactive)
-  (emacsvox-org--submit-table-text
-   (if (= (org-table-current-line) 1)
-       (string-trim (org-table-get-field))
-     (concat
-      (propertize (string-trim (org-table-get 1 nil)) 'face 'bold)
-      " "
-      (string-trim (org-table-get-field))))
-   'cell-with-column-header))
+  (emacsvox-org--table-with-headers nil t))
 
 (cl-loop
  for target in
- '(org-table-next-field org-table-previous-field
-                        org-table-next-row org-table-previous-row)
+ '(org-table-next-field org-table-previous-field org-table-next-row)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -1815,24 +1847,36 @@ FALLBACK is used when neither provides useful content."
 
 (unless (fboundp 'org-table-previous-row)
   (defun org-table-previous-row ()
-    "Go to the previous row (same column) in the current table.
+    "Go to the previous data row in the same column of the current table.
 Before doing so, re-align the table if necessary."
     (interactive)
     (org-table-maybe-eval-formula)
     (org-table-maybe-recalculate-line)
-    (if (or (looking-at "[ \t]*$")
-            (save-excursion (skip-chars-backward " \t") (bolp)))
-        (newline)
-      (if (and org-table-automatic-realign
-               org-table-may-need-update)
-          (org-table-align))
-      (let ((col (org-table-current-column)))
-        (beginning-of-line 0)
-        (when (or (not (org-at-table-p)) (org-at-table-hline-p))
-          (beginning-of-line 1))
-        (org-table-goto-column col)
-        (skip-chars-backward "^|\n\r")
-        (if (looking-at " ") (forward-char 1))))))
+    (when (and org-table-automatic-realign org-table-may-need-update)
+      (org-table-align))
+    (let ((column (org-table-current-column)))
+      ;; Check the destination before leaving the original field.  An
+      ;; unaligned table can have a shorter row above the current one.
+      (goto-char
+       (save-excursion
+         (org-table-goto-line (1- (org-table-current-line)))
+         (org-table-goto-column column)
+         (org-table-check-inside-data-field)
+         (point))))))
+
+(defun emacsvox--advice-org-table-previous-row-around (move &rest arguments)
+  "Report the upper edge in place or read the field reached by MOVE."
+  (org-table-check-inside-data-field)
+  (if (= (org-table-current-line) 1)
+      (emacsvox-org--submit-message-feedback
+       (emacsvox-org--table-facts 'cell 'table-navigation 'operation-failed)
+       'navigation nil "First row")
+    (prog1 (apply move arguments)
+      (emacsvox-org--present-table-after-movement))))
+
+(advice-add 'org-table-previous-row :around
+            #'emacsvox--advice-org-table-previous-row-around
+            '((name . emacsvox)))
 
 ;;;  Capture
 
@@ -2167,6 +2211,7 @@ execution."
 (defun emacsvox--advice-org-todo-after (&rest _)
   "Report the state after interactively changing an Org TODO item."
   (when (ems-interactive-p 'org-todo)
+    (setq emacsvox-org--context-feedback-pending nil)
     (let ((state (org-get-todo-state)))
       (emacsvox-org--submit-message-feedback
        (emacsvox-org--feedback-facts
@@ -2249,10 +2294,12 @@ execution."
        "Call an interactive Org state command quietly and present its result."
        (if (not (eq ems--interactive-fn-name ',target))
            (apply original arguments)
-         (let ((emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-document-state ',action ',icon)))))
+         (let ((emacsvox-speak-messages nil)
+               (emacsvox-org--context-feedback-pending t))
+           (prog1 (apply original arguments)
+             ;; Shift arrows delegate to TODO, bullet and item commands.
+             (when emacsvox-org--context-feedback-pending
+               (emacsvox-org--present-document-state ',action ',icon))))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
@@ -2481,11 +2528,13 @@ while Org owns the single `open-object' cue confirming the transition."
 (cl-loop
  for (target action icon) in
  '((org-table-delete-column table-changed delete-object)
+   (org-table-move-column table-changed button)
    (org-table-move-column-left table-changed button)
    (org-table-move-column-right table-changed button)
    (org-table-insert-column table-changed open-object)
    (org-table-kill-row table-changed delete-object)
    (org-table-insert-row table-changed open-object)
+   (org-table-move-row table-changed button)
    (org-table-move-row-up table-changed button)
    (org-table-move-row-down table-changed button)
    (org-table-paste-rectangle table-changed yank-object)
@@ -2509,7 +2558,9 @@ while Org owns the single `open-object' cue confirming the transition."
            (apply original arguments)
          (let ((emacsvox-speak-messages nil))
            (prog1
-               (apply original arguments)
+               ;; Copy Down visits the old cell before replacing its contents.
+               (let ((emacsvox-org-table-after-movement-function #'ignore))
+                 (apply original arguments))
              (emacsvox-org--present-table-change ',action ',icon)))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
@@ -2790,7 +2841,9 @@ Press `y' to play to next amark."
 
 (org-link-set-parameters
  "ebook"
- :follow #'emacsvox-eww-open-mark
+ ;; Org passes the link prefix as a second argument.  Only the
+ ;; explicit EWW mark command should interpret a prefix as deletion.
+ :follow (lambda (name &optional _arg) (emacsvox-eww-open-mark name))
  :store #'org-ebook-store-link
  :display 'org-link)
 

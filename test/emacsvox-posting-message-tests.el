@@ -29,19 +29,16 @@
     message-goto-followup-to
     message-goto-reply-to
     message-goto-body
-    message-goto-signature
+    message-beginning-of-line
     message-goto-distribution
     message-insert-citation-line
     message-insert-to
-    message-insert-signature
     message-insert-newsgroups
     message-insert-courtesy-copy
     message-goto-from
     message-goto-mail-followup-to
     message-newline-and-reformat
-    message-setup-1
-    mml-attach-file
-    mml-attach-buffer)
+    message-setup-1)
   "Current Emacs 31 Message targets using direct after advice.")
 
 (ert-deftest emacsvox-posting-message-advice-is-directly-registered ()
@@ -50,101 +47,20 @@
    (advice-member-p
     #'emacsvox--advice-message-send-around
     'message-send))
+  (should (advice-member-p #'emacsvox--advice-message-goto-signature-filter-return
+                           'message-goto-signature))
+  (should (advice-member-p #'emacsvox--advice-message-insert-signature-around
+                           'message-insert-signature))
+  (should (advice-member-p #'emacsvox--advice-mml-attach-file-around
+                           'mml-attach-file))
+  (should (advice-member-p #'emacsvox--advice-mml-attach-buffer-around
+                           'mml-attach-buffer))
   (dolist (target emacsvox-test--posting-message-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
       (should (fboundp target))
       (should (fboundp function))
-      (should (advice-member-p function target))))
-  (should
-   (advice-member-p
-    #'emacsvox--advice-message-beginning-of-line-before
-    'message-beginning-of-line)))
-
-(ert-deftest emacsvox-posting-message-send-announces-success ()
-  "The low-level Message send path reports start and definite success."
-  (let (events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (should
-       (eq
-        (emacsvox--advice-message-send-around
-         (lambda (&rest arguments)
-           (push (list 'original arguments) events)
-           'sent)
-         'prefix)
-        'sent)))
-    (should
-     (equal
-      (nreverse events)
-      '((icon progress)
-        (speak "Sending message")
-        (original (prefix))
-        (icon task-done)
-        (speak "Message sent"))))))
-
-(ert-deftest emacsvox-posting-message-send-reports-incomplete-errors ()
-  "A send error is announced with detail and re-signalled unchanged."
-  (let (events caught)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (condition-case error-data
-          (emacsvox--advice-message-send-around
-           (lambda (&rest _)
-             (push 'original events)
-             (error "SMTP unavailable")))
-        (error (setq caught error-data))))
-    (should (equal caught '(error "SMTP unavailable")))
-    (should
-     (equal
-      (nreverse events)
-      '((icon progress)
-        (speak "Sending message")
-        original
-        (icon warn-user)
-        (speak "Send failed or incomplete: SMTP unavailable"))))))
-
-(ert-deftest emacsvox-posting-message-send-reports-interruption ()
-  "Quitting a send warns that its delivery state may be uncertain."
-  (let (events caught)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (condition-case error-data
-          (emacsvox--advice-message-send-around
-           (lambda (&rest _)
-             (push 'original events)
-             (signal 'quit nil)))
-        (quit (setq caught error-data))))
-    (should (equal caught '(quit)))
-    (should
-     (equal
-      (nreverse events)
-      '((icon progress)
-        (speak "Sending message")
-        original
-        (icon warn-user)
-        (speak "Send interrupted; delivery status unknown"))))))
-
-(ert-deftest emacsvox-posting-message-setup-announces-composition ()
-  "A prepared compose buffer announces itself and its current line."
-  (let (events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-message-setup-1-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) (speak "Compose message") line)))))
+      (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-posting-message-compose-status-is-informative ()
   "The on-demand compose report includes fields, attachments, and location."
@@ -190,73 +106,6 @@
     (lookup-key message-mode-map (kbd "C-c C-f C-p"))
     #'emacsvox-message-speak-compose-status)))
 
-(ert-deftest emacsvox-posting-message-attachment-is-confirmed ()
-  "Adding a file announces its basename and an auditory icon."
-  (with-temp-buffer
-    (setq major-mode 'message-mode)
-    (let (events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events))))
-        (emacsvox--advice-mml-attach-file-after
-         "/tmp/reports/status.txt"))
-      (should
-       (equal
-        (nreverse events)
-        '((icon save-object) (speak "Attached status.txt")))))))
-
-(ert-deftest emacsvox-posting-message-movement-feedback-is-target-aware ()
-  "Only the matching Message field command produces feedback."
-  (let ((ems--interactive-fn-name 'message-goto-subject)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-message-goto-to-after)
-      (emacsvox--advice-message-goto-subject-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon large-movement) line)))))
-
-(ert-deftest emacsvox-posting-message-body-and-format-feedback-differ ()
-  "Body movement and newline formatting retain distinct announcements."
-  (let ((ems--interactive-fn-name 'message-newline-and-reformat)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-message-goto-body-after)
-      (emacsvox--advice-message-newline-and-reformat-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon fill-object) (message "newline and reformat"))))))
-
-(ert-deftest emacsvox-posting-message-line-start-preserves-feedback-order ()
-  "Message line-start feedback stops speech before its spoken cue."
-  (let ((ems--interactive-fn-name 'message-beginning-of-line)
-        events)
-    (cl-letf (((symbol-function 'tts-stop)
-               (lambda (scope) (push (list 'stop scope) events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-message-beginning-of-line-before))
-    (should
-     (equal
-      (nreverse events)
-      '((stop all)
-        (icon select-object)
-        (speak "beginning of line"))))))
-
 (ert-deftest emacsvox-posting-message-counts-attachment-parts-in-a-draft ()
   "Count buffer and file attachments once each and ignore inline content."
   (with-temp-buffer
@@ -274,6 +123,947 @@
       (should (= 2 (emacsvox-message--attachment-count)))
       (should (eobp))
       (should (equal (buffer-string) draft)))))
+
+(ert-deftest emacsvox-posting-message-quote-depth-follows-the-body ()
+  "Read the same depths when editing an excerpt or reviewing a whole draft."
+  (with-temp-buffer
+    (message-mode)
+    (insert "Subject: Example\n > folded field\n" mail-header-separator
+            "\nOpening\n> First\n> > Second\n>>> Third\n>>>> Fourth\n>>>>> Fifth\nReply")
+    (font-lock-ensure)
+    (set-buffer-modified-p nil)
+    (let* ((before (buffer-string))
+           (source (emacsvox-aural-source-substring (point-max) (point-min)))
+           (prepared (emacsvox-aural-prepare-text
+                      source nil (emacsvox-aural-capture-context nil 'navigation))))
+      (dolist (case '(("First" 1 bolden-medium) ("Second" 2 lighten)
+                      ("Third" 3 lighten-extra) ("Fourth" 4 smoothen)
+                      ("Fifth" 5 smoothen) ("folded field") ("Opening") ("Reply")))
+        (let* ((pos (string-search (car case) prepared))
+               (plan (get-text-property pos emacsvox-aural-concrete-plan-property prepared))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (ert-info ((car case))
+            (should (equal (plist-get facts :level) (cadr case)))
+            (when (cadr case)
+              (should (eq (plist-get facts :message-part-kind) 'quotation))
+              (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                          'message))
+              (should (eq (emacsvox-aural-concrete-content-voice-request
+                           (emacsvox-aural-concrete-plan-content plan))
+                          (nth 2 case)))))))
+      (goto-char (point-min))
+      (search-forward "Second")
+      (save-restriction
+        (narrow-to-region (- (point) 6) (point))
+        (let ((word (emacsvox-aural-source-substring (point-min) (point-max))))
+          (should (equal word "Second"))
+          (should (equal 2 (plist-get (get-text-property 0 emacsvox-aural-facts-property word)
+                                      :level)))))
+      (should (equal-including-properties before (buffer-string))))))
+
+(ert-deftest emacsvox-posting-message-speech-returns-to-the-draft-voice ()
+  "Read a quoted line, its masked value and an ordinary reply in one draft."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (message-mode)
+      (insert "Subject: Example\n" mail-header-separator "\n>> Quote MangoSample\nReply")
+      (goto-char (point-min))
+      (search-forward "MangoSample")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret ?*)
+      (set-buffer-modified-p nil)
+      (let* ((tts-speaker-process (make-pipe-process :name "draft" :noquery t))
+             (tts-notify-process tts-speaker-process)
+             (tts-quiet nil) (tts-program "log-null") (emacsvox-use-icons nil)
+             (emacsvox-aural-presentation-history nil)
+             (emacsvox-aural-presentation-history-limit 10)
+             packets)
+        (unwind-protect
+            (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text packets))))
+              (dolist (case '(("Reply" default nil) ("Quote" lighten 2) ("Reply" default nil)))
+                (goto-char (point-min))
+                (search-forward (car case))
+                (setq packets nil)
+                (call-interactively #'emacsvox-speak-line)
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                (let* ((spoken (apply #'concat (reverse packets)))
+                       (runs (emacsvox-aural-presentation-record-runs
+                              (emacsvox-aural-last-presentation)))
+                       (plan (caar runs)))
+                  (should (string-search (car case) spoken))
+                  (when (nth 2 case) (should (string-search "hidden password" spoken)))
+                  (should-not (string-search "MangoSample" spoken))
+                  (should-not (string-search "MangoSample" (format "%S" runs)))
+                  (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                              'message))
+                  (should (equal (plist-get (emacsvox-aural-concrete-plan-facts plan) :level)
+                                 (nth 2 case)))
+                  (should (eq (emacsvox-aural-concrete-content-voice-request
+                               (emacsvox-aural-concrete-plan-content plan))
+                              (nth 1 case))))))
+          (delete-process tts-speaker-process))))))
+
+(ert-deftest emacsvox-posting-message-quote-voice-without-legacy-emphasis ()
+  "Turning off Voice Lock keeps the quote level even on an emphasised word."
+  (with-temp-buffer
+    (message-mode)
+    (insert "Subject: Example\n" mail-header-separator "\n>> Previous "
+            (propertize "Strong" 'personality 'voice-animate) " reply")
+    (goto-char (point-min))
+    (search-forward "Strong")
+    (set-buffer-modified-p nil)
+    (dolist (enabled '(t nil))
+      (let* ((voice-lock-mode enabled)
+             (source (emacsvox-aural-source-substring (- (point) 6) (point)))
+             (plan (emacsvox-aural-concrete-plan-at
+                    0 (emacsvox-aural-prepare-text source))))
+        (should (equal (plist-get (emacsvox-aural-concrete-plan-facts plan) :level) 2))
+        (should (eq (emacsvox-aural-concrete-content-voice-request
+                     (emacsvox-aural-concrete-plan-content plan))
+                    (if enabled 'animate 'lighten)))))))
+
+(defun emacsvox-test--posting-output (action)
+  "Run ACTION and return speech, plans, feedback history and diagnostics."
+  (let* ((speaker (make-pipe-process :name "posting" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural-presentation-history-limit 20)
+         (emacsvox-aural-diagnostic-log-file (make-temp-file "posting-log"))
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (target text)
+                     (when (eq speaker target) (push text writes)))))
+          (funcall action)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)
+                emacsvox-aural-presentation-history
+                (with-temp-buffer
+                  (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                  (buffer-string))))
+      (delete-process speaker)
+      (delete-file emacsvox-aural-diagnostic-log-file))))
+
+(ert-deftest emacsvox-posting-message-reviews-protected-header-values ()
+  "Preserve header boundaries and mask private text before parsing a draft."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (insert "From: " (propertize "PrivateSender" 'secret t) "\n"
+            "To: One,\n    Two\nTo: Three\nCc: "
+            (propertize "PrivateCopy" 'eww-form
+                        '(:type "password" :value "PrivateCopy")) "\n"
+            "Subject: Public PrivateSubject\n"
+            "Bcc: Another\n" mail-header-separator "\nSubject: InBody\n")
+    (goto-char (point-min))
+    (search-forward "PrivateSubject")
+    (overlay-put (make-overlay (match-beginning 0) (1+ (point))) 'secret t)
+    (set-buffer-modified-p nil)
+    (let ((draft (buffer-string)))
+      (goto-char (point-max))
+      (narrow-to-region (line-beginning-position 0) (point))
+      (let* ((start (point-min))
+             (result (emacsvox-test--posting-output
+                      (key-binding (kbd "C-c C-f C-p"))))
+             (wire (car result)))
+        (should (and (eobp) (= start (point-min))))
+        (should-not (string-match-p "Private\\|InBody" (prin1-to-string result)))
+        (dolist (text (list wire (prin1-to-string (nth 2 result)) (nth 3 result)))
+          (should (string-match-p "Public hidden password" text)))
+        (should (string-match-p "From hidden password" wire))
+        (should (string-match-p "C C hidden password" wire))
+        (should (string-match-p "To One" wire))
+        (should (string-match-p "Two" wire))
+        (should (string-match-p "Three" wire))
+        (should-not (string-match-p "passwordBcc" wire)))
+      (widen)
+      (should (equal-including-properties draft (buffer-string)))
+      (should-not (buffer-modified-p)))))
+
+(ert-deftest emacsvox-posting-message-protects-send-hook-errors ()
+  "Keep the original exception private even when Emacs prints its arguments."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (setq-local message-kill-buffer-query nil)
+    (insert "From: One <one@example.invalid>\nTo: Two <two@example.invalid>\n"
+            "Subject: Test\n" mail-header-separator "\nBody\n")
+    (let* ((secret (propertize "PrivateToken" 'secret t))
+           (message-send-method-alist nil)
+           (message-syntax-checks '((bogus-recipient . disabled)))
+           (message-confirm-send nil)
+           (message-send-hook
+            (list (lambda () (signal 'wrong-type-argument (list 'integerp secret)))))
+           caught
+           (result
+            (emacsvox-test--posting-output
+             (lambda ()
+               (setq caught (should-error (call-interactively #'message-send)
+                                          :type 'wrong-type-argument))))))
+      (should (eq (nth 2 caught) secret))
+      (should (string-match-p "Send failed or incomplete" (car result)))
+      (should (string-match-p "hidden password" (car result)))
+      (should-not (string-match-p "PrivateToken" (prin1-to-string result))))))
+
+(ert-deftest emacsvox-posting-message-accounts-for-partial-delivery ()
+  "A failed second method does not undo a successful first method."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (setq-local message-kill-buffer-query nil)
+    (insert "From: One <one@example.invalid>\nTo: Two <two@example.invalid>\n"
+            "Subject: Test\n" mail-header-separator "\nBody\n")
+    (let* (methods
+           (message-send-method-alist
+            (list (list 'first #'always (lambda (_) (push 'first methods) t))
+                  (list 'second #'always (lambda (_) (push 'second methods) nil))))
+           (message-syntax-checks '((bogus-recipient . disabled)))
+           (message-send-hook nil)
+           (message-confirm-send nil)
+           (result
+            (emacsvox-test--posting-output
+             (lambda ()
+               (should-not (call-interactively #'message-send))))))
+      (should (equal methods '(second first)))
+      (should (string-match-p "Send failed or incomplete" (car result)))
+      (should-not (string-match-p "Message was not sent" (car result))))))
+
+(ert-deftest emacsvox-posting-message-speech-errors-preserve-delivery ()
+  "Losing a spoken status cannot change the action, its result or its error."
+  (dolist (failure '("Sending message" "Message sent" "Send failed" "Send interrupted"))
+    (let ((prepare (symbol-function 'emacsvox-aural-prepare-text))
+          attempted broken caught result)
+      (cl-letf (((symbol-function 'emacsvox-aural-prepare-text)
+                 (lambda (text &rest args)
+                   (if (string-prefix-p failure text)
+                       (progn (setq broken t) (error "No speech"))
+                     (apply prepare text args)))))
+        (setq result
+              (emacsvox-test--posting-output
+               (lambda ()
+                 (condition-case err
+                     (setq caught
+                           (emacsvox--advice-message-send-around
+                            (lambda ()
+                              (setq attempted t)
+                              (pcase failure
+                                ("Send interrupted" (signal 'quit nil))
+                                ("Send failed" (error "Delivery error"))
+                                (_ 'sent)))))
+                   ((error quit) (setq caught err)))))))
+      (should broken)
+      (should attempted)
+      (should (equal caught
+                     (pcase failure
+                       ("Send interrupted" '(quit))
+                       ("Send failed" '(error "Delivery error"))
+                       (_ 'sent))))
+      (should-not (string-match-p "No speech" (car result))))))
+
+(defun emacsvox-test--posting-sequence (wire)
+  "Extract stops, sound names and speech from the protocol in WIRE."
+  (let (items)
+    (dolist (line (split-string wire "\n" t))
+      (cond
+       ((equal line "s") (push 'stop items))
+       ((string-match "^[ap] .*?/\\([^/]+\\)\\.ogg" line)
+        (push (intern (match-string 1 line)) items))
+       ((string-match "^q {\\(.*\\)}$" line)
+        (push (string-trim (match-string 1 line)) items))))
+    (nreverse items)))
+
+(ert-deftest emacsvox-posting-message-send-announces-success ()
+  "Both statuses survive as separate operations, each with one leading sound."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (setq-local message-kill-buffer-query nil)
+    (setq-local emacsvox-use-icons t)
+    (insert "From: One <one@example.invalid>\nTo: Two <two@example.invalid>\n"
+            "Subject: Test\n" mail-header-separator "\nBody\n")
+    (let* (called
+           (message-send-method-alist
+            (list (list 'test #'always (lambda (arg) (push arg called) t))))
+           (message-syntax-checks '((bogus-recipient . disabled)))
+           (message-send-hook nil)
+           (message-sent-hook nil)
+           (message-send-actions nil)
+           (message-confirm-send nil)
+           (message-inhibit-ecomplete t)
+           (message-buffer-list nil)
+           (message-send-rename-function #'ignore)
+           (result (emacsvox-test--posting-output
+                    (lambda ()
+                      (let ((emacsvox-speak-messages t)
+                            (emacsvox-last-message nil)
+                            (tts-notify-process tts-speaker-process))
+                        (should (funcall-interactively #'message-send '(4)))))))
+           (plans (cadr result)))
+      (should (equal called '((4))))
+      (should (equal (emacsvox-test--posting-sequence (car result))
+                     '(stop progress "Sending message" stop task-done "Message sent")))
+      (should (= 2 (length (nth 2 result))))
+      (should (= 2 (length plans)))
+      (cl-mapc
+       (lambda (event plan)
+         (let ((facts (emacsvox-aural-concrete-plan-facts plan))
+               (context (emacsvox-aural-concrete-plan-context plan)))
+           (should (eq 'message (plist-get context :module)))
+           (should (eq 'state-change (plist-get context :occasion)))
+           (should (eq 'message (plist-get facts :role)))
+           (should (memq event (plist-get facts :events)))))
+       '(operation-started operation-completed) plans))))
+
+(ert-deftest emacsvox-posting-message-send-reports-incomplete-errors ()
+  "Preserve delivery errors and quits, with an audible warning before each."
+  (dolist (data '((error "SMTP unavailable") (quit)))
+    (let ((emacsvox-use-icons t) caught result)
+      (setq result
+            (emacsvox-test--posting-output
+             (lambda ()
+               (condition-case err
+                   (emacsvox--advice-message-send-around
+                    (lambda () (signal (car data) (cdr data))))
+                 ((error quit) (setq caught err))))))
+      (should (equal data caught))
+      (let ((items (emacsvox-test--posting-sequence (car result))))
+        (should (equal (seq-take items 5)
+                       '(stop progress "Sending message" stop warn-user)))
+        (should (cl-every #'stringp (nthcdr 5 items))))
+      (should (string-match-p (if (eq 'quit (car data))
+                                  "Delivery status unknown" "SMTP unavailable")
+                              (car result)))
+      (should (memq 'operation-failed
+                    (plist-get (emacsvox-aural-concrete-plan-facts
+                                (car (last (cadr result))))
+                               :events))))))
+
+(ert-deftest emacsvox-posting-message-send-keeps-distinct-echoes ()
+  "Own only the duplicate echo messages while the draft is being sent."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (message-mode)
+    (setq-local emacsvox-use-icons t)
+    (let ((result
+           (emacsvox-test--posting-output
+            (lambda ()
+              (let ((emacsvox-speak-messages t)
+                    (emacsvox-last-message nil)
+                    (tts-notify-process tts-speaker-process))
+                (emacsvox--advice-message-send-around
+                 (lambda ()
+                   (message "Sending...")
+                   (message "Delivery scheduled")
+                   (message "Sending...done")
+                   t)))))))
+      (should (equal (emacsvox-test--posting-sequence (car result))
+                     '(stop progress "Sending message"
+                            stop key "Delivery scheduled"
+                            stop task-done "Message sent"))))))
+
+(ert-deftest emacsvox-posting-message-reports-signature-insertion ()
+  "An interactive request can insert a footer or leave the draft unchanged."
+  (dolist (add '(t nil))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (insert "Subject: Test\n" mail-header-separator "\nBody\n")
+      (let* ((message-signature (lambda () (and add "PrivateFooter\n")))
+             (message-signature-file nil)
+             (message-log-max t)
+             (before (buffer-string))
+             (start (with-current-buffer (messages-buffer)
+                      (copy-marker (point-max))))
+             (result
+              (emacsvox-test--posting-output
+               (lambda ()
+                 (let ((emacsvox-last-message nil)
+                       (emacsvox-speak-messages t)
+                       (tts-notify-process tts-speaker-process))
+                   (call-interactively (key-binding (kbd "C-c C-w")))))))
+             (expected (if add "Signature inserted" "No signature inserted")))
+        (if add
+            (should (string-suffix-p "PrivateFooter\n" (buffer-string)))
+          (should (equal before (buffer-string))))
+        (should (equal expected
+                       (with-current-buffer (messages-buffer)
+                         (string-trim
+                          (buffer-substring-no-properties start (point-max))))))
+        (when (display-graphic-p)
+          (should (string-match-p expected (car result)))
+          (let ((facts (emacsvox-aural-concrete-plan-facts (car (last (cadr result))))))
+            (should (eq 'body (plist-get facts :message-part-kind)))
+            (should (eq add (and (memq 'operation-completed (plist-get facts :events)) t)))))
+        (should-not (string-match-p "PrivateFooter\\|Signed the article"
+                                    (prin1-to-string result)))))))
+
+(ert-deftest emacsvox-posting-message-line-start-follows-point ()
+  "C-a alternates between the line and its field, including continued headers."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (setq-local emacsvox-use-icons t)
+    (insert "Subject: A title\nTo: One,\n    Two\n"
+            mail-header-separator "\nBody here\n")
+    (goto-char (point-min))
+    (end-of-line)
+    (let ((message-beginning-of-line t)
+          (visual-line-mode nil)
+          (command (key-binding (kbd "C-a"))))
+      (pcase-dolist
+          (`(,prefix ,line ,column ,label ,kind)
+           '((1 1 9 "Beginning of field value" header)
+             (1 1 0 "Beginning of line" header)
+             (1 1 9 "Beginning of field value" header)
+             (3 3 0 "Beginning of line" header)
+             (1 3 4 "Beginning of continuation" header)
+             (3 5 0 "Beginning of line" body)
+             (-1 3 0 "Beginning of line" header)))
+        (let* ((result (emacsvox-test--posting-output
+                        (lambda () (funcall-interactively command prefix))))
+               (plan (car (cadr result))))
+          (should (= line (line-number-at-pos)))
+          (should (= column (current-column)))
+          (should (equal (emacsvox-test--posting-sequence (car result))
+                         (list 'stop 'select-object label)))
+          (should (eq kind (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                      :message-part-kind)))
+          (should (eq 'navigation (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                             :occasion)))))
+      (setq message-beginning-of-line nil)
+      (goto-char (point-min))
+      (end-of-line)
+      (should (equal (emacsvox-test--posting-sequence
+                      (car (emacsvox-test--posting-output
+                            (lambda () (call-interactively command)))))
+                     '(stop select-object "Beginning of line")))
+      (should (bolp)))))
+
+(ert-deftest emacsvox-posting-message-line-start-in-a-wrapped-body ()
+  "Distinguish a screen line from the start of a paragraph under visual wrapping."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (visual-line-mode 1)
+      (setq-local emacsvox-use-icons t)
+      (insert "Subject: Wrapped\n" mail-header-separator "\n")
+      (let ((start (point)))
+        (insert (apply #'concat (make-list (window-body-width) "one two three ")))
+        (goto-char start)
+        (set-window-start nil (point-min))
+        (redisplay t)
+        (should (= 1 (vertical-motion 1)))
+        (let ((second (point)))
+          (should (> second start))
+          (forward-char 3)
+          (let ((output
+                 (emacsvox-test--posting-output
+                  (lambda () (call-interactively #'message-beginning-of-line)))))
+            (should (= second (point)))
+            (should (equal (emacsvox-test--posting-sequence (car output))
+                           '(stop select-object "Beginning of screen line")))))))))
+
+(ert-deftest emacsvox-posting-message-setup-announces-composition ()
+  "Keep the opening cue, status and actual destination line in order."
+  (dolist (empty '(t nil))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (setq-local emacsvox-use-icons t)
+      (let* ((message-required-mail-headers nil)
+             (message-required-headers nil)
+             (message-signature nil)
+             (message-signature-file nil)
+             (message-setup-hook nil)
+             (message-default-headers nil)
+             (message-default-mail-headers nil)
+             (message-this-is-mail t)
+             (result
+              (emacsvox-test--posting-output
+               (lambda ()
+                 (message-setup-1
+                  (list (cons 'To "Two <two@example.invalid>")
+                        (cons 'Subject (if empty "" "Test")))))))
+             (items (emacsvox-test--posting-sequence (car result)))
+             (plans (cadr result))
+             (opening (emacsvox-aural-concrete-plan-facts (car plans)))
+             (destination (emacsvox-aural-concrete-plan-facts (car (last plans)))))
+        (should (eq empty (message-point-in-header-p)))
+        (should (equal (seq-take items 3) '(stop open-object "Compose message")))
+        (should-not (memq 'stop (nthcdr 1 items)))
+        (should (eq 'compose (plist-get opening :mail-view-kind)))
+        (should (memq 'mail-view-opened (plist-get opening :events)))
+        (should (eq (if empty 'header 'body)
+                    (plist-get destination :message-part-kind)))
+        (if empty
+            (should (member "Subject:" items))
+          (should (eq 'empty (plist-get destination :line-condition)))
+          (should (string-match-p "^t [0-9]" (car result))))))))
+
+(ert-deftest emacsvox-posting-message-movement-feedback-is-target-aware ()
+  "Only the requested header jump should cue and read the resulting field."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (setq-local emacsvox-use-icons t)
+    (insert "To: One,\n    Two\nSubject: Status " (propertize "PrivatePart" 'secret t)
+            "\n" mail-header-separator "\nBody\n")
+    (font-lock-ensure)
+    (should (string-empty-p (car (emacsvox-test--posting-output #'message-goto-to))))
+    (pcase-dolist
+        (`(,key ,kind ,label ,empty)
+         '(("C-c C-f C-s" subject "Status" nil)
+           ("C-c C-f C-t" to "Two" nil)
+           ("C-c C-f C-b" bcc "Bcc" t)
+           ("C-c C-f C-r" reply-to "Reply-To" t)))
+      (let* ((result (emacsvox-test--posting-output
+                      (lambda () (call-interactively (key-binding (kbd key))))))
+             (wire (car result))
+             (items (emacsvox-test--posting-sequence wire)))
+        (should (eolp))
+        (should (string-match-p label wire))
+        (should (equal (seq-take items 2) '(stop large-movement)))
+        (should (cl-every #'stringp (nthcdr 2 items)))
+        (when (eq kind 'subject)
+          (should (string-match-p "hidden password" wire)))
+        (should-not (string-match-p "PrivatePart" (prin1-to-string result)))
+        (should (= 1 (length (nth 2 result))))
+        (should (cadr result))
+        (dolist (plan (cadr result))
+          (let ((facts (emacsvox-aural-concrete-plan-facts plan))
+                (context (emacsvox-aural-concrete-plan-context plan)))
+            (should (eq 'message (plist-get context :module)))
+            (should (eq 'navigation (plist-get context :occasion)))
+            (should (eq 'field (plist-get facts :role)))
+            (should (eq kind (plist-get facts :field-kind)))
+            (should (eq empty (and (memq 'empty (plist-get facts :states)) t)))))))))
+
+(ert-deftest emacsvox-posting-message-attachment-is-confirmed ()
+  "A protected directory must not hide the public name of the attachment."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (insert "Subject: Test\n" mail-header-separator "\n")
+    (setq-local emacsvox-use-icons t)
+    (let* ((file (concat (propertize "PrivateFolder/" 'secret t) "status.txt"))
+           (output (emacsvox-test--posting-output
+                    (lambda () (mml-attach-file file "text/plain" nil "attachment")))))
+      (should (string-match-p "Attached status.txt" (car output)))
+      (should (equal (seq-take (emacsvox-test--posting-sequence (car output)) 2)
+                     '(stop save-object)))
+      (let ((facts (emacsvox-aural-concrete-plan-facts (car (cadr output)))))
+        (should (eq 'attachment (plist-get facts :message-part-kind))))
+      (should-not (string-match-p "PrivateFolder" (prin1-to-string output)))
+      (should (= 1 (emacsvox-message--attachment-count))))))
+
+(ert-deftest emacsvox-posting-message-protects-attachment-names ()
+  "Keep the real file or buffer in MML but protect its name on both readings."
+  (dolist (source '(file buffer))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (insert "Subject: Attachment\n" mail-header-separator "\nBody.\n")
+      (let* ((mml-attach-file-at-the-end nil)
+             (name (concat "Green Book-" (propertize "PrivateName" 'secret t) ".txt"))
+             (target (if (eq source 'file) (concat "folder/" name) name))
+             (action (if (eq source 'file) #'mml-attach-file #'mml-attach-buffer))
+             (output (emacsvox-test--posting-output
+                      (lambda ()
+                        (let ((inhibit-modification-hooks (eq source 'file)))
+                          (funcall-interactively action target "text/plain"
+                                                 nil "attachment"))))))
+        (should (= 1 (emacsvox-message--attachment-count)))
+        (goto-char (point-min))
+        (re-search-forward "^<#part ")
+        (beginning-of-line)
+        (let* ((tag (save-excursion (with-syntax-table mml-syntax-table (mml-read-tag))))
+               (key (if (eq source 'file) 'filename 'buffer))
+               (line (emacsvox-test--posting-output #'emacsvox-speak-line)))
+          (should (equal target (alist-get key (cdr tag))))
+          (should (string-match-p "Attached" (car output)))
+          (should (string-match-p "text/plain" (car line)))
+          (dolist (report (list output line))
+            (should (string-match-p "hidden text" (car report)))
+            (should-not (string-match-p "PrivateName" (prin1-to-string report)))))))))
+
+(ert-deftest emacsvox-posting-message-protects-offscreen-attachment-notices ()
+  "Check the extra Message echo when the inserted tag is below the window."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (insert "Subject: Attachment\n" mail-header-separator "\n"
+              (make-string (+ 10 (window-body-height)) ?\n))
+      (goto-char (point-min))
+      (set-window-start nil (point))
+      (redisplay t)
+      (let* ((name (propertize "PrivateName.txt" 'eww-form
+                               '(:type "password" :value "PrivateName")))
+             (start (with-current-buffer (messages-buffer) (copy-marker (point-max))))
+             (result
+              (emacsvox-test--posting-output
+               (lambda ()
+                 (let ((emacsvox-speak-messages t)
+                       (tts-notify-process tts-speaker-process))
+                   (mml-attach-file name "text/plain" nil "attachment"))))))
+        (should (bobp))
+        (should (string-match-p "end of the message" (car result)))
+        (should-not (string-match-p "PrivateName" (prin1-to-string result)))
+        (with-current-buffer (messages-buffer)
+          (should-not (string-match-p "PrivateName"
+                                      (buffer-substring start (point-max)))))))))
+
+(ert-deftest emacsvox-posting-message-protects-optional-attachment-fields ()
+  "A quoted tag value carries the original characters without printed properties."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (insert "Subject: Attachment\n" mail-header-separator "\nBody.\n")
+    (let* ((description (propertize "Private description filename=other" 'secret t))
+           (filename (propertize "Private download.txt" 'secret t))
+           (output (emacsvox-test--posting-output
+                    (lambda ()
+                      (mml-attach-buffer "Notes" "text/plain" description
+                                         "attachment" filename)))))
+      (should (string-match-p "Attached buffer Notes" (car output)))
+      (goto-char (point-min))
+      (re-search-forward "^<#part ")
+      (beginning-of-line)
+      (let ((tag (save-excursion (with-syntax-table mml-syntax-table (mml-read-tag))))
+            (line (emacsvox-test--posting-output #'emacsvox-speak-line)))
+        (should (equal description (alist-get 'description (cdr tag))))
+        (should (equal filename (alist-get 'filename (cdr tag))))
+        (should (string-match-p "Notes" (car line)))
+        (should-not (string-match-p "Private" (prin1-to-string (list output line))))))))
+
+(ert-deftest emacsvox-posting-message-inline-content-matches-the-draft-summary ()
+  "The confirmation identifies an inline part, with the sound before its name."
+  (dolist (action '(mml-attach-file mml-attach-buffer))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (setq-local emacsvox-use-icons t)
+      (insert "Subject: Test\n" mail-header-separator "\nBody.\n")
+      (let* ((mml-attach-file-at-the-end nil)
+             (result (emacsvox-test--posting-output
+                      (lambda ()
+                        (funcall-interactively action "example.txt" "text/plain"
+                                               nil "inline"))))
+             (plan (car (cadr result)))
+             (facts (emacsvox-aural-concrete-plan-facts plan))
+             (context (emacsvox-aural-concrete-plan-context plan)))
+        (should (zerop (emacsvox-message--attachment-count)))
+        (should (string-match-p "inline" (car result)))
+        (should-not (string-match-p "Attached" (car result)))
+        (should (equal (seq-take (emacsvox-test--posting-sequence (car result)) 2)
+                       '(stop save-object)))
+        (should (eq 'message (plist-get context :module)))
+        (should (eq 'state-change (plist-get context :occasion)))
+        (should (eq 'mime-part (plist-get facts :message-part-kind)))
+        (should (memq 'operation-completed (plist-get facts :events)))))))
+
+(ert-deftest emacsvox-posting-message-body-and-format-feedback-differ ()
+  "The notification must not interrupt the movement or formatting cue."
+  (skip-unless (display-graphic-p))
+  (pcase-dolist
+      (`(,command ,cue ,occasion ,label)
+       '((message-goto-body large-movement navigation "Beginning of message body")
+         (message-newline-and-reformat fill-object state-change "newline and reformat")))
+    (dolist (echo '(t nil filtered))
+      (with-temp-buffer
+        (let ((message-auto-save-directory nil)) (message-mode))
+        (insert "Subject: Draft\n" mail-header-separator "\nBody of the message.\n")
+        (goto-char (point-min))
+        (when (eq command 'message-newline-and-reformat) (search-forward "Body"))
+        (setq-local emacsvox-use-icons t)
+        (let* ((result
+                (emacsvox-test--posting-output
+                 (lambda ()
+                   (let ((emacsvox-speak-messages echo)
+                         (emacsvox-last-message nil)
+                         (ems--message-filter (if (eq echo 'filtered) label "never-match"))
+                         (tts-notify-process tts-speaker-process))
+                     (call-interactively command)))))
+               (items (emacsvox-test--posting-sequence (car result))))
+          (if (not (eq echo t))
+              (should (equal items (list cue)))
+            (should (equal items (list 'stop cue 'key label)))
+            (should (= 1 (length (nth 2 result))))
+            (let* ((plan (car (last (cadr result))))
+                   (facts (emacsvox-aural-concrete-plan-facts plan))
+                   (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (eq 'body (plist-get facts :message-part-kind)))
+              (should (eq 'message (plist-get context :module)))
+              (should (eq occasion (plist-get context :occasion))))))))))
+
+(ert-deftest emacsvox-posting-message-distinguishes-filing-from-delivery ()
+  "Check the final words against the mail and copy handlers that actually ran."
+  (dolist (case '(file group both declined resent recipient late-recipient))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil
+                    emacsvox-use-icons t)
+        (insert "From: One <one@example.invalid>\n"
+                (if (memq case '(declined resent recipient)) "To: two@example.invalid\n" "")
+                (if (eq case 'group) "" "Fcc: FilingTest\n")
+                (if (memq case '(group both)) "Gcc: test.group\n" "")
+                "Subject: Test\n" mail-header-separator "\nBody\n")
+        (let* (files delivery
+               (message-fcc-handler-function (lambda (file)
+                                               (push (file-name-nondirectory file) files)))
+               (message-send-method-alist
+                '((news message-news-p message-send-via-news)
+                  (mail message-mail-p message-send-via-mail)))
+               (message-send-news-function #'message-send-news)
+               (message-send-mail-real-function (lambda () (setq delivery t)))
+               (message-sent-message-via (when (memq case '(declined resent)) '(mail)))
+               (message-allow-no-recipients 'always)
+               (message-syntax-checks '((bogus-recipient . disabled)))
+               (message-send-hook
+                (when (eq case 'late-recipient)
+                  (list (lambda () (goto-char (point-min)) (insert "To: two@example.invalid\n")))))
+               (message-sent-hook nil) (message-send-actions nil)
+               (message-confirm-send nil) (message-inhibit-ecomplete t)
+               (message-this-is-news nil) (message-this-is-mail nil)
+               (message-buffer-list nil) (message-send-rename-function #'ignore)
+               (result
+                (emacsvox-test--posting-output
+                 (lambda ()
+                   (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) (eq case 'resent)))
+                             ((symbol-function 'message-multi-smtp-send-mail)
+                              (lambda () (ert-fail "Unexpected mail transport")))
+                             ((symbol-function 'message-send-news)
+                              (lambda (&rest _) (ert-fail "Unexpected news transport"))))
+                     (should (call-interactively #'message-send)))))))
+          (should (equal files (unless (eq case 'group) '("FilingTest"))))
+          (should (eq delivery (and (memq case '(recipient resent late-recipient)) t)))
+          (let* ((sequence (emacsvox-test--posting-sequence (car result)))
+                 (plan (car (last (cadr result))))
+                 (facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (equal (plist-get facts :events) '(operation-completed)))
+            (should (eq (plist-get facts :mail-action-kind) (unless delivery 'save)))
+            (should (equal (memq 'task-done sequence)
+                           (if delivery '(task-done "Message sent")
+                             '(task-done "Copy only." "No message sent"))))))))))
+
+(ert-deftest emacsvox-posting-message-reviews-destinations-without-blind-addresses ()
+  "Report Bcc presence and news destinations in the actual compose summary."
+  (dolist (kind '(blind news both empty))
+    (with-temp-buffer
+      (message-mode)
+      (setq-local buffer-file-name nil)
+      (insert "From: Writer <writer@example.invalid>\n"
+              (if (eq kind 'both) "To: Public <visible@example.invalid>\n" "")
+              (if (memq kind '(blind both))
+                  "Bcc: BlindOne <one@example.invalid>,\n BlindTwo <two@example.invalid>\n"
+                "Bcc: \n")
+              (if (memq kind '(news both))
+                  (concat "Newsgroups: example.public,\n "
+                          (propertize "example.private" 'secret t) "\n")
+                "")
+              "Subject: Draft\n" mail-header-separator "\nBody")
+      (set-buffer-modified-p nil)
+      (let* ((before (buffer-string))
+             (position (point))
+             (result (emacsvox-test--posting-output (key-binding (kbd "C-c C-f C-p"))))
+             (wire (car result))
+             (plans (emacsvox-aural-presentation-record-effective-plans
+                     (car (nth 2 result))))
+             (kinds (mapcar (lambda (plan)
+                              (plist-get (emacsvox-aural-concrete-plan-facts plan) :field-kind))
+                            plans)))
+        (should (= position (point)))
+        (should (equal-including-properties before (buffer-string)))
+        (should-not (buffer-modified-p))
+        (should-not (string-match-p "BlindOne\\|BlindTwo\\|one@\\|two@\\|example.private"
+                                    (prin1-to-string result)))
+        (if (memq kind '(blind both))
+            (progn (should (string-search "B C C present" wire))
+                   (should (memq 'bcc kinds)))
+          (should-not (memq 'bcc kinds)))
+        (if (memq kind '(news both))
+            (progn (should (string-search "Newsgroups example.public" wire))
+                   (should (string-search "hidden password" wire))
+                   (should (memq 'newsgroups kinds)))
+          (should-not (memq 'newsgroups kinds)))
+        (when (eq kind 'both) (should (string-search "visible@" wire)))
+        (if (eq kind 'empty)
+            (should (string-search "No primary recipients" wire))
+          (should-not (string-search "No primary recipients" wire)))))))
+
+(ert-deftest emacsvox-posting-message-goto-signature-reports-the-actual-landing ()
+  "Distinguish an absent separator from a signature at the end of a draft."
+  (dolist (suffix '("" "\n" "\n-- \nWriter" "\n-- \n" "\n==\nWriter"))
+    (with-temp-buffer
+      (message-mode)
+      (setq-local buffer-file-name nil)
+      (insert "Subject: Test\n" mail-header-separator "\nEnd of draft" suffix)
+      (goto-char (point-min))
+      (let* ((message-signature-separator (if (string-search "==" suffix) "^==$" "^-- $"))
+             (present (> (length suffix) 1))
+             (emacsvox-use-icons t)
+             landed
+             (result (emacsvox-test--posting-output
+                      (lambda ()
+                        (setq landed (call-interactively (key-binding (kbd "C-c C-i")))))))
+             (items (emacsvox-test--posting-sequence (car result))))
+        (should (eq (not (null landed)) present))
+        (should (equal (seq-take items 2) '(stop large-movement)))
+        (if present
+            (progn
+              (should-not (string-search "No signature" (car result)))
+              (when (string-search "Writer" suffix)
+                (should (looking-at-p "Writer"))
+                (should (string-search "Writer" (car result)))))
+          (should (eobp))
+          (should (equal (string-join (nthcdr 2 items) " ")
+                         "No signature. End of message"))
+          (should-not (string-search "End of draft" (car result)))
+          (let ((context (emacsvox-aural-concrete-plan-context (car (cadr result)))))
+            (should (eq 'message (plist-get context :module)))
+            (should (eq 'navigation (plist-get context :occasion)))))
+        (should (string-empty-p
+                 (car (emacsvox-test--posting-output #'message-goto-signature))))))))
+
+(ert-deftest emacsvox-posting-message-folded-field-jump-reads-label-and-current-line ()
+  "Identify the field without repeating other recipients or exposing a mask."
+  (with-temp-buffer
+    (message-mode)
+    (setq-local buffer-file-name nil)
+    (insert "To: First,\n   Final\nCc: Another,\n\tLast "
+            (propertize "PrivateAddress" 'secret t)
+            "\nSubject: Simple\n" mail-header-separator "\nBody")
+    (font-lock-ensure)
+    (set-buffer-modified-p nil)
+    (let ((emacsvox-use-icons t))
+      (pcase-dolist
+          (`(,command ,label ,value)
+           '((message-goto-to "To:" "Final")
+             (message-goto-cc "Cc:" "Last")
+             (message-goto-subject "Subject:" "Simple")))
+        (let* ((result (emacsvox-test--posting-output
+                        (lambda () (call-interactively command))))
+               (sequence (emacsvox-test--posting-sequence (car result)))
+               (text (string-join (nthcdr 2 sequence) " ")))
+          (should (eolp))
+          (should-not (buffer-modified-p))
+          (should (equal (seq-take sequence 2) '(stop large-movement)))
+          (should (string-prefix-p label text))
+          (should-not (string-search label text (length label)))
+          (should (string-search value text))
+          (should-not (string-match-p "Another\\|First\\|PrivateAddress"
+                                      (prin1-to-string result)))
+          (when (eq command 'message-goto-cc)
+            (should (string-search "hidden password" text))))))))
+
+(ert-deftest emacsvox-posting-message-custom-sender-with-copies ()
+  "Claim delivery with Fcc or Gcc only if the sender recorded it."
+  (dolist (case '(file group custom confirmed mail-only))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (message-mode)
+        (setq-local buffer-file-name nil message-kill-buffer-query nil
+                    emacsvox-use-icons t)
+        (insert "From: One <one@example.invalid>\n"
+                (if (memq case '(file group)) "" "To: two@example.invalid\n")
+                (pcase case
+                  ('group "Gcc: test.group\n")
+                  ('mail-only "")
+                  (_ "Fcc: FilingTest\n"))
+                "Subject: Test\n" mail-header-separator "\nBody\n")
+        (let* (files calls
+               (message-fcc-handler-function
+                (lambda (file) (push (file-name-nondirectory file) files)))
+               (message-send-method-alist
+                (list (list 'custom #'message-mail-p
+                            (lambda (arg)
+                              (push arg calls)
+                              (when (eq case 'confirmed)
+                                (push 'custom message-sent-message-via))
+                              t))))
+               (message-sent-message-via nil)
+               (message-allow-no-recipients 'always)
+               (message-syntax-checks '((bogus-recipient . disabled)))
+               (message-send-hook nil) (message-sent-hook nil)
+               (message-send-actions nil) (message-confirm-send nil)
+               (message-this-is-mail nil) (message-inhibit-ecomplete t)
+               (message-buffer-list nil) (message-send-rename-function #'ignore)
+               (result (emacsvox-test--posting-output
+                        (lambda () (should (funcall-interactively #'message-send '(4))))))
+               (plan (car (last (cadr result))))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (equal files (unless (memq case '(group mail-only)) '("FilingTest"))))
+          (should (equal calls (unless (memq case '(file group)) '((4)))))
+          (should (equal (emacsvox-test--posting-sequence (car result))
+                         (list 'stop 'progress "Sending message" 'stop 'task-done
+                               (if (memq case '(confirmed mail-only))
+                                   "Message sent" "Processing complete"))))
+          (should (equal (plist-get facts :events) '(operation-completed)))
+          (should-not (plist-get facts :mail-action-kind)))))))
+
+(ert-deftest emacsvox-posting-message-selected-quotation-preserves-its-depth ()
+  "Read highlighted quotations in their own voices and keep inline emphasis."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (message-mode)
+      (insert "Subject: Test\n" mail-header-separator "\n")
+      (let ((start (point)) (transient-mark-mode t))
+        (insert "> First link words\n>> Second PrivateValue\nMy reply")
+        (font-lock-ensure)
+        (goto-char start)
+        (search-forward "link")
+        (put-text-property (match-beginning 0) (point) 'face 'link)
+        (search-forward "PrivateValue")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (set-buffer-modified-p nil)
+        (goto-char start)
+        (set-mark (point-max))
+        (activate-mark)
+        (redisplay t)
+        (should (eq (get-char-property (point) 'face) 'region))
+        (dolist (enabled '(t nil))
+          (let* ((voice-lock-mode enabled)
+                 (result (emacsvox-test--posting-output
+                          (lambda () (call-interactively #'emacsvox-speak-region))))
+                 (runs (cl-loop for record in (nth 2 result)
+                                append (emacsvox-aural-presentation-record-runs record))))
+            (should (string-search "hidden password" (car result)))
+            (should-not (string-search "PrivateValue" (prin1-to-string result)))
+            (dolist (step `(("First" 1 bolden-medium) ("words" 1 bolden-medium)
+                            ("link" 1 ,(if enabled 'link 'bolden-medium))
+                            ("Second" 2 lighten)
+                            ("My reply" nil ,(if enabled 'brighten 'default))))
+              (ert-info ((format "Voice Lock %S, %s" enabled (car step)))
+                (let* ((run (cl-find-if (lambda (row) (string-search (car step) (cadr row)))
+                                        runs))
+                       (plan (car (should run)))
+                       (content (emacsvox-aural-concrete-plan-content plan))
+                       (facts (emacsvox-aural-concrete-plan-facts plan)))
+                  (should (eq (plist-get facts :level) (cadr step)))
+                  (should (eq (emacsvox-aural-concrete-content-voice-request content)
+                              (nth 2 step))))))))
+        (let ((voice-lock-mode t)
+              (emacsvox-aural-suppressed-personalities (make-hash-table :test #'equal)))
+          (puthash (tts-get-voice-for-face 'region) t emacsvox-aural-suppressed-personalities)
+          (let ((output (car (emacsvox-test--posting-output
+                              (lambda () (call-interactively #'emacsvox-speak-region))))))
+            (should-not (string-match-p (rx (or "First" "link" "Second" "My reply")) output))))
+        (should mark-active)
+        (should-not (buffer-modified-p))))))
 
 (provide 'emacsvox-posting-message-tests)
 ;;; emacsvox-posting-message-tests.el ends here

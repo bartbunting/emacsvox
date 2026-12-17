@@ -2356,6 +2356,16 @@
         (should (string-match-p "changed 2\n"
                                 (emacsvox-magit-test--git "diff")))))))
 
+(defun emacsvox-magit-test--staging-messages (failed)
+  "Check the lock error for a FAILED command and return its outcome."
+  (let ((texts (mapcar #'car emacsvox-magit-test--calls)))
+    (when (and failed (display-graphic-p))
+      (should (= 2 (length texts)))
+      (should (string-prefix-p "Git error:" (nth 1 texts)))
+      (should (string-search "index.lock" (nth 1 texts)))
+      (setq texts (list (car texts))))
+    texts))
+
 (ert-deftest emacsvox-magit-real-staging-view-keeps-failure-and-no-change-feedback ()
   "Unsuccessful staging in a Magit view still reports the outcome explicitly."
   (dolist (failure '(nil t))
@@ -2374,7 +2384,7 @@
             (let ((ems--interactive-fn-name 'magit-stage))
               (emacsvox-magit--call-checked-operation
                #'ignore 'magit-stage nil)))
-          (should (equal (mapcar #'car emacsvox-magit-test--calls)
+          (should (equal (emacsvox-magit-test--staging-messages failure)
                          (list (if failure "Failed to stage changes"
                                  "No changes staged"))))
           (should (eq (plist-get (cdar emacsvox-magit-test--calls) :occasion)
@@ -2400,7 +2410,7 @@
     (write-region "" nil ".git/index.lock" nil 'silent)
     (funcall-interactively #'magit-stage-modified)
     (should (string-empty-p (emacsvox-magit-test--git "diff" "--cached" "--name-only")))
-    (should (equal (mapcar #'car emacsvox-magit-test--calls) '("Failed to stage changes")))
+    (should (equal (emacsvox-magit-test--staging-messages t) '("Failed to stage changes")))
     (let ((facts (plist-get (cdar emacsvox-magit-test--calls) :facts)))
       (should (equal (plist-get facts :events) '(operation-failed)))
       (should-not (plist-get facts :states)))))
@@ -2486,6 +2496,21 @@
     (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
                    '("Started remote remove" "Completed remote remove")))))
 
+(ert-deftest emacsvox-magit-unowned-process-retains-its-progress ()
+  "A process without command feedback still reports its own start and finish."
+  (skip-unless (display-graphic-p))
+  (emacsvox-magit-test--with-repository
+    (let ((emacsvox-speak-messages t)
+          (emacsvox-last-message nil)
+          (ems--interactive-fn-name nil))
+      (let ((process (magit-run-git-async "status" "--short")))
+        (with-timeout (5 (ert-fail "Status process did not finish"))
+          (while (eq magit-this-process process) (accept-process-output nil 0.05)))
+        (let ((lines (delq nil (mapcar #'car (reverse emacsvox-magit-test--calls)))))
+          (should (= 2 (length lines)))
+          (should (string-suffix-p " status --short" (car lines)))
+          (should (equal (cadr lines) (concat (capitalize (process-name process)) " finished"))))))))
+
 (ert-deftest emacsvox-magit-new-branch-keeps-asynchronous-lifecycle ()
   (emacsvox-magit-test--with-repository
     (funcall-interactively #'magit-branch-checkout "created" "main")
@@ -2517,6 +2542,32 @@
                    '("Started remote remove" "Completed remote remove")))
     (should (eq (plist-get (cdar emacsvox-magit-test--calls) :lane) 'main))))
 
+(ert-deftest emacsvox-magit-fetch-preserves-other-progress-messages ()
+  "Handle only Magit's repeated fetch banners and preserve the original result."
+  (let ((ems--interactive-fn-name 'magit-repolist-fetch)
+        seen)
+    (let ((emacsvox--message-presenter
+           (lambda (_args result) (push result seen) t)))
+      (cl-letf (((symbol-function 'emacsvox-magit--submit-text) #'ignore))
+        (emacsvox--advice-magit-repolist-fetch-around
+         (lambda (_repositories)
+           (let* ((default-directory "/example/repo [a]/")
+                  (banner (concat "(1/1) Fetching in " default-directory "...")))
+             (dolist (text (list banner "Checking remote" (concat banner "done")
+                                 "(1/1) Fetching in /other/...done"))
+               (should (equal (emacsvox--message-around #'identity (list text)) text)))))
+         'all)))
+    (should (equal (nreverse seen) '("Checking remote" "(1/1) Fetching in /other/...done")))))
+
+(defun emacsvox-magit-test--failed-fetch-messages ()
+  "Return summary messages after checking the error in a real echo area."
+  (let ((texts (mapcar #'car (reverse emacsvox-magit-test--calls))))
+    (when (display-graphic-p)
+      (should (= 3 (length texts)))
+      (should (string-prefix-p "Git error:" (nth 1 texts)))
+      (setq texts (list (car texts) (nth 2 texts))))
+    texts))
+
 (ert-deftest emacsvox-magit-real-fetch-reports-partial-failure ()
   (emacsvox-magit-test--with-repository
     (emacsvox-magit-test--git "remote" "add" "origin"
@@ -2525,7 +2576,7 @@
       (make-directory other)
       (let ((default-directory other)) (emacsvox-magit-test--git "init" "-q"))
       (funcall-interactively #'magit-repolist-fetch (list directory other)))
-    (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
+    (should (equal (emacsvox-magit-test--failed-fetch-messages)
                    '("Fetching 2 repositories" "Fetched 1 of 2 repositories; 1 failed")))
     (should (equal (plist-get (plist-get (cdar emacsvox-magit-test--calls) :facts)
                               :events) '(operation-failed)))))
@@ -2535,7 +2586,7 @@
     (emacsvox-magit-test--git "remote" "add" "origin"
                              (expand-file-name "missing-remote.git"))
     (funcall-interactively #'magit-repolist-fetch (list directory))
-    (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
+    (should (equal (emacsvox-magit-test--failed-fetch-messages)
                    '("Fetching 1 repository" "Failed to fetch 1 repository")))))
 
 (ert-deftest emacsvox-magit-real-fetch-success-is-confirmed ()
@@ -2715,15 +2766,17 @@
     (emacsvox-magit-test--with-sections
       (forward-line 1)
       (let ((inhibit-read-only t))
-        (put-text-property (point) (1+ (point)) 'personality 'voice-animate))
+        (put-text-property (point) (+ 2 (point)) 'personality 'voice-animate))
       (magit-section-update-highlight t)
       (let ((overlay (car magit-section-highlight-overlays)))
         (overlay-put overlay 'font-lock-face face)
         ;; Font Lock can later copy font-lock-face into face outside Magit.
         (overlay-put overlay 'face face)
         (move-overlay overlay (1+ (point)) (line-end-position))
+        (should (eq (get-text-property (1+ (point)) 'personality) 'voice-animate))
         (delete-overlay overlay))
-      (should (eq (get-text-property (point) 'personality) 'voice-animate)))))
+      (should (eq (get-text-property (point) 'personality) 'voice-animate))
+      (should (eq (get-text-property (1+ (point)) 'personality) 'voice-animate)))))
 
 (ert-deftest emacsvox-magit-completion-and-entry-have-independent-lanes ()
   (let ((process (make-process :name "emacsvox-magit-test" :command '("true")

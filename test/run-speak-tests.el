@@ -100,10 +100,6 @@
           (error "Wrong owner for %s: expected %s, got %s" function expected actual))
         (message "%s: %s" function actual)))))
 
-;; The existing scrolling fixture mocks inlined helpers; keep it source-only.
-(ert-run-tests-batch-and-exit
- (if (equal (getenv "EMACSVOX_SPEAK_TEST_LOAD") "compiled")
-     '(not (member emacsvox-core-scroll-advice-preserves-semantic-feedback))
-   t))
+(ert-run-tests-batch-and-exit)
 
 ;;; run-speak-tests.el ends here

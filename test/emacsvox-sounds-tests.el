@@ -528,5 +528,72 @@
         (tts-audio-format (point-min) (point-max)))
       (should-not events))))
 
+(ert-deftest emacsvox-sounds-never-write-to-the-current-buffer-process ()
+  "A missing speaker cannot redirect icons or speech to a buffer process."
+  (skip-unless (executable-find "cat"))
+  (with-temp-buffer
+    (let* ((received "")
+           (other (make-process
+                   :name "unrelated-echo" :buffer (current-buffer)
+                   :command '("cat") :connection-type 'pipe :noquery t
+                   :filter (lambda (_ text) (setq received (concat received text)))))
+           (tts-speaker-process nil)
+           (tts-notify-process nil)
+           (tts-quiet nil)
+           (emacsvox-play-program nil)
+           (emacsvox-use-icons t)
+           (emacsvox-aural-plan-presented-hook nil))
+      (unwind-protect
+          (progn
+            (should (eq (get-buffer-process (current-buffer)) other))
+            (emacsvox-icon 'button)
+            (emacsvox-queue-icon 'item)
+            (tts--protocol-queue-text "example")
+            (tts--protocol-dispatch)
+            ;; Read through a known final write so a slow echo cannot hide a leak.
+            (process-send-string other "finished\n")
+            (let ((limit (+ (float-time) 2)))
+              (while (and (not (string-suffix-p "finished\n" received))
+                          (< (float-time) limit))
+                (accept-process-output other 0.05)))
+            (should (equal received "finished\n")))
+        (delete-process other)))))
+
+(ert-deftest emacsvox-sounds-window-tones-limit-workers-for-each-player ()
+  "Keep short window cues responsive without changing other processes."
+  (require 'sox-gen)
+  (let ((process-environment (cons "OMP_NUM_THREADS=6" process-environment))
+        (sox-gen-p t)
+        (sox-play "/synthetic/player")
+        commands)
+    (cl-letf (((symbol-function 'start-process)
+               (lambda (_name _buffer program &rest args)
+                 (should (equal program sox-play))
+                 (push (cons (getenv "OMP_NUM_THREADS") args) commands))))
+      (sox-multiwindow t 2 "pluck")
+      (sox-multiwindow nil 1.3))
+    (should (equal (getenv "OMP_NUM_THREADS") "6"))
+    (should (equal (mapcar #'car commands) '("1" "1")))
+    (should (member "sin" (car commands)))
+    (should (equal (last (car commands) 2) '("speed" "1.3")))
+    (should (member "pluck" (cadr commands)))
+    (should (equal (last (cadr commands) 3) '("swap" "speed" "2")))))
+
+(ert-deftest emacsvox-sounds-generated-tones-require-a-player ()
+  "A missing player cannot play a cue and must not allocate a terminal."
+  (require 'sox-gen)
+  (let ((sox-gen-p t)
+        (sox-play nil)
+        calls)
+    (cl-letf (((symbol-function 'start-process)
+               (lambda (_name _buffer program &rest _)
+                 (push program calls))))
+      (sox-multiwindow nil 2 "pluck")
+      (sox-chime 2 2)
+      (should-not calls)
+      (let ((sox-play "/synthetic/windows-play"))
+        (sox-chime 2 2)
+        (should (equal calls (list sox-play)))))))
+
 (provide 'emacsvox-sounds-tests)
 ;;; emacsvox-sounds-tests.el ends here

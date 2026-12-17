@@ -311,6 +311,7 @@
                                       (if (eq timing 'before) "insert" "overlay")))
                        (should (equal (plist-get (plist-get action :position) :affinity)
                                       (if (eq timing 'after) "after" "before")))))))))
+         (tts--cancel-process-tracked-dispatches process 'cancelled)
          (delete-process process))))))
 
 (ert-deftest emacsvox-sound-library-off-retains-speech-and-explicit-replay ()

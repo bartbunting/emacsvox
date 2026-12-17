@@ -202,11 +202,9 @@
 ;; These elements often appear many times on a page, and can be
 ;; deeply nested, making it difficult to focus on the relevant
 ;; content on the page, e.g. news sites.
-;; Commands @code{emacsvox-eww-dive-into-div}
-;; help  in such cases, @kbd{C-d} renders the @code{div} containing
-;; point in a separate buffer
-;;  As with the filtering commands, @kbd{l} returns to the
-;; buffer where these commands were executed.
+;; Use @kbd{C-d} to focus on the innermost @code{div} at point.
+;; The section opens in the same EWW buffer.  Use @kbd{DEL} or
+;; @kbd{l} to return to the previous view.
 ;; Long-term users of Emacsvox who still remember Emacs-W3 will
 ;; recognize this as the @strong{focus} command implemented by
 ;; Emacsvox for W3.
@@ -456,8 +454,11 @@
 (defvar emacsvox-eww-filter-renderers)
 (defvar emacsvox-eww-pre-process-hook)
 (defvar emacsvox-eww-rename-buffer)
+(defvar emacsvox-last-message)
+(defvar emacsvox-speak--header-leading-icon)
 (defvar emacsvox-we-xsl-p)
 (defvar emacsvox-we-xsl-transform)
+(defvar ems--large-text-size)
 (defvar eww-class-cache)
 (defvar eww-id-cache)
 (defvar eww-itemprop-cache)
@@ -472,6 +473,7 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'eww  )
+(require 'text-property-search)
 (require 'emacsvox-shr)
 (require 'emacsvox-table)
 (require 'dom)
@@ -480,9 +482,12 @@
 (require 'emacsvox-google)
 (require 'empv "empv" 'no-error)
 (declare-function emacsvox-empv-play-url "emacsvox-empv" (url))
-(declare-function emacsvox-epub-eww
-                  "emacsvox-epub" (epub-file &optional broken-ncx))
+(declare-function emacsvox-epub--open-book "emacsvox-epub" (epub-file use-ncx position))
+(declare-function emacsvox-speak--buffer "emacsvox-speak" (arg &optional icon))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-epub--filename "emacsvox-epub" (file))
+(declare-function emacsvox-epub--mark-location "emacsvox-epub" ())
+(declare-function emacsvox-epub--open-page-mark "emacsvox-epub" (location position))
 (declare-function
  emacsvox-m-player "emacsvox-m-player" (resource &optional play-list))
 (declare-function emacsvox-m-player-url "emacsvox-m-player" (url &optional playlist-p))
@@ -811,20 +816,36 @@ are available are cued by an auditory icon on the header line."
 
 ;;;  Advice Interactive Commands:
 
+(defconst emacsvox-eww--related-commands
+  '(eww-up-url eww-top-url eww-next-url eww-previous-url)
+  "Commands that open a related page through the render hook.")
+
+(defvar-local emacsvox-eww--opening-page nil
+  "Page awaiting a navigation announcement after retrieval.")
+
+(defun emacsvox-eww--announce-page ()
+  "Announce the destination of an EWW navigation command."
+  (let ((emacsvox-speak--header-leading-icon 'open-object))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak-header-line
+     :facts '(:events (focus-entered)) :module 'eww :occasion 'navigation
+     :lane 'notification :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+     :interruption-policy (if tts-stop-immediately 'lane 'none))))
+
 (cl-loop
  for target in
- '(eww-up-url eww-top-url
-              eww-next-url eww-previous-url
-              eww-back-url eww-forward-url)
+ (append emacsvox-eww--related-commands '(eww-back-url eww-forward-url))
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
   `(progn
      (defun ,function (&rest _)
-       "Cue and speak after interactive EWW URL navigation."
+       "Announce a restored page or wait for its title after retrieval."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-header-line)))
+         (if (or (memq ',target emacsvox-eww--related-commands)
+                 (and eww-data (eq eww-data emacsvox-eww--reload-page)))
+             (setq emacsvox-eww--opening-page eww-data)
+           (emacsvox-eww--announce-page))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
@@ -850,6 +871,7 @@ are available are cued by an auditory icon on the header line."
 (defun emacsvox-eww--queue-reading-settings-restore
     (rate punctuation-override)
   "Restore RATE and PUNCTUATION-OVERRIDE after the next EWW render."
+  (add-hook 'emacsvox-eww-post-hook #'emacsvox-eww-post-render-actions)
   (add-hook
    'emacsvox-eww-post-hook
    (apply-partially
@@ -857,12 +879,13 @@ are available are cued by an auditory icon on the header line."
     rate punctuation-override)
    'at-end))
 
+(defvar-local emacsvox-eww--reload-page nil
+  "Page awaiting a reload in this buffer.")
+
 (defun emacsvox--advice-eww-reload-around (original &rest arguments)
   "Reload EWW while preserving feed, template, and speech settings.
 If the buffer displays a feed or URL template, reconstruct it and retain its
 speech rate and any explicit punctuation override."
-  (add-hook 'emacsvox-eww-post-hook
-            'emacsvox-eww-post-render-actions)
   (cond
    ((and (eww-current-url) emacsvox-eww-feed emacsvox-eww-style)
     (let
@@ -880,9 +903,16 @@ speech rate and any explicit punctuation override."
       (kill-buffer)
       (emacsvox-url-template-open (emacsvox-url-template-get n))))
    (t
-    (let ((result (apply original arguments)))
-      (sox-sin 0.5 "%-2:%-1" "fade h .1 .5 .4 gain -8 ")
-      result))))
+    ;; A local redraw never runs the render hook.  An ordinary reload
+    ;; can finish later, after another buffer has opened a different page.
+    (let ((page (unless (car arguments) eww-data)) completed)
+      (when page (setq emacsvox-eww--reload-page page))
+      (unwind-protect
+          (prog1 (apply original arguments)
+            (setq completed t)
+            (sox-sin 0.5 "%-2:%-1" "fade h .1 .5 .4 gain -8 "))
+        (when (and page (not completed) (eq page emacsvox-eww--reload-page))
+          (setq emacsvox-eww--reload-page nil)))))))
 
 (advice-add
  'eww-reload :around #'emacsvox--advice-eww-reload-around
@@ -905,21 +935,41 @@ speech rate and any explicit punctuation override."
 (defvar emacsvox-eww-rename-buffer t
   "Result buffer is renamed to document title.")
 
+(defvar-local emacsvox-eww--automatic-name nil
+  "The last buffer name assigned by Emacsvox for an EWW page.")
+
 (defun emacsvox-eww-after-render-hook ()
   "Setup Emacsvox for rendered buffer. "
   
+  (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
+        (reload (and eww-data (eq eww-data emacsvox-eww--reload-page)))
+        ;; Inline rendering runs before the command's after advice.  Later
+        ;; callbacks can only claim the page that the command opened.
+        (opening (or (and eww-data (eq eww-data emacsvox-eww--opening-page))
+                     (and (eq (current-buffer) (window-buffer))
+                          (memq ems--interactive-fn-name emacsvox-eww--related-commands)
+                          (ems-interactive-p ems--interactive-fn-name))))
         (alt (dom-alternate-links (emacsvox-eww-current-dom))))
+    (setq emacsvox-eww--reload-page nil
+          emacsvox-eww--opening-page nil)
     (when (= 0 (length title))
       (setq title "U")
       (sox-sin .5 "%-2:%-1""fade h .1 .5 .4 gain -8 "))
-    (when emacsvox-eww-rename-buffer (rename-buffer title 'unique))
-    (when alt
-      (put-text-property 0 1 'auditory-icon 'mark-object  header-line-format))
+    (when emacsvox-eww-rename-buffer
+      (setq emacsvox-eww--automatic-name (rename-buffer title 'unique)
+            eww-data (plist-put eww-data :emacsvox-buffer-title title)))
+    (when (and alt (stringp header-line-format) (length> header-line-format 0))
+      (put-text-property 0 1 'auditory-icon 'mark-object header-line-format))
     (emacsvox-speak-voice-annotate-paragraphs)
+    (when (and reload (emacsvox-eww-current-dom))
+      (emacsvox-eww-post-render-actions))
     (cond
-     (emacsvox-eww-post-hook (emacsvox-eww-run-post-process-hook))
-     (t (emacsvox-speak-header-line)))))
+     (emacsvox-eww-post-hook
+      (when opening (emacsvox-icon 'open-object))
+      (emacsvox-eww-run-post-process-hook))
+     (opening (emacsvox-eww--announce-page))
+     ((not reload) (emacsvox-speak-header-line)))))
 
 (add-hook 'eww-after-render-hook 'emacsvox-eww-after-render-hook)
 
@@ -1043,6 +1093,51 @@ Note that the Web browser should reset this hook after using it.")
        (setq emacsvox-eww-post-hook nil)))
     (setq emacsvox-eww-post-hook nil)))
 
+(defun emacsvox-eww--defer-reader (url reader &optional temporary-file)
+  "Run READER only for the pending page at URL.
+If EWW takes ownership of TEMPORARY-FILE, remove it after rendering
+or when the waiting buffer is killed."
+  (with-current-buffer (window-buffer)
+    (when (and (derived-mode-p 'eww-mode) (equal url (eww-current-url))
+               (not (emacsvox-eww-current-dom)))
+      (let ((page eww-data) prepare cleanup)
+        (when temporary-file
+          (setq cleanup
+                (lambda ()
+                  (remove-hook 'kill-buffer-hook cleanup t)
+                  (when (file-exists-p temporary-file)
+                    (delete-file temporary-file))))
+          (add-hook 'kill-buffer-hook cleanup nil t))
+        (setq prepare
+              (lambda ()
+                (remove-hook 'eww-after-render-hook prepare t)
+                (when cleanup (funcall cleanup))
+                (when (and (eq eww-data page) (equal url (eww-current-url)))
+                  (add-hook 'emacsvox-eww-post-hook reader 'at-end))))
+        (add-hook 'eww-after-render-hook prepare -10 t)
+        t))))
+
+(defun emacsvox-eww--browse-with-reader (reader &optional file transient)
+  "Open local FILE or browse this buffer, running READER only for its EWW page.
+For a TRANSIENT buffer release its generated HTML file after use."
+  (add-hook 'emacsvox-eww-post-hook reader 'at-end)
+  (unwind-protect
+      (prog1 (if file (eww-open-file file) (browse-url-of-buffer))
+        ;; EWW reads local files inline unless a separate program fetches
+        ;; them.  A handoff to a different browser has no EWW page to read.
+        (when (and (memq reader emacsvox-eww-post-hook)
+                   (consp eww-retrieve-command))
+          (when-let* ((url (if file (concat "file://" file)
+                             (and browse-url-temp-file-name
+                                  (browse-url-file-url browse-url-temp-file-name)))))
+            (when (and (emacsvox-eww--defer-reader
+                        url reader (and transient browse-url-temp-file-name))
+                       transient)
+              (setq browse-url-temp-file-name nil)))))
+    (remove-hook 'emacsvox-eww-post-hook reader)
+    (when (and transient browse-url-temp-file-name)
+      (browse-url-delete-temp-file))))
+
 ;;;  xslt transform on request:
 
 (defun emacsvox--advice-eww-display-html-before (&rest _)
@@ -1086,17 +1181,27 @@ Note that the Web browser should reset this hook after using it.")
   `(progn
      (defun ,function (original dom)
        "Render DOM once, then add Emacsvox SHR navigation properties."
-       (let ((origin (point))
-             (result (funcall original dom)))
-         (let ((start
-                (if (char-equal (following-char) ?\n)
-                    (min (point-max) (1+ origin))
-                  origin))
-               (end
-                (if (> (point) origin)
-                    (1- (point))
-                  (point))))
-           (put-text-property start end ',tag 'shr-tag)
+       (let* ((start (point))
+              (result (funcall original dom))
+              (end (point)))
+         ;; Block renderers can add separator lines on either side.
+         ;; Inline renderers usually finish on the last letter.
+         (when (< start end)
+           (save-excursion
+             (skip-chars-backward "\n" start)
+             (setq end (point))
+             (goto-char start)
+             (skip-chars-forward "\n" end)
+             (setq start (point)))
+           ;; Inline neighbours have no separator.  Give each run its
+           ;; own value so property searches can reach both of them.
+           (if (eq ',tag 'li)
+               ;; Nested items already have their own bounds.
+               (font-lock-fillin-text-property start end 'li (cons 'shr-tag start))
+             (put-text-property start end ',tag
+                                (if (memq ',tag '(a b i em span))
+                                    (cons 'shr-tag start)
+                                  'shr-tag)))
            (when (memq ',tag '(h1 h2 h3 h4 h5 h6))
              (put-text-property start end 'h 'shr-tag)))
          result))
@@ -1106,13 +1211,33 @@ Note that the Web browser should reset this hook after using it.")
 
 ;;;  Advice readable
 
+(defvar emacsvox-eww--restoring-article nil
+  "Non-nil when the restore command will announce the full page.")
+
+(defun emacsvox-eww--read-view ()
+  "Read the new view after its opening sound, keeping the voices in the page."
+  (let ((emacsvox-aural-module 'eww))
+    (emacsvox-speak--buffer nil 'open-object)))
+
 (defun emacsvox--advice-eww-readable-around (original &rest arguments)
   "Call ORIGINAL once and speak the resulting readable contents."
-  (let ((inhibit-read-only t))
-    (let ((result (apply original arguments)))
-      (emacsvox-icon 'open-object)
-      (emacsvox-speak-buffer)
-      result)))
+  (let* ((inhibit-read-only t)
+         (previous (emacsvox-eww-current-dom))
+         (position (point))
+         (result (apply original arguments)))
+    ;; Failed extraction leaves the document and EWW's explanation in place.
+    (unless (eq previous (emacsvox-eww-current-dom))
+      (emacsvox-eww--clear-filter-choices)
+      (unless eww-readable-adds-to-history
+        ;; The previous history entry belongs to a different page.
+        (setq eww-data
+              (plist-put eww-data :emacsvox-article-position
+                         (and (plist-get eww-data :readable)
+                              (or (plist-get eww-data :emacsvox-article-position)
+                                  position)))))
+      (unless emacsvox-eww--restoring-article
+        (emacsvox-eww--read-view)))
+    result))
 
 (advice-add
  'eww-readable :around #'emacsvox--advice-eww-readable-around
@@ -1138,9 +1263,15 @@ Note that the Web browser should reset this hook after using it.")
 ;; Mark cache to be dirty if we restore history:
 
 (defun emacsvox--advice-eww-restore-history-after (&rest _)
-  "Invalidate and rebuild EWW DOM caches after restoring history."
-  (setq emacsvox-eww-cache-updated nil)
-  (emacsvox-eww-prepare-eww))
+  "Restore the automatic buffer title and the page's filter choices."
+  ;; History can restore saved text without running the render hook.
+  (when-let* ((title (plist-get eww-data :emacsvox-buffer-title))
+              (emacsvox-eww-rename-buffer)
+              ((equal (buffer-name) emacsvox-eww--automatic-name)))
+    (setq emacsvox-eww--automatic-name (rename-buffer title 'unique)))
+  (emacsvox-eww--clear-filter-choices)
+  (when (emacsvox-eww-current-dom)
+    (emacsvox-eww-prepare-eww)))
 
 (advice-add
  'eww-restore-history :after
@@ -1167,6 +1298,16 @@ Note that the Web browser should reset this hook after using it.")
 (defvar-local emacsvox-eww-el-cache nil
   "Cache of element names. Is buffer-local.")
 
+(defun emacsvox-eww--clear-filter-choices ()
+  "Discard the previous page's element and attribute choices."
+  (setq emacsvox-eww-cache-updated nil
+        emacsvox-eww-el-cache nil
+        eww-id-cache nil
+        eww-class-cache nil
+        eww-role-cache nil
+        eww-property-cache nil
+        eww-itemprop-cache nil))
+
 (defun eww-update-cache (dom)
   "Update element, role, class and id cache."
   (when (listp dom)                     ; build cache
@@ -1179,9 +1320,8 @@ Note that the Web browser should reset this hook after using it.")
           (children (dom-children dom)))
       (when id (cl-pushnew id eww-id-cache :test #'string=))
       (when class
-        (let ((classes (split-string class " ")))
-          (cl-loop for c in classes do
-                   (cl-pushnew c eww-class-cache :test #'string=))))
+        (dolist (name (split-string class "[ \t\r\n\f]+" t))
+          (cl-pushnew name eww-class-cache :test #'string=)))
       (when itemprop (cl-pushnew itemprop eww-itemprop-cache :test #'string=))
       (when role (cl-pushnew role eww-role-cache :test #'string=))
       (when property (cl-pushnew property eww-property-cache :test #'string=))
@@ -1196,29 +1336,29 @@ Note that the Web browser should reset this hook after using it.")
     map)
   "Keymap used on audio elements.")
 
+(defun emacsvox-eww--render-media (dom render)
+  "Use RENDER for DOM and offer playback only on a media link."
+  (let ((start (point))
+        (tag (dom-tag dom))
+        (source (or (dom-attr dom 'src) (car (shr--extract-best-source dom)))))
+    (funcall render dom)
+    ;; With no source SHR can expand the empty URL to the page itself.
+    ;; Keep the tag for inspection, including on an embedded widget.
+    (put-text-property start (point) tag (cons 'shr-tag start))
+    (when (and (stringp source) (not (string-blank-p source))
+               (get-text-property start 'shr-url))
+      (add-text-properties
+       start (point)
+       (list 'keymap emacsvox-eww-audio-keymap 'help-echo "; to play"
+             'emacsvox-eww-media (cons tag start))))))
+
 (defun emacsvox-eww-tag-audio (dom)
-  "Tag audio , then render."
-  
-  (let ((start (point)))
-    (shr-tag-audio dom)
-    (add-text-properties
-     start (point)
-     (list
-      'keymap emacsvox-eww-audio-keymap
-      'help-echo "; to play"
-      'audio 'shr-tag))))
+  "Render the audio element DOM."
+  (emacsvox-eww--render-media dom #'shr-tag-audio))
 
 (defun emacsvox-eww-tag-video (dom)
-  "Tag video tag, then render."
-  
-  (let ((start (point)))
-    (shr-tag-video dom)
-    (add-text-properties
-     start (point)
-     (list
-      'keymap emacsvox-eww-audio-keymap
-      'help-echo "; to play"
-      'video 'shr-tag))))
+  "Render the video element DOM."
+  (emacsvox-eww--render-media dom #'shr-tag-video))
 
 (defun emacsvox-eww-tag-article (dom)
   "Tag article, then render."
@@ -1281,10 +1421,40 @@ Note that the Web browser should reset this hook after using it.")
     copy)
   "Renderers used when filtering.")
 
+(defun emacsvox-eww--protect-password-edit (start end _old-length)
+  "Protect new text from START to END until EWW updates the password field."
+  ;; Emacs 31 assigns field properties on a timer.  Use the same
+  ;; neighbouring field as EWW if a review arrives before that timer.
+  (when (and (bound-and-true-p eww--change-tracker-id) (< start end))
+    (let ((form (or (get-text-property end 'eww-form)
+                    (and (> start (point-min))
+                         (get-text-property (1- start) 'eww-form)))))
+      (when (and (equal (plist-get form :type) "password")
+                 (not (eq form (get-text-property start 'eww-form))))
+        (with-silent-modifications
+          (put-text-property start end 'emacsvox-aural--password-source t))))))
+
+(defun emacsvox-eww--local-field-inheritance (original &rest arguments)
+  "Keep EWW field properties local while ORIGINAL starts the mode with ARGUMENTS.
+In Emacs 30, EWW replaces the default for every buffer.  A later insertion
+in another buffer can then inherit a muted voice or lose its face."
+  (let ((saved (default-value 'text-property-default-nonsticky)))
+    (unwind-protect
+        (apply original arguments)
+      (when (derived-mode-p 'eww-mode)
+        (make-local-variable 'text-property-default-nonsticky))
+      (set-default 'text-property-default-nonsticky saved))))
+
+;; Emacs 31 already makes the variable local when EWW sets it.
+(when (< emacs-major-version 31)
+  (advice-add 'eww-mode :around #'emacsvox-eww--local-field-inheritance
+              '((name . emacsvox))))
+
 (defun emacsvox-eww--setup-renderers ()
-  "Install Emacsvox SHR renderers in the current EWW buffer."
+  "Install local EWW renderers and protect pending password edits."
   (setq-local shr-external-rendering-functions
-              emacsvox-eww-filter-renderers))
+              emacsvox-eww-filter-renderers)
+  (add-hook 'after-change-functions #'emacsvox-eww--protect-password-edit nil t))
 
 (add-hook 'eww-mode-hook #'emacsvox-eww--setup-renderers)
 
@@ -1318,26 +1488,21 @@ Note that the Web browser should reset this hook after using it.")
           (delq nil
                 (mapcar #'(lambda (node) (eww-dom-remove-if  node predicate))
                         (dom-children dom)))))
-      (when filtered
-        (push (dom-attributes dom) filtered)
-        (push (dom-tag dom) filtered) filtered)))))
+      ;; Elements such as br, img and input have no children to keep.
+      (when (or filtered (null (dom-children dom)))
+        (cons (dom-tag dom) (cons (dom-attributes dom) filtered)))))))
 
 (defun eww-attribute-list-tester (attr-list)
-  "Return predicate that tests for attr=value from members of
-attr-value list for use as a DOM filter."
-  (eval
-   `#'(lambda (node)
-        (let (attr  value found)
-          (cl-loop
-           for pair in (quote ,attr-list)
-           until found
-           do
-           (setq attr (cl-first pair)
-                 value (cl-second pair))
-           (setq found
-                 (when (dom-attr  node attr)
-                   (member value (split-string (dom-attr  node attr))))))
-          (when found node)))))
+  "Return a predicate matching any attribute and value pair in ATTR-LIST.
+Only classes are offered as individual names within a list."
+  (lambda (node)
+    (cl-loop for (attr value) in attr-list
+             for actual = (and value (dom-attr node attr))
+             when (and actual
+                       (if (eq attr 'class)
+                           (member value (split-string actual "[ \t\r\n\f]+" t))
+                         (equal value actual)))
+             return node)))
 
 (defun eww-attribute-tester (attr value)
   "Return predicate that tests for attr=value for use as a DOM filter."
@@ -1353,30 +1518,66 @@ for use as a DOM filter."
    `#'(lambda (node)
         (when (memq (dom-tag node) (quote ,element-list)) node))))
 
-(defun emacsvox-eww-view-helper  (filtered-dom)
+(defun emacsvox-eww--render-filter (dom)
+  "Render DOM, keeping the current page and history if rendering fails."
+  (let* ((page eww-data)
+         (history eww-history) (index eww-history-position)
+         (header header-line-format) (position (point))
+         (modified (buffer-modified-p))
+         (window (get-buffer-window)) (start (and window (window-start window)))
+         rendered)
+    (unwind-protect
+        (progn
+          ;; Saving a page updates its plist and can replace a history
+          ;; entry.  Keep both originals intact until SHR finishes.
+          (setq eww-data (copy-sequence page)
+                eww-history (copy-sequence history))
+          (eww-save-history)
+          (eww--before-browse)
+          (setq eww-data (plist-put (copy-sequence page) :emacsvox-article-position nil))
+          (setq rendered
+                (condition-case nil
+                    (atomic-change-group
+                      (erase-buffer)
+                      (shr-insert-document dom)
+                      t)
+                  (error nil))))
+      (unless rendered
+        (setq eww-data page eww-history history eww-history-position index
+              header-line-format header)
+        (goto-char position)
+        (set-buffer-modified-p modified)
+        (when (and start (window-live-p window) (eq (window-buffer window) (current-buffer)))
+          (set-window-start window start t))))))
+
+(defun emacsvox-eww-view-helper (filtered-dom)
   "View helper called by various filtering viewers."
   (let ((emacsvox-eww-rename-buffer nil)
         (url (eww-current-url))
-        (title  (format "%s: Filtered" (emacsvox-eww-current-title)))
+        (title (or (emacsvox-eww-current-title) ""))
         (inhibit-read-only t)
         (shr-external-rendering-functions emacsvox-eww-filter-renderers))
-    (eww-save-history)
-    (erase-buffer)
-    (goto-char (point-min))
-    (condition-case
-        nil
-        (shr-insert-document filtered-dom)
-      (error nil))
-    (emacsvox-eww-set-dom filtered-dom)
-    (emacsvox-eww-set-url url)
-    (emacsvox-eww-set-title title)
-    (set-buffer-modified-p nil)
-    (goto-char (point-min))
-    (setq buffer-read-only t))
-  (setq eww-header-line-format "%t ")
-  (eww-update-header-line-format)
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-buffer))
+    (if (not (emacsvox-eww--render-filter filtered-dom))
+        (let (spoken)
+          ;; Report each attempt and keep the result available for replay.
+          (let ((emacsvox-last-message nil))
+            (emacsvox-speak--echo-result
+             'eww "Filtering failed." '(:events (operation-failed)) 'state-change)
+            (setq spoken emacsvox-last-message))
+          (when spoken (setq emacsvox-last-message spoken))
+          nil)
+      (emacsvox-eww--clear-filter-choices)
+      (emacsvox-eww-set-dom filtered-dom)
+      (emacsvox-eww-set-url url)
+      (emacsvox-eww-set-title
+       (if (string-suffix-p ": Filtered" title)
+           title
+         (concat title ": Filtered")))
+      (set-buffer-modified-p nil)
+      (goto-char (point-min))
+      (setq buffer-read-only t)
+      (eww-update-header-line-format)
+      (emacsvox-eww--read-view))))
 
 (defun emacsvox-eww-read-list (reader)
   "Return list of values  read using reader."
@@ -1386,7 +1587,7 @@ for use as a DOM filter."
      do
      (setq value (funcall reader))
      (cond
-      (value (cl-pushnew   value value-list :test #'string=))
+      (value (cl-pushnew value value-list :test #'equal))
       (t (setq done t))))
     value-list))
 
@@ -1397,39 +1598,63 @@ for use as a DOM filter."
   (let ((value (completing-read "Value: " eww-id-cache nil 'must-match)))
     (unless (zerop (length value)) value)))
 
+(defun emacsvox-eww--filter-choices (reader multi)
+  "Return the chosen values from READER, or nil for an empty first answer.
+With MULTI, stop after the last complete choice."
+  (if multi (emacsvox-eww-read-list reader)
+    (when-let* ((choice (funcall reader))) (list choice))))
+
+(defun emacsvox-eww--exclude-attribute (attribute reader multi)
+  "Remove nodes with an ATTRIBUTE value chosen using READER.
+With MULTI, allow several choices."
+  (when-let* ((values (emacsvox-eww--filter-choices reader multi))
+              (pairs (mapcar (lambda (value) (list attribute value)) values))
+              (dom (eww-dom-remove-if (emacsvox-eww-current-dom)
+                                      (eww-attribute-list-tester pairs))))
+    (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
+
+(defun emacsvox-eww--view-matches (matches)
+  "Display MATCHES once each, keeping nested matches in their parent."
+  (when (cdr matches)
+    ;; Compare nodes by identity.  Separate siblings can have identical text
+    ;; and attributes.  A reverse search can also put a child first.
+    (let ((nested (make-hash-table :test #'eq)))
+      (dolist (node matches)
+        (let ((pending (dom-non-text-children node)))
+          (while pending
+            (let ((child (pop pending)))
+              (unless (gethash child nested)
+                (puthash child t nested)
+                (setq pending (nconc (dom-non-text-children child) pending)))))))
+      (setq matches (cl-remove-if (lambda (node) (gethash node nested)) matches))))
+  (emacsvox-eww-view-helper (dom-html-from-nodes matches (eww-current-url))))
+
+(defun emacsvox-eww--view-attribute (attribute reader multi)
+  "Show elements with the ATTRIBUTE value chosen using READER.
+With MULTI, accept several choices.  Match literal values, including
+individual class names within a list."
+  (when-let* ((values (emacsvox-eww--filter-choices reader multi))
+              (pattern (if (eq attribute 'class)
+                           (concat "\\(?:\\`\\|[ \t\r\n\f]\\)" (regexp-opt values)
+                                   "\\(?:[ \t\r\n\f]\\|\\'\\)")
+                         (concat "\\`" (regexp-opt values) "\\'")))
+              (matches (let ((case-fold-search nil))
+                         (dom-elements (emacsvox-eww-current-dom) attribute pattern))))
+    (emacsvox-eww--view-matches matches)))
+
 (defun eww-view-dom-having-id (&optional multi)
   "Display DOM filtered by specified id=value test.
 Optional interactive arg `multi' prompts for multiple ids."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter (if multi #'dom-by-id-list #'dom-by-id))
-        (id  (if multi
-                 (emacsvox-eww-read-list 'emacsvox-eww-read-id)
-               (emacsvox-eww-read-id))))
-    (setq dom (funcall filter dom id))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'id #'emacsvox-eww-read-id multi))
 
 (defun eww-view-dom-not-having-id (&optional multi)
   "Display DOM filtered by specified nodes not passing  id=value test.
 Optional interactive arg `multi' prompts for multiple ids."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for i in (emacsvox-eww-read-list 'emacsvox-eww-read-id)
-                collect (list 'id i))
-             (list (list 'id (emacsvox-eww-read-id))))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'id #'emacsvox-eww-read-id multi))
 
 (defun emacsvox-eww-read-attr-and-value ()
   "Read attr-value pair and return as a list."
@@ -1455,39 +1680,34 @@ Optional interactive arg `multi' prompts for multiple ids."
               ((eq attr 'class)eww-class-cache)
               ((eq attr 'role)eww-role-cache))
              nil 'must-match))
-      (list attr value))))
+      (unless (string-empty-p value) (list attr value)))))
+
+(defun emacsvox-eww--filter-root ()
+  "Return the HTML document, including when it is the root of a filtered view."
+  (let ((dom (emacsvox-eww-current-dom)))
+    (or (dom-child-by-tag dom 'html) dom)))
 
 (defun eww-view-dom-having-attribute (&optional multi)
   "Display DOM filtered by specified attribute=value test.
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-keep-if
-          (dom-child-by-tag (emacsvox-eww-current-dom) 'html)
-          (eww-attribute-list-tester
-           (if multi
-               (emacsvox-eww-read-list 'emacsvox-eww-read-attr-and-value)
-             (list  (emacsvox-eww-read-attr-and-value)))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base dom   (eww-current-url))))))
+  (when-let* ((pairs (emacsvox-eww--filter-choices
+                      #'emacsvox-eww-read-attr-and-value multi))
+              (dom (eww-dom-keep-if (emacsvox-eww--filter-root)
+                                    (eww-attribute-list-tester pairs))))
+    (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
 
 (defun eww-view-dom-not-having-attribute (&optional multi)
   "Display DOM filtered by specified nodes not passing  attribute=value test.
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (dom-child-by-tag (emacsvox-eww-current-dom) 'html)
-          (eww-attribute-list-tester
-           (if multi
-               (emacsvox-eww-read-list 'emacsvox-eww-read-attr-and-value)
-             (list  (emacsvox-eww-read-attr-and-value)))))))
-    (when dom
-      (dom-html-add-base dom   (eww-current-url))
-      (emacsvox-eww-view-helper dom))))
+  (when-let* ((pairs (emacsvox-eww--filter-choices
+                      #'emacsvox-eww-read-attr-and-value multi))
+              (dom (eww-dom-remove-if (emacsvox-eww--filter-root)
+                                      (eww-attribute-list-tester pairs))))
+    (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
 
 (defun emacsvox-eww-read-class ()
   "Return class value read from minibuffer."
@@ -1501,34 +1721,14 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom  (emacsvox-eww-current-dom))
-        (filter (if multi #'dom-by-class-list #'dom-by-class))
-        (class  (if multi
-                    (emacsvox-eww-read-list 'emacsvox-eww-read-class)
-                  (emacsvox-eww-read-class))))
-    (setq dom (funcall filter dom class))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'class #'emacsvox-eww-read-class multi))
 
 (defun eww-view-dom-not-having-class (&optional multi)
   "Display DOM filtered by specified nodes not passing   class=value test.
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for c in (emacsvox-eww-read-list 'emacsvox-eww-read-class)
-                collect (list 'class c))
-             (list (list 'class (emacsvox-eww-read-class))))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'class #'emacsvox-eww-read-class multi))
 
 (defun emacsvox-eww-read-role ()
   "Return role value read from minibuffer."
@@ -1556,15 +1756,7 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter  (if multi #'dom-by-role-list #'dom-by-role))
-        (role  (if multi
-                   (emacsvox-eww-read-list 'emacsvox-eww-read-role)
-                 (emacsvox-eww-read-role))))
-    (setq dom (funcall filter dom role))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'role #'emacsvox-eww-read-role multi))
 
 (defun eww-view-dom-not-having-role (multi)
   "Display DOM filtered by specified  nodes not passing   role=value test.
@@ -1572,35 +1764,14 @@ Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for r in (emacsvox-eww-read-list 'emacsvox-eww-read-role)
-                collect (list 'role r))
-             (list (list 'role (emacsvox-eww-read-role))))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom
-        (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'role #'emacsvox-eww-read-role multi))
 
 (defun eww-view-dom-having-property (multi)
   "Display DOM filtered by specified property=value test.
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter  (if multi #'dom-by-property-list #'dom-by-property))
-        (property  (if multi
-                       (emacsvox-eww-read-list 'emacsvox-eww-read-prop)
-                     (emacsvox-eww-read-prop))))
-    (setq dom (funcall filter dom property))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'property #'emacsvox-eww-read-prop multi))
 
 (defun eww-view-dom-not-having-property (multi)
   "Display DOM filtered by specified  nodes not passing   property=value test.
@@ -1608,35 +1779,14 @@ Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for r in (emacsvox-eww-read-list 'emacsvox-eww-read-prop)
-                collect (list 'property r))
-             (list (list 'property (emacsvox-eww-read-prop))))))))
-    (when
-        dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base dom
-                          (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'property #'emacsvox-eww-read-prop multi))
 
 (defun eww-view-dom-having-itemprop (multi)
   "Display DOM filtered by specified itemprop=value test.
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter  (if multi #'dom-by-itemprop-list #'dom-by-itemprop))
-        (itemprop  (if multi
-                       (emacsvox-eww-read-list 'emacsvox-eww-read-itemprop)
-                     (emacsvox-eww-read-itemprop))))
-    (setq dom (funcall filter dom itemprop))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'itemprop #'emacsvox-eww-read-itemprop multi))
 
 (defun eww-view-dom-not-having-itemprop (multi)
   "Display DOM filtered by specified  nodes not passing   itemprop=value test.
@@ -1644,20 +1794,7 @@ Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-attribute-list-tester
-           (if multi
-               (cl-loop
-                for r in
-                (emacsvox-eww-read-list 'emacsvox-eww-read-itemprop)
-                collect (list 'itemprop r))
-             (list (list 'itemprop (emacsvox-eww-read-itemprop))))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom (eww-current-url))))))
+  (emacsvox-eww--exclude-attribute 'itemprop #'emacsvox-eww-read-itemprop multi))
 (defun emacsvox-eww-read-element ()
   "Return element  value read from minibuffer."
   
@@ -1678,17 +1815,10 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive prefix arg `multi' prompts for multiple elements."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter  (if multi #'dom-by-tag-list #'dom-by-tag))
-        (tag (if multi
-                 (emacsvox-eww-read-list 'emacsvox-eww-read-element)
-               (emacsvox-eww-read-element))))
-    (setq dom (funcall filter dom tag))
-    (cond
-     (dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))
-     (t (message "Filtering failed.")))))
+  (when-let* ((tags (emacsvox-eww--filter-choices #'emacsvox-eww-read-element multi)))
+    (if-let* ((dom (dom-by-tag-list (emacsvox-eww-current-dom) tags)))
+        (emacsvox-eww--view-matches dom)
+      (message "Filtering failed."))))
 
 (defun eww-view-dom-element-having-text (element text &optional reverse )
   "Display DOM filtered by specific element instances  containing
@@ -1697,49 +1827,36 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
   (interactive
    (progn
      (emacsvox-eww-prepare-eww)
-     (list
-      (emacsvox-eww-read-element)
-      (read-from-minibuffer "Text:")
-      current-prefix-arg)))
-  
-  (let ((dom (dom-by-tag  (emacsvox-eww-current-dom) element))
-        (transform (if reverse 'nreverse 'identity)))
-    (cond
-     (                                 ; filter by text:
-      (setq dom
-            (funcall transform
-                     (cl-remove-if-not
-                      #'(lambda (node)
-                          (string-match text (emacsvox-dom-inner-text node)))
-                      dom)))
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url)))
-      (emacsvox-icon 'open-object)
-      (emacsvox-speak-header-line))
-     (t (message "Filtering failed.")))))
+     (let ((element (emacsvox-eww-read-element)))
+       (list element (and element (read-from-minibuffer "Text:")) current-prefix-arg))))
+  (when element
+    (if-let* ((matches
+               (cl-remove-if-not
+                (lambda (node) (string-match text (emacsvox-dom-inner-text node)))
+                (dom-by-tag (emacsvox-eww-current-dom) element))))
+        (emacsvox-eww--view-matches (if reverse (nreverse matches) matches))
+      (message "Filtering failed."))))
 
 (defun eww-view-dom-not-having-elements (multi)
   "Display DOM filtered by specified nodes not passing   el list.
 Optional interactive prefix arg `multi' prompts for multiple elements."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom
-         (eww-dom-remove-if
-          (emacsvox-eww-current-dom)
-          (eww-elements-tester
-           (if multi
-               (emacsvox-eww-read-list 'emacsvox-eww-read-element)
-             (list  (emacsvox-eww-read-element)))))))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-add-base
-        dom (eww-current-url))))))
+  (when-let* ((tags (emacsvox-eww--filter-choices #'emacsvox-eww-read-element multi))
+              (dom (eww-dom-remove-if (emacsvox-eww-current-dom)
+                                      (eww-elements-tester tags))))
+    (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
 
 (defun emacsvox-eww-restore ()
   "Restore buffer to pre-filtered canonical state."
   (interactive)
   
-  (eww-restore-history(elt eww-history eww-history-position))
+  (if-let* ((position (plist-get eww-data :emacsvox-article-position)))
+      (let ((eww-readable-adds-to-history nil)
+            (emacsvox-eww--restoring-article t))
+        (eww-readable -1)
+        (goto-char position))
+    (eww-back-url))
   (emacsvox-speak-header-line)
   (emacsvox-icon 'open-object))
 
@@ -1750,8 +1867,7 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
   (emacsvox-eww-prepare-eww)
   (let ((dom (funcall  filter  (emacsvox-eww-current-dom)arg)))
     (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+      (emacsvox-eww--view-matches dom))))
 
 (defun eww-display-dom-by-id (id)
   "Display DOM filtered by specified id."
@@ -1789,35 +1905,123 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
 
 ;;;  Element Navigation:
 
+(defun emacsvox-eww--move-media (backward)
+  "Go to the nearest playable media link, searching in reverse if BACKWARD."
+  (let ((match (save-excursion
+                 (if backward
+                     (text-property-search-backward 'emacsvox-eww-media nil nil t)
+                   (text-property-search-forward 'emacsvox-eww-media nil nil t)))))
+    (unless match (user-error "No audio/video elements"))
+    (goto-char (prop-match-beginning match))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :module 'eww :occasion 'navigation :facts '(:events (focus-entered))
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :arguments (list nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+                      (list 'eww-media (car (prop-match-value match)) (point))
+                      "Press semicolon to play"))))
+
 (defun emacsvox-eww-next-audio/video ()
-  "Next audio element."
+  "Go to the next audio or video link."
   (interactive)
-  (let ((target
-         (or (next-single-property-change (point) 'audio)
-             (next-single-property-change (point) 'video))))
-    (unless target  (user-error   "No  audio/video elements"))
-    (goto-char target)
-    (emacsvox-speak-line)
-    (tts-notify "Press ; to play")
-    (emacsvox-icon 'large-movement)))
+  (emacsvox-eww--move-media nil))
 
 (defun emacsvox-eww-previous-audio/video ()
-  "Previous audio element."
+  "Go to the previous audio or video link."
   (interactive)
-  (let ((target
-         (or (previous-single-property-change (point) 'audio)
-             (previous-single-property-change (point) 'video))))
-    (unless target  (user-error   "No  audio/video elements"))
-    (goto-char target)
-    (emacsvox-speak-line)
-    (tts-notify "Press ; to play")
-    (emacsvox-icon 'large-movement)))
+  (emacsvox-eww--move-media t))
 
 (defvar emacsvox-eww-el-nav-history nil
   "History for element navigation.")
 
+(defun emacsvox-eww--item-content (start end)
+  "Read the item starting at START, resuming after children beyond END.
+SHR marks the bullet with its continuation indentation.  Stop at the
+next peer or outer bullet.  Only matching item identities supply text."
+  (let ((item (get-text-property start 'li))
+        (indent (get-text-property start 'shr-continuation-indentation))
+        (size (- end start))
+        (parts (list (emacsvox-speak-region-content start end))))
+    (save-excursion
+      (goto-char end)
+      (while (and (consp item) indent (< size ems--large-text-size)
+                  (progn (skip-chars-forward " \t\n")
+                         (get-text-property (point) 'li))
+                  (let ((bullet (get-text-property (point) 'shr-continuation-indentation)))
+                    (or (not bullet) (> bullet indent))))
+        (let ((next (next-single-property-change (point) 'li nil (point-max))))
+          (when (eq item (get-text-property (point) 'li))
+            (cl-incf size (1+ (- next (point))))
+            (push (emacsvox-speak-region-content (point) next) parts))
+          (goto-char next))))
+    (when (< size ems--large-text-size)
+      (string-join (nreverse parts) "\n"))))
+
+(defun emacsvox-eww--present-element (tag start end readp &optional inspect)
+  "Present TAG from START to END, including its text when READP.
+INSPECT means to review the current element instead of moving."
+  (let* ((heading (memq tag '(h h1 h2 h3 h4 h5 h6)))
+         (icon (cond (inspect 'select-object)
+                     (heading 'section)
+                     ((eq tag 'li) 'item)
+                     ((eq tag 'p) 'paragraph)))
+         (level (and heading (get-text-property start 'outline-level)))
+         (facts (append (when heading '(:role heading))
+                        (when (and (integerp level) (> level 0)) (list :level level))
+                        (unless inspect '(:events (focus-entered))))))
+    (emacsvox-aural-call-with-submission
+     (lambda ()
+       (cond
+        (readp
+         (if-let* ((text (if (eq tag 'li)
+                             (emacsvox-eww--item-content start end)
+                           (emacsvox-speak-region-content start end))))
+             (emacsvox-aural--submit-passage text icon)
+           (emacsvox-speak--windowful-in-range start end icon)))
+        (icon
+         (emacsvox-aural-submit-actions
+          :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))
+     :facts facts :module 'eww :occasion (if inspect 'inspection 'navigation)
+     :interruption-policy (if tts-stop-immediately 'lane 'none))))
+
+(defun emacsvox-eww--move-element (element speak backward)
+  "Find the next ELEMENT, searching in reverse when BACKWARD.
+SPEAK is a raw prefix argument or a request for speech from Lisp."
+  (let* ((property (if (eq element 'li) 'shr-continuation-indentation element))
+         (match (save-excursion
+                  ;; Only the bullet's first character is an SHR stop.
+                  ;; Skip the current item when going back from its text.
+                  (when (and backward (eq element 'li) (get-text-property (point) 'li))
+                    (goto-char (previous-single-property-change
+                                (1+ (point)) 'li nil (point-min))))
+                  (if backward
+                      (text-property-search-backward property nil nil t)
+                    (text-property-search-forward property nil nil t)))))
+    (if match
+        (progn
+          (goto-char (prop-match-beginning match))
+          (setq emacsvox-eww-el-nav-history element)
+          (emacsvox-eww--present-element
+           element (point)
+           (if (eq element 'li)
+               (if (get-text-property (point) 'li)
+                   (next-single-property-change (point) 'li nil (point-max))
+                 (pos-eol))
+             (prop-match-end match))
+           (cond
+            ((null speak) emacsvox-eww-autospeak)
+            ((equal speak '(16))
+             (setq emacsvox-eww-autospeak (not emacsvox-eww-autospeak)))
+            ((or (consp speak) (numberp speak) (eq speak '-))
+             (not emacsvox-eww-autospeak))
+            (t t))))
+      (message "Did not move."))))
+
 (defun emacsvox-eww-next-element (el &optional speak)
-  "Move forward to the next specified element."
+  "Move to the next specified HTML element.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success.
+From Lisp, pass t for SPEAK to request speech."
   (interactive
    (list
     (progn
@@ -1828,20 +2032,13 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
         emacsvox-eww-el-cache nil 'must-match
         nil 'emacsvox-eww-el-cache)))
     current-prefix-arg))
-  (when (eq el 'li) ;; if element is li, use shr-indentation
-    (setq el 'shr-continuation-indentation))
-  (let* ((start (next-single-property-change (point) el))
-         (next (next-single-property-change start el)))
-    (cond
-     ((and start next)
-      (goto-char start)
-      (setq emacsvox-eww-el-nav-history  el)
-      (when (or emacsvox-eww-autospeak speak)
-        (emacsvox-speak-region start next)))
-     (t (message "Did not move.")))))
+  (emacsvox-eww--move-element el speak nil))
 
 (defun emacsvox-eww-previous-element (el &optional speak)
-  "Move backward  to the previous  specified element."
+  "Move to the previous specified HTML element.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success.
+From Lisp, pass t for SPEAK to request speech."
   (interactive
    (list
     (progn
@@ -1851,45 +2048,65 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
         "Element: " emacsvox-eww-el-cache nil 'must-match
         nil 'emacsvox-eww-ell-cache)))
     current-prefix-arg))
-  (when (eq el 'li) ;; if element is li, use shr-indentation
-    (setq el 'shr-continuation-indentation))
-  (let* ((start (previous-single-property-change (point) el))
-         (previous (previous-single-property-change  start  el)))
-    (cond
-     ((and start previous)
-      (goto-char previous)
-      (setq  emacsvox-eww-el-nav-history el)
-      (when (or emacsvox-eww-autospeak speak)
-        (emacsvox-speak-region start previous)))
-     (t (message "Did not move.")))))
+  (emacsvox-eww--move-element el speak t))
 
 (defun emacsvox-eww-next-element-from-history ()
-  "Uses element navigation history to decide where we jump."
+  "Move to the next element of the last type visited.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success."
   (interactive)
   
   (cond
    (emacsvox-eww-el-nav-history
     (funcall-interactively #'emacsvox-eww-next-element
-                           emacsvox-eww-el-nav-history))
+                           emacsvox-eww-el-nav-history current-prefix-arg))
    (t (error "No elements in navigation history"))))
 
 (defun emacsvox-eww-previous-element-from-history ()
-  "Uses element navigation history to decide where we jump."
+  "Move to the previous element of the last type visited.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success."
   (interactive)
   
   (cond
    (emacsvox-eww-el-nav-history
     (funcall-interactively #'emacsvox-eww-previous-element
-                           emacsvox-eww-el-nav-history))
+                           emacsvox-eww-el-nav-history current-prefix-arg))
    (t (error "No elements in navigation history"))))
 
 (defun emacsvox-eww-here-tags ()
   "Return list of enclosing tags at point."
-  (let* ((eww-tags (text-properties-at (point))))
-    (cl-loop
-     for i from 0 to (1- (length eww-tags)) by 2
-     if (eq (plist-get eww-tags (nth i eww-tags)) 'shr-tag)
-     collect (nth i eww-tags))))
+  (cl-loop for (tag value) on (text-properties-at (point)) by #'cddr
+           when (or (eq value 'shr-tag) (eq (car-safe value) 'shr-tag))
+           collect tag))
+
+(defun emacsvox--advice-shr-fill-line-around (original)
+  "Keep an element together when ORIGINAL wraps a rendered line."
+  (let ((start (point)))
+    (prog1 (funcall original)
+      ;; SHR inserts newlines and indentation after rendering the tags.
+      ;; Extend only shared navigation properties across these gaps.
+      (save-excursion
+        (save-match-data
+          (let ((end (point)))
+            (goto-char start)
+            ;; A new paragraph in one list item gets leading indentation.
+            (when (and (> start (point-min)) (get-text-property (1- start) 'li))
+              (skip-chars-forward " \t" end)
+              (let ((item (get-text-property (1- start) 'li)))
+                (when (eq item (get-text-property (point) 'li))
+                  (put-text-property start (point) 'li item))))
+            (while (search-forward "\n" end t)
+              (let ((gap (1- (point))))
+                (skip-chars-forward " \t" end)
+                (when (> gap start)
+                  (dolist (tag (cons 'eww-dom (emacsvox-eww-here-tags)))
+                    (let ((value (get-text-property (point) tag)))
+                      (when (and value (eq (get-text-property (1- gap) tag) value))
+                        (put-text-property gap (point) tag value)))))))))))))
+
+(advice-add 'shr-fill-line :around #'emacsvox--advice-shr-fill-line-around
+            '((name . emacsvox)))
 
 (defun emacsvox-eww-read-tags-like-this(&optional prompt)
   "Read tag for like-this navigation."
@@ -1905,36 +2122,53 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
           nil emacsvox-eww-el-cache))))))
 
 (defun emacsvox-eww-next-element-like-this (element)
-  "Moves to next element like current.
-Prompts if content at point is enclosed by multiple elements."
+  "Move to the next element of the type at point.
+Choose a type if several elements enclose point.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success."
   (interactive
    (list (emacsvox-eww-read-tags-like-this)))
-  (funcall-interactively #'emacsvox-eww-next-element  element))
+  (funcall-interactively #'emacsvox-eww-next-element element current-prefix-arg))
 
 (defun emacsvox-eww-previous-element-like-this (element)
-  "Moves to next element like current.
-Prompts if content at point is enclosed by multiple elements."
+  "Move to the previous element of the type at point.
+Choose a type if several elements enclose point.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success."
   (interactive
    (list (emacsvox-eww-read-tags-like-this)))
-  (funcall-interactively #'emacsvox-eww-previous-element  element))
+  (funcall-interactively #'emacsvox-eww-previous-element element current-prefix-arg))
+
+(defun emacsvox-eww--element-at-point ()
+  "Return (TAG START END) for the current element, or nil.
+Prefer the last navigation type when it encloses point.  Otherwise
+choose the smallest enclosing element."
+  (let ((tags (emacsvox-eww-here-tags))
+        best size)
+    (when (memq emacsvox-eww-el-nav-history tags)
+      (setq tags (list emacsvox-eww-el-nav-history)))
+    (dolist (tag tags best)
+      (let ((start (previous-single-property-change (1+ (point)) tag nil (point-min)))
+            (end (next-single-property-change (point) tag nil (point-max))))
+        (when (or (null size) (< (- end start) size))
+          (setq best (list tag start end)
+                size (- end start)))))))
 
 (defun emacsvox-eww-speak-this-element ()
-  "Speak current ."
+  "Read the current HTML element without moving point.
+Prefer the last navigation type when it encloses point.  Otherwise
+read the smallest enclosing element."
   (interactive)
-  
-  (cl-assert emacsvox-eww-el-nav-history t "No element here")
-  (let  ((start
-          (next-single-property-change (point) emacsvox-eww-el-nav-history)))
-    (save-excursion
-      (emacsvox-eww-next-element  emacsvox-eww-el-nav-history)
-      (emacsvox-icon 'select-object)
-      (emacsvox-speak-region start (point)))))
+  (pcase (emacsvox-eww--element-at-point)
+    (`(,tag ,start ,end)
+     (emacsvox-eww--present-element tag start end t t))
+    (_ (user-error "No element here"))))
 
 ;; Generate next and previous structural navigators:
 (defcustom emacsvox-eww-autospeak t
-  "Turn this on to make section navigation autospeak.
-This also reverses the meaning of the prefix-arg to section nav
-  commands."
+  "Read the element reached by a successful structural jump.
+A prefix reverses this setting for one jump.  A double universal
+prefix changes the setting for this and subsequent jumps."
   :type 'boolean
   :group 'emacsvox-eww)
 
@@ -1944,46 +2178,20 @@ This also reverses the meaning of the prefix-arg to section nav
  do
  (eval
   `(defun ,(intern (format "emacsvox-eww-next-%s" f)) (&optional speak)
-     ,(format
-       "Move forward to the next %s.
-Optional interactive prefix arg speaks the %s.  Second
-interactive prefix toggles this flag.  See user option
-`emacsvox-eww-autospeak' on how to reverse this behavior.
-Second interactive prefix arg toggles default value of this flag.
-The %s is automatically spoken if there is no user activity."
-       f f f)
+     ,(format "Move to the next %s.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success.
+From Lisp, pass t for SPEAK to request speech." f)
      (interactive "P")
-     
-     (let ((s (intern ,(format "%s" f))))
-       (when (memq s '(h1 h2 h3 h4 h))
-         (emacsvox-icon 'section))
-       (when (eq s 'li)
-         (emacsvox-icon 'item))
-       (when (eq s 'p)
-         (emacsvox-icon 'paragraph))
-       (when (and speak (= 16 (car speak)))
-         (setq emacsvox-eww-autospeak (not emacsvox-eww-autospeak)))
-       (funcall-interactively #'emacsvox-eww-next-element s speak))))
+     (funcall-interactively #'emacsvox-eww-next-element ',f speak)))
  (eval
   `(defun ,(intern (format "emacsvox-eww-previous-%s" f)) (&optional speak)
-     ,(format "Move backward to the next %s.
-Optional interactive prefix arg speaks the %s.
-Second interactive prefix toggles this flag.
-See user option `emacsvox-eww-autospeak' on how to reverse this behavior.
-The %s is automatically spoken if there is no user activity."
-              f f f)
+     ,(format "Move to the previous %s.
+A prefix reverses `emacsvox-eww-autospeak' for this jump.
+A double universal prefix changes the setting on success.
+From Lisp, pass t for SPEAK to request speech." f)
      (interactive "P")
-     
-     (let ((s (intern ,(format "%s" f))))
-       (when (memq s '(h1 h2 h3 h4 h))
-         (emacsvox-icon 'section))
-       (when (eq s 'li)
-         (emacsvox-icon 'item))
-       (when (eq s 'p)
-         (emacsvox-icon 'paragraph))
-       (when (and speak (= 16 (car speak)))
-         (setq emacsvox-eww-autospeak (not emacsvox-eww-autospeak)))
-       (funcall-interactively #'emacsvox-eww-previous-element s)))))
+     (funcall-interactively #'emacsvox-eww-previous-element ',f speak))))
 
 (defun emacsvox--advice-google-url-filter-args (arguments)
   "Canonicalize a Google result URL in the first of ARGUMENTS."
@@ -2089,8 +2297,15 @@ The %s is automatically spoken if there is no user activity."
   "Display tags at point."
   (interactive)
   (let ((tags (emacsvox-eww-here-tags)))
-    (print tags)
-    (tts-speak-list tags)))
+    (if tags
+        (progn
+          (print tags)
+          (emacsvox-aural-call-with-submission
+           #'tts-speak-list :module 'eww :occasion 'inspection :arguments (list tags)))
+      (emacsvox-aural-submit
+       "No element here" :module 'eww :occasion 'inspection
+       :facts '(:events (operation-failed))
+       :interruption-policy (if tts-stop-immediately 'lane 'none)))))
 
 ;;;  Handling Media (audio/video)
 
@@ -2146,10 +2361,22 @@ The %s is automatically spoken if there is no user activity."
     (make-hash-table :test #'equal)))
   "Stores   EWW-marks.")
 
+(defvar org-stored-links)
+
+(defun emacsvox-eww--save-mark-change (name mark)
+  "Save MARK under NAME, or delete NAME if MARK is nil.
+Keep the working set intact if writing the file fails."
+  (let ((updated (copy-hash-table emacsvox-eww-marks)))
+    (cond
+     (mark (puthash name mark updated))
+     ((gethash name updated) (remhash name updated))
+     (t (user-error "No such EWW mark")))
+    (let ((emacsvox-eww-marks updated))
+      (ems-with-messages-silenced (emacsvox-eww-marks-save)))
+    (setq emacsvox-eww-marks updated)))
+
 (defun emacsvox-eww-add-mark (name)
-  "Interactively add a mark with name title+`name' at current
-  position.  Also store it as an org link for later insertion
-into `notes'.`m"
+  "Save NAME at point and store its link for insertion in Org."
   (interactive
    (list
     (concat
@@ -2170,16 +2397,19 @@ into `notes'.`m"
             'local-file)
            (t (error "EWW marks work in  EPub  and Bookshare buffers.")))
           :book
-          (or
-           (bound-and-true-p emacsvox-bookshare-this-book)
-           (bound-and-true-p emacsvox-epub-this-epub)
-           (substring (eww-current-url) 7))
+          (cond
+           ((bound-and-true-p emacsvox-epub-this-epub)
+            (or (emacsvox-epub--mark-location)
+                (user-error "No EPUB chapter to mark")))
+           ((bound-and-true-p emacsvox-bookshare-this-book))
+           (t (substring (eww-current-url) 7)))
           :point (point))))
-    (puthash  name bm emacsvox-eww-marks)
-    (emacsvox-eww-marks-save)
-    (cl-pushnew `(,(concat "ebook:" name) ,name) org-stored-links)
-    (emacsvox-icon 'mark-object)
-    (message "Created  EWW mark %s." name)))
+    (require 'ol)
+    (emacsvox-eww--save-mark-change name bm)
+    (cl-pushnew (list (concat "ebook:" name) name) org-stored-links :test #'equal)
+    (emacsvox-speak--echo-result
+     'eww (format "Created  EWW mark %s." name)
+     '(:events (operation-completed)) 'state-change 'mark-object)))
 
 (defun emacsvox-eww-jump-to-mark (bm)
   "Jump to eww-mark `bm' if  there is a buffer displaying that content."
@@ -2191,21 +2421,27 @@ into `notes'.`m"
      buffer
      (cond
       ((eq type 'local-file)
-       (cl-find-if
-        #'(lambda (b)
-            (string= book (with-current-buffer b
-                            (and (eww-current-url)
-                                 (substring (eww-current-url) 7)))))
-        (buffer-list)))
+       (let ((url (concat "file://" book)))
+         (cl-find-if
+          (lambda (candidate)
+            (with-current-buffer candidate
+              ;; EWW sets the URL before loading.  A failed request may
+              ;; leave only a loading message at the requested address.
+              (and (derived-mode-p 'eww-mode)
+                   (equal url (eww-current-url))
+                   (or (plist-get eww-data :source)
+                       (equal url list-buffers-directory)))))
+          (buffer-list))))
       ((eq type 'epub)
        (require 'emacsvox-epub)
-       (let ((path (emacsvox-epub--filename book)))
+       (when (recordp book)
+         (user-error "This mark has no chapter. Recreate it in the chapter you want"))
+       (let ((location (if (stringp book) (emacsvox-epub--filename book) book)))
          (cl-find-if
-          #'(lambda (b)
-              (with-current-buffer b
-                (and (stringp emacsvox-epub-this-epub)
-                     (equal path (emacsvox-epub--filename
-                                  emacsvox-epub-this-epub)))))
+          (lambda (candidate)
+            (with-current-buffer candidate
+              (and (derived-mode-p 'eww-mode)
+                   (equal location (emacsvox-epub--mark-location)))))
           (buffer-list))))
       ((eq type 'daisy)
        (require 'emacsvox-bookshare)
@@ -2216,21 +2452,43 @@ into `notes'.`m"
         (buffer-list)))
       (t (error "Unknown book type %s" type))))
     (when buffer
-      (funcall-interactively #'pop-to-buffer buffer)
-      (when point (goto-char point))
-      (emacsvox-icon 'large-movement)
+      (if point
+          (progn
+            (pop-to-buffer buffer)
+            (emacsvox-eww--read-mark point))
+        (funcall-interactively #'pop-to-buffer buffer)
+        (emacsvox-icon 'large-movement))
       t)))
 
 (defun emacsvox-eww-delete-mark (name)
-  "Interactively delete a mark with name `name' at current position."
+  "Delete the saved EWW mark NAME."
   (interactive "sMark Name: ")
-  
-  (remhash name emacsvox-eww-marks)
-  (emacsvox-eww-marks-save)
-  (emacsvox-icon 'delete-object)
-  (message "Removed Emacsvox EWW mark %s" name))
+  (emacsvox-eww--save-mark-change name nil)
+  (emacsvox-speak--echo-result
+   'eww (format "Removed Emacsvox EWW mark %s" name)
+   '(:events (operation-completed)) 'state-change 'delete-object))
 
-(declare-function emacsvox-bookshare-eww "emacsvox-bookshare" (directory))
+(declare-function emacsvox-bookshare--open-eww "emacsvox-bookshare" (directory position))
+
+(defun emacsvox-eww--read-mark (position)
+  "Read the destination at POSITION if the current text still contains it."
+  (let ((module (cond ((bound-and-true-p emacsvox-epub-this-epub) 'epub)
+                      ((bound-and-true-p emacsvox-bookshare-this-book) 'bookshare)
+                      (t 'eww)))
+        (interruption (if tts-stop-immediately 'lane 'none)))
+    ;; A revised document can end before a saved mark.  Going straight
+    ;; to that position would silently move to the end of the buffer.
+    (if (not (<= (point-min) position (point-max)))
+        (emacsvox-aural-submit
+         "Mark outside this text" :module module :occasion 'navigation
+         :facts '(:events (operation-failed)) :interruption-policy interruption)
+      (goto-char position)
+      (emacsvox-aural-call-with-submission
+       #'emacsvox-speak--present-physical-line
+       :module module :occasion 'navigation :facts '(:events (focus-entered))
+       :interruption-policy interruption
+       :arguments (list nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+                        (list module 'position (point)))))))
 
 ;;;###autoload
 (defun emacsvox-eww-open-mark (name &optional delete)
@@ -2241,44 +2499,35 @@ arg `delete', delete that mark instead."
     (progn
       (when (hash-table-empty-p emacsvox-eww-marks)
         (error "No Emacsvox EWW Marks found."))
-      (completing-read "Mark: " emacsvox-eww-marks))
+      (completing-read "Mark: " emacsvox-eww-marks nil t))
     current-prefix-arg))
   
   (cond
-   (delete (emacsvox-eww-delete-mark name)
-           (emacsvox-icon 'delete-object))
+   (delete (emacsvox-eww-delete-mark name))
    (t
-    (let* ((bm (gethash name emacsvox-eww-marks))
-           (handler nil)
+    (let* ((bm (or (gethash name emacsvox-eww-marks)
+                   (user-error "No such EWW mark")))
            (type (emacsvox-eww-mark-type bm))
            (point (emacsvox-eww-mark-point bm))
            (book (emacsvox-eww-mark-book bm)))
       (cl-assert  type nil "Mark type is not set.")
       (cl-assert book nil "Book not set.")
       (cond
-       ((emacsvox-eww-jump-to-mark bm) t) ;;; Found a buffer with
-       ;; book open.
-       (t ;;; so we need to first open the book:
-        (setq handler
-              (cond
-               ((eq type 'daisy) #'emacsvox-bookshare-eww)
-               ((eq type 'epub) #'emacsvox-epub-eww)
-               ((eq type 'local-file) #'eww-open-file)
-               (t (error "Unknown book type."))))
-        (when point
-          (add-hook
-           'emacsvox-eww-post-hook
-           #'(lambda ()
-               (goto-char point)
-               (delete-other-windows)
-               (emacsvox-speak-windowful)
-               (emacsvox-icon 'large-movement))
-           'at-end)
-          (when (eq type 'local-file)
-            (add-hook 'emacsvox-eww-post-hook
-                      #'emacsvox-speak-line
-                      'at-end)))
-        (funcall handler book)))))))
+       ((emacsvox-eww-jump-to-mark bm) t)
+       ((and (eq type 'epub) (consp book) (plist-member book :member))
+        (emacsvox-epub--open-page-mark book point))
+       ((eq type 'epub)
+        (if (stringp book)
+            (emacsvox-epub--open-book book nil point)
+          (emacsvox-epub--open-book (plist-get book :path) (plist-get book :use-ncx) point)))
+       ((eq type 'local-file)
+        (if point
+            (emacsvox-eww--browse-with-reader
+             (lambda () (emacsvox-eww--read-mark point)) book)
+          (eww-open-file book)))
+       ((eq type 'daisy)
+        (emacsvox-bookshare--open-eww book point))
+       (t (error "Unknown book type.")))))))
 
 (defun emacsvox-eww-marks-save ()
   "Save Emacsvox EWW marks."
@@ -2332,7 +2581,7 @@ via command `org-insert-link' bound to \\[org-insert-link]."
   (tts-set-rate (+ tts-speech-rate-base (* tts-speech-rate-step  3)))
   (tts-set-punctuations 'some)
   (when tts-split-caps(tts-toggle-split-caps))
-  (emacsvox-speak-rest-of-buffer))
+  (emacsvox-speak--read-from-point 'eww))
 
 ;;;  Shell Command On URL Under Point:
 (defvar emacsvox-eww-url-shell-commands
@@ -2621,8 +2870,8 @@ Value is specified as a position in the list of table cells.")
   "Render DOM once and cache it on the inserted div text."
   (let ((start (point))
         (result (funcall original dom)))
-    (unless (get-text-property start 'eww-dom)
-      (put-text-property start (point) 'eww-dom dom))
+    ;; A nested div has already recorded its own section.
+    (font-lock-fillin-text-property start (point) 'eww-dom dom)
     result))
 
 (advice-add
@@ -2631,10 +2880,12 @@ Value is specified as a position in the list of table cells.")
  '((name . emacsvox-div-dom)))
 
 (defun emacsvox-eww-dive-into-div ()
-  "Focus on current div by rendering it in a new buffer."
+  "Focus on the innermost div at point in this EWW buffer.
+Use \\[emacsvox-eww-restore] to return to the previous view."
   (interactive)
-  (cl-assert (memq 'div (emacsvox-eww-here-tags) ) t "No div here.")
   (let ((dom (get-text-property (point) 'eww-dom)))
+    (unless (and dom (memq 'div (emacsvox-eww-here-tags)))
+      (user-error "No div here."))
     (emacsvox-eww-view-helper
      (dom-html-from-nodes (list dom) (eww-current-url)))))
 
@@ -2674,12 +2925,16 @@ Value is specified as a position in the list of table cells.")
 ;;; Audio element at point:
 
 (defun emacsvox-eww-play-audio/video ()
-  "Play audio/video tag at point"
+  "Play the media or linked URL at point."
   (interactive)
-  (emacsvox-icon 'button)
-  (let ((url (get-text-property (point ) 'shr-url)))
-    (if url
-        (emacsvox-empv-play-url url)
+  (let ((url (get-text-property (point) 'shr-url)))
+    (if (and (stringp url) (not (string-blank-p url))
+             (or (get-text-property (point) 'emacsvox-eww-media)
+                 (not (or (get-text-property (point) 'audio)
+                          (get-text-property (point) 'video)))))
+        (progn
+          (emacsvox-icon 'button)
+          (emacsvox-empv-play-url url))
       (message "No URL here to play"))))
 
 (put 'emacsvox-eww-play-audio/video 'repeat-map 'empv-map)

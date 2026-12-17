@@ -5,6 +5,8 @@
 (require 'package)
 (package-initialize)
 (require 'evil)
+(require 'hippie-exp)
+(require 'dabbrev)
 (load (expand-file-name "../lisp/integrations/emacsvox-evil.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -52,63 +54,91 @@
       (emacsvox--advice-evil-next-line-after))
     (should (equal events '(line)))))
 
-(ert-deftest emacsvox-evil-delete-uses-native-arguments ()
-  "Evil deletion feedback uses its explicit BEG and END arguments."
-  (let ((ems--interactive-fn-name 'evil-delete)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-region)
-               (lambda (beg end) (push (list beg end) events))))
-      (emacsvox--advice-evil-delete-before 3 8))
-    (should (equal (nreverse events) '(delete-object (3 8))))))
+(defun emacsvox-evil-test--delete (keys &optional kind)
+  "Run KEYS in an Evil buffer of KIND and return its text and delete reports."
+  (require 'eww)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (pcase kind
+        ('password
+         (eww-form-text
+          '(input ((type . "password") (value . "aZebraSample") (size . "12")))))
+        ('empty nil)
+        (_ (insert "aZebra Sample\nNext\n")))
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (goto-char (if (eq kind 'empty) 1 3))
+      (when (eq kind 'hidden)
+        (overlay-put (make-overlay 1 7) 'invisible t))
+      (let ((buffer-read-only (eq kind 'readonly))
+            (interprogram-cut-function nil) (select-enable-clipboard nil)
+            (select-enable-primary nil) kill-ring kill-ring-yank-pointer
+            (emacsvox-delayed-phonetic-mode nil)
+            (emacsvox-speak-messages nil)
+            speech)
+        (cl-letf (((symbol-function 'tts-notify) #'ignore)
+                  ((symbol-function 'emacsvox-icon)
+                   (lambda (icon) (when (eq icon 'delete-object) (push icon speech))))
+                  ((symbol-function 'tts-letter)
+                   (lambda (text) (push text speech)))
+                  ((symbol-function 'tts-speak)
+                   (lambda (text) (push text speech)))
+                  ((symbol-function 'emacsvox-speak-edit-operation)
+                   (lambda (op)
+                     (push (list emacsvox-aural-submission-module op) speech)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest options)
+                     (push (list text
+                                 (or (plist-get options :module)
+                                     emacsvox-aural-submission-module)
+                                 (plist-get options :occasion)
+                                 (plist-get (plist-get options :facts) :edit-operation))
+                           speech))))
+          (if buffer-read-only
+              (should-error (execute-kbd-macro (kbd keys)) :type 'buffer-read-only)
+            (execute-kbd-macro (kbd keys))))
+        (cons (buffer-substring-no-properties (point-min) (point-max))
+              (nreverse speech))))))
 
-(ert-deftest emacsvox-evil-character-deletion-preserves-feedback-order ()
-  "Evil character deletion speaks the character before edit feedback."
-  (with-temp-buffer
-    (insert "xy")
-    (let (events)
-      (cl-letf
-          (((symbol-function 'emacsvox-speak-char)
-            (lambda (delete-p)
-              (push (list 'character delete-p) events)))
-           ((symbol-function 'emacsvox-speak-this-char)
-            (lambda (character)
-              (push (list 'this-character character) events)))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation)
-              (push (list 'edit operation) events))))
-        (goto-char (point-min))
-        (let ((ems--interactive-fn-name 'evil-delete-char))
-          (emacsvox--advice-evil-delete-char-before))
-        (goto-char (point-max))
-        (let ((ems--interactive-fn-name 'evil-delete-backward-char))
-          (emacsvox--advice-evil-delete-backward-char-before)))
-      (should
-       (equal
-        (nreverse events)
-        '((character t)
-          (edit deletion)
-          (this-character 121)
-          (edit deletion)))))))
+(ert-deftest emacsvox-evil-deletion-reports-only-what-was-removed ()
+  "Preserve single character order and report the full counted range."
+  (dolist (case '(("x" "aZbra Sample\nNext\n" "e" (evil deletion))
+                  ("X" "aebra Sample\nNext\n" "Z" (evil deletion))
+                  ("2 x" "aZra Sample\nNext\n" ("eb" evil edit deletion))
+                  ("2 X" "ebra Sample\nNext\n" ("aZ" evil edit deletion))
+                  ("d w" "aZSample\nNext\n" ("ebra " evil edit deletion))
+                  ("d d" "Next\n" ("aZebra Sample\n" evil edit deletion))
+                  ("D" "aZ\nNext\n" ("ebra Sample" evil edit deletion))
+                  ("v l d" "aZra Sample\nNext\n" "b" ("eb" evil edit deletion))))
+    (ert-info ((car case))
+      (should (equal (emacsvox-evil-test--delete (car case)) (cdr case))))))
 
-(ert-deftest emacsvox-evil-character-deletion-is-target-aware ()
-  "Only the matching Evil character-deletion advice gives feedback."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-max))
-    (let ((ems--interactive-fn-name 'evil-delete-char)
-          events)
-      (cl-letf
-          (((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'character events)))
-           ((symbol-function 'emacsvox-speak-this-char)
-            (lambda (&rest _) (push 'this-character events)))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (&rest _) (push 'edit events))))
-        (emacsvox--advice-evil-delete-backward-char-before)
-        (emacsvox--advice-evil-delete-char-before))
-      (should (equal (nreverse events) '(character edit))))))
+(ert-deftest emacsvox-evil-deletion-does-not-confirm-a-failed-edit ()
+  "An empty range or read-only failure cannot announce a deletion."
+  (dolist (keys '("x" "X" "2 x" "d w" "d d" "D"))
+    (ert-info (keys)
+      (should (equal (emacsvox-evil-test--delete keys 'readonly)
+                     '("aZebra Sample\nNext\n")))))
+  (should (equal (emacsvox-evil-test--delete "x" 'empty) '("" "End of buffer")))
+  (dolist (keys '("D" "d w" "d d"))
+    (ert-info (keys)
+      (should (equal (emacsvox-evil-test--delete keys 'empty) '(""))))))
+
+(ert-deftest emacsvox-evil-deletion-protects-hidden-and-masked-characters ()
+  "No part of a protected selection should reach the character reader."
+  (dolist (keys '("x" "X" "2 x" "2 X"))
+    (ert-info (keys)
+      (should (equal (cdr (emacsvox-evil-test--delete keys 'password))
+                     '("dot" (evil deletion))))
+      (should (equal (cdr (emacsvox-evil-test--delete keys 'hidden))
+                     '(("Deleted hidden text" evil edit deletion)))))))
+
+(ert-deftest emacsvox-evil-block-deletion-keeps-rows-separate ()
+  "Two disjoint rows should not sound like a single word."
+  (let ((result (emacsvox-evil-test--delete "C-v j l d")))
+    (should (equal (car result) "aZra Sample\nNe\n"))
+    (should (equal (car (last result)) '("eb\nxt" evil edit deletion)))))
 
 (ert-deftest emacsvox-evil-completion-calls-original-once ()
   "Native Evil completion advice preserves result and invocation count."
@@ -119,8 +149,8 @@
           (calls 0)
           spoken)
       (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
-                ((symbol-function 'tts-speak)
-                 (lambda (text) (setq spoken text))))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (setq spoken text))))
         (should
          (eq 'result
              (emacsvox--advice-evil-complete-next-around
@@ -130,6 +160,137 @@
                 'result))))
       (should (= calls 1))
       (should (equal spoken "help"))))))
+
+(ert-deftest emacsvox-evil-silences-temporary-state-changes ()
+  "Commands such as character Help can visit Emacs state and return."
+  (with-temp-buffer
+    (evil-local-mode 1)
+    (evil-normal-state)
+    (let (events)
+      (cl-letf (((symbol-function 'tts-notify)
+                 (lambda (text &rest _) (push text events)))
+                ((symbol-function 'emacsvox-icon)
+                 (lambda (icon) (push icon events))))
+        (evil-with-state emacs (should (eq evil-state 'emacs)))
+        (should (eq evil-state 'normal))
+        (should-not events)
+        (call-interactively #'evil-emacs-state)
+        (should (eq evil-state 'emacs))
+        (should (equal events '("Changing state from normal to emacs"
+                                select-object)))))))
+
+(ert-deftest emacsvox-evil-character-motion-protects-passwords ()
+  "Use the masked character reader on both sides of point."
+  (require 'eww)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eww-form-text '(input ((type . "password") (value . "Zebra"))))
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (goto-char 2)
+      (let ((emacsvox-delayed-phonetic-mode nil) speech)
+        (cl-letf (((symbol-function 'tts-letter)
+                   (lambda (text) (push text speech)))
+                  ((symbol-function 'tts-speak)
+                   (lambda (text)
+                     (push (list text emacsvox-aural-submission-module
+                                 emacsvox-aural-submission-occasion)
+                           speech))))
+          (execute-kbd-macro (kbd "l h")))
+        (should (= (point) 2))
+        (should (equal speech '(("dot" evil navigation) ("dot" evil navigation))))))))
+
+(ert-deftest emacsvox-evil-graphical-character-motion-crosses-hidden-text ()
+  "Wait for point adjustment and keep the Evil context on a deferred review."
+  (skip-unless (display-graphic-p))
+  (dolist (case '(("l" 1 7 "Q") ("h" 7 1 "a")))
+    (pcase-let ((`(,keys ,start ,end ,expected) case))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "aZebraQ")
+          (evil-local-mode 1)
+          (evil-normal-state)
+          (overlay-put (make-overlay 2 7) 'invisible t)
+          (goto-char start)
+          (redisplay t)
+          (let ((emacsvox-delayed-phonetic-mode nil) speech)
+            (cl-letf (((symbol-function 'tts-letter)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-module) speech)))
+                      ((symbol-function 'tts-speak)
+                       (lambda (text) (push text speech))))
+              (execute-kbd-macro (kbd keys))
+              (sleep-for 0.02))
+            (should (= (point) end))
+            (should (equal speech (list (list expected 'evil))))))))))
+
+(ert-deftest emacsvox-evil-operator-does-not-read-a-temporary-destination ()
+  "The motion used to yank a word or character does not move the cursor."
+  (dolist (keys '("y w" "y l"))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Zebra Sample")
+        (evil-local-mode 1)
+        (evil-normal-state)
+        (goto-char 1)
+        (let ((interprogram-cut-function nil) (select-enable-clipboard nil)
+              (select-enable-primary nil) kill-ring kill-ring-yank-pointer reports)
+          (cl-letf (((symbol-function 'emacsvox-speak-word)
+                     (lambda (&rest _) (push 'word reports)))
+                    ((symbol-function 'emacsvox-speak-char)
+                     (lambda (&rest _) (push 'char reports)))
+                    ((symbol-function 'emacsvox-speak-this-char)
+                     (lambda (&rest _) (push 'character reports)))
+                    ((symbol-function 'emacsvox-icon) #'ignore)
+                    ((symbol-function 'tts-notify) #'ignore))
+            (execute-kbd-macro (kbd keys)))
+          (should (= (point) 1))
+          (should (equal (car kill-ring) (if (equal keys "y w") "Zebra " "Z")))
+          (should-not reports))))))
+
+(ert-deftest emacsvox-evil-expansion-protects-fields-and-reports-the-replacement ()
+  "Use Evil's word and line commands with the native expansion functions."
+  (require 'eww)
+  (dolist (command '(evil-complete-next evil-complete-previous
+                     evil-complete-next-line evil-complete-previous-line))
+    (dolist (kind '(plain password hidden))
+      (ert-info ((format "%s %s" command kind))
+        (with-temp-buffer
+          (eww-form-text
+           `(input ((type . ,(if (eq kind 'password) "password" "text"))
+                    (value . "Mango") (size . "24"))))
+          (when (eq kind 'hidden)
+            (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+          (goto-char (point-max))
+          (insert "\nMangoSample")
+          (goto-char (+ (point-min) 5))
+          (let* ((this-command command) last-command
+                 (evil-complete-all-buffers nil)
+                 (dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+                 (evil-complete-next-line-func
+                  (lambda (arg)
+                    (let ((hippie-expand-try-functions-list '(try-expand-line)))
+                      (hippie-expand arg))))
+                 (evil-complete-previous-line-func evil-complete-next-line-func)
+                 (he-num -1) (he-string-beg (make-marker)) (he-string-end (make-marker))
+                 speech)
+            (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                      ((symbol-function 'tts-speak)
+                       (lambda (text) (push text speech)))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest options)
+                         (push (list text (plist-get options :module)
+                                     (plist-get options :facts)) speech))))
+              (call-interactively command))
+            (should (equal (buffer-substring-no-properties (point-min) (point))
+                           "MangoSample"))
+            (if (eq kind 'plain)
+                (should (equal speech '(("MangoSample" evil
+                                         (:role candidate :events (completion-input-updated))))))
+              (should-not (string-search "Mango" (prin1-to-string speech))))))))))
 
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here

@@ -32,11 +32,13 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'message)
 (require 'mml)
 (require 'subr-x)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;;  customize
 (defgroup emacsvox-message nil
@@ -77,35 +79,99 @@
        (advice-add
         ',target ,where #',function '((name . emacsvox))))))
 
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-speak-messages)
+
 (defvar-local emacsvox-message--send-active nil
   "Non-nil while Emacsvox is reporting a Message send operation.")
+
+(defun emacsvox-message--present (text facts icon &optional occasion)
+  "Present FACTS with ICON before TEXT for OCCASION, normally a state change."
+  (let ((options
+         (list :module 'message :occasion (or occasion 'state-change) :facts facts
+               :interruption-policy
+               (if (or (eq occasion 'navigation)
+                       (and tts-stop-immediately (not tts-quiet)))
+                   'lane 'none)
+               :compatibility-actions
+               (list (emacsvox-aural-compatibility-icon icon)))))
+    (if tts-quiet
+        (apply #'emacsvox-aural-submit-actions options)
+      (apply #'emacsvox-aural-submit text options))))
+
+(defun emacsvox-message--send-feedback (event icon text &optional data action)
+  "Report EVENT with ICON and TEXT, optional error DATA and mail ACTION."
+  (condition-case err
+      (emacsvox-message--present
+       (if data
+           (format "%s: %s" text (emacsvox-aural--feedback-error-text data))
+         text)
+       (append (list :role 'message :events (list event))
+               (when action (list :mail-action-kind action)))
+       icon)
+    (error
+     (emacsvox-aural-diagnostic-log-event
+      'message-feedback-error :operation 'message-send :condition (car err)))))
+
+(defun emacsvox-message--copy-outcome (draft previous)
+  "Classify a successful send with a copy header but no new delivery record.
+The built-in methods push a new entry onto PREVIOUS even on a resend.
+Return `filed' for a copy alone or `unknown' if a custom method could
+have sent DRAFT without recording delivery.  Otherwise return nil."
+  (when (buffer-live-p draft)
+    (with-current-buffer draft
+      (when (and (derived-mode-p 'message-mode)
+                 (eq previous message-sent-message-via)
+                 (save-match-data
+                   (or (message-field-value "fcc" t)
+                       (message-field-value "gcc" t))))
+        (if (cl-every
+             (lambda (method)
+               (pcase method
+                 (`(,_ ,_ message-send-via-mail) t)
+                 (`(,_ ,_ message-send-via-news)
+                  (eq message-send-news-function #'message-send-news))))
+             message-send-method-alist)
+            'filed
+          'unknown)))))
 
 (defun emacsvox--advice-message-send-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report the complete send outcome."
   (if emacsvox-message--send-active
       (apply original arguments)
-    (let ((emacsvox-message--send-active t))
-      (emacsvox-icon 'progress)
-      (tts-speak "Sending message")
+    (let* ((emacsvox-message--send-active t)
+           (draft (current-buffer))
+           (previous message-sent-message-via)
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (or (and (eq draft (current-buffer))
+                       (member args '(("Sending...") ("Sending...done"))))
+                  (and outer (funcall outer args value)))))
+           result)
+      (emacsvox-message--send-feedback 'operation-started 'progress "Sending message")
       (condition-case error-data
-          (let ((result (apply original arguments)))
-            (if result
-                (progn
-                  (emacsvox-icon 'task-done)
-                  (tts-speak "Message sent"))
-              (emacsvox-icon 'warn-user)
-              (tts-speak "Message was not sent"))
-            result)
+          (setq result (apply original arguments))
         (quit
-         (emacsvox-icon 'warn-user)
-         (tts-speak "Send interrupted; delivery status unknown")
+         (emacsvox-message--send-feedback
+          'operation-failed 'warn-user "Send interrupted. Delivery status unknown")
          (signal (car error-data) (cdr error-data)))
         (error
-         (emacsvox-icon 'warn-user)
-         (tts-speak
-          (format "Send failed or incomplete: %s"
-                  (error-message-string error-data)))
-         (signal (car error-data) (cdr error-data)))))))
+         (emacsvox-message--send-feedback
+          'operation-failed 'warn-user "Send failed or incomplete" error-data)
+         (signal (car error-data) (cdr error-data))))
+      (if result
+          (pcase (ignore-errors (emacsvox-message--copy-outcome draft previous))
+            ('filed
+             (emacsvox-message--send-feedback
+              'operation-completed 'task-done "Copy only. No message sent" nil 'save))
+            ('unknown
+             (emacsvox-message--send-feedback
+              'operation-completed 'task-done "Processing complete"))
+            (_ (emacsvox-message--send-feedback 'operation-completed 'task-done "Message sent")))
+        (emacsvox-message--send-feedback
+         'operation-failed 'warn-user "Send failed or incomplete"))
+      result)))
 
 (advice-add
  'message-send :around #'emacsvox--advice-message-send-around
@@ -113,21 +179,45 @@
 
 (defun emacsvox--advice-message-setup-1-after (&rest _)
   "Announce a newly prepared Message composition buffer."
-  (emacsvox-icon 'open-object)
-  (tts-speak "Compose message")
-  (emacsvox-speak-line))
+  (emacsvox-message--present
+   "Compose message"
+   '(:role mail-view :mail-view-kind compose :mail-action-kind compose
+     :events (mail-view-opened))
+   'open-object)
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak-line
+   :module 'message :occasion 'navigation
+   :facts (list :role 'message-part :events '(focus-entered)
+                :message-part-kind (if (message-point-in-header-p) 'header 'body))
+   :delivery-policy 'ordered :interruption-policy 'none))
 
 (advice-add
  'message-setup-1 :after #'emacsvox--advice-message-setup-1-after
  '((name . emacsvox)))
 
-(defun emacsvox-message--header-value (header)
-  "Return the value of Message HEADER in the current buffer."
-  (save-excursion
-    (save-restriction
-      (widen)
-      (message-narrow-to-headers-or-head)
-      (message-fetch-field header))))
+(defun emacsvox-message--compose-fields (headers)
+  "Read HEADERS from the draft, protecting private values before parsing."
+  ;; Message strips text properties when it combines repeated fields.  Keep
+  ;; header labels and line breaks even when a mask covers a whole line.
+  (let (lines)
+    (save-excursion
+      (save-restriction
+        (message-narrow-to-headers-or-head)
+        (while (not (eobp))
+          (let ((start (point)))
+            (when (looking-at "[^ \t\n:]+[ \t]*:")
+              (goto-char (match-end 0)))
+            (skip-chars-forward " \t")
+            (push (concat
+                   (buffer-substring-no-properties start (point))
+                   (substring-no-properties
+                    (emacsvox-aural--describe-passwords
+                     (emacsvox-aural-source-substring (point) (line-end-position)))))
+                  lines))
+          (forward-line 1))))
+    (with-temp-buffer
+      (dolist (line (nreverse lines)) (insert line "\n"))
+      (mapcar #'message-fetch-field headers))))
 
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."
@@ -159,34 +249,42 @@
 (defun emacsvox-message-speak-compose-status ()
   "Speak sender, recipients, subject, attachments, and point location."
   (interactive)
-  (let* ((from (emacsvox-message--header-value "From"))
-         (to (emacsvox-message--header-value "To"))
-         (cc (emacsvox-message--header-value "Cc"))
-         (subject (emacsvox-message--header-value "Subject"))
-         (attachments (emacsvox-message--attachment-count))
-         (parts
-          (list
-           "Compose message"
-           (if (string-empty-p (or from ""))
-               (emacsvox-message--field 'from "From address unspecified" t)
-             (emacsvox-message--field 'from (format "From %s" from)))
-           (if (string-empty-p (or to ""))
-               (emacsvox-message--field 'to "No primary recipients" t)
-             (emacsvox-message--field 'to (format "To %s" to)))
-           (if (string-empty-p (or subject ""))
-               (emacsvox-message--field 'subject "No subject" t)
-             (emacsvox-message--field 'subject (format "Subject %s" subject)))
-           (unless (string-empty-p (or cc ""))
-             (emacsvox-message--field 'cc (format "C C %s" cc)))
-           (if (zerop attachments)
-               (emacsvox-message--field 'attachments "No attachments" t)
-             (emacsvox-message--field
-              'attachments
-              (format "%d %s" attachments
-                      (if (= attachments 1) "attachment" "attachments"))))
-           (if (message-point-in-header-p)
-               "Point is in the headers"
-             "Point is in the message body"))))
+  (pcase-let* ((`(,from ,to ,cc ,bcc ,groups ,subject)
+                (emacsvox-message--compose-fields
+                 '("From" "To" "Cc" "Bcc" "Newsgroups" "Subject")))
+              (blind-copy (not (string-empty-p (or bcc ""))))
+              (news (not (string-empty-p (or groups ""))))
+              (attachments (emacsvox-message--attachment-count))
+              (parts
+               (list
+                "Compose message"
+                (if (string-empty-p (or from ""))
+                    (emacsvox-message--field 'from "From address unspecified" t)
+                  (emacsvox-message--field 'from (format "From %s" from)))
+                (cond
+                 ((not (string-empty-p (or to "")))
+                  (emacsvox-message--field 'to (format "To %s" to)))
+                 ((not (or blind-copy news))
+                  (emacsvox-message--field 'to "No primary recipients" t)))
+                (when news
+                  (emacsvox-message--field 'newsgroups (format "Newsgroups %s" groups)))
+                (if (string-empty-p (or subject ""))
+                    (emacsvox-message--field 'subject "No subject" t)
+                  (emacsvox-message--field 'subject (format "Subject %s" subject)))
+                (unless (string-empty-p (or cc ""))
+                  (emacsvox-message--field 'cc (format "C C %s" cc)))
+                ;; The summary can be replayed.  Keep blind copies anonymous.
+                (when blind-copy
+                  (emacsvox-message--field 'bcc "B C C present"))
+                (if (zerop attachments)
+                    (emacsvox-message--field 'attachments "No attachments" t)
+                  (emacsvox-message--field
+                   'attachments
+                   (format "%d %s" attachments
+                           (if (= attachments 1) "attachment" "attachments"))))
+                (if (message-point-in-header-p)
+                    "Point is in the headers"
+                  "Point is in the message body"))))
     (emacsvox-aural-submit
      (string-join (delq nil parts) ". ")
      :module 'message :occasion 'inspection
@@ -197,71 +295,244 @@
  message-mode-map (kbd "C-c C-f C-p")
  #'emacsvox-message-speak-compose-status)
 
-(defun emacsvox--advice-mml-attach-file-after (file &rest _)
-  "Confirm attaching FILE to a Message buffer."
-  (when (derived-mode-p 'message-mode)
-    (emacsvox-icon 'save-object)
-    (tts-speak
-     (format "Attached %s"
-             (file-name-nondirectory (expand-file-name file))))))
+(defun emacsvox-message--protect-attributes (fields start end)
+  "Mark private FIELDS in the inserted MML tag between START and END.
+Skip each quoted value as a unit so it cannot masquerade as another key."
+  (save-excursion
+    (save-match-data
+      (with-syntax-table mml-syntax-table
+        (with-silent-modifications
+          (goto-char start)
+          (while (and fields (re-search-forward " \\([a-z]+\\)=" end t))
+            (let ((key (match-string-no-properties 1))
+                  (value (point)))
+              (goto-char (min end (or (ignore-errors (scan-sexps value 1)) end)))
+              (when (member key fields)
+                (put-text-property value (point) 'emacsvox-aural--password-source 'hidden)
+                (setq fields (remove key fields)))))
+          ;; If a tag did not parse, protect only the new insertion.
+          (when fields
+            (put-text-property start end 'emacsvox-aural--password-source 'hidden)))))))
 
-(advice-add
- 'mml-attach-file :after #'emacsvox--advice-mml-attach-file-after
- '((name . emacsvox)))
+(defun emacsvox-message--attachment-label (name from-buffer)
+  "Return a protected buffer NAME or basename for an attachment."
+  (if (bufferp name)
+      (buffer-name name)
+    ;; File name operations drop properties.  Inspect the corresponding
+    ;; suffix of the original string, including any protection on it.
+    (let ((short (if from-buffer name (file-name-nondirectory name))))
+      (if (and (string-suffix-p short name)
+               (not (emacsvox-aural--private-printed-value-p
+                     (substring name (- (length name) (length short))))))
+          short
+        "hidden text"))))
 
-(defun emacsvox--advice-mml-attach-buffer-after (buffer &rest _)
-  "Confirm attaching BUFFER to a Message buffer."
-  (when (derived-mode-p 'message-mode)
-    (emacsvox-icon 'save-object)
-    (tts-speak
-     (format "Attached buffer %s"
-             (if (bufferp buffer) (buffer-name buffer) buffer)))))
+(defun emacsvox-message--attach (original arguments from-buffer)
+  "Call ORIGINAL with ARGUMENTS and confirm a file or, for FROM-BUFFER, a buffer."
+  (if (not (derived-mode-p 'message-mode))
+      (apply original arguments)
+    (let* ((fields (if from-buffer
+                       '("buffer" "type" "description" "disposition" "filename")
+                     '("filename" "type" "description" "disposition")))
+           (private (cl-loop for key in fields for value in arguments
+                             when (emacsvox-aural--private-printed-value-p value)
+                             collect key))
+           (name (car arguments))
+           (hidden (member (car fields) private))
+           (label (emacsvox-message--attachment-label name from-buffer))
+           (origin (point))
+           (size (buffer-size))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           notice result)
+      ;; The offscreen notice uses a basename without text properties.
+      ;; Keep the location, and display a safe copy if the name was private.
+      (let ((inhibit-message (or hidden inhibit-message))
+            (message-log-max (unless hidden message-log-max))
+            (emacsvox--message-presenter
+             (lambda (args value)
+               (if (member (car args)
+                           '("The file \"%s\" has been attached at the end of the message"
+                             "The buffer \"%s\" has been attached at the end of the message"))
+                   (setq notice (car args))
+                 (and outer (funcall outer args value))))))
+        ;; Otherwise MML may print properties as part of a quoted name.
+        (setq result
+              (apply original
+                     (if private
+                         (mapcar (lambda (arg)
+                                   (if (stringp arg) (substring-no-properties arg) arg))
+                                 arguments)
+                       arguments))))
+      (when (and private (> (buffer-size) size))
+        ;; MML leaves point after the tag or restores it when appending.
+        (let ((end (if (= origin (point)) (point-max) (point))))
+          (emacsvox-message--protect-attributes
+           private (- end (- (buffer-size) size)) end)))
+      (when (and notice hidden)
+        (let ((emacsvox-speak-messages nil)) (message notice label)))
+      (let ((inline (equal (downcase (or (nth 3 arguments) "")) "inline")))
+        (emacsvox-message--present
+         (concat (if inline "Inserted " "Attached ")
+                 (when from-buffer "buffer ") label
+                 (when inline " inline")
+                 (when notice " at the end of the message"))
+         (list :role 'message-part
+               :message-part-kind (if inline 'mime-part 'attachment)
+               :mail-action-kind 'modify :events '(operation-completed))
+         'save-object))
+      result)))
 
-(advice-add
- 'mml-attach-buffer :after #'emacsvox--advice-mml-attach-buffer-after
- '((name . emacsvox)))
+(defun emacsvox--advice-mml-attach-file-around (original &rest arguments)
+  "Confirm a file attachment made by ORIGINAL with ARGUMENTS."
+  (emacsvox-message--attach original arguments nil))
 
-(dolist
-    (target
-     '(message-goto-to
-       message-goto-summary
-       message-goto-subject
-       message-goto-cc
-       message-goto-bcc
-       message-goto-fcc
-       message-goto-keywords
-       message-goto-newsgroups
-       message-goto-followup-to
-       message-goto-reply-to
-       message-goto-signature
-       message-goto-distribution
-       message-insert-citation-line
-       message-insert-to
-       message-insert-newsgroups
-       message-insert-courtesy-copy
-       message-goto-from
-       message-goto-mail-followup-to))
+(defun emacsvox--advice-mml-attach-buffer-around (original &rest arguments)
+  "Confirm a buffer attachment made by ORIGINAL with ARGUMENTS."
+  (emacsvox-message--attach original arguments t))
+
+(advice-add 'mml-attach-file :around #'emacsvox--advice-mml-attach-file-around
+            '((name . emacsvox)))
+(advice-add 'mml-attach-buffer :around #'emacsvox--advice-mml-attach-buffer-around
+            '((name . emacsvox)))
+
+(defvar emacsvox-speak--reading-transform-function)
+
+(defun emacsvox-message--field-line-reader (field)
+  "Include the name of FIELD when point is on a continuation line."
+  (let ((reader (bound-and-true-p emacsvox-speak--reading-transform-function))
+        (label
+         (and field
+              (save-match-data
+                (save-excursion
+                  (beginning-of-line)
+                  (when (and (looking-at-p "[ \t]")
+                             (re-search-backward "^[^ \t\n:]+:" nil t))
+                    (emacsvox-aural-source-substring (point) (match-end 0))))))))
+    (if (not label) reader
+      (lambda (text start end unit)
+        (concat label " " (if reader (funcall reader text start end unit) text))))))
+
+(defun emacsvox-message--speak-destination (field)
+  "Read the destination of a jump to FIELD or another part of the draft."
+  (let ((facts
+         (append
+          (if field
+              (list :role 'field :field-kind field)
+            (list :role 'message-part
+                  :message-part-kind (if (message-point-in-header-p) 'header 'body)))
+          '(:events (focus-entered) :mail-action-kind select)
+          (when (and field (save-excursion
+                             (beginning-of-line)
+                             (looking-at-p "[^ \t\n:]+:[ \t]*$")))
+            '(:states (empty))))))
+    (if tts-quiet
+        (emacsvox-message--present nil facts 'large-movement 'navigation)
+      (let ((emacsvox-speak--reading-transform-function
+             (emacsvox-message--field-line-reader field)))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox-speak--present-physical-line
+         :module 'message :occasion 'navigation :facts facts
+         :arguments (list nil (list (emacsvox-aural-compatibility-icon
+                                     'large-movement))))))))
+
+(pcase-dolist
+    (`(,target . ,field)
+     '((message-goto-to . to)
+       (message-goto-summary . summary)
+       (message-goto-subject . subject)
+       (message-goto-cc . cc)
+       (message-goto-bcc . bcc)
+       (message-goto-fcc . fcc)
+       (message-goto-keywords . keywords)
+       (message-goto-newsgroups . newsgroups)
+       (message-goto-followup-to . followup-to)
+       (message-goto-reply-to . reply-to)
+       (message-goto-distribution . distribution)
+       (message-insert-citation-line)
+       (message-insert-to)
+       (message-insert-newsgroups)
+       (message-insert-courtesy-copy)
+       (message-goto-from . from)
+       (message-goto-mail-followup-to . mail-followup-to)))
   (eval
    `(emacsvox-message--define-advice ,target :after
-      (emacsvox-icon 'large-movement)
-      (emacsvox-speak-line))))
+      (emacsvox-message--speak-destination ',field))))
+
+(defun emacsvox--advice-message-goto-signature-filter-return (result)
+  "Describe where the signature command landed and preserve RESULT."
+  (when (ems-interactive-p 'message-goto-signature)
+    (if result
+        (emacsvox-message--speak-destination nil)
+      (emacsvox-message--present
+       "No signature. End of message"
+       '(:role message-part :message-part-kind body :mail-action-kind select
+         :events (focus-entered))
+       'large-movement 'navigation)))
+  result)
+
+(advice-add 'message-goto-signature :filter-return
+            #'emacsvox--advice-message-goto-signature-filter-return
+            '((name . emacsvox)))
+
+(defun emacsvox-message--echo (text facts occasion &optional icon)
+  "Report TEXT with FACTS for OCCASION, keeping ICON on the main speaker."
+  (emacsvox-speak--echo-result 'message text facts occasion icon))
 
 (emacsvox-message--define-advice message-goto-body :after
-  (emacsvox-icon 'large-movement)
-  (message "Beginning of message body"))
+  (emacsvox-message--echo
+   "Beginning of message body"
+   '(:role message-part :message-part-kind body :mail-action-kind select
+     :events (focus-entered))
+   'navigation 'large-movement))
 
-(emacsvox-message--define-advice message-insert-signature :after
-  (message "Signed the article."))
+(defun emacsvox--advice-message-insert-signature-around (original &rest arguments)
+  "Report whether ORIGINAL inserted a signature with ARGUMENTS."
+  (if (not (ems-interactive-p 'message-insert-signature))
+      (apply original arguments)
+    (let ((size (buffer-size)))
+      (prog1 (apply original arguments)
+        (let ((inserted (> (buffer-size) size)))
+          (emacsvox-message--echo
+           (if inserted "Signature inserted" "No signature inserted")
+           (append '(:role message-part :message-part-kind body :mail-action-kind modify)
+                   (when inserted '(:events (operation-completed))))
+           'state-change))))))
 
-(emacsvox-message--define-advice message-beginning-of-line :before
-  (tts-stop 'all)
-  (emacsvox-icon 'select-object)
-  (tts-speak "beginning of line"))
+(advice-add 'message-insert-signature :around
+            #'emacsvox--advice-message-insert-signature-around
+            '((name . emacsvox)))
+
+(emacsvox-message--define-advice message-beginning-of-line :after
+  ;; Navigation interrupts the main lane.  Keep the command's existing
+  ;; interruption of a separate notification stream as well.
+  (when (and (process-live-p tts-notify-process)
+             (not (eq tts-notify-process tts-speaker-process)))
+    (tts-notify-stop))
+  (let ((header (message-point-in-header-p)))
+    (emacsvox-message--present
+     (cond
+      ((bolp) "Beginning of line")
+      ((and header message-beginning-of-line)
+       (if (memq (char-after (line-beginning-position)) '(?\s ?\t))
+           "Beginning of continuation"
+         "Beginning of field value"))
+      (t "Beginning of screen line"))
+     (list :role 'message-part :message-part-kind (if header 'header 'body)
+           :mail-action-kind 'select :events '(focus-entered))
+     'select-object 'navigation)))
 
 (emacsvox-message--define-advice message-newline-and-reformat :after
-  (emacsvox-icon 'fill-object)
-  (message "newline and reformat"))
+  (emacsvox-message--echo
+   "newline and reformat"
+   '(:role message-part :message-part-kind body :mail-action-kind modify
+     :events (operation-completed))
+   'state-change 'fill-object))
 
+(defun emacsvox-message--aural-context ()
+  "Identify a draft when reading or editing its contents."
+  (setq-local emacsvox-aural-module 'message))
+
+(add-hook 'message-mode-hook #'emacsvox-message--aural-context)
 (add-hook 'message-mode-hook
           #'emacsvox-pronounce-refresh-pronunciations)
 

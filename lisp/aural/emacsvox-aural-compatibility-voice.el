@@ -34,7 +34,6 @@
 (require 'emacsvox-aural)
 
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
-(declare-function tts-speak "tts-speak" (text))
 
 (define-minor-mode voice-lock-mode
   "Toggle the legacy face and personality voice compatibility adapter."
@@ -56,10 +55,18 @@
   (when (called-interactively-p 'interactive)
     (emacsvox-icon (if global-voice-lock-mode 'on 'off))))
 
+;; Emacs 30 initializes the global option without running the mode.
+;; Install its hooks once.  Emacs 31 runs the mode after loading this file.
+(when (and (< emacs-major-version 31) global-voice-lock-mode
+           (not (memq 'global-voice-lock-mode-enable-in-buffer
+                      (default-value 'after-change-major-mode-hook))))
+  (global-voice-lock-mode 1))
+
 (defvar text-property-default-nonsticky)
 
-(unless (assq 'personality text-property-default-nonsticky)
-  (push (cons 'personality t) text-property-default-nonsticky))
+;; Emacs 31 makes a plain assignment local to the loading buffer.
+(unless (assq 'personality (default-value 'text-property-default-nonsticky))
+  (push (cons 'personality t) (default-value 'text-property-default-nonsticky)))
 
 (unless (assq 'voice-lock-mode minor-mode-alist)
   (push '(voice-lock-mode " Voice") minor-mode-alist))
@@ -104,23 +111,17 @@ disable them.  This does not change semantic presentation or explicit
 visual-face presentation rules."
   (interactive "P")
   (let* ((buffer (or buffer (current-buffer)))
-         (enabled
-          (if (null arg)
-              (not
-               (emacsvox-aural-compatibility-voice-enabled-p buffer))
-            (> (prefix-numeric-value arg) 0)))
-         (current
-          (emacsvox-aural-set-compatibility-voice-enabled
-           enabled buffer)))
+         (previous (and (buffer-live-p buffer)
+                        (emacsvox-aural-compatibility-voice-enabled-p buffer)))
+         (enabled (if (null arg) (not previous) (> (prefix-numeric-value arg) 0)))
+         (current (emacsvox-aural-set-compatibility-voice-enabled enabled buffer)))
     (when (called-interactively-p 'interactive)
-      (let ((text
-             (format
-              "Legacy compatibility voices %s in %s."
-              (if current "enabled" "disabled")
-              (buffer-name buffer))))
-        (if (fboundp 'tts-speak)
-            (tts-speak text)
-          (message "%s" text))))
+      (with-current-buffer buffer
+        (emacsvox-aural--report-voice-setting
+         (format "Legacy compatibility voices %s in %s."
+                 (if current "enabled" "disabled")
+                 (emacsvox-aural--feedback-buffer-name))
+         (not (eq current previous)))))
     current))
 
 (provide 'emacsvox-aural-compatibility-voice)

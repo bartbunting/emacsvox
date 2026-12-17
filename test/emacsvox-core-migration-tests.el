@@ -45,31 +45,36 @@
 
 (ert-deftest emacsvox-core-kill-buffer-cancellation-and-internal-kills-are-silent ()
   "Cancelled and programmatic kills must not announce a buffer close."
-  (save-window-excursion
-    (let ((source (generate-new-buffer "*kill-cancelled*"))
-          (helper (generate-new-buffer " *kill-query-helper*"))
-          events)
-      (unwind-protect
-          (progn
-            (switch-to-buffer source)
-            (add-hook 'kill-buffer-query-functions
-                      (lambda () (kill-buffer helper) nil) nil t)
-            (cl-letf (((symbol-function 'emacsvox-icon)
-                       (lambda (icon) (push icon events)))
-                      ((symbol-function 'tts-stop) #'ignore)
-                      ((symbol-function 'emacsvox-speak-mode-line)
-                       (lambda (&rest _) (push 'speech events))))
-              (should-not (funcall-interactively #'kill-buffer source))
-              (should (buffer-live-p source))
-              (should-not (buffer-live-p helper))
-              (should-not events)
-              (setq-local kill-buffer-query-functions nil)
-              (should (kill-buffer source))
-              (should-not events)))
-        (dolist (buffer (list source helper))
-          (when (buffer-live-p buffer)
-            (with-current-buffer buffer (setq kill-buffer-query-functions nil))
-            (kill-buffer buffer)))))))
+  (dolist (command '(kill-buffer kill-current-buffer))
+    (save-window-excursion
+      (let ((source (generate-new-buffer "*kill-cancelled*"))
+            (helper (generate-new-buffer " *kill-query-helper*"))
+            events)
+        (unwind-protect
+            (progn
+              (switch-to-buffer source)
+              (add-hook 'kill-buffer-query-functions
+                        (lambda () (kill-buffer helper) nil) nil t)
+              (cl-letf (((symbol-function 'emacsvox-icon)
+                         (lambda (icon) (push icon events)))
+                        ((symbol-function 'tts-stop)
+                         (lambda (&rest _) (push 'stop events)))
+                        ((symbol-function 'emacsvox-speak-mode-line)
+                         (lambda (&rest _) (push 'speech events))))
+                (should-not (if (eq command 'kill-buffer)
+                                (funcall-interactively command source)
+                              (call-interactively command)))
+                (should (eq source (window-buffer)))
+                (should-not (buffer-live-p helper))
+                (should-not events)
+                (setq-local kill-buffer-query-functions nil)
+                (should (funcall command))
+                (should-not (buffer-live-p source))
+                (should-not events)))
+          (dolist (buffer (list source helper))
+            (when (buffer-live-p buffer)
+              (with-current-buffer buffer (setq kill-buffer-query-functions nil))
+              (kill-buffer buffer))))))))
 
 (ert-deftest emacsvox-core-word-and-character-movement-use-navigation ()
   "Real movement commands label their output without changing direct reading."
@@ -168,16 +173,15 @@
     left-char right-char backward-char forward-char
     forward-word right-word backward-word left-word
     beginning-of-buffer end-of-buffer
-    delete-horizontal-space
     tab-to-tab-stop indent-for-tab-command reindent-then-newline-and-indent
     indent-sexp indent-pp-sexp indent-region indent-relative
     backward-sentence forward-sentence
     forward-paragraph backward-paragraph
     forward-list backward-list up-list backward-up-list down-list
     forward-page backward-page
-    scroll-other-window scroll-other-window-up scroll-other-window-down
     scroll-up scroll-down scroll-up-command scroll-down-command
-    kill-current-buffer quit-window
+    scroll-up-line scroll-down-line
+    quit-window
     other-frame other-window
     next-window-any-frame previous-window-any-frame
     switch-to-prev-buffer switch-to-next-buffer
@@ -185,16 +189,16 @@
     next-buffer previous-buffer switch-to-buffer-other-frame
     delete-windows-on delete-other-frames delete-completion-window
     split-window-below split-window-right
-    shrink-window shrink-window-if-larger-than-buffer balance-windows
-    newline newline-and-indent electric-newline-and-maybe-indent)
+    shrink-window shrink-window-if-larger-than-buffer balance-windows)
   "Core commands migrated with generated native after advice.")
 
 (defconst emacsvox-test--core-before-targets
-  '(kill-visual-line)
+  '(start-kbd-macro recenter-top-bottom recenter)
   "Core commands migrated with generated native before advice.")
 
 (defconst emacsvox-test--core-direct-advice
   '((kill-buffer :around emacsvox--advice-kill-buffer-around)
+    (kill-current-buffer :around emacsvox--advice-kill-buffer-around)
     (delete-forward-char :around emacsvox--advice-delete-forward-char-around)
     (delete-char :around emacsvox--advice-delete-char-around)
     (backward-delete-char :around emacsvox--advice-backward-delete-char-around)
@@ -216,23 +220,29 @@
     (kill-sexp :around emacsvox--advice-kill-sexp-around)
     (kill-sentence :around emacsvox--advice-kill-sentence-around)
     (kill-line :around emacsvox--advice-kill-line-around)
+    (kill-visual-line :around emacsvox--advice-kill-visual-line-around)
     (kill-whole-line :around emacsvox--advice-kill-whole-line-around)
-    (delete-blank-lines :before emacsvox--advice-delete-blank-lines-before)
+    (delete-blank-lines :around emacsvox--advice-delete-blank-lines-around)
+    (delete-horizontal-space :around emacsvox--advice-delete-space-around)
+    (delete-all-space :around emacsvox--advice-delete-space-around)
     (kill-ring-save :after emacsvox--advice-kill-ring-save-after)
     (untabify :after emacsvox--advice-untabify-after)
+    (scroll-other-window :around emacsvox--advice-scroll-other-window-around)
+    (scroll-other-window-up :around emacsvox--advice-scroll-other-window-around)
+    (scroll-other-window-down :around emacsvox--advice-scroll-other-window-around)
     (pop-to-buffer :after emacsvox--advice-pop-to-buffer-after)
     (scratch-buffer :after emacsvox--advice-scratch-buffer-after)
-    (display-buffer :after emacsvox--advice-display-buffer-after)
+    (display-buffer :around emacsvox--advice-display-buffer-around)
     (rename-buffer :after emacsvox--advice-rename-buffer-after)
     (rename-uniquely :after emacsvox--advice-rename-uniquely-after)
     (make-frame-command :after emacsvox--advice-make-frame-command-after)
     (move-to-window-line :after
      emacsvox--advice-move-to-window-line-after)
-    (delete-other-windows :after
-     emacsvox--advice-delete-other-windows-after)
+    (delete-other-windows :around
+     emacsvox--advice-delete-other-windows-around)
     (split-window-vertically :after
      emacsvox--advice-split-window-vertically-after)
-    (delete-window :after emacsvox--advice-delete-window-after)
+    (delete-window :around emacsvox--advice-delete-window-around)
     (split-window-horizontally :after
      emacsvox--advice-split-window-horizontally-after)
     (call-last-kbd-macro :around
@@ -246,7 +256,11 @@
      emacsvox--advice-describe-key-briefly-around)
     (battery :around emacsvox--advice-battery-around)
     (comment-dwim :after emacsvox--advice-comment-dwim-after)
-    (comment-region :after emacsvox--advice-comment-region-after)
+    (comment-region :around emacsvox--advice-comment-region-around)
+    (uncomment-region :around emacsvox--advice-uncomment-region-around)
+    (newline :around emacsvox--advice-newline-around)
+    (newline-and-indent :around emacsvox--advice-newline-around)
+    (electric-newline-and-maybe-indent :around emacsvox--advice-newline-around)
     (open-line :after emacsvox--advice-open-line-after)
     (set-selective-display :after
      emacsvox--advice-set-selective-display-after))
@@ -305,16 +319,16 @@
           events)
       (cl-letf
           (((symbol-function 'emacsvox-read-previous-line)
-            (lambda () (push 'previous-line events)))
+            (lambda (count) (push (list 'previous-line count) events)))
            ((symbol-function 'emacsvox-speak-edit-operation)
             (lambda (operation)
               (push (list 'edit-operation operation) events))))
-        (emacsvox--advice-newline-after))
+        (should (equal (emacsvox--advice-newline-around #'list 3 t) '(3 t))))
       (should
        (equal
         (nreverse events)
         (if line-echo
-            '(previous-line)
+            '((previous-line 3))
           '((edit-operation line-created))))))))
 
 (ert-deftest emacsvox-core-migrated-advice-is-native ()
@@ -438,39 +452,74 @@
       (nreverse events)
       '((speak-region 2 8) (icon task-done))))))
 
-(ert-deftest emacsvox-comment-region-uses-explicit-arguments ()
-  "Comment feedback uses native arguments and recognizes plain `C-u'."
-  (with-temp-buffer
-    (insert "one\ntwo\nthree\n")
-    (let ((ems--interactive-fn-name 'comment-region)
-          messages)
-      (cl-letf (((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push
-                    (apply #'format format-string arguments)
-                    messages))))
-        (emacsvox--advice-comment-region-after
-         (point-min) (point-max) '(4)))
-      (should
-       (equal messages
-              '("Uncommented region containing 3 lines"))))))
+(ert-deftest emacsvox-comment-region-reports-the-edit-once ()
+  "Report what was changed, including prefixes and delegated commands."
+  (let ((plain "abc\nde\nf\n") (commented ";; abc\n;; de\n;; f\n"))
+    (dolist (test `((comment-region nil ,plain ,commented "Commented 3 selected lines")
+                    (comment-region (4) ,commented ,plain "Uncommented 3 selected lines")
+                    (comment-region - ,commented "; abc\n; de\n; f\n"
+                                    "Uncommented 3 selected lines")
+                    (comment-region (4) ,plain ,plain "No change")
+                    (uncomment-region nil ,plain ,plain "No change")
+                    (uncomment-region nil ,commented ,plain "Uncommented 3 selected lines")
+                    (comment-or-uncomment-region nil ,commented ,plain
+                                                 "Uncommented 3 selected lines")
+                    (comment-line -1 ,plain "abc\n;; de\nf\n" "Commented 1 line")
+                    (comment-line 2 ,plain ";; abc\n;; de\nf\n" "Commented 2 lines")))
+      (pcase-let ((`(,command ,prefix ,input ,output ,expected) test))
+        (with-temp-buffer
+          (emacs-lisp-mode)
+          (insert input)
+          (goto-char (point-min))
+          (let ((transient-mark-mode t) (current-prefix-arg prefix) events)
+            (if (eq command 'comment-line)
+                (when (< prefix 0) (forward-line 2))
+              (set-mark (point-max))
+              (activate-mark))
+            (cl-letf (((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-occasion)
+                               events))))
+              (call-interactively command)
+              (should (equal (buffer-string) output))
+              (should (equal events
+                             (list (list expected (if (equal input output)
+                                                       'state-change 'edit)))))
+              (setq events nil)
+              (comment-region 1 (point-max))
+              (should-not events))))))))
 
-(ert-deftest emacsvox-open-line-uses-explicit-count ()
-  "Interactive open-line feedback uses its native count and event order."
-  (let ((ems--interactive-fn-name 'open-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (apply #'format format-string arguments)
-                  events))))
-      (emacsvox--advice-open-line-after 3))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) "Opened 3 blank lines")))))
+(ert-deftest emacsvox-line-break-feedback-follows-the-completed-edit ()
+  "Test actual splits and blank lines, including an empty buffer and tabs."
+  (dolist (case '((open-line 1 "ab" 2 "a\nb" "Inserted a line break" line-created)
+                  (open-line 3 "ab" 2 "a\n\n\nb" "Inserted 3 line breaks" line-created)
+                  (open-line 0 "ab" 2 "ab" nil nil)
+                  (delete-blank-lines nil "a\n\t\nb" 3 "a\nb" "Deleted 1 blank line" deletion)
+                  (delete-blank-lines nil "a\n\n\n \nb" 4 "a\n\nb" "Deleted 2 blank lines" deletion)
+                  (delete-blank-lines nil "a\n \n  " 1 "a\n" "Deleted 2 blank lines" deletion)
+                  (delete-blank-lines nil "ab" 1 "ab" "No blank lines deleted" nil)
+                  (delete-blank-lines nil "" 1 "" "No blank lines deleted" nil)))
+    (pcase-let ((`(,command ,prefix ,input ,pos ,output ,text ,operation) case))
+      (ert-info ((format "%S" case))
+        (with-temp-buffer
+          (insert input)
+          (goto-char pos)
+          (let ((current-prefix-arg prefix) (emacsvox-use-icons nil) events)
+            (cl-letf (((symbol-function 'tts--speak)
+                       (lambda (spoken)
+                         (push (list spoken emacsvox-aural-submission-occasion
+                                     (plist-get emacsvox-aural-submission-facts :edit-operation))
+                               events))))
+              (call-interactively command)
+              (should (equal (buffer-string) output))
+              (should (equal events
+                             (and text (list (list text (if operation 'edit 'state-change)
+                                                   operation)))))
+              (setq events nil)
+              (when (eq command 'delete-blank-lines) (delete-blank-lines))
+              (let ((buffer-read-only t))
+                (should-error (call-interactively command) :type 'buffer-read-only))
+              (should-not events))))))))
 
 (ert-deftest emacsvox-selective-display-uses-explicit-argument ()
   "Interactive selective-display feedback reports its native argument."
@@ -557,57 +606,72 @@
           (icon large-movement)
           (speak-region 1 6 t)))))))
 
-(ert-deftest emacsvox-core-scroll-other-window-speaks-target-window ()
-  "Other-window scrolling speaks there and restores the selected window."
-  (let* ((original-window (selected-window))
-         (target-buffer (generate-new-buffer " *emacsvox-scroll-test*"))
-         (target-window (split-window-right))
-         (ems--interactive-fn-name 'scroll-other-window)
-         spoken-window
-         spoken-buffer)
-    (unwind-protect
-        (progn
-          (set-window-buffer target-window target-buffer)
-          (cl-letf (((symbol-function 'other-window-for-scrolling)
-                     (lambda () target-window))
-                    ((symbol-function 'emacsvox-speak-windowful)
-                     (lambda ()
-                       (setq spoken-window (selected-window)
-                             spoken-buffer (current-buffer)))))
-            (emacsvox--advice-scroll-other-window-after))
-          (should (eq spoken-window target-window))
-          (should (eq spoken-buffer target-buffer))
-          (should (eq (selected-window) original-window)))
-      (when (window-live-p target-window)
-        (delete-window target-window))
-      (when (buffer-live-p target-buffer)
-        (kill-buffer target-buffer)))))
+(ert-deftest emacsvox-speak-windows-scroll-other-window-uses-visible-range ()
+  "Read the scrolled window without resizing it or asking for another target."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (row 200) (insert (format "row%03d\n" row)))
+      (goto-char 3)
+      (let ((origin (selected-window)) (target (split-window-below))
+            (current-prefix-arg 2) (emacsvox-use-icons nil)
+            (other-window-scroll-buffer nil) events)
+        (dolist (step '((scroll-other-window 295) (scroll-other-window-down 267)))
+          (set-window-start target 281)
+          (set-window-point target 316)
+          (redisplay t)
+          (let* ((calls 0)
+                 (other-window-scroll-default
+                  (lambda () (if (= (cl-incf calls) 1) target origin))))
+            (setq events nil)
+            (cl-letf (((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text (selected-window) emacsvox-aural-submission-occasion)
+                               events))))
+              (call-interactively (car step)))
+            (redisplay t)
+            (should (= calls 1))
+            (should (eq (selected-window) origin))
+            (should (= (point) 3))
+            (should (= (window-start target) (cadr step)))
+            (should (equal events
+                           (list (list (buffer-substring-no-properties
+                                        (window-start target) (window-end target t))
+                                       target 'navigation))))))))))
 
-(ert-deftest emacsvox-core-scroll-advice-preserves-semantic-feedback ()
-  "Current-window scrolling emits its icon, contents, and percentage."
-  (let ((ems--interactive-fn-name 'scroll-up-command)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-get-window-contents)
-               (lambda () "visible text"))
-              ((symbol-function 'emacsvox-get-current-percentage-into-buffer)
-               (lambda () "50%"))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events)))
-              ((symbol-function 'tts-notify)
-               (lambda (text)
-                 (push
-                  (list 'notify (substring-no-properties text)
-                        (get-text-property 0 'personality text))
-                  events))))
-      (emacsvox--advice-scroll-up-command-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon scroll)
-        (speak "visible text")
-        (notify "50% " voice-smoothen))))))
+(ert-deftest emacsvox-speak-windows-scroll-reports-visible-text-and-percentage ()
+  "Test real bounds and integer percentages in source and compiled callers."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (row 200) (insert (format "row%03d\n" row)))
+      (dolist (command '(scroll-up-command scroll-up scroll-up-line
+                         scroll-down-command scroll-down scroll-down-line))
+        (ert-info ((symbol-name command))
+          (goto-char 491)
+          (set-window-start (selected-window) 421)
+          (redisplay t)
+          (let ((current-prefix-arg 1) (emacsvox-use-icons nil)
+                (emacsvox-last-message nil) events)
+            (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
+                      ((symbol-function 'tts--speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-occasion
+                                     emacsvox-aural-submission-lane)
+                               events))))
+              (call-interactively command))
+            (redisplay t)
+            (when (display-graphic-p) (should (/= (window-start) 421)))
+            (should (= (point) 491))
+            (should (equal (reverse events)
+                           (list (list (buffer-substring-no-properties
+                                        (window-start) (window-end nil t))
+                                       'navigation 'main)
+                                 '("35% " notification notification))))
+            (should (eq (get-text-property 0 'personality (caar events))
+                        'voice-smoothen))))))))
 
 (ert-deftest emacsvox-core-untabify-advice-uses-explicit-region-arguments ()
   "Untabify cleanup replaces nonbreaking spaces inside its advised region."
@@ -617,7 +681,7 @@
     (should (equal (buffer-string) (concat "a b" (string 160) "c")))))
 
 (ert-deftest emacsvox-core-case-word-advice-calls-original-once-interactively ()
-  "Interactive case changes submit an operation, call once, then speak ahead."
+  "An interactive case change runs once before the cue and forward review."
   (with-temp-buffer
     (insert "alpha beta gamma")
     (goto-char 1)
@@ -637,6 +701,7 @@
            (lambda (&rest arguments)
              (cl-incf calls)
              (push (list 'original arguments) events)
+             (upcase-region 1 6)
              (goto-char 6)
              'case-result)
            1)
@@ -645,7 +710,7 @@
       (should
        (equal
         (nreverse events)
-        '((edit uppercase) (original (1)) (speak-word 7)))))))
+        '((original (1)) (edit uppercase) (speak-word 7)))))))
 
 (ert-deftest emacsvox-core-case-word-advice-calls-original-once-programmatically ()
   "Programmatic case changes call once without speech feedback."
@@ -805,8 +870,8 @@
     (let ((ems--interactive-fn-name 'expand-abbrev)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push (list 'speak text) events))))
         (should
          (eq
           (emacsvox--advice-expand-abbrev-around
@@ -853,8 +918,8 @@
                (lambda (description)
                  (push (list 'canonicalize description) events)
                  "canonical key"))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (text &rest _) (push (list 'speak text) events))))
       (should
        (equal
         (emacsvox--advice-describe-key-briefly-around
@@ -863,7 +928,7 @@
            (push
             (list 'original arguments emacsvox-speak-messages)
             events)
-           "raw key")
+           (propertize "raw key" 'face 'help-key-binding))
          'key)
         "raw key")))
     (should (= calls 1))
@@ -875,12 +940,88 @@
         (speak "canonical key"))))
     (should emacsvox-speak-messages)))
 
+(ert-deftest emacsvox-describe-key-preserves-command-names ()
+  "Expand only keys, including translated keys, even with messages off."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (local-set-key (kbd "C-c t") '2C-two-columns)
+    (let ((emacsvox-speak-messages nil)
+          (this-command 'describe-key-briefly)
+          (keys (list (cons (kbd "C-c t") (kbd "C-c u"))))
+          spoken)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args) (push (cons text args) spoken))))
+        (dotimes (_ 2)
+          (let ((result (funcall-interactively
+                         'describe-key-briefly keys nil (current-buffer))))
+            (should (equal result
+                           "C-c t (translated from C-c u) runs the command 2C-two-columns"))
+            (should (eq 'help-key-binding (get-text-property 0 'face result)))))
+        (should (= 2 (length spoken)))
+        (dolist (entry spoken)
+          (should (equal (car entry)
+                         "control c t (translated from control c u) runs the command 2C-two-columns"))
+          (should (eq (plist-get (cdr entry) :module) 'core))
+          (should (eq (plist-get (cdr entry) :occasion) 'inspection))
+          (should (equal (plist-get (cdr entry) :facts)
+                         '(:role field :field-kind key-binding))))))))
+
+(ert-deftest emacsvox-describe-key-names-events-and-modifiers ()
+  "Speak the effective and original keys without changing the command."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (let ((this-command 'describe-key-briefly) spoken)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text spoken))))
+        (dolist (sample '(("H-s" "hyper s") ("s-x" "super x") ("A-g" "alt g")
+                          ("C-S-<left>" "control shift left")
+                          ("C-M-S-<end>" "control meta shift end")
+                          ("C-SPC" "control space") ("TAB" "tab")
+                          ("DEL" "delete") ("<deletechar>" "delete char")
+                          ("<backtab>" "back tab") ("<return>" "return")
+                          ("C-c ?" "control c question mark") ("M-;" "meta semicolon")
+                          ("C--" "control dash") ("C-<" "control less than")
+                          ("M-," "meta comma")
+                          ("M-Z" "meta cap z") ("<f9>" "f9")
+                          ("C-x @ h s" "hyper s")))
+          (pcase-let ((`(,key ,name) sample))
+            (local-set-key (kbd key) 'test-M-RET)
+            (setq spoken nil)
+            (let* ((keys (list (cons (kbd key) (kbd "<f7>"))))
+                   (answer (funcall-interactively
+                            'describe-key-briefly keys nil (current-buffer))))
+              (should (equal answer (concat key " (translated from <f7>)"
+                                            " runs the command test-M-RET")))
+              (should-not (text-property-not-all
+                           0 (length name) 'face 'help-key-binding (car spoken)))
+              (should-not (get-text-property (length name) 'face (car spoken)))
+              (should (equal spoken
+                             (list (concat name " (translated from f7)"
+                                           " runs the command test-M-RET")))))))))))
+
+(ert-deftest emacsvox-describe-key-inserts-with-prefix ()
+  "Keep the native insertion and read just the new words once."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (local-set-key (kbd "C-c t") '2C-two-columns)
+    (let ((this-command 'describe-key-briefly) (emacsvox-speak-messages nil) spoken)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text spoken))))
+        (insert "Before. After.")
+        (goto-char 9)
+        (should-not (funcall-interactively 'describe-key-briefly
+                                           (kbd "C-c t") '(4) (current-buffer)))
+        (should (equal (buffer-string)
+                       "Before. C-c t runs the command 2C-two-columnsAfter."))
+        (should (looking-at "After\\."))
+        (should (equal spoken '("control c t runs the command 2C-two-columns")))))))
+
 (ert-deftest emacsvox-describe-key-advice-is-quiet-programmatically ()
   "A programmatic key description calls once without speech."
   (let ((ems--interactive-fn-name nil)
         (calls 0)
         feedback)
-    (cl-letf (((symbol-function 'tts-speak)
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (&rest _) (setq feedback t))))
       (should
        (equal
@@ -945,7 +1086,7 @@
     (should-not feedback)))
 
 (ert-deftest emacsvox-core-buffer-close-advice-preserves-feedback-order ()
-  "Interactive buffer closing emits its icon, stop, and mode line once."
+  "Stop both streams before the close sound and destination status."
   (let ((ems--interactive-fn-name 'kill-buffer)
         events)
     (cl-letf (((symbol-function 'emacsvox-icon)
@@ -960,7 +1101,7 @@
     (should
      (equal
       (nreverse events)
-      '((icon close-object) (stop all) speak-mode-line)))))
+      '((stop all) (icon close-object) speak-mode-line)))))
 
 (ert-deftest emacsvox-core-buffer-selection-advice-is-interactive-only ()
   "Buffer selection feedback is emitted only for its interactive command."
@@ -979,33 +1120,27 @@
       '((icon select-object) speak-mode-line)))))
 
 (ert-deftest emacsvox-core-display-buffer-advice-uses-explicit-argument ()
-  "Display feedback names its explicit argument."
-  (let ((ems--interactive-fn-name 'display-buffer)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (apply #'format format-string arguments)
-                  events))))
-      (emacsvox--advice-display-buffer-after
-       "notes" 'display-action 'frame))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) "Displayed notes")))))
+  "Identify the displayed buffer even when the original window keeps focus."
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Display notes")
+      (let ((target (current-buffer)) result events)
+        (cl-letf (((symbol-function 'emacsvox-speak--echo-result)
+                   (lambda (_module text _facts _occasion icon)
+                     (push (list text icon) events))))
+          (setq result (funcall-interactively #'display-buffer target)))
+        (should (eq (window-buffer result) target))
+        (should (equal events '(("Displayed Display notes" open-object))))))))
 
 (ert-deftest emacsvox-core-display-buffer-advice-is-quiet-programmatically ()
-  "Programmatic display calls do not produce speech feedback."
-  (let ((ems--interactive-fn-name nil)
-        feedback)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (&rest _) (setq feedback t)))
-              ((symbol-function 'message)
-               (lambda (&rest _) (setq feedback t))))
-      (emacsvox--advice-display-buffer-after "notes"))
-    (should-not feedback)))
+  "Displaying a buffer from Lisp leaves the announcement to its caller."
+  (save-window-excursion
+    (with-temp-buffer
+      (let (feedback)
+        (cl-letf (((symbol-function 'emacsvox-speak--echo-result)
+                   (lambda (&rest _) (setq feedback t))))
+          (should (eq (window-buffer (display-buffer (current-buffer))) (current-buffer))))
+        (should-not feedback)))))
 
 (ert-deftest emacsvox-core-window-configuration-advice-preserves-feedback ()
   "Generic window changes emit resize feedback once when interactive."
@@ -1043,19 +1178,47 @@
       '("Split window vertically, current window has 12 lines "
         speak-mode-line)))))
 
-(ert-deftest emacsvox-core-delete-window-uses-specific-close-feedback ()
-  "Deleting a window uses its effective original close feedback."
-  (let ((ems--interactive-fn-name 'delete-window)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-delete-window-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object) speak-mode-line)))))
+(ert-deftest emacsvox-core-window-deletion-follows-the-actual-layout ()
+  "Keep protected windows and announce only the windows actually deleted."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((home (selected-window)) kept events)
+      (unwind-protect
+          (cl-labels
+              ((check (this-command expected)
+                 (setq events nil)
+                 (cl-letf (((symbol-function 'emacsvox-icon)
+                            (lambda (icon) (push icon events)))
+                           ((symbol-function 'emacsvox-speak-mode-line)
+                            (lambda () (push emacsvox-aural-submission-occasion events)))
+                           ((symbol-function 'message)
+                            (lambda (fmt &rest args)
+                              (when fmt (push (apply #'format-message fmt args) events)))))
+                   (prog1 (call-interactively this-command)
+                     (should (equal (reverse events) expected))))))
+            (check 'delete-other-windows
+                   (if (or noninteractive executing-kbd-macro)
+                       '(inspection)
+                     '("No other windows to delete" inspection)))
+            (setq kept (split-window-right))
+            (set-window-parameter kept 'no-delete-other-windows t)
+            (check 'delete-other-windows '(inspection))
+            (should (window-live-p kept))
+            (let ((removed (split-window-below)))
+              (check 'delete-other-windows '("Deleted 1 window" window-resize state-change))
+              (should (window-live-p kept))
+              (should-not (window-live-p removed)))
+            (set-window-parameter home 'delete-window (lambda (_) 'kept))
+            (should (eq (check 'delete-window '(inspection)) 'kept))
+            (should (eq home (selected-window)))
+            (set-window-parameter home 'delete-window nil)
+            (check 'delete-window '(close-object state-change))
+            (should-not (window-live-p home))
+            (should (eq kept (selected-window)))
+            (should-error (check 'delete-window nil))
+            (should-not events))
+        (when (window-live-p home) (set-window-parameter home 'delete-window nil))
+        (when (window-live-p kept) (set-window-parameter kept 'no-delete-other-windows nil))))))
 
 (ert-deftest emacsvox-core-window-size-advice-reports-dimensions ()
   "Interactive window resizing reports the current dimensions."
@@ -1074,6 +1237,222 @@
      (equal
       (nreverse events)
       '("Current window has 18 lines and 72 columns")))))
+
+(ert-deftest emacsvox-expand-abbrev-reports-the-actual-replacement ()
+  "Read the whole expansion and keep hidden text out of speech."
+  (require 'abbrev)
+  (dolist (kind '(plain hidden none readonly programmatic))
+    (with-temp-buffer
+      (let ((local-abbrev-table (make-abbrev-table))
+            (global-abbrev-table (make-abbrev-table))
+            (abbrev-suggest nil)
+            last-abbrev last-abbrev-text last-abbrev-location speech)
+        (insert "Place new york")
+        (save-excursion (insert " tomorrow"))
+        (abbrev-table-put local-abbrev-table :regexp "\\(new york\\)")
+        (unless (memq kind '(none programmatic))
+          (define-abbrev local-abbrev-table "new york" "Manhattan"))
+        (when (eq kind 'hidden)
+          (overlay-put (make-overlay 5 (point-max)) 'invisible t))
+        (let ((buffer-read-only (memq kind '(readonly programmatic))))
+          (cl-letf (((symbol-function 'tts-speak)
+                     (lambda (text) (push text speech)))
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest options)
+                       (push (list text (plist-get options :module)
+                                   (plist-get options :occasion)
+                                   (plist-get options :facts))
+                             speech))))
+            (pcase kind
+              ('readonly (should-error (call-interactively #'expand-abbrev)
+                                       :type 'buffer-read-only))
+              ('programmatic (should-not (expand-abbrev)))
+              ('none (should-not (call-interactively #'expand-abbrev)))
+              (_ (should (call-interactively #'expand-abbrev))
+                 (should (equal (buffer-string) "Place Manhattan tomorrow"))))))
+        (pcase kind
+          ('plain (should (equal speech '(("Manhattan" abbrev edit nil)))))
+          ('none (should (equal speech '(("No abbreviation to expand" abbrev state-change
+                                          (:events (operation-failed)))))))
+          (_ (should-not speech)))))))
+
+(ert-deftest emacsvox-core-space-deletion-only-cues-an-actual-edit ()
+  "A prefix can restrict deletion to the empty space before point."
+  (dolist (case '((delete-horizontal-space "a   b" 2 (4) "a   b")
+                  (delete-horizontal-space "a   b" 3 (4) "a  b")
+                  (delete-horizontal-space "a\t b" 2 nil "ab")
+                  (delete-horizontal-space "a\nb" 2 nil "a\nb")
+                  (delete-all-space "a \n b" 3 nil "ab")
+                  (delete-all-space "a \n b" 3 (4) "a\n b")))
+    (pcase-let ((`(,command ,input ,pos ,prefix ,output) case))
+      (with-temp-buffer
+        (insert input)
+        (goto-char pos)
+        (let ((current-prefix-arg prefix) events)
+          (cl-letf (((symbol-function 'emacsvox-icon)
+                     (lambda (icon) (push icon events)))
+                    ((symbol-function 'emacsvox-aural-submit-actions)
+                     (lambda (&rest args)
+                       (push (list (plist-get args :occasion) (plist-get args :facts)
+                                   (plist-get args :compatibility-actions))
+                             events))))
+            (call-interactively command)
+            (should (equal (buffer-string) output))
+            (should (equal events
+                           (unless (equal input output)
+                             (list (list 'edit '(:edit-operation deletion)
+                                         (list (emacsvox-aural-compatibility-icon
+                                                'delete-object)))))))
+            (setq events nil)
+            (funcall command)
+            (let ((buffer-read-only t))
+              (should-error (call-interactively command) :type 'buffer-read-only))
+            (should-not events)))))))
+
+(ert-deftest emacsvox-core-graphical-window-feedback-survives-interruption ()
+  "Finish interrupting old speech before the window cue and destination."
+  (skip-unless (display-graphic-p))
+  (let* ((target (generate-new-buffer "WindowTarget"))
+         (other (generate-new-buffer "OtherTarget"))
+         (tts-speaker-process (make-pipe-process :name "window-return" :noquery t))
+         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-speak-messages nil) (emacsvox-play-program nil)
+         (emacsvox-aural-plan-presented-hook nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (buffer (list target other))
+            (with-current-buffer buffer
+              (setq-local emacsvox-use-icons t)
+              (setq-local header-line-format nil)))
+          (delete-other-windows)
+          (switch-to-buffer target)
+          (cl-labels
+              ((check (command cue destination &rest arguments)
+                 (ert-info ((format "Feedback for %s" command))
+                   (let ((send (symbol-function 'process-send-string)) events)
+                     (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                               ((symbol-function 'process-send-string)
+                                (lambda (process packet)
+                                  (when (eq process tts-speaker-process)
+                                    (cond
+                                     ((equal packet "s\n") (push 'stop events))
+                                     ((string-search cue packet) (push 'cue events))
+                                     ((string-search (buffer-name destination) packet)
+                                      (push 'destination events))))
+                                  (funcall send process packet))))
+                       (let ((this-command command) (current-prefix-arg nil))
+                         (if arguments
+                             (apply #'funcall-interactively command arguments)
+                           (call-interactively command)))
+                       (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                     (should (eq (window-buffer) destination))
+                     (should (equal (nreverse events) '(stop cue destination)))))))
+            (check 'split-window-right "window-resize" target)
+            (set-window-buffer (next-window) other)
+            (check 'other-window "select-object" other)
+            (check 'delete-window "close-object" target)
+            (check 'split-window-below "window-resize" target)
+            (check 'delete-other-windows "window-resize" target)
+            (check 'switch-to-buffer "select-object" other other)
+            (check 'switch-to-buffer "select-object" target target)
+            (let ((buffer-read-only t))
+              (check 'emacsvox-speak-mode-line "unmodified-object" target))
+            (let* ((file (make-temp-file "WindowFile"))
+                   (visited (find-file-noselect file)))
+              (unwind-protect
+                  (progn
+                    (with-current-buffer visited (setq-local emacsvox-use-icons t))
+                    (check 'find-file "open-object" visited file)
+                    (set-buffer-modified-p t)
+                    (check 'emacsvox-speak-mode-line "modified-object" visited))
+                (with-current-buffer visited (set-buffer-modified-p nil))
+                (kill-buffer visited)
+                (delete-file file)))
+            (switch-to-buffer target)
+            (dolist (command '(kill-buffer kill-current-buffer))
+              (let ((source (generate-new-buffer "ClosingBuffer")))
+                (unwind-protect
+                    (progn
+                      (switch-to-buffer source)
+                      (if (eq command 'kill-buffer)
+                          (check command "close-object" target source)
+                        (check command "close-object" target))
+                      (should-not (buffer-live-p source)))
+                  (when (buffer-live-p source) (kill-buffer source)))))))
+      (delete-process tts-speaker-process)
+      (when (buffer-live-p target) (kill-buffer target))
+      (when (buffer-live-p other) (kill-buffer other)))))
+
+(ert-deftest emacsvox-core-graphical-display-buffer-verifies-window ()
+  "Report a displayed buffer once, with a safe label and a surviving cue."
+  (skip-unless (display-graphic-p))
+  (let* ((origin (generate-new-buffer "Window origin"))
+         (target (generate-new-buffer "PrivateWindow: Reader"))
+         (tts-speaker-process (make-pipe-process :name "display" :noquery t))
+         (emacsvox-last-message nil)
+         (tts-notify-process tts-speaker-process)
+         (tts-quiet nil) (tts-program "log-null") (emacsvox-play-program nil)
+         (emacsvox-speak-messages t) (inhibit-message nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history-limit 20))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer origin)
+          (with-current-buffer target
+            (setq-local header-line-format (propertize "PrivateWindow" 'secret t)
+                        buffer-read-only t))
+          (dolist (form '(automatic suppressed suppressed buffer name))
+            (delete-other-windows)
+            (setq-local emacsvox-use-icons t)
+            (let* ((emacsvox-aural-presentation-history nil)
+                   result writes plans
+                   (emacsvox-aural-plan-presented-hook
+                    (list (lambda (plan) (push plan plans)))))
+              (cl-letf (((symbol-function 'process-send-string)
+                         (lambda (process command)
+                           (when (eq process tts-speaker-process) (push command writes))))
+                        ((symbol-function 'tts-voice-reset-code) (lambda () "")))
+                (setq result
+                      (funcall (if (eq form 'automatic) #'funcall #'funcall-interactively)
+                               #'display-buffer
+                               (if (eq form 'name) (buffer-name target) target)
+                               (if (memq form '(automatic suppressed))
+                                   '((display-buffer-no-window) (allow-no-window . t))
+                                 '(display-buffer-pop-up-window))))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (let ((wire (apply #'concat (nreverse writes))))
+                (if (memq form '(automatic suppressed))
+                    (progn
+                      (should-not result)
+                      (should-not (get-buffer-window target))
+                      (should-not (string-match-p "open-object\\|Displayed" wire))
+                      (if (eq form 'automatic)
+                          (should-not (string-search "No window opened" wire))
+                        (should (string-match "No window opened" wire))
+                        (should-not (string-search "No window opened" wire (match-end 0)))
+                        (should (equal (plist-get
+                                        (emacsvox-aural-concrete-plan-facts (car plans)) :events)
+                                       '(operation-failed)))))
+                  (should (eq (window-buffer result) target))
+                  (should-not (eq result (selected-window)))
+                  (should (string-match "open-object" wire))
+                  (should-not (string-match-p "open-object\\|^s$" wire (match-end 0)))
+                  (should (string-match "Displayed hidden password" wire (match-end 0)))
+                  (should-not (string-search "Displayed" wire (match-end 0)))
+                  (should (string-match "Reader" wire (match-end 0)))
+                  (let* ((entry (car plans))
+                         (facts (emacsvox-aural-concrete-plan-facts entry))
+                         (context (emacsvox-aural-concrete-plan-context entry)))
+                    (should (eq (plist-get context :module) 'core))
+                    (should (eq (plist-get context :occasion) 'state-change))
+                    (should (eq (plist-get facts :role) 'buffer-entry))
+                    (should (memq 'read-only (plist-get facts :states)))))
+                (should-not (string-search "PrivateWindow" wire))
+                (should-not (string-search "PrivateWindow"
+                                           (prin1-to-string emacsvox-aural-presentation-history)))))))
+      (delete-process tts-speaker-process)
+      (kill-buffer origin)
+      (kill-buffer target))))
 
 (provide 'emacsvox-core-migration-tests)
 ;;; emacsvox-core-migration-tests.el ends here

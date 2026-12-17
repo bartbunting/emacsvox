@@ -47,7 +47,10 @@
 (declare-function emacsvox-aural-source-substring "emacsvox-aural-source"
                   (start end &optional buffer))
 
+(defvar emacsvox-aural-submission-facts)
+(defvar emacsvox-aural-submission-module)
 (defvar tts-program)
+(defvar tts-quiet)
 (defvar tts-speaker-process)
 (defvar tts-stop-immediately)
 
@@ -194,65 +197,76 @@ position retained after interruption reasonably close to audible playback."
                    (marker-position
                     (emacsvox--tracked-reading-session-current-end session))))
               (when end
+                ;; Completion can arrive while a shorter buffer is current.
                 (set-marker
-                 (emacsvox--tracked-reading-session-next session) end)
+                 (emacsvox--tracked-reading-session-next session) end
+                 (emacsvox--tracked-reading-session-buffer session))
                 (emacsvox--tracked-reading-set-point session end)))
             (emacsvox--tracked-reading-next generation))
         (emacsvox--tracked-reading-cancel)
         (when (eq status 'failed)
           (message "Tracked speech playback failed"))))))
 
+(defun emacsvox--tracked-reading-continuation (generation)
+  "Keep the source description for later chunks in GENERATION.
+Each chunk gets fresh source context.  Opening or focusing the object
+happened only once, at the start of the reading."
+  (let ((facts (copy-sequence emacsvox-aural-submission-facts))
+        (module emacsvox-aural-submission-module))
+    (cl-remf facts :events)
+    (lambda (identifier status)
+      (let ((emacsvox-aural-submission-facts facts)
+            (emacsvox-aural-submission-module module))
+        (emacsvox--tracked-reading-complete generation identifier status)))))
+
 (defun emacsvox--tracked-reading-next (generation)
   "Speak the next source chunk for tracked reading GENERATION."
-  (when-let* ((session emacsvox--tracked-reading-session))
-    (when
-        (= generation
-           (emacsvox--tracked-reading-session-generation session))
-      (let ((buffer (emacsvox--tracked-reading-session-buffer session)))
-        (if (not (buffer-live-p buffer))
-            (emacsvox--tracked-reading-cancel)
-          (with-current-buffer buffer
-            (let* ((limit-marker
-                    (emacsvox--tracked-reading-session-limit session))
-                   (next-marker
-                    (emacsvox--tracked-reading-session-next session))
-                   (limit (marker-position limit-marker))
-                   (next (marker-position next-marker)))
-              (if (not (and limit next))
-                  (emacsvox--tracked-reading-cancel)
-                (goto-char next)
-                (skip-chars-forward " \t\r\n" limit)
-                (while (and (< (point) limit) (invisible-p (point)))
-                  (goto-char (next-single-char-property-change (point) 'invisible nil limit))
-                  (skip-chars-forward " \t\r\n" limit))
-                (if (>= (point) limit)
-                    (emacsvox--tracked-reading-finish generation)
-                  (let* ((start (point))
-                         (end (emacsvox--tracked-reading-chunk-end limit))
-                         (text
-                          (emacsvox-aural-source-substring
-                           start end buffer))
-                         identifier)
-                    (set-marker
-                     (emacsvox--tracked-reading-session-current-start session)
-                     start)
-                    (set-marker
-                     (emacsvox--tracked-reading-session-current-end session)
-                     end)
-                    (emacsvox--tracked-reading-set-point session start)
-                    (let ((tts-stop-immediately nil))
-                      (setq
-                       identifier
-                       (tts-speak-tracked
-                        text
-                        (lambda (completed-identifier status)
-                          (emacsvox--tracked-reading-complete
-                           generation completed-identifier status)))))
-                    (if (integerp identifier)
-                        (setf
-                         (emacsvox--tracked-reading-session-identifier session)
-                         identifier)
-                      (emacsvox--tracked-reading-cancel))))))))))))
+  (when-let* ((session emacsvox--tracked-reading-session)
+              ((= generation (emacsvox--tracked-reading-session-generation session))))
+    (unwind-protect
+        (emacsvox--tracked-reading-submit session)
+      ;; Without a dispatch there will be no completion to retire the
+      ;; session.  Do not leave the next command to interrupt other speech.
+      (when (and (eq session emacsvox--tracked-reading-session)
+                 (not (integerp (emacsvox--tracked-reading-session-identifier
+                                 session))))
+        (emacsvox--tracked-reading-cancel)))))
+
+(defun emacsvox--tracked-reading-submit (session)
+  "Submit the next accessible chunk of SESSION or finish reading."
+  (let ((buffer (emacsvox--tracked-reading-session-buffer session)))
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer
+        (when-let* ((limit (marker-position
+                            (emacsvox--tracked-reading-session-limit session)))
+                    (next (marker-position
+                           (emacsvox--tracked-reading-session-next session)))
+                    ((not tts-quiet))
+                    ((<= (point-min) limit (point-max)))
+                    ((>= next (point-min))))
+          ;; Text appended during the final chunk can advance its end
+          ;; marker.  Leave point at the saved reading limit.
+          (goto-char (min next limit))
+          (skip-chars-forward " \t\r\n" limit)
+          (while (and (< (point) limit) (invisible-p (point)))
+            (goto-char
+             (next-single-char-property-change (point) 'invisible nil limit))
+            (skip-chars-forward " \t\r\n" limit))
+          (let ((generation (emacsvox--tracked-reading-session-generation session)))
+            (if (>= (point) limit)
+                (emacsvox--tracked-reading-finish generation)
+              (let* ((start (point))
+                     (end (emacsvox--tracked-reading-chunk-end limit))
+                     (text (emacsvox-aural-source-substring start end buffer))
+                     (tts-stop-immediately nil))
+                (set-marker
+                 (emacsvox--tracked-reading-session-current-start session) start)
+                (set-marker
+                 (emacsvox--tracked-reading-session-current-end session) end)
+                (emacsvox--tracked-reading-set-point session start)
+                (setf (emacsvox--tracked-reading-session-identifier session)
+                      (tts-speak-tracked
+                       text (emacsvox--tracked-reading-continuation generation)))))))))))
 
 (defun emacsvox-speak-rest-of-buffer ()
   "Speak from point to buffer end, tracking interrupt position by chunk.
@@ -266,6 +280,10 @@ the sentence-oriented chunk that was audible when interruption occurred."
   (if emacsvox--tracked-reading-session
       (emacsvox--tracked-reading-cancel t)
     (tts-stop 'all))
+  (emacsvox--tracked-reading-start))
+
+(defun emacsvox--tracked-reading-start ()
+  "Start reading on a capable server after the caller stops previous speech."
   (unless (process-live-p tts-speaker-process)
     (tts-initialize))
   (emacsvox-icon 'select-object)
@@ -274,7 +292,7 @@ the sentence-oriented chunk that was audible when interruption occurred."
          (session
           (emacsvox--make-tracked-reading-session
            :buffer (current-buffer)
-           :window (selected-window)
+           :window (get-buffer-window (current-buffer))
            :limit (copy-marker (point-max))
            :next (copy-marker position)
            :current-start (copy-marker position)

@@ -41,6 +41,7 @@
 (require 'emacsvox-aural-history)
 (require 'emacsvox-aural-planner)
 (require 'emacsvox-aural-source)
+(require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-schemes)
 
 (declare-function emacsvox-sounds-play-concrete-cue
@@ -66,6 +67,7 @@
                   "tts-lifecycle"
                   (marker-callback completion-callback semantic-actions))
 (declare-function tts-initialize "tts-speak" ())
+(declare-function tts-notify-process "tts-speak" ())
 (declare-function tts-voice-reset-code "tts-speak" ())
 
 (declare-function tts--preparation-output-guard "tts-lifecycle" (process))
@@ -715,7 +717,7 @@ one was signalled."
           :transaction-id transaction-id
           :condition (car-safe error-data)
           :error-message
-          (and error-data (error-message-string error-data)))))
+          (and error-data (emacsvox-aural--feedback-error-text error-data)))))
     (emacsvox-aural--delivery-note
      :failure-reason reason
      :disposition (if (eq (plist-get emacsvox-aural--delivery-result :write-status) 'uncertain)
@@ -725,13 +727,24 @@ one was signalled."
         (emacsvox-aural--call-independent-callback
          #'run-hook-with-args 'emacsvox-aural-delivery-failed-hook failure)
       (error
-       (message
-        "Emacsvox delivery failure hook failed: %s"
-        (error-message-string hook-error))))
-    (message
-     "Emacsvox discarded speech delivery to %s: %s"
-     (plist-get failure :process-name)
-     (or (plist-get failure :error-message) reason))
+       (let ((emacsvox-speak-messages nil))
+         (message
+          "Emacsvox delivery failure hook failed: %s"
+          (emacsvox-aural--feedback-error-text hook-error)))))
+    ;; Always display the diagnostic.  Retrying the failed process here
+    ;; can replace the original failure or start a new speech server.
+    (emacsvox-aural--call-independent-callback
+     (lambda ()
+       (let ((emacsvox-aural-submission-lane 'notification)
+             (emacsvox-speak-messages
+              (and (bound-and-true-p emacsvox-speak-messages)
+                   (processp tts-notify-process)
+                   (not (eq process tts-notify-process))
+                   (eq (tts-notify-process) tts-notify-process))))
+         (message
+          "Emacsvox discarded speech delivery to %s: %s"
+          (plist-get failure :process-name)
+          (or (plist-get failure :error-message) reason)))))
     nil))
 
 (defun emacsvox-aural--write-delivery-packet (process packet owners)
@@ -820,13 +833,12 @@ meaning.  Keep publication after observers so an explicit Stop can cancel it."
        (tts--preparation-cancelled
         (signal (car error-data) (cdr error-data)))
        (error
-        (emacsvox-aural-diagnostic-log-event
-         'presentation-observer-error
-         :condition (car error-data) :error-message (error-message-string error-data))
-        ;; Speaking this report would invoke the same faulty observers again.
-        (let ((emacsvox-speak-messages nil))
-          (message "Emacsvox presentation observer failed: %s"
-                   (error-message-string error-data)))))
+        ;; Do not speak this report through the same faulty observer.
+        (let ((text (emacsvox-aural--feedback-error-text error-data))
+              (emacsvox-speak-messages nil))
+          (emacsvox-aural-diagnostic-log-event
+           'presentation-observer-error :condition (car error-data) :error-message text)
+          (message "Emacsvox presentation observer failed: %s" text))))
      ;; A non-nil observer return must not stop the rest of this abnormal hook.
      nil)))
 
@@ -1047,7 +1059,11 @@ timelines with native replacement are never left pending."
               entries effects generation)
              (emacsvox-aural--delivery-note :stage 'scheduled :disposition 'scheduled)
              'pending)))
-	('urgent
+        ;; An ordered confirmation can request a stop too.  Flushing an
+        ;; older pending preview here would speak it before the result.
+	((or 'urgent
+             (guard (and emacsvox-aural-submission-controls-interruption
+                         (eq emacsvox-aural-submission-interruption-policy 'lane))))
 	 (emacsvox-aural-cancel-pending-deliveries owner)
 	 (when emacsvox-aural-submission-controls-interruption
            (tts--preparation-interrupt owner))

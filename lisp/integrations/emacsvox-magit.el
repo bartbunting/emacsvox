@@ -45,6 +45,8 @@
 (declare-function magit-region-values "magit-section" (&optional condition multiple))
 (declare-function magit-diff-scope "magit-diff" (&optional section strict))
 
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-speak-messages)
 (defvar git-commit-mode)
 (defvar magit-blame-mode)
 (defvar magit-buffer-file-name)
@@ -62,7 +64,6 @@
 (defvar transient-current-command)
 (defvar with-editor-post-cancel-hook)
 (defvar with-editor-post-finish-hook)
-(defvar ems--voiceify-overlays)
 
 ;;;  Map voices to faces:
 
@@ -1839,6 +1840,33 @@ When ASYNCHRONOUS is non-nil, use process facts for terminal states."
       (apply original arguments)
     (emacsvox-magit--call-synchronous-operation original arguments)))
 
+(defun emacsvox--advice-magit-msg-around (original format-string &rest args)
+  "Keep the command line on screen when Emacsvox announces the start.
+Pass FORMAT-STRING and ARGS to ORIGINAL without consuming the command
+marker needed by the process adapter."
+  (let ((operation ems--interactive-fn-name))
+    (if (and (equal format-string "Running %s %s")
+             (or emacsvox-magit--git-results
+                 (and operation
+                      (not (memq operation emacsvox-magit--dedicated-view-targets))
+                      (not (memq operation emacsvox-magit--dedicated-operation-targets)))))
+        (let ((emacsvox-speak-messages nil)) (apply original format-string args))
+      (apply original format-string args))))
+
+(defun emacsvox--advice-magit-process-sentinel-around (original process event)
+  "Leave completion speech to the Git command that owns PROCESS.
+Preserve other messages, including errors from ORIGINAL handling EVENT."
+  (if (not (or (process-get process 'emacsvox-magit-collected)
+               (process-get process 'emacsvox-magit-operation)))
+      (funcall original process event)
+    (let* ((done (concat (capitalize (process-name process)) " finished"))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal args (list done))
+                  (and outer (funcall outer args result))))))
+      (funcall original process event))))
+
 (defun emacsvox--advice-magit-start-process-around
     (original program &optional input &rest arguments)
   "Present an asynchronous process started by an interactive Magit command."
@@ -1996,6 +2024,10 @@ When ASYNCHRONOUS is non-nil, use process facts for terminal states."
           emacsvox--advice-magit-git-around)
          (magit-run-git-with-input
           emacsvox--advice-magit-run-git-with-input-around)
+         (magit-msg
+          emacsvox--advice-magit-msg-around)
+         (magit-process-sentinel
+          emacsvox--advice-magit-process-sentinel-around)
          (magit-start-process
           emacsvox--advice-magit-start-process-around)
          (magit-process-kill
@@ -2058,14 +2090,12 @@ When ASYNCHRONOUS is non-nil, use process facts for terminal states."
              (emacsvox-aural-face-names (overlay-get overlay 'face))
              (emacsvox-aural-face-names (overlay-get overlay 'font-lock-face))))))))
 
-(defun emacsvox-magit--preserve-highlighted-source (original overlay &rest arguments)
-  "Call legacy overlay adapter ORIGINAL without mirroring Magit focus voices.
-OVERLAY and ARGUMENTS are passed unchanged.  Source faces and deliberate
-personality properties remain authoritative, including custom hash voices."
-  (let ((ems--voiceify-overlays
-         (and ems--voiceify-overlays
-              (not (emacsvox-magit--focus-overlay-p overlay)))))
-    (apply original overlay arguments)))
+(defun emacsvox-magit--preserve-highlighted-source (original overlay face)
+  "Use ORIGINAL to resolve FACE unless OVERLAY represents Magit focus.
+Keep deliberate personalities, including custom hash voices, during
+highlight creation, movement and removal."
+  (unless (emacsvox-magit--focus-overlay-p overlay)
+    (funcall original overlay face)))
 
 (defun emacsvox-magit--source-faces (original &optional position buffer)
   "Capture source faces through ORIGINAL at POSITION in BUFFER.
@@ -2087,11 +2117,10 @@ with Magit navigation about the source text's voices."
               #'emacsvox-magit--source-faces))
 
 (with-eval-after-load 'emacsvox-advice
-  (dolist (target '(emacsvox--advice-overlay-put-after
-                    emacsvox--advice-delete-overlay-before
-                    emacsvox--advice-move-overlay-before))
-    (unless (advice-member-p #'emacsvox-magit--preserve-highlighted-source target)
-      (advice-add target :around #'emacsvox-magit--preserve-highlighted-source))))
+  (unless (advice-member-p #'emacsvox-magit--preserve-highlighted-source
+                           'emacsvox--overlay-voice)
+    (advice-add 'emacsvox--overlay-voice :around
+                #'emacsvox-magit--preserve-highlighted-source)))
 
 ;;; Repository list:
 

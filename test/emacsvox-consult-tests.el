@@ -30,5 +30,34 @@
       (emacsvox--advice-consult-buffer-other-window-after))
     (should (equal (nreverse events) '(open-object mode-line)))))
 
+(ert-deftest emacsvox-consult-graphical-async-indicator-voices ()
+  "Resolve the glyph that Consult actually displays in the minibuffer."
+  (skip-unless (display-graphic-p))
+  (let ((sink (funcall (consult--async-indicator) #'ignore))
+        (unread-command-events (list ?\r))
+        (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+        indicators)
+    (minibuffer-with-setup-hook
+        (lambda ()
+          (funcall sink 'setup)
+          (unwind-protect
+              (dolist (state '(running finished failed))
+                (funcall sink (vector 'indicator state))
+                (push (get-char-property (- (minibuffer-prompt-end) 2) 'display)
+                      indicators))
+            (funcall sink 'destroy)))
+      (read-from-minibuffer "Search: "))
+    (let ((voice-lock-mode t))
+      (should
+       (equal
+        (mapcar
+         (lambda (glyph)
+           (let* ((text (emacsvox-aural-prepare-text glyph))
+                  (plan (get-text-property 0 emacsvox-aural-concrete-plan-property text)))
+             (emacsvox-aural-concrete-content-voice-request
+              (emacsvox-aural-concrete-plan-content plan))))
+         (nreverse indicators))
+        '(animate monotone lighten))))))
+
 (provide 'emacsvox-consult-tests)
 ;;; emacsvox-consult-tests.el ends here

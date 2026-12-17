@@ -147,7 +147,7 @@
         (with-temp-buffer
           (insert "a[[[b")
           (tts-handle-repeating-patterns punctuation)
-          (should (equal (buffer-string) (if (eq punctuation 'all) "a aw 3 [b" "ab")))))
+          (should (equal (buffer-string) (if (eq punctuation 'all) "a aw 3 [ b" "a b")))))
       (let ((tts-speaker-process (make-pipe-process :name "repeat-preview" :noquery t)) heard)
         (unwind-protect
             (cl-letf (((symbol-function 'emacsvox-aural-ui--read-choice)

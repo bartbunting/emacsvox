@@ -67,6 +67,7 @@
 ;; End cross-module declarations.
 (require 'subr-x)
 (require 'emacsvox-preamble)
+(require 'emacsvox-mail-quotes)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-shr)
 
@@ -90,26 +91,10 @@
       (list #'emacsvox-shr--table-snapshot #'emacsvox-notmuch--table-submit
             emacsvox-notmuch--table-reading-map))
 
-(defun emacsvox-notmuch--mark-blockquote (renderer dom)
-  "Mark the quotation text produced by RENDERER for DOM."
-  (let ((start (point)))
-    (funcall renderer dom)
-    (let ((end (point)))
-      (save-excursion
-        (goto-char start)
-        (skip-chars-forward "\n" end)
-        (put-text-property (point) end 'emacsvox-notmuch-quotation t)))))
-
 (defun emacsvox-notmuch--render-html-quotations (original &rest args)
   "Keep blockquote boundaries when ORIGINAL renders an HTML mail part."
-  (let* ((renderer (or (cdr (assq 'blockquote shr-external-rendering-functions))
-                       #'shr-tag-blockquote))
-         (shr-external-rendering-functions
-          (if (derived-mode-p 'notmuch-show-mode)
-              (cons (cons 'blockquote (apply-partially
-                                       #'emacsvox-notmuch--mark-blockquote renderer))
-                    shr-external-rendering-functions)
-            shr-external-rendering-functions)))
+  (if (derived-mode-p 'notmuch-show-mode)
+      (emacsvox-mail-quotes--render-html original args 'emacsvox-notmuch-quotation)
     (apply original args)))
 
 (defun emacsvox-notmuch--quotation-ranges ()

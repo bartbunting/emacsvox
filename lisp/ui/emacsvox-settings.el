@@ -157,6 +157,8 @@
     ("Menu navigation and announcements" emacsvox-aural-menu emacsvox-aural-menu-navigation "m")
     ("Output volumes" emacsvox-aural-menu emacsvox-aural-menu-sounds "t")
     ("Line and boundary cues" emacsvox-aural-menu emacsvox-aural-menu-line-cues "b")
+    ("Mail quote depth, voices, tones and earcons in Message, Notmuch and Gnus"
+     emacsvox-mail-quote-settings emacsvox-mail-quote-settings "1")
     ("Notification routing and history" emacsvox-output-settings emacsvox-output-settings "r")
     ("Spatial output and separation" emacsvox-output-settings emacsvox-output-settings "d")
     ("Sound packs" emacsvox-aural-menu emacsvox-aural-menu-sounds "p")

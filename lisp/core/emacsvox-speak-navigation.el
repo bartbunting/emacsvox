@@ -46,17 +46,16 @@
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 
 (defun emacsvox-goto-percent (percent)
-  "Move to end  PERCENT of buffer like in View mode.
-Display is centered at point.
-Also set the mark at the position where point was."
+  "Move PERCENT of the way through the accessible buffer and read the line.
+Save the old position as the mark and center the display at point."
   (interactive "nPercent:")
   (push-mark)
-  (goto-char
-   (if percent
-       (+ (point-min)
-          (floor (* (- (point-max) (point-min)) 0.01
-                    (max 0 (min 100 (prefix-numeric-value percent))))))
-     (point-max)))
+  (let ((value (cond ((null percent) 100)
+                     ((numberp percent) percent)
+                     (t (prefix-numeric-value percent)))))
+    ;; Multiply before dividing so an exact line boundary stays exact.
+    (goto-char (+ (point-min)
+                  (floor (* (- (point-max) (point-min)) (max 0 (min 100 value))) 100))))
   (recenter)
   (emacsvox-icon 'large-movement)
   (emacsvox-speak-line))
@@ -203,30 +202,44 @@ Signal a user error without moving at the accessible buffer beginning."
 (defun emacsvox-speak-current-column ()
   "Speak the current column."
   (interactive)
-  (message "Column %d" (current-column)))
+  (emacsvox-speak--status-report
+   (format "Column %d" (current-column)) (called-interactively-p 'interactive)))
 
 (defun emacsvox-speak-current-percentage ()
-  "Announce the percentage into the current buffer."
+  "Announce the percentage into the accessible part of the buffer."
   (interactive)
-  (message "Point is  %d%% into  the current buffer"
-           (emacsvox-get-current-percentage-into-buffer)))
+  (emacsvox-speak--status-report
+   (format "Point is %s into the %s buffer"
+           (emacsvox-speak--position-percentage)
+           (if (buffer-narrowed-p) "narrowed" "current"))
+   (called-interactively-p 'interactive)))
+
+(defun emacsvox-speak--mark-position (marker)
+  "Return MARKER's accessible position in this buffer or report a user error."
+  (unless (and (markerp marker) (eq (marker-buffer marker) (current-buffer)))
+    (user-error "No such mark in this buffer"))
+  (let ((pos (marker-position marker)))
+    (unless (<= (point-min) pos (point-max))
+      (user-error "Mark is outside the narrowed region"))
+    pos))
 
 (defun emacsvox-mark-backward-mark ()
   "Cycle backward through the mark ring.
 To cycle forward, use pop-to-mark-command bound to \\[pop-to-mark-command] "
   (interactive)
 
-  (unless mark-ring (error "Mark ring is empty."))
-  (let ((target (elt mark-ring (1- (length mark-ring)))))
-    (when target
-      (setq mark-ring
-            (cons (copy-marker (mark-marker))
-                  (nbutlast mark-ring 1)))
-      (set-marker (mark-marker) (point) (current-buffer))
-      (goto-char (marker-position target))
-      (move-marker target nil)
-      (when (called-interactively-p 'interactive)
-        (emacsvox-mark-speak-mark-line)))))
+  (unless mark-ring (user-error "Mark ring is empty"))
+  (let* ((target (car (last mark-ring)))
+         ;; A jump outside the restriction would silently stop at its edge.
+         (position (emacsvox-speak--mark-position target))
+         (previous (when (mark t) (copy-marker (mark-marker)))))
+    (setq mark-ring (butlast mark-ring))
+    (when previous (push previous mark-ring))
+    (set-marker (mark-marker) (point) (current-buffer))
+    (goto-char position)
+    (move-marker target nil)
+    (when (called-interactively-p 'interactive)
+      (emacsvox-mark-speak-mark-line))))
 
 ;;; Repeat Mode:
 ;; See https://karthinks.com/software/it-bears-repeating/
@@ -261,15 +274,9 @@ To cycle forward, use pop-to-mark-command bound to \\[pop-to-mark-command] "
 
 ;;; go top or bottom
 (defun emacsvox-beginning-or-end ()
-  "Move to start or end of buffer."
+  "Move to the start of the buffer or, if already there, to the end."
   (interactive)
-  (cond
-   ((= (point) (point-min)) (call-interactively 'end-of-buffer))
-   ((= (point) (point-max)) (call-interactively 'beginning-of-buffer))
-   (t (call-interactively 'beginning-of-buffer)))
-  (when (called-interactively-p 'interactive)
-    (tts-notify
-     (format "%s%%" (emacsvox-get-current-percentage-into-buffer)))))
+  (call-interactively (if (bobp) #'end-of-buffer #'beginning-of-buffer)))
 
 ;;; Smarter selective-display:
 

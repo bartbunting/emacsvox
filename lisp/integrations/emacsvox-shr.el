@@ -42,9 +42,25 @@
 (defvar-local emacsvox-eww-a-speaker nil
   "Specialized link speaker.")
 
+(defun emacsvox--advice-shr-urlify-after (start &rest _)
+  "Keep the link at START distinct from an adjacent one-letter link."
+  ;; SHR finds the next change of `shr-tab-stop'.  Two adjacent t
+  ;; values would make the second destination unreachable.
+  (when (and (> start (point-min)) (< start (point))
+             (get-text-property (1- start) 'shr-tab-stop)
+             (get-text-property start 'shr-tab-stop))
+    (put-text-property start (1+ start) 'shr-tab-stop start)))
+
+(advice-add 'shr-urlify :after #'emacsvox--advice-shr-urlify-after
+            '((name . emacsvox)))
+
+(defvar emacsvox-shr--link-origin nil
+  "Position before the current SHR link command.")
+
 (defun emacsvox--advice-shr-link-message-around (original &rest arguments)
   "Keep SHR's URL echo visible without speaking a duplicate notification."
-  (let ((ems--message-filter
+  (let ((emacsvox-shr--link-origin (point))
+        (ems--message-filter
          (concat
           (when ems--message-filter
             (concat "\\(?:" ems--message-filter "\\)\\|"))
@@ -60,7 +76,10 @@
   `(progn
      (defun ,function (&rest _)
        "Speak the styled label after interactive HTML link navigation."
-       (when (ems-interactive-p ',target)
+       (when (and (ems-interactive-p ',target)
+                  emacsvox-shr--link-origin
+                  (/= (point) emacsvox-shr--link-origin)
+                  (get-text-property (point) 'shr-tab-stop))
          (if emacsvox-eww-a-speaker
              (funcall emacsvox-eww-a-speaker)
            (emacsvox-speak-region

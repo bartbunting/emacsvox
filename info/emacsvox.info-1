@@ -5769,12 +5769,11 @@ pack.
 
    For waveform, pitch sweep and envelope adjustments, use the *note
 shared tone editor: spelling-tone-editor.  Spelling, capitalisation,
-indentation, wrapped rows, line conditions, tree levels and *note Caps
-Lock reminders: caps-lock-feedback. open it from their respective
-settings.  Its controls are shared, while each destination has its own
-scope and saving rules.  For tree entry, exit and depth feedback, follow
-*note Read and customise text trees: agent-shell-text-trees.  General
-personal-rule editing retains its own controls.
+indentation, wrapped rows, line conditions, tree levels, *note mail
+quotations: mail-quotation-levels. and *note Caps Lock reminders:
+caps-lock-feedback. use the same controls.  Each has its own scope and
+saving rules.  For tree entry, exit and depth feedback, follow *note
+Read and customise text trees: agent-shell-text-trees.
 
 * Menu:
 
@@ -5817,10 +5816,59 @@ including an applied change.  Line cues use the presentation-rule store
 because they match line conditions.  These controls change cue output,
 not classification of separators or decorated lines.
 
+8.10.2 Choose how quoted mail sounds
+------------------------------------
+
+A change of voice helps you follow a reply quoted inside another reply.
+Message, Notmuch and Gnus share four choices.  The nearest quotation,
+usually marked with one greater-than sign, uses ‘bolden-medium’.  A
+quotation inside it uses ‘lighten’.  The third level uses
+‘lighten-extra’, and the fourth and deeper levels use ‘smoothen’.  These
+names follow your active voice palette.
+
+   Press ‘C-e H o m’ for _Mail quotation levels_, then ‘1’ to ‘4’ for
+the depth you want to change.  Each level opens on _Shared_.  Press ‘v’
+to choose a voice, ‘e’ to choose an earcon or ‘t’ to design a tone.  An
+earcon or tone introduces the quotation and leaves its words in the
+ordinary reading voice.  Links and emphasis can still have their own
+voices.
+
+   Try an earcon for the second level in Notmuch alone.
+
+  1. Open ‘C-e H o m 2’.  Press ‘<SPC>’ to hear a sample of the shared
+     choice.
+  2. Press ‘n’ for Notmuch, then ‘e’.  Choose ‘item’ and press ‘<RET>’.
+  3. Press ‘<SPC>’ to hear the earcon and the sample “Can we meet on
+     Tuesday?” Lowercase ‘s’ stops the sample.  Preview enables icons
+     temporarily.  To hear the earcon in your mail, enable auditory
+     icons.
+  4. Press ‘a’ and ‘<SPC>’ to compare the shared choice.  Press ‘n r’ to
+     make Notmuch follow it again, or ‘q’ to leave without applying the
+     draft.
+
+   Use ‘m’ for composing in Message mode, including replies from
+Notmuch, and ‘g’ for reading Gnus articles.  A choice for one mode takes
+precedence over _Shared_ at that depth.  In a mode, ‘r’ removes its
+override.  In _Shared_, ‘r’ restores the bundled voice and keeps any
+mode overrides.
+
+   If you choose ‘t’, use the *note shared tone editor:
+spelling-tone-editor.  Press ‘<SPC>’ for the tone alone or capital ‘P’
+to hear it with the sample.  Here both ‘A’ and ‘W’ keep the tone in the
+quotation draft.  Return with ‘q’ to apply or save the level.
+
+   In the level menu, capital ‘A’ applies all four displayed choices for
+this session.  Capital ‘S’ saves and applies them as personal feedback
+rules, replacing any temporary choices at this level.  Other levels stay
+unchanged.  Capital ‘D’ reloads the active choices.  Leaving with ‘q’ or
+‘C-q’ discards pending edits.  To reverse a change you already applied,
+restore the previous choice and apply it again.  Save again if you
+changed a saved choice.
+
 
 File: emacsvox.info,  Node: Sound Pack Walkthrough,  Next: Changing One Sound,  Up: Sounds And Space
 
-8.10.2 Walkthrough: Try A Sound Pack
+8.10.3 Walkthrough: Try A Sound Pack
 ------------------------------------
 
   1. Open ‘C-e H o p’ and note the active pack.  Select another of kind
@@ -5847,7 +5895,7 @@ To suppress the cue or change when it plays, use its feedback rule.
 
 File: emacsvox.info,  Node: Changing One Sound,  Next: Changing Tones,  Prev: Sound Pack Walkthrough,  Up: Sounds And Space
 
-8.10.3 Walkthrough: Silence One Cue
+8.10.4 Walkthrough: Silence One Cue
 -----------------------------------
 
   1. Repeat the action producing the cue, then open ‘C-e H f h’.  Select
@@ -5876,7 +5924,7 @@ change: (emacsvox)Guided Feedback Changes.
 
 File: emacsvox.info,  Node: Changing Tones,  Next: Spatial Presentation Controls,  Prev: Changing One Sound,  Up: Sounds And Space
 
-8.10.4 Change A Blank-Line Tone
+8.10.5 Change A Blank-Line Tone
 -------------------------------
 
 This changes a tone actually present in recorded feedback, not every
@@ -5906,7 +5954,7 @@ missing component from appearance.
 
 File: emacsvox.info,  Node: Spatial Presentation Controls,  Next: Personal Sound Packs,  Prev: Changing Tones,  Up: Sounds And Space
 
-8.10.5 Adjust Spatial Presentation
+8.10.6 Adjust Spatial Presentation
 ----------------------------------
 
 Open ‘C-e H D s’ to inspect reported speech/cue capabilities, then
@@ -5954,118 +6002,3 @@ capability still apply.  Use Customize's Apply or Save actions
 deliberately.  To return to built-in behaviour, choose _Normal_ in
 Direction mapping and save if you also want to replace a saved custom
 function.
-
-
-File: emacsvox.info,  Node: Personal Sound Packs,  Prev: Spatial Presentation Controls,  Up: Sounds And Space
-
-8.10.6 Inspect And Maintain A Personal Sound Pack
--------------------------------------------------
-
-In the manager, ‘o’ opens the directory and ‘g’ rescans.  For a
-discovered personal pack, ‘e’ edits summary, parent, coverage profiles,
-and default spatialisation.  Built-ins are read-only.  Editing metadata
-saves immediately; this is not a retained voice-editor draft.
-
-   Coverage profiles declare cue sets for validation, not working
-Presentation Profiles.  Native assets belong to the pack; effective ones
-include inherited and fallback cues.  Validation and details explain
-those sources.
-
-   Use the cue browser's ‘a’ to replace a cue from the recording
-library.  Its _Availability_ distinguishes explicit assignments from
-native files and inherited sounds.  Assigned recordings show their names
-in ‘Recording / file’; row speech includes the name and provider.  The
-manager does not record or edit audio, or create a pack through a
-wizard.  For a new personal pack directory, see *note Authoring Sound
-Packs: (emacsvox)Authoring Sound Packs. in the Developer Guide.
-
-8.10.7 Browse recordings and assign them to cues
-------------------------------------------------
-
-Open ‘C-e H o l’ for the recording library, or run ‘M-x
-emacsvox-sound-library’.  The default directory is
-‘~/.emacsvox/sounds/library/’; change it through ‘M-x customize-option
-<RET> emacsvox-sound-library-directory <RET>’.  Put Ogg, WAV, MP3 or
-FLAC files there, optionally in collection subdirectories, then press
-‘g’ to rescan.  ‘i’ imports a copy into a named collection and leaves
-its source intact.  Adding files does not create cues or assign them to
-events.
-
-   Up and Down move between recordings and, by default, play each
-recording alongside its row announcement.  Left and Right read names,
-collections, durations and known assignments without replaying the
-recording.  ‘<SPC>’ or ‘P’ replays the current recording and ‘S’ stops.
-
-   To change automatic playback, open _Library preview_ with ‘C-e H o
-L’, or choose it from the library's ‘C-c C-a’ Actions menu.  Choose
-_Off_, _Before announcement_, _Alongside announcement_ or _After
-announcement_.  Arrows explain choices without applying them; ‘<RET>’
-applies the selected choice to all library buffers.  ‘S’ saves it across
-restarts and ‘q’ returns.  Off still allows explicit replay with ‘<SPC>’
-or ‘P’.  Before and After require Omnivox timeline support: Before
-finishes the recording before speaking; After finishes speaking before
-playing the recording.  Moving again cancels the previous sequence.
-Alongside also supports external audio players, which control their own
-playback.
-
-   ‘/’ filters names and collections; an empty search restores all rows.
-‘u’ filters recordings without saved assignments; it also keeps pending
-choices visible so you can review them.  Duration is shown when the
-optional ‘ffprobe’ program is available.  Playback still depends on your
-audio backend.  Identical file bytes appear once, even under several
-names.
-
-   To assign several sounds in a writable personal pack:
-
-  1. Select a recording in the library and press ‘a’ to choose the
-     destination pack and cue.  This queues the recording without
-     saving.  Alternatively, open ‘C-e H o p’, select the pack, then
-     ‘<RET>’ for its cues.  Find the cue and press ‘a’ to open the
-     library, then ‘<RET>’ to queue a recording.
-  2. The row shows and speaks _Pending_ with the pack and cue.  ‘<SPC>’
-     previews the row; ‘C’ plays the saved sound for the current cue.
-     Browse and press ‘<RET>’ to replace that cue's pending choice.
-     Saved cue assignments stay unchanged.
-  3. To assign another cue, select another recording and press ‘a’
-     again.  Choose the cue; the pack stays the same.  You stay in the
-     same buffer, and earlier choices remain pending.  Repeat for as
-     many cues as needed.  The header shows the current cue and the
-     number of pending changes.
-  4. Press ‘W’ to save all pending changes together.  Their status
-     becomes _Saved_.  Speech confirms the number of assignments, the
-     pack and whether it is active.  An active pack uses the saved
-     sounds; an inactive pack stays inactive.
-  5. Press ‘q’ to return to the opening menu or cue row.  This discards
-     any changes still pending and announces how many were discarded.
-     Saved assignments stay in place.  Reopen the library to choose a
-     different pack.
-
-   A recording can serve several cues.  Its row lists each pending and
-saved assignment separately.  Replacing one pending choice leaves the
-other cues' choices intact.  Until Save, an old recording still shows
-its saved assignment because that is the sound currently used.
-
-   To restore inheritance, open that cue's assignment and press ‘R’.
-This queues Reset to parent alongside any other pending changes.  ‘W’
-saves them together, skipping that cue's local assignment and revealing
-its parent or fallback while retaining original audio files.  Select and
-save another recording to replace it again.  If the pack or a candidate
-changes while pending, Save refuses the stale edit and leaves the whole
-batch unsaved.  Cancel, refresh and reopen it.
-
-   Saved assignments copy audio into the pack.  Renaming or removing the
-library source cannot break that copy.  To move a pack, copy its whole
-directory and retain its parent packs; the library is not required for
-playback.  Older filename-based packs continue to work.  A saved
-assignment takes precedence over their local file for that cue.
-
-   ‘o’ opens the library directory for file management.  ‘d’ deletes the
-selected library file after confirmation, refusing recordings assigned
-in known packs or pending in the current buffer.  Assignment reporting
-covers configured packs, not copies elsewhere.  Original imports outside
-the library and audio copied into packs remain intact.
-
-   This browser does not upload audio to a remote speech host.  Personal
-library paths outside the configured workstation sound root cannot be
-previewed through the remote resource route.  Use local playback for
-those recordings; remote resource installation remains a separate task.

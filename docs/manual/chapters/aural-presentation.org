@@ -2078,11 +2078,10 @@ independent of sampled files and the active pack.
 
 For waveform, pitch sweep and envelope adjustments, use the
 [[spelling-tone-editor][shared tone editor]]. Spelling, capitalisation, indentation, wrapped rows,
-line conditions, tree levels and [[caps-lock-feedback][Caps Lock reminders]] open it from their respective settings.
-Its controls are shared, while each destination has its own scope and saving
-rules. For tree entry, exit and depth feedback, follow
-[[agent-shell-text-trees][Read and customise text trees]]. General personal-rule editing retains its
-own controls.
+line conditions, tree levels, [[mail-quotation-levels][mail quotations]] and [[caps-lock-feedback][Caps Lock reminders]] use
+the same controls. Each has its own scope and saving rules.
+For tree entry, exit and depth feedback, follow
+[[agent-shell-text-trees][Read and customise text trees]].
 
 *** Tune line and boundary cues from the menu
 :PROPERTIES:
@@ -2114,6 +2113,58 @@ unapplied editor adjustments and returns to the same /Edit tone/ control.
 The parent menu's ~q~ retains its draft, including an applied change. Line cues
 use the presentation-rule store because they match line conditions. These
 controls change cue output, not classification of separators or decorated lines.
+
+*** Choose how quoted mail sounds
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+<<mail-quotation-levels>>
+
+#+cindex: quoted mail, voices and sounds
+#+cindex: quotation levels, mail
+#+findex: emacsvox-mail-quote-settings
+
+A change of voice helps you follow a reply quoted inside another reply.
+Message, Notmuch and Gnus share four choices. The nearest quotation,
+usually marked with one greater-than sign, uses =bolden-medium=. A quotation
+inside it uses =lighten=. The third level uses =lighten-extra=, and the
+fourth and deeper levels use =smoothen=. These names follow your active
+voice palette.
+
+Press ~C-e H o m~ for /Mail quotation levels/, then ~1~ to ~4~ for the
+depth you want to change. Each level opens on /Shared/. Press ~v~ to
+choose a voice, ~e~ to choose an earcon or ~t~ to design a tone. An earcon
+or tone introduces the quotation and leaves its words in the ordinary
+reading voice. Links and emphasis can still have their own voices.
+
+Try an earcon for the second level in Notmuch alone.
+
+1. Open ~C-e H o m 2~. Press ~SPC~ to hear a sample of the shared choice.
+2. Press ~n~ for Notmuch, then ~e~. Choose =item= and press ~RET~.
+3. Press ~SPC~ to hear the earcon and the sample “Can we meet on Tuesday?”
+   Lowercase ~s~ stops the sample. Preview enables icons temporarily.
+   To hear the earcon in your mail, enable auditory icons.
+4. Press ~a~ and ~SPC~ to compare the shared choice. Press ~n r~ to make
+   Notmuch follow it again, or ~q~ to leave without applying the draft.
+
+Use ~m~ for composing in Message mode, including replies from Notmuch,
+and ~g~ for reading Gnus articles. A choice for one mode takes precedence
+over /Shared/ at that depth. In a mode, ~r~ removes its override. In
+/Shared/, ~r~ restores the bundled voice and keeps any mode overrides.
+
+If you choose ~t~, use the [[spelling-tone-editor][shared tone editor]]. Press ~SPC~ for the tone
+alone or capital ~P~ to hear it with the sample. Here both ~A~ and ~W~
+keep the tone in the quotation draft. Return with ~q~ to apply or save
+the level.
+
+In the level menu, capital ~A~ applies all four displayed choices for
+this session. Capital ~S~ saves and applies them as personal feedback
+rules, replacing any temporary choices at this level. Other levels stay
+unchanged. Capital ~D~ reloads the active choices. Leaving with ~q~ or
+~C-q~ discards pending edits. To reverse a change you already applied,
+restore the previous choice and apply it again. Save again if you changed
+a saved choice.
 
 *** Walkthrough: Try A Sound Pack
 :PROPERTIES:
@@ -2706,9 +2757,10 @@ including tone timing and shape, and the shared tone volume through Customize.
 
 Spelling feedback, each capitalisation beep menu, indentation's pitch-tone
 settings and the five line-condition menus open this editor with capital ~E~.
-Wrapped-row feedback, [[caps-lock-feedback][Caps Lock reminders]] and [[agent-shell-text-trees][tree level feedback]] also use it;
-Caps Lock settings opens it with ~e~, and the tree's Level changes menu uses
-capital ~T~. The title identifies the cue and scope.
+Wrapped-row feedback also uses it. In [[caps-lock-feedback][Caps Lock settings]] press ~e~, in the
+[[agent-shell-text-trees][tree level changes menu]] press capital ~T~, and in a [[mail-quotation-levels][mail quotation level]]
+press lowercase ~t~. The title identifies the cue and scope.
+
 In a personal rule, expand a tone under /Before content/ or /After content/
 and open /Design tone/. ~SPC~ plays the tone alone and ~P~ previews the rule.
 ~A~ stages the edit in that rule. ~W~ commits all working rules to the
@@ -2716,11 +2768,12 @@ parent editor's scope. A named tone keeps its reference when you change
 only its volume or shape. Changing its pitch or duration gives this action
 its own values. For a tone calculated from facts, edit its fields in the
 rule panel.
+
 Waveform, pitch sweep and envelope controls accompany pitch, duration and
 individual volume. Adjustments affect only a private draft until you apply
-or save it using the destination's labelled actions. For trees, those actions
-keep the tone in the pending Trees draft; return to Trees to apply or save
-that draft.
+or save it using the destination's labelled actions. For trees and mail
+quotations, those actions keep the tone in the parent draft. Return to
+the parent menu to apply or save that draft.
 
 The exercise below uses global spelling at ~C-e H s f E~. Its timing stays
 in Spelling feedback at ~C-e H s f m~; voice, earcon and tone enablement also

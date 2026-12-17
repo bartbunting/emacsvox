@@ -34,5 +34,17 @@
       (emacsvox--advice-combobulate-navigate-next-after))
     (should (equal (nreverse events) '(select-object line)))))
 
+(ert-deftest emacsvox-combobulate-active-indicator-voice ()
+  "The current level gets a distinct voice in a real indicator."
+  (let* ((voice-lock-mode t)
+         (indicator (combobulate-display-indicator 1 3 nil nil "Here" "Other"))
+         (prepared (emacsvox-aural-prepare-text indicator)))
+    (dolist (sample '(("Here" animate) ("Other" bolden)))
+      (let* ((pos (string-search (car sample) prepared))
+             (plan (get-text-property pos emacsvox-aural-concrete-plan-property prepared)))
+        (should (eq (emacsvox-aural-concrete-content-voice-request
+                     (emacsvox-aural-concrete-plan-content plan))
+                    (cadr sample)))))))
+
 (provide 'emacsvox-combobulate-tests)
 ;;; emacsvox-combobulate-tests.el ends here

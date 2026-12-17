@@ -86,6 +86,9 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+(require 'text-property-search)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (require 'emacsvox-xslt)
 (eval-when-compile (require 'derived)
                    (require 'g-utils))
@@ -225,14 +228,16 @@ Optional argument `noauth' says no user auth needed."
               emacsvox-bookshare-user-id
               emacsvox-bookshare-api-key)))))
 
+(defun emacsvox-bookshare--result-uri (url)
+  "Return the part of URL before the account path or API key."
+  (substring url 0 (string-match "[?#]\\|/for/" url)))
+
 (defun emacsvox-bookshare-destruct-rest-url (url)
-  "Return operator and operand used to construct this REST end-point."
-  
-  (let* ((start (length emacsvox-bookshare-api-base))
-         (end (string-match "for/" url)))
-    (nthcdr 2
-            (split-string
-             (substring url start end) "/" 'no-null))))
+  "Return the operation and search terms for display."
+  (nthcdr 2 (split-string
+             (substring (emacsvox-bookshare--result-uri url)
+                        (length emacsvox-bookshare-api-base))
+             "/" 'no-null)))
 
 (defun emacsvox-bookshare-download-url (id fmt)
   "Return  URL  end point for content download.
@@ -326,11 +331,13 @@ Optional argument `no-auth' says we dont need a user auth."
    emacsvox-bookshare-categories
    (setq
     emacsvox-bookshare-categories
-    (let ((result
-           (dom-by-tag
-            (emacsvox-bookshare-api-call
-             "reference/category/list" "" 'no-auth)
-            'result)))
+    ;; Cancelling the category prompt must leave the last search pageable.
+    (let* ((emacsvox-bookshare-last-action-uri nil)
+           (result
+            (dom-by-tag
+             (emacsvox-bookshare-api-call
+              "reference/category/list" "" 'no-auth)
+             'result)))
       (cl-loop
        for r in result collect
        (url-encode-url (emacsvox-dom-inner-text (dom-by-tag r 'name))))))))
@@ -470,17 +477,33 @@ Optional interactive prefix arg prompts for a category to use as a filter."
 
 ;;;  Downloading Content:
 
-(defun emacsvox-bookshare-download-internal(url target)
-  "Download content  to target location."
+(defun emacsvox-bookshare-download-internal (url target)
+  "Download a Bookshare archive from URL.  Return zero if saved to TARGET."
   (interactive)
-  (shell-command
-   (format
-    "%s %s %s  '%s' -o \"%s\""
-    emacsvox-curl
-    emacsvox-bookshare-curl-options
-    (emacsvox-bookshare-user-password)
-    url
-    target)))
+  (let* ((directory (file-name-directory (expand-file-name target)))
+         (options (split-string-shell-command
+                   (concat emacsvox-bookshare-curl-options " "
+                           (emacsvox-bookshare-user-password)))))
+    (condition-case nil
+        (let ((temp (make-temp-file (expand-file-name ".bookshare-" directory))))
+          (unwind-protect
+              (let ((status
+                     (apply #'call-process emacsvox-curl nil nil nil
+                            (append options
+                                    (list "--fail" "--silent" "--output" temp url)))))
+                (cond
+                 ((not (equal 0 status)) (if (integerp status) status 1))
+                 ;; A successful transfer can still be an empty or HTML reply.
+                 ((not (with-temp-buffer
+                         (insert-file-contents-literally temp nil 0 4)
+                         (equal (buffer-string) "PK\003\004")))
+                  1)
+                 (t
+                  (rename-file temp target)
+                  (setq temp nil)
+                  0)))
+            (when (and temp (file-exists-p temp)) (delete-file temp))))
+      (file-error 1))))
 
 (defun emacsvox-bookshare-download-daisy(id target)
   "Download Daisy format of specified book to target location."
@@ -503,8 +526,8 @@ Optional interactive prefix arg prompts for a category to use as a filter."
    (emacsvox-bookshare-download-url id 3)
    target))
 
-(defun emacsvox-bookshare-download-brf(id target)
-  "Download Daisy format of specified book to target location."
+(defun emacsvox-bookshare-download-brf (id target)
+  "Download the Braille version of book ID to TARGET."
   (interactive)
   (emacsvox-bookshare-download-internal
    (emacsvox-bookshare-download-url id 0)
@@ -631,13 +654,9 @@ b Browse
 
 (defun emacsvox-bookshare-apply-handler (element)
   "Lookup and apply installed handler."
-  (let* ((tag (dom-tag element))
-         (handler  (emacsvox-bookshare-handler-get tag)))
-    (cond
-     ((and handler (fboundp handler))
-      (funcall handler element))
-     (t ; Can't get here:
-      (insert (format "Handler for %s not implemented yet.\n" tag))))))
+  ;; libxml can preserve whitespace inside an otherwise empty list.
+  (unless (and (stringp element) (string-blank-p element))
+    (funcall (emacsvox-bookshare-handler-get (dom-tag element)) element)))
 
 (defun emacsvox-bookshare-bookshare-handler (response)
   "Handle Bookshare response."
@@ -658,7 +677,9 @@ b Browse
   "Handle messages element."
   
   (let ((start (point)))
-    (insert (emacsvox-dom-inner-text (dom-child-by-tag messages 'string)))
+    (let ((explanation (emacsvox-dom-inner-text (dom-child-by-tag messages 'string))))
+      (unless (string-blank-p explanation)
+        (insert (propertize explanation 'bookshare-message t))))
     (insert "\t")
     (insert
      (mapconcat
@@ -666,16 +687,16 @@ b Browse
       (emacsvox-bookshare-destruct-rest-url
        emacsvox-bookshare-last-action-uri)
       " "))
-    (add-text-properties  start (point)
-                          (list 'uri emacsvox-bookshare-last-action-uri
-                                'face 'font-lock-string-face))
+    (add-text-properties
+     start (point)
+     (list 'uri (emacsvox-bookshare--result-uri emacsvox-bookshare-last-action-uri)
+           'face 'font-lock-string-face))
     (insert "\n")))
 
 (defun emacsvox-bookshare-status-code-handler (status-code)
   "Handlestatus-code element."
   
   (let ((start (point)))
-    (message "Status-Code: %s" (emacsvox-dom-inner-text status-code))
     (insert "Status Code: ")
     (insert (emacsvox-dom-inner-text status-code))
     (insert "\t")
@@ -685,9 +706,10 @@ b Browse
       (emacsvox-bookshare-destruct-rest-url
        emacsvox-bookshare-last-action-uri)
       " "))
-    (add-text-properties  start (point)
-                          (list 'uri emacsvox-bookshare-last-action-uri
-                                'face 'font-lock-string-face))
+    (add-text-properties
+     start (point)
+     (list 'uri (emacsvox-bookshare--result-uri emacsvox-bookshare-last-action-uri)
+           'face 'font-lock-string-face))
     (insert "\n")))
 
 (defun emacsvox-bookshare-page-handler (page)
@@ -726,12 +748,17 @@ b Browse
         (setq
          directory (emacsvox-bookshare-generate-directory author title)
          target (emacsvox-bookshare-generate-target author title))
-                                        ;Render  with formatted properties
+        ;; Keep the DAISY target for unpacking even when another format
+        ;; supplies the download cue.
         (cond
-         ((file-exists-p directory)
+         ((file-directory-p directory)
           (setq face 'highlight
                 icon 'item))
-         ((file-exists-p target)
+         ((or (file-regular-p target)
+              (cl-some (lambda (format)
+                         (file-regular-p
+                          (emacsvox-bookshare-generate-target author title format)))
+                       '("brf" "audio" "epub-3")))
           (setq face 'bold
                 icon 'select-object))))
       (when title (insert (format "%s\t" title)))
@@ -743,7 +770,9 @@ b Browse
       (add-text-properties
        start (point)
        (list
-        'author author 'title title 'id id
+        'bookshare-result t 'author author 'title title 'id id
+        emacsvox-aural-object-property
+        (unless (string-empty-p id) (list 'bookshare-result id))
         'directory directory 'target target
         'face face 'auditory-icon icon))))))
 
@@ -803,7 +832,7 @@ b Browse
                                         ; Show availability:
     (insert
      (format "Available: %s"
-             (mapconcat #'dom-inner-text available " ")))))
+             (mapconcat #'emacsvox-dom-inner-text available " ")))))
 
 ;;;  Generate Declarations:
 (declare-function emacsvox-bookshare-get-author    "emacsvox-bookshare" nil)
@@ -880,29 +909,54 @@ b Browse
         (setq buffer-read-only t)
         (emacsvox-bookshare-mode))
       (switch-to-buffer emacsvox-bookshare-interaction-buffer)))
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (let ((emacsvox-aural-submission-module 'bookshare))
+      (emacsvox-speak--destination 'open-object))))
 ;; All actions such as searches are handled here.
 ;; This is also the 
 ;; top-level entry point for parsing the response.
 ;; We expect the response to be in a bookshare element.
 ;; We initiate the recursive descent parse in the function below.
 
-(defun emacsvox-bookshare-action  ()
-  "Call action specified by  invoking key."
+(defun emacsvox-bookshare-action ()
+  "Run the action on the invoking key and read the first line of its reply."
   (interactive)
   (emacsvox-bookshare-assert)
-  (goto-char (point-max))
-  (let* ((inhibit-read-only t)
-         (key (format "%c" last-input-event))
-         (start nil)
-         (response (call-interactively (emacsvox-bookshare-action-get key))))
-    (insert "\n\f\n")
-    (setq start (point))
-    (emacsvox-bookshare-bookshare-handler response) ;  recursive descent 
+  (let ((key (format "%c" last-input-event))
+        (inhibit-read-only t)
+        start failed next-uri)
+    (let* ((emacsvox-bookshare-last-action-uri emacsvox-bookshare-last-action-uri)
+           (response (call-interactively (emacsvox-bookshare-action-get key)))
+           (status (dom-child-by-tag response 'status-code)))
+      (setq failed (and status (string-match-p
+                                "\\`[45][0-9][0-9]\\'"
+                                (string-trim (emacsvox-dom-inner-text status)))))
+      (save-excursion
+        (atomic-change-group
+          (goto-char (point-max))
+          (insert "\n\f\n")
+          (setq start (point))
+          (emacsvox-bookshare-bookshare-handler response)
+          (when (and (not failed) (dom-by-tag response 'list)
+                     (not (dom-by-tag response 'result)))
+            ;; A status code or page count alone does not explain an empty list.
+            (if-let* ((message-start (text-property-any start (point) 'bookshare-message t)))
+                (setq start message-start)
+              (unless (bolp) (insert "\n"))
+              (setq start (point))
+              (insert "No Bookshare results\n")))))
+      (setq next-uri emacsvox-bookshare-last-action-uri))
+    (unless failed (setq emacsvox-bookshare-last-action-uri next-uri))
     (goto-char start)
-    (emacsvox-icon 'task-done)
-    (emacsvox-speak-line)))
+    ;; A result list starts with a separator before its first title.
+    (skip-chars-forward " \t\n")
+    (beginning-of-line)
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :module 'bookshare :occasion 'state-change
+     :facts (if failed '(:events (operation-failed)) '(:events (operation-completed)))
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :arguments (list nil (unless failed
+                            (list (emacsvox-aural-compatibility-icon 'task-done)))))))
 
 (defun emacsvox-bookshare-browse ()
   "Browse Bookshare."
@@ -913,46 +967,89 @@ b Browse
       (?l (call-interactively 'emacsvox-bookshare-action))
       (otherwise (error "Unrecognized browse action.")))))
 
+(defun emacsvox-bookshare--insert-details (id)
+  "Insert details for ID without replacing the search used for paging."
+  (let* ((emacsvox-bookshare-last-action-uri nil)
+         (response (emacsvox-bookshare-id-search id))
+         (inhibit-read-only t)
+         (title (line-beginning-position))
+         (end (line-end-position))
+         (properties
+          (append (list 'metadata t)
+                  (cl-loop for key in (list 'id 'author 'title 'directory 'target
+                                             emacsvox-aural-object-property)
+                           append (list key (get-text-property title key))))))
+    (unless (and response (dom-by-tag response 'metadata))
+      (user-error "No Bookshare details for this result"))
+    (atomic-change-group
+      (goto-char end)
+      (insert "\n")
+      (let ((start (point)))
+        (emacsvox-bookshare-bookshare-handler response)
+        (indent-rigidly start (point) 4)
+        (add-text-properties start (point) properties)
+        (put-text-property title end 'metadata t)
+        (cons start (point))))))
+
 (defun emacsvox-bookshare-expand-at-point ()
-  "Expand entry at point by retrieving metadata.
-Once retrieved, memoize to avoid multiple retrievals."
+  "Read details for the current result and keep them below its title."
   (interactive)
   (emacsvox-bookshare-assert)
-  (emacsvox-icon 'open-object)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title))
-         (metadata (emacsvox-bookshare-get-metadata))
-         (start nil)
-         (response (emacsvox-bookshare-id-search id)))
+  (let* ((title (line-beginning-position))
+         (id (get-text-property title 'id)))
     (cond
-     (metadata (message "Entry already expanded."))
+     ((or (null id) (string-empty-p id))
+      (user-error "No Bookshare result here"))
+     ((get-text-property title 'metadata) (message "Entry already expanded."))
      (t
-      (add-text-properties (line-beginning-position)
-                           (line-end-position)
-                           (list  'metadata t))
-      (goto-char (line-end-position))
-      (insert "\n")
-      (setq start (point))
-      (emacsvox-bookshare-bookshare-handler response)
-      (add-text-properties start (point)
-                           (list 'metadata t 'id id 'target target))
-      (indent-rigidly start (point) 4)
-      (emacsvox-speak-region start (point))))
-    (goto-char start)
-    (emacsvox-icon 'large-movement)))
+      (pcase-let ((`(,start . ,end)
+                   (save-excursion (emacsvox-bookshare--insert-details id))))
+        (goto-char start)
+        (emacsvox-aural-call-with-submission
+         (lambda ()
+           (if-let* ((text (emacsvox-speak-region-content start end)))
+               (emacsvox-aural-submit
+                text
+                :compatibility-actions
+                (list (emacsvox-aural-compatibility-icon 'open-object)
+                      (emacsvox-aural-compatibility-icon 'large-movement 'after)))
+             (emacsvox-speak--windowful-in-range start end)))
+         :module 'bookshare :occasion 'inspection
+         :interruption-policy (if tts-stop-immediately 'lane 'none)))))))
+
+(defun emacsvox-bookshare--download-source (&optional format)
+  "Return the book ID and archive path for FORMAT on the current line."
+  (emacsvox-bookshare-assert)
+  (save-excursion
+    (beginning-of-line)
+    (let ((id (emacsvox-bookshare-get-id)))
+      (when (or (null id) (string-blank-p id))
+        (user-error "No Bookshare result here"))
+      (cons id (emacsvox-bookshare-generate-target
+                (emacsvox-bookshare-get-author)
+                (emacsvox-bookshare-get-title) format)))))
+
+(defun emacsvox-bookshare--download-confirmation (target &optional original)
+  "Confirm a download to TARGET, optionally retried from ORIGINAL.
+Only the standard archive path is discoverable on the next search."
+  (when (or (null original) (equal original (expand-file-name target)))
+    (let* ((start (line-beginning-position))
+           (directory (get-text-property start 'directory)))
+      (add-text-properties
+       start (line-end-position)
+       (if (and directory (file-directory-p directory))
+           '(face highlight auditory-icon item)
+         '(face bold auditory-icon select-object)))))
+  (emacsvox-speak--echo-result
+   'bookshare (format (if original "Downloaded to %s" "Downloaded content to %s") target)
+   '(:events (operation-completed)) 'state-change 'task-done))
 
 (defun emacsvox-bookshare-download-daisy-at-point ()
   "Download Daisy version of book under point.
 Target location is generated from author and title."
   (interactive)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title)))
+  (pcase-let ((inhibit-read-only t)
+              (`(,id . ,target) (emacsvox-bookshare--download-source)))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)
@@ -960,27 +1057,19 @@ Target location is generated from author and title."
      (t
       (cond
        ((zerop (emacsvox-bookshare-download-daisy id target))
-        (add-text-properties
-         (line-beginning-position) (line-end-position)
-         (list'face 'bold
-                    'auditory-icon 'select-object))
-        (emacsvox-icon 'task-done)
-        (message "Downloaded content to %s" target))
+        (emacsvox-bookshare--download-confirmation target))
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-daisy id new))
-              (message "Downloaded to %s" new)
+              (emacsvox-bookshare--download-confirmation new target)
             (error "Error downloading to %s" new)))))))))
 
 (defun emacsvox-bookshare-download-audio-at-point ()
   "Download audio version of book under point.
 Target location is generated from author and title."
   (interactive)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title "audio")))
+  (pcase-let ((inhibit-read-only t)
+              (`(,id . ,target) (emacsvox-bookshare--download-source "audio")))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)
@@ -988,27 +1077,19 @@ Target location is generated from author and title."
      (t
       (cond
        ((zerop (emacsvox-bookshare-download-audio id target))
-        (add-text-properties
-         (line-beginning-position) (line-end-position)
-         (list'face 'bold
-                    'auditory-icon 'select-object))
-        (emacsvox-icon 'task-done)
-        (message "Downloaded content to %s" target))
+        (emacsvox-bookshare--download-confirmation target))
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-audio id new))
-              (message "Downloaded to %s" new)
+              (emacsvox-bookshare--download-confirmation new target)
             (error "Error downloading to %s" new)))))))))
 
 (defun emacsvox-bookshare-download-epub-3-at-point ()
   "Download epub-3 version of book under point.
 Target location is generated from author and title."
   (interactive)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title "epub-3")))
+  (pcase-let ((inhibit-read-only t)
+              (`(,id . ,target) (emacsvox-bookshare--download-source "epub-3")))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)
@@ -1016,27 +1097,19 @@ Target location is generated from author and title."
      (t
       (cond
        ((zerop (emacsvox-bookshare-download-epub-3 id target))
-        (add-text-properties
-         (line-beginning-position) (line-end-position)
-         (list'face 'bold
-                    'auditory-icon 'select-object))
-        (emacsvox-icon 'task-done)
-        (message "Downloaded content to %s" target))
+        (emacsvox-bookshare--download-confirmation target))
        (t
         (let ((new (read-from-minibuffer "Retry with new target:" target)))
           (if (zerop (emacsvox-bookshare-download-epub-3 id new))
-              (message "Downloaded to %s" new)
+              (emacsvox-bookshare--download-confirmation new target)
             (error "Error downloading to %s" new)))))))))
 
 (defun emacsvox-bookshare-download-brf-at-point ()
   "Download Braille version of book under point.
 Target location is generated from author and title."
   (interactive)
-  (let* ((inhibit-read-only t)
-         (id (emacsvox-bookshare-get-id))
-         (author (emacsvox-bookshare-get-author))
-         (title (emacsvox-bookshare-get-title))
-         (target (emacsvox-bookshare-generate-target author title)))
+  (pcase-let ((inhibit-read-only t)
+              (`(,id . ,target) (emacsvox-bookshare--download-source "brf")))
     (emacsvox-icon 'select-object)
     (cond
      ((file-exists-p target)
@@ -1044,37 +1117,39 @@ Target location is generated from author and title."
      (t
       (cond
        ((zerop (emacsvox-bookshare-download-brf id target))
-        (add-text-properties
-         (line-beginning-position) (line-end-position)
-         (list'face 'bold
-                    'auditory-icon 'select-object))
-        (emacsvox-icon 'task-done)
-        (message "Downloaded content to %s" target))
-       (t (error "Error downloading content.")))
-      (emacsvox-icon 'task-done)
-      (message "Downloading content to %s" target)))))
+        (emacsvox-bookshare--download-confirmation target))
+       (t (error "Error downloading content.")))))))
+
+(defun emacsvox-bookshare--unpack (target directory)
+  "Publish DIRECTORY only after TARGET unpacks successfully."
+  (let ((password (cdr (emacsvox-bookshare-get-auth-info)))
+        (parent (file-name-directory directory)))
+    (make-directory parent t)
+    (let ((stage (make-temp-file (expand-file-name ".bookshare-" parent) t)))
+      (unwind-protect
+          (let ((default-directory (file-name-as-directory stage)))
+            (unless (and (equal 0 (call-process "unzip" nil nil nil
+                                                "-qq" "-P" password target))
+                         (not (directory-empty-p stage)))
+              (user-error "Could not unpack the book. Check the archive and password"))
+            (rename-file stage directory)
+            (setq stage nil))
+        (when stage (delete-directory stage t))))))
 
 (defun emacsvox-bookshare-unpack-at-point ()
-  "Unpack downloaded content if necessary."
+  "Unpack the current book and mark the result available on success."
   (interactive)
   (emacsvox-bookshare-assert)
   (let ((inhibit-read-only t)
         (target (emacsvox-bookshare-get-target))
-        (directory nil))
-    (when (null target) (error  "No downloaded content here."))
-    (unless   (file-exists-p target) (error "First download this content."))
-    (setq directory (emacsvox-bookshare-get-directory))
-    (when (file-exists-p directory) (error "Already unpacked."))
-    (make-directory directory 'parents)
-    (shell-command
-     (format "cd \"%s\"; unzip -P %s %s"
-             directory
-             (cdr (emacsvox-bookshare-get-auth-info))
-             target))
+        (directory (emacsvox-bookshare-get-directory)))
+    (unless (and target directory) (user-error "No downloaded content here"))
+    (unless (file-exists-p target) (user-error "First download this content"))
+    (when (file-exists-p directory) (user-error "Already unpacked"))
+    (emacsvox-bookshare--unpack target directory)
     (add-text-properties
      (line-beginning-position) (line-end-position)
-     (list'face 'highlight
-                'auditory-icon 'item))
+     '(face highlight auditory-icon item))
     (message "Unpacked content.")))
 
 (defconst emacsvox-bookshare-xslt
@@ -1242,6 +1317,17 @@ Make sure it's downloaded and unpacked first."
   "lynx -dump -stdin"
   "Command to convert html to text on stdin.")
 
+(defun emacsvox-bookshare--insert-html (directory)
+  "Convert the DAISY book in DIRECTORY to HTML in an empty buffer."
+  (let ((file (car (directory-files directory t "\\.xml\\'"))))
+    (unless file (user-error "No Bookshare XML file in this directory"))
+    (unless emacsvox-xslt (user-error "Bookshare requires xsltproc"))
+    (unless (and (equal 0 (call-process emacsvox-xslt nil '(t nil) nil
+                                        "--nonet" "--novalid"
+                                        (emacsvox-bookshare-xslt directory) file))
+                 (> (buffer-size) 0))
+      (user-error "Could not convert this Bookshare book"))))
+
 (defun emacsvox-bookshare-fulltext (directory)
   "Display fulltext contents of  book in specified directory.
 Useful for fulltext search in a book."
@@ -1256,28 +1342,52 @@ Useful for fulltext search in a book."
                                  (dired-get-filename))
                                emacsvox-bookshare-directory)))))
   
-  (let ((xsl (emacsvox-bookshare-xslt directory))
-        (buffer (get-buffer-create "Full Text"))
-        (command nil)
-        (inhibit-read-only t))
-    (with-current-buffer buffer
-      (setq command
-            (format
-             "%s  --nonet --novalid %s %s | %s"
-             emacsvox-xslt xsl
-             (shell-quote-argument
-              (cl-first (directory-files directory 'full "\\.xml\\'")))
-             emacsvox-bookshare-html-to-text-command))
-      (erase-buffer)
-      (setq buffer-undo-list  t)
-      (shell-command command (current-buffer) nil)
-      (setq buffer-read-only t)
-      (goto-char (point-min)))
+  (let ((buffer (generate-new-buffer "Full Text"))
+        ready)
+    (unwind-protect
+        (with-current-buffer buffer
+          (setq buffer-undo-list t)
+          (emacsvox-bookshare--insert-html directory)
+          (unless (and (equal 0
+                              (call-process-region
+                               (point-min) (point-max) shell-file-name t '(t nil) nil
+                               shell-command-switch
+                               emacsvox-bookshare-html-to-text-command))
+                       (> (buffer-size) 0))
+            (user-error "Could not convert the book to plain text"))
+          (setq buffer-read-only t)
+          (goto-char (point-min))
+          (setq ready t))
+      (unless ready (kill-buffer buffer)))
     (switch-to-buffer buffer)
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (let ((emacsvox-aural-submission-module 'bookshare))
+      (emacsvox-speak--destination 'open-object))))
+
 (defvar-local emacsvox-bookshare-this-book nil
-  "Record current book in buffer where it is rendered.")
+  "Directory of the current DAISY book, if any.")
+
+(defvar-local emacsvox-bookshare--previous-directory nil
+  "Working directory before EWW visited a DAISY book.")
+
+(defun emacsvox-bookshare--restore-page (&rest _)
+  "Keep the DAISY directory with its page when navigating EWW history."
+  (let ((book (plist-get eww-data :emacsvox-bookshare)))
+    (cond
+     (book
+      (unless emacsvox-bookshare-this-book
+        (setq emacsvox-bookshare--previous-directory default-directory))
+      (setq default-directory (file-name-as-directory book)))
+     (emacsvox-bookshare-this-book
+      (when (and emacsvox-bookshare--previous-directory
+                 (equal default-directory
+                        (file-name-as-directory emacsvox-bookshare-this-book)))
+        (setq default-directory emacsvox-bookshare--previous-directory))
+      (setq emacsvox-bookshare--previous-directory nil)))
+    (setq emacsvox-bookshare-this-book book)))
+
+(add-hook 'eww-after-render-hook #'emacsvox-bookshare--restore-page -20)
+(advice-add 'eww-restore-history :after #'emacsvox-bookshare--restore-page)
+
 ;;;###autoload
 (defun emacsvox-bookshare-eww (directory)
   "Render  book using EWW"
@@ -1297,52 +1407,56 @@ Useful for fulltext search in a book."
              #'(lambda (f) (string-match "\\.ncx$" f))
              (directory-files d))
             ))))))
-  (let ((xsl (emacsvox-bookshare-xslt directory))
-        (buffer (get-buffer-create "Full Text"))
-        (command nil)
-        (inhibit-read-only t))
-    (with-current-buffer buffer
-      (setq command
-            (format
-             "%s  --nonet --novalid %s %s "
-             emacsvox-xslt xsl
-             (shell-quote-argument
-              (cl-first (directory-files directory 'full "\\.xml\\'")))))
-      (erase-buffer)
-      (setq buffer-undo-list  t)
-      (shell-command command (current-buffer) nil)
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda nil
-           (setq
-            emacsvox-bookshare-this-book directory
-            default-directory directory)
-           (emacsvox-speak-load-directory-settings directory)
-           (plist-put eww-data :source nil)
-           (plist-put eww-data :dom nil)
-           (emacsvox-icon 'open-object)
-           (emacsvox-speak-mode-line)))
-      (browse-url-of-buffer)
-      (kill-buffer buffer))))
+  (emacsvox-bookshare--open-eww directory nil))
+
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww--read-mark "emacsvox-eww")
+
+(defun emacsvox-bookshare--open-eww (directory position)
+  "Open the DAISY book in DIRECTORY and restore its optional POSITION."
+  (require 'emacsvox-eww)
+  (with-temp-buffer
+    (emacsvox-bookshare--insert-html directory)
+    (emacsvox-eww--browse-with-reader
+     (lambda ()
+       (setq eww-data (plist-put eww-data :emacsvox-bookshare directory))
+       (emacsvox-bookshare--restore-page)
+       (emacsvox-speak-load-directory-settings directory)
+       (if position
+           (emacsvox-eww--read-mark position)
+         (let ((emacsvox-aural-submission-module 'bookshare))
+           (emacsvox-speak--destination 'open-object))))
+     nil t)))
 
 ;;;  Navigation in  Bookshare Interaction
 
-(defun emacsvox-bookshare-next-result ()
-  "Move to next result."
-  (interactive)
-  (goto-char (line-end-position))
-  (goto-char (next-single-property-change (point) 'id))
-  (emacsvox-icon 'select-object)
-  (forward-char 1)
-  (emacsvox-speak-line))
+(defun emacsvox-bookshare--move-result (backward)
+  "Visit the next title, or the previous one when BACKWARD is non-nil."
+  ;; Expanded descriptions have the same ID as the title.
+  (let ((match (save-excursion
+                 (beginning-of-line)
+                 (if backward
+                     (text-property-search-backward 'bookshare-result nil nil t)
+                   (text-property-search-forward 'bookshare-result nil nil t)))))
+    (unless match
+      (user-error "No %s Bookshare result" (if backward "previous" "next")))
+    (goto-char (prop-match-beginning match))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :module 'bookshare :occasion 'navigation :facts '(:events (focus-entered))
+     :arguments
+     (list nil (unless (get-char-property (point) 'auditory-icon)
+                 (list (emacsvox-aural-compatibility-icon 'select-object)))))))
 
-(defun emacsvox-bookshare-previous-result()
-  "Move to previous result."
+(defun emacsvox-bookshare-next-result ()
+  "Move to the next Bookshare title."
   (interactive)
-  (goto-char (previous-single-property-change (point) 'id))
-  (beginning-of-line)
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
+  (emacsvox-bookshare--move-result nil))
+
+(defun emacsvox-bookshare-previous-result ()
+  "Move to the previous Bookshare title."
+  (interactive)
+  (emacsvox-bookshare--move-result t))
 
 (defun emacsvox-bookshare-flush-lines(regexp)
   "Flush lines matching regexp in Bookshare buffer."

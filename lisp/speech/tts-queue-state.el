@@ -471,7 +471,10 @@ This grant permits only that clear, never a preview or ordinary promotion."
                            (eq command (nth 2 tts-queue--write-observation))
                            tts-queue--write-observation))
          (tts-queue--write-observation nil)
-         (resolved (tts-queue--resolve process)) (state (tts-queue--state resolved))
+         ;; A nil target means the current buffer's process to Emacs.
+         ;; Speech writes must never fall back to that process.
+         (resolved (and process (tts-queue--resolve process)))
+         (state (tts-queue--state resolved))
          (tts-queue--token (tts-queue--make-write
                             :process resolved :string command :description description :auth auth
                             :guard guard :own-stop (and own-stop (equal command "s\n"))))
@@ -481,7 +484,7 @@ This grant permits only that clear, never a preview or ordinary promotion."
           (when (and state (not (tts-queue--coverage-p)))
             (tts-queue--invalidate state))
           (when (and guard
-                     (not (and (tts-queue--guard-valid-p guard)
+                     (not (and process (tts-queue--guard-valid-p guard)
                                (not (and own-stop (tts-queue--guard-stop-used guard)))
                                (or (not (tts-queue--guard-startup guard))
                                    (and own-stop (equal command "s\n")))
@@ -489,8 +492,9 @@ This grant permits only that clear, never a preview or ordinary promotion."
                                (or (not (tts-queue--state-remote state))
                                    (tts-queue--remote-packet-p command)))))
             (signal 'tts-queue--proof-lost nil))
-          (when observation (setcar observation 'attempted))
-          (process-send-string process command)
+          (when process
+            (when observation (setcar observation 'attempted))
+            (process-send-string process command))
           (unless (tts-queue--write-receipt tts-queue--token)
             (when state (tts-queue--invalidate state)))
           (when (and guard

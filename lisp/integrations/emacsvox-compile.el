@@ -34,6 +34,15 @@
 ;;  Required modules: 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
+
+(declare-function compilation-buffer-p "compile")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(defvar compilation-exit-message-function)
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
+(defvar ems--message-filter)
 
 (defmacro emacsvox-compile--define-interactive-after-advice
     (targets docstring &rest body)
@@ -72,48 +81,133 @@ DOCSTRING and BODY define the feedback function for each command."
   "Speech feedback about the compilation error. "
   (interactive)
   (let ((tts-stop-immediately nil)
+        (emacsvox-aural-submission-module 'compile)
+        (emacsvox-aural-submission-occasion 'inspection)
         (emacsvox-show-point t))
-    (emacsvox-speak-line)))
+    (emacsvox-speak--present-physical-line)))
 
 ;;;   advice  interactive commands
 
+(defun emacsvox-compile--present-line (preview module)
+  "Present the current line and cue for a jump or PREVIEW in MODULE."
+  (unless preview (tts-stop 'all))
+  (let ((emacsvox-aural-submission-module module)
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered)))
+        (emacsvox-show-point (or (not preview) emacsvox-show-point)))
+    (emacsvox-speak--present-physical-line
+     nil (list (if preview
+                   (emacsvox-aural-compatibility-icon 'select-object 'after)
+                 (emacsvox-aural-compatibility-icon 'large-movement))))))
+
+(defun emacsvox--advice-next-error-after (&rest _)
+  "Read the destination before a preview restores the original window."
+  (let* ((command ems--interactive-fn-name)
+         (preview (memq command '(next-error-no-select previous-error-no-select
+                                  next-error-this-buffer-no-select
+                                  previous-error-this-buffer-no-select
+                                  compilation-display-error))))
+    (when (and (or preview (memq command '(next-error previous-error first-error
+                                           goto-next-locus next-match)))
+               (ems-interactive-p command))
+      ;; `next-error' restores the calling buffer even when it selects a
+      ;; window displaying a different buffer.
+      (with-current-buffer (window-buffer)
+        (emacsvox-compile--present-line
+         preview (if (and (fboundp 'compilation-buffer-p)
+                          (buffer-live-p next-error-last-buffer)
+                          (compilation-buffer-p next-error-last-buffer))
+                     'compile
+                   (or emacsvox-aural-module 'core)))))))
+
+(advice-add 'next-error :after #'emacsvox--advice-next-error-after
+            '((name . emacsvox)))
+
 (emacsvox-compile--define-interactive-after-advice
-    (next-error previous-error
-     compilation-next-file compilation-previous-file
+    (compilation-next-file compilation-previous-file compilation-next-error-function
      compile-goto-error compile-mouse-goto-error)
     "Speak the line containing the compilation error."
-  (tts-stop 'all)
-  (emacsvox-icon 'large-movement)
-  (emacsvox-compilation-speak-error))
+  (emacsvox-compile--present-line nil 'compile))
 
 (emacsvox-compile--define-interactive-after-advice
-    (compilation-next-error compilation-previous-error
-     next-error-no-select previous-error-no-select)
+    (compilation-next-error compilation-previous-error)
     "Speak the selected compilation error."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'select-object))
+  (emacsvox-compile--present-line t 'compile))
 
-;;;  advise process filter and sentinels
+;;; Compilation status
 
-(defun emacsvox--advice-compile-after (&rest _)
-  "Confirm an interactively launched compilation."
-  (when (ems-interactive-p 'compile)
-    (message "Launched compilation")
-    (emacsvox-icon 'task-done)))
+(defun emacsvox-compile--spoken-status (text)
+  "Return the speakable part of TEXT when message feedback is enabled."
+  (when (and emacsvox-speak-messages (not inhibit-message))
+    (let ((copy (string-trim (emacsvox-aural--feedback-copy text))))
+      (unless (or (string-empty-p copy)
+                  (and (bound-and-true-p ems--message-filter)
+                       (string-match-p ems--message-filter copy)))
+        copy))))
 
-(advice-add
- 'compile :after #'emacsvox--advice-compile-after
- '((name . emacsvox)))
+(defun emacsvox-compile--report (text event &optional grep)
+  "Present TEXT and its EVENT for a compilation or GREP search."
+  ;; A delivery error in a process hook must not interrupt process setup
+  ;; or prevent the remaining finish hooks from running.
+  (condition-case err
+      (let* ((spoken (emacsvox-compile--spoken-status text))
+             (icon (pcase event
+                     ('operation-started 'progress)
+                     ('operation-completed 'task-done)
+                     ('activity-ended 'close-object)
+                     (_ 'warn-user)))
+             (facts (append (unless grep '(:role code-operation :code-operation-kind compile))
+                            (list :events (list event))))
+             (args (list :module (if grep 'grep 'compile) :facts facts
+                         :compatibility-actions
+                         (list (emacsvox-aural-compatibility-icon icon)))))
+        (if (eq event 'operation-started)
+            (if spoken
+                (progn
+                  (setq emacsvox-last-message spoken)
+                  (apply #'emacsvox-aural-submit spoken :occasion 'state-change :lane 'main args))
+              (apply #'emacsvox-aural-submit-actions :occasion 'state-change :lane 'main args))
+          (apply #'emacsvox-aural-submit-notification spoken :dont-log t args)))
+    (error
+     (emacsvox-aural-diagnostic-log-event
+      'compilation-feedback-error :outcome event :condition (car err)))))
 
-(defun emacsvox--advice-compilation-sentinel-after (process status)
-  "Cue completion and report PROCESS and STATUS."
-  (emacsvox-icon 'task-done)
-  (message "process %s %s" (process-name process) status))
+(defun emacsvox-compile--started (_process)
+  "Confirm an interactive launch once the process has started."
+  (let ((command ems--interactive-fn-name))
+    (when (and (memq command '(compile recompile)) (ems-interactive-p command))
+      (emacsvox-compile--report
+       (let ((emacsvox-speak-messages nil)) (message "Launched compilation"))
+       'operation-started))))
 
-(advice-add
- 'compilation-sentinel :after
- #'emacsvox--advice-compilation-sentinel-after
- '((name . emacsvox)))
+(add-hook 'compilation-start-hook #'emacsvox-compile--started)
+
+(defun emacsvox-compile--exit-around (original status code message)
+  "Present the result formatted by ORIGINAL once, using STATUS and CODE."
+  (let* ((buffer (current-buffer))
+         (prefix (format "%s " mode-name))
+         (grep (derived-mode-p 'grep-mode))
+         (event (cond
+                 ((eq status 'signal) 'activity-ended)
+                 ((and (eq status 'exit)
+                       (or (zerop code)
+                           (and grep (= code 1) (not (buffer-modified-p))
+                                (eq compilation-exit-message-function 'grep-exit-message))))
+                  'operation-completed)
+                 (t 'operation-failed)))
+         ;; The exit formatter may supply a match count or a more specific
+         ;; result.  Leave subsequent messages from finish hooks alone.
+         (emacsvox--message-presenter
+          (lambda (args text)
+            (when (and (eq buffer (current-buffer)) (equal (car args) "%s")
+                       (stringp text) (string-prefix-p prefix text))
+              (setq emacsvox--message-presenter nil)
+              (emacsvox-compile--report text event grep)
+              t))))
+    (funcall original status code message)))
+
+(advice-add 'compilation-handle-exit :around #'emacsvox-compile--exit-around
+            '((name . emacsvox)))
 
 (provide 'emacsvox-compile)
 

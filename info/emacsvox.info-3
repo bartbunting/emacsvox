@@ -4332,7 +4332,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * attachments, Notmuch:                  Notmuch Messages And Attachments.
                                                               (line   6)
 * attack, decay, sustain and release:    Reading Scope And Punctuation.
-                                                              (line 456)
+                                                              (line 461)
 * Audio Desktop:                         Audio Desktop.       (line   6)
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
@@ -4361,9 +4361,9 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * cancel versus undo:                    Everyday Speech Commands.
                                                               (line   6)
 * Caps Lock announcements:               Reading Scope And Punctuation.
-                                                              (line 588)
+                                                              (line 593)
 * Caps Lock reminder tone:               Reading Scope And Punctuation.
-                                                              (line 588)
+                                                              (line 593)
 * captured source:                       Working Context Terms.
                                                               (line   6)
 * character echo:                        Controlling Echo.    (line   6)
@@ -4564,7 +4564,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * notification stream:                   Notification Routing.
                                                               (line   6)
 * notification stream, Notmuch:          Notmuch Hello And Searches.
-                                                              (line  31)
+                                                              (line  32)
 * notifications, changing output:        Finding Settings Tasks.
                                                               (line   6)
 * Notmuch Hello:                         Starting Notmuch.    (line   6)
@@ -4647,6 +4647,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * quiet speech, settings menu:           Reading Scope And Punctuation.
                                                               (line  43)
+* quotation levels, mail:                Sounds And Space.    (line  96)
+* quoted mail, voices and sounds:        Sounds And Space.    (line  96)
 * read a web page:                       Finding Application Tasks.
                                                               (line   6)
 * read all from here:                    Reading From Point.  (line   6)
@@ -4709,7 +4711,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * search fields, Notmuch:                Notmuch Search Results.
                                                               (line   6)
 * search results, asynchronous rendering: Notmuch Hello And Searches.
-                                                              (line  31)
+                                                              (line  32)
 * searching:                             Context-Sensitive Interaction.
                                                               (line  56)
 * searching, repeated matches:           Searching And Replacing Text.
@@ -4798,7 +4800,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * tmux, EAT:                             EAT Full-screen Applications.
                                                               (line  15)
 * tone envelope, ADSR:                   Reading Scope And Punctuation.
-                                                              (line 456)
+                                                              (line 461)
 * tone presets:                          Reading Scope And Punctuation.
                                                               (line 349)
 * too much talking:                      Feedback Differs Between Buffers.

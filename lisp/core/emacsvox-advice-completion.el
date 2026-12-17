@@ -40,42 +40,129 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 
-(defun emacsvox--advice-pcomplete-list-after (&rest _)
-  "Announce an interactive PComplete listing."
-  (when (ems-interactive-p 'pcomplete-list)
-    (emacsvox-icon 'help) (emacsvox-icon 'complete)))
+(declare-function emacsvox-speak-completion--protected-field-p "emacsvox-speak-completion")
+(declare-function emacsvox-speak-completion--private-source-p "emacsvox-speak-completion")
+(declare-function emacsvox-speak--password-edit "emacsvox-speak-characters"
+                  (position &optional insertion-end))
+
+(defvar emacsvox--private-completion-source nil
+  "Buffer whose completion provider may quote masked input in a message.")
+
+(defvar emacsvox-advice-completion--provider nil
+  "Buffer and completion function for this edit, then its result and choices.")
+
+(defvar emacsvox-advice-completion--word-masks nil
+  "Case variants with speech protection for the current expansion search.")
+
+(defun emacsvox-advice-completion--protected-forms (word &optional folds)
+  "Keep marked letters on the case variants Dabbrev can use for WORD.
+When FOLDS is set, copy source visibility for immediate speech only.
+Changing case can strip properties or turn one letter into two.  Convert
+the text up to each boundary to find the new position of the mark."
+  (let ((runs (object-intervals (if folds word (emacsvox-aural--mask-passwords word))))
+        (from-prop (if folds emacsvox-aural-source-invisible-property
+                     'emacsvox-aural--masked-password))
+        (to-prop (if folds emacsvox-aural-source-invisible-property
+                   'emacsvox-aural--password-source))
+        (plain (substring-no-properties word))
+        forms)
+    (dolist (convert '(downcase upcase capitalize))
+      (let ((form (funcall convert plain)))
+        (pcase-dolist (`(,from ,to ,props) runs)
+          (when-let* ((kind (plist-get props from-prop)))
+            (put-text-property (length (funcall convert (substring plain 0 from)))
+                               (length (funcall convert (substring plain 0 to)))
+                               to-prop kind form)))
+        (push form forms)))
+    forms))
+
+(defvar emacsvox-advice-completion--folds nil
+  "Destination buffer and folded words seen during one expansion.")
+
+(defun emacsvox-advice-completion--note-folds (word)
+  "Keep folded parts of WORD for the automatic response only."
+  (when (and emacsvox-advice-completion--folds (stringp word)
+             (text-property-not-all 0 (length word)
+                                    emacsvox-aural-source-invisible-property nil word))
+    (push word (cdr emacsvox-advice-completion--folds))))
+
+(defun emacsvox-advice-completion--expanded-text (beg end)
+  "Read BEG through END with source folds on the speech copy alone."
+  (let ((text (emacsvox-aural-source-substring beg end))
+        (hidden emacsvox-aural-source-invisible-property))
+    (when (and (cdr emacsvox-advice-completion--folds)
+               (eq (car emacsvox-advice-completion--folds) (current-buffer)))
+      (let ((actual (buffer-substring-no-properties beg end)))
+        (dolist (word (cdr emacsvox-advice-completion--folds))
+          ;; The input can be shorter than the result.  A shared
+          ;; completion can be shorter than the source word.
+          (when-let* ((matches (lambda (s) (or (string-prefix-p s actual t)
+                                               (string-prefix-p actual s t))))
+                      (form (if (funcall matches word) word
+                              (cl-find-if
+                               matches (emacsvox-advice-completion--protected-forms word t))))
+                      (limit (min (length form) (length text)))
+                      (pos 0))
+            (while (setq pos (text-property-not-all pos limit hidden nil form))
+              (let ((next (next-single-property-change pos hidden form limit)))
+                (put-text-property pos next hidden t text)
+                (setq pos next)))))))
+    text))
+
+(defun emacsvox-advice-completion--observe-choices (original action items input predicate)
+  "Keep the list ORIGINAL uses to complete INPUT with PREDICATE.
+Only the try-completion ACTION can return a shared string.  Keep ITEMS
+for this replacement so the provider never needs a second call."
+  (if (not (and emacsvox-advice-completion--provider
+                (eq (car emacsvox-advice-completion--provider) (current-buffer))
+                (eq (cadr emacsvox-advice-completion--provider) minibuffer-completion-table)
+                (consp items) (not (functionp items))))
+      (funcall original action items input predicate)
+    (when (and emacsvox-advice-completion--word-masks
+               (> (hash-table-count emacsvox-advice-completion--word-masks) 0))
+      (setq items (mapcar (lambda (word)
+                            (gethash word emacsvox-advice-completion--word-masks word))
+                          items)))
+    (let ((result (funcall original action items input predicate)))
+      (when (and (null action) (stringp result))
+        (setq emacsvox-advice-completion--provider
+              (list (current-buffer) minibuffer-completion-table (copy-sequence result) items)))
+      result)))
+
+(defun emacsvox-advice-completion--pcomplete-display ()
+  "Preview the PComplete list before Emacs waits for a key."
+  (when (and (derived-mode-p 'completion-list-mode)
+             (get-buffer-window (current-buffer)))
+    (emacsvox-speak-completions-if-available)))
 
 (defun emacsvox--advice-pcomplete-show-completions-around
     (original &rest arguments)
-  "Run ORIGINAL with PComplete messages silenced."
-  (ems-with-messages-silenced (apply original arguments)))
-
-(defun emacsvox--speak-completion-text (start end)
-  "Speak completion text between START and END."
-  (tts-speak (buffer-substring start end)))
-
-(defun emacsvox--completion-around
-    (target backward-syntax speaker original arguments)
-  "Call ORIGINAL once and announce an interactive completion.
-TARGET names the advised command.  BACKWARD-SYNTAX locates the beginning of
-the completion before the call.  SPEAKER receives the resulting start and end
-positions.  ARGUMENTS are passed to ORIGINAL unchanged."
-  (let ((start
-         (save-excursion
-           (skip-syntax-backward backward-syntax)
-           (point))))
-    (let ((result (apply original arguments)))
-      (when (ems-interactive-p target)
-        (funcall speaker start (point))
-        (emacsvox-icon 'complete))
-      result)))
+  "Report interactive PComplete listings while ORIGINAL displays them."
+  (let ((temp-buffer-show-hook
+         (if (memq ems--interactive-fn-name '(pcomplete pcomplete-list))
+             (cons #'emacsvox-advice-completion--pcomplete-display temp-buffer-show-hook)
+           temp-buffer-show-hook)))
+    (ems-with-messages-silenced (apply original arguments))))
 
 (defun emacsvox--advice-pcomplete-around (original &rest arguments)
-  "Speak text completed by an interactive `pcomplete' call."
-  (emacsvox--completion-around
-   'pcomplete "^ >" #'emacsvox-speak-region original arguments))
-
-(declare-function word-at-point "thingatpt" ())
+  "Call ORIGINAL with ARGUMENTS and report an actual PComplete edit.
+PComplete can return nil after inserting a partial match or a directory."
+  (let* ((source (current-buffer))
+         (protected (emacsvox-aural--protected-input-p))
+         (tick (buffer-chars-modified-tick))
+         (start (save-excursion (skip-syntax-backward "^ >") (point)))
+         (before (unless protected (buffer-substring-no-properties start (point))))
+         (result (let ((emacsvox--private-completion-source (and protected source)))
+                   (apply original arguments))))
+    (when (and (ems-interactive-p 'pcomplete) (eq source (current-buffer))
+               (/= tick (buffer-chars-modified-tick))
+               (<= (point-min) start (1- (point)))
+               (not (emacsvox-advice-completion--private-p protected t))
+               (not (equal before (buffer-substring-no-properties start (point)))))
+      (emacsvox-advice-completion--report-expansion
+       (emacsvox-aural-source-substring start (point))
+       'completion 'completion-input-updated 'complete))
+    result))
 
 (defmacro emacsvox-advice--define-completion-around-advice
     (targets helper)
@@ -93,106 +180,623 @@ positions.  ARGUMENTS are passed to ORIGINAL unchanged."
                 ',target :around #',function '((name . emacsvox))))))
         targets)))
 
+(defvar he-num)
+(defvar he-string-beg)
+(defvar he-string-end)
+(defvar emacsvox-advice-completion--dabbrev-edit nil
+  "Source buffer and snapshot of this command's Dabbrev substitution.")
+
+(defun emacsvox-advice-completion--private-p (protected changed)
+  "Protect completion feedback before and after a replacement.
+PROTECTED describes the original input.  When CHANGED, give the normal
+masked edit feedback if the replacement is in a password field."
+  (or (and changed (emacsvox-speak--password-edit (1- (point)) (point)))
+      protected (emacsvox-aural--protected-input-p)))
+
+(defun emacsvox-advice-completion--report-expansion (text module event &optional icon)
+  "Present expansion TEXT from MODULE with EVENT and compatibility ICON."
+  (emacsvox-aural-submit
+   text :module module :occasion 'state-change
+   :facts (append (when (eq event 'completion-input-updated) '(:role candidate))
+                  (list :events (list event)))
+   :compatibility-actions
+   (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+
+(declare-function emacsvox--extract-kill "emacsvox-advice-editing")
+
+(defun emacsvox-advice-completion--abbreviation (word)
+  "Keep source protection on the WORD Dabbrev quotes or restores.
+Dabbrev has already found the start, including any skipped punctuation.
+Use the same speech-only properties as a copy, leaving the letters intact."
+  (save-match-data
+    (let ((copy (emacsvox--extract-kill
+                 (lambda (&rest _) word) (- (point) (length word)) (point))))
+      ;; The completion table can replace the typed prefix when case differs.
+      (emacsvox-advice-completion--note-folds copy)
+      copy)))
+
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
+
+(defun emacsvox-advice-completion--protect-prefix (prefix start end)
+  "Restore private parts of PREFIX in the expansion at START through END.
+Changing case can strip properties.  Keep the public suffix audible
+when the original letters still line up with the replacement."
+  (when (and (stringp prefix) (<= (point-min) start) (< start end) (<= end (point-max)))
+    (let ((mask (emacsvox-aural--mask-passwords prefix)))
+      (unless (eq mask prefix)
+        (let ((text (buffer-substring-no-properties start end)))
+          (if (string-prefix-p prefix text t)
+              (emacsvox--restore-inserted-masks start mask)
+            (if-let* ((form (cl-find-if (lambda (word) (string-prefix-p word text))
+                                        (emacsvox-advice-completion--protected-forms prefix))))
+                (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords form))
+              (emacsvox--protect-yanked-range start end 'hidden))))))))
+
+(defun emacsvox-advice-completion--keep-source (word copy)
+  "Retain the speech protection of COPY on the expansion WORD."
+  (emacsvox-advice-completion--note-folds copy)
+  (let ((size (length word)) (hidden emacsvox-aural-source-invisible-property))
+    (if (or (eq copy word)
+            (not (text-property-not-all 0 size 'emacsvox-aural--password-source nil copy)))
+        word
+      ;; Keep only permanent protection for later review.
+      (when (text-property-not-all 0 size hidden nil copy)
+        (setq copy (copy-sequence copy))
+        (remove-list-of-text-properties 0 size (list hidden) copy))
+      ;; The completion provider can strip properties when it changes case.
+      (when emacsvox-advice-completion--word-masks
+        (dolist (form (emacsvox-advice-completion--protected-forms copy))
+          (puthash form form emacsvox-advice-completion--word-masks)))
+      copy)))
+
+(defun emacsvox-advice-completion--found-at (word start)
+  "Keep the marks on the matched WORD starting at START."
+  (save-match-data
+    (emacsvox-advice-completion--keep-source
+     word (emacsvox--extract-kill (lambda (&rest _) word) start (+ start (length word))))))
+
+(defun emacsvox-advice-completion--found-word (original pattern &optional reverse option)
+  "Retain private spans on a word found by ORIGINAL.
+With REVERSE, point precedes the match.  Otherwise it follows it.
+Pass PATTERN and the search OPTION through unchanged."
+  (when-let* ((word (funcall original pattern reverse option)))
+    (emacsvox-advice-completion--found-at
+     word (if reverse (point) (- (point) (length word))))))
+
+(defun emacsvox-advice-completion--found-line (line)
+  "Keep marks on the LINE Hippie Expand found after indentation or a prompt."
+  (when line
+    (emacsvox-advice-completion--found-at line (match-end 1))))
+
+(defun emacsvox-advice-completion--found-list (original prefix &optional reverse)
+  "Retain marks when ORIGINAL finds a list with PREFIX.
+In a REVERSE search, point is at the start of the prefix.  In a forward
+search, it follows the prefix, even when the rest of the list spans lines."
+  (when-let* ((text (funcall original prefix reverse)))
+    (emacsvox-advice-completion--found-at
+     text (if reverse (point) (- (point) (length prefix))))))
+
+(defvar dabbrev--last-buffer)
+(defvar dabbrev--last-expansion-location)
+(defvar dabbrev-eliminate-newlines)
+
+(defun emacsvox-advice-completion--following-word (word)
+  "Capture the source of WORD copied after a space in Dabbrev.
+Dabbrev skips the normal search and records the end of the next word
+before replacing the space, including any intervening punctuation."
+  (let* ((source (if (buffer-live-p dabbrev--last-buffer)
+                     dabbrev--last-buffer (current-buffer)))
+         (end dabbrev--last-expansion-location)
+         (copy
+          (with-current-buffer source
+            (save-restriction
+              (widen)
+              (when-let* (((number-or-marker-p end))
+                          (beg (- end (length word)))
+                          ((<= (point-min) beg end (point-max)))
+                          ((equal word (buffer-substring-no-properties beg end))))
+                (emacsvox--extract-kill (lambda (&rest _) word) beg end))))))
+    ;; Align the private copy with the spaces Dabbrev inserts.
+    (cond ((or (not copy) (eq word copy)) word)
+          (dabbrev-eliminate-newlines (replace-regexp-in-string "[ \t\n]+" " " copy t t))
+          (t copy))))
+
+(defun emacsvox-advice-completion--dabbrev-replace (original old abbrev word &rest args)
+  "Protect ABBREV and WORD when ORIGINAL replaces the OLD text using ARGS."
+  (let ((start (- (point) (length (or old abbrev))))
+        (tail (- (point-max) (point)))
+        (following (when (equal abbrev " ")
+                     (save-match-data (emacsvox-advice-completion--following-word word)))))
+    (prog1 (apply original old abbrev word args)
+      ;; After an expanding case conversion point can be inside the word.
+      (let ((end (- (point-max) tail)))
+        (emacsvox-advice-completion--note-folds abbrev)
+        (emacsvox-advice-completion--protect-prefix abbrev start end)
+        (when following (emacsvox-advice-completion--note-folds following))
+        (emacsvox-advice-completion--protect-prefix (or following word) start end)
+        (when (eq (car emacsvox-advice-completion--dabbrev-edit) (current-buffer))
+          (setq emacsvox-advice-completion--dabbrev-edit
+                (list (current-buffer) (cons start end) (point)
+                      (buffer-chars-modified-tick)
+                      emacsvox-aural--submission-sequence)))))))
+
+(defun emacsvox-advice-completion--dabbrev-bounds ()
+  "Return the actual substitution range while the result is current."
+  (pcase emacsvox-advice-completion--dabbrev-edit
+    (`(,source ,bounds ,position ,tick ,sequence)
+     (when (and (eq source (current-buffer)) (= position (point))
+                (= tick (buffer-chars-modified-tick))
+                (= sequence emacsvox-aural--submission-sequence)
+                (<= (point-min) (car bounds) (1- (cdr bounds)))
+                (<= (cdr bounds) (point-max)))
+       bounds))))
+
+(defvar he-expand-list)
+(defvar he-search-loc2)
+
+(defun emacsvox-advice-completion--kill-span (text start)
+  "Keep speech protection from the matched kill at START on TEXT.
+Hippie Expand deliberately strips formatting.  Copy only the marks
+that protect later reading and keep folds for this announcement."
+  (let* ((source (substring (car he-expand-list) start (+ start (length text))))
+         (mask (emacsvox-aural--mask-passwords source)))
+    (emacsvox-advice-completion--note-folds source)
+    (unless (eq mask source)
+      (pcase-dolist (`(,from ,to ,props) (object-intervals mask))
+        (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
+          (add-text-properties from to
+                               (list 'emacsvox-aural--password-source kind
+                                     'rear-nonsticky '(emacsvox-aural--password-source))
+                               text))))
+    text))
+
+(defun emacsvox-advice-completion--kill-word (word)
+  "Protect WORD at the position used by Hippie Expand in the current kill."
+  (when word
+    ;; The next search resumes one character after the start of the match.
+    (emacsvox-advice-completion--kill-span word (1- he-search-loc2))))
+
+(defun emacsvox-advice-completion--kill-tail (text)
+  "Protect TEXT from the matched position through the end of the kill."
+  (when text
+    (emacsvox-advice-completion--kill-span
+     text (- (length (car he-expand-list)) (length text)))))
+
+(defvar he-search-string)
+
+(defun emacsvox-advice-completion--hippie-init (beg end)
+  "Keep the marks on the text Hippie Expand can restore from BEG to END."
+  (save-match-data
+    (setq he-search-string
+          (emacsvox--extract-kill (lambda (&rest _) he-search-string) beg end))))
+
+(defun emacsvox-advice-completion--hippie-replace (word &rest _)
+  "Keep the protection on both the original text and its replacement WORD."
+  (emacsvox-advice-completion--protect-prefix he-search-string he-string-beg he-string-end)
+  (emacsvox-advice-completion--protect-prefix word he-string-beg he-string-end))
+
+(defun emacsvox--dabbrev-around (target original arguments)
+  "Report the word TARGET inserts through ORIGINAL with ARGUMENTS.
+Dabbrev can remember a different case or length from what it inserted."
+  (if (not (eq target ems--interactive-fn-name))
+      (apply original arguments)
+    (let ((emacsvox-advice-completion--dabbrev-edit (list (current-buffer)))
+          (emacsvox-advice-completion--folds (list (current-buffer))))
+      (prog1 (apply original arguments)
+        ;; Completion at point can instead own the response.
+        (when-let* (((ems-interactive-p target))
+                    (bounds (emacsvox-advice-completion--dabbrev-bounds)))
+          (emacsvox-advice-completion--expansion bounds))))))
+
 (defun emacsvox--expanding-completion-around
-    (target original arguments)
-  "Call ORIGINAL once and announce expansion by TARGET.
-ARGUMENTS are passed to ORIGINAL unchanged."
-  (if (ems-interactive-p target)
-      (let ((start
-             (save-excursion
-               (skip-syntax-backward "^ >")
-               (point)))
-            result)
-        (ems-with-messages-silenced
-          (setq result (apply original arguments))
-          (emacsvox-icon 'complete)
-          (if (< start (point))
-              (tts-speak (buffer-substring start (point)))
-            (tts-speak (word-at-point))))
-        result)
-    (apply original arguments)))
+    (target original arguments &optional module method)
+  "Call ORIGINAL with ARGUMENTS and announce the actual expansion by TARGET.
+MODULE identifies a caller delegating to expansion METHOD."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (protected (emacsvox-aural--protected-input-p))
+           (start (save-excursion (skip-syntax-backward "^ >") (point)))
+           (tick (buffer-chars-modified-tick))
+           (emacsvox-advice-completion--folds (list source))
+           (emacsvox-advice-completion--dabbrev-edit
+            (and (eq method 'dabbrev-expand) (list source)))
+           (result (ems-with-messages-silenced (apply original arguments)))
+           (changed (/= tick (buffer-chars-modified-tick))))
+      (when (and (eq source (current-buffer))
+                 (not (emacsvox-advice-completion--private-p protected changed)))
+        (let* ((module (or module target))
+               (hippie (eq (or method target) 'hippie-expand))
+               (undo (and hippie (car arguments)
+                          (not (and (integerp (car arguments)) (> (car arguments) 0)))))
+               (bounds (and hippie (markerp (bound-and-true-p he-string-beg))
+                            (markerp (bound-and-true-p he-string-end))
+                            (eq source (marker-buffer he-string-beg))
+                            (eq source (marker-buffer he-string-end))
+                            (= (point) he-string-end)))
+               (edit (emacsvox-advice-completion--dabbrev-bounds))
+               (beg (or (and bounds he-string-beg) (car edit) start))
+               (end (or (cdr edit) (point)))
+               (text (when (and changed (<= (point-min) beg (1- end)) (<= end (point-max)))
+                       (when bounds
+                         (emacsvox-advice-completion--note-folds he-search-string))
+                       (emacsvox-advice-completion--expanded-text beg end))))
+          (cond
+           ((and (cdr emacsvox-advice-completion--dabbrev-edit) (not edit)) nil)
+           ((not text)
+            (emacsvox-advice-completion--report-expansion
+             (if undo "No expansion to undo" "No expansion found") module 'operation-failed))
+           (undo
+            (emacsvox-advice-completion--report-expansion
+             (concat "Expansion undone, " text) module 'operation-completed))
+           ((and bounds (< he-num 0))
+            (emacsvox-advice-completion--report-expansion
+             (concat "No further expansions, restored " text) module 'operation-failed))
+           (t
+            (emacsvox-advice-completion--report-expansion
+             text module 'completion-input-updated 'complete)))))
+      result)))
 
 (declare-function emacsvox-vertico--note-minibuffer-content-presented
                   "emacsvox-vertico" nil)
 
+(defun emacsvox-advice-completion--in-region (target original arguments &optional symbol)
+  "Announce the field completed by TARGET through ORIGINAL and ARGUMENTS.
+SYMBOL preserves the symbol commands' programmatic feedback.  Observe
+the range passed to Emacs without requesting completions a second time."
+  (let* ((source (current-buffer))
+         (protected (emacsvox-aural--protected-input-p))
+         (tick (buffer-chars-modified-tick))
+         ;; A completion function can also perform its own edit directly.
+         (start (save-excursion
+                  (skip-syntax-backward (if symbol "^ >" "^->_"))
+                  (point)))
+         (complete completion-in-region-function)
+         (emacsvox-advice-completion--folds (list source))
+         before end)
+    (unwind-protect
+        (let ((result
+               (let ((emacsvox--private-completion-source (and protected source))
+                     (completion-in-region-function
+                      (lambda (beg finish table &optional predicate)
+                        (when (and (eq source (current-buffer)) (not end))
+                          (setq start (copy-marker beg)
+                                end (copy-marker finish t)
+                                before (buffer-substring-no-properties beg finish)))
+                        (let ((completion-in-region-function complete)
+                              (emacsvox-advice-completion--provider
+                               (and (functionp table) (list source table)))
+                              (emacsvox-advice-completion--word-masks
+                               (and (functionp table) (make-hash-table :test #'equal))))
+                          (funcall complete beg finish table predicate)))))
+                 (apply original arguments))))
+          ;; Corfu can consume the interactive marker and own the announcement.
+          (when (and (or (ems-interactive-p target) symbol)
+                     result (eq source (current-buffer)))
+            (let* ((finish (or end (point)))
+                   (changed (and (/= tick (buffer-chars-modified-tick))
+                                 (<= (point-min) start finish (point-max))
+                                 (not (equal before
+                                             (buffer-substring-no-properties start finish))))))
+              (unless (emacsvox-advice-completion--private-p protected changed)
+                (cond
+                 ((and changed (< start finish))
+                  (tts-with-punctuations (if symbol 'all tts-punctuation-mode)
+                    (emacsvox-advice-completion--report-expansion
+                     (emacsvox-advice-completion--expanded-text start finish)
+                     (if (eq target 'dabbrev-completion) 'dabbrev 'completion)
+                     'completion-input-updated (unless symbol 'complete))))
+                 ((and (window-live-p minibuffer-scroll-window)
+                       (eq minibuffer-scroll-window (emacsvox-speak-completion--window)))
+                  (emacsvox-speak-completions-if-available))))))
+          result)
+      (when end (set-marker start nil) (set-marker end nil)))))
+
 (defun emacsvox--advice-completion-at-point-around
     (original &rest arguments)
   "Speak text completed by an interactive `completion-at-point' call."
-  (emacsvox--completion-around
-   'completion-at-point "^->_" #'emacsvox--speak-completion-text
-   original arguments))
+  (if (memq ems--interactive-fn-name '(completion-at-point dabbrev-completion))
+      (emacsvox-advice-completion--in-region ems--interactive-fn-name original arguments)
+    (apply original arguments)))
 
-(defun emacsvox--advice-minibuffer-choose-completion-around
-    (original &rest arguments)
-  "Speak text inserted by interactive minibuffer completion."
-  (emacsvox--completion-around
-   'minibuffer-choose-completion "^ >_" #'emacsvox--speak-completion-text
-   original arguments))
+(declare-function emacsvox--remember-minibuffer-choice "emacsvox-advice-input")
+(defvar emacsvox--minibuffer-choice)
+(defvar emacsvox--completion-choice nil
+  "An explicit choice waiting for insertion, or the range Emacs inserted.")
 
-(defun emacsvox--advice-minibuffer-choose-completion-or-exit-after (&rest _)
-  "Announce accepting or exiting minibuffer completion."
-  (when (ems-interactive-p 'minibuffer-choose-completion-or-exit)
-    (emacsvox-speak-line) (emacsvox-icon 'close-object)))
+(defun emacsvox-advice-completion--insert-choice (insert beg end item)
+  "Observe INSERT replacing BEG to END with ITEM in the target buffer."
+  (let* ((choices (when-let* ((list-buffer (get-buffer "*Completions*"))
+                              ((eq (current-buffer)
+                                   (buffer-local-value 'completion-reference-buffer list-buffer))))
+                    list-buffer))
+         (private (or (emacsvox-speak-completion--private-source-p)
+                      (and choices (buffer-local-value 'emacsvox-aural--private-completions choices))))
+         (order (and choices (buffer-local-value 'emacsvox-speak-completion--order choices)))
+         (index (and order (gethash item order)))
+         (facts (append '(:role candidate :states (selected) :events (accepted))
+                        (when (integerp index) (list :completion-index index))))
+         (start (copy-marker beg))
+         (finish (copy-marker end t)))
+    (unwind-protect
+        (prog1 (funcall (or insert completion-list-insert-choice-function) beg end item)
+          ;; A completion callback can move point away from the insertion.
+          (when (eq (marker-buffer start) (current-buffer))
+            (when (minibufferp)
+              ;; Emacs normally strips the candidate's text properties.
+              ;; A prefix argument can leave this input open for review.
+              (emacsvox-advice-completion--protect-buffer-input)
+              (emacsvox--remember-minibuffer-choice 'completion facts 'close-object))
+            (setq emacsvox--completion-choice
+                  (list (current-buffer) (marker-position start) (marker-position finish)
+                        private facts))))
+      (set-marker start nil)
+      (set-marker finish nil))))
 
-(defvar dabbrev--last-expansion)
+(defun emacsvox--advice-choose-completion-string-around (original &rest arguments)
+  "Observe the insertion in ORIGINAL without treating a preview as acceptance.
+ARGUMENTS supply the chosen value, target buffer, bounds and inserter."
+  (if (not (and (eq emacsvox--completion-choice 'pending) (= 4 (length arguments))))
+      (apply original arguments)
+    (pcase-let ((`(,choice ,buffer ,bounds ,insert) arguments))
+      (funcall original choice buffer bounds
+               (apply-partially #'emacsvox-advice-completion--insert-choice insert)))))
+
+(defun emacsvox--completion-choice-around (target original arguments)
+  "Report a choice by TARGET if ORIGINAL returns after inserting it.
+Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((emacsvox--completion-choice 'pending))
+      (prog1 (apply original arguments)
+        (pcase emacsvox--completion-choice
+          (`(,buffer ,start ,end ,private ,facts)
+           (when (buffer-live-p buffer)
+             (with-current-buffer buffer
+               ;; A nonlocal exit uses the minibuffer close cue instead.
+               (when (minibufferp) (setq emacsvox--minibuffer-choice nil))
+               (let* ((icon (if (eq target 'choose-completion) 'button 'complete))
+                      (options (list :module 'completion :occasion 'state-change :facts facts
+                                     :compatibility-actions
+                                     (list (emacsvox-aural-compatibility-icon icon)))))
+                 (if (and (not private) (not (emacsvox-speak-completion--protected-field-p))
+                          (<= (point-min) start) (< start end) (<= end (point-max)))
+                     (apply #'emacsvox-aural-submit
+                            (emacsvox-aural-source-substring start end) options)
+                   (apply #'emacsvox-aural-submit-actions options)))))))))))
+
+(defvar emacsvox--minibuffer-completion-status)
+
+(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox--protect-command-buffer-names "emacsvox-advice-input")
+
+(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-input "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+(declare-function emacsvox--completion-table-item "emacsvox-advice-input")
+
+(defun emacsvox-advice-completion--clear-prefix (start end &optional string)
+  "Remove provisional choice masks between START and END in STRING or the buffer."
+  (let ((property 'emacsvox-aural--password-source))
+    (with-silent-modifications
+      (dolist (kind '(completion-prefix hidden-prefix))
+        (let ((pos start))
+          (while (setq pos (text-property-any pos end property kind string))
+            (remove-list-of-text-properties
+             pos (next-single-property-change pos property string end) (list property) string)))))))
+
+(defun emacsvox-advice-completion--may-have-mask-p (text size)
+  "Check the first SIZE characters of TEXT for possible speech masks."
+  (and (or (text-properties-at 0 text) (next-property-change 0 text))
+       (or (text-property-not-all 0 size 'secret nil text)
+           (text-property-not-all 0 size 'emacsvox--overlay-secret nil text)
+           (text-property-not-all 0 size 'emacsvox-aural--password-source nil text)
+           (text-property-not-all 0 size 'emacsvox-aural--masked-password nil text)
+           (text-property-not-all 0 size 'eww-form nil text)
+           (text-property-not-all 0 size 'invisible nil text)
+           (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text))))
+
+(defun emacsvox-advice-completion--choice-folds (word)
+  "Keep folds in WORD only for immediate feedback on a buffer expansion.
+Return non-nil when the destination will provide its own visibility later."
+  (when (and (eq (car emacsvox-advice-completion--folds) (current-buffer))
+             (not (minibufferp)))
+    ;; A provider may give us a raw string without a visibility snapshot.
+    (when (text-property-not-all 0 (length word) 'invisible nil word)
+      (setq word (copy-sequence word))
+      (pcase-dolist (`(,from ,to ,_) (object-intervals word))
+        (when (emacsvox-aural--string-invisible-p word from)
+          (put-text-property from to emacsvox-aural-source-invisible-property t word))))
+    (emacsvox-advice-completion--note-folds word)
+    t))
+
+(defun emacsvox-advice-completion--protect-choice (word start &optional partial)
+  "Keep private spans in WORD at START, provisionally for a PARTIAL choice."
+  (emacsvox--protect-default-copies
+   word (list start) nil partial (emacsvox-advice-completion--choice-folds word)))
+
+(defun emacsvox-advice-completion--restore-choice (text start)
+  "Restore protected spans of TEXT in a matching completion at START."
+  (when (and (stringp text) (not (string-empty-p text))
+             (<= (minibuffer-prompt-end) start (+ start (length text)) (point-max))
+             (equal text (buffer-substring-no-properties start (+ start (length text)))))
+    (let* ((provider emacsvox-advice-completion--provider)
+           (observed (and (eq (car provider) (current-buffer))
+                          (eq (cadr provider) minibuffer-completion-table)
+                          (equal (nth 2 provider) text)
+                          (nth 3 provider)))
+           (items (or observed minibuffer-completion-table))
+           (static (and (consp items) (not (functionp items))))
+           (exact (and static (emacsvox--completion-table-item text items)))
+           (partial (and static (not exact)))
+           (size (length text))
+           (source (or exact text)))
+      (when (or exact (eq emacsvox--completion-choice 'pending))
+        (emacsvox-advice-completion--clear-prefix start (+ start size)))
+      (when (emacsvox-advice-completion--may-have-mask-p source size)
+        (emacsvox-advice-completion--protect-choice source start partial))
+      ;; A provider can add its own masks to the result after the lookup.
+      (when (and exact observed
+                 (not (equal-including-properties text (nth 2 provider)))
+                 (emacsvox-advice-completion--may-have-mask-p text size))
+        (emacsvox-advice-completion--protect-choice text start))
+      ;; Emacs can take the properties of a shared prefix from either item.
+      ;; Use the supplied list only.  Never call a provider a second time.
+      (when partial
+        (while (consp items)
+          (let* ((item (pop items)) (key (if (consp item) (car item) item)))
+            (when (and (stringp key) (<= size (length key))
+                       (emacsvox-advice-completion--may-have-mask-p key size)
+                       (string-prefix-p text key completion-ignore-case))
+              (emacsvox-advice-completion--protect-choice (substring key 0 size) start t)
+              (unless (text-property-any
+                       start (+ start size) 'emacsvox-aural--password-source nil)
+                (setq items nil)))))))))
+
+(defun emacsvox-advice-completion--protect-replacement (original beg end text)
+  "Keep private parts of a completion masked after insertion.
+ORIGINAL replaces BEG through END with TEXT and strips its properties."
+  (if-let* (((minibufferp))
+            ((fboundp 'emacsvox--completion-field-mask))
+            (mask (emacsvox--completion-field-mask (point-max))))
+      (let ((start beg))
+        ;; Emacs keeps the common prefix.  Its public text stays readable.
+        (while (and (< start end) (< (- start beg) (length text))
+                    (eq (char-after start) (aref text (- start beg))))
+          (setq start (1+ start)))
+        (prog1 (funcall original beg end text)
+          (when (< start (point))
+            (emacsvox--protect-yanked-range start (point) mask))))
+    ;; Case matching can rewrite the typed letters as well as add a suffix.
+    ;; A mark from a previous shared prefix belongs to that choice alone.
+    (let ((input (and (not (minibufferp)) (< beg end) (buffer-substring beg end))))
+      (when input
+        ;; The field's overlay governs its own lifetime at the destination.
+        (remove-list-of-text-properties 0 (length input) '(emacsvox--overlay-secret) input)
+        (emacsvox-advice-completion--clear-prefix 0 (length input) input)
+        (emacsvox-advice-completion--choice-folds input))
+      (prog1 (funcall original beg end text)
+        (emacsvox-advice-completion--protect-prefix input beg (point))
+        (emacsvox-advice-completion--restore-choice text beg)
+        (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
+          (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending))))))))
+
+(defun emacsvox-advice-completion--protect-buffer-choices (arguments)
+  "Restore title and default masks before rendering the choices in ARGUMENTS.
+Keep the full names for insertion, including rows added on scrolling."
+  (let ((titles (and (minibufferp) (emacsvox--buffer-name-prompt-p))))
+    (if (not (or titles (bound-and-true-p emacsvox--protected-completion-default)))
+        arguments
+      (cons
+       (mapcar
+        (lambda (item)
+          (let* ((name (if (consp item) (car item) item))
+                 (source (if (and titles (stringp name)) (emacsvox--protect-buffer-name name) name))
+                 (marked (emacsvox--protect-default-choice source)))
+            (cond ((eq marked name) item)
+                  ((consp item) (cons marked (cdr item)))
+                  (t marked))))
+        (car arguments))
+       (cdr arguments)))))
+
+(defun emacsvox-advice-completion--protect-buffer-input (&optional partial)
+  "Keep buffer title masks on a completed name or a history entry.
+With PARTIAL, the newly completed text can be a prefix shared by
+several names.  Keep protection from every matching title."
+  (when (and (minibufferp) (emacsvox--buffer-name-prompt-p))
+    (let* ((input (minibuffer-contents-no-properties))
+           (match (get-buffer input))
+           (buffers (if match (list match) (and partial (buffer-list))))
+           (start (minibuffer-prompt-end))
+           (property 'emacsvox-aural--password-source))
+      ;; Emacs can keep the shared letters when it inserts a choice.
+      ;; Replace only their provisional masks once the name is known.
+      (when match
+        (let ((pos start))
+          (with-silent-modifications
+            (while (setq pos (text-property-any pos (point-max) property 'buffer-prefix))
+              (remove-list-of-text-properties
+               pos (next-single-property-change pos property nil (point-max))
+               (list property))))))
+      (unless (string-empty-p input)
+        (dolist (buffer buffers)
+          (when-let* ((name (buffer-name buffer))
+                      ((string-prefix-p input name completion-ignore-case))
+                      (source (emacsvox--protect-buffer-name name))
+                      ((not (eq name source)))
+                      (prefix (substring source 0 (length input))))
+            (pcase-dolist (`(,from ,to ,props) (object-intervals prefix))
+              (when-let* ((kind (plist-get props property)))
+                (emacsvox--protect-yanked-range
+                 (+ start from) (+ start to)
+                 (if (or match (eq kind 'hidden)) kind 'buffer-prefix))))))))))
+
+(defun emacsvox-advice-completion--minibuffer-result (before at-end result status)
+  "Report a change from BEFORE, inline STATUS or a list of matches.
+AT-END means completion started at the end of the input.  RESULT is
+the original command's return value."
+  (let ((after (minibuffer-contents-no-properties)))
+    (cond
+     ((and result (not (string-empty-p after)) (not (equal before after)))
+      (emacsvox-advice-completion--protect-buffer-input t)
+      ;; Preserve suffix feedback on simple extensions.  With a changed
+      ;; prefix or text after point, the old cursor can split the result.
+      (let ((start (minibuffer-prompt-end)))
+        (when (and at-end (string-prefix-p before after))
+          (cl-incf start (length before)))
+        (tts-with-punctuations 'all
+          (emacsvox-advice-completion--report-expansion
+           (emacsvox-aural-source-substring start (point-max))
+           'completion 'completion-input-updated))))
+     (status
+      (emacsvox-aural-submit
+       status :module 'completion :occasion 'state-change
+       :facts (unless result '(:events (operation-failed)))))
+     (t (emacsvox-speak-completions-if-available)))))
 
 (defun emacsvox--minibuffer-completion-around
     (target original arguments)
   "Call ORIGINAL once and announce minibuffer completion by TARGET.
 ARGUMENTS are passed to ORIGINAL unchanged."
   (if (ems-interactive-p target)
-      (let ((prior (point))
-            result)
-        (ems-with-messages-silenced
-          (emacsvox-kill-buffer-carefully "*Completions*")
-          (setq result (apply original arguments))
-          (if (> (point) prior)
-              (tts-with-punctuations
-               'all (tts-speak (buffer-substring (point) prior)))
-            (emacsvox-speak-completions-if-available)))
+      (let* ((source (current-buffer))
+             (at-end (eobp))
+             (protected (emacsvox-speak-completion--private-source-p))
+             (before (unless protected (minibuffer-contents-no-properties)))
+             (status (list source))
+             (emacsvox-advice-completion--provider
+              (and (functionp minibuffer-completion-table)
+                   (list source minibuffer-completion-table)))
+             (result (let ((emacsvox--minibuffer-completion-status status))
+                       (ems-with-messages-silenced (apply original arguments)))))
+        ;; A repeated Tab scrolls or enters the existing list.  Switching
+        ;; to it announces the selection in the destination buffer.
+        (when (and (eq source (current-buffer)) (not protected)
+                   (not (emacsvox-speak-completion--protected-field-p)))
+          (emacsvox-advice-completion--minibuffer-result before at-end result (cdr status)))
         result)
     (apply original arguments)))
 
 (defun emacsvox--symbol-completion-around
-    (_target original arguments)
+    (target original arguments)
   "Call ORIGINAL once and announce symbol completion.
 ARGUMENTS are passed to ORIGINAL unchanged."
-  (let ((prior
-         (save-excursion
-           (skip-syntax-backward "^ >")
-           (point)))
-        result)
+  (if (eq ems--interactive-fn-name target)
+      (emacsvox-advice-completion--in-region target original arguments t)
     (ems-with-messages-silenced
-      (setq result (apply original arguments))
-      (if (> (point) prior)
-          (tts-with-punctuations
-           'all
-           (tts-speak (buffer-substring prior (point))))
-        (emacsvox-speak-completions-if-available)))
-    result))
-
-(defun emacsvox-advice-completion--present-candidate (icon)
-  "Present the focused completion and ICON as one navigation action."
-  (when-let* ((candidate (emacsvox-get-current-completion))
-              ((not (string-empty-p candidate))))
-    (emacsvox-aural-submit
-     candidate :module 'completion :occasion 'navigation
-     :facts '(:role candidate :states (selected) :events (focus-entered))
-     :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))
+      (emacsvox-advice-completion--in-region target original arguments t))))
 
 (defun emacsvox--advice-switch-to-completions-after (&rest _)
   "Speak the first completion after switching to the completions buffer."
-  (emacsvox-advice-completion--present-candidate 'select-object))
-
-(defun emacsvox--advice-choose-completion-before (&rest _)
-  "Cue an interactive completion choice."
-  (when (ems-interactive-p 'choose-completion)
-    (emacsvox-icon 'button)))
+  (emacsvox-speak-completion--present-candidate 'select-object))
 
 (defun emacsvox--advice-tmm-goto-completions-after (&rest _)
   "Announce an interactive TMM completion."
   (when (ems-interactive-p 'tmm-goto-completions)
-    (emacsvox-advice-completion--present-candidate 'help)))
+    (emacsvox-speak-completion--present-candidate 'help)))
 
 (defun emacsvox--advice-tmm-menubar-before (&rest _)
   "Cue opening the text-mode menu bar interactively."
@@ -205,43 +809,74 @@ ARGUMENTS are passed to ORIGINAL unchanged."
 
 (defun emacsvox--advice-semantic-complete-symbol-around
     (original &rest arguments)
-  "Call ORIGINAL once and speak the resulting semantic completion."
-  (let ((prior (point))
+  "Call ORIGINAL with ARGUMENTS and speak only the Semantic replacement."
+  ;; Semantic deletes the original prefix before inserting its replacement.
+  ;; A marker at point follows the deletion and stays before the new text.
+  (let ((start (point-marker))
         (tts-stop-immediately t))
-    (emacsvox-kill-buffer-carefully "*Completions*")
-    (let ((result (apply original arguments)))
-      (if (> (point) prior)
-          (tts-with-punctuations 'all
-            (emacsvox-speak-rest-of-buffer))
-        (emacsvox-speak-completions-if-available))
-      result)))
+    (unwind-protect
+        (progn
+          (emacsvox-kill-buffer-carefully "*Completions*")
+          (prog1 (apply original arguments)
+            (when (and (eq (marker-buffer start) (current-buffer))
+                       (not (emacsvox-speak--password-edit (1- (point)) (point))))
+              (cond
+               ((< start (point))
+                (tts-with-punctuations 'all
+                  (emacsvox-aural-submit
+                   (emacsvox-aural-source-substring start (point))
+                   :module 'semantic :occasion 'edit)))
+               ((get-buffer-window "*Completions*")
+                (emacsvox-speak-completions-if-available))))))
+      (set-marker start nil))))
+
+(defvar-local emacsvox-advice-completion--history-table nil
+  "Choices supplied by a reader that manages its own completion list.")
 
 (defun emacsvox-advice-completion--history ()
   "Speak the history or completion element just inserted."
-  (emacsvox-icon 'select-object)
-  (tts-with-punctuations
-   'all
-   (tts-speak
-    (or (minibuffer-contents)
-        (emacsvox-get-current-completion))))
-  (when
-      (fboundp 'emacsvox-vertico--note-minibuffer-content-presented)
-    (emacsvox-vertico--note-minibuffer-content-presented)))
+  (unless (emacsvox-aural--password-input-start)
+    (emacsvox-advice-completion--protect-buffer-input)
+    (emacsvox--protect-default-input)
+    (when-let* (((minibufferp))
+                (table (or minibuffer-completion-table
+                           emacsvox-advice-completion--history-table))
+                (choice (emacsvox--completion-table-item
+                         (minibuffer-contents-no-properties) table)))
+      (emacsvox-advice-completion--restore-choice choice (minibuffer-prompt-end)))
+    (emacsvox--protect-command-buffer-names)
+    (emacsvox-icon 'select-object)
+    (tts-with-punctuations
+     'all
+     (tts-speak (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))))
+    (when (fboundp 'emacsvox-vertico--note-minibuffer-content-presented)
+      (emacsvox-vertico--note-minibuffer-content-presented))))
 
 (defun emacsvox-advice-completion--minibuffer-candidate ()
   "Speak the newly selected minibuffer completion."
   (tts-with-punctuations 'all
-    (emacsvox-advice-completion--present-candidate 'item)))
+    (emacsvox-speak-completion--present-candidate 'item)))
 
-(defun emacsvox-advice-completion--expansion ()
-  "Speak the expanded dabbrev text."
-  (accept-process-output)
-  (tts-with-punctuations 'all (tts-speak dabbrev--last-expansion)))
+(defun emacsvox-advice-completion--expansion (bounds)
+  "Read the substitution at BOUNDS if it still belongs to this edit."
+  (unless (emacsvox-advice-completion--private-p nil t)
+    ;; A process filter can expand text in another buffer while we yield.
+    (let* ((window (selected-window))
+           (displayed (window-buffer window)))
+      (accept-process-output)
+      (when (and (eq window (selected-window))
+                 (eq displayed (window-buffer window))
+                 (eq bounds (emacsvox-advice-completion--dabbrev-bounds))
+                 (not (emacsvox-aural--protected-input-p)))
+        (tts-with-punctuations 'all
+          (emacsvox-advice-completion--report-expansion
+           (emacsvox-advice-completion--expanded-text (car bounds) (cdr bounds))
+           'dabbrev 'completion-input-updated))))))
 
 (defun emacsvox-advice-completion--candidate ()
   "Speak the newly selected completion."
   (tts-with-punctuations 'all
-    (emacsvox-advice-completion--present-candidate 'select-object)))
+    (emacsvox-speak-completion--present-candidate 'select-object)))
 
 (provide 'emacsvox-advice-completion)
 

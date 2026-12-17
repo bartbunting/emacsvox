@@ -26,8 +26,9 @@
 ;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
-;; Vertico is a modern completion UI that uses Emacs's native completion engine
-;; This module speech-enables Vertico's UI
+;; Vertico shows completion candidates in the minibuffer.  Emacsvox reads
+;; the selected name.  Use Down or Up to check a single match again, or
+;; to hear when no candidates match.
 
 ;;; Code:
 
@@ -49,6 +50,20 @@
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
 (require 'vertico nil 'noerror)
+
+(defgroup emacsvox-vertico nil
+  "Speech feedback for Vertico completion."
+  :group 'emacsvox
+  :group 'vertico)
+
+(defcustom emacsvox-vertico-repeat-sole-match t
+  "Repeat the only selected Vertico match as you edit the input.
+This lets you finish typing and hear the whole match even if typing
+cut off an earlier announcement.  Set this to nil to hear the name
+only when it becomes the sole match or the selection changes.
+In either case, moving through the choices reads the sole match again."
+  :type 'boolean
+  :group 'emacsvox-vertico)
 
 ;;;  Map faces to voices:
 
@@ -91,6 +106,37 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function 'vertico--candidate "vertico.el" (&optional hl))
 (declare-function 'vertico--match-p "vertico.el" (input))
 
+(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox-advice-completion--protect-buffer-input "emacsvox-advice-completion")
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--remember-minibuffer-choice "emacsvox-advice-input")
+(declare-function emacsvox--prepare-minibuffer-default "emacsvox-advice-input")
+(declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+
+(declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
+
+(defun emacsvox-vertico--field-mask ()
+  "Check the editable input before Vertico replaces it or drops its properties."
+  (when (fboundp 'emacsvox--completion-field-mask)
+    (emacsvox--completion-field-mask (point-max))))
+
+(defun emacsvox-vertico--protect-choice (choice)
+  "Preserve input, default and title masks on a speech copy of CHOICE."
+  (when (and (minibufferp) (fboundp 'emacsvox--buffer-name-prompt-p))
+    (let ((mask (emacsvox-vertico--field-mask))
+          (default (or (car-safe minibuffer-default) minibuffer-default)))
+      (when (emacsvox--buffer-name-prompt-p)
+        (setq choice (emacsvox--protect-buffer-name choice)))
+      (cond
+       (mask (setq choice (propertize choice 'emacsvox-aural--password-source mask)))
+       ((and (equal choice default) (not (string-empty-p choice)))
+        (setq choice (copy-sequence choice))
+        (emacsvox--protect-default-copies
+         default (emacsvox--prompt-default-copies default) choice)))))
+  choice)
+
 ;;;  Semantic aural presentation:
 
 (defun emacsvox-vertico-candidate-facts (&optional event unselected-p)
@@ -129,10 +175,22 @@ currently highlighted candidate."
         (apply #'emacsvox-aural-submit text arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))
 
-(defun emacsvox-vertico--inserted-content (start end)
-  "Return inserted completion content between START and END, if any."
-  (unless (= start end)
-    (emacsvox-aural-source-substring start end)))
+(defun emacsvox-vertico--no-match (occasion)
+  "Report an empty result for OCCASION without queuing stale failures."
+  (emacsvox-aural-submit
+   "No match" :module 'vertico :occasion occasion
+   :facts (emacsvox-vertico-candidate-facts 'operation-failed t)
+   :delivery-policy (unless tts-stop-immediately 'ordered)
+   :interruption-policy (if tts-stop-immediately 'lane 'none)))
+
+(defun emacsvox-vertico--inserted-content (before at-end)
+  "Read the result of replacing BEFORE, shortening only an extension AT-END."
+  (let ((after (minibuffer-contents-no-properties)))
+    (unless (equal before after)
+      (let ((start (minibuffer-prompt-end)))
+        (when (and at-end (string-prefix-p before after))
+          (cl-incf start (length before)))
+        (emacsvox-aural-source-substring start (point-max))))))
 
 (defun emacsvox-vertico--candidate-speech (candidate)
   "Return CANDIDATE with its quick key and spelling for Flyspell suggestions."
@@ -153,9 +211,31 @@ currently highlighted candidate."
           (concat word " " key " " (mapconcat #'tts-char-to-speech word " ")))
       candidate)))
 
+(defun emacsvox-vertico--initial-choice (candidate)
+  "Read CANDIDATE once, distinguishing editable input from a separate default."
+  (when (and candidate (not (string-empty-p candidate)))
+    (let ((default (or (car-safe minibuffer-default) minibuffer-default)))
+      (cond
+       ((not (and (minibufferp) (stringp default)
+                  (fboundp 'emacsvox--prepare-minibuffer-default)))
+        candidate)
+       ;; The prompt can already contain this value in a custom format.
+       ((and (equal candidate default)
+             (cl-some (lambda (pos) (< pos (minibuffer-prompt-end)))
+                      (emacsvox--prompt-default-copies default)))
+        nil)
+       ((and (equal candidate (minibuffer-contents-no-properties))
+             (not (emacsvox-vertico--field-mask))
+             (setq default (emacsvox--prepare-minibuffer-default))
+             (not (string-blank-p (emacsvox-aural--feedback-copy default))))
+        (concat candidate ", default " default))
+       (t candidate)))))
+
 (defun emacsvox-vertico--initial-candidate-content (candidate)
   "Return one utterance containing the minibuffer prompt and CANDIDATE."
-  (let* ((raw-prompt (minibuffer-prompt))
+  (let* ((raw-prompt (if (minibufferp)
+                         (emacsvox-aural-source-substring (point-min) (minibuffer-prompt-end))
+                       (minibuffer-prompt)))
          (prompt (and raw-prompt (string-trim raw-prompt)))
          (suggestion-count
           (and (boundp 'emacsvox-flyspell--suggestion-count)
@@ -171,7 +251,7 @@ currently highlighted candidate."
          (format "%d suggestion%s"
                  suggestion-count
                  (if (= suggestion-count 1) "" "s")))
-       (and candidate (not (string-empty-p candidate)) candidate)))
+       (emacsvox-vertico--initial-choice candidate)))
      " ")))
 
 (defun emacsvox-vertico--interactive-exit-p ()
@@ -179,14 +259,8 @@ currently highlighted candidate."
   (or (ems-interactive-p 'vertico-exit)
       (ems-interactive-p 'vertico-exit-input)))
 
-(defun emacsvox-vertico--exit-content (raw-input-p)
-  "Return the content that a Vertico exit will accept.
-
-When RAW-INPUT-P is non-nil, use minibuffer input even when a candidate is
-selected."
-  (if (and (not raw-input-p) (>= vertico--index 0))
-      (vertico--candidate)
-    (minibuffer-contents)))
+(defvar emacsvox-vertico--exit-request nil
+  "Minibuffer and raw input flag for one interactive Vertico exit.")
 
 ;;;  Advice interactive commands
 
@@ -197,36 +271,51 @@ selected."
   ;; then target read-only prompt text instead of the editable input.
   (when (and (minibufferp) (< (point) (minibuffer-prompt-end)))
     (goto-char (minibuffer-prompt-end)))
-  (let ((interactive-p (ems-interactive-p 'vertico-insert))
-        (orig-point (point))
-        result)
+  (let* ((interactive-p (ems-interactive-p 'vertico-insert))
+         (before (and interactive-p (minibuffer-contents-no-properties)))
+         (at-end (= (point) (point-max)))
+         (mask (emacsvox-vertico--field-mask))
+         (tick (buffer-chars-modified-tick))
+         result)
     (setq result (apply orig-fun args))
+    ;; Vertico also inserts the candidate during an ordinary exit.
+    (when (and (minibufferp) (/= tick (buffer-chars-modified-tick)))
+      (when mask
+        (emacsvox--protect-yanked-range (minibuffer-prompt-end) (point-max) mask))
+      (when (fboundp 'emacsvox--prepare-minibuffer-default)
+        (emacsvox--prepare-minibuffer-default))
+      (when (fboundp 'emacsvox-advice-completion--protect-buffer-input)
+        (emacsvox-advice-completion--protect-buffer-input)))
     (when interactive-p
-      (emacsvox-vertico--submit-candidate-feedback
-       (emacsvox-vertico-candidate-facts 'completion-input-updated)
-       'item
-       (emacsvox-vertico--inserted-content orig-point (point)))
+      (if (zerop vertico--total)
+          (emacsvox-vertico--no-match 'state-change)
+        ;; Tab inserts the first match even when the prompt had focus.
+        (let ((vertico--index (max 0 vertico--index)))
+          (emacsvox-vertico--submit-candidate-feedback
+           (emacsvox-vertico-candidate-facts 'completion-input-updated)
+           'item (emacsvox-vertico--inserted-content before at-end))))
       (setq-local emacsvox-vertico--suppress-next-exhibit-p t))
     result))
 
 (defun emacsvox--advice-vertico-exit-around (orig-fun &rest args)
-  "Present one accepted completion before calling exiting ORIG-FUN.
-
-Vertico exits its recursive edit nonlocally, so acceptance must be presented
-before calling ORIG-FUN.  The same match predicate used by Vertico prevents
-feedback when an attempted exit is refused."
-  (let* ((interactive-p (emacsvox-vertico--interactive-exit-p))
-         (raw-input-p (car args))
-         (content
-          (and interactive-p
-               (emacsvox-vertico--exit-content raw-input-p))))
-    (when (and content
-               (vertico--match-p (substring-no-properties content)))
-      (emacsvox-vertico--submit-candidate-feedback
-       (emacsvox-vertico-candidate-facts 'accepted raw-input-p)
-       'complete
-       content))
+  "Track the current prompt while ORIG-FUN checks the exit requested by ARGS."
+  (let ((emacsvox-vertico--exit-request
+         (and (emacsvox-vertico--interactive-exit-p)
+              (cons (current-buffer) (car args)))))
     (apply orig-fun args)))
+
+(defun emacsvox-vertico--report-match (matched)
+  "Record the accepted choice and return MATCHED unchanged.
+The match check can prompt or run an application validator.  Only
+Vertico should perform that check."
+  (when (and matched (eq (car-safe emacsvox-vertico--exit-request) (current-buffer)))
+    (let ((raw (cdr emacsvox-vertico--exit-request)))
+      (setq emacsvox-vertico--exit-request nil)
+      (let ((facts (emacsvox-vertico-candidate-facts 'accepted raw)))
+        (if (fboundp 'emacsvox--remember-minibuffer-choice)
+            (emacsvox--remember-minibuffer-choice 'vertico facts 'complete)
+          (emacsvox-vertico--submit-candidate-feedback facts 'complete nil)))))
+  matched)
 
 (defconst emacsvox-vertico--navigation-icons
   '((vertico-next . select-object)
@@ -246,24 +335,53 @@ feedback when an attempted exit is refused."
       (when (ems-interactive-p (car entry))
         (throw 'icon (cdr entry))))))
 
-(defun emacsvox--advice-vertico--exhibit-after (&rest _)
-  "Present the current candidate after Vertico updates its display."
+(defvar-local emacsvox-vertico--pending-navigation-icon nil
+  "Cue for the next display after an interactive Vertico movement.")
+
+(defun emacsvox-vertico--remember-navigation (&rest _)
+  "Remember a deliberate movement until Vertico displays its result.
+The interactive command marker expires before `post-command-hook' runs."
+  (when-let* ((icon (emacsvox-vertico--interactive-navigation-icon)))
+    (setq-local emacsvox-vertico--pending-navigation-icon icon)))
+
+(defun emacsvox--advice-vertico--exhibit-around (original &rest args)
+  "Compare the input Vertico actually displayed before and after ORIGINAL."
+  ;; Vertico can postpone an update while further keys are pending.
+  ;; Ignore point motion and avoid keeping a separate copy of the input.
+  (let ((before (car-safe vertico--input)))
+    (prog1 (apply original args)
+      (emacsvox-vertico--present-display
+       (and (stringp before) (stringp (car-safe vertico--input))
+            (not (equal before (car vertico--input))))))))
+
+(defun emacsvox-vertico--present-display (&optional input-changed)
+  "Present the selection after redisplay.
+INPUT-CHANGED excludes point motion."
   (let* ((initial-p (null emacsvox-vertico--prev-index))
          (navigation-icon
-          (emacsvox-vertico--interactive-navigation-icon))
+          (or emacsvox-vertico--pending-navigation-icon
+              (emacsvox-vertico--interactive-navigation-icon)))
+         (no-match-p (and navigation-icon (zerop vertico--total)))
          (new-cand
           (substring
-           (vertico--candidate)
+           (emacsvox-vertico--protect-choice (vertico--candidate))
            (if (>= vertico--index 0)
                (if (stringp vertico--base)
                    (length vertico--base)
                  vertico--base)
              0)))
          (single-match-p (= vertico--total 1))
+         (changed-p (not (equal emacsvox-vertico--prev-candidate new-cand)))
+         (selected-only-p (and single-match-p (>= vertico--index 0)))
+         (repeat-p
+          (and emacsvox-vertico-repeat-sole-match input-changed
+               selected-only-p emacsvox-vertico--prev-single-match-p
+               (not changed-p)))
          (present-text-p
-          (or (not (equal emacsvox-vertico--prev-candidate new-cand))
-              (and single-match-p (>= vertico--index 0)
-                   (not emacsvox-vertico--prev-single-match-p))))
+          (or changed-p repeat-p
+              (and selected-only-p
+                   (or navigation-icon
+                       (not emacsvox-vertico--prev-single-match-p)))))
          (suppress-p emacsvox-vertico--suppress-next-exhibit-p)
          (content
           (cond
@@ -273,30 +391,32 @@ feedback when an attempted exit is refused."
            (present-text-p (emacsvox-vertico--candidate-speech new-cand))))
          (icon
           (or navigation-icon
-              (when
-                  (or (equal vertico--index emacsvox-vertico--prev-index)
-                      (and (not (equal vertico--index -1))
-                           (equal emacsvox-vertico--prev-index -1)))
+              (when (and (not repeat-p)
+                         (or (equal vertico--index emacsvox-vertico--prev-index)
+                             (and (not (equal vertico--index -1))
+                                  (equal emacsvox-vertico--prev-index -1))))
                 'select-object))))
-    (setq-local emacsvox-vertico--suppress-next-exhibit-p nil)
-    (when
-        (and
-         (not suppress-p)
-         (or initial-p
-             navigation-icon
-             (and present-text-p (>= vertico--index 0))))
-      (emacsvox-vertico--submit-candidate-feedback
-       (emacsvox-vertico-candidate-facts)
-       icon
-       content))
+    (setq-local emacsvox-vertico--suppress-next-exhibit-p nil
+                emacsvox-vertico--pending-navigation-icon nil)
+    (unless suppress-p
+      (cond
+       (no-match-p (emacsvox-vertico--no-match 'navigation))
+       ((or initial-p navigation-icon (and present-text-p (>= vertico--index 0)))
+        (emacsvox-vertico--submit-candidate-feedback
+         (emacsvox-vertico-candidate-facts) icon content))))
     (setq-local emacsvox-vertico--prev-candidate new-cand
                 emacsvox-vertico--prev-index vertico--index
                 emacsvox-vertico--prev-single-match-p single-match-p)))
 
 (defconst emacsvox-vertico--advice
-  '((vertico-insert :around emacsvox--advice-vertico-insert-around)
-    (vertico-exit :around emacsvox--advice-vertico-exit-around)
-    (vertico--exhibit :after emacsvox--advice-vertico--exhibit-after))
+  (append
+   '((vertico-insert :around emacsvox--advice-vertico-insert-around)
+     (vertico-exit :around emacsvox--advice-vertico-exit-around)
+     (vertico--match-p :filter-return emacsvox-vertico--report-match)
+     (vertico--exhibit :around emacsvox--advice-vertico--exhibit-around))
+   (mapcar (lambda (entry)
+             (list (car entry) :after 'emacsvox-vertico--remember-navigation))
+           emacsvox-vertico--navigation-icons))
   "Current Vertico targets and their native advice functions.")
 
 (defun emacsvox-vertico--install-advice ()

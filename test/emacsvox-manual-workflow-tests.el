@@ -15,31 +15,32 @@
 (require 'emacsvox-advice)
 (require 'help-mode)
 
-(defmacro emacsvox-manual-tests--without-output (&rest body)
-  "Run BODY without speech processes, external clipboard writes or shared kills."
+(defmacro emacsvox-manual-tests--with-isolated-output (&rest body)
+  "Run BODY with private speech output, clipboard and kill ring."
   (declare (indent 0) (debug t))
-  `(let ((kill-ring nil)
-         (kill-ring-yank-pointer nil)
-         (interprogram-cut-function nil)
-         (interprogram-paste-function nil)
-         (select-enable-clipboard nil)
-         (select-enable-primary nil)
-         (select-active-regions nil)
-         (transient-mark-mode t)
-         (mark-even-if-inactive nil)
-         (last-command nil)
-         (real-last-command nil)
-         (emacsvox-last-message nil)
-         (emacsvox-delayed-phonetic-mode nil))
-     (cl-letf (((symbol-function 'tts-speak) #'ignore)
-               ((symbol-function 'tts-notify) #'ignore)
-               ((symbol-function 'tts-letter) #'ignore)
-               ((symbol-function 'tts-stop) #'ignore)
-               ((symbol-function 'emacsvox-icon) #'ignore)
-               ((symbol-function 'emacsvox-aural-submit) #'ignore)
-               ((symbol-function 'emacsvox-aural-submit-actions) #'ignore))
-       (save-window-excursion
-         ,@body))))
+  `(let* ((kill-ring nil)
+          (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil)
+          (interprogram-paste-function nil)
+          (select-enable-clipboard nil)
+          (select-enable-primary nil)
+          (select-active-regions nil)
+          (transient-mark-mode t)
+          (mark-even-if-inactive nil)
+          (last-command nil)
+          (real-last-command nil)
+          (emacsvox-last-message nil)
+          (emacsvox-delayed-phonetic-mode nil)
+          (emacsvox-aural-presentation-history nil)
+          (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+          (emacsvox-use-icons nil)
+          (tts-program "log-null") (tts-quiet nil)
+          (tts-speaker-process (make-pipe-process :name "manual reading" :noquery t))
+          (tts-notify-process tts-speaker-process))
+     (unwind-protect
+         (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
+           (save-window-excursion ,@body))
+       (delete-process tts-speaker-process))))
 
 (defun emacsvox-manual-tests--command (command &rest arguments)
   "Invoke COMMAND with ARGUMENTS and retain its resulting command identity.
@@ -57,7 +58,7 @@ ARGUMENTS are explicit: this helper does not test interactive prompt parsing."
 
 (ert-deftest emacsvox-manual-region-inspection-keeps-copy-boundaries ()
   "Reading a small active region preserves its endpoints and final newline."
-  (emacsvox-manual-tests--without-output
+  (emacsvox-manual-tests--with-isolated-output
     (with-temp-buffer
       (insert "First paragraph.\n\nSecond paragraph.\n")
       (goto-char (point-min))
@@ -66,11 +67,22 @@ ARGUMENTS are explicit: this helper does not test interactive prompt parsing."
       (let ((source (buffer-string))
             (start (mark))
             (end (point))
-            spoken)
+            (speak (symbol-function 'tts-speak))
+            (queue (symbol-function 'tts--protocol-queue-text))
+            spoken queued)
         (cl-letf (((symbol-function 'tts-speak)
-                   (lambda (text) (setq spoken (substring-no-properties text)))))
-          (emacsvox-manual-tests--command #'emacsvox-speak-region start end))
+                   (lambda (text)
+                     (setq spoken (substring-no-properties text))
+                     (funcall speak text)))
+                  ((symbol-function 'tts--protocol-queue-text)
+                   (lambda (text)
+                     (push (substring-no-properties text) queued)
+                     (funcall queue text))))
+          (emacsvox-manual-tests--command #'emacsvox-speak-region start end)
+          (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
         (should (equal spoken "First paragraph.\n"))
+        (should (equal (string-trim (apply #'concat (nreverse queued)))
+                       "First paragraph."))
         (should (= (point) end))
         (should (= (mark) start))
         (should mark-active)
@@ -86,7 +98,7 @@ ARGUMENTS are explicit: this helper does not test interactive prompt parsing."
 
 (ert-deftest emacsvox-manual-undo-only-survives-spoken-inspection ()
   "Two undo-only commands undo two edits even when line inspection intervenes."
-  (emacsvox-manual-tests--without-output
+  (emacsvox-manual-tests--with-isolated-output
     (with-temp-buffer
       (insert "Original.")
       (buffer-enable-undo)
@@ -105,7 +117,7 @@ ARGUMENTS are explicit: this helper does not test interactive prompt parsing."
 
 (ert-deftest emacsvox-manual-yank-pop-after-inspection-inserts-a-new-choice ()
   "Immediate yank-pop replaces; yank-pop after reading asks for another insert."
-  (emacsvox-manual-tests--without-output
+  (emacsvox-manual-tests--with-isolated-output
     (with-temp-buffer
       (kill-new "older")
       (kill-new "newer")
@@ -126,7 +138,7 @@ ARGUMENTS are explicit: this helper does not test interactive prompt parsing."
 
 (ert-deftest emacsvox-manual-help-selects-help-without-killing-work ()
   "Spoken Help selects its buffer while preserving documents and drafts."
-  (emacsvox-manual-tests--without-output
+  (emacsvox-manual-tests--with-isolated-output
     (let ((draft (generate-new-buffer " *manual-draft*"))
           (reference (generate-new-buffer " *manual-reference*"))
           (help (generate-new-buffer " *manual-help*"))
@@ -166,7 +178,7 @@ ARGUMENTS are explicit: this helper does not test interactive prompt parsing."
 
 (ert-deftest emacsvox-manual-filename-inspection-changes-the-next-paste ()
   "Filename speech adds its path to the kill ring; the earlier copy remains."
-  (emacsvox-manual-tests--without-output
+  (emacsvox-manual-tests--with-isolated-output
     (with-temp-buffer
       (let ((buffer-file-name nil)
             (default-directory temporary-file-directory))

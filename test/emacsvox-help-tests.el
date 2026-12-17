@@ -35,6 +35,11 @@
      emacsvox--advice-describe-key-filter-return)
     (describe-keymap :filter-return
      emacsvox--advice-describe-keymap-filter-return)
+    (describe-current-coding-system-briefly :around
+     emacsvox--advice-describe-current-coding-system-briefly-around)
+    (what-cursor-position :around emacsvox--advice-what-cursor-position-around)
+    (describe-char :around emacsvox--advice-describe-char-around)
+    (describe-text-properties :around emacsvox--advice-describe-text-properties-around)
     (apropos-follow :after
      emacsvox--advice-apropos-follow-after)
     (help-with-tutorial :after
@@ -50,12 +55,11 @@
 (defconst emacsvox-test--help-description-targets
   '(describe-function describe-variable describe-symbol
     describe-face describe-font
-    describe-text-properties describe-syntax
+    describe-syntax
     describe-package
-    describe-char describe-char-after describe-character-set
+    describe-char-after describe-character-set
     describe-chars-in-region
     describe-coding-system describe-current-coding-system
-    describe-current-coding-system-briefly
     describe-current-display-table describe-fontset
     describe-help-keys describe-input-method
     describe-language-environment
@@ -180,6 +184,52 @@
     (should emacsvox-speak-messages)
     (should-not inhibit-message)))
 
+(ert-deftest emacsvox-help-page-starts-with-a-single-cue-after-the-stop ()
+  "Open an actual Help page, read it, then return to the source."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (save-window-excursion
+    (let ((old-help (get-buffer "*Help*")))
+      (when old-help
+        (with-current-buffer old-help (rename-buffer " *previous help*" t)))
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Source line")
+            (let ((source (current-buffer)) (help-window-select nil)
+                  (emacsvox-speak-messages nil) (current-prefix-arg nil)
+                  (prefix-arg nil) (tts-quiet nil) (tts-stop-immediately t)
+                  (emacsvox-use-icons t) events)
+              (cl-letf (((symbol-function 'tts-stop)
+                         (lambda (&rest _) (push 'stop events)))
+                        ((symbol-function 'emacsvox-icon)
+                         (lambda (icon) (when (eq icon 'help) (push 'help events))))
+                        ((symbol-function 'tts-speak)
+                         (lambda (text)
+                           (when (and (derived-mode-p 'help-mode)
+                                      (string-search "next-line" text))
+                             (let* ((plan (emacsvox-aural-concrete-plan-at 0 text))
+                                    (before (emacsvox-aural-concrete-plan-before plan)))
+                               (dolist (action before)
+                                 (when (eq (emacsvox-aural-concrete-action-cue action) 'help)
+                                   (push 'help events)))
+                               (push 'page events))))))
+                (dolist (keys '("C-h k C-n" "C-e h" "C-h f next-line RET"))
+                  (setq events nil)
+                  (execute-kbd-macro (kbd keys))
+                  (should (derived-mode-p 'help-mode))
+                  (should (= (point) (point-min)))
+                  ;; Ignore any prompts before the page opens.
+                  (should (= (cl-count 'help events) 1))
+                  (should (= (cl-count 'page events) 1))
+                  (should (equal (seq-take events 3) '(page help stop)))
+                  (unless (equal keys "C-h k C-n")
+                    (execute-kbd-macro (kbd "q"))
+                    (should (eq (window-buffer) source)))))))
+        (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
+        (when old-help (with-current-buffer old-help (rename-buffer "*Help*")))))))
+
 (ert-deftest emacsvox-describe-key-speaks-help-for-nil-result ()
   "Interactive key description speaks Help when its original result is nil."
   (let ((ems--interactive-fn-name 'describe-key)
@@ -193,7 +243,7 @@
     (should
      (equal
       (nreverse events)
-      '((icon help) speak-help)))))
+      '(speak-help)))))
 
 (ert-deftest emacsvox-describe-keymap-preserves-non-nil-result ()
   "Interactive keymap description returns a non-nil result without speech."
@@ -226,7 +276,7 @@
     (should
      (equal
       (nreverse events)
-      '((icon help) speak-help)))))
+      '(speak-help)))))
 
 (ert-deftest emacsvox-apropos-feedback-is-target-aware ()
   "Only the matching Apropos command cues and announces its result window."
@@ -333,6 +383,377 @@
           (should
            (equal observations (list (list help-buffer 1)))))
       (kill-buffer help-buffer))))
+
+(defun emacsvox-test--check-brief-help (command check)
+  "Verify that COMMAND reports its own message satisfying CHECK."
+  (save-window-excursion
+    (let ((old-help (get-buffer "*Help*")))
+      (when old-help
+        (with-current-buffer old-help (rename-buffer " *previous help*" t)))
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "Public text")
+            (goto-char 2)
+            (with-current-buffer (get-buffer-create "*Help*")
+              (insert "Unrelated page")
+              (help-mode))
+            (let ((source (current-buffer)) (this-command command)
+                  (current-prefix-arg nil) (emacsvox-speak-messages t) (inhibit-message nil)
+                  (emacsvox-last-message nil) (emacsvox-use-icons nil)
+                  (tts-speaker-process nil) (tts-notify-process nil) spoken)
+              (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                         (lambda (text &rest _) (push text spoken))))
+                (dotimes (_ 2)
+                  (setq spoken nil)
+                  (let ((result (call-interactively this-command)))
+                    (should (eq (window-buffer) source))
+                    (should (eq (current-buffer) source))
+                    (should (= (point) 2))
+                    (should (funcall check result))
+                    (should (equal spoken (list result)))))
+                (let ((emacsvox-speak-messages nil))
+                  (setq spoken nil)
+                  (call-interactively this-command)
+                  (should-not spoken)
+                  (should (eq (window-buffer) source))))))
+        (when-let* ((help (get-buffer "*Help*"))) (kill-buffer help))
+        (when old-help (with-current-buffer old-help (rename-buffer "*Help*")))))))
+
+(ert-deftest emacsvox-help-plain-properties-stay-in-the-source ()
+  "Plain text produces an echo message even when an older Help page exists."
+  (skip-unless (display-graphic-p))
+  (require 'descr-text)
+  (emacsvox-test--check-brief-help
+   'describe-text-properties (lambda (text) (equal text "This is plain text."))))
+
+(ert-deftest emacsvox-help-brief-coding-report-stays-in-the-source ()
+  "Checking coding systems briefly should leave any old Help page alone."
+  (skip-unless (display-graphic-p))
+  (require 'mule-diag)
+  (emacsvox-test--check-brief-help
+   'describe-current-coding-system-briefly (lambda (text) (string-prefix-p "F[" text))))
+
+(ert-deftest emacsvox-help-button-label-keeps-its-protection ()
+  "Inspecting a public letter respects masks elsewhere on the button."
+  (require 'descr-text)
+  (dolist (make '(make-button make-text-button))
+    (dolist (kind '(secret overlay fold inactive public))
+      (ert-info ((format "%s %s" make kind))
+        (with-temp-buffer
+          (insert "Open draft now")
+          (let ((source (current-buffer))
+                (button (funcall make (point-min) (point-max) 'action #'identity)))
+            (setq-local buffer-invisibility-spec '(detail))
+            (pcase kind
+              ('secret (put-text-property 6 11 'secret ?*))
+              ('overlay (overlay-put (make-overlay 6 11) 'secret ?*))
+              ('fold (overlay-put (make-overlay 6 11) 'invisible 'detail))
+              ('inactive (put-text-property 6 11 'invisible 'other)))
+            (with-temp-buffer
+              (let ((output (current-buffer)))
+                (save-current-buffer (describe-text-properties 1 output source))
+                (let ((review (emacsvox-aural--feedback-copy
+                               (emacsvox-aural-source-substring (point-min) (point-max)))))
+                  (should (string-search "Open " review))
+                  (should (string-search " now" review))
+                  (if (memq kind '(public inactive))
+                      (should (string-search "Open draft now" review))
+                    (should-not (string-search "draft" review))
+                    (should-not (string-search "draft" (buffer-string)))))))
+            (should (equal (button-label button) "Open draft now"))
+            (should (eq (button-activate button) button))))))))
+
+(ert-deftest emacsvox-help-printed-property-protection-follows-the-source ()
+  "A public character can have a private tooltip or display property."
+  (require 'descr-text)
+  (dolist (kind '(public inactive secret hidden nested))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (insert "Public")
+        (setq-local buffer-invisibility-spec '(fold))
+        (let* ((source (current-buffer))
+               (text (pcase kind
+                       ('public "draft")
+                       ('inactive (propertize "draft" 'invisible 'other))
+                       ('hidden (propertize "draft" 'invisible 'fold))
+                       (_ (propertize "draft" 'secret ?*))))
+               (value (if (eq kind 'nested) (vector text) text)))
+          (overlay-put (make-overlay 1 2) 'help-echo value)
+          (put-text-property 1 2 'display value)
+          (put-text-property 1 2 'note "Keep this")
+          (with-temp-buffer
+            (let ((output (current-buffer)))
+              (save-current-buffer (describe-text-properties 1 output source))
+              (let ((review (emacsvox-aural--feedback-copy
+                             (emacsvox-aural-source-substring (point-min) (point-max)))))
+                (should (string-search "Keep this" review))
+                (should (string-search "help-echo" review))
+                (should (string-search "display" review))
+                (if (memq kind '(public inactive))
+                    (should (string-search "draft" review))
+                  (should-not (string-search "draft" review))
+                  (should-not (string-search "draft" (buffer-string)))))))
+          (should (eq (get-char-property 1 'help-echo) value))
+          (should (eq (get-text-property 1 'display) value)))))))
+
+(ert-deftest emacsvox-help-show-protects-a-long-property-on-review ()
+  "Show keeps a protected value out of later speech in the result buffer."
+  (skip-unless (display-graphic-p))
+  (require 'descr-text)
+  (save-window-excursion
+    (let* ((name "*Pp Eval Output*")
+           (old (get-buffer name)))
+      (when old (with-current-buffer old (rename-buffer " *old result*" t)))
+      (unwind-protect
+          (dolist (secret '(t nil))
+            (with-temp-buffer
+              (insert "Public")
+              (let* ((source (current-buffer))
+                     (words (if secret (propertize "draft" 'secret ?*) "draft"))
+                     (value (concat words (make-string (+ 20 (frame-width)) ?x))))
+                (put-text-property 1 2 'help-echo value)
+                (with-temp-buffer
+                  (let ((output (current-buffer)))
+                    (save-current-buffer (describe-text-properties 1 output source))
+                    (goto-char (point-min))
+                    (search-forward "[Show]")
+                    (backward-char 2)
+                    (call-interactively #'push-button)))
+                (with-current-buffer name
+                  (should (get-buffer-window (current-buffer)))
+                  (let ((review (emacsvox-aural--feedback-copy
+                                 (emacsvox-aural-source-substring (point-min) (point-max)))))
+                    (if secret
+                        (progn
+                          (should-not (string-search "draft" (buffer-string)))
+                          (should-not (string-search "draft" review)))
+                      (should (string-search "draft" review))))))))
+        (when-let* ((buffer (get-buffer name))) (kill-buffer buffer))
+        (when old (with-current-buffer old (rename-buffer name)))))))
+
+(ert-deftest emacsvox-help-password-properties-omit-the-original-value ()
+  "Emacs keeps a password in EWW field data and each widget character."
+  (require 'descr-text)
+  (require 'eww)
+  (require 'wid-edit)
+  (dolist (kind '(eww widget))
+    (with-temp-buffer
+      (if (eq kind 'eww)
+          (eww-form-text '(input ((type . "password") (value . "Kite4"))))
+        (widget-create 'editable-field :secret ?* :value "Kite4")
+        (widget-setup))
+      (let ((source (current-buffer)))
+        (with-temp-buffer
+          (let ((output (current-buffer)))
+            (save-current-buffer (describe-text-properties 1 output source)))
+          (should (string-search "hidden password" (buffer-string)))
+          (should-not (string-search "Kite4" (prin1-to-string (buffer-string))))
+          (should-not (string-match-p "secret +75" (buffer-string))))
+        (if (eq kind 'eww)
+            (should (equal (plist-get (get-text-property 1 'eww-form) :value) "Kite4"))
+          (should (= ?K (get-char-property 1 'secret)))
+          (should (equal (widget-value (get-char-property 1 'field)) "Kite4")))))))
+
+(ert-deftest emacsvox-help-password-character-omits-the-code-point ()
+  "Character Help must not reconstruct the character behind a password mask."
+  (require 'descr-text)
+  (require 'eww)
+  (save-window-excursion
+    (dolist (command '(describe-char what-cursor-position))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eww-form-text '(input ((type . "password") (value . "Kite4"))))
+        (put-text-property 1 6 'display "*****")
+        (goto-char 1)
+        (let ((source (current-buffer))
+              (help-window-select t)
+              (current-prefix-arg (and (eq command 'what-cursor-position) '(4)))
+              (this-command command)
+              (tts-quiet t) (emacsvox-use-icons nil))
+          (call-interactively command)
+          (when (and (display-graphic-p) (eq command 'what-cursor-position))
+            (should (equal (current-message) "hidden password, point 1, column 0")))
+          (with-current-buffer (help-buffer)
+            (should (string-search "hidden password" (buffer-string)))
+            (should (string-search "eww-form" (buffer-string)))
+            (should-not (string-match-p "Kite4\\|LATIN CAPITAL LETTER K\\|codepoint 75"
+                                        (buffer-string))))
+          (with-current-buffer source
+            (should (equal (buffer-substring-no-properties 1 6) "Kite4"))
+            (should (equal (get-char-property 1 'display) "*****"))))))))
+
+(defvar emacsvox-test--help-value nil
+  "Public explanation of this option.")
+
+(ert-deftest emacsvox-help-sensitive-option-status-keeps-the-edit-link ()
+  "Show whether a key is set and reserve the value for the edit command."
+  (require 'help-fns)
+  (require 'emacsvox-bookshare)
+  (save-window-excursion
+    (let ((old (get-buffer (help-buffer)))
+          (variable 'emacsvox-bookshare-api-key)
+          (emacsvox-speak-messages nil) (help-window-select nil)
+          (help-enable-variable-value-editing t))
+      (when old (with-current-buffer old (rename-buffer " *old help*" t)))
+      (unwind-protect
+          (with-temp-buffer
+            (let ((source (current-buffer)))
+              (dolist (value '(nil "" "SyntheticBookKey"))
+                (cl-progv (list variable) (list value)
+                  (describe-variable variable source)
+                  (with-current-buffer (help-buffer)
+                    (goto-char (point-min))
+                    (should (search-forward (if (equal value "SyntheticBookKey")
+                                                "Configured" "Unset") nil t))
+                    (backward-char)
+                    (let* ((edit (get-text-property (point) 'help-fns--edit-variable))
+                           (line (emacsvox-aural-source-substring
+                                  (line-beginning-position) (line-end-position)))
+                           (report (with-output-to-string
+                                     (describe-text-properties (point) standard-output))))
+                      (should (eq (car edit) variable))
+                      (should (equal (cadr edit) value))
+                      (should (eq (nth 2 edit) source))
+                      (should (eq (key-binding "e") 'help-fns-edit-variable))
+                      (should-not (string-search "SyntheticBookKey" (buffer-string)))
+                      (should (string-search "help-fns--edit-variable" report))
+                      (should-not (string-search "SyntheticBookKey" (prin1-to-string report)))
+                      (should-not (string-search "SyntheticBookKey"
+                                                 (prin1-to-string
+                                                  (emacsvox-aural--replay-copy line))))))))))
+        (when-let* ((help (get-buffer (help-buffer)))) (kill-buffer help))
+        (when old (with-current-buffer old (rename-buffer "*Help*")))))))
+
+(ert-deftest emacsvox-help-variable-value-retains-protection ()
+  "Protect only the affected value when Help compares local and global settings."
+  (require 'help-fns)
+  (save-window-excursion
+    (let* ((variable 'emacsvox-test--help-value)
+           (original (default-value variable))
+           (properties (copy-sequence (symbol-plist variable)))
+           (old (get-buffer (help-buffer))))
+      (when old (with-current-buffer old (rename-buffer " *old help*" t)))
+      (unwind-protect
+          (dolist (kind '(current local global standard inactive hidden title public))
+            (ert-info ((symbol-name kind))
+              (with-temp-buffer
+                (let* ((source (current-buffer))
+                       (private (propertize "draft" 'secret ?*))
+                       (help-enable-variable-value-editing (memq kind '(local global)))
+                       (help-window-select nil)
+                       (emacsvox-speak-messages nil))
+                  (setq-local buffer-invisibility-spec '(fold))
+                  (when (eq kind 'title)
+                    (rename-buffer "draft title" t)
+                    (setq-local header-line-format (propertize "draft" 'secret t)))
+                  (put variable 'standard-value
+                       (when (eq kind 'standard) (list (list 'quote private))))
+                  (set-default variable
+                               (pcase kind
+                                 ('current (list 'nested (vector private)))
+                                 ('global private)
+                                 ('inactive (propertize "draft" 'invisible 'other))
+                                 ('hidden (propertize "draft" 'invisible 'fold))
+                                 ('public "draft")
+                                 (_ "GlobalSetting")))
+                  (when (memq kind '(local global title))
+                    (set (make-local-variable variable)
+                         (if (eq kind 'local) private "LocalSetting")))
+                  (let ((value (symbol-value variable)))
+                    (describe-variable variable source)
+                    (should (eq value (buffer-local-value variable source))))
+                  (with-current-buffer (help-buffer)
+                    (let ((review (emacsvox-aural--feedback-copy
+                                   (emacsvox-aural-source-substring (point-min) (point-max)))))
+                      (should (string-search "Public explanation" review))
+                      (when help-enable-variable-value-editing
+                        (goto-char (point-min))
+                        (search-forward "hidden password")
+                        (should (eq private (cadr (get-text-property
+                                                   (1- (point)) 'help-fns--edit-variable)))))
+                      (when (eq kind 'title) (should (string-search " title" review)))
+                      (when (memq kind '(global title)) (should (string-search "LocalSetting" review)))
+                      (when (memq kind '(local standard))
+                        (should (string-search "GlobalSetting" review)))
+                      (if (memq kind '(inactive public))
+                          (should (string-search "draft" review))
+                        (should-not (string-search "draft" (buffer-string)))
+                        (should-not (string-search "draft" review)))))))))
+        (set-default variable original)
+        (setplist variable properties)
+        (when-let* ((help (get-buffer (help-buffer)))) (kill-buffer help))
+        (when old (with-current-buffer old (rename-buffer "*Help*")))))))
+
+(ert-deftest emacsvox-help-protects-character-details-in-masked-fields ()
+  "Cursor reports and automatic Help reading can reveal a masked character."
+  (require 'eww)
+  (require 'wid-edit)
+  (dolist (kind '(password widget plain))
+    (dolist (cmd '(describe-char describe-text-properties what-cursor-position))
+      (ert-info ((format "%s in %s" cmd kind))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (pcase kind
+              ('password
+               (eww-form-text '(input ((type . "password") (value . "Trial")))))
+              ('widget
+               (widget-create 'editable-field :secret ?* :value "Trial")
+               (widget-setup))
+              ('plain (insert "Trial")))
+            (goto-char (point-min))
+            (let ((emacsvox-speak-messages t) (emacsvox-last-message nil)
+                  (help-window-select t)
+                  notifications help)
+              (cl-letf (((symbol-function 'tts-notify)
+                         (lambda (text &rest _) (push text notifications)))
+                        ((symbol-function 'emacsvox-speak-help)
+                         (lambda () (setq help t)))
+                        ((symbol-function 'emacsvox-icon) #'ignore))
+                (call-interactively cmd))
+              (cond
+               ((eq kind 'plain)
+                (should (eq help (eq cmd 'describe-char)))
+                (should-not (member "hidden password" notifications)))
+               (t
+                (should-not help)
+                (should (= 1 (length notifications)))
+                (should (string-prefix-p "hidden password" (car notifications)))
+                (should-not (string-search "Char:" (car notifications))))))))))))
+
+(ert-deftest emacsvox-help-does-not-announce-a-folded-character ()
+  "Character reports follow the active fold and keep the real cursor position."
+  (dolist (kind '(folded inactive secret))
+    (dolist (command '(what-cursor-position details describe-char))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "aZebraQ")
+          (let ((overlay (make-overlay 2 7))
+                (buffer-invisibility-spec (unless (eq kind 'inactive) '((fold . t))))
+                (current-prefix-arg (and (eq command 'details) '(4)))
+                (emacsvox-speak-messages t)
+                (help-window-select t)
+                notices help)
+            (if (eq kind 'secret)
+                (overlay-put overlay 'secret ?*)
+              (overlay-put overlay 'invisible 'fold))
+            (goto-char 2)
+            (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
+                      ((symbol-function 'tts-notify)
+                       (lambda (text &rest _) (push text notices)))
+                      ((symbol-function 'emacsvox-speak-help)
+                       (lambda () (setq help t))))
+              (call-interactively (if (eq command 'details) 'what-cursor-position command)))
+            (if (eq kind 'inactive)
+                (if (eq command 'describe-char) (should help)
+                  (should-not (member "Hidden text, point 2, column 1" notices)))
+              (let ((label (if (eq kind 'secret) "hidden password" "Hidden text")))
+                (should-not help)
+                (should (equal notices
+                               (list (if (eq command 'describe-char) label
+                                       (concat label ", point 2, column 1")))))))))))))
 
 (provide 'emacsvox-help-tests)
 ;;; emacsvox-help-tests.el ends here

@@ -637,21 +637,23 @@
 
 (defconst emacsvox-test--gnus-summary-article-after-targets
   '(gnus-summary-show-article
-    gnus-summary-next-page gnus-summary-prev-page
     gnus-summary-beginning-of-article
-    gnus-summary-end-of-article
-    gnus-summary-prev-article gnus-summary-next-article
-    gnus-summary-next-unread-article
-    gnus-summary-prev-unread-article
-    gnus-summary-prev-same-subject
-    gnus-summary-next-same-subject
-    gnus-summary-first-unread-article
-    gnus-summary-goto-last-article)
+    gnus-summary-end-of-article)
   "Gnus summary article-display commands with direct after advice.")
 
 (ert-deftest emacsvox-gnus-summary-article-advice-is-directly-registered ()
   "Gnus summary article-display advice uses native advice directly."
-  (dolist (target '(gnus-summary-read-group gnus-summary-show-article))
+  (dolist (target '(gnus-summary-read-group gnus-summary-show-article
+                    gnus-summary-scroll-up gnus-summary-scroll-down
+                    gnus-summary-next-page gnus-summary-prev-page
+                    gnus-summary-prev-page-or-article gnus-mouse-pick-article
+                    gnus-summary-prev-article gnus-summary-next-article
+                    gnus-summary-next-unread-article
+                    gnus-summary-prev-unread-article
+                    gnus-summary-prev-same-subject
+                    gnus-summary-next-same-subject
+                    gnus-summary-first-unread-article
+                    gnus-summary-goto-last-article))
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
       (should (fboundp function))
@@ -692,18 +694,100 @@
       shr-external-rendering-functions
       '(external-renderer)))))
 
-(ert-deftest emacsvox-gnus-summary-article-movement-is-target-aware ()
-  "Only matching interactive article movement speaks the article."
-  (let ((ems--interactive-fn-name 'gnus-summary-next-unread-article)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-gnus-speak-article-body)
-               (lambda () (push 'speak-article events))))
-      (emacsvox--advice-gnus-summary-prev-unread-article-after)
-      (emacsvox--advice-gnus-summary-next-unread-article-after))
-    (should (equal events '(speak-article)))))
+(defun emacsvox-test--gnus-output (reader)
+  "Run READER with a speech pipe and return protocol output and plans."
+  (let* ((speaker (make-pipe-process :name "gnus-body" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (target text)
+                     (when (eq speaker target) (push text writes)))))
+          (funcall reader)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)))
+      (delete-process speaker))))
 
-(ert-deftest emacsvox-gnus-summary-boundary-speech-is-unconditional ()
-  "Article boundary commands speak even when invoked internally."
+(ert-deftest emacsvox-gnus-reads-through-the-line-limit-without-tracking ()
+  "A short article can be read from the summary without tracked playback."
+  (with-temp-buffer
+    (let ((gnus-article-buffer (current-buffer)))
+      (gnus-article-mode)
+      (setq-local emacsvox-use-icons t)
+      (let ((inhibit-read-only t))
+        (insert "Subject: Header\n\nStart here.\nLast line.\n"))
+      (dolist (emacsvox-gnus-large-article '(3 2))
+        (with-temp-buffer
+          (let* ((result
+                  (emacsvox-test--gnus-output #'emacsvox-gnus-speak-article-body))
+                 (wire (car result))
+                 (plan (car (last (cadr result)))))
+            (should-not (string-match-p "Header\\|large-movement" wire))
+            (should (string-match-p "select-object" wire))
+            (should (string-match-p "Start here" wire))
+            (should (string-match-p "Last line" wire))
+            (should
+             (eq 'body (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                  :message-part-kind)))
+            (let ((context (emacsvox-aural-concrete-plan-context plan)))
+              (should (eq 'gnus (plist-get context :module)))
+              (should (eq 'navigation (plist-get context :occasion))))))))))
+
+(ert-deftest emacsvox-gnus-reads-only-the-first-screen-of-a-long-body ()
+  "A tall header or a hidden article window cannot displace the body."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((summary (current-buffer))
+            (window (split-window-below))
+            (emacsvox-gnus-large-article 1))
+        (with-temp-buffer
+          (let ((gnus-article-buffer (current-buffer)))
+            (setq-local emacsvox-use-icons t)
+            (dotimes (_ (window-height window)) (insert "X-Test: Header\n"))
+            (insert "\nFirst line.\n")
+            (dotimes (_ (window-height)) (insert "Paragraph.\n"))
+            (insert "Beyond.\n")
+            (goto-char (point-min))
+            (dolist (displayed '(t nil))
+              (set-window-buffer window (if displayed gnus-article-buffer summary))
+              (set-window-start window 1)
+              (redisplay t)
+              (with-current-buffer summary
+                (let ((wire
+                       (car (emacsvox-test--gnus-output
+                             #'emacsvox-gnus-speak-article-body))))
+                  (should (string-match-p "large-movement" wire))
+                  (should (string-match-p "First line" wire))
+                  (should-not (string-match-p "Header\\|Beyond" wire))
+                  (should (eq summary (window-buffer))))))))))))
+
+(ert-deftest emacsvox-gnus-body-reader-tolerates-an-absent-body ()
+  "Do not mistake a header or an empty body for article text."
+  (dolist (text '("Subject: Header" "Subject: Header\n\n"))
+    (with-temp-buffer
+      (let ((gnus-article-buffer (current-buffer)))
+        (insert text)
+        (let ((wire (car (emacsvox-test--gnus-output
+                          #'emacsvox-gnus-speak-article-body))))
+          (should-not (string-match-p "Header" wire)))))))
+
+(ert-deftest emacsvox-gnus-summary-boundary-reads-the-line-outside-paging ()
+  "Keep boundary line feedback outside a page command."
   (with-temp-buffer
     (let ((gnus-article-buffer (current-buffer))
           events)
@@ -715,26 +799,310 @@
        (equal events
               (list (current-buffer) (current-buffer)))))))
 
-(ert-deftest emacsvox-gnus-summary-show-article-is-target-aware ()
-  "Article rendering feedback is limited to interactive display."
+(ert-deftest emacsvox-gnus-fold-priority-keeps-voices-inside-a-citation ()
+  "A visibility change must not reapply Gnus highlighting over a later voice."
+  (require 'gnus-cite)
+  (require 'emacsvox-hide)
+  (with-temp-buffer
+    (gnus-article-mode)
+    (let ((gnus-article-buffer (current-buffer))
+          (gnus-article-current (cons "example" 1))
+          (voice-lock-mode t) (inhibit-read-only t)
+          (emacsvox-speak-messages nil) (current-prefix-arg nil))
+      (insert "From: example@example.invalid\nSubject: Example\n\nText\n"
+              "> First\n>> Next Mute Quiet End\n> Third\nTail\n")
+      (gnus-article-highlight-citation t t)
+      (goto-char 1)
+      (search-forward "First")
+      (let ((start (line-beginning-position)))
+        (search-forward "Mute")
+        (should (cl-some (lambda (overlay) (overlay-get overlay 'face))
+                         (overlays-at (match-beginning 0))))
+        (put-text-property (match-beginning 0) (match-end 0) 'personality 'inaudible)
+        (search-forward "Quiet")
+        (put-text-property (match-beginning 0) (match-end 0) 'personality 'voice-smoothen)
+        (goto-char start)
+        (emacsvox-test--gnus-output (lambda () (emacsvox-hide--collapse-blocks t)))
+        (let* ((this-command 'emacsvox-hide-speak-block-sans-prefix)
+               review
+               (output (emacsvox-test--gnus-output
+                        (lambda () (setq review (call-interactively this-command))))))
+          (should (string-match-p "Quiet" (car output)))
+          (should-not (string-match-p "Mute" (car output)))
+          ;; The presented hook sees only the final run of each quotation.
+          (should (cl-loop for plan in (emacsvox-aural-submission-plans review)
+                           for content = (emacsvox-aural-concrete-plan-content plan)
+                           thereis (eq (emacsvox-aural-concrete-content-voice-request content)
+                                       'smoothen))))
+        (let ((this-command 'emacsvox-hide-or-expose-block))
+          (call-interactively this-command))
+        (should (eq (get-text-property (1- (search-forward "Mute")) 'personality)
+                    'inaudible))
+        (should (eq (get-text-property (1- (search-forward "Quiet")) 'personality)
+                    'voice-smoothen))))))
+
+(ert-deftest emacsvox-gnus-opening-keeps-its-cue-and-reads-the-body ()
+  "Open a marked message from the summary and inspect its actual speech."
+  (dolist (tracked '(nil t))
+    (dolist (fold '(nil t))
+      (with-temp-buffer
+        (gnus-article-mode)
+        (setq-local emacsvox-use-icons t)
+        (let ((inhibit-read-only t))
+          (insert "Subject: Header\n\nFirst sentence.\n")
+          (when fold (insert "> Visible.\n> Folded.\n")))
+        (let ((article (current-buffer))
+              (emacsvox--tracked-reading-session nil))
+          (with-temp-buffer
+            (setq major-mode 'gnus-summary-mode)
+            (insert (propertize "Subject: Test\n" 'gnus-number 1))
+            (goto-char (point-min))
+            (let* ((gnus-article-buffer article)
+                   (gnus-summary-buffer (current-buffer))
+                   (gnus-current-article 1)
+                   (gnus-newsgroup-data
+                    (list (gnus-data-make 1 gnus-ticked-mark 1 nil 0)))
+                   (this-command 'gnus-summary-show-article)
+                   (reader
+                    (lambda ()
+                      (when tracked
+                        (process-put tts-speaker-process
+                                     tts--tracked-playback-completion-property t))
+                      (cl-letf (((symbol-function 'gnus-summary-select-article)
+                                 (lambda (&rest _) 1)))
+                        (unwind-protect (call-interactively this-command)
+                          (emacsvox--tracked-reading-cancel)))))
+                   (result (emacsvox-test--gnus-output reader))
+                   (wire (car result))
+                   (plans (cadr result))
+                   (opened (emacsvox-aural-concrete-plan-facts (car plans)))
+                   (body (emacsvox-aural-concrete-plan-facts (car (last plans)))))
+              (should (buffer-local-value 'visual-line-mode article))
+              (should (string-match "^s$" wire))
+              (should (string-match "open-object" wire (match-end 0)))
+              (should-not (string-match-p "^s$" wire (match-end 0)))
+              (should (string-match "select-object" wire (match-end 0)))
+              (should (string-match-p "First sentence" wire (match-end 0)))
+              (should-not (string-match-p "Hid 0\\|Folded" wire))
+              (when fold (should (string-match-p "Hid 1 block" wire)))
+              (should (equal '(message-opened) (plist-get opened :events)))
+              (should (memq 'flagged (plist-get opened :states)))
+              (should (eq (plist-get body :role) 'message-part)))))))))
+
+(ert-deftest emacsvox-gnus-noninteractive-show-does-not-start-reading ()
+  "Programmatic display can be part of another navigation command."
   (with-temp-buffer
     (let ((gnus-article-buffer (current-buffer))
-          (ems--interactive-fn-name 'gnus-summary-show-article)
-          events)
-      (cl-letf (((symbol-function 'visual-line-mode)
-                 (lambda (&rest _) (push 'visual-lines events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-hide-all-blocks-in-buffer)
-                 (lambda () (push 'hide-blocks events)))
-                ((symbol-function 'emacsvox-gnus-speak-article-body)
-                 (lambda () (push 'speak-article events))))
-        (emacsvox--advice-gnus-summary-show-article-after))
+          (ems--interactive-fn-name 'gnus-summary-next-article))
+      (insert "Subject: Test\n\nBody.")
       (should
-       (equal
-        (nreverse events)
-        '(visual-lines (icon open-object)
-          hide-blocks speak-article))))))
+       (equal '("" nil)
+              (emacsvox-test--gnus-output
+               #'emacsvox--advice-gnus-summary-show-article-after))))))
+
+(ert-deftest emacsvox-gnus-explicit-folding-still-reports-zero ()
+  "Only automatic folding omits the report when there are no blocks."
+  (with-temp-buffer
+    (insert "No quoted text.\n")
+    (should (string-match-p
+             "Hid 0 blocks"
+             (car (emacsvox-test--gnus-output
+                   #'emacsvox-hide-all-blocks-in-buffer))))))
+
+(defun emacsvox-test--gnus-with-page (fn)
+  "Call FN with the article window from a one-message Gnus summary."
+  (save-window-excursion
+    ;; A long ERT status message can occupy an extra row until the first key.
+    (message nil)
+    (redisplay t)
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq major-mode 'gnus-summary-mode)
+      (use-local-map gnus-summary-mode-map)
+      (insert (propertize "  1. Test\n" 'gnus-number 1))
+      (goto-char (point-min))
+      (let ((summary (current-buffer))
+            ;; Keyboard macros leave their final prefix in the command loop.
+            (prefix-arg nil)
+            (current-prefix-arg nil)
+            (window (split-window-below)))
+        (with-temp-buffer
+          (gnus-article-mode)
+          (setq-local emacsvox-use-icons t)
+          (let ((gnus-article-buffer (current-buffer))
+                (gnus-summary-buffer summary)
+                (gnus-newsgroup-name "test")
+                (gnus-newsgroup-data
+                 (list (gnus-data-make 1 gnus-ticked-mark 1 nil 0)))
+                (gnus-current-article 1)
+                (gnus-article-current (cons "test" 1))
+                (gnus-auto-center-summary nil)
+                (gnus-summary-stop-at-end-of-message t)
+                (gnus-article-skip-boring nil)
+                (gnus-article-over-scroll nil)
+                (gnus-break-pages nil)
+                (scroll-margin 0)
+                (inhibit-read-only t))
+            (insert "Subject: Test\n\n")
+            (dotimes (n (* 4 (window-height window)))
+              (insert (format "Line %d.\n" (+ 3 n))))
+            (goto-char (point-min))
+            (set-window-buffer window (current-buffer))
+            (set-window-start window (point-min))
+            (redisplay t)
+            (with-current-buffer summary
+              ;; Keep Gnus in this two-window layout and isolate its globals.
+              (cl-letf (((symbol-function 'gnus-set-global-variables) #'ignore)
+                        ((symbol-function 'gnus-configure-windows) #'ignore)
+                        ((symbol-function 'gnus-summary-select-article)
+                         (lambda (&rest _) 'old)))
+                (funcall fn window)))))))))
+
+(defun emacsvox-test--gnus-line-numbers (text)
+  "Extract the numbered lines from a displayed or queued page in TEXT."
+  (let ((start 0) numbers)
+    (while (string-match "Line \\([0-9]+\\)" text start)
+      (push (string-to-number (match-string 1 text)) numbers)
+      (setq start (match-end 0)))
+    (nreverse numbers)))
+
+(ert-deftest emacsvox-gnus-summary-page-follows-the-window-in-both-directions ()
+  "The article cursor can be near the bottom after scrolling backwards."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (dolist (key '("SPC" "SPC" "DEL" "C-u 1 SPC"))
+       (let* ((old-start (window-start window))
+              (result (emacsvox-test--gnus-output
+                       (lambda () (execute-kbd-macro (kbd key)))))
+              (wire (car result))
+              (plan (car (last (cadr result)))))
+         (redisplay t)
+         (should-not (= old-start (window-start window)))
+         (let ((visible (with-current-buffer (window-buffer window)
+                          (buffer-substring-no-properties
+                           (window-start window) (window-end window t)))))
+           (should (equal (emacsvox-test--gnus-line-numbers wire)
+                          (emacsvox-test--gnus-line-numbers visible))))
+         (should (string-match "scroll" wire))
+         (should-not (string-match-p "^s$" wire (match-end 0)))
+         (should (eq 'page (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                      :message-part-kind)))
+         (should (eq 'navigation
+                     (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                :occasion))))))))
+
+(ert-deftest emacsvox-gnus-paging-without-an-article-window-stays-quiet ()
+  "A missing article window cannot scroll or interfere with other speech."
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (set-window-buffer window (current-buffer))
+     (should (equal '("" nil)
+                    (emacsvox-test--gnus-output
+                     (lambda () (call-interactively #'gnus-summary-next-page))))))))
+
+(ert-deftest emacsvox-gnus-picking-the-last-page-reads-the-first-page-once ()
+  "Selecting the same article at its end wraps before window redisplay."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (with-selected-window window
+       (goto-char (point-max))
+       (recenter -3))
+     (redisplay t)
+     (let* ((gnus-summary-stop-at-end-of-message nil)
+            (event (list 'mouse-2 (posn-at-point (point-min) (selected-window))))
+            (wire (car (emacsvox-test--gnus-output
+                        (lambda ()
+                          (funcall-interactively 'gnus-mouse-pick-article event))))))
+       (redisplay t)
+       (should (= (window-start window) 1))
+       (should (string-match-p "scroll" wire))
+       (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+       (should (= 2 (length (split-string wire "Subject"))))
+       (let ((visible
+              (with-current-buffer (window-buffer window)
+                (buffer-substring-no-properties
+                 (window-start window) (window-end window t)))))
+         (should (equal (emacsvox-test--gnus-line-numbers wire)
+                        (emacsvox-test--gnus-line-numbers visible))))))))
+
+(ert-deftest emacsvox-gnus-paging-at-the-end-does-not-cut-off-the-boundary ()
+  "Leave the end message intact and do not announce another page."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (with-selected-window window
+       (goto-char (point-max))
+       (recenter -3))
+     (redisplay t)
+     (let* ((start (window-start window))
+            (wire (car (emacsvox-test--gnus-output
+                        (lambda () (execute-kbd-macro (kbd "SPC")))))))
+       (should (= start (window-start window)))
+       (should (string-match "End of message" wire))
+       (should-not (string-match-p "^s$" wire (match-end 0)))
+       (should-not (string-match-p "scroll\\|Line " wire))))))
+
+(ert-deftest emacsvox-gnus-article-navigation-needs-a-displayed-result ()
+  "Read each fetched article once and leave stale bodies alone at the edge."
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (let* ((pos (save-excursion
+                   (goto-char (point-max))
+                   (prog1 (point)
+                     (insert (propertize "  2. Next\n" 'gnus-number 2)))))
+            (gnus-newsgroup-data
+             (append gnus-newsgroup-data
+                     (list (gnus-data-make 2 gnus-ticked-mark pos nil 0))))
+            (gnus-newsgroup-data-reverse nil)
+            (gnus-newsgroup-unreads nil)
+            (gnus-newsgroup-unfetched nil)
+            (gnus-auto-extend-newsgroup nil)
+            (gnus-auto-select-next nil)
+            (gnus-auto-select-same nil)
+            (gnus-last-article nil)
+            (gnus-group-buffer (current-buffer))
+            (gnus-summary-display-article-function
+             (lambda (id &rest _)
+               (setq gnus-current-article id
+                     gnus-article-current (cons "test" id))
+               (with-current-buffer gnus-article-buffer
+                 (let ((inhibit-read-only t))
+                   (insert "Subject: Test\n\n"
+                           (if (= id 2) "Second body.\n" "First body.\n"))))
+               t)))
+       (cl-letf (((symbol-function 'gnus-summary-jump-to-group) #'ignore)
+                 ((symbol-function 'gnus-summary-search-group) #'ignore)
+                 ((symbol-function 'gnus-summary-best-group) #'ignore)
+                 ((symbol-function 'gnus-ephemeral-group-p) #'ignore))
+         (let ((ems--interactive-fn-name 'gnus-summary-next-page))
+           (should
+            (equal '("" nil)
+                   (emacsvox-test--gnus-output #'gnus-summary-next-article)))
+           (should (= gnus-current-article 2))
+           (should
+            (equal '("" nil)
+                   (emacsvox-test--gnus-output #'gnus-summary-prev-article)))
+           (should (= gnus-current-article 1)))
+         (dolist (step '((gnus-summary-next-article 2 "Second body")
+                         (gnus-summary-next-article 2)
+                         (gnus-summary-next-unread-article 2)
+                         (gnus-summary-first-unread-article 2)
+                         (gnus-summary-prev-article 1 "First body")
+                         (gnus-summary-prev-article 1)
+                         (gnus-summary-goto-last-article 1)))
+           (pcase-let* ((`(,command ,number . ,expected) step)
+                        (before (window-point window))
+                        (wire
+                         (car (emacsvox-test--gnus-output
+                               (lambda () (call-interactively command))))))
+             (should (= number gnus-current-article))
+             (if expected
+                 (should (string-match-p (car expected) wire))
+               (should (= before (window-point window)))
+               (should-not (string-match-p "body\\|select-object" wire))))))))))
 
 (defconst emacsvox-test--gnus-article-after-targets
   '(gnus-article-show-summary
@@ -865,6 +1233,220 @@
      'auth-source-xoauth2--file-creds
      #'emacsvox--advice-auth-source-xoauth2--file-creds-around)
     (fmakunbound 'auth-source-xoauth2--file-creds)))
+
+(ert-deftest emacsvox-gnus-quotation-voice-does-not-depend-on-other-depths ()
+  "A lone triple quote is still level three, whatever face Gnus assigned."
+  (require 'gnus-cite)
+  (dolist (other '("" "> One\n> One more\n" "> One\n> One more\n>> Two\n>> Two more\n"))
+    (with-temp-buffer
+      (let ((gnus-article-buffer (current-buffer))
+            (gnus-article-current (cons "example" 1))
+            (inhibit-read-only t))
+        (gnus-article-mode)
+        (insert "Subject: A thread\n\n" other ">>> Oldest\n>>> Older\nReply\n")
+        (gnus-article-highlight-citation t t)
+        (goto-char (point-min))
+        (search-forward "Oldest")
+        (let* ((source (emacsvox-aural-source-substring (- (point) 6) (point)))
+               (text (emacsvox-aural-prepare-text
+                      source '(:role message-part :message-part-kind body :events (focus-entered))
+                      (emacsvox-aural-capture-context 'gnus 'navigation)))
+               (plan (get-text-property 0 emacsvox-aural-concrete-plan-property text))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (equal (plist-get facts :level) 3))
+          (should (equal (plist-get facts :events) '(focus-entered)))
+          (should (eq (plist-get facts :message-part-kind) 'quotation))
+          (should (eq (emacsvox-aural-concrete-content-voice-request
+                       (emacsvox-aural-concrete-plan-content plan)) 'lighten-extra)))))))
+
+(ert-deftest emacsvox-gnus-rendered-html-retains-nested-quote-depth ()
+  "Render a MIME part and keep the outer depth after a nested quote."
+  (skip-unless (libxml-available-p))
+  (require 'mm-decode)
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert "<p>Opening</p><blockquote>First<blockquote>Second "
+            "<strong>Strong</strong> <a href='https://example.invalid'>Link</a>"
+            "</blockquote>Outer</blockquote><p>Reply</p>")
+    (let ((handle (mm-make-handle (current-buffer) '("text/html" (charset . "utf-8")) '8bit)))
+      (with-temp-buffer
+        (let ((gnus-article-buffer (current-buffer))
+              (gnus-article-current (cons "example" 1))
+              (inhibit-read-only t) (shr-use-fonts nil) (mm-html-inhibit-images t))
+          (gnus-article-mode)
+          (insert "Subject: Replies\n\n")
+          (mm-shr handle)
+          (let* ((text (emacsvox-aural-source-substring (point-min) (point-max)))
+                 (prepared (emacsvox-aural-prepare-text text))
+                 (body (string-search "Second" prepared))
+                 (object (get-text-property body emacsvox-aural-object-property prepared)))
+            (should object)
+            (dolist (case '(("Opening") ("First" 1) ("Second" 2) ("Strong" 2)
+                            ("Link" 2) ("Outer" 1) ("Reply")))
+              (let* ((pos (string-search (car case) prepared))
+                     (plan (get-text-property pos emacsvox-aural-concrete-plan-property prepared))
+                     (facts (emacsvox-aural-concrete-plan-facts plan)))
+                (should (equal (plist-get facts :level) (cadr case)))
+                (when (equal (cadr case) 2)
+                  (should (eq object (emacsvox-aural-concrete-plan-object-id plan))))))))))))
+
+(ert-deftest emacsvox-gnus-quoted-url-follows-the-button-or-the-quotation ()
+  "A citation face must not displace a link or break the quotation voice."
+  (with-temp-buffer
+    (let ((gnus-article-buffer (current-buffer))
+          (gnus-article-current (cons "example" 1))
+          (inhibit-read-only t))
+      (gnus-article-mode)
+      (insert "From: test@example.invalid\nSubject: Thread\n"
+              "Content-Type: text/plain; charset=utf-8\n\n"
+              "Before https://top.invalid/link\n> First https://first.invalid/link\n"
+              ">> Second https://second.invalid/link\n>>> Third https://third.invalid/link\n"
+              "After reply\n")
+      (gnus-article-prepare-display)
+      (let ((original (buffer-string)))
+        (dolist (enabled '(t nil))
+          (let* ((voice-lock-mode enabled)
+                 (source (emacsvox-aural-source-substring (point-min) (point-max)))
+                 (text (emacsvox-aural-prepare-text
+                        source nil (emacsvox-aural-capture-context 'gnus 'navigation))))
+            (dolist (case '(("top.invalid" nil default) ("first.invalid" 1 bolden-medium)
+                            ("second.invalid" 2 lighten) ("third.invalid" 3 lighten-extra)))
+              (ert-info ((format "Voice Lock %S, %s" enabled (car case)))
+                (let* ((pos (string-search (car case) text))
+                       (plan (emacsvox-aural-concrete-plan-at pos text))
+                       (facts (emacsvox-aural-concrete-plan-facts plan)))
+                  (should (equal (plist-get facts :level) (cadr case)))
+                  (should (eq (emacsvox-aural-concrete-content-voice-request
+                               (emacsvox-aural-concrete-plan-content plan))
+                              (if enabled 'bolden (nth 2 case)))))))))
+        (goto-char (point-min))
+        (search-forward "third.invalid")
+        (let ((voice-lock-mode t)
+              (emacsvox-aural-suppressed-personalities (make-hash-table :test #'equal)))
+          (puthash (get-text-property (1- (point)) 'personality)
+                   t emacsvox-aural-suppressed-personalities)
+          (let* ((source (emacsvox-aural-source-substring (1- (point)) (point)))
+                 (plan (emacsvox-aural-concrete-plan-at
+                        0 (emacsvox-aural-prepare-text source))))
+            (should (eq (emacsvox-aural-concrete-content-voice-request
+                         (emacsvox-aural-concrete-plan-content plan)) 'inaudible))))
+        (should (equal-including-properties (buffer-string) original))))))
+
+(ert-deftest emacsvox-gnus-summary-line-scrolling-reads-only-new-text ()
+  "Return and Meta Return follow the new edge even with a negative count."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (emacsvox-test--gnus-output (lambda () (execute-kbd-macro (kbd "SPC"))))
+     (redisplay t)
+     (dolist (key '("RET" "M-RET" "C-u 3 RET" "M-- 2 RET" "M-- 2 M-RET" "C-u 0 RET"))
+       (ert-info (key)
+         (let* ((start (window-start window))
+                (end (window-end window t))
+                (result (emacsvox-test--gnus-output
+                         (lambda () (execute-kbd-macro (kbd key)))))
+                (wire (car result)))
+           (redisplay t)
+           (if (equal key "C-u 0 RET")
+               (should (equal result '("" nil)))
+             (let* ((back (< (window-start window) start))
+                    (text (with-current-buffer (window-buffer window)
+                            (if back
+                                (buffer-substring-no-properties (window-start window) start)
+                              (buffer-substring-no-properties end (window-end window t)))))
+                    (plan (should (car (cadr result))))
+                    (facts (emacsvox-aural-concrete-plan-facts plan))
+                    (context (emacsvox-aural-concrete-plan-context plan)))
+               (should (emacsvox-test--gnus-line-numbers text))
+               (should (equal (emacsvox-test--gnus-line-numbers text)
+                              (emacsvox-test--gnus-line-numbers wire)))
+               (should (string-match "scroll" wire))
+               (should-not (string-match-p "^s$\\|scroll" wire (match-end 0)))
+               (should (eq (plist-get context :module) 'gnus))
+               (should (eq (plist-get context :occasion) 'navigation))
+               (should (eq (plist-get facts :message-part-kind) 'page))
+               (should (eq (plist-get facts :mail-action-kind) 'scroll))
+               (should (equal (plist-get facts :events) '(focus-entered)))))))))))
+
+(ert-deftest emacsvox-gnus-summary-boundaries-are-reported-once ()
+  "At either edge, keep one status and never replay the unchanged page."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (dolist (end '(nil t))
+       (when end
+         (with-current-buffer (window-buffer window)
+           (goto-char (point-max))
+           (set-window-point window (point))
+           (set-window-start window (line-beginning-position -4)))
+         (redisplay t))
+       (dolist (key (if end '("RET" "SPC" "M-- M-RET") '("DEL" "M-RET" "M-- RET")))
+         (dolist (echo '(nil t))
+           (ert-info ((format "%s with message speech %s" key echo))
+             (let* ((before (window-start window))
+                    (result
+                     (emacsvox-test--gnus-output
+                      (lambda ()
+                        (let ((emacsvox-speak-messages echo)
+                              (emacsvox-last-message nil)
+                              (tts-notify-process tts-speaker-process)
+                              (gnus-verbose 6))
+                          (execute-kbd-macro (kbd key))))))
+                    (wire (car result))
+                    (notice (if end "End of message" "Beginning of message")))
+               (should (= before (window-start window)))
+               (should (string-match notice wire))
+               (should-not (string-match-p notice wire (match-end 0)))
+               (should-not (string-match-p "scroll\\|Line [0-9]" wire))
+               (let* ((plan (car (last (cadr result))))
+                      (context (emacsvox-aural-concrete-plan-context plan))
+                      (facts (emacsvox-aural-concrete-plan-facts plan)))
+                 (should (eq (plist-get context :module) 'gnus))
+                 (should (eq (plist-get context :occasion) 'navigation))
+                 (should (eq (plist-get facts :mail-action-kind) 'scroll))
+                 (should (equal (plist-get facts :events) '(operation-failed))))))))))))
+
+(ert-deftest emacsvox-gnus-summary-overscroll-exposes-no-new-lines ()
+  "Moving the final lines upwards can leave the end of the article in view."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (with-selected-window window
+       (goto-char (point-max))
+       (recenter -4))
+     (redisplay t)
+     (let* ((gnus-article-over-scroll t)
+            (start (window-start window))
+            (wire (car (emacsvox-test--gnus-output
+                        (lambda () (execute-kbd-macro (kbd "RET")))))))
+       (should (< start (window-start window)))
+       (should (string-match-p "End of message" wire))
+       (should-not (string-match-p "scroll\\|Line " wire))))))
+
+(ert-deftest emacsvox-gnus-summary-keeps-a-failed-article-search ()
+  "Do not replace a failed move to another article with a page boundary."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (with-selected-window window
+       (goto-char (point-max))
+       (recenter -3))
+     (redisplay t)
+     (let ((gnus-summary-stop-at-end-of-message nil)
+           (gnus-paging-select-next t)
+           (gnus-summary-goto-unread 'always)
+           called)
+       (cl-letf (((symbol-function 'gnus-summary-next-unread-article)
+                  (lambda (&rest _) (setq called t) (message "No more articles"))))
+         (let ((wire (car (emacsvox-test--gnus-output
+                           (lambda ()
+                             (let ((emacsvox-speak-messages t)
+                                   (emacsvox-last-message nil)
+                                   (tts-notify-process tts-speaker-process))
+                               (call-interactively (key-binding (kbd "SPC")))))))))
+           (should called)
+           (should (string-match-p "No more articles" wire))
+           (should-not (string-match-p "End of message\\|scroll\\|Line " wire))))))))
 
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here

@@ -24,10 +24,11 @@
                   emacsvox-tree-settings emacsvox-tone-editor emacsvox-indentation
                   emacsvox-capitalization emacsvox-spelling emacsvox-interaction
                   emacsvox-caps-lock emacsvox-caps-lock-settings
-                  emacsvox-line-cues emacsvox-aural-voice-menu))
+                  emacsvox-line-cues emacsvox-mail-quote-settings emacsvox-aural-voice-menu))
        (suites '(emacsvox-transient-tests emacsvox-indentation-tests emacsvox-aural-menu-tests
                  emacsvox-capitalization-tests emacsvox-spelling-tests emacsvox-interaction-tests
-                 emacsvox-line-cues-tests emacsvox-reading-settings-tests emacsvox-output-settings-tests
+                 emacsvox-mail-quote-settings-tests emacsvox-line-cues-tests
+                 emacsvox-reading-settings-tests emacsvox-output-settings-tests
                  emacsvox-punctuation-menu-tests emacsvox-settings-tests emacsvox-table-settings-tests
                  emacsvox-tree-settings-tests emacsvox-settings-workflows-tests
                  emacsvox-aural-voice-menu-tests emacsvox-magit-tests))
@@ -124,7 +125,8 @@
         (let* ((selector
                 '(or "^emacsvox-transient-" "^emacsvox-indentation-" "^emacsvox-aural-menu-"
                      "^emacsvox-capitalization-" "^emacsvox-spelling-" "^emacsvox-interaction-"
-                     "^emacsvox-line-cues-" "^emacsvox-reading-settings-" "^emacsvox-output-settings-"
+                     "^emacsvox-mail-quote-settings-" "^emacsvox-line-cues-"
+                     "^emacsvox-reading-settings-" "^emacsvox-output-settings-"
                      "^emacsvox-punctuation-menu-" "^emacsvox-settings-" "^emacsvox-table-settings-"
                      "^emacsvox-tree-settings-" "^emacsvox-tone-editor-" "^emacsvox-aural-voice-menu-"
                      "^emacsvox-speak-navigation-graphical-reading-" "^emacsvox-magit-transient-"))

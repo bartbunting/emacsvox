@@ -179,13 +179,11 @@
 (defun emacsvox--advice-buffer-menu-quit-window-around
     (original &rest arguments)
   "Call ORIGINAL and report an interactive quit from Buffer Menu."
-  (let ((buffer-menu-p (eq major-mode 'Buffer-menu-mode))
-        (interactive-p (ems-interactive-p 'quit-window)))
-    (let ((result (apply original arguments)))
-      (when (and buffer-menu-p interactive-p)
-        (emacsvox-icon 'close-object)
-        (emacsvox-speak-mode-line))
-      result)))
+  (let ((interactive-p (and (eq major-mode 'Buffer-menu-mode)
+                            (ems-interactive-p 'quit-window))))
+    (prog1 (apply original arguments)
+      (when interactive-p
+        (emacsvox-speak--destination 'close-object)))))
 
 (advice-add
  'quit-window :around

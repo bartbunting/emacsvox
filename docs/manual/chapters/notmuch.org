@@ -49,7 +49,8 @@ tags, archive mail, handle attachments and compose messages.
 
 Moving among Hello widgets speaks each saved search's label and message
 count. When you reach the search field, you hear “Search field” followed
-by any query already there.
+by the current query, if any. If the field masks any part of the query,
+you hear “hidden value” in its place.
 
 #+attr_texinfo: :indic kbd :compact t
 - TAB ::
@@ -364,6 +365,11 @@ sign and HTML block quotations rendered by SHR. A nested quotation folds with
 the passage that contains it. Text without quotation markup stays visible.
 Notmuch's own plain-text citation buttons keep their expanded or collapsed
 state when you restore a quotation.
+
+In a visible quotation, the voice tells you how deeply the reply is
+nested. To choose a different voice, tone or earcon, see
+[[mail-quotation-levels][Choose how quoted mail sounds]]. Use the Notmuch choice for reading in Show
+and the Message choice for composing a reply.
 
 *** Read a table in an HTML message
 :PROPERTIES:

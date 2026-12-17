@@ -39,10 +39,15 @@
 (require 'emacsvox-aural-source)
 
 (declare-function tts-speak "tts-speak" (text))
+(declare-function tts--delete-invisible-text "tts-speak" ())
 (declare-function tts-notify-apply "tts-speak" (func text))
 (declare-function emacsvox-log-notification "emacsvox-speak" (text))
 (autoload 'emacsvox-aural-present "emacsvox-aural-transport")
 
+(declare-function emacsvox-aural-present-legacy-icon
+                  "emacsvox-aural-transport" (icon &optional context))
+(defvar tts-quiet)
+(defvar tts-stop-immediately)
 (defvar tts-speaker-process)
 (defvar emacsvox-last-message)
 
@@ -69,6 +74,10 @@
 
 (defvar emacsvox-aural--current-submission-id nil
   "Native submission ID dynamically owning the current speech dispatch.")
+
+(defvar emacsvox-aural--source-passage nil
+  "Source string whose object boundaries the planner should infer.
+Match the string itself so nested submissions keep their own identity.")
 
 (defcustom emacsvox-aural-diagnostic-log-file nil
   "File receiving opt-in aural submission diagnostics.
@@ -173,17 +182,18 @@ for the log file.  Diagnostic records include complete spoken text."
   (set-file-modes file #o600))
 
 (defun emacsvox-aural--diagnostic-readable-command (command)
-  "Return COMMAND, or a readable printed string when COMMAND is unreadable."
-  (let ((print-circle t))
-    (let ((printed (prin1-to-string command)))
-      (condition-case nil
-          (let ((parsed (read-from-string printed)))
-            (if (= (cdr parsed) (length printed)) command printed))
-        (error printed)))))
+  "Identify COMMAND without logging recorded keys or a closure's environment."
+  (cond
+   ((symbolp command) command)
+   ((subrp command) (subr-name command))
+   ((or (stringp command) (vectorp command)) "keyboard macro")
+   (t "anonymous command")))
 
 (defun emacsvox-aural--diagnostic-fields (fields)
   "Return a readable copy of diagnostic FIELDS."
   (let ((result (copy-sequence fields)))
+    (when (equal (plist-get result :buffer) (buffer-name))
+      (setq result (plist-put result :buffer (emacsvox-aural--feedback-buffer-name))))
     (when (plist-member result :command)
       (setq result
             (plist-put
@@ -416,11 +426,12 @@ PHASE is `before' by default and may alternatively be `after'."
     (emacsvox-aural--submission-error
      "Native aural submission content must be a nonempty string: %S"
      content))
-  (setq content (emacsvox-aural-transform-source-text content))
-  (when (string-empty-p content)
-    (emacsvox-aural--submission-error
-     "Aural source transformation returned empty content"))
-  (let* ((id (cl-incf emacsvox-aural--submission-sequence))
+  (let* ((passage (eq content emacsvox-aural--source-passage))
+         (content (emacsvox-aural-transform-source-text content))
+         (id (if (string-empty-p content)
+                 (emacsvox-aural--submission-error
+                  "Aural source transformation returned empty content")
+               (cl-incf emacsvox-aural--submission-sequence)))
          (actions
           (emacsvox-aural--normalized-compatibility-actions
            compatibility-actions))
@@ -430,11 +441,11 @@ PHASE is `before' by default and may alternatively be `after'."
          (context (copy-tree emacsvox-aural-submission-context))
          (source (copy-sequence content))
          (object-id (list 'submission id)))
-    ;; Preserve an explicit object model supplied by a native caller.  In its
-    ;; absence, keep the established whole-submission object boundary.
-    (unless
-        (text-property-not-all
-         0 (length source) emacsvox-aural-object-property nil source)
+    ;; A passage may contain several objects, such as Org headings and
+    ;; their bodies.  Keep the usual single object for other native callers.
+    (unless (or passage
+                (text-property-not-all
+                 0 (length source) emacsvox-aural-object-property nil source))
       (add-text-properties
        0 (length source)
        (list emacsvox-aural-object-property object-id)
@@ -551,6 +562,97 @@ presentation-history record."
      :interruption-policy interruption-policy
      :arguments (list compatibility-actions))))
 
+(defun emacsvox-aural--feedback-copy (text)
+  "Return TEXT fit for replay or logging, keeping visible text properties.
+Use the same visibility rules as speech before losing the source buffer.
+Leave the original input intact for voice and object resolution."
+  (when (stringp text)
+    (setq text (emacsvox-aural--describe-passwords text))
+    (when (or (text-property-not-all 0 (length text) 'invisible nil text)
+              (text-property-not-all
+               0 (length text) emacsvox-aural-source-invisible-property nil text))
+      (let ((spec buffer-invisibility-spec)
+            (aliases char-property-alias-alist)
+            (inhibit-read-only t)
+            (inhibit-modification-hooks t))
+        (with-temp-buffer
+          (setq buffer-invisibility-spec spec
+                char-property-alias-alist aliases)
+          (insert text)
+          (tts--delete-invisible-text)
+          (setq text (buffer-string))))))
+  text)
+
+(defun emacsvox-aural--private-printed-value-p (value &optional princ)
+  "Return non-nil if printing VALUE would expose protected strings.
+With PRINC, ignore string properties that %s omits from its output.
+Check shared or circular containers once without copying their contents."
+  (let ((pending (list value)) seen hidden)
+    (while (and pending (not hidden))
+      (let ((item (pop pending)))
+        (when (or (stringp item) (consp item) (vectorp item) (recordp item)
+                  (hash-table-p item) (closurep item))
+          (unless seen (setq seen (make-hash-table :test #'eq)))
+          (unless (gethash item seen)
+            (puthash item t seen)
+            (cond
+             ((stringp item)
+              (setq hidden (not (equal-including-properties
+                                 item (emacsvox-aural--feedback-copy item))))
+              ;; %S can print help text or a button's closure as plain text.
+              (unless (or hidden princ)
+                (let ((pos 0) (end (length item)))
+                  (while (< pos end)
+                    (when-let* ((props (text-properties-at pos item)))
+                      (push props pending))
+                    (setq pos (next-property-change pos item end))))))
+             ;; Help's optional edit link keeps the real setting even when
+             ;; its label only says whether a key has been configured.
+             ((and (consp item) (symbolp (car item)) (get (car item) 'emacsvox-sensitive)
+                   (pcase item (`(,_ ,_ ,(pred bufferp) ,(pred bufferp)) t)))
+              (setq hidden t))
+             ((consp item) (push (cdr item) pending) (push (car item) pending))
+             ((hash-table-p item)
+              (maphash (lambda (key val) (push key pending) (push val pending)) item))
+             (t (dotimes (i (length item)) (push (aref item i) pending))))))))
+    hidden))
+
+(defun emacsvox-aural--replay-copy (text)
+  "Return visible TEXT without carrying private data in its properties.
+Keep ordinary properties, including voice and face, on the replay copy.
+A help string or button action can contain its own protected text."
+  (let* ((visible (emacsvox-aural--feedback-copy text))
+         (length (length visible)) (start 0) copy)
+    (while (< start length)
+      (let ((end (next-property-change start visible length))
+            (props (text-properties-at start visible)))
+        (while props
+          (let ((key (pop props)) (value (pop props)))
+            (when (emacsvox-aural--private-printed-value-p value)
+              (unless copy (setq copy (copy-sequence visible)))
+              (remove-list-of-text-properties start end (list key) copy))))
+        (setq start end)))
+    (or copy visible)))
+
+(defun emacsvox-aural--feedback-argument (value)
+  "Apply visibility rules before a formatter can print VALUE's properties."
+  (cond
+   ((stringp value) (substring-no-properties (emacsvox-aural--feedback-copy value)))
+   ((emacsvox-aural--private-printed-value-p value) "hidden text")
+   (t value)))
+
+(defun emacsvox-aural--feedback-error-text (data &optional hidden)
+  "Return safe error text for DATA before displaying, logging or caching it.
+Use HIDDEN for errors that might quote unmarked fragments of private
+input.  Keep fixed messages such as quit and buffer boundaries."
+  (if (and (cdr-safe data) (emacsvox-aural--protected-input-p))
+      (or hidden "Error details hidden")
+    ;; Formatting can discard properties or print them as part of a value.
+    ;; Apply the source masks before passing strings to Emacs.
+    (let* ((arguments (mapcar #'emacsvox-aural--feedback-argument (cdr data)))
+           (text (error-message-string (cons (car data) arguments))))
+      (if (string-empty-p text) "Command failed" text))))
+
 (cl-defun emacsvox-aural-submit
     (content
      &key facts context module occasion lane delivery-policy replacement-key
@@ -568,7 +670,8 @@ cue-specific adapter policy."
   (let* ((command-start emacsvox-aural-command-start-time)
          (submit-observed-at (float-time))
          (plain-content
-          (and (stringp content) (substring-no-properties content)))
+          (and emacsvox-aural-diagnostic-log-file (stringp content)
+               (substring-no-properties (emacsvox-aural--feedback-copy content))))
          submission
          completed)
     (emacsvox-aural-diagnostic-log-event
@@ -617,6 +720,24 @@ cue-specific adapter policy."
            (emacsvox-aural--diagnostic-elapsed-ms work-start finished-at))))
       submission)))
 
+(defun emacsvox-aural--submit-passage (text &optional icon)
+  "Read source TEXT with optional ICON as one continuous presentation.
+ICON may also be a list of cues to play in order before the text.
+Preserve the source objects and voices within that reading."
+  ;; A cue attaches to the first run.  Omit a folded prefix before
+  ;; binding it so subsequent visibility filtering cannot drop the cue.
+  (when icon
+    (setq text (emacsvox-aural--feedback-copy text)
+          icon (ensure-list icon)))
+  (if (or tts-quiet (string-empty-p text))
+      (mapc #'emacsvox-aural-present-legacy-icon icon)
+    (let ((emacsvox-aural--source-passage text))
+      (emacsvox-aural-submit
+       text :module (or emacsvox-aural-module 'core) :occasion 'continuous
+       :interruption-policy (if tts-stop-immediately 'lane 'none)
+       :compatibility-actions
+       (mapcar #'emacsvox-aural-compatibility-icon icon)))))
+
 (cl-defun emacsvox-aural-submit-notification
     (content
      &key facts context module occasion delivery-policy replacement-key
@@ -649,7 +770,7 @@ recorded in the notification log."
            :compatibility-actions compatibility-actions)))
     (when (and (stringp content) (not (string-empty-p content)))
       (unless dont-log (emacsvox-log-notification content))
-      (setq emacsvox-last-message content))
+      (setq emacsvox-last-message (emacsvox-aural--replay-copy content)))
     (if (and (stringp content) (not (string-empty-p content)))
         (apply #'emacsvox-aural-submit content arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))

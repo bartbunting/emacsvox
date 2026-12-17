@@ -68,13 +68,13 @@
 	((stop nil) (speak (:text "  alpha"))) :value nil :state
 	(:text "  alpha\n" :point 3 :mark nil :mark-active nil
 	       :modified nil :kill-ring nil))
- (:name forward-sentence :events ((speak (:text "Second sentence.")))
+ (:name forward-sentence :events ((stop nil) (speak (:text "Second sentence.")))
 	:value 16 :state
 	(:text "First sentence.  Second sentence.  Third sentence."
 	       :point 16 :mark nil :mark-active nil :modified nil
 	       :kill-ring nil))
  (:name forward-paragraph :events
-	((icon paragraph) (speak (:text "\nSecond paragraph.\n")))
+	((stop nil) (icon paragraph) (speak (:text "\nSecond paragraph.\n")))
 	:value 0 :state
 	(:text
 	 "First paragraph.\n\nSecond paragraph.\n\nThird paragraph.\n"
@@ -87,12 +87,12 @@
 	(:text "(one) (two)" :point 6 :mark nil :mark-active nil
 	       :modified nil :kill-ring nil))
  (:name forward-page :events
-	((icon scroll) (speak (:text "second page\n\f"))) :value nil
+	((stop nil) (icon scroll) (speak (:text "second page\n\f"))) :value nil
 	:state
 	(:text "first page\n\fsecond page\n\fthird page\n" :point 13
 	       :mark 26 :mark-active t :modified nil :kill-ring nil))
  (:name forward-sexp :events
-	((icon large-movement) (speak (:text "(one)"))) :value nil
+	((stop nil) (icon large-movement) (speak (:text "(one)"))) :value nil
 	:state
 	(:text "(one) (two)" :point 6 :mark nil :mark-active nil
 	       :modified nil :kill-ring nil))

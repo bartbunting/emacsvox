@@ -46,11 +46,13 @@
 ;;; Helper: Log Message Quietly
 
 (defun ems--log-message (m)
-  "Log  message M without echoing it."
-  (let ((inhibit-read-only t))
+  "Log the spoken copy of M without echoing it."
+  ;; Apply masks and visibility rules in the source buffer.
+  (let ((inhibit-read-only t)
+        (text (emacsvox-aural--feedback-copy (format "%s" m))))
     (with-current-buffer (messages-buffer)
       (goto-char (point-max))
-      (insert (format "%s\n" m)))))
+      (insert text "\n"))))
 
 (defvar-local emacsvox-speak-messages t
   "Option indicating if messages are spoken.  If nil,
@@ -93,10 +95,11 @@ message area.  You can use command
 
   (unless (buffer-live-p emacsvox-notifications-buffer)
     (setq emacsvox-notifications-buffer (emacsvox--notifications-init)))
-  (with-current-buffer emacsvox-notifications-buffer
-    (let ((inhibit-read-only t))
+  (let ((copy (emacsvox-aural--replay-copy text))
+        (inhibit-read-only t))
+    (with-current-buffer emacsvox-notifications-buffer
       (goto-char (point-max))
-      (insert (format "%s\n" text)))))
+      (insert (format "%s\n" copy)))))
 
 ;;;    quieten messages
 
@@ -110,6 +113,7 @@ message area.  You can use command
   "Internal variable holding  pattern used to filter spoken messages.")
 
 (declare-function emacsvox--choice-text "emacsvox-advice-input")
+(declare-function emacsvox--speak-choice "emacsvox-advice-input" (text &optional initial))
 
 (defun emacsvox-speak-message-again (&optional from-message-cache)
   "Repeat the pending question, or the last message from Emacs.
@@ -118,24 +122,90 @@ choices.  Otherwise read the last Messages line, or the cached message
 with prefix FROM-MESSAGE-CACHE.  Interactive use also copies the text
 to the kill ring."
   (interactive "P")
-  (let ((question (and (fboundp 'emacsvox--choice-text)
-                       (emacsvox--choice-text))))
-    (if question
-        (progn
-          (tts-speak question)
-          (when (called-interactively-p 'interactive) (kill-new question)))
-      (when (and emacsvox-last-message (called-interactively-p 'interactive))
-        (kill-new emacsvox-last-message))
-      (cond
-       (from-message-cache (tts-speak emacsvox-last-message))
-       (t
-        (save-current-buffer
-          (set-buffer "*Messages*")
+  (let* ((choice (and (fboundp 'emacsvox--choice-text) (emacsvox--choice-text)))
+         (text (or choice (and from-message-cache emacsvox-last-message))))
+    (cond
+     (text
+      (setq text (emacsvox-aural--replay-copy text))
+      (if choice (emacsvox--speak-choice text) (tts-speak text)))
+     ((not from-message-cache)
+      (with-current-buffer (messages-buffer)
+        (save-excursion
           (goto-char (point-max))
           (skip-syntax-backward " >")
-          (emacsvox-speak-line)
-          (when (called-interactively-p 'interactive)
-            (kill-new (ems--this-line)))))))))
+          (setq text (emacsvox-aural--replay-copy (ems--this-line)))
+          (emacsvox-speak-line)))))
+    (when (and text (called-interactively-p 'interactive))
+      (kill-new text))))
+
+;;; Lisp results in the echo area
+
+(defun emacsvox--eval-public-abbreviation (value &optional princ printed)
+  "Return a verifiable public abbreviation of VALUE, or nil.
+Use the current limits and PRINC syntax.  If supplied, PRINTED is the
+actual representation.  Require an exact match after replacing private
+members, with no replacement visible.
+For example, a quoted argument can print even at length one."
+  (when (and (or (natnump print-length) (natnump print-level))
+             (or (consp value) (vectorp value)))
+    (let ((seen (make-hash-table :test #'eq))
+          (omitted 'emacsvox--omitted))
+      (cl-labels
+          ((preview
+            (item depth)
+            (cond
+             ;; Never separate a sensitive option from its edit data.
+             ((and (symbolp item) (get item 'emacsvox-sensitive)) omitted)
+             ((gethash item seen) omitted)
+             ((or (consp item) (vectorp item))
+              (puthash item t seen)
+              (let ((short (and print-length (length> item print-length))))
+                (cond
+                 ((and print-level (>= depth print-level))
+                  (if (vectorp item) (vector omitted) (list omitted)))
+                 ((and (consp item) (not short) (not (proper-list-p item))) omitted)
+                 (t
+                  (let* ((prefix (if short (seq-take item print-length) item))
+                         (copy (mapcar (lambda (part) (preview part (1+ depth))) prefix)))
+                    (when short (setq copy (nconc copy (list omitted))))
+                    (if (vectorp item) (vconcat copy) copy))))))
+             ((emacsvox-aural--private-printed-value-p item princ) omitted)
+             (t item))))
+        (let ((text (prin1-to-string (preview value 0) princ)))
+          (and (string-search "..." text)
+               (not (string-search (symbol-name omitted) text))
+               (equal text (or printed (prin1-to-string value princ)))
+               text))))))
+
+(defun emacsvox--eval-result-text (result)
+  "Describe RESULT using the print limits for this evaluation."
+  (cond
+   ((and (stringp result) (string-empty-p result)) "Empty string")
+   ((stringp result)
+    (let ((text (emacsvox-aural--replay-copy result)))
+      ;; Only count visible, audible whitespace.  A fold can leave
+      ;; an empty string or a few spaces around the omitted text.
+      (if (and (equal text result)
+               (string-match-p "\\`[[:blank:]\n\r\f\v]+\\'" text)
+               (cl-loop for pos = 0 then (next-property-change pos text)
+                        while pos
+                        never (emacsvox-aural-voice-inaudible-p
+                               (emacsvox-aural--string-style text pos))))
+          (format "Whitespace, %d character%s"
+                  (length text) (if (= 1 (length text)) "" "s"))
+        text)))
+   (t
+    (pcase-let* ((`(,_ ,full ,limit) (eval-expression-get-print-arguments current-prefix-arg))
+                 (print-length (unless full eval-expression-print-length))
+                 (print-level (unless full eval-expression-print-level))
+                 (eval-expression-print-maximum-character limit))
+      ;; Formatting a collection strips protection from its members.
+      (if (emacsvox-aural--private-printed-value-p result t)
+          (or (emacsvox--eval-public-abbreviation result t) "hidden text")
+        (concat (format "%s" result)
+                ;; Keep ordinary numbers brief.  A prefix can request the
+                ;; extra representations and raise the character limit.
+                (and current-prefix-arg limit (eval-expression-print-format result))))))))
 
 ;;; Pip: Use Piper if available.
 ;; Uses pip if piper loaded, otherwise falls back to notifications

@@ -52,5 +52,134 @@
       (get-text-property (point-min) 'face)
       'font-lock-doc-face))))
 
+(defun emacsvox-test--gmaps-search (response tracked command)
+  "Run COMMAND with a local RESPONSE and optional TRACKED speech.
+Return the protocol writes and semantic plans for the result."
+  (let* ((speaker (make-pipe-process :name "maps-test" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-use-icons t)
+         (emacsvox-speak-messages nil)
+         (emacsvox--tracked-reading-session nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         (gmaps-api-key nil)
+         writes plans
+         (emacsvox-aural-plan-presented-hook
+          (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'g-json-from-url) (lambda (_) response))
+                  ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (target text)
+                     (when (eq speaker target) (push text writes)))))
+          (process-put speaker tts--tracked-playback-completion-property tracked)
+          (funcall command)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)))
+      (when emacsvox--tracked-reading-session
+        (emacsvox--tracked-reading-cancel t))
+      (delete-process speaker))))
+
+(ert-deftest emacsvox-google-places-reads-only-the-new-results ()
+  "Interrupt older results before the completion cue on either server."
+  (dolist (tracked '(t nil))
+    (with-temp-buffer
+      (let ((gmaps-my-address nil)) (gmaps-mode))
+      (let ((inhibit-read-only t)) (insert "Earlier result.\n"))
+      (let* ((result
+              (emacsvox-test--gmaps-search
+               '((status . "OK")
+                 (results . [((name . "Hill Park") (types . "park")
+                              (vicinity . "Hill Road"))]))
+               tracked (lambda ()
+                         (funcall-interactively #'gmaps-places-search "Park"))))
+             (wire (car result))
+             (stop (string-match "^s$" wire))
+             (done (string-match "task-done" wire))
+             (select (string-match "select-object" wire))
+             (words (string-match "Hill Park" wire)))
+        (should (looking-at "Places"))
+        (should (and stop done select words (< stop done select words)))
+        (should-not (string-match-p "^s$" wire done))
+        (should-not (string-match-p "Earlier result" wire))
+        (should (eq (and (string-match-p "tracked_dispatch" wire) t) tracked))
+        (should (eq 'gmaps (plist-get (emacsvox-aural-concrete-plan-context
+                                       (car (last (cadr result)))) :module)))))))
+
+(ert-deftest emacsvox-google-empty-places-read-the-result-that-was-inserted ()
+  "An empty search starts at its own line, including after clearing a filter."
+  (dolist (tracked '(nil t))
+    (with-temp-buffer
+      (let ((gmaps-my-address nil)) (gmaps-mode))
+      (setq gmaps-current-location
+            (make-gmaps--location :address "Town" :lat-lng '((lat . 1) (lng . 2)))
+            gmaps-current-radius 800)
+      (dolist (op '(text nearby clear unfiltered))
+        (setq gmaps-current-filter
+              (and (memq op '(nearby clear))
+                   (make-gmaps-places-filter :type "library")))
+        (let* ((start (point-max))
+               (wire
+                (car
+                 (emacsvox-test--gmaps-search
+                  '((status . "ZERO_RESULTS")) tracked
+                  (lambda ()
+                    (if (eq op 'text)
+                        (funcall-interactively #'gmaps-places-search "Museum")
+                      (let ((current-prefix-arg (and (eq op 'clear) '(4))))
+                        (call-interactively #'gmaps-places-nearby))))))))
+          (should (= start (point)))
+          (should (bolp))
+          (should (looking-at "No places"))
+          (should (string-match-p "No places" wire))
+          (if (eq op 'text)
+              (should (string-match-p "Museum" wire))
+            (should (string-match-p "800" wire))
+            (should-not (string-match-p "Museum" wire)))
+          (if (eq op 'nearby)
+              (should (string-match-p "library" wire))
+            (should-not (string-match-p "library" wire)))
+          (should (eq (and (string-match-p "tracked_dispatch" wire) t) tracked)))))))
+
+(ert-deftest emacsvox-google-reads-each-filter-field-separately ()
+  "Filter descriptions separate values from labels and omit empty filters."
+  (dolist (empty '(nil t))
+    (with-temp-buffer
+      (let ((gmaps-my-address nil)) (gmaps-mode))
+      (setq gmaps-current-location
+            (make-gmaps--location :address "Town" :lat-lng '((lat . 1) (lng . 2))))
+      (dolist (filter (list (make-gmaps-places-filter
+                             :keyword "books" :name "North" :type "library")
+                            (make-gmaps-places-filter :type "")
+                            (make-gmaps-places-filter)))
+        (setq gmaps-current-filter filter)
+        (let* ((start (point-max))
+               (wire
+                (car
+                 (emacsvox-test--gmaps-search
+                  (if empty '((status . "ZERO_RESULTS"))
+                    '((status . "OK")
+                      (results . [((name . "Main") (types . "library")
+                                   (vicinity . "Hill Road"))])))
+                  nil (lambda () (call-interactively #'gmaps-places-nearby)))))
+               (text (buffer-substring-no-properties start (point-max))))
+          (should (string-match-p (if empty "No places" "Main") wire))
+          (if (gmaps-places-filter-name filter)
+              (progn
+                (should (string-match-p "Keyword: books, Name: North, Type: library" text))
+                (should (string-match-p "books" wire))
+                (should (string-match-p "North" wire))
+                (should-not (string-match-p "booksName\\|NorthType" wire)))
+            (should-not (string-match-p "Filter:\\|matching\\|Type:" text))
+            (should-not (string-match-p "Filter:\\|matching\\|Type:" wire))))))))
+
 (provide 'emacsvox-google-tests)
 ;;; emacsvox-google-tests.el ends here

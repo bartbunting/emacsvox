@@ -42,7 +42,7 @@
 
 (voice-setup-add-map 
  '(
-   (combobulate-active-indicator-face voice-animated)
+   (combobulate-active-indicator-face voice-animate)
    (combobulate-dimmed-indicator-face voice-bolden)
    (combobulate-refactor-highlight-face voice-annotate)
    (combobulate-tree-branch-face voice-lighten)

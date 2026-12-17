@@ -49,8 +49,9 @@
   :prefix "emacsvox-erc-")
 
 (defcustom emacsvox-erc-ignore-notices t
-  "Set to T if you dont want to see notification  messages from the
-server."
+  "When non-nil, skip automatic feedback for ordinary ERC notices.
+Error notices still follow the room's monitoring settings.  You can
+read any notice explicitly in its buffer."
   :type 'boolean
   :group 'emacsvox-erc)
 
@@ -62,7 +63,6 @@ server."
    (erc-inverse-face voice-lighten-extra)
    (erc-underline-face voice-brighten-medium)
    (erc-prompt-face voice-animate)
-   (erc-notice-face  'inaudible)
    (erc-action-face voice-monotone-extra)
    (erc-error-face voice-bolden-and-animate)
    (erc-dangerous-host-face voice-brighten-extra)
@@ -181,26 +181,60 @@ Optional interactive prefix  arg defines a pronunciation that
 
 (make-variable-buffer-local 'emacsvox-erc-speak-all-participants)
 
+(defun emacsvox-erc--mentions-nick-p (string nick)
+  "Match a whole IRC nickname NICK in the body of STRING."
+  (when (and (stringp nick) (not (string-blank-p nick)))
+    (save-match-data
+      (let ((start (if (string-match "\\`<[^>\n]+>" string) (match-end 0) 0)))
+        (cl-loop while (string-match erc-valid-nick-regexp string start)
+                 do (setq start (match-end 0))
+                 thereis (erc-nick-equal-p nick (match-string 0 string)))))))
+
 (defun emacsvox-erc-compute-message (string _buffer)
-  "Uses environment of buffer to decide what message to
-display. String is the original message."
-  (let ((who-from (car (split-string string)))
-        (case-fold-search t))
-    (cond
-     (emacsvox-erc-speak-all-participants string)
-     ((and
-       (not (string-match "^\\*\\*\\*" who-from))
-       emacsvox-erc-people-to-monitor
-       (cl-find
-        who-from
-        emacsvox-erc-people-to-monitor
-        :test #'string-equal))
-      string)
-     ((and emacsvox-erc-monitor-my-messages
-           (stringp emacsvox-erc-my-nick)
-           (string-match emacsvox-erc-my-nick string))
-      string)
-     (t nil))))
+  "Return STRING if this room monitors the sender or a nickname in the message."
+  (let ((sender (car (split-string string))))
+    (when (or emacsvox-erc-speak-all-participants
+              (and sender (not (string-prefix-p "***" sender))
+                   (cl-find sender emacsvox-erc-people-to-monitor :test #'erc-nick-equal-p))
+              (and emacsvox-erc-monitor-my-messages
+                   (emacsvox-erc--mentions-nick-p string emacsvox-erc-my-nick)))
+      string)))
+
+(defvar emacsvox-erc--notice-context nil
+  "Target and error status while ERC formats a notice.")
+
+(defun emacsvox--advice-erc-display-message-around (original parsed type buffer &rest args)
+  "Keep the notice TYPE and BUFFER while ORIGINAL formats PARSED and ARGS."
+  (let* ((types (ensure-list type))
+         (emacsvox-erc--notice-context
+          (and (memq 'notice types) (cons buffer (memq 'error types)))))
+    (apply original parsed type buffer args)))
+
+(advice-add 'erc-display-message :around #'emacsvox--advice-erc-display-message-around)
+
+(defun emacsvox--advice-erc-make-notice-around (original message)
+  "Identify a notice from ORIGINAL independently of how ERC highlights MESSAGE."
+  (let* ((target (car emacsvox-erc--notice-context))
+         (ordinary (not (cdr emacsvox-erc--notice-context)))
+         ;; ERC can echo the message before applying insertion filters.
+         ;; Let a monitored room present only the accepted line.
+         (quiet (with-current-buffer (if (buffer-live-p target) target (current-buffer))
+                  (or emacsvox-erc-room-monitor
+                      (and ordinary emacsvox-erc-ignore-notices))))
+         (emacsvox-speak-messages (and emacsvox-speak-messages (not quiet)))
+         (notice (funcall original message)))
+    (when (and ordinary (> (length notice) 0))
+      (put-text-property 0 1 'emacsvox-erc--notice t notice))
+    notice))
+
+(advice-add 'erc-make-notice :around #'emacsvox--advice-erc-make-notice-around)
+
+(defun emacsvox-erc--ignore-notice-p (string)
+  "Check STRING after ERC has applied any additional error highlighting."
+  (and emacsvox-erc-ignore-notices
+       (get-text-property 0 'emacsvox-erc--notice string)
+       (not (memq 'erc-error-face
+                  (ensure-list (get-text-property 0 'font-lock-face string))))))
 
 (ems-generate-switcher
  'emacsvox-erc-toggle-speak-all-participants
@@ -210,28 +244,51 @@ Interactive
 PREFIX arg means toggle the global default value, and then
 set the current local value to the result.")
 
-(defun emacsvox--advice-erc-insert-line-after (string buffer)
-  "Speak monitored ERC message STRING inserted in BUFFER."
-  (setq buffer
-        (or buffer
-            (and (boundp 'erc-server-process)
-                 (processp erc-server-process)
-                 (process-buffer erc-server-process))))
-  (when (and (stringp string) (buffer-live-p buffer))
-    (with-current-buffer buffer
-      (when (and emacsvox-erc-room-monitor
-                 emacsvox-erc-monitor-my-messages)
-        (let ((emacsvox-speak-messages nil)
-              (case-fold-search t)
-              (msg (emacsvox-erc-compute-message string buffer)))
-          (when msg
-            (emacsvox-icon 'progress)
-            (message "%s" msg)
-            (tts-with-punctuations tts-punctuation-mode
-              (tts-speak msg))))))))
+(defvar emacsvox-erc--accepted-range nil
+  "Bounds of the message accepted by the current ERC insertion.")
 
-(advice-add 'erc-insert-line :after
-            #'emacsvox--advice-erc-insert-line-after)
+(defun emacsvox-erc--remember-insertion ()
+  "Record the range ERC narrowed to after filtering and formatting."
+  (setq emacsvox-erc--accepted-range
+        (cons (copy-marker (point-min)) (copy-marker (point-max)))))
+
+(defun emacsvox-erc--present-insertion (start end)
+  "Present the accepted ERC message between START and END."
+  (save-restriction
+    (widen)
+    (let ((emacsvox-speak-messages nil)
+          (msg (emacsvox-aural--feedback-copy
+                (string-remove-suffix
+                 "\n" (emacsvox-aural-source-substring start end)))))
+      (unless (string-blank-p msg)
+        (emacsvox-icon 'progress)
+        (message "%s" (substring-no-properties msg))
+        (tts-with-punctuations tts-punctuation-mode
+          (tts-speak msg))))))
+
+(defun emacsvox--advice-erc-insert-line-around (original string buffer)
+  "Let ORIGINAL insert STRING into BUFFER and announce only an accepted message."
+  (let ((room (or buffer
+                  (and (boundp 'erc-server-process) (processp erc-server-process)
+                       (process-buffer erc-server-process)))))
+    (if (not (and (stringp string) (buffer-live-p room)
+                  (buffer-local-value 'emacsvox-erc-room-monitor room)))
+        (funcall original string buffer)
+      (with-current-buffer room
+        ;; A rejected line never reaches this hook.  Wait for insertion
+        ;; to finish so the copy includes every change made by ERC.
+        (let ((emacsvox-erc--accepted-range nil)
+              (erc-insert-post-hook
+               (append erc-insert-post-hook '(emacsvox-erc--remember-insertion))))
+          (prog1 (funcall original string buffer)
+            (when (and emacsvox-erc--accepted-range
+                       (not (emacsvox-erc--ignore-notice-p string))
+                       (emacsvox-erc-compute-message string room))
+              (emacsvox-erc--present-insertion
+               (car emacsvox-erc--accepted-range) (cdr emacsvox-erc--accepted-range)))))))))
+
+(advice-add 'erc-insert-line :around
+            #'emacsvox--advice-erc-insert-line-around)
 
 (ems-generate-switcher 'emacsvox-erc-toggle-room-monitor
                        'emacsvox-erc-room-monitor

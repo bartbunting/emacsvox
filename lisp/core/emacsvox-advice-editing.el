@@ -39,77 +39,125 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 
+(defun emacsvox--interactive-edit-p (target operation)
+  "Recognize TARGET and commands delegating OPERATION to TARGET."
+  (or (ems-interactive-p target)
+      (and (memq target '(comment-region uncomment-region))
+           (or (ems-interactive-p 'comment-or-uncomment-region)
+               (ems-interactive-p 'comment-line)))
+      (pcase operation
+        ('uppercase (ems-interactive-p 'upcase-dwim))
+        ('lowercase (ems-interactive-p 'downcase-dwim))
+        ('capitalize (ems-interactive-p 'capitalize-dwim)))))
+
 (defun emacsvox--case-word-around
     (target operation final-message original arguments)
-  "Call ORIGINAL once, then speak TARGET's case change.
-OPERATION is presented before an interactive change.  FINAL-MESSAGE is
-announced when the change leaves point at the end of the buffer.  ARGUMENTS
-are passed through unchanged."
-  (if (ems-interactive-p target)
-      (progn
-        (emacsvox-speak-edit-operation operation)
-        (let ((result (apply original arguments)))
-          (cond
-           ((and (numberp current-prefix-arg) (< current-prefix-arg 0))
-            (let ((start (point)))
-              (save-excursion
-                (forward-word current-prefix-arg)
-                (emacsvox-speak-region start (point)))))
-           (t
-            (save-excursion
-              (skip-syntax-forward " ")
-              (if (eobp) (message "%s" final-message)
-                (emacsvox-speak-word)))))
-          result))
-    (apply original arguments)))
+  "Call ORIGINAL with ARGUMENTS and confirm TARGET's completed case change.
+Keep forward word review, using FINAL-MESSAGE after editing the last word.
+For a negative count read the affected span.  Cue OPERATION only on change."
+  (if (or (not (emacsvox--interactive-edit-p target operation))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (count (car arguments))
+           (before (point))
+           changed
+           ;; Case conversion advances the modification tick even for
+           ;; identical text.  It reports a changed range only for edits.
+           (record (lambda (_start _end _old-length)
+                     (when (eq source (current-buffer)) (setq changed t))))
+           (result (let ((after-change-functions
+                          (cons record after-change-functions)))
+                     (apply original arguments))))
+      (when changed (emacsvox-speak-edit-operation operation))
+      (cond
+       ((zerop count) nil)
+       ((and (not changed) (= before (point))) (message "No change"))
+       ((< count 0)
+        (let ((end (point)))
+          (save-excursion
+            (forward-word count)
+            (emacsvox-speak-region (point) end))))
+       (t
+        (save-excursion
+          (skip-syntax-forward " ")
+          (if (eobp)
+              (message "%s" (if changed final-message "No change"))
+            (emacsvox-speak-word)))))
+      result)))
 
 (defun emacsvox--advice-upcase-word-around (original &rest arguments)
-  "Present the edit, then speak after `upcase-word'."
+  "Report the result of `upcase-word'."
   (emacsvox--case-word-around
    'upcase-word 'uppercase "Upper cased final word in buffer"
    original arguments))
 
 (defun emacsvox--advice-downcase-word-around (original &rest arguments)
-  "Present the edit, then speak after `downcase-word'."
+  "Report the result of `downcase-word'."
   (emacsvox--case-word-around
    'downcase-word 'lowercase "Lower cased final word in buffer"
    original arguments))
 
 (defun emacsvox--advice-capitalize-word-around (original &rest arguments)
-  "Present the edit, then speak after `capitalize-word'."
+  "Report the result of `capitalize-word'."
   (emacsvox--case-word-around
    'capitalize-word 'capitalize "Capitalized final word in buffer"
    original arguments))
 
-(defun emacsvox--advice-insert-char-after (character &rest _)
-  "Speak char."
+(defun emacsvox--advice-insert-char-after (character &optional count &rest _)
+  "Speak the name of CHARACTER when COUNT copies were inserted."
   (when (and (ems-interactive-p 'insert-char)
-             (not (emacsvox-speak--password-edit (1- (point)) (point))))
+             (> (or count 1) 0)
+             (not (emacsvox-speak--protected-insertion)))
     (emacsvox-speak-char-name character)))
 
 (defun emacsvox--present-deletion (target text)
   "Announce TEXT removed by TARGET, using the character reader for one key."
   (cond
-   ((text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
-    (tts-speak "dot"))
+   ((or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+        (text-property-not-all 0 (length text) 'secret nil text))
+    (tts-speak "dot")
+    (when (memq target '(evil-delete-char evil-delete-backward-char
+                         evil-delete evil-delete-line))
+      (emacsvox-speak-edit-operation 'deletion)))
+   ((and (> (length text) 0)
+         (not (text-property-not-all
+               0 (length text) emacsvox-aural-source-invisible-property t text)))
+    (emacsvox-aural-submit
+     "Deleted hidden text"
+     :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+     :occasion 'edit :facts '(:edit-operation deletion)))
+   ((eq target 'delete-blank-lines)
+    ;; Count the final line even when the buffer ended without a newline.
+    (let ((lines (+ (cl-count ?\n text) (if (string-suffix-p "\n" text) 0 1))))
+      (emacsvox--speak-region-result
+       (format "Deleted %d blank line%s" lines (if (= lines 1) "" "s"))
+       'edit 'deletion)))
+   ((and (= (length text) 1)
+         (memq target '(evil-delete-char evil-delete-backward-char)))
+    ;; Evil has always played the edit cue after the character.
+    (emacsvox-speak-this-char (aref text 0))
+    (emacsvox-speak-edit-operation 'deletion))
    ((and (= (length text) 1)
          (memq target '(delete-char delete-forward-char delete-backward-char
                         backward-delete-char backward-delete-char-untabify)))
     (emacsvox-speak-edit-operation 'deletion)
     (emacsvox-speak-this-char (aref text 0)))
    (t
-    (let ((line-kill (memq target '(kill-line kill-whole-line))))
+    (let ((line-kill (memq target '(kill-line kill-visual-line kill-whole-line widget-kill-line
+                                    ido-kill-buffer-at-head evil-delete-line))))
       (emacsvox-aural-submit
        text :occasion 'edit :facts '(:edit-operation deletion)
        :delivery-policy (when line-kill 'replaceable)
        :interruption-policy (when line-kill 'lane)
        :compatibility-actions
-       (when (or line-kill (memq target '(kill-sexp kill-sentence)))
+       (when (or line-kill (memq target '(kill-sexp kill-sentence evil-delete)))
          (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
 
-(defun emacsvox--deletion-around (target original arguments)
+(defun emacsvox--deletion-around (target original arguments &optional separator)
   "Call ORIGINAL with ARGUMENTS and report the deletion made by TARGET.
 Capture the range Emacs chooses, including a selection or a negative count.
+Use SEPARATOR between disjoint pieces such as rows in a block selection.
 Wait until the edit succeeds.  The password prompt owns its own feedback."
   (if (or (not (ems-interactive-p target))
           (emacsvox-aural--password-input-start))
@@ -126,8 +174,8 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
                 ;; A whole-line kill deletes the two sides of point separately.
                 (when (and (= start end) (= old-length (length pending)))
                   (setq removed (if (and first (< start first))
-                                    (concat pending removed)
-                                  (concat removed pending))
+                                    (concat pending separator removed)
+                                  (concat removed (and removed separator) pending))
                         first start))
                 (setq pending nil))))
            (result (let ((before-change-functions
@@ -135,8 +183,13 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
                          (after-change-functions
                           (cons record after-change-functions)))
                      (apply original arguments))))
-      (when (and removed (eq source (current-buffer)))
-        (emacsvox--present-deletion target removed))
+      (when (eq source (current-buffer))
+        (cond
+         (removed (emacsvox--present-deletion target removed))
+         ((eq target 'delete-blank-lines)
+          (emacsvox--speak-region-result "No blank lines deleted"))
+         ((and (eq target 'evil-delete-char) (eobp))
+          (emacsvox-speak-char t))))
       result)))
 
 (defun emacsvox--backward-delete-char-around (target original arguments)
@@ -171,26 +224,32 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
   "Announce the text removed by kill-line."
   (emacsvox--deletion-around 'kill-line original arguments))
 
+(defun emacsvox--advice-kill-visual-line-around (original &rest arguments)
+  "Announce the text removed by kill-visual-line."
+  (emacsvox--deletion-around 'kill-visual-line original arguments))
+
 (defun emacsvox--advice-kill-whole-line-around (original &rest arguments)
   "Announce the text removed by kill-whole-line."
   (emacsvox--deletion-around 'kill-whole-line original arguments))
 
-(defun emacsvox--advice-delete-blank-lines-before (&rest _)
-  "speak."
-  (when (ems-interactive-p 'delete-blank-lines)
-    (let (thisblank singleblank)
-      (save-excursion
-        (forward-line 0) (setq thisblank (looking-at "[         ]*$"))
-        (setq singleblank
-              (and thisblank (not (looking-at "[        ]*\n[   ]*$"))
-                   (or (bobp)
-                       (progn
-                         (forward-line -1) (not (looking-at "[  ]*$")))))))
-      (cond
-       ((and thisblank singleblank)
-        (message "Deleting current blank line"))
-       (thisblank (message "Deleting surrounding blank lines"))
-       (t (message "Deleting possible subsequent blank lines"))))))
+(defun emacsvox--advice-delete-blank-lines-around (original &rest arguments)
+  "Report the blank lines removed by ORIGINAL with ARGUMENTS."
+  (emacsvox--deletion-around 'delete-blank-lines original arguments))
+
+(defun emacsvox--advice-delete-space-around (original &rest arguments)
+  "Cue whitespace deletion only if ORIGINAL with ARGUMENTS removed text."
+  (if (or (not (or (ems-interactive-p 'delete-horizontal-space)
+                   (ems-interactive-p 'delete-all-space)))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let ((size (buffer-size)))
+      (prog1 (apply original arguments)
+        (when (< (buffer-size) size)
+          (emacsvox-aural-submit-actions
+           :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+           :occasion 'edit :facts '(:edit-operation deletion)
+           :compatibility-actions
+           (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
 
 (defun emacsvox--advice-untabify-after (start end &rest _)
   "Fix NBSP chars."
@@ -206,12 +265,10 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
     (emacsvox-icon 'center)
     (message "Centered current line")))
 
-(defun emacsvox--advice-center-region-after (beginning end)
-  "Announce centering the region from BEGINNING to END."
-  (when (ems-interactive-p 'center-region)
-    (emacsvox-icon 'center)
-    (message "Centered current region containing %s lines"
-             (count-lines beginning end))))
+(defun emacsvox--advice-center-region-around (original &rest arguments)
+  "Report the selection centered by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'center-region "Centered" original arguments 'center))
 
 (defun emacsvox--advice-center-paragraph-after ()
   "Announce completion of interactive paragraph centering."
@@ -219,12 +276,10 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
     (emacsvox-icon 'center)
     (message "Centered current paragraph")))
 
-(defun emacsvox--advice-fill-region-after (beginning end &rest _)
-  "Announce filling the region from BEGINNING to END."
-  (when (ems-interactive-p 'fill-region)
-    (emacsvox-icon 'fill-object)
-    (message "Filled current region containing %s lines"
-             (count-lines beginning end))))
+(defun emacsvox--advice-fill-region-around (original &rest arguments)
+  "Report the selection filled by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'fill-region "Filled" original arguments 'fill-object))
 
 (defun emacsvox--advice-comment-dwim-after (&rest _)
   "Speak the affected text after an interactive comment command."
@@ -235,27 +290,67 @@ Wait until the edit succeeds.  The password prompt owns its own feedback."
      (t (emacsvox-speak-line)))
     (emacsvox-icon 'task-done)))
 
-(defun emacsvox--advice-comment-region-after
-    (beginning end &optional argument)
-  "Announce an interactive comment operation on BEGINNING through END.
-ARGUMENT is the optional prefix argument accepted by `comment-region'."
-  (when (ems-interactive-p 'comment-region)
-    (message
-     "%s region containing %s lines"
-     (if (or (consp argument)
-             (and (numberp argument) (< argument 0)))
+(defun emacsvox--advice-comment-region-around (original &rest arguments)
+  "Report the comment operation performed by ORIGINAL with ARGUMENTS."
+  (let ((prefix (nth 2 arguments)))
+    (emacsvox--region-edit-around
+     'comment-region
+     (if (or (consp prefix) (< (prefix-numeric-value prefix) 0))
          "Uncommented"
        "Commented")
-     (count-lines beginning end))))
+     original arguments)))
 
-(defun emacsvox--speak-region-result (text)
-  "Display region-editing result TEXT and interrupt main speech with it."
+(defun emacsvox--advice-uncomment-region-around (original &rest arguments)
+  "Report the comments removed by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'uncomment-region "Uncommented" original arguments))
+
+(defun emacsvox--speak-region-result (text &optional occasion operation icon)
+  "Display and speak TEXT once for OCCASION with optional OPERATION and ICON."
   (let ((emacsvox-speak-messages nil))
     (message "%s" text))
   (emacsvox-aural-submit
-   text :occasion 'state-change :lane 'main
+   text :module (or emacsvox-aural-module 'core)
+   :occasion (or occasion 'state-change) :lane 'main
+   :facts (when operation (list :edit-operation operation))
+   :compatibility-actions
+   (when icon (list (emacsvox-aural-compatibility-icon icon)))
    :delivery-policy 'replaceable :replacement-key 'speaker
    :interruption-policy 'lane))
+
+(defun emacsvox--region-edit-around
+    (target action original arguments &optional icon operation)
+  "Report ACTION, ICON and OPERATION when interactive TARGET edits a region.
+Count the range in ARGUMENTS before ORIGINAL can move its end."
+  (let ((line-command (eq ems--interactive-fn-name 'comment-line)))
+    (if (not (emacsvox--interactive-edit-p target operation))
+        (apply original arguments)
+      (let* ((start (car arguments))
+             (end (cadr arguments))
+             ;; A backward comment-line range starts at the newline
+             ;; just before the first affected line.
+             (count (count-lines
+                     (if (and line-command (< start end) (eq (char-after start) ?\n))
+                         (1+ start) start)
+                     end))
+             (source (current-buffer))
+             (tick (buffer-chars-modified-tick))
+             changed
+             (record (lambda (_start _end _old-length)
+                       (when (eq source (current-buffer)) (setq changed t))))
+             (result (let ((after-change-functions
+                            (cons record after-change-functions)))
+                       (apply original arguments))))
+        ;; Combined comment edits can run change hooks without editing text.
+        ;; Conversely, case conversion may advance the tick without a change.
+        (if (and changed (/= tick (buffer-chars-modified-tick)))
+            (emacsvox--speak-region-result
+             (format "%s %d %sline%s" action count
+                     (if line-command "" "selected ")
+                     (if (= count 1) "" "s"))
+             'edit operation icon)
+          (emacsvox--speak-region-result "No change"))
+        result))))
 
 (defun emacsvox--region-deletion-around
     (target original beginning end arguments)
@@ -263,11 +358,16 @@ ARGUMENT is the optional prefix argument accepted by `comment-region'."
 TARGET identifies the advised command.  BEGINNING and END are the affected
 range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
   (if (ems-interactive-p target)
-      (let ((count (count-lines beginning end))
-            (result (apply original beginning end arguments)))
-        (emacsvox-icon 'delete-object)
-        (emacsvox--speak-region-result
-         (format "Killed region containing %s lines" count))
+      (let* ((count (count-lines beginning end))
+             (size (buffer-size))
+             (result (apply original beginning end arguments)))
+        ;; Emacs can copy a read-only region and report that instead.
+        (when (< (buffer-size) size)
+          (emacsvox--speak-region-result
+           (format "%s region containing %d line%s"
+                   (if (eq target 'delete-region) "Deleted" "Killed")
+                   count (if (= count 1) "" "s"))
+           'edit 'deletion 'delete-object))
         result)
     (apply original beginning end arguments)))
 
@@ -277,11 +377,205 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
   (emacsvox--region-deletion-around
    'delete-region original beginning end nil))
 
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice"
+                  (start end properties &optional object))
+
+(declare-function org-fold-folded-p "org-fold" (&optional pos spec-or-alias))
+
+(defun emacsvox--org-copy-fold-p (pos)
+  "Return non-nil if only an Org structure fold hides POS.
+An Org overlay can take precedence over an unrelated hidden span.  Check
+the original properties and lower overlays before allowing explicit review."
+  (and (derived-mode-p 'org-mode)
+       (fboundp 'org-fold-folded-p)
+       (let ((fold (org-fold-folded-p pos '(outline block drawer))))
+         (and fold
+              (eq fold (get-char-property pos 'invisible))
+              (let ((char-property-alias-alist nil))
+                (not (get-text-property pos 'invisible)))
+              (cl-every
+               (lambda (overlay)
+                 (let ((value (overlay-get overlay 'invisible)))
+                   (or (null value) (eq value fold) (not (invisible-p value)))))
+               (overlays-at pos))))))
+
+(defun emacsvox--kill-protection-at (pos)
+  "Return the protection or effective source visibility to keep at POS."
+  (cond
+   ((eq (get-text-property pos 'emacsvox-aural--password-source) 'hidden) 'hidden)
+   ((or (get-char-property pos 'secret) (emacsvox-aural--password-at-p pos)) t)
+   ((invisible-p pos) (if (emacsvox--org-copy-fold-p pos) 'org-fold 'folded))
+   ((or (get-char-property pos 'invisible)
+        (get-text-property pos emacsvox-aural-source-invisible-property))
+    'visible)))
+
+(defun emacsvox--extract-kill (extract beg end &optional delete)
+  "Pass BEG, END and DELETE to EXTRACT, retaining source protection."
+  (let* ((filter-buffer-substring-function extract)
+         (start (min beg end)) (limit (max beg end)) (pos start) ranges fallback)
+    (while (< pos limit)
+      (let ((next (next-char-property-change pos limit))
+            (kind (emacsvox--kill-protection-at pos)))
+        (when kind
+          (unless (eq kind 'visible)
+            (when (or (not fallback) (eq fallback 'folded))
+              ;; A transformed copy cannot safely identify an Org fold.
+              (setq fallback (if (eq kind 'org-fold) 'folded kind))))
+          (push (list (- pos start) (- next start) kind) ranges))
+        (setq pos next)))
+    (let* ((original (and ranges (buffer-substring-no-properties start limit)))
+           (text (funcall extract beg end delete)))
+      (when (and ranges (stringp text))
+        (setq text (copy-sequence text))
+        ;; A filter may change the offsets of the protected characters.
+        (unless (equal text original)
+          (setq ranges (when fallback (list (list 0 (length text) fallback)))))
+        (pcase-dolist (`(,from ,to ,kind) ranges)
+          (if (memq kind '(visible folded org-fold))
+              ;; A fold affects review of the copy.  Rereading pasted text
+              ;; takes a fresh visibility snapshot at its destination.
+              (let ((captured emacsvox-aural--source-visibility-captured-property)
+                    (hidden emacsvox-aural-source-invisible-property))
+                (add-text-properties
+                 from to (list captured t hidden
+                               (pcase kind ('folded t) ('org-fold 'org-fold))) text)
+                (emacsvox--overlay-nonsticky from to (list captured hidden) text))
+            (put-text-property from to 'emacsvox-aural--password-source kind text)
+            (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text))))
+      text)))
+
+(defun emacsvox--advice-protect-kill-around (original &rest arguments)
+  "Protect the ranges that ORIGINAL actually copies or deletes."
+  (let ((filter-buffer-substring-function
+         (apply-partially #'emacsvox--extract-kill filter-buffer-substring-function)))
+    (apply original arguments)))
+
+(defun emacsvox--protect-yanked-range (start end kind &optional incoming)
+  "Retain missing speech protection KIND from START through END.
+For INCOMING private text, the destination's temporary overlay cannot
+substitute for the source mask.  Only a mark on the text survives undo."
+  (with-silent-modifications
+    (while (< start end)
+      (let ((next (next-char-property-change start end)))
+        (unless (if incoming
+                    (or (get-text-property start 'emacsvox-aural--password-source)
+                        (get-text-property start 'secret))
+                  (or (emacsvox-aural--password-at-p start)
+                      (get-char-property start 'secret)))
+          (put-text-property start next 'emacsvox-aural--password-source kind)
+          (emacsvox--overlay-nonsticky start next '(emacsvox-aural--password-source)))
+        (setq start next)))))
+
+(defun emacsvox--restore-inserted-masks (start mask)
+  "Apply protected ranges in MASK to matching text inserted at START."
+  (let ((offset 0) (limit (length mask)) from)
+    (while (setq from (text-property-not-all
+                       offset limit 'emacsvox-aural--masked-password nil mask))
+      (setq offset (next-single-property-change
+                    from 'emacsvox-aural--masked-password mask limit))
+      (emacsvox--protect-yanked-range
+       (+ start from) (+ start offset)
+       (get-text-property from 'emacsvox-aural--masked-password mask) t))))
+
+(defvar emacsvox--yank-review nil
+  "Destination buffer and folded source for one paste announcement.")
+
+(defun emacsvox--advice-yank-review-around (original &rest args)
+  "Keep the actual paste source through the outer command's feedback."
+  (let ((emacsvox--yank-review (or emacsvox--yank-review (list (current-buffer)))))
+    (apply original args)))
+
+(declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice")
+
+(defun emacsvox--advice-insert-for-yank-around (original string)
+  "Keep protected parts of STRING private if ORIGINAL strips their properties."
+  (let* ((buffer (current-buffer)) (start (point))
+         (mask (and (stringp string)
+                    (or yank-transform-functions
+                        (eq yank-excluded-properties t)
+                        (memq 'secret yank-excluded-properties)
+                        (memq 'emacsvox--overlay-secret yank-excluded-properties)
+                        (memq 'eww-form yank-excluded-properties)
+                        (memq 'emacsvox-aural--password-source yank-excluded-properties)
+                        (text-property-not-all 0 (length string) 'yank-handler nil string))
+                    (emacsvox-aural--mask-passwords string))))
+    (when (and (eq (car-safe emacsvox--yank-review) buffer) (stringp string)
+               (text-property-not-all 0 (length string)
+                                      emacsvox-aural-source-invisible-property nil string))
+      (setcdr emacsvox--yank-review (copy-sequence string)))
+    (prog1 (funcall original string)
+      (when (and mask (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
+        ;; Emacs can strip all properties after the insertion hook ran.
+        (when (bound-and-true-p emacsvox--secret-overlays)
+          (emacsvox--refresh-overlay-secrets start (point)))
+        (unless (eq string mask)
+          ;; A transform can move or expand the protected characters.
+          (if (not (equal string (buffer-substring-no-properties start (point))))
+              (emacsvox--protect-yanked-range start (point) 'hidden t)
+            (emacsvox--restore-inserted-masks start mask)))))))
+
+(defun emacsvox--advice-read-from-kill-ring-around (original prompt)
+  "Keep protection on the result of ORIGINAL without importing formatting."
+  ;; Completion and history edits can change the text.  Read the properties
+  ;; that survived in the prompt, then keep just the protected ranges.
+  (if minibuffer-allow-text-properties (funcall original prompt)
+    (let* ((minibuffer-allow-text-properties t)
+           (selected (funcall original prompt))
+           (result (substring-no-properties selected))
+           (pos 0))
+      (while (< pos (length selected))
+        (let* ((next (next-property-change pos selected (length selected)))
+               (part (substring selected pos next)))
+          (cond
+           ((and (get-text-property pos emacsvox-aural-source-invisible-property selected)
+                 (eq part (emacsvox-aural--mask-passwords part)))
+            (put-text-property pos next emacsvox-aural-source-invisible-property t result)
+            (emacsvox--overlay-nonsticky pos next (list emacsvox-aural-source-invisible-property)
+                                        result))
+           ((not (equal-including-properties part (emacsvox-aural--feedback-copy part)))
+            (put-text-property pos next 'emacsvox-aural--password-source 'hidden result)
+            (emacsvox--overlay-nonsticky pos next '(emacsvox-aural--password-source) result)))
+          (setq pos next)))
+      result)))
+
+(defun emacsvox--password-yank-p (start end)
+  "Check whether START through END was pasted into a password field.
+EWW may attach the field to the inserted characters after the command.
+An isolated password at the start of a copy only masks its own span."
+  (or (emacsvox-aural--password-input-start)
+      (equal (plist-get (or (get-text-property end 'eww-form)
+                            (and (> start (point-min))
+                                 (get-text-property (1- start) 'eww-form)))
+                        :type)
+             "password")
+      (and (< start end)
+           (emacsvox-aural--password-at-p start)
+           (>= (next-char-property-change start end) end))))
+
+(declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
+
+(defun emacsvox--folded-yank-text (source start end)
+  "Respect both SOURCE folds and destination visibility between START and END."
+  (let ((text (and (equal source (buffer-substring-no-properties start end))
+                   (emacsvox-speak-region-content start end)))
+        (hidden emacsvox-aural-source-invisible-property)
+        (pos 0) (limit (length source)) from)
+    (if (not (and text (= limit (length text))))
+        "Pasted text includes hidden content"
+      (while (setq from (text-property-not-all pos limit hidden nil source))
+        (setq pos (next-single-property-change from hidden source limit))
+        (put-text-property from pos hidden t text))
+      (emacsvox-speak--copy-content text source))))
+
 (defun emacsvox--advice-kill-region-around
     (original beginning end &rest arguments)
   "Call ORIGINAL and announce an interactive kill from BEGINNING to END."
-  (emacsvox--region-deletion-around
-   'kill-region original beginning end arguments))
+  ;; With `kill-region-dwim', BEGINNING can be nil or an unrelated old mark.
+  (if (memq (car arguments) '(emacs-word unix-word))
+      (emacsvox--deletion-around
+       'kill-region original (cons beginning (cons end arguments)))
+    (emacsvox--region-deletion-around
+     'kill-region original beginning end arguments)))
 
 (defun emacsvox--advice-completion-kill-region-around
     (original beginning end &rest arguments)
@@ -311,45 +605,155 @@ The after-advice owns the spoken result."
      (format "region containing %s lines copied to kill ring "
              (count-lines (region-beginning) (region-end))))))
 
-(defun emacsvox--case-region-after (target action beginning end)
-  "Announce an interactive case conversion from BEGINNING to END.
-TARGET identifies the case command, and ACTION describes its result."
-  (when (ems-interactive-p target)
-    (message "%s region containing %s lines"
-             action (count-lines beginning end))))
+(defun emacsvox--advice-downcase-region-around (original &rest arguments)
+  "Report the selection downcased by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'downcase-region "Downcased" original arguments nil 'lowercase))
 
-(defun emacsvox--advice-downcase-region-after
-    (beginning end &optional _region-noncontiguous-p)
-  "Announce an interactive downcase from BEGINNING to END."
-  (emacsvox--case-region-after
-   'downcase-region "Downcased" beginning end))
+(defun emacsvox--advice-upcase-region-around (original &rest arguments)
+  "Report the selection upcased by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'upcase-region "Upcased" original arguments nil 'uppercase))
 
-(defun emacsvox--advice-upcase-region-after
-    (beginning end &optional _region-noncontiguous-p)
-  "Announce an interactive upcase from BEGINNING to END."
-  (emacsvox--case-region-after
-   'upcase-region "Upcased" beginning end))
+(defun emacsvox--advice-capitalize-region-around (original &rest arguments)
+  "Report the selection capitalized by ORIGINAL with ARGUMENTS."
+  (emacsvox--region-edit-around
+   'capitalize-region "Capitalized" original arguments nil 'capitalize))
+
+(defvar emacsvox--newline-echo-count nil
+  "Number of separators in the next typing echo for a newline command.
+Zero means the command already owns all remaining feedback.")
+
+(defun emacsvox--advice-newline-around (original &rest arguments)
+  "Announce one completed line or one creation cue after ORIGINAL.
+Use the count in ARGUMENTS even when Emacs inserts one newline at a time."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(newline newline-and-indent electric-newline-and-maybe-indent))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let* ((count (prefix-numeric-value (car arguments)))
+             (emacsvox--newline-echo-count
+              (cond ((or emacsvox-line-echo (<= count 0)) 0)
+                    ((eq command 'newline) count)
+                    (t 1))))
+        (prog1 (apply original arguments)
+          (when (> count 0)
+            (if emacsvox-line-echo
+                (emacsvox-read-previous-line count)
+              (emacsvox-speak-edit-operation 'line-created))))))))
 
 (defun emacsvox--advice-open-line-after (count)
-  "Announce COUNT lines opened by an interactive `open-line'."
-  (when (ems-interactive-p 'open-line)
-    (emacsvox-icon 'open-object)
-    (message "Opened %s blank line%s"
-             (if (= count 1) "a" count)
-             (if (= count 1) "" "s"))))
+  "Report the COUNT line breaks inserted by an interactive `open-line'."
+  (when (and (ems-interactive-p 'open-line) (> count 0))
+    (emacsvox--speak-region-result
+     (if (= count 1) "Inserted a line break" (format "Inserted %d line breaks" count))
+     'edit 'line-created 'open-object)))
+
+(defun emacsvox--speak-transposition (command start text)
+  "Report TEXT moved to START by COMMAND without moving point."
+  (let ((emacsvox-aural-submission-module
+         (or emacsvox-aural-submission-module emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-occasion 'edit)
+        (emacsvox-aural-submission-facts '(:events (object-changed)))
+        (actions (list (emacsvox-aural-compatibility-icon 'yank-object)))
+        (end (+ start (length text)))
+        content)
+    (save-excursion
+      (cond
+       ;; A source overlay need not follow the text to its destination.
+       ((or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+            (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text))
+        (setq content "Moved hidden text"))
+       ((not (and (<= (point-min) start end (point-max))
+                  (equal text (buffer-substring-no-properties start end))))
+        (setq content "Transposed"))
+       (t
+        (goto-char start)
+        (pcase command
+          ('transpose-chars
+           ;; A letter uses its own protocol command.  Present the event
+           ;; once even if the character reader uses ordinary speech.
+           (emacsvox-aural-submit-actions
+            :module emacsvox-aural-submission-module :occasion 'edit
+            :facts emacsvox-aural-submission-facts :compatibility-actions actions)
+           (let ((emacsvox-aural-submission-facts nil))
+             (emacsvox-speak-char t)))
+          ('transpose-lines (emacsvox-speak--present-physical-line nil actions))
+          (_
+           (setq content (emacsvox-aural-source-substring start end))
+           (when (eq command 'transpose-words)
+             (setq content (emacsvox-speak--reading-text content start end 'word))))))))
+    (when (and content (not (string-empty-p content)))
+      (emacsvox-aural-submit
+       content :module emacsvox-aural-submission-module :occasion 'edit
+       :facts emacsvox-aural-submission-facts :compatibility-actions actions))))
+
+(defun emacsvox--advice-transpose-around (original &rest arguments)
+  "Speak the unit moved by ORIGINAL with ARGUMENTS, preserving its destination.
+Point usually ends after the moved text.  A zero prefix exchanges point
+and mark, which can leave point on either boundary."
+  (let ((command ems--interactive-fn-name))
+    (if (or (not (and (memq command '(transpose-chars transpose-lines
+                                       transpose-words transpose-sexps))
+                      (ems-interactive-p command)))
+            (emacsvox-aural--password-input-start))
+        (apply original arguments)
+      (let* ((source (current-buffer))
+             (count (car arguments))
+             (backwards (or (< count 0) (and (zerop count) (mark t) (< (mark t) (point)))))
+             first last moved
+             ;; Emacs removes the original left unit at the start of the
+             ;; new left unit, then the right one at the end of the new
+             ;; right unit.  Copy only the unit that travelled with point.
+             (capture (lambda (start end)
+                        (when (and (eq source (current-buffer)) (< start end))
+                          (when (if backwards first (not first))
+                            (setq moved (emacsvox-aural-source-substring start end)))
+                          (if first (setq last start) (setq first start)))))
+             (result (progn
+                       (add-hook 'before-change-functions capture nil t)
+                       (unwind-protect (apply original arguments)
+                         (when (buffer-live-p source)
+                           (with-current-buffer source
+                             (remove-hook 'before-change-functions capture t)))))))
+        (when (eq source (current-buffer))
+          (if (and last moved)
+              (emacsvox--speak-transposition
+               command (if backwards first (- last (length moved))) moved)
+            (emacsvox--speak-region-result "No change")))
+        result))))
 
 (defun emacsvox--advice-expand-abbrev-around
     (original &rest arguments)
   "Call ORIGINAL once and speak an interactive abbrev expansion."
-  (when buffer-read-only
-    (tts-speak "Buffer is read-only. "))
-  (if (ems-interactive-p 'expand-abbrev)
-      (let ((start (save-excursion (backward-word 1) (point)))
+  (if (not (ems-interactive-p 'expand-abbrev))
+      (apply original arguments)
+    (let ((start (save-excursion (backward-word 1) (point-marker)))
+          (protected (emacsvox-aural--protected-input-p))
+          (tick (buffer-chars-modified-tick)))
+      (unwind-protect
+          (let ((result (apply original arguments)))
+            (when (and (eq (marker-buffer start) (current-buffer))
+                       (not (and result (emacsvox-speak--password-edit
+                                         (1- (point)) (point))))
+                       (not protected) (not (emacsvox-aural--protected-input-p)))
+              (cond
+               ((not result)
+                (emacsvox-aural-submit
+                 "No abbreviation to expand" :module 'abbrev :occasion 'state-change
+                 :facts '(:events (operation-failed))))
+               ((/= tick (buffer-chars-modified-tick))
+                ;; An abbrev can contain spaces or use its own syntax rules.
+                (let ((beg (if (and (eq result last-abbrev)
+                                    (integer-or-marker-p last-abbrev-location))
+                               last-abbrev-location
+                             start)))
+                  (when (<= (point-min) beg (1- (point)))
+                    (emacsvox-aural-submit
+                     (emacsvox-aural-source-substring beg (point))
+                     :module 'abbrev :occasion 'edit))))))
             result)
-        (setq result (apply original arguments))
-        (tts-speak (buffer-substring start (point)))
-        result)
-    (apply original arguments)))
+        (set-marker start nil)))))
 
 (provide 'emacsvox-advice-editing)
 ;;; emacsvox-advice-editing.el ends here

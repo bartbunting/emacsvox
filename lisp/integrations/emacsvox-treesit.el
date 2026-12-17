@@ -41,7 +41,7 @@
 
 (voice-setup-add-map 
  '(
-   (treesit-explorer-anonymous-node 'voice-smoothen)
+   (treesit-explorer-anonymous-node voice-smoothen)
    (treesit-explorer-field-name voice-brighten)))
 
 ;;;  Advice Interactive Commands:
