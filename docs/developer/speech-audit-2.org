@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =aef88a462= the branch differs from =2c27b7204= in
-92 Lisp files, including 47 integrations, and 89 test files.
+integrations. At =e611e8134= the branch differs from =2c27b7204= in
+97 Lisp files, including 52 integrations, and 93 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -81,11 +81,19 @@ Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-1. Finish the [[*Deletion checks to finish][deletion cases]] in CPerl, YAML,
-   the optional Python Mode package, Smartparens and Eshell. Check the
-   choices on whitespace and indentation. Return to Markdown table
-   editing and check the destination after following a link.
-   Then check Notmuch, shell interaction and Flyspell.
+At =e611e8134=, all 90 graphical Shell, Comint and Eshell checks
+passed with source on both Emacs versions and compiled Emacs 31.
+Two needed a graphical frame. The core run passed 1,204 checks
+with 29 skips and no failures. The Bash, Eshell and history
+probes compared the resulting text and position in 63, 70 and 120
+cases respectively on each version. Tests used private, disposable
+sessions with synthetic commands. Listen separately for interruption,
+pronunciation and the timing of cues.
+
+1. Continue the [[*History and input checks to finish][Shell history checks]]. Revisit the
+   [[*Editing choices to finish][editing choices]]. Check Markdown table editing and the
+   destination after following a link. Then check Notmuch and
+   Flyspell and return to the other shell integrations.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
@@ -1506,26 +1514,36 @@ the edit tone without the opening sound. All 50 cases preserved
 point and text on the bundled Org versions and Org 9.8.13.
 (=6c9e7b8a6=)
 
-** Deletion checks to finish
+** Backspace in CPerl and YAML
 
-With untabifying off, CPerl can speak each letter twice, or read a
-protected letter before the second reader says “dot”. The default
-setting still names the wrong letter on a negative count. YAML names
-the letter left behind and can increase indentation while announcing
-a deletion.
-The optional Python Mode package can delete one character while
-saying it removed two. Smartparens can report a deletion before an
-error. Check real pair deletion and the cue when point cannot move.
+With untabifying off, CPerl announced a deletion twice. The first
+announcement could expose a protected letter. With the default
+setting, a negative count could name the wrong letter. CPerl now
+reports the actual deletion once. YAML used to name the letter left
+behind. It now checks the edit and skips the deletion cue when
+indentation increases. (=6706ede92=, =767fa9980=)
+
+** Optional Python Mode and Smartparens
+
+Python Mode could remove one character and say it removed two.
+The electric deletion commands now follow the actual change. A
+space within a line no longer sounds like leaving a block. The
+reader checks the enclosing block before describing a dedent.
+With Smartparens, Backspace could announce a deletion before an
+error. It now reports text only after a successful deletion, including
+both delimiters when the pair disappears. (=a0af6315b=, =b1513c04c=)
+
+** Editing choices to finish
 
 Decide how to customise the column report for whitespace. Check
 the wording for YAML indentation changes and which surrounding
-block to read after a Python Mode dedent.
-
-Eshell reproduces the Backspace problem with its optional input
-bindings. With unsent text, =C-d= at the end beeps but speech claims
-it sent EOF. With an empty prompt and no subprocess the same claim
-can accompany closing the buffer. The default deletion bindings
-passed the corresponding checks on both Emacs versions.
+block to read after a Python Mode dedent. In strict Smartparens
+mode, check crossing a delimiter, blocked movement, forward
+deletion, word kills and copying expressions. In particular, a
+zero count can read a previous copy, and repeated kills can read
+the entire accumulated text. Recheck zero word counts and copying
+past the end with the package alone. Those errors also occurred
+without Emacsvox.
 
 ** Deleting whitespace
 
@@ -4277,6 +4295,65 @@ once. Calling =notmuch-show-next-thread= to select a result reads
 that row.  (=d789aa5c5=)
 
 * Shell and other Comint buffers
+
+** Input deletion and end of file
+
+In Emacs 31, =C-d= could report one deletion twice because Comint
+delegates to another interactive command. Both tested versions
+could speak a protected character, report an edit for zero or name
+the wrong letter for a negative count. The optional Eshell input
+bindings had similar problems. Feedback now follows the actual
+deletion. Repeated keys replace queued speech. Comint and Eshell
+confirm EOF only after sending it. In Eshell an unsent draft or a
+closed buffer could previously sound like a successful send.
+(=1136103e1=, =751ca6471=)
+
+** Reviewing the previous result
+
+In Eshell, =C-c C-r= and =C-M-l= could fail without a mark or
+read an unrelated range. In Shell, =C-c C-r= treated the previous
+cursor position as the end of the result. A repeat could lose
+all the text. Both readers use the output boundaries and keep
+the prompt and draft out of speech. Eshell's =C-c M-o= reads the
+first marked line. Review leaves point and mark where the command
+put them. (=9571c52e6=, =7371a5a10=)
+
+** Clearing output
+
+After =C-c C-o= cleared the output, speech failed because the
+process output role cannot describe a state change. The old
+test replaced the reader before it checked the facts. The new test
+checks delivery, including the prefix that copies the cleared text.
+Emacsvox reports a change to the session and avoids replaying
+Comint's replacement message and prompt through autospeak.
+(=7ec3e17fa=)
+
+** Killing part of an input line
+
+In Eshell, =C-c C-u= read the entire line even when it removed
+only the first few letters. In Comint, a refused or empty edit
+could play the deletion sound. Both now confirm what the command
+removed. Earlier Eshell transcript text stays distinct from the
+current draft. (=16002ac24=)
+
+** Cycling through arguments
+
+When =C-c .= replaced an argument, the old end could fall inside
+the replacement or past the end of the buffer. Speech could read
+one letter, go silent or raise an error. The reader now uses
+Comint's insertion marker and keeps one paste cue with the latest
+argument. An out-of-range index can still leave a space in the
+buffer. It gives no paste cue. (=e611e8134=)
+
+** History and input checks to finish
+
+Check =C-c C-x= when no command was recalled. The current draft
+can interrupt the explanation. Compare multiline commands and
+restored drafts with the history facts. Check the extra position
+message on =C-c M-r=, prompt boundaries and =C-c SPC= on a split
+or read-only line. Decide what to say for missing arguments, empty
+output, Eshell input boundaries and a closed Eshell. Check the
+wording after clearing output and how much marked output to read.
 
 ** Prompt after a command
 
