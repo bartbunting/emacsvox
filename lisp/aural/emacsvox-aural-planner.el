@@ -109,6 +109,12 @@ Return LIMIT when PROPERTY has no later non-nil value in TEXT."
          (object-boundary
           (next-single-property-change
            position emacsvox-aural-object-property text limit)))
+    ;; Two touching single-character controls share the same icon
+    ;; value.  Their separate starts still identify two actions.
+    (when (eq (get-text-property position 'auditory-icon text) 'button)
+      (setq icon-boundary
+            (emacsvox-aural--next-non-nil-property
+             text position 'emacsvox-aural--button-start icon-boundary)))
     (if explicit
         (min object-boundary icon-boundary)
       (min

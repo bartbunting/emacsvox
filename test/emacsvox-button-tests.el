@@ -134,36 +134,117 @@
       (should (equal "First" (button-label (forward-button 1))))
       (should-not (forward-button 1 nil nil t)))))
 
-(defconst emacsvox-test--button-direct-advice
-  '((make-button :after emacsvox--advice-make-button-after)
-    (make-text-button :after
-     emacsvox--advice-make-text-button-after)
-    (button-activate :before emacsvox--advice-button-activate-before)
-    (push-button :around emacsvox--advice-push-button-around))
-  "Button functions using individually named native advice.")
-
 (ert-deftest emacsvox-button-advice-is-directly-registered ()
   "Button commands use native advice directly."
-  (dolist (entry emacsvox-test--button-direct-advice)
-    (pcase-let ((`(,target ,where ,function) entry))
-      (should (fboundp function))
-      (should (advice-member-p function target)))))
+  (should (advice-member-p #'emacsvox--advice-button-activate-before 'button-activate))
+  (should (advice-member-p #'emacsvox--advice-push-button-around 'push-button)))
 
-(ert-deftest emacsvox-button-advice-marks-explicit-range ()
-  "Button creation feedback marks the native start and end range."
-  (with-temp-buffer
-    (insert "abcdef")
-    (emacsvox--advice-make-button-after 2 5)
-    (should (eq (get-text-property 2 'auditory-icon) 'button))
-    (should-not (get-text-property 5 'auditory-icon))))
+(defun emacsvox-button-test--count (command &optional prefix)
+  "Count the button sounds actually sent by COMMAND with PREFIX."
+  (let ((wire (car (emacsvox-button-test--command command prefix))))
+    (1- (length (split-string wire "/button\\.")))))
 
-(ert-deftest emacsvox-button-advice-silently-ignores-invalid-range ()
-  "The button marker preserves the legacy silent error handling."
+(ert-deftest emacsvox-button-reading-tracks-overlay-lifetime ()
+  "The control can move and disappear without editing the underlying text."
   (with-temp-buffer
-    (insert "abcdef")
-    (should-not
-     (emacsvox--advice-make-text-button-after "button" nil))
-    (should-not (get-text-property 1 'auditory-icon))))
+    (insert "First\nOther\n")
+    (set-buffer-modified-p nil)
+    (let ((button (make-button 1 6 'action #'ignore)))
+      (dolist (step '((initial 1 0) (moved 0 1) (deleted 0 0)))
+        (pcase (car step)
+          ('moved (move-overlay button 7 12))
+          ('deleted (delete-overlay button)))
+        (dolist (row '(1 2))
+          (goto-char (if (= row 1) 3 9))
+          (should (eq (not (null (button-at (point)))) (= 1 (nth row step))))
+          (should (= (nth row step) (emacsvox-button-test--count #'emacsvox-speak-line)))
+          (should (= (nth row step) (emacsvox-button-test--count #'emacsvox-speak-char))))
+        (should-not (buffer-modified-p))
+        (should-not (text-property-not-all 1 (point-max) 'auditory-icon nil))))))
+
+(ert-deftest emacsvox-button-reading-tracks-text-and-string-buttons ()
+  "Only buttons that can still be activated get a sound."
+  (dolist (kind '(text string))
+    (with-temp-buffer
+      (insert "See ")
+      (if (eq kind 'string)
+          (insert (make-text-button "Next" nil 'action #'ignore))
+        (insert-text-button "Next" 'action #'ignore))
+      (insert " here")
+      (goto-char 6)
+      (should (push-button))
+      (should (= 1 (emacsvox-button-test--count #'emacsvox-speak-line)))
+      (should (= 1 (emacsvox-button-test--count #'emacsvox-speak-char)))
+      (remove-text-properties 5 9 '(category nil))
+      (should-not (push-button))
+      (should (= 0 (emacsvox-button-test--count #'emacsvox-speak-line)))
+      (should (= 0 (emacsvox-button-test--count #'emacsvox-speak-char))))))
+
+(ert-deftest emacsvox-button-reading-keeps-explicit-cues ()
+  "A document can supply a more specific sound before making the control."
+  (with-temp-buffer
+    (insert (propertize "More" 'auditory-icon 'help))
+    (make-text-button 1 5 'action #'ignore)
+    (goto-char 2)
+    (let ((wire (car (emacsvox-button-test--command #'emacsvox-speak-line))))
+      (should (string-search "/help." wire))
+      (should-not (string-search "/button." wire))
+      (should (eq 'help (get-text-property 2 'auditory-icon))))))
+
+(ert-deftest emacsvox-button-reading-distinguishes-touching-controls ()
+  "Two adjacent labels are distinct, even with one character each."
+  (dolist (kind '(text overlay))
+    (with-temp-buffer
+      (insert "See ")
+      (let ((make (if (eq kind 'text) #'insert-text-button #'insert-button)) calls)
+        (funcall make "X" 'action (lambda (_) (push 'first calls)))
+        (funcall make "Y" 'action (lambda (_) (push 'second calls)))
+        (insert " now")
+        (push-button 5)
+        (push-button 6)
+        (should (equal calls '(second first))))
+      (dolist (pos '(1 5 6 7))
+        (goto-char pos)
+        (should (= 2 (emacsvox-button-test--count #'emacsvox-speak-line))))
+      (goto-char 5)
+      (should (= 0 (emacsvox-button-test--count #'emacsvox-speak-line -1)))
+      (goto-char 6)
+      (dolist (prefix '(-1 0 1))
+        (should (= 1 (emacsvox-button-test--count #'emacsvox-speak-line prefix)))))))
+
+(ert-deftest emacsvox-button-reading-cues-a-label-with-a-masked-start ()
+  "The first public part still identifies a button after the label is masked."
+  (dolist (kind '(property overlay))
+    (with-temp-buffer
+      (insert "See ")
+      (insert-text-button "PrivateWord More" 'action #'ignore)
+      (if (eq kind 'overlay)
+          (overlay-put (make-overlay 5 16) 'secret ?*)
+        (put-text-property 5 16 'secret ?*))
+      (goto-char 1)
+      (let ((wire (car (emacsvox-button-test--command #'emacsvox-speak-line))))
+        (should (string-search "More" wire))
+        (should-not (string-search "PrivateWord" wire))
+        (should (= 1 (1- (length (split-string wire "/button\\.")))))))))
+
+(ert-deftest emacsvox-button-reading-cues-each-visible-control-once ()
+  "A fold, mask or change of voice inside a label is not a new control."
+  (dolist (property '(secret face invisible))
+    (with-temp-buffer
+      (insert "See ")
+      (insert-text-button "Red Blue Green" 'action #'ignore)
+      (insert " now")
+      (overlay-put (make-overlay 9 13) property (if (eq property 'face) 'bold t))
+      (dolist (pos '(1 6 10 17))
+        (goto-char pos)
+        (let ((wire (car (emacsvox-button-test--command #'emacsvox-speak-line))))
+          (should (= 1 (1- (length (split-string wire "/button\\.")))))
+          (should (string-search "Red" wire))
+          (should (string-search "Green" wire))
+          (unless (eq property 'face) (should-not (string-search "Blue" wire)))))
+      (overlay-put (make-overlay 5 19) 'invisible t)
+      (goto-char 8)
+      (should (= 0 (emacsvox-button-test--count #'emacsvox-speak-line))))))
 
 (ert-deftest emacsvox-push-button-reports-an-absent-target ()
   "An empty target has no success sound, even on an explicit repeat."

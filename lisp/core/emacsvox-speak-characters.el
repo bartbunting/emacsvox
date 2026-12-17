@@ -366,7 +366,8 @@ Pronounces character phonetically unless  called with a PREFIX arg."
   (let ((placeholder (emacsvox-speak--character-placeholder (point)))
         (char (char-after))
         (display (get-char-property (point) 'display))
-        (icon (get-char-property (point) 'auditory-icon)))
+        (icon (or (get-char-property (point) 'auditory-icon)
+                  (and (emacsvox-aural--live-button (point)) 'button))))
     (if placeholder
         (tts-speak placeholder)
       (when (and (or icon display)

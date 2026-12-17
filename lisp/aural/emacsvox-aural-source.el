@@ -561,6 +561,13 @@ Check the original line even when a selection begins or ends at the circle."
                 (let ((end (- (point) start)))
                   (put-text-property (1- end) end 'emacsvox-list-bullet t text))))))))))
 
+(defun emacsvox-aural--live-button (position)
+  "Return the identity of the active button at POSITION.
+Check the same properties as `button-at' without allocating a text
+button marker at every change of face."
+  (when-let* ((button (get-char-property position 'button)))
+    (and (get-char-property position 'category) button)))
+
 (defun emacsvox-aural-source-substring (start end &optional buffer)
   "Copy START through END from BUFFER with source presentation snapshots.
 
@@ -574,7 +581,7 @@ without changing BUFFER."
     (when (> start end) (cl-rotatef start end))
     (let ((text (buffer-substring start end))
           (position start)
-          previous-snapshot)
+          previous-snapshot previous-button button-cued)
       (while (< position end)
         (let* ((next (next-char-property-change position end))
                (snapshot
@@ -590,6 +597,8 @@ without changing BUFFER."
                (invisible (get-char-property position 'invisible))
                (effectively-invisible (invisible-p position))
                (icon (get-char-property position 'auditory-icon))
+               (secret (get-char-property position 'secret))
+               (button (emacsvox-aural--live-button position))
                (properties
                 (append
                  (when frozen-snapshot
@@ -600,7 +609,7 @@ without changing BUFFER."
                    (list 'invisible (copy-tree invisible)))
                  ;; A chooser can display text without its source overlay.
                  ;; Wid-edit can store the original character in `secret'.
-                 (cond ((get-char-property position 'secret)
+                 (cond (secret
                         '(emacsvox-aural--password-source t))
                        ((emacsvox-aural--hidden-copy-p position)
                         '(emacsvox-aural--password-source hidden)))
@@ -614,6 +623,19 @@ without changing BUFFER."
              (- position start) (- next start)
              properties
              text))
+          (unless (eq button previous-button)
+            (setq previous-button button button-cued nil))
+          ;; Put one cue on the first visible part of this control in
+          ;; the requested range.  Keep its action out of the cue.
+          (when (and button (not button-cued) (not effectively-invisible) (not secret)
+                     (not (emacsvox-aural--password-at-p position)))
+            (unless icon
+              (let ((offset (- position start)))
+                (add-text-properties
+                 offset (1+ offset)
+                 (list 'auditory-icon 'button 'emacsvox-aural--button-start position)
+                 text)))
+            (setq button-cued t))
           (setq position next)))
       (emacsvox-aural--mark-list-bullets text start)
       (emacsvox-aural--mask-passwords text start))))

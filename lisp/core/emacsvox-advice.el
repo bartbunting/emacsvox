@@ -2492,31 +2492,7 @@ TARGET identifies the Elint command, and ARGUMENTS are passed unchanged."
  'elint-defun :around #'emacsvox--advice-elint-defun-around
  '((name . emacsvox)))
 
-;;;  advice button creation to add voicification:
-
-(defun emacsvox--mark-button-range (start end)
-  "Mark the button from START to END with its auditory icon."
-  (with-silent-modifications
-    (condition-case nil
-        (let ((inhibit-read-only t))
-          (put-text-property start end 'auditory-icon 'button))
-      (error nil))))
-
-(defun emacsvox--advice-make-button-after (start end &rest _)
-  "Add an auditory icon to the button from START to END."
-  (emacsvox--mark-button-range start end))
-
-(advice-add
- 'make-button :after #'emacsvox--advice-make-button-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-make-text-button-after (start end &rest _)
-  "Add an auditory icon to the text button from START to END."
-  (emacsvox--mark-button-range start end))
-
-(advice-add
- 'make-text-button :after #'emacsvox--advice-make-text-button-after
- '((name . emacsvox)))
+;;; Button activation
 
 (defvar emacsvox--button-activation-context nil
   "During interactive `push-button', pending or the original button context.")
