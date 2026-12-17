@@ -112,7 +112,7 @@
 (defun emacsvox--advice-package-menu-describe-package-after (&rest _)
   "Speak displayed description."
   (when (ems-interactive-p 'package-menu-describe-package)
-    (emacsvox-icon 'help) (emacsvox-speak-help)))
+    (emacsvox-speak-help)))
 
 (advice-add 'package-menu-describe-package :after
             #'emacsvox--advice-package-menu-describe-package-after)
