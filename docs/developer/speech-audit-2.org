@@ -74,8 +74,9 @@ passed. All 19 tests for table reading and related commands passed
 on both versions after the header fix. The graphical runs used
 Org 9.7.11 and 9.8.7. Compiled probes checked the queued speech.
 
-1. Continue with Org, Markdown, Notmuch and shell interaction in that
-   order. See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
+1. Finish the Markdown structure checks. Continue with Notmuch and
+   shell interaction. Return to the open Org decisions as they settle.
+   See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
 2. Check the remaining shelf opening sounds and the other integrations.
@@ -2120,6 +2121,22 @@ now compare positions and report which headers they used. Different
 cells containing the same word still read separately. Blank headers
 can no longer trigger an empty speech submission. (=e50e8ffa8=)
 
+** Meta keys that edit a heading or table
+
+Moving a heading with Meta Down read it twice. Deleting a table row
+with Meta Shift Up read the new cell and then interrupted it with the
+whole row. The context command now lets a delegated heading or table
+edit report its own result. Other commands keep their destination
+reading. Both versions passed 25 focused graphical tests. (=95138458c=)
+
+** Shift arrows on tasks and lists
+
+Shift Right could say “Done, Done Buy”. Shift Down could read the
+next item twice and report a state change for a move. The task,
+bullet or item command now reports the result once. Org still explains why a
+blocked task cannot change. Both versions passed 24
+focused graphical tests. (=2809cba19=)
+
 ** Decisions to check
 
 A capture with =:no-save= can sound saved while the change is still in
@@ -2131,6 +2148,75 @@ Shift Return copied down. The backward command can cross a separator
 incorrectly, leave the table or insert a newline. Settle the key and
 boundary behaviour. Also settle feedback for blank headers, empty
 fields with headers and explicit review on a separator.
+
+Direct row and column moves can be silent while Meta arrows report
+navigation after moving a table row or column. Check the preferred
+scope of the reading. Checkboxes can sound alike with punctuation
+off. A checkbox toggle on a plain list item can claim a change.
+
+A numeric prefix that requests the current TODO state can trigger the
+change cue. Clearing the keyword can lose the heading role. A repeating
+task may finish and return to TODO. Check the transitions Org reports,
+including selected tasks with different outcomes. Org skips a blocked
+parent while changing eligible children in a selection. Calling its
+inner operation interactively can wrongly stop the whole batch.
+A trial that did this was excluded. Check that both other tasks in a
+three-heading example become DONE while the parent stays TODO.
+
+* Markdown
+
+The installed Markdown Mode was 20261125.945. Tests also used the
+pinned revision =e2e2bc753=. Runs with the pinned Agent Shell package
+included the two table checks that skipped without it. Both versions
+passed all 37 focused graphical link and table tests at =611c2e6ac=.
+Later runs passed all nine link tests and all nine focused row tests
+on both versions. At =9b214a9a0= all 47 Markdown batch tests passed.
+
+** Heading titles
+
+Heading navigation, line reading and heading review rebuilt the
+title without its source properties. A word marked secret reached
+speech, Recent Feedback and diagnostics. A muted word also became
+audible. The readers now copy the actual title span for headings
+with hash marks and underlines, including review on the underline.
+The heading keeps its level and voice. (=947c0f95c=)
+
+** Link labels
+
+Meta n and Meta p used plain text from the Markdown parser. An
+overlay or text property protecting part of a label had no effect.
+The commands now copy the selected span, including image descriptions
+and either order of wiki aliases. Removing markup preserves muted
+words. The test includes identical words on both sides of a wiki
+link with only one side protected. (=611c2e6ac=)
+
+** Links without labels
+
+For an empty label, the spoken destination can come from an inline
+address, a reference definition elsewhere in the document or an
+unresolved reference name. Emacsvox now reads the corresponding
+source span and masks protected parts before decoding spaces.
+The document and the link destination stay intact. (=c2324e4cf=)
+
+** Table rows that start with a dash
+
+In reading mode, a dash in the first cell could hide the city and
+cost in the other cells. Ordinary reading gave the row the separator
+role. The line reader now checks all cells with the same delimiter
+test as the table reader. True separators keep their cue.
+(=9b214a9a0=)
+
+** Reproduced cases to follow up
+
+A task just before a horizontal rule can produce a presentation
+error. A blank line there can sound like an empty heading. A title
+ending in C# can lose the hash. A shell comment in a fenced example
+can sound like a heading.
+
+Meta n and Meta p can claim a successful jump while staying on the
+same link. Check adjacent links in plain Markdown Mode as well.
+A link with no label or destination can raise an empty submission
+error. Check explicit table reading separately from line reading.
 
 * Search and replacement
 
