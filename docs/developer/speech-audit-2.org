@@ -70,14 +70,17 @@ revision.
 
 Org tests used versions 9.7.11 and 9.8.7. Both Emacs versions and
 the compiled Emacs 31 build passed 34 focused graphical checkbox
-checks and eight capture checks. At =10d6a3b42=, 173 Org tests passed
-in batch and 26 focused graphical Agenda tests passed on each version
-and the compiled build. A separate check reproduced the final row
-problem in GNU ELPA's Org 9.8.13, revision =e24d7f830=, on both
-versions in fresh graphical Emacs without Emacsvox.
+checks and eight capture checks. At =df2180430=, 187 Org tests passed
+in batch. All 40 graphical Agenda checks passed on each version and
+on compiled Emacs 31. The 25 graphical message checks also passed.
+For selections, compare the source text with plain Org after edits,
+refusals and cancellations. The final task repeated even in GNU ELPA’s
+Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
+Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
+Recheck the final row guard after an Org upgrade.
 
-1. Check Agenda selections, including the final newline, and the source
-   window after scrolling. Continue with Markdown code blocks and links,
+1. Check Agenda boundaries and the source window after scrolling.
+   Continue with Markdown code blocks and links,
    then Notmuch, shell interaction and Flyspell.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
@@ -1851,6 +1854,14 @@ and protected arguments are checked separately.  (=4e86f9d14=)
 
 * Prompts and messages
 
+** Cancelling a prompt
+
+Control-g at a prompt said “Quit” but registered an urgent operation
+failure. Emacs signals a specific kind of quit in the minibuffer.
+The cancellation now shares the ordinary quit’s replacement key, so
+a later quit can replace it. Actual errors retain their failure event.
+(=a1fd22ee3=)
+
 ** Answering a multiple-choice question
 
 Some prompts invited you to type a letter when the reader required the
@@ -2309,22 +2320,81 @@ now use the row's voice, including the completed task voice. Source
 emphasis, protected words and muting survive. A tag with the same
 text as the title keeps its own voice. (=10d6a3b42=)
 
+** Selecting the last line of the agenda
+
+Extending a selection through the final newline could repeat the last
+task indefinitely. Even a second visit could undo a TODO change. If
+Org asks for the next item while processing a selection and stays on
+the same row, Emacsvox ends the loop. Normal movement is unchanged.
+The command gives its usual totals. Optional diagnostics record
+=org-agenda-region-stopped= and the Org version without any task text.
+(=ad92fd038=)
+
+Recheck this workaround after upgrading Org. The test
+=emacsvox-org-agenda-check-upstream-final-row= bypasses the guard
+for two sample tasks. It records visits without editing anything
+and stops after three calls. A warning means Org completed both rows
+without repeating the second. Check the oldest supported Org as well
+before removing the guard.
+
+** Scheduling and deadlines
+
+A date change could read the old row. Removing the date sounded the
+same as setting it. The confirmation now reads the date from the task,
+including any repeat interval, or says which date was removed.
+A planning line can stay folded in the source file. A selection gives
+totals for changed and unchanged tasks. (=b14eaa605=)
+
+** Interrupted selections
+
+Cancelling a second date prompt left the first change in place.
+Hearing only “Quit” gave no indication of that change. The original
+quit or refusal now includes a count and action if an earlier edit
+succeeded. For example, you may hear “Quit, 1 scheduled”. Cancelling
+before anything changes keeps Org’s response. (=49ec43c3c=)
+
+** Deleting tasks
+
+With region commands enabled, ~C-k~ deleted only the first selected
+task. It now follows Org’s selection and confirmation settings.
+If =org-agenda-confirm-kill= is nil, this can delete all selected
+tasks from the source without asking. With confirmation enabled,
+refusing the second deletion reports the one that succeeded.
+(=cf8d87e4a=)
+
+** Properties and effort
+
+The source command and Agenda both read the task title. Neither
+identified the edit. A single change now names the property or
+gives the effort, then reads the title once. Arbitrary property
+values stay out of the confirmation. You can still review the
+existing value at Org’s prompt. Selected tasks receive the edits
+Org requests. The result counts unchanged tasks separately.
+(=d5798fa31=)
+
+** Archive tags
+
+Toggling the archive tag could play two sounds while changing only
+the first task. A single task now gives the tag action and title.
+A group gives one sound and the number changed, even if the command
+added the tag to one task and removed it from another. (=8309ba9ec=)
+
+** Tag edits
+
+Agenda uses a separate tag command for a region. Emacsvox could open
+the single task editor instead, leaving other tasks untouched. You now
+hear “s to set, r to remove” before answering. The result counts only
+changes and reports unchanged tasks separately. A single task gives the
+tags added or removed and its title once. (=df2180430=)
+
 ** Reproduced cases to follow up
 
-- An active region ending after the last newline can process the
-  last task indefinitely. In =emacs -Q=, enable
-  =org-agenda-loop-over-headlines-in-active-region= and open a list
-  of two synthetic tasks. Call =org-agenda-do-in-region= from the first
-  task's line beginning to =point-max= with a callback that records
-  =org-get-at-bol= for =txt= and exits after three calls. The second
-  task appears twice. A guard stopped the test before a fourth visit.
-- Check Agenda selections for schedules, deadlines, tags, archive
-  tags, properties, effort and deletion. In a two-task selection,
-  plain Org processed both tasks. With Emacsvox, only the first
-  changed. Compare the source files and the task totals. Test a
-  refusal partway through a command.
 - Repeated Space in Agenda scrolls another window while speech repeats
-  the agenda entry. Check the lines exposed in the source window.
+  the agenda entry. Read the visible part of the entry on opening,
+  then just the lines exposed by a scroll. Keep focus in Agenda.
+- A blank last line or a failed item step can sound like a selection.
+  Check ~n~, ~p~, ~N~ and ~P~. Report the beginning or end of the
+  agenda without a selection sound. Keep Org’s movement rules.
 
 * Markdown
 
