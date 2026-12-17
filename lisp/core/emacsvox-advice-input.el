@@ -86,14 +86,18 @@
 (defvar emacsvox--confirmation nil
   "Prompt, origin, input depth and cue state of the current yes or no question.")
 
+(defun emacsvox--matching-confirmation (prompt)
+  "Return the pending confirmation for PROMPT at this input depth."
+  (and emacsvox--confirmation (stringp prompt)
+       (= (plist-get emacsvox--confirmation :depth) (minibuffer-depth))
+       (string-prefix-p (plist-get emacsvox--confirmation :prompt) prompt)
+       emacsvox--confirmation))
+
 (defun emacsvox--begin-prompt (prompt &optional all)
   "Stop old speech before the cues for PROMPT, including notifications if ALL.
 A confirmation has already stopped speech before its question cue.
 Only its first matching read can reuse that stop.  Return the matching question."
-  (let ((question (and emacsvox--confirmation (stringp prompt)
-                       (= (plist-get emacsvox--confirmation :depth) (minibuffer-depth))
-                       (string-prefix-p (plist-get emacsvox--confirmation :prompt) prompt)
-                       emacsvox--confirmation)))
+  (let ((question (emacsvox--matching-confirmation prompt)))
     (cond ((plist-get question :first)
            (setf (plist-get question :first) nil))
           ((or all (and tts-stop-immediately (not tts-quiet)
@@ -313,7 +317,8 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
   (let ((choices (emacsvox--char-choice-text prompt)))
     (setq emacsvox-last-message (or choices (emacsvox--key-prompt-copy prompt))
           emacsvox-read-char-prompt-cache emacsvox-last-message)
-    (when (or choices emacsvox-speak-messages)
+    ;; A command can silence progress messages while it waits for an answer.
+    (when (or choices emacsvox-speak-messages (emacsvox--matching-confirmation prompt))
       (let ((question (emacsvox--begin-prompt prompt))
             (tts-stop-immediately nil))
         (when emacsvox-speak-messages (emacsvox-icon 'char))

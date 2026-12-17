@@ -1664,10 +1664,11 @@ Return the reader's result and the speech and stop events in order."
          (submit (symbol-function 'emacsvox-aural-submit))
          (prompt (concat "Remove " (propertize "SecretSample" 'secret t) "? ")))
     (unwind-protect
-        (dolist (kind '(long short modal))
+        (dolist (kind '(long short modal quiet-short quiet-modal))
           (ert-info ((format "%s" kind))
             (let ((emacsvox-aural-module (unless (eq kind 'long) 'dired))
-                  (y-or-n-p-use-read-key (eq kind 'modal))
+                  (emacsvox-speak-messages (not (memq kind '(quiet-short quiet-modal))))
+                  (y-or-n-p-use-read-key (memq kind '(modal quiet-modal)))
                   (unread-command-events (if (eq kind 'long) '(?n ?o ?\r) '(?n)))
                   (emacsvox-last-message nil) questions main)
               (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
