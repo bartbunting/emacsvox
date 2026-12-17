@@ -719,6 +719,27 @@ substitute for the source mask.  Only a mark on the text survives undo."
        (+ start from) (+ start offset)
        (get-text-property from 'emacsvox-aural--masked-password mask) t))))
 
+(defun emacsvox--restore-inserted-voices (start end source)
+  "Restore explicit voices from SOURCE when it matches START through END.
+Case changes can strip text properties.  Retain the underlying voice
+of highlighted text, leaving temporary overlays and faces to the mode."
+  (let ((size (length source)) (offset 0) from)
+    (when (and (= (- end start) size)
+               (text-property-not-all 0 size 'personality nil source)
+               (string-equal-ignore-case source (buffer-substring-no-properties start end)))
+      (with-silent-modifications
+        (while (setq from (text-property-not-all offset size 'personality nil source))
+          (setq offset
+                (min (next-single-property-change from 'personality source size)
+                     (next-single-property-change from 'emacsvox--overlay-personality source size)))
+          (let* ((current (emacsvox-aural-source-text-property from 'personality source))
+                 (mirror (get-text-property from 'emacsvox--overlay-personality source))
+                 (voice (if (and (consp mirror) (equal (car mirror) current))
+                            (cdr mirror) current)))
+            (when voice
+              (put-text-property (+ start from) (+ start offset) 'personality voice)
+              (emacsvox--overlay-nonsticky (+ start from) (+ start offset) '(personality)))))))))
+
 (defvar emacsvox--yank-review nil
   "Destination buffer and folded source for one paste announcement.")
 

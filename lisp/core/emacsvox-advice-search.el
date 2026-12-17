@@ -126,10 +126,14 @@
 (declare-function emacsvox-advice-completion--protect-prefix
                   "emacsvox-advice-completion" (prefix start end))
 
-(defun emacsvox-replace--protected-match-p (data)
-  "Return non-nil if the match in DATA can contain password masks."
+(declare-function emacsvox--restore-inserted-voices
+                  "emacsvox-advice-editing" (start end source))
+
+(defun emacsvox-replace--annotated-match-p (data)
+  "Return non-nil if DATA can contain masks or explicit voices."
   (let ((start (car data)) (end (cadr data)))
-    (or (text-property-not-all start end 'secret nil)
+    (or (text-property-not-all start end 'personality nil)
+        (text-property-not-all start end 'secret nil)
         (text-property-not-all start end 'emacsvox-aural--password-source nil)
         (text-property-not-all start end 'emacsvox--overlay-secret nil)
         (text-property-not-all start end 'eww-form nil))))
@@ -137,7 +141,7 @@
 (defun emacsvox-replace--copied-text (text literal data)
   "Find the parts of TEXT copied from the match in DATA.
 LITERAL disables backreferences.  Expand before changing case so that
-capitalizing the result cannot strip the original speech masks."
+capitalizing the result cannot strip the original masks or voices."
   (save-match-data
     (set-match-data data)
     (cond
@@ -148,12 +152,12 @@ capitalizing the result cannot strip the original speech masks."
       (match-string 0)))))
 
 (defvar emacsvox-replace--saved-matches nil
-  "Protected matches by position, scoped to one query replacement.")
+  "Annotated matches by position, scoped to one query replacement.")
 
-(defun emacsvox-replace--undo-copy (text data protected)
-  "Recover masks when Query Replace restores TEXT at the start of DATA.
+(defun emacsvox-replace--undo-copy (text data annotated)
+  "Recover masks and voices when Query Replace restores TEXT at the start of DATA.
 Emacs saves the original letters without properties.  Keep a copy for
-PROTECTED matches.  Several successive deletions can share one position,
+ANNOTATED matches.  Several successive deletions can share one position,
 so remember intervening public matches there too."
   (when emacsvox-replace--saved-matches
     (let* ((pos (car data))
@@ -162,7 +166,7 @@ so remember intervening public matches there too."
       (cond
        ((equal text (car saved))
         (pop (gethash start emacsvox-replace--saved-matches)))
-       ((or saved protected)
+       ((or saved annotated)
         (push (buffer-substring start (cadr data))
               (gethash start emacsvox-replace--saved-matches))
         nil)))))
@@ -181,7 +185,7 @@ so remember intervening public matches there too."
       (emacsvox-speak-line))))
 
 (defun emacsvox-replace--copy-around (original text fixed literal noedit data &rest args)
-  "Keep masks when ORIGINAL reuses parts of a match.
+  "Keep masks and voices when ORIGINAL reuses parts of a match.
 TEXT, FIXED, LITERAL, NOEDIT, DATA and ARGS have the meanings used by
 `replace-match-maybe-edit'.  Emacs leaves the new bounds in match data,
 even when replacing backwards."
@@ -192,9 +196,9 @@ even when replacing backwards."
              (string-match-p (rx (or string-start (not (any "\\"))) (* "\\\\") "\\?")
                              text))
     (emacsvox-replace--read-line (car data) (cadr data)))
-  (let* ((protected (emacsvox-replace--protected-match-p data))
-         (restored (emacsvox-replace--undo-copy text data protected)))
-    (if (not (or restored protected))
+  (let* ((annotated (emacsvox-replace--annotated-match-p data))
+         (restored (emacsvox-replace--undo-copy text data annotated)))
+    (if (not (or restored annotated))
         (apply original text fixed literal noedit data args)
       (let* ((copy (or restored (emacsvox-replace--copied-text text literal data)))
              (source (current-buffer))
@@ -213,8 +217,9 @@ even when replacing backwards."
         (prog1 (apply original text fixed literal noedit data args)
           (when copy
             (save-match-data
-              (emacsvox-advice-completion--protect-prefix
-               copy (match-beginning 0) (match-end 0)))))))))
+              (let ((start (match-beginning 0)) (end (match-end 0)))
+                (emacsvox-advice-completion--protect-prefix copy start end)
+                (emacsvox--restore-inserted-voices start end copy)))))))))
 
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)
