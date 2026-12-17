@@ -62,6 +62,8 @@
 ;;;  Additional Commands
 
 (defvar emacsvox-last-message)
+(defvar ems--message-filter)
+(declare-function emacsvox-log-notification "emacsvox-speak-messages" (text))
 (declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
                   (module text facts occasion &optional icon))
 
@@ -163,6 +165,17 @@ that Package Menu reports while progress messages are silent."
 (advice-add 'package-menu-execute :around
             #'emacsvox--advice-package-menu-execute-around)
 
+(defvar emacsvox-package--upgrade-marks nil
+  "Cons of packages flagged for installation and deletion during U.")
+
+(defun emacsvox-package--record-upgrade-mark ()
+  "Collect the flag on the row the marking command just left."
+  (save-excursion
+    (forward-line -1)
+    (pcase (char-after)
+      (?I (push (tabulated-list-get-id) (car emacsvox-package--upgrade-marks)))
+      (?D (push (tabulated-list-get-id) (cdr emacsvox-package--upgrade-marks))))))
+
 (cl-loop
  for target in
  '(
@@ -174,23 +187,71 @@ that Package Menu reports while progress messages are silent."
   `(progn
      (defun ,function (&rest _)
        "Speak and cue an interactive Package menu marking command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-speak-line)
-         (emacsvox-icon 'mark-object)))
+       (cond (emacsvox-package--upgrade-marks (emacsvox-package--record-upgrade-mark))
+             ((ems-interactive-p ',target)
+              (emacsvox-speak-line)
+              (emacsvox-icon 'mark-object))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
 ;;;  Advice Upgrade:
 
+(defvar-local emacsvox-package--pending-upgrades nil
+  "Non-nil when an interactive U is waiting for the package list.")
+
 (defun emacsvox--advice-package-menu-mark-upgrades-after (&rest _)
-  "Speak list of packages we marked for upgrading."
+  "Remember an interactive request if marking had to wait for a refresh."
   (when (ems-interactive-p 'package-menu-mark-upgrades)
-    (let ((upgrades (package-menu--find-upgrades)))
-      (when upgrades
-        (tts-notify (format "%s" (mapcar #'car upgrades)))))))
+    (setq emacsvox-package--pending-upgrades package-menu--mark-upgrades-pending)))
 
 (advice-add 'package-menu-mark-upgrades :after
             #'emacsvox--advice-package-menu-mark-upgrades-after)
+
+(defun emacsvox-package--upgrade-report (marks)
+  "Describe the installation and deletion MARKS as the x command will."
+  (let ((actions (package-menu--partition-transaction (car marks) (cdr marks)))
+        groups)
+    (pcase-dolist (`(,action . ,label)
+                   '((delete . "deletion") (install . "installation") (upgrade . "upgrade")))
+      (when-let* ((descs (alist-get action actions)))
+        (let ((names (mapcar (lambda (desc) (symbol-name (package-desc-name desc))) descs)))
+          (push (format "Marked for %s. %s%s" label
+                        (if (cdr names) (format "%d packages. " (length names)) "")
+                        (string-join names ", "))
+                groups))))
+    (if groups (string-join (nreverse groups) ". ") "No upgrades marked")))
+
+(defun emacsvox--advice-package-menu-mark-upgrades-1-around (original &rest args)
+  "Report the marks made by ORIGINAL with ARGS when U actually runs.
+Emacs can find upgrades outside the filtered view.  Only the flags
+on the rows it visited tell us what will happen on confirmation."
+  (let ((requested (or (ems-interactive-p 'package-menu-mark-upgrades)
+                       (and emacsvox-package--pending-upgrades
+                            package-menu--mark-upgrades-pending))))
+    (setq emacsvox-package--pending-upgrades nil)
+    (if (not requested) (apply original args)
+      (let* ((emacsvox-package--upgrade-marks (cons nil nil))
+             (result (let ((emacsvox-speak-messages nil)) (apply original args)))
+             (report (emacsvox-package--upgrade-report emacsvox-package--upgrade-marks))
+             (state (if (or (car emacsvox-package--upgrade-marks)
+                            (cdr emacsvox-package--upgrade-marks)) 'marked 'empty)))
+        (emacsvox-log-notification report)
+        (emacsvox-aural-submit
+         report :module 'package :lane 'notification
+         :occasion (if (eq state 'empty) 'inspection 'state-change)
+         :facts (list :role 'field :field-kind 'mark :states (list state))
+         :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions
+         (when (and emacsvox-speak-messages (not inhibit-message)
+                    (not (and ems--message-filter (stringp result)
+                              (string-match-p ems--message-filter result))))
+           (list (emacsvox-aural-compatibility-icon 'key))))
+        (setq emacsvox-last-message report)
+        result))))
+
+(advice-add 'package-menu--mark-upgrades-1 :around
+            #'emacsvox--advice-package-menu-mark-upgrades-1-around)
 
 (provide 'emacsvox-package)
 
