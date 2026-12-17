@@ -449,24 +449,50 @@ Count the range in ARGUMENTS before ORIGINAL can move its end."
           (emacsvox--speak-region-result "No change"))
         result))))
 
+(defvar emacsvox--message-presenter)
+
 (defun emacsvox--region-deletion-around
     (target original beginning end arguments)
   "Call ORIGINAL and announce an interactive region deletion.
 TARGET identifies the advised command.  BEGINNING and END are the affected
 range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
-  (if (ems-interactive-p target)
-      (let* ((count (count-lines beginning end))
-             (size (buffer-size))
-             (result (apply original beginning end arguments)))
-        ;; Emacs can copy a read-only region and report that instead.
-        (when (< (buffer-size) size)
-          (emacsvox--speak-region-result
+  (if (not (ems-interactive-p target))
+      (apply original beginning end arguments)
+    (let* ((count (count-lines beginning end))
+           (size (buffer-size))
+           (cut (not (eq target 'delete-region)))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (transform kill-transform-function)
+           declined
+           (result
+            (if (not (and cut transform))
+                (apply original beginning end arguments)
+              (let ((kill-transform-function
+                     (lambda (text)
+                       (let* ((kill-transform-function transform)
+                              (saved (funcall transform text)))
+                         (setq declined (null saved))
+                         saved)))
+                    ;; Emacs can report a successful read-only copy even
+                    ;; after the filter has refused it.
+                    (emacsvox--message-presenter
+                     (lambda (args message)
+                       (or (and declined
+                                (equal args '("Read only text copied to kill ring"))
+                                (setq declined 'read-only))
+                           (and outer (funcall outer args message))))))
+                (apply original beginning end arguments)))))
+      (cond
+       ((< (buffer-size) size)
+        (emacsvox--speak-region-result
+         (if declined
+             (format "Deleted %d line%s. Not copied" count (if (= count 1) "" "s"))
            (format "%s region containing %d line%s"
-                   (if (eq target 'delete-region) "Deleted" "Killed")
-                   count (if (= count 1) "" "s"))
-           'edit 'deletion 'delete-object))
-        result)
-    (apply original beginning end arguments)))
+                   (if cut "Killed" "Deleted") count (if (= count 1) "" "s")))
+         'edit 'deletion 'delete-object))
+       ((eq declined 'read-only)
+        (emacsvox--speak-region-result "Read only. Nothing copied")))
+      result)))
 
 (defun emacsvox--advice-delete-region-around
     (original beginning end)
@@ -761,13 +787,18 @@ actual sample length so either end can include newlines and quotes."
   "Stop main speech before interactive copying or its visual feedback.
 Call ORIGINAL with ARGUMENTS unchanged.  Suppress automatic message speech
 while copying and skip the visual blink delay so the result is prompt.
-The after-advice owns the spoken result."
-  ;; Leave the interactive marker for the result after-advice.
+Leave successful copies to the result after-advice."
   (if (eq ems--interactive-fn-name 'kill-ring-save)
       (let ((emacsvox-speak-messages nil)
             (copy-region-blink-delay 0))
         (tts-stop)
-        (emacsvox--protect-copy-sample (apply #'funcall-interactively original arguments)))
+        (pcase-let ((`(,result . ,saved)
+                     (emacsvox--observe-copy #'funcall-interactively
+                                             (cons original arguments))))
+          (emacsvox--protect-copy-sample result)
+          (when (and (not saved) (ems-interactive-p 'kill-ring-save))
+            (emacsvox--speak-region-result "Nothing copied"))
+          result))
     (apply original arguments)))
 
 (defun emacsvox--advice-kill-ring-save-after (&rest _)
