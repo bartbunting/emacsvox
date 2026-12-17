@@ -309,8 +309,13 @@ are in deletion order, so collect the parts in the opposite order."
 
 (defun emacsvox--advice-lispy-new-copy-around (original &rest arguments)
   "Follow Lispy's own clipboard check without importing the next clipboard entry."
-  (if (not (ems-interactive-p 'lispy-new-copy))
-      (apply original arguments)
+  (cond
+   ((not (ems-interactive-p 'lispy-new-copy)) (apply original arguments))
+   ((= (point-min) (point-max))
+    (emacsvox--present-copy
+     'lispy 'declined '(:role code-operation :code-operation-kind lispy-new-copy))
+    nil)
+   (t
     (let* ((source (save-match-data
                      (emacsvox-lispy--copy-source
                       (lispy--bounds-dwim) (and (region-active-p) lispy-safe-copy))))
@@ -323,7 +328,7 @@ are in deletion order, so collect the parts in the opposite order."
        ((stringp saved) (emacsvox-lispy--report-copy saved nil))
        ((and source (equal source (car kill-ring)))
         (emacsvox-lispy--report-copy source t)))
-      (car copy))))
+      (car copy)))))
 
 (push '(lispy-new-copy :around emacsvox--advice-lispy-new-copy-around)
       emacsvox-lispy--advice)

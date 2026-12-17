@@ -32,6 +32,34 @@
                 'moved))))
         (should (= calls 1))))))
 
+(ert-deftest emacsvox-lispy-empty-copy-leaves-the-clipboard-alone ()
+  "An empty view has no expression to copy, even if the buffer has other text."
+  (dolist (narrowed '(nil t))
+    (with-temp-buffer
+      (emacs-lisp-mode)
+      (lispy-mode 1)
+      (when narrowed
+        (insert "(Outside)")
+        (narrow-to-region 3 3))
+      (let* ((kill-ring (list "Earlier"))
+             (kill-ring-yank-pointer kill-ring)
+             accessed
+             (interprogram-paste-function (lambda () (setq accessed t) "OtherClip"))
+             (interprogram-cut-function (lambda (&rest _) (setq accessed t)))
+             (out (emacsvox-test--command-output 'lispy-new-copy))
+             (wire (car out))
+             (plans (cadr out)))
+        (should-not accessed)
+        (should (equal kill-ring '("Earlier")))
+        (should (eq kill-ring-yank-pointer kill-ring))
+        (should (string-search "Nothing copied" wire))
+        (should-not (string-match-p "^[apt] " wire))
+        (should (= (length plans) 1))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-context (car plans)) :module)
+                    'lispy))
+        (should (equal (plist-get (emacsvox-aural-concrete-plan-facts (car plans)) :events)
+                       '(operation-failed)))))))
+
 (ert-deftest emacsvox-lispy-new-copy-follows-the-saved-entry ()
   "Only Lispy may check the clipboard, even for a refused or repeated copy."
   (dolist (kind '(new repeat external transform refused quiet))
