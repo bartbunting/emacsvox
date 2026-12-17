@@ -220,6 +220,7 @@
      ((:id org-fragment-heading-folded
        :match
        (:role heading :module org :event state-changed
+        :org-action visibility-changed
         :visibility folded :requires (level) :occasion state-change)
        :render
        (:after
@@ -230,6 +231,7 @@
       (:id org-fragment-heading-expanded
        :match
        (:role heading :module org :event state-changed
+        :org-action visibility-changed
         :visibility expanded :requires (level) :occasion state-change)
        :render
        (:after
@@ -251,7 +253,7 @@
      :summary "Level two Org heading folded"
      :facts
      (:role heading :events (state-changed) :level 2 :visibility folded
-      :content "Implementation details")
+      :org-action visibility-changed :content "Implementation details")
      :context (:module org :mode org-mode :occasion state-change)))
   "Curated data-only previews for optional Org presentation features.")
 

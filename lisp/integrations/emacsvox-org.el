@@ -822,6 +822,25 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
      (emacsvox-org--table-facts 'cell action 'focus-entered)
      'inspection)))
 
+(defun emacsvox-org--heading-visibility ()
+  "Return this heading's position and fold state for a visibility command."
+  (when (and (derived-mode-p 'org-mode) (org-at-heading-p))
+    (cons (line-beginning-position) (emacsvox-org-heading-folded-p))))
+
+(defun emacsvox-org--present-visibility (before &optional icon)
+  "Compare the current heading with BEFORE and read the result.
+Keep the existing fallback ICON for commands away from headings."
+  (let ((after (emacsvox-org--heading-visibility)))
+    (cond
+     ((not after)
+      (emacsvox-org-speak-line-semantically
+       'state-change 'state-changed (and icon 'visibility-changed) icon))
+     ((or (not (equal (car before) (car after))) (eq (cdr before) (cdr after)))
+      (emacsvox-org-speak-line-semantically 'inspection nil))
+     (t
+      (emacsvox-org-speak-line-semantically
+       'state-change 'state-changed 'visibility-changed)))))
+
 (cl-loop
  for target in '(org-cycle org-shifttab)
  for function = (intern (format "emacsvox--advice-%s-around" target))
@@ -830,19 +849,19 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
   `(progn
      (defun ,function (original &rest arguments)
        "Present the final table cell or the result of visibility cycling."
-       (prog1
-           ;; Org delegates Tab and Shift Tab to advised field commands.
-           (let ((emacsvox-org-table-after-movement-function #'ignore))
-             (apply original arguments))
-         (cond
-          ((org-at-table-p 'any)
-           (emacsvox-org--present-table-after-movement))
-          ((ems-interactive-p ',target)
-           ;; Let Org's own visibility message finish before the line.
-           (let ((tts-stop-immediately nil))
-             (emacsvox-org-refresh-aural-heading)
-             (emacsvox-org-speak-line-semantically
-              'state-change 'state-changed))))))
+       (let ((before (and (eq ems--interactive-fn-name ',target)
+                          (emacsvox-org--heading-visibility))))
+         (prog1
+             ;; Org delegates Tab and Shift Tab to advised field commands.
+             (let ((emacsvox-org-table-after-movement-function #'ignore))
+               (apply original arguments))
+           (cond
+            ((org-at-table-p 'any)
+             (emacsvox-org--present-table-after-movement))
+            ((ems-interactive-p ',target)
+             ;; Let Org's own visibility message finish before the line.
+             (let ((tts-stop-immediately nil))
+               (emacsvox-org--present-visibility before)))))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
@@ -893,7 +912,7 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
 (cl-loop
  for target in
  '(org-fold-reveal org-fold-show-children org-fold-show-subtree
-   org-cycle-force-archived)
+   org-cycle-force-archived org-ctrl-c-tab)
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
@@ -902,11 +921,12 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
        "Call an interactive Org visibility command and present its new state."
        (if (not (eq ems--interactive-fn-name ',target))
            (apply original arguments)
-         (let ((emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org-speak-line-semantically
-              'state-change 'state-changed 'visibility-changed 'button)))))
+         (let ((emacsvox-speak-messages nil)
+               (before (emacsvox-org--heading-visibility)))
+           (prog1 (apply original arguments)
+             (if (and (eq ',target 'org-ctrl-c-tab) (org-at-table-p 'any))
+                 (emacsvox-org--present-table-change 'visibility-changed 'button)
+               (emacsvox-org--present-visibility before 'button))))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
@@ -2367,8 +2387,7 @@ Only use the change cue when CHANGED is non-nil."
    (org-footnote-action special-edit button)
    (org-latex-preview preview-changed button)
    (org-narrow-to-block narrowed button)
-   (org-narrow-to-element narrowed button)
-   (org-ctrl-c-tab visibility-changed button))
+   (org-narrow-to-element narrowed button))
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval

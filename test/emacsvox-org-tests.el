@@ -732,7 +732,7 @@
     org-paste-special org-increase-number-at-point
     org-decrease-number-at-point org-footnote-action
     org-latex-preview org-narrow-to-block org-narrow-to-element
-    org-ctrl-c-tab org-ctrl-c-ctrl-c)
+    org-ctrl-c-ctrl-c)
   "Quiet native around-advice targets for Org document state changes.")
 
 (defconst emacsvox-test--org-agenda-line-around-targets
@@ -842,7 +842,7 @@
 
 (defconst emacsvox-test--org-visibility-around-targets
   '(org-cycle org-shifttab org-fold-reveal org-fold-show-children org-fold-show-subtree
-    org-cycle-force-archived org-occur org-sparse-tree
+    org-cycle-force-archived org-ctrl-c-tab org-occur org-sparse-tree
     org-match-sparse-tree)
   "Org visibility and outline-search commands with native feedback.")
 
@@ -1423,7 +1423,8 @@
                 :level 3
                 :visibility visibility)
                (when states (list :states states))
-               '(:events (state-changed) :content "Title")))
+               '(:events (state-changed) :org-action visibility-changed
+                 :content "Title")))
              (plan (emacsvox-aural-resolve-active facts context))
              (concrete
               (emacsvox-aural-compile-plan plan facts context)))
@@ -1619,27 +1620,68 @@
         '(:role org-content :events (state-changed)))))))
 
 (ert-deftest emacsvox-org-cycle-submits-explicit-visibility-change ()
-  "Org cycling submits heading level, new visibility, event, and occasion."
+  "Check the actual fold, facts and words after each interactive command."
   (with-temp-buffer
     (emacsvox-test--activate-org-mode #'org-mode)
-    (insert "* Parent\nBody\n** Child\n")
+    (insert "* Parent\nBody\n** Child\nText\n")
     (goto-char (point-min))
-    (org-fold-hide-subtree)
-    (let ((ems--interactive-fn-name 'org-cycle)
-          submission)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (setq submission (cons content arguments)))))
-        (emacsvox--advice-org-cycle-around #'ignore))
-      (should
-       (equal
-        (plist-get (cdr submission) :facts)
-        '(:role heading :level 1 :visibility folded
-          :states (folded) :events (state-changed))))
-      (should (eq (plist-get (cdr submission) :module) 'org))
-      (should
-       (eq (plist-get (cdr submission) :occasion) 'state-change)))))
+    (font-lock-ensure)
+    (let ((emacsvox-aural-enabled-feature-fragments '(org-heading-visibility-changes))
+          (emacsvox-speak-messages nil)
+          (org-cycle-global-status nil) (org-cycle-subtree-status nil))
+      (dolist (step '((org-cycle nil folded)
+                      (org-cycle nil expanded)
+                      (org-shifttab 1 folded)
+                      (org-shifttab 1 folded)
+                      (org-fold-show-subtree nil expanded)
+                      (org-fold-show-subtree nil expanded)
+                      (org-ctrl-c-tab nil expanded)))
+        (ert-info ((format "%S" step))
+          (pcase-let* ((`(,command ,prefix ,expected) step)
+                       (before (emacsvox-org-heading-folded-p))
+                       (`(,wire ,plans) (emacsvox-test--org-command-output command prefix))
+                       (words (emacsvox-test--org-queued-words wire))
+                       (folded (emacsvox-org-heading-folded-p))
+                       (plan (car plans))
+                       (facts (emacsvox-aural-concrete-plan-facts plan))
+                       (context (emacsvox-aural-concrete-plan-context plan)))
+            (should (eq (if folded 'folded 'expanded) expected))
+            (should (eq (plist-get facts :role) 'heading))
+            (should (= (plist-get facts :level) 1))
+            (should (eq (plist-get facts :visibility) expected))
+            (should (eq (plist-get context :module) 'org))
+            (should (member "Parent" words))
+            (if (eq before folded)
+                (progn
+                  (should-not (member "now" words))
+                  (should-not (plist-get facts :events))
+                  (should (eq (plist-get context :occasion) 'inspection)))
+              (should (equal (last words 5)
+                             (list "Heading" "1" "is" "now" (if folded "folded" "opened"))))
+              (should (= 1 (cl-count "Heading" words :test #'equal)))
+              (should (equal (plist-get facts :events) '(state-changed)))
+              (should (eq (plist-get facts :org-action) 'visibility-changed))
+              (should (eq (plist-get context :occasion) 'state-change)))))))))
+
+(ert-deftest emacsvox-org-visibility-fragment-ignores-other-heading-edits ()
+  "Task and priority changes should never claim to open or fold the heading."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* TODO Work\nBody\n** Child\n")
+    (goto-char (point-min))
+    (font-lock-ensure)
+    (let ((emacsvox-aural-enabled-feature-fragments '(org-heading-visibility-changes))
+          (emacsvox-speak-messages nil) (org-use-fast-todo-selection nil)
+          (org-log-done nil))
+      (dolist (step '((org-todo 2) (org-shiftup nil) (org-todo 1)))
+        (when (eq (cadr step) 1) (org-fold-hide-subtree))
+        (let* ((before (emacsvox-org-heading-folded-p))
+               (output (apply #'emacsvox-test--org-command-output step))
+               (words (emacsvox-test--org-queued-words (car output))))
+          (should (eq before (emacsvox-org-heading-folded-p)))
+          (should words)
+          (should-not (member "now" words))
+          (should-not (member "Heading" words)))))))
 
 (ert-deftest emacsvox-org-agenda-table-advice-is-directly-registered ()
   "Org agenda and table advice uses native advice directly."
