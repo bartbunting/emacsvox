@@ -1402,7 +1402,7 @@ legacy Org completion feedback did."
 
 (declare-function emacsvox--org-copy-fold-p "emacsvox-advice-editing" (pos))
 
-(defun emacsvox-org--agenda-task-title ()
+(defun emacsvox-org--agenda-source-title ()
   "Return the title of the task at point without its state or tags."
   (when-let* ((entry (org-get-at-bol 'org-hd-marker))
               ((marker-buffer entry)))
@@ -1431,6 +1431,35 @@ legacy Org completion feedback did."
                    (list 'invisible emacsvox-aural-source-invisible-property) title))
                 (setq pos next)))
             title))))))
+
+(defun emacsvox-org--agenda-task-title ()
+  "Use the agenda row's voice beneath explicit voices in the task title."
+  (when-let* ((title (emacsvox-org--agenda-source-title)))
+    (let* ((case-fold-search nil)
+           (start (save-excursion
+                    (goto-char (or (text-property-any (line-beginning-position)
+                                                       (line-end-position) 'org-heading t)
+                                   (line-beginning-position)))
+                    (when (search-forward title (line-end-position) t)
+                      (match-beginning 0))))
+           (pos 0))
+      (while (< pos (length title))
+        (let* ((source (emacsvox-aural--string-face-snapshot title pos))
+               (emphasis (cl-remove-if (lambda (record)
+                                         (memq (plist-get record :face) org-level-faces))
+                                       source))
+               (row (when start (emacsvox-aural-capture-source-faces (+ start pos))))
+               (next (next-property-change pos title (length title))))
+          (when start
+            (setq next (- (next-char-property-change (+ start pos) (+ start next)) start)))
+          ;; Keep each source word's emphasis, hiding and personality.
+          ;; Only the heading's base face changes in the agenda.
+          (remove-list-of-text-properties pos next '(face font-lock-face) title)
+          (put-text-property
+           pos next emacsvox-aural-source-faces-property
+           (emacsvox-aural--normalize-source-face-records (append emphasis row)) title)
+          (setq pos next)))
+      title)))
 
 (defun emacsvox-org--agenda-after-mark ()
   "Read the row where marking left point after the change is spoken."

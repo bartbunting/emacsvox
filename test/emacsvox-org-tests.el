@@ -2475,6 +2475,78 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                (should (equal (emacsvox-aural-concrete-plan-object-id plan)
                               (list 'org-agenda-entry start)))))))))))
 
+(ert-deftest emacsvox-org-agenda-task-voice-after-review ()
+  "Marking and editing use the agenda title's voice even after source review."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (with-current-buffer source
+       (goto-char 1)
+       (font-lock-ensure)
+       (search-forward "Apples")
+       (put-text-property (- (point) 6) (point) 'face 'org-level-1))
+     (let ((tts-quiet nil) (emacsvox-use-icons nil)
+           (org-log-done nil) (org-use-fast-todo-selection nil))
+       (setq-local voice-lock-mode t)
+       (dolist (command '(org-agenda-bulk-mark org-agenda-bulk-unmark org-agenda-todo
+                          org-agenda-priority-up))
+         (goto-char 1)
+         (search-forward "Apples")
+         (beginning-of-line)
+         (let* ((runs (emacsvox-test--org-line-runs
+                       (lambda (_) (call-interactively command))))
+                (title (seq-find (lambda (run) (string-search "Apples" (cadr run))) runs))
+                (voice (and title (emacsvox-aural-concrete-content-voice-request
+                                   (emacsvox-aural-concrete-plan-content (car title))))))
+           (should title)
+           (if (memq command '(org-agenda-bulk-mark org-agenda-bulk-unmark))
+               (should (memq voice '(nil default)))
+             (should (eq voice 'monotone-extra)))))))))
+
+(ert-deftest emacsvox-org-agenda-task-voice-distinguishes-tag ()
+  "Do not borrow a matching tag's voice for the title."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (let* ((tts-quiet nil) (emacsvox-use-icons nil)
+            (tag (save-excursion (search-forward ":Apples:") (- (point) 7))))
+       (let ((inhibit-read-only t))
+         (put-text-property tag (+ tag 6) 'face 'org-priority))
+       (setq-local voice-lock-mode t)
+       (let* ((runs (emacsvox-test--org-line-runs
+                     (lambda (_) (call-interactively 'org-agenda-bulk-mark))))
+              (title (seq-find (lambda (run) (string-search "Apples" (cadr run))) runs)))
+         (should title)
+         (should-not (eq (emacsvox-aural-concrete-content-voice-request
+                          (emacsvox-aural-concrete-plan-content (car title))) 'bolden-extra)))))
+   "* TODO Apples :Apples:\n* TODO Bananas\n"))
+
+(ert-deftest emacsvox-org-agenda-task-voice-preserves-emphasis ()
+  "Do not let a completed task's base voice override emphasis or muted words."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (with-current-buffer source
+       (goto-char 1)
+       (font-lock-ensure)
+       (search-forward "Apples")
+       (put-text-property (- (point) 6) (point) 'face '(org-priority org-level-1))
+       (search-forward "quiet")
+       (put-text-property (- (point) 5) (point) 'personality 'inaudible))
+     (setq-local voice-lock-mode t)
+     (let* ((tts-quiet nil) (emacsvox-use-icons nil)
+            (org-log-done nil) (org-use-fast-todo-selection nil)
+            (runs (emacsvox-test--org-line-runs
+                   (lambda (_) (call-interactively 'org-agenda-todo))))
+            (title (seq-find (lambda (run) (string-search "Apples" (cadr run))) runs)))
+       (should title)
+       (should (eq (emacsvox-aural-concrete-content-voice-request
+                    (emacsvox-aural-concrete-plan-content (car title))) 'bolden-extra))
+       (let ((wire (car (emacsvox-test--org-command-output 'org-agenda-bulk-mark))))
+         (should (string-search "Apples" wire))
+         (should-not (string-search "quiet" wire)))))
+   "* TODO Apples quiet\n* TODO Bananas\n"))
+
 (ert-deftest emacsvox-org-agenda-todo-after-source-review ()
   "A fontified source heading must not turn an agenda entry into a heading."
   (dolist (key '("m" "t"))
