@@ -4926,8 +4926,13 @@ semi-character or character mode, you hear “Pasted clipboard input”.
 
    On the main screen, Emacsvox keeps a matching multiline paste out of
 automatic output speech, even if the program pauses halfway through a
-word or you switch buffers and return.  A tab matches the spaces Bash
-displays up to the next eight-column tab stop.
+word or you switch buffers and return.  A tab in the pasted text matches
+the spaces Bash displays up to the next eight-column tab stop.
+
+   If you paste again while the first paste is still appearing, Emacsvox
+follows both echoes.  Keys still reach the program.  Pressing ‘<TAB>’
+during a paste can complete a path silently because the unfinished input
+can look like a list of completions.
 
    While the output could still be an echo, Emacsvox waits for more
 text.  A short reply that starts like the paste can stay silent.  If it

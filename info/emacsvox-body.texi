@@ -10545,8 +10545,13 @@ or character mode@comma{} you hear “Pasted clipboard input”.
 
 On the main screen@comma{} Emacsvox keeps a matching multiline paste out of
 automatic output speech@comma{} even if the program pauses halfway through
-a word or you switch buffers and return. A tab matches the spaces
-Bash displays up to the next eight-column tab stop.
+a word or you switch buffers and return. A tab in the pasted text
+matches the spaces Bash displays up to the next eight-column tab stop.
+
+If you paste again while the first paste is still appearing@comma{} Emacsvox
+follows both echoes. Keys still reach the program. Pressing @kbd{@key{TAB}}
+during a paste can complete a path silently because the unfinished
+input can look like a list of completions.
 
 While the output could still be an echo@comma{} Emacsvox waits for more
 text. A short reply that starts like the paste can stay silent. If

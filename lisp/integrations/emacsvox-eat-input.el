@@ -178,12 +178,14 @@ the recalled input's navigation presentation.  Other messages remain audible."
 Mouse paste commands select their destination just before sending."
   (when (eq terminal eat-terminal)
     (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
-    (emacsvox-eat--output-input-boundary)
+    (emacsvox-eat--output-input-boundary nil t)
     (emacsvox-eat--remember-paste-echo terminal text)
     (emacsvox-eat--resolve-deletion-as-cue)
     (emacsvox-eat--cancel-completion)
     (emacsvox-eat--remember-input-row-offset)
-    (setq emacsvox-eat--recent-input nil)))
+    (setq emacsvox-eat--recent-input nil
+          emacsvox-eat--recent-navigation-intent nil
+          emacsvox-eat--pending-navigation-intent nil)))
 
 (defun emacsvox-eat--present-terminal-paste (target &optional text)
   "Present a paste by TARGET, reading bounded TEXT for keyboard yank."
@@ -603,6 +605,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
        (not emacsvox-eat--interpretation-paused)
        (not emacsvox-eat--secure-input-active-p)
        (not (eq emacsvox-eat--output-skip-row-p 'protected))
+       (not (plist-get emacsvox-eat--paste-echo :start))
        (emacsvox-eat--selected-buffer-p)
        (ignore-errors
          (and (eat-term-live-p eat-terminal)
@@ -1116,14 +1119,17 @@ padding and a known outer status row.  Require other rows to match."
             (plist-put emacsvox-eat--screen-snapshot :pager (car result))))
     (unless (plist-get emacsvox-eat--screen-snapshot :activity)
       (emacsvox-eat--cancel-activity-action))
-    (emacsvox-eat--output-input-boundary (eq action 'submit))
+    (emacsvox-eat--output-input-boundary
+     (eq action 'submit)
+     (and (not action) (not direction) (not tab-p) (characterp event) (>= event 32)))
     (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
     (cond
      (emacsvox-eat--interpretation-paused)
-     ;; Tab and navigation can capture the screen even without a baseline.
-     ;; Keep passing keys through without observing the protected row.
-     ((eq emacsvox-eat--output-skip-row-p 'protected)
+     ;; A delayed paste can look like a completion list or a history row.
+     ;; Send the key without interpreting a screen still showing input.
+     ((or (eq emacsvox-eat--output-skip-row-p 'protected)
+          (plist-get emacsvox-eat--paste-echo :start))
       (when (and (eq action 'submit) (> (or count 1) 0))
         (emacsvox-eat--interrupt-for-submit)))
      ((eq emacsvox-eat-application-profile 'vim)

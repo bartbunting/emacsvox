@@ -1066,7 +1066,16 @@ a version number. The runs checked the loaded files separately.
   echo quiet and read the result and prompt in semi-character and
   character mode. The same checks passed with an early Return and a
   buffer switch. Another 246 combinations varied the paste, chunk
-  size and scrollback limit. These checks captured speech requests.
+  size and scrollback limit.
+- Two pastes sent before the first echo finished could expose the
+  later rows. Tab during the pause could also read those rows as
+  completions. Track the additional line breaks and the length of the
+  final row. Keep sending keys and wait for the echo to finish before
+  interpreting edits or completions. Checks covered 120 combinations
+  of overlapping pastes. A graphical terminal received an early Tab
+  and a second paste in separate trials. In both input modes and with
+  both packages, speech requests included the reply and the next
+  normal directory completion without any pasted rows.
 
 ** Limits seen during the checks
 

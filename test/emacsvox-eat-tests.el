@@ -358,7 +358,8 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
   "Send PASTE and return the speech from it and the rendered UPDATES.
 Each string is one settled update.  A list groups chunks in one update.
 A list starting with `away' delivers any following chunks in the
-background.  The symbol `mute' turns speech off and on.  Other symbols
+background.  A list starting with `paste' sends another clipboard
+paste.  The symbol `mute' turns speech off and on.  Other symbols
 are keys sent to EAT.
 With KEYBOARD, use an ordinary keyboard yank instead of xterm paste.
 Leave any EARLIER output pending when the paste arrives."
@@ -393,6 +394,9 @@ Leave any EARLIER output pending when the paste arrives."
                 (dolist (event updates)
                   (cond
                    ((stringp event) (emacsvox-eat-test--deliver-queued-output event))
+                   ((eq (car-safe event) 'paste)
+                    (funcall-interactively #'eat-xterm-paste
+                                           (list 'xterm-paste (cadr event))))
                    ((eq event 'mute)
                     (emacsvox-eat-toggle-autospeak 0)
                     (emacsvox-eat-toggle-autospeak 1))
@@ -532,6 +536,35 @@ Leave any EARLIER output pending when the paste arrives."
              (reply (if (string-empty-p last) "\r\nresult\r\n" "result\r\n")))
         (should (equal (emacsvox-eat-test--paste-output paste (append echo (list 'return reply)))
                        '("Pasted clipboard input" "result")))))))
+
+(ert-deftest emacsvox-eat-paste-echo-cannot-satisfy-a-completion ()
+  "Tab during an echo stays quiet.  The next normal completion still speaks."
+  (dolist (key '(tab 9 up backspace))
+    (should (equal (emacsvox-eat-test--paste-output
+                    "one\ntwo\nthree"
+                    (list "one\r\ntw" key "o\r\nthree" 'return
+                          "\r\n$ cd sr" 'tab "c/"))
+                   '("Pasted clipboard input" "$ cd sr" "src/"))))
+  ;; A navigation key adds no input to the blank row after a final newline.
+  (should (equal (emacsvox-eat-test--paste-output
+                  "one\ntwo\n" '("one\r\ntw" tab "o\r\n" return "answer\r\n"))
+                 '("Pasted clipboard input" "answer"))))
+
+(ert-deftest emacsvox-eat-overlapping-paste-echoes ()
+  "Keep successive pastes private across a split echo and preserve the reply."
+  (dolist (updates '(((paste "X\nY") "one\r\ntwo\r\nthreeX\r\nY" return "\r\nresult")
+                     ("one\r\ntw" (paste "X\nY") "o\r\nthree" "X\r\nY" return "\r\nresult")
+                     ("one\r\ntw" (paste "X\n? Private:")
+                      "o\r\nth" "reeX\r\n" "? Pri" "vate:" return "\r\nresult")
+                     ("one\r\ntw" (paste "X\nY\n") "o\r\nthreeX\r\nY\r\n" return "result")))
+    (should (equal (emacsvox-eat-test--paste-output "one\ntwo\nthree" updates)
+                   '("Pasted clipboard input" "Pasted clipboard input" "result"))))
+  (should (equal
+           (emacsvox-eat-test--paste-output
+            "one\ntwo\nthree"
+            '("one\r\ntw" (paste "X\nY") (paste "Z\nlast")
+              "o\r\nthreeX\r\n" "YZ\r\nlast\r\nresult"))
+           '("Pasted clipboard input" "Pasted clipboard input" "Pasted clipboard input" "result"))))
 
 (ert-deftest emacsvox-eat-paste-echo-with-tab-stops ()
   "Recognise tabs expanded at the prompt and on subsequent rows."
