@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-screen)
+(require 'emacsvox-eat-layout)
 (eval-when-compile (require 'cl-lib))
 (defvar eat-terminal)
 

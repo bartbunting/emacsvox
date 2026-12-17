@@ -417,7 +417,7 @@ This explicit command works regardless of autospeak or prompt preference."
   "Speak a bounded frozen copy of the latest retained visible EAT screen."
   (interactive)
   (emacsvox-eat--ensure-review-context)
-  (if-let* ((snapshot emacsvox-eat--screen-snapshot))
+  (if-let* ((snapshot (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot)))
       (let* ((rows (plist-get snapshot :rows))
              (count (length rows))
              (cursor-row (plist-get snapshot :cursor-row))
@@ -864,7 +864,7 @@ The command never captures mutable live terminal-buffer text."
     (let* ((source (current-buffer))
            (snapshot
             (emacsvox-eat-review--copy-data
-             emacsvox-eat--screen-snapshot))
+                 (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot)))
            (completion
             (emacsvox-eat-review--copy-data
              emacsvox-eat--last-completion-output))

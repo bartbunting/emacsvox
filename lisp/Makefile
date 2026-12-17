@@ -280,6 +280,7 @@ integrations/emacsvox-diff-mode.elc \
 integrations/emacsvox-dired.elc \
 integrations/emacsvox-dumb-jump.elc \
 integrations/emacsvox-eat-screen.elc \
+integrations/emacsvox-eat-layout.elc \
 integrations/emacsvox-eat-output.elc \
 integrations/emacsvox-eat-focus.elc \
 integrations/emacsvox-eat-presentation.elc \
@@ -504,7 +505,8 @@ integrations/emacsvox-agent-shell-interaction.elc integrations/emacsvox-agent-sh
 integrations/emacsvox-agent-shell-tables.elc integrations/emacsvox-agent-shell-navigation.elc
 integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
-integrations/emacsvox-eat-output.elc: integrations/emacsvox-eat-screen.elc
+integrations/emacsvox-eat-layout.elc: integrations/emacsvox-eat-screen.elc
+integrations/emacsvox-eat-output.elc: integrations/emacsvox-eat-layout.elc
 integrations/emacsvox-eat-focus.elc: integrations/emacsvox-eat-output.elc
 integrations/emacsvox-eat-presentation.elc: integrations/emacsvox-eat-focus.elc
 integrations/emacsvox-eat-vim.elc: integrations/emacsvox-eat-presentation.elc

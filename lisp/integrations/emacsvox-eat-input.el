@@ -673,7 +673,7 @@ Return its serial, or nil when rendered feedback would be unsafe."
   (when (and (memq action emacsvox-eat--deletion-actions)
              (not (eq emacsvox-eat-application-profile 'vim))
              (emacsvox-eat--raw-input-feedback-eligible-p))
-    (when-let* ((screen (ignore-errors (emacsvox-eat--capture-screen))))
+    (when-let* ((screen (ignore-errors (emacsvox-eat--capture-view))))
       (let* ((now (float-time))
              (old (emacsvox-eat--current-deletion-intent))
              (merge-p (and old (eq action (plist-get old :action))))
@@ -952,7 +952,7 @@ padding and a known outer status row.  Require other rows to match."
   (let* ((now (float-time))
          (screen
           (or emacsvox-eat--screen-snapshot
-              (ignore-errors (emacsvox-eat--capture-screen)))))
+              (ignore-errors (emacsvox-eat--capture-view)))))
     (setq emacsvox-eat--recent-input nil
           emacsvox-eat--recent-navigation-intent
           (list
@@ -979,7 +979,7 @@ padding and a known outer status row.  Require other rows to match."
   (setq emacsvox-eat--completion-serial
         (1+ emacsvox-eat--completion-serial))
   (when-let* ((cursor)
-              (screen (emacsvox-eat--capture-screen)))
+              (screen (emacsvox-eat--capture-view)))
     (let* ((started-at (float-time))
            (deadline (+ started-at emacsvox-eat--completion-timeout)))
       (setq emacsvox-eat--completion-snapshot
@@ -1097,6 +1097,16 @@ padding and a known outer status row.  Require other rows to match."
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
          pager)
+    ;; A page can be visible before its speech timer fires. Preserve
+    ;; its confirmed bounds when this key supersedes the announcement.
+    (when-let* ((alternate-screen-p)
+                ((plist-get emacsvox-eat--alternate-submission :pager-action))
+                ((not (plist-get emacsvox-eat--screen-snapshot :pager)))
+                ((emacsvox-eat--automatic-eligible-p))
+                (result (emacsvox-eat--pager-result
+                         emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot)))
+      (setq emacsvox-eat--screen-snapshot
+            (plist-put emacsvox-eat--screen-snapshot :pager (car result))))
     (emacsvox-eat--output-input-boundary (eq action 'submit))
     (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
@@ -1560,7 +1570,9 @@ real wraps, since a full-width row can also end in a hard newline."
                      snapshot (+ start offset) (1+ index))))
               ((save-excursion
                  (goto-char (plist-get snapshot :display-beginning))
-                 (forward-line row)
+                 ;; The EAT buffer still contains every pane.
+                 (forward-line (+ row (cl-loop for layer in (plist-get snapshot :layout)
+                                               sum (nth 2 layer))))
                  (not (emacsvox-eat--forward-output-line
                        cursor (car (plist-get snapshot :size))))))
               (extra (string-replace "\n" "" (substring after old-end index)))

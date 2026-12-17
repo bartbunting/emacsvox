@@ -12,6 +12,7 @@
   ;; Load every implementation explicitly.  Requiring the facade alone could
   ;; otherwise select stale internal byte-code during source test runs.
   (dolist (file '("integrations/emacsvox-eat-screen.el"
+                  "integrations/emacsvox-eat-layout.el"
                   "integrations/emacsvox-eat-output.el"
                   "integrations/emacsvox-eat-focus.el"
                   "integrations/emacsvox-eat-presentation.el"
@@ -2240,6 +2241,14 @@ Even a one-line search result is not a request to read the bottom line."
             '(:wait 100) '(:speech "1 first\n2 second\n3 third\n4 fourth")
             '(:sent "\r"))))))
 
+(defun emacsvox-eat-test--review-text ()
+  "Return the redacted text offered by explicit screen review."
+  (let (result)
+    (cl-letf (((symbol-function 'emacsvox-eat--submit-review)
+               (lambda (text &rest _) (setq result text))))
+      (emacsvox-eat-speak-visible-screen))
+    result))
+
 (ert-deftest emacsvox-eat-pager-replay-divided-screen ()
   "A caption inside a document or a shared caption means multiple regions.
 Keep the full redacted display for review without reading the other region."
@@ -2256,9 +2265,131 @@ Keep the full redacted display for review without reading the other region."
               "\e[HINACTIVE\e[7m \e[mone\e[K\r\ntwo\r\nthree\r\nfour\r\n:")
             '(:wait 100) '(:speech)
             (lambda ()
-              (should (string-prefix-p "INACTIVE" (plist-get emacsvox-eat--screen-snapshot :text)))))
+              (should (string-match-p "\nINACTIVE" (emacsvox-eat-test--review-text)))))
       '((:key ?\s) "\e[3;1Hfive\e[K\r\nsix\e[K\r\n:" (:wait 100) (:speech)
         (:sent "\r "))))))
+
+(defun emacsvox-eat-test--pane (layout active neighbor &optional second)
+  "Draw ACTIVE and NEIGHBOR in LAYOUT and put the cursor after ACTIVE.
+SECOND selects the bottom or right region.  Each region has five rows."
+  (let* ((vertical (memq layout '(tmux-v screen-v)))
+         (gnu (memq layout '(screen-h screen-v)))
+         (width (if vertical 20 41))
+         (other (list (concat "INACTIVE " neighbor) "more text" "remote$ " "" ":"))
+         (top (if second other active))
+         (bottom (if second active other))
+         (bar (if gnu "\e[7m \e[m" "│"))
+         (caption (lambda (title) (concat "\e[7m" (format "%-41s" title) "\e[m")))
+         (rows
+          (if vertical
+              (cl-loop for i below 5
+                       collect (concat (format "%-20s" (or (nth i top) "")) bar
+                                       (or (nth i bottom) "")))
+            (append (seq-take (append top (make-list 5 "")) 5)
+                    (list (if gnu (funcall caption "   0 shell") (make-string 41 ?─)))
+                    (seq-take (append bottom (make-list 5 "")) 5))))
+         (status (funcall caption
+                          (cond ((not gnu) "[0] 0:bash*")
+                                (vertical "   0 shell              1 shell")
+                                (t "   1 shell")))))
+    (concat (cl-loop for line in (append rows (list status))
+                     for n from 1 concat (format "\e[%d;1H\e[2K%s" n line))
+            (format "\e[%d;%dH" (+ (length active) (if (and second (not vertical)) 6 0))
+                    (+ 1 (string-width (car (last active)))
+                       (if (and second vertical) (1+ width) 0))))))
+
+(ert-deftest emacsvox-eat-panes-read-just-the-active-document ()
+  "A busy neighbour cannot delay a page, become document text or own a key."
+  (dolist (layout '(tmux-h tmux-v screen-h screen-v))
+    (dolist (second '(nil t))
+      (ert-info ((format "%s second=%S" layout second))
+        (cl-labels ((view (rows counter)
+                      (emacsvox-eat-test--pane layout rows counter second)))
+          (emacsvox-eat-test--replay
+           41 (if (memq layout '(tmux-h screen-h)) 12 6)
+           (list
+            (lambda () (setq emacsvox-eat--alternate-screen-output t))
+            (concat "\e[?1049h" (view '("host$ less file") "A")) '(:wait 100) '(:speech)
+            '(:key ?\r) (view '("one" "two" "three" "four" ":") "B")
+            '(:wait 35) (view '("one" "two" "three" "four" ":") "B2")
+            '(:wait 35) '(:speech "one\ntwo\nthree\nfour")
+            '(:key ?\s) (view '("one" "two" "three" "four" ":") "C")
+            '(:wait 100) '(:speech)
+            (view '("five" "six" "seven" "eight" ":") "D")
+            '(:wait 100) '(:speech "five\nsix\nseven\neight")
+            '(:key ?\r) (view '("six" "seven" "eight" "nine" ":") "E")
+            '(:wait 100) '(:speech "nine")
+            '(:key up) (view '("five" "six" "seven" "eight" ":") "F")
+            '(:wait 100) '(:speech "five") '(:sent "\r \r\e[A")
+            (lambda ()
+              (should-not (string-match-p "INACTIVE" (prin1-to-string emacsvox-eat--last-screen-diff)))
+              (should (string-match-p "INACTIVE F" (emacsvox-eat-test--review-text)))))))))))
+
+(ert-deftest emacsvox-eat-panes-read-shell-results ()
+  "Keep completion, command output and the ready cue inside the active region."
+  (dolist (layout '(tmux-h tmux-v screen-h screen-v))
+    (dolist (second '(nil t))
+      (ert-info ((format "%s second=%S" layout second))
+        (cl-labels ((view (rows counter)
+                      (emacsvox-eat-test--pane layout rows counter second)))
+          (emacsvox-eat-test--replay
+           41 (if (memq layout '(tmux-h screen-h)) 12 6)
+           (list
+            (lambda () (setq emacsvox-eat--alternate-screen-editing t
+                             emacsvox-eat--alternate-screen-output t))
+            (concat "\e[?1049h" (view '("host$ cd sr") "A")) '(:wait 100) '(:speech)
+            '(:key ?\t) (view '("host$ cd sr") "B") '(:wait 100) '(:speech)
+            (view '("host$ cd src/") "C") '(:wait 100) '(:speech "src/")
+            (view '("host$ echo hi") "D") '(:wait 100) '(:speech)
+            '(:key ?\r) (view '("host$ echo hi" "hi" "host$ ") "E") '(:wait 100)
+            '(:speech "hi" ready)
+            (view '("host$ echo hi" "hi" "host$ clear") "F") '(:wait 100) '(:speech)
+            '(:key ?\r) (view '("host$ ") "G") '(:wait 100)
+            '(:speech ready) '(:sent "\t\r\r"))))))))
+
+(ert-deftest emacsvox-eat-panes-quick-next-key ()
+  "A key can arrive after the opening redraw but before speech is due.
+Keep the new page and never announce the superseded opening page."
+  (dolist (key '(?\s ?\r))
+    (emacsvox-eat-test--replay
+     41 6
+     (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+           (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-v '("host$ less file") "A"))
+           '(:wait 100) '(:speech) '(:key ?\r)
+           (emacsvox-eat-test--pane 'tmux-v '("one" "two" "three" "four" "file") "B")
+           '(:wait 15) '(:speech) (list :key key)
+           (emacsvox-eat-test--pane
+            'tmux-v (if (eq key ?\s) '("five" "six" "seven" "eight" ":")
+                      '("two" "three" "four" "five" ":")) "C")
+           '(:wait 100) (if (eq key ?\s) '(:speech "five\nsix\nseven\neight") '(:speech "five"))
+           (list :sent (string ?\r key))))))
+
+(ert-deftest emacsvox-eat-panes-echo-in-bottom-region ()
+  "A new typed character is in the active pane, below the physical divider."
+  (let ((emacsvox-character-echo t))
+    (dolist (layout '(tmux-h screen-h))
+      (emacsvox-eat-test--replay
+       41 12
+       (list (lambda () (setq emacsvox-eat--alternate-screen-editing t))
+             (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ ") "A" t))
+             '(:wait 100) '(:speech) '(:key ?x)
+             (emacsvox-eat-test--pane layout '("host$ x") "B" t)
+             '(:wait 100) '(:speech ?x) '(:sent "x"))))))
+
+(ert-deftest emacsvox-eat-panes-cancel-turn-on-switch ()
+  "A pending Space cannot move to a different pane with an identical prompt."
+  (dolist (layout '(tmux-h tmux-v screen-h screen-v))
+    (emacsvox-eat-test--replay
+     41 (if (memq layout '(tmux-h screen-h)) 12 6)
+     (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+           (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ less file") "A"))
+           '(:wait 100) '(:speech) '(:key ?\r)
+           (emacsvox-eat-test--pane layout '("one" "two" "three" "four" ":") "B")
+           '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
+           '(:key ?\s) (emacsvox-eat-test--pane layout '("new" "pane" "private" "row" ":") "A" t)
+           '(:wait 100) '(:speech) '(:key ?\s)
+           (emacsvox-eat-test--pane layout '("five" "six" "seven" "eight" ":") "B")
+           '(:wait 100) '(:speech) '(:sent "\r  ")))))
 
 (ert-deftest emacsvox-eat-pager-replay-hidden-status-permissions ()
   "Hiding a multiplexer status line cannot enable page reading."

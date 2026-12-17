@@ -453,7 +453,7 @@ Keep the original screen intact for explicit review."
                                          (* blank) string-end)
                                      last)))
                       (1- height) height)
-          :window (or top bottom) :direct direct)))
+          :window (or top bottom) :direct direct :layout (plist-get screen :layout))))
 
 (defun emacsvox-eat--bottom-notice-p (old new area)
   "Check for a padded inverse message below or over AREA in NEW.
@@ -499,8 +499,9 @@ titles on the same inverse row.  Its vertical border can be a space."
 
 (defun emacsvox-eat--same-window-p (before after)
   "Check the window in AFTER against any known identity in BEFORE."
-  (or (null (plist-get before :window))
-      (equal (plist-get before :window) (plist-get after :window))))
+  (and (equal (plist-get before :layout) (plist-get after :layout))
+       (or (null (plist-get before :window))
+           (equal (plist-get before :window) (plist-get after :window)))))
 
 (defun emacsvox-eat--same-area-p (before after)
   "Whether application areas BEFORE and AFTER still agree."

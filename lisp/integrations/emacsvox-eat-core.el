@@ -733,9 +733,30 @@ Other commands can interrupt speech internally while sending a key."
   ;; End the burst without retaining or classifying the protected row.
   (when-let* ((new (if (eq emacsvox-eat--output-skip-row-p 'protected)
                        (progn (emacsvox-eat--cancel-quiescence) nil)
-                     (emacsvox-eat--capture-screen))))
+                     (let* ((before emacsvox-eat--outer-screen)
+                            (view (emacsvox-eat--capture-view t)))
+                       (unless (and (emacsvox-eat--inactive-refresh-p
+                                     before emacsvox-eat--screen-snapshot view)
+                                    (emacsvox-eat--automatic-eligible-p))
+                         view)))))
     (let ((old emacsvox-eat--screen-snapshot)
           (navigation (emacsvox-eat--current-navigation-intent)))
+      ;; Never compare the contents of two different panes.  A switch
+      ;; away and back can fit inside a single settling interval.
+      (when (and (plist-get old :alternate-screen)
+                 (plist-get new :alternate-screen)
+                 (not (equal (plist-get old :layout) (plist-get new :layout))))
+        (emacsvox-eat--cancel-terminal-action)
+        (emacsvox-eat--cancel-quiescence)
+        (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
+        (setq old nil navigation nil
+              emacsvox-eat--input-start-row nil
+              emacsvox-eat--input-row-offset nil
+              emacsvox-eat--input-row-anchor nil
+              emacsvox-eat--last-screen-diff nil
+              emacsvox-eat--last-changed-screen nil
+              emacsvox-eat--last-completion-output nil
+              emacsvox-eat--last-status-text nil))
       ;; Protected input drops the previous screen.  Use the new screen as
       ;; its own baseline so only independently collected replies can speak.
       (when (and (null old)
@@ -960,6 +981,7 @@ Other commands can interrupt speech internally while sending a key."
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
   (setq emacsvox-eat--screen-snapshot nil
+        emacsvox-eat--outer-screen nil
         emacsvox-eat--exit-follow-window nil
         emacsvox-eat--output-skip-row-p nil
         emacsvox-eat--paste-echo nil
@@ -1027,7 +1049,7 @@ Other commands can interrupt speech internally while sending a key."
     (emacsvox-eat--install-bell-observer)
     ;; EAT creates and redisplays the terminal before its exec hook.  Retain
     ;; that empty public screen so even a command's first output is diffable.
-    (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+    (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-view t))
     ;; Initial creation already has the `eat' opening announcement.  A later
     ;; exec in the same terminal needs its own lifecycle boundary.
     (when (and (not quiet-start-p) emacsvox-eat-autospeak
