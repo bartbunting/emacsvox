@@ -933,11 +933,14 @@ FORWARD is non-nil for the next link."
   `(defun ,advice-function (original &rest arguments)
      "Announce the destination buffer after following a Markdown link."
      (let* ((interactive (ems-interactive-p ',target))
-            (source (current-buffer))
-            (result (apply original arguments)))
-       (when (and interactive (not (eq source (current-buffer))))
-         (emacsvox-markdown--submit-text
-          (buffer-name) '(:event focus-entered) 'navigation))
+            (source (window-buffer))
+            (result (apply original arguments))
+            (destination (window-buffer)))
+       ;; A custom link handler can work in a buffer it never displays.
+       (when (and interactive (not (eq source destination)))
+         (with-current-buffer destination
+           (emacsvox-markdown--submit-text
+            (emacsvox-aural--feedback-buffer-name) '(:event focus-entered) 'navigation)))
        result)))
  (push (list target :around advice-function) emacsvox-markdown--advice))
 

@@ -101,6 +101,56 @@
       (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer))
       (delete-file file))))
 
+(ert-deftest emacsvox-markdown-follow-respects-the-destination-title ()
+  "Follow a real file link, keeping a marked title off the wire and out of replay."
+  (skip-unless (display-graphic-p))
+  (let* ((file (make-temp-file "PrivateLinkTarget" nil ".txt" "Destination\n"))
+         (target (find-file-noselect file)))
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer target
+            (setq-local header-line-format (propertize (buffer-name) 'secret t)))
+          (with-temp-buffer
+            (markdown-mode)
+            (insert (format "[Read](%s)" file))
+            (goto-char 3)
+            (switch-to-buffer (current-buffer))
+            (pcase-let* ((`(,wire ,plans ,history ,log)
+                          (emacsvox-markdown-test--command (key-binding (kbd "C-c C-o"))))
+                         (plan (car plans)))
+              (should (eq target (window-buffer)))
+              (should (equal file (buffer-file-name target)))
+              (should (string-search "hidden password" wire))
+              (dolist (record (list wire history log))
+                (should-not (string-search "PrivateLinkTarget" record)))
+              (should (= 1 (length plans)))
+              (should (eq 'markdown (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                               :module)))
+              (should (equal '(focus-entered)
+                             (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))
+      (kill-buffer target)
+      (delete-file file))))
+
+(ert-deftest emacsvox-markdown-follow-reports-only-a-selected-destination ()
+  "A handler working in another buffer need not display it."
+  (let ((target (generate-new-buffer "Temporary link lookup")))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (markdown-mode)
+            (insert "[Read](document)")
+            (goto-char 3)
+            (switch-to-buffer (current-buffer))
+            (let* ((source (current-buffer))
+                   (markdown-follow-link-functions
+                    (list (lambda (_link) (set-buffer target))))
+                   (result (emacsvox-markdown-test--command (key-binding (kbd "C-c C-o")))))
+              (should (eq target (current-buffer)))
+              (should (eq source (window-buffer)))
+              (should-not (string-search (buffer-name target) (car result)))
+              (should-not (cadr result)))))
+      (kill-buffer target))))
+
 (ert-deftest emacsvox-markdown-follow-link-programmatic-stays-silent ()
   "Opening a file programmatically does not announce the destination."
   (let ((file (make-temp-file "emacsvox-markdown-link-" nil ".txt" "Target\n")))
