@@ -2068,6 +2068,59 @@ the status above the shell."
             '(:wait 100) '(:speech "1 first\n2 second\n3 third\n4 fourth")
             '(:sent "\r"))))))
 
+(ert-deftest emacsvox-eat-pager-replay-divided-screen ()
+  "A caption inside a document or a shared caption means multiple regions.
+Keep the full redacted display for review without reading the other region."
+  (dolist (stacked '(t nil))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start
+       "less notes.org" (if stacked "   1 bash" "   0 bash              1 bash"))
+      (list '(:key ?\r)
+            (if stacked
+                (concat "\e[HINACTIVE\e[K\r\n" (emacsvox-eat-test--status-row "   0 bash")
+                        "\e[3;1Hone\r\ntwo\r\n:")
+              "\e[HINACTIVE\e[7m \e[mone\e[K\r\ntwo\r\nthree\r\nfour\r\n:")
+            '(:wait 100) '(:speech)
+            (lambda ()
+              (should (string-prefix-p "INACTIVE" (plist-get emacsvox-eat--screen-snapshot :text)))))
+      '((:key ?\s) "\e[3;1Hfive\e[K\r\nsix\e[K\r\n:" (:wait 100) (:speech)
+        (:sent "\r "))))))
+
+(ert-deftest emacsvox-eat-pager-replay-hidden-status-permissions ()
+  "Hiding a multiplexer status line cannot enable page reading."
+  (emacsvox-eat-test--replay
+   40 5
+   '("\e[?1049hhost$ less notes.org" (:wait 100) (:speech)
+     (:key ?\r) "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\n:" (:wait 100) (:speech)
+     (:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
+     (:wait 100) (:speech) (:sent "\r "))))
+
+(ert-deftest emacsvox-eat-pager-replay-concealed-text ()
+  "Only the redacted document can reach automatic speech or review."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "less notes.org" "[0] 0:bash*")
+    '((:key ?\r) "\e[Hone\e[K\r\ntwo\e[8mSECRET\e[28m!\r\nthree\r\nfour\r\n:"
+      (:wait 100) (:speech "one\ntwo      !\nthree\nfour") (:sent "\r"))
+    (list (lambda ()
+            (should-not (string-match-p "SECRET" (prin1-to-string emacsvox-eat--last-screen-diff)))
+            (should-not (string-match-p "SECRET" (plist-get emacsvox-eat--screen-snapshot :text))))))))
+
+(ert-deftest emacsvox-eat-pager-replay-resize ()
+  "Restoring the old size cannot revive a page turn after resizing."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--pager-start "[0] 0:less*")
+    '((:key ?\s))
+    (list (lambda () (emacsvox-eat-test--alternate-resize 7)
+            (emacsvox-eat-test--alternate-resize 6)))
+    '("\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
+      (:wait 100) (:speech) (:sent "\r ")))))
+
 (ert-deftest emacsvox-eat-pager-replay-top-status ()
   "An independent status refresh must not consume a pending arrow."
   (emacsvox-eat-test--replay

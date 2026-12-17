@@ -409,16 +409,16 @@ The program title and clock can change without switching windows."
                            line))
     (list 'tmux (match-string 1 line) (match-string 2 line))))
 
-(defun emacsvox-eat--screen-caption (screen line &optional top)
-  "Identify a GNU Screen window in the bottom or TOP caption LINE.
+(defun emacsvox-eat--screen-caption (screen line &optional offset)
+  "Identify a GNU Screen caption LINE at OFFSET or at the bottom of SCREEN.
 The default window number is padded.  Require a full inverse row so
 ordinary numbered text remains part of the application."
   (when (and line
              (string-match (rx string-start (* blank) (group (+ digit)) (+ blank) (not blank))
                            line)
              (= (string-width line) (car (plist-get screen :size))))
-    (let* ((end (length (if top line (plist-get screen :text))))
-           (start (- end (length line))))
+    (let* ((start (or offset (- (length (plist-get screen :text)) (length line))))
+           (end (+ start (length line))))
       (when (seq-some (lambda (run)
                         (and (<= (car run) start)
                              (>= (cadr run) end)
@@ -435,7 +435,7 @@ Keep the original screen intact for explicit review."
          (height (cdr (plist-get screen :size)))
          (outer (and (not direct) (plist-get screen :alternate-screen)))
          (top (and outer (or (emacsvox-eat--tmux-window (car rows))
-                             (emacsvox-eat--screen-caption screen (car rows) t))))
+                             (emacsvox-eat--screen-caption screen (car rows) 0))))
          (last (and outer (nth (1- height) rows)))
          (bottom (and last
                       (or (emacsvox-eat--tmux-window last)
@@ -448,6 +448,29 @@ Keep the original screen intact for explicit review."
                                      last)))
                       (1- height) height)
           :window (or top bottom) :direct direct)))
+
+(defun emacsvox-eat--area-status-row (screen area)
+  "Return the outer status row for AREA in SCREEN, if present."
+  (nth (if (zerop (plist-get area :top)) (plist-get area :bottom) 0)
+       (plist-get screen :rows)))
+
+(defun emacsvox-eat--divided-area-p (screen area rows)
+  "Check for multiple panes in ROWS starting at the top of AREA in SCREEN.
+GNU Screen stacks captions between regions or puts several numbered
+titles on the same inverse row.  Its vertical border can be a space."
+  (let* ((offset (if (zerop (plist-get area :top)) 0
+                   (1+ (length (car (plist-get screen :rows))))))
+         (caption (and (eq (car (plist-get area :window)) 'screen)
+                       (emacsvox-eat--area-status-row screen area))))
+    (or (and caption
+             (string-match-p (rx (not blank) (+ blank) (+ digit) blank (not blank)) caption))
+        (seq-some
+         (lambda (line)
+           (prog1 (or (string-match-p "[│┃║─━═]" line)
+                      (emacsvox-eat--screen-caption screen line offset)
+                      (emacsvox-eat--tmux-window line))
+             (cl-incf offset (1+ (length line)))))
+         rows))))
 
 (defun emacsvox-eat--same-window-p (before after)
   "Check the window in AFTER against any known identity in BEFORE."

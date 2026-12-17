@@ -950,7 +950,7 @@ The opening prompt can show FILENAME.  Later pages normally show a colon."
                               (string-suffix-p (concat "/" filename) name))))))
               (body (emacsvox-eat--document-rows area rows))
               ((or (plist-get area :direct)
-                   (not (seq-some (lambda (line) (string-match-p "[│┃║─━═]" line)) body)))))
+                   (not (emacsvox-eat--divided-area-p screen area body)))))
     body))
 
 (defun emacsvox-eat--continuing-pager (old new)
@@ -1026,8 +1026,7 @@ pages that share their first or last line."
       (when-let* ((area (emacsvox-eat--application-area screen))
                   (window (plist-get area :window))
                   ((eq (car window) 'tmux))
-                  (status (nth (if (zerop (plist-get area :top)) (plist-get area :bottom) 0)
-                               (plist-get screen :rows)))
+                  (status (emacsvox-eat--area-status-row screen area))
                   ((string-match-p (rx blank (literal (nth 2 window)) ":less*"
                                        (or blank string-end))
                                    status))
