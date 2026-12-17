@@ -15,6 +15,9 @@
 (setq load-prefer-newer t)
 (let* ((root (expand-file-name "../" (file-name-directory load-file-name)))
        (lisp (expand-file-name "lisp/" root)))
+  ;; Route uncaptured speech and cues to the silent server before startup.
+  (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" root))
+  (setq-default emacsvox-play-program nil)
   (add-to-list 'load-path lisp)
   (add-to-list 'load-path (expand-file-name "test/" root))
   (add-to-list 'load-path (expand-file-name "utils/" root))

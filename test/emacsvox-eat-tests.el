@@ -1498,9 +1498,9 @@ the simulated clock by that many seconds."
                   ("" "bee dee " nil t ("bee dee"))
                   ("" "bee dee " t t ("bee dee"))
                   ("" "bee dee" nil t ("bee"))
-                  ("bu" "ild " nil t ("build"))
-                  ("bu" "ild go" t t ("build go"))
-                  ("bu" "ild go" t nil ("ild go"))
+                  ("bu" "ild " nil t ("build")) ; codespell:ignore bu
+                  ("bu" "ild go" t t ("build go")) ; codespell:ignore bu
+                  ("bu" "ild go" t nil ("ild go")) ; codespell:ignore bu
                   ("" "two   words " nil t ("two words"))
                   ("" "café 界 " nil t ("café 界"))
                   ("" "wrapped_word " nil t ("wrapped_word"))
@@ -1510,7 +1510,7 @@ the simulated clock by that many seconds."
                   ("" "abc" t nil nil "\e[8mabc\e[0m")
                   ;; A real line break starts output of its own.
                   ("" "abc " nil t ("c ") "ab\r\nc ")
-                  ("bu" "ild --flag " t t ("build --flag"))
+                  ("bu" "ild --flag " t t ("build --flag")) ; codespell:ignore bu
                   ("a" "-b " t t ("-b"))))
     (pcase-let ((`(,prior ,keys ,chars ,words ,expected . ,reply) case))
       (ert-info ((format "Echo group %S" case))
@@ -1524,7 +1524,7 @@ the simulated clock by that many seconds."
                   ("bee dee " ("bee " "dee" " ") nil t ("bee dee"))
                   ("abc" ("a" "b" "c") t nil ("abc"))
                   ("aba" ("a" "ba") t nil ("aba"))
-                  ("café 界 " ("caf" "é 界" " ") nil t ("café 界"))
+                  ("café 界 " ("caf" "é 界" " ") nil t ("café 界")) ; codespell:ignore caf
                   ("wrapped_word " ("wrap" "ped_" "word ") nil t ("wrapped_word"))
                   ("echo " ("ec" "\e]0;title\a" "ho ") nil t ("echo"))
                   ("echo " ("ac" "ho ") nil t nil)

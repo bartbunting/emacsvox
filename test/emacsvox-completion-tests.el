@@ -1657,7 +1657,7 @@ Return the inserted text and both queued utterances."
                   (should (equal (buffer-name chosen) (read-buffer "Review: " nil nil)))
                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                 (let ((wire (apply #'concat (nreverse packets))))
-                  (should-not (string-search "ecret" wire))
+                  (should-not (string-search "ecret" wire)) ; codespell:ignore ecret
                   (should-not (string-search "hidden completion" wire))
                   (should (string-search "hidden password: Reader" wire))
                   (should (string-search (if (eq chosen public)
@@ -1665,7 +1665,7 @@ Return the inserted text and both queued utterances."
                                            "Review: hidden password: Reader")
                                          wire)))
                 (should emacsvox-aural-presentation-history)
-                (should-not (string-search "ecret"
+                (should-not (string-search "ecret" ; codespell:ignore ecret
                                            (format "%S" emacsvox-aural-presentation-history)))))))
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list private public)))))

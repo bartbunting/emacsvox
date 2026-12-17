@@ -141,7 +141,7 @@
     (save-window-excursion
       (with-temp-buffer
         (switch-to-buffer (current-buffer))
-        (insert (if (eq kind 'private) (propertize "Te" 'secret ?*) "Te"))
+        (insert (if (eq kind 'private) (propertize "Te" 'secret ?*) "Te")) ; codespell:ignore te
         (let* ((company--electric-saved-window-configuration nil)
                (company-auto-update-doc nil)
                (company-selection 1)
