@@ -2579,44 +2579,85 @@ Return the beginning of the inserted row."
             (plist-get context :icons-enabled)
             icons-enabled)))))))
 
-(ert-deftest emacsvox-notmuch-show-save-attachments-confirms-completion ()
-  "Saving all message attachments gives one completion confirmation."
-  (let ((ems--interactive-fn-name 'notmuch-show-save-attachments)
-        events)
-    (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
-               (lambda () emacsvox-notmuch-test--show-message))
-              ((symbol-function 'emacsvox-aural-submit)
-               (emacsvox-test--notmuch-submission-recorder
-                (lambda (event) (push event events)))))
-      (emacsvox--advice-notmuch-show-save-attachments-around
-       (lambda () 'saved)))
-    (should
-     (equal
-      (nreverse events)
-      '((icon save-object)
-        (speak "Finished saving attachments"))))))
-
-(ert-deftest emacsvox-notmuch-save-attachments-keeps-incomplete-scan-truthful ()
-  "A bounded unknown scan never produces a false no-attachment confirmation."
-  (let* ((ems--interactive-fn-name 'notmuch-show-save-attachments)
-         (emacsvox-notmuch-mime-depth-limit 1)
-         (message
-          (list :body (emacsvox-notmuch-test--nested-mime-body 20)))
-         events)
-    (cl-letf
-        (((symbol-function 'notmuch-show-get-message-properties)
-          (lambda () message))
-         ((symbol-function 'emacsvox-aural-submit)
-          (emacsvox-test--notmuch-submission-recorder
-           (lambda (event) (push event events)))))
-      (emacsvox--advice-notmuch-show-save-attachments-around
-       (lambda () 'saved)))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object)
-        (speak
-         "Finished saving attachments; attachment scan incomplete"))))))
+(ert-deftest emacsvox-notmuch-show-save-attachments-reports-files-written ()
+  "Exercise w, including declined queries and overwrites, with real MIME data."
+  (require 'emacsvox-advice)
+  (save-window-excursion
+    (with-temp-buffer
+      (setq major-mode 'notmuch-show-mode)
+      (use-local-map notmuch-show-mode-map)
+      (switch-to-buffer (current-buffer))
+      (let* ((folder (make-temp-file "notmuch-save" t))
+             (file (expand-file-name "selected.txt" folder))
+             (mm-default-directory folder)
+             (emacsvox-speak-messages nil)
+             (emacsvox-notmuch-mime-depth-limit 1)
+             (message (list :body (emacsvox-notmuch-test--nested-mime-body 20)))
+             (emacsvox-use-icons t)
+             (mail (concat "MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=sample\n\n"
+                           "--sample\nContent-Type: text/plain\n"
+                           "Content-Disposition: attachment; filename=first.txt\n\nOne\n"
+                           "--sample\nContent-Type: text/plain\n"
+                           "Content-Disposition: attachment; filename=second.txt\n\nTwo\n"
+                           "--sample--\n"))
+             (prompts 0) (declines 0)
+             choices submissions)
+        (unwind-protect
+            (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
+                       (lambda () message))
+                      ((symbol-function 'notmuch-show-get-message-id)
+                       (lambda (&rest _) "id:sample@example.test"))
+                      ((symbol-function 'notmuch--call-process)
+                       (lambda (&rest _) (insert mail) 0))
+                      ((symbol-function 'y-or-n-p)
+                       (lambda (&rest _) (pop choices)))
+                      ((symbol-function 'yes-or-no-p)
+                       (lambda (&rest _) (cl-incf declines) nil))
+                      ((symbol-function 'read-file-name)
+                       (lambda (&rest _) (cl-incf prompts) file))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (&rest args) (push args submissions))))
+              (setq choices '(nil nil))
+              (execute-kbd-macro "w")
+              (should-not choices)
+              (should-not (file-exists-p file))
+              (should-not submissions)
+              (setq choices '(nil t))
+              (execute-kbd-macro "w")
+              (should-not choices)
+              (should (= prompts 1))
+              (should (equal (with-temp-buffer
+                               (insert-file-contents file) (string-trim (buffer-string)))
+                             "Two"))
+              (should (= (length submissions) 1))
+              (pcase-let* ((`(,text . ,args) (pop submissions))
+                           (facts (plist-get args :facts)))
+                (should (equal text "Finished saving attachments"))
+                (should (eq (plist-get args :module) 'notmuch))
+                (should (eq (plist-get facts :mail-action-kind) 'save))
+                (should (equal (plist-get facts :events) '(operation-completed)))
+                (should (memq 'has-attachments (plist-get facts :states)))
+                (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                       (plist-get args :compatibility-actions))
+                               '(save-object))))
+              (setq choices '(t nil))
+              (execute-kbd-macro "w")
+              (should (= prompts 2))
+              (should (= declines 1))
+              (should-not submissions)
+              (should (equal (with-temp-buffer
+                               (insert-file-contents file) (string-trim (buffer-string)))
+                             "Two"))
+              (setq mail "Content-Type: text/plain\n\nPlain message.\n")
+              (execute-kbd-macro "w")
+              (should (= (length submissions) 1))
+              (pcase-let* ((`(,text . ,args) (pop submissions))
+                           (facts (plist-get args :facts)))
+                (should (equal text "No attachments to save"))
+                (should-not (memq 'operation-completed (plist-get facts :events)))
+                (should-not (memq 'has-attachments (plist-get facts :states)))))
+          (when (file-exists-p file) (delete-file file))
+          (delete-directory folder))))))
 
 (defun emacsvox-notmuch-test--insert-quote-mail (id parts)
   "Render an open synthetic message with ID and MIME PARTS."

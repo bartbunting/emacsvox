@@ -1484,33 +1484,51 @@ use the save result instead of the requested ACTION."
    :around emacsvox--advice-notmuch-show-part-button-default-around)
  emacsvox-notmuch--advice)
 
+(defvar emacsvox-notmuch--saving-attachments nil
+  "During a save, the count from Notmuch's MIME reader or `unknown'.")
+
+(defun emacsvox--advice-notmuch-attachment-count (count)
+  "Remember COUNT from the message Notmuch is saving and return it."
+  (when (eq emacsvox-notmuch--saving-attachments 'unknown)
+    (setq emacsvox-notmuch--saving-attachments count))
+  count)
+
+(push '(notmuch-count-attachments :filter-return emacsvox--advice-notmuch-attachment-count)
+      emacsvox-notmuch--advice)
+
 (defun emacsvox--advice-notmuch-show-save-attachments-around
     (original &rest arguments)
-  "Confirm saving attachments from the current Notmuch message."
-  (let* ((message
-          (ignore-errors (notmuch-show-get-message-properties)))
-         (scan
-          (and
-           message
-           (emacsvox-notmuch--attachment-scan
-            (plist-get message :body))))
-         (count (and scan (plist-get scan :count)))
-         (complete (and scan (plist-get scan :complete)))
-         (result (apply original arguments)))
-    (when (ems-interactive-p 'notmuch-show-save-attachments)
-      (emacsvox-notmuch--submit-text-feedback
-       (append
-        (if message
-            (emacsvox-notmuch-message-facts message)
-          '(:role message))
-        '(:mail-action-kind save :events (operation-completed)))
-       'state-change
-       (if (and count (> count 0)) 'save-object 'select-object)
-       (cond
-        ((and count (> count 0)) "Finished saving attachments")
-        (complete "No attachments to save")
-        (t "Finished saving attachments; attachment scan incomplete"))))
-    result))
+  "Report a save only when ORIGINAL with ARGUMENTS wrote an attachment."
+  (if (not (ems-interactive-p 'notmuch-show-save-attachments))
+      (apply original arguments)
+    ;; The displayed body may be incomplete.  Notmuch parses the raw
+    ;; message again and can skip every part or decline an overwrite.
+    (let* ((source (current-buffer))
+           (message (ignore-errors (notmuch-show-get-message-properties)))
+           (emacsvox-notmuch--saving-attachments 'unknown)
+           (saved nil)
+           (emacsvox-notmuch--observe-part-save
+            (lambda (written) (when written (setq saved t))))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (or (and (eq source (current-buffer))
+                       (equal args '("Done"))
+                       (or saved (eq emacsvox-notmuch--saving-attachments 0)))
+                  (and outer (funcall outer args value)))))
+           (result (apply original arguments)))
+      (when (or saved (eq emacsvox-notmuch--saving-attachments 0))
+        (let ((facts (emacsvox-notmuch-message-facts
+                      (list :tags (plist-get message :tags))
+                      (when saved 'operation-completed))))
+          (when saved
+            (setq facts (plist-put facts :states
+                                   (append (plist-get facts :states) '(has-attachments)))))
+          (emacsvox-notmuch--submit-text-feedback
+           (append facts '(:mail-action-kind save)) 'state-change
+           (if saved 'save-object 'select-object)
+           (if saved "Finished saving attachments" "No attachments to save"))))
+      result)))
 
 (push
  '(notmuch-show-save-attachments
