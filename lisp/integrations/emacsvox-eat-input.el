@@ -419,7 +419,7 @@ prompt or a recognisable shell prompt and corroborating tmux status."
        (get-pos-property (point) 'read-only)
        (emacsvox-eat--foreground-p)
        (when-let* ((screen (emacsvox-eat--capture-screen))
-                   (prompt (emacsvox-eat--alternate-prompt screen))
+                   (prompt (emacsvox-eat--alternate-prompt screen nil t))
                    (rows (plist-get screen :rows))
                    (row (plist-get screen :cursor-row))
                    (status (car (last rows))))

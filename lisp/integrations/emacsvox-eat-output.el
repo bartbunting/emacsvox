@@ -971,26 +971,46 @@ Screen replacements cannot establish a new output boundary."
                       (+ (not (any blank ":"))) ":" (or "/" "~"))
                   prompt))
 
-(defun emacsvox-eat--alternate-prompt-consistent-p (prompt history)
+(defconst emacsvox-eat--shell-history-prefix
+  (rx string-start
+      (optional (not (any digit blank "$#%>❯")) (* (not (any blank "$#%>❯"))))
+      (any "$#%❯") (+ blank))
+  "Start of a simple shell command, excluding percentages and continuations.")
+
+(defun emacsvox-eat--ssh-prompt-p (prompt history)
+  "Check for a change to PROMPT after a visible SSH login in HISTORY.
+Only the nearest different shell can introduce the new prompt.  Ignore
+commands with a remote program or shell operators after the destination."
+  (when (string-match-p (concat emacsvox-eat--shell-history-prefix (rx string-end)) prompt)
+    (when-let* ((line (seq-find
+                       (lambda (row)
+                         (and (not (string-prefix-p prompt row))
+                              (string-match-p emacsvox-eat--shell-history-prefix row)))
+                       (reverse history))))
+      (let ((case-fold-search nil))
+        (string-match-p
+         (concat emacsvox-eat--shell-history-prefix
+                 (rx "ssh" (+ blank)
+                     (* "-" (or (+ (any "46AaqtTXxY"))
+                                (seq (any "ilp") (* blank) (+ (any alnum "_.@~/-"))))
+                        (+ blank))
+                     (any alnum "_") (* (any alnum "_.@-")) (* blank) string-end))
+         line)))))
+
+(defun emacsvox-eat--alternate-prompt-consistent-p (prompt history &optional sending)
   "Check PROMPT against the earliest visible command in HISTORY.
-A program can repeat a question after each answer.  Those answers
-must not outweigh a different shell prompt above the exchange."
+Repeated answers must not outweigh evidence of a different shell.
+A visible SSH login can explain a new prompt for speech only.  When
+SENDING input, keep the original check against the entire history."
   (and (not (equal (string-trim prompt) ">"))
        (or (emacsvox-eat--alternate-login-prompt-p prompt)
-           (let ((first
-                  (seq-find
-                   (lambda (line)
-                     (or (string-prefix-p prompt line)
-                         ;; A percentage or a continuation line alone
-                         ;; cannot identify the surrounding shell.
-                         (string-match-p
-                          (rx string-start
-                              (optional (not (any digit blank "$#%>❯"))
-                                        (* (not (any blank "$#%>❯"))))
-                              (any "$#%❯") blank)
-                          line)))
-                   history)))
-             (or (not first) (string-prefix-p prompt first))))))
+           (let ((first (seq-find
+                         (lambda (line)
+                           (or (string-prefix-p prompt line)
+                               (string-match-p emacsvox-eat--shell-history-prefix line)))
+                         history)))
+             (or (not first) (string-prefix-p prompt first)
+                 (and (not sending) (emacsvox-eat--ssh-prompt-p prompt history)))))))
 
 (defun emacsvox-eat--application-tail (line &optional column)
   "Strip stale right-hand preview padding from a confirmed return LINE.
@@ -1008,9 +1028,10 @@ Preserve spaces up to the shell cursor COLUMN when it is known."
       (emacsvox-eat--application-tail line (plist-get screen :cursor-column))
     line))
 
-(defun emacsvox-eat--alternate-prompt (screen &optional command)
+(defun emacsvox-eat--alternate-prompt (screen &optional command sending)
   "Return a shell-like prompt ending at the visible cursor in SCREEN.
 If COMMAND is given, require it between the prompt and the cursor.
+SENDING means the caller may send input based on the result.
 Require an unobstructed row.  A divider or text beyond the cursor
 could belong to another pane."
   (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
@@ -1031,7 +1052,7 @@ could belong to another pane."
               ((< start (length prefix)))
               (prompt (substring line start (+ (length prefix) (- column (string-width prefix))))))
     (when (emacsvox-eat--alternate-prompt-consistent-p
-           prompt (seq-take (plist-get screen :rows) row))
+           prompt (seq-take (plist-get screen :rows) row) sending)
       prompt)))
 
 (defun emacsvox-eat--shell-editing-row-p (screen)

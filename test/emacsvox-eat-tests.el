@@ -2236,6 +2236,44 @@ the status above the shell."
       (list '(:key ?\r) (concat "\r\n\e[H\e[J" prompt)
             '(:wait 100) '(:speech ready) '(:sent "\r"))))))
 
+(ert-deftest emacsvox-eat-ssh-remote-prompt-after-local-command ()
+  "Read completion, a reply and a cleared remote prompt with local history."
+  (dolist (status '("[0] 0:ssh*" "0 shell"))
+    (ert-info ((format "Status %s" status))
+      (emacsvox-eat-test--replay
+       40 8
+       (list (concat "\e[?1049h\e[8;1H" (emacsvox-eat-test--status-row status)
+                     "\e[Hlocal$ pwd\r\n/tmp\r\nlocal$ ssh -p 2222 demo\r\nWelcome\r\nremote$ cd sr")
+             '(:wait 100) '(:speech)
+             '(:key ?\t) '(:wait 175) "c/" '(:wait 100) '(:speech "src/")
+             '(:key ?\r) "\r\nreply\r\nremote$ " '(:wait 100) '(:speech "reply" ready)
+             "clear" '(:wait 100) '(:key ?\r)
+             (concat "\e[2J\e[8;1H" (emacsvox-eat-test--status-row status) "\e[H")
+             '(:wait 100) '(:speech) "remote$ " '(:wait 100)
+             '(:speech ready) '(:sent "\t\r\r"))))))
+
+(ert-deftest emacsvox-eat-ssh-main-clear-after-local-command ()
+  "Give prompt feedback once after clearing an ordinary SSH terminal."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "ssh tester@demo" nil)
+    (list (lambda () (setq-local emacsvox-character-echo t emacsvox-word-echo nil)))
+    '((:key ?\r) "\r\nremote$ " (:wait 100) (:speech "remote$ ")
+      (:key ?c) "c" (:key ?l) "l" (:key ?e) "e" (:key ?a) "a" (:key ?r) "r"
+      (:wait 100) (:speech ?c ?l ?e ?a ?r) (:key ?\r) "\r\n\e[H\e[Jremote$ "
+      (:wait 100) (:speech ready) (:sent "\rclear\r")))))
+
+(ert-deftest emacsvox-eat-ssh-repeated-questions-are-not-prompts ()
+  "A login command cannot turn a question into a ready cue."
+  (dolist (history '("local$ ssh demo\r\nremote$ ask"
+                     "local$ ssh demo ask" "local$ echo ssh demo"))
+    (dolist (question '("Price$ " "Amount> " "> "))
+      (should-not
+       (emacsvox-eat-test--alternate-output
+        (concat history "\r\n" question "12") 'return
+        (concat "\r\n" question))))))
+
 (ert-deftest emacsvox-eat-direct-shell-clear-waits-for-marker ()
   "If shell integration starts a prompt, wait for its end marker."
   (emacsvox-eat-test--replay
@@ -3713,7 +3751,7 @@ The next deliberate page turn must still work."
   (dolist (case '(off automatic review draft hidden foreign command protected prefix
                       programmatic uncertain question continuation repeated
                       banner-question first-question other-content
-                      repeated-question repeated-price))
+                      repeated-question repeated-price after-ssh))
     (let (sent)
       (emacsvox-eat-test--alternate-output
        (concat "\e[6;1H[demo] 0:bash*\e[Hhost$ echo earlier\r\nearlier\r\n"
@@ -3727,6 +3765,7 @@ The next deliberate page turn must still work."
                  ('repeated "> next\r\n> ")
                  ('repeated-question "Amount> 12\r\nAmount> ")
                  ('repeated-price "Price$ 12\r\nPrice$ ")
+                 ('after-ssh "host$ ssh demo\r\nremote$ echo ok\r\nremote$ ")
                  ('first-question "\e[H\e[KAmount> \e[2;1H\e[K\e[1;9H")
                  ('other-content "\e[H\e[Khost# \e[1;7H")
                  ('foreign "Confirm? ")
