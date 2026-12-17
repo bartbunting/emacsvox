@@ -2140,6 +2140,15 @@ the status above the shell."
            '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" ready)
            '(:sent "x\ry\rza\r")))))
 
+(ert-deftest emacsvox-eat-tmux-top-status-precedes-application ()
+  "A status row can arrive before there is an application row to check."
+  (emacsvox-eat-test--replay
+   40 6
+   '("\e[?1049h[0] 0:bash*" (:wait 100) (:speech)
+     "\r\nhost$ echo done" (:wait 100)
+     (:key ?\r) "\r\ndone\r\nhost$ " (:wait 100) (:speech "done" ready)
+     (:sent "\r"))))
+
 (ert-deftest emacsvox-eat-alternate-shell-top-bar ()
   "Read the reply, clear and completion without a changing top status line."
   (emacsvox-eat-test--replay
