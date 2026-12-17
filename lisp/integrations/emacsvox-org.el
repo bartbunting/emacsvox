@@ -1294,9 +1294,24 @@ selection includes its newline.  The loop saves and restores point."
             (put-text-property pos end emacsvox-aural-facts-property '(:role org-agenda-entry) line))
           (setq pos end)))
       (setq text line))
+    (setq text (emacsvox-org--agenda-time-text text))
     (if-let* ((mark (emacsvox-org--agenda-mark start)))
         (emacsvox-org--agenda-marked-line text start mark)
-      (emacsvox-org--agenda-time-text text))))
+      text)))
+
+(defun emacsvox-org--agenda-event-time (text)
+  "Omit grid filler from the generated time before the heading in TEXT."
+  (if-let* ((raw (get-text-property 0 'time text))
+            ((stringp raw))
+            (time (string-trim raw))
+            ((string-match "[-.─-╿]\\{2,\\}\\'" time))
+            (offset (match-beginning 0))
+            (start (string-search time text))
+            (end (+ start (length time)))
+            (heading (text-property-any 0 (length text) 'org-heading t text))
+            ((<= end heading)))
+      (concat (substring text 0 (+ start offset)) (substring text end))
+    text))
 
 (defun emacsvox-org--agenda-time-text (text)
   "Read generated times in TEXT, keeping event text as written."
@@ -1315,7 +1330,12 @@ selection includes its newline.  The loop saves and restores point."
             (setq event t)))
         (setq position (1+ position)))
       (if (and (or grid now) (not event)
-               (string-match "\\`[ \t]*\\([0-9]\\{1,2\\}\\):\\([0-9]\\{2\\}\\)\\(?:[ \t]\\|\\'\\)" text)
+               (string-match
+                (rx string-start (* blank)
+                    (group digit (? digit)) ":" (group digit digit)
+                    (? (group (or "am" "pm")))
+                    (or blank (in "-.─-╿") string-end))
+                text)
                (< (string-to-number (match-string 1 text)) 24)
                (< (string-to-number (match-string 2 text)) 60))
           (let* ((hour (string-to-number (match-string 1 text)))
@@ -1325,10 +1345,11 @@ selection includes its newline.  The loop saves and restores point."
                                  (if now "Now, " "")
                                  (let ((h (% hour 12))) (if (= h 0) 12 h))
                                  (if (= minute 0) "" (format ":%02d" minute))
-                                 (if (< hour 12) "am" "pm"))))
+                                 (or (match-string-no-properties 3 text)
+                                     (if (< hour 12) "am" "pm")))))
             (add-text-properties 0 (length spoken) properties spoken)
             spoken)
-        text))))
+        (if event (emacsvox-org--agenda-event-time text) text)))))
 
 (defun emacsvox-org--agenda-mode-setup ()
   "Use agenda-aware presentation for ordinary line reading."
