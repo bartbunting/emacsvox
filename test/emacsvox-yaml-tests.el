@@ -50,22 +50,39 @@
         (should-not (string-search "\"Q\"" copy))))))
 
 (ert-deftest emacsvox-yaml-backspace-distinguishes-indent-changes ()
-  "Backspace can reinsert all indentation, or even increase it."
+  "Report the final indentation after Backspace, including signed counts."
   (dolist (case '(("    last" 0 "    last" nil)
-                  ("    last" -1 "      last" nil)
-                  ("   last" 0 "  last" "space")
-                  ("    last" nil "  last" "space")
-                  ("  last" 2 "last" "space")))
+                  ("    last" -1 "      last" "Indent 6")
+                  ("   last" 0 "  last" "Indent 2")
+                  ("    last" nil "  last" "Indent 2")
+                  ("  last" 2 "last" "Indent 0")
+                  (" last" nil "last" "Indent 0")))
     (ert-info ((format "%S" case))
       (with-temp-buffer
         (yaml-mode)
         (setq-local yaml-indent-offset 2)
         (insert (car case))
         (back-to-indentation)
-        (let ((facts (emacsvox-test--check-deletion
-                      'yaml (key-binding (kbd "DEL")) (nth 1 case)
-                      (nth 2 case) (nth 3 case))))
-          (when facts (should (eq 'indentation (plist-get facts :syntax-role)))))))))
+        (let* ((before (current-indentation))
+               (out (emacsvox-test--command-output (key-binding (kbd "DEL"))
+                                                    (nth 1 case)))
+               (wire (car out)) (plans (cadr out)))
+          (should (equal (buffer-string) (nth 2 case)))
+          (if (not (nth 3 case))
+              (progn (should-not plans) (should-not (string-match-p "^[tql] " wire)))
+            (should (= 1 (length plans)))
+            (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (eq 'indentation (plist-get facts :syntax-role)))
+              (should (memq 'object-changed (plist-get facts :events)))
+              (should (string-search (concat "q {" (nth 3 case) " ") wire))
+              (if (< (current-indentation) before)
+                  (progn
+                    (should (eq 'dedent-line (plist-get facts :code-edit-kind)))
+                    (should (eq 'deletion (plist-get facts :edit-operation)))
+                    (should (string-match-p "^t [0-9]+" wire)))
+                (should (eq 'indent-line (plist-get facts :code-edit-kind)))
+                (should-not (plist-get facts :edit-operation))
+                (should-not (string-match-p "^t " wire))))))))))
 
 (ert-deftest emacsvox-yaml-backspace-calls-original-once ()
   "A custom function can ignore the count or leave the text alone."

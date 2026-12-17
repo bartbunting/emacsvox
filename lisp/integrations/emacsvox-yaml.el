@@ -71,19 +71,20 @@
     (emacsvox--code-deletion-around 'yaml 'yaml-electric-backspace orig-fun args))
    (t
     ;; YAML removes all indentation before setting the new amount.
-    (let ((indent (current-indentation)))
+    (let ((before (current-indentation)))
       (emacsvox--deletion-around
        'yaml-electric-backspace orig-fun args nil
        (lambda (removed)
-         (when (< (current-indentation) indent)
-           (let ((facts '(:role code-construct :events (object-changed)
-                          :syntax-role indentation :code-edit-kind dedent-line
-                          :edit-operation deletion))
-                 (text (emacsvox--deletion-text
-                        removed (and (> (length removed) 1) (tts-char-to-speech ?\s)))))
-             (if text
-                 (emacsvox-aural-submit text :module 'yaml :facts facts :occasion 'edit)
-               (emacsvox-aural-submit-actions :module 'yaml :facts facts :occasion 'edit))))))))))
+         (let ((after (current-indentation)))
+           (unless (= before after)
+             (emacsvox-aural-submit
+              (emacsvox--deletion-text removed (format "Indent %d" after))
+              :module 'yaml :occasion 'edit
+              :facts (append '(:role code-construct :events (object-changed)
+                               :syntax-role indentation)
+                             (if (< after before)
+                                 '(:code-edit-kind dedent-line :edit-operation deletion)
+                               '(:code-edit-kind indent-line))))))))))))
 
 (defun emacsvox--advice-yaml-electric-bar-and-angle-after (&rest _)
   "speak."
