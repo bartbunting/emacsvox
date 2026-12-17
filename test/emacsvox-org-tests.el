@@ -675,7 +675,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-timestamp-down org-timestamp-up
     org-eval-in-calendar
     org-agenda-next-date-line org-agenda-previous-date-line
-    org-agenda-next-item org-agenda-previous-item
     org-agenda-end-of-line org-agenda-recenter
     org-agenda-show-and-scroll-up org-agenda-show-scroll-down
     org-agenda-goto-mouse org-agenda-show-mouse org-agenda-goto-today
@@ -2419,35 +2418,116 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           :org-action indirect-buffer-opened)
          navigation nil "Cloned * Cloned heading"))))))
 
+(ert-deftest emacsvox-org-agenda-navigation-includes-the-outline-once ()
+  "Read the whole enabled outline with its row, preserving source protections."
+  (dolist (mode '(t title nil))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (source)
+       (let ((org-agenda-show-outline-path mode)
+             (file (file-name-nondirectory (buffer-file-name source))))
+         (with-current-buffer source
+           (goto-char 1)
+           (font-lock-ensure)
+           (save-excursion
+             (search-forward "Bananas") (beginning-of-line)
+             (emacsvox-org-refresh-aural-heading))
+           (with-silent-modifications
+             (dotimes (_ 2)
+               (search-forward "Mango")
+               (put-text-property (- (point) 5) (point) 'secret ?x))
+             (search-forward "Muted")
+             (put-text-property (- (point) 5) (point) 'personality 'inaudible))
+           (goto-char 1) (search-forward "Projects")
+           (org-fold-hide-subtree))
+         (org-todo-list)
+         (dolist (messages '(t nil))
+           (goto-char 1) (search-forward "Apples") (beginning-of-line)
+           (let ((emacsvox-speak-messages messages)
+                 (expected (and messages mode t)))
+             (pcase-let* ((`(,wire ,plans ,history)
+                           (emacsvox-test--org-command-output (key-binding "n") nil t))
+                          (plan (car (last plans)))
+                          (facts (emacsvox-aural-concrete-plan-facts plan)))
+               (should (= (length history) 1))
+               (should (string-search "Bananas" wire))
+               (should (eq expected (and (string-search "Projects" wire) t)))
+               (when expected
+                 (should (string-search (if (eq mode 'title) "Green Book" file) wire))
+                 (should (string-search "Instructions" wire))
+                 (should (string-search "Tail" wire)))
+               (should-not (string-search "Mango" (format "%S" (list wire history))))
+               (should-not (string-search "Muted" wire))
+               (should (eq (plist-get facts :role) 'org-agenda-entry))
+               (should-not (plist-get facts :level))
+               (should-not (plist-get facts :visibility))
+               (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                              (list 'org-agenda-entry (line-beginning-position)))))))))
+     (concat "#+TITLE: Mango Green Book\n* TODO Apples\n* Projects\n"
+             "** [[https://example.org/][Instructions]] [1/3]\n"
+             "*** Mango Muted " (make-string 99 ?a) " Tail\n**** TODO Bananas\n"))))
+
+(ert-deftest emacsvox-org-agenda-item-boundaries ()
+  "A failed step or a move to the empty end of the list has no selection cue."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (dolist (step '(("Apples" "P" "Beginning of agenda")
+                     ("Bananas" "N" "End of agenda")
+                     ("Bananas" "n" "End of agenda")))
+       (goto-char (point-min))
+       (search-forward (car step))
+       (beginning-of-line)
+       (let ((start (point)))
+         (pcase-let ((`(,wire ,plans ,history)
+                      (emacsvox-test--org-command-output (key-binding (nth 1 step)) nil t)))
+           (should (= (point) (if (equal (nth 1 step) "n") (point-max) start)))
+           (should (= 1 (length history)))
+           (should (equal (emacsvox-test--org-queued-words wire) (split-string (nth 2 step))))
+           (should-not (string-search "/select-object." wire))
+           (should (equal (emacsvox-aural-concrete-plan-facts (car plans))
+                          '(:role org-content)))))))))
+
+(ert-deftest emacsvox-org-agenda-navigation-prefix-results ()
+  "Use the actual destination, including no motion for a nonpositive item count."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (dolist (step '(("N" 2 "Cherries" t) ("n" -1 "Bananas" t)
+                     ("N" -1 "Bananas" nil) ("P" 0 "Bananas" nil)
+                     ("n" 0 "Bananas" nil) ("P" 4 "Apples" t)))
+       (pcase-let* ((`(,key ,prefix ,title ,moved) step)
+                    (`(,wire ,plans) (emacsvox-test--org-command-output (key-binding key) prefix))
+                    (plan (car (last plans)))
+                    (facts (emacsvox-aural-concrete-plan-facts plan)))
+         (should (string-search title (thing-at-point 'line t)))
+         (should (string-search title wire))
+         (should (eq moved (and (string-search "/select-object." wire) t)))
+         (should (equal (plist-get facts :events) (when moved '(focus-entered))))
+         (should (eq (plist-get facts :org-action) (when moved 'agenda-navigation)))
+         (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                        (list 'org-agenda-entry (line-beginning-position)))))))
+   "* TODO Apples\n* TODO Bananas\n* TODO Cherries\n"))
+
 (ert-deftest emacsvox-org-agenda-navigation-is-one-native-submission ()
   "Agenda navigation submits the destination and leading cue together."
-  (dolist (target '(org-agenda-next-line org-agenda-previous-line))
+  (dolist (target '(org-agenda-next-line org-agenda-previous-line
+                    org-agenda-next-item org-agenda-previous-item))
     (should (advice-member-p (intern (format "emacsvox--advice-%s-around" target)) target)))
-  (with-temp-buffer
-    (insert "Agenda entry")
-    (goto-char (point-min))
-    (let* ((ems--interactive-fn-name 'org-agenda-next-line)
-           (submissions
-            (emacsvox-test--capture-org-submissions
-              (emacsvox--advice-org-agenda-previous-line-around #'ignore)
-              (emacsvox--advice-org-agenda-next-line-around #'ignore)))
-           (arguments (cdar submissions))
-           (action
-            (car (plist-get arguments :compatibility-actions))))
-      (should (= (length submissions) 1))
-      (should
-       (equal
-        (plist-get arguments :facts)
-        '(:role org-agenda-entry :events (focus-entered)
-          :org-action agenda-navigation)))
-      (should
-       (eq
-        (emacsvox-aural-compatibility-action-value action)
-        'select-object))
-      (should
-       (eq
-        (emacsvox-aural-compatibility-action-phase action)
-        'before)))))
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (let* ((submissions (emacsvox-test--capture-org-submissions
+                          (call-interactively (key-binding "n"))))
+            (arguments (cdar submissions))
+            (action (car (plist-get arguments :compatibility-actions))))
+       (should (= (length submissions) 1))
+       (should (string-search "Bananas" (caar submissions)))
+       (should (equal (plist-get arguments :facts)
+                      '(:role org-agenda-entry :events (focus-entered)
+                        :org-action agenda-navigation)))
+       (should (eq (emacsvox-aural-compatibility-action-value action) 'select-object))
+       (should (eq (emacsvox-aural-compatibility-action-phase action) 'before))))))
 
 (ert-deftest emacsvox-org-agenda-todo-reports-the-task-once ()
   "Keep a single task's result distinct from an unchanged state."
@@ -2630,10 +2710,10 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
            (progn
              ;; Simulate the failed step even on an Org that advances.
              (let ((emacsvox-org--agenda-region-buffer (current-buffer)))
-               (emacsvox--advice-org-agenda-next-item-around #'ignore 1)
+               (emacsvox-org--guard-agenda-step #'ignore 1)
                (should (eobp)))
              (goto-char here)
-             (emacsvox--advice-org-agenda-next-item-around #'ignore 1)
+             (emacsvox-org--guard-agenda-step #'ignore 1)
              (should (= here (point)))
              (with-temp-buffer
                (insert-file-contents file)

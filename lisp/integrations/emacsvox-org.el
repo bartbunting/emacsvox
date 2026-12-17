@@ -1232,7 +1232,7 @@ legacy Org completion feedback did."
   (let ((emacsvox-org--agenda-region-buffer (current-buffer)))
     (apply original arguments)))
 
-(defun emacsvox--advice-org-agenda-next-item-around (original count)
+(defun emacsvox-org--guard-agenda-step (original count)
   "End a selection if Org cannot advance to another item.
 Org through 9.8.13 can process the last task forever when the
 selection includes its newline.  The loop saves and restores point."
@@ -1251,7 +1251,7 @@ selection includes its newline.  The loop saves and restores point."
 (advice-add 'org-agenda-do-in-region :around
             #'emacsvox--advice-org-agenda-do-in-region-around '((name . emacsvox)))
 (advice-add 'org-agenda-next-item :around
-            #'emacsvox--advice-org-agenda-next-item-around '((name . emacsvox-org-region)))
+            #'emacsvox-org--guard-agenda-step '((name . emacsvox-org-region)))
 
 (defun emacsvox-org--agenda-mark (position)
   "Return the bulk mark displayed at POSITION, if any."
@@ -1282,6 +1282,18 @@ selection includes its newline.  The loop saves and restores point."
 (defun emacsvox-org--agenda-reading-text (text start _end unit)
   "Read marks and grid times in TEXT at START only for a whole line UNIT."
   (if (not (eq unit 'line)) text
+    ;; Keep heading levels and folds on the source outline when Org
+    ;; copies a fontified heading into the agenda.
+    (let ((pos 0) (line text))
+      (while (< pos (length text))
+        (let ((end (next-single-property-change pos emacsvox-aural-facts-property text
+                                                 (length text))))
+          (when (eq (plist-get (get-text-property pos emacsvox-aural-facts-property text)
+                               :role) 'heading)
+            (when (eq line text) (setq line (copy-sequence text)))
+            (put-text-property pos end emacsvox-aural-facts-property '(:role org-agenda-entry) line))
+          (setq pos end)))
+      (setq text line))
     (if-let* ((mark (emacsvox-org--agenda-mark start)))
         (emacsvox-org--agenda-marked-line text start mark)
       (emacsvox-org--agenda-time-text text))))
@@ -1328,34 +1340,100 @@ selection includes its newline.  The loop saves and restores point."
 
 ;; AGENDA NAVIGATION
 
+(defun emacsvox-org--agenda-path-title ()
+  "Read the TITLE keywords Org used for the outline, with source properties."
+  (let ((case-fold-search t) titles)
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward "^[ \t]*#\\+title:[ \t]*\\(.*\\)$" nil t)
+        (push (string-trim (emacsvox-org--agenda-source-text (match-beginning 1) (match-end 1)))
+              titles)))
+    (when-let* ((title (string-trim (string-join (nreverse titles) " ")))
+                ((not (string-empty-p title))))
+      title)))
+
+(defun emacsvox-org--agenda-path (mode)
+  "Return the complete path for the row at point, respecting outline MODE.
+Org's echo-area version drops source properties and truncates at the frame edge."
+  (when-let* ((marker (org-get-at-bol 'org-marker))
+              ((marker-buffer marker)))
+    (org-with-point-at marker
+      (let* ((file (buffer-file-name (buffer-base-buffer)))
+             (name (and file (or (and (eq mode 'title) (emacsvox-org--agenda-path-title))
+                                 (file-name-nondirectory file))))
+             (case-fold-search nil)
+             parents)
+        (while (org-up-heading-safe)
+          (when (and (looking-at org-complex-heading-regexp) (match-beginning 4))
+            (let ((heading (emacsvox-org--agenda-source-text (match-beginning 4) (match-end 4))))
+              ;; Follow Org's outline display for links and statistics cookies.
+              (push (string-trim
+                     (org-link-display-format
+                      (replace-regexp-in-string
+                       "\\[[0-9]+%\\]\\|\\[[0-9]+/[0-9]+\\]" "" heading)))
+                    parents))))
+        (emacsvox-aural--feedback-copy
+         (org-format-outline-path parents most-positive-fixnum name ", "))))))
+
+(defun emacsvox-org--agenda-row (moved &optional cue outline)
+  "Read the current row with its identity.  A real move can add CUE and OUTLINE."
+  (let* ((line (emacsvox-org--line-content))
+         (path (and moved outline (emacsvox-org--agenda-path outline)))
+         (text (if (and path (not (string-empty-p path))) (concat line ", " path) line)))
+    (emacsvox-org--submit-text
+     (propertize text emacsvox-aural-object-property
+                 (list 'org-agenda-entry (line-beginning-position)))
+     (emacsvox-org--feedback-facts
+      'org-agenda-entry (and moved 'focus-entered) (and moved 'agenda-navigation))
+     (if moved 'navigation 'inspection) (and moved cue))))
+
+(defun emacsvox-org--agenda-navigate (command original arguments)
+  "Run COMMAND and distinguish the destination from a failed item step."
+  (let ((start (line-beginning-position))
+        (item (memq command '(org-agenda-next-item org-agenda-previous-item)))
+        (display (symbol-function 'org-display-outline-path))
+        outline)
+    (prog1
+        (cl-letf (((symbol-function 'org-display-outline-path)
+                   (lambda (&rest options)
+                     (when (and emacsvox-speak-messages (not (nth 3 options)))
+                       (setq outline (car options)))
+                     (let ((emacsvox-speak-messages nil))
+                       (apply display options)))))
+          (if item (apply original arguments)
+            ;; Org calls ordinary line movement interactively.  Only the
+            ;; agenda command should speak the line and play the cue.
+            (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
+                      ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
+              (apply original arguments))))
+      (let ((moved (/= start (line-beginning-position))))
+        (cond
+         ((= (line-beginning-position) (point-max))
+          (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation))
+         ((and item (not moved) (> (car arguments) 0))
+          (emacsvox-org--submit-text
+           (if (eq command 'org-agenda-next-item) "End of agenda" "Beginning of agenda")
+           '(:role org-content) 'navigation))
+         (t (emacsvox-org--agenda-row moved 'select-object outline)))))))
+
 (cl-loop
- for target in '(org-agenda-next-line org-agenda-previous-line)
+ for target in '(org-agenda-next-line org-agenda-previous-line
+                 org-agenda-next-item org-agenda-previous-item)
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
      (defun ,function (original &rest arguments)
        "Move through the agenda and announce the destination once."
-       (if (not (ems-interactive-p ',target))
-           (apply original arguments)
-         (prog1
-             ;; Org calls ordinary line movement interactively.  The outer
-             ;; agenda command owns its line feedback, including the cue.
-             (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
-                       ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
-               (apply original arguments))
-           (emacsvox-org--submit-text
-            (emacsvox-org--line-content)
-            (emacsvox-org--feedback-facts
-             'org-agenda-entry 'focus-entered 'agenda-navigation)
-            'navigation 'select-object))))
+       (if (ems-interactive-p ',target)
+           (emacsvox-org--agenda-navigate ',target original arguments)
+         (apply original arguments)))
      (advice-add ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
  for target in
  '(
    org-agenda-next-date-line org-agenda-previous-date-line
-   org-agenda-next-item org-agenda-previous-item
    org-agenda-end-of-line org-agenda-recenter
    org-agenda-show-and-scroll-up org-agenda-show-scroll-down
    org-agenda-goto-mouse org-agenda-show-mouse
@@ -1499,11 +1577,7 @@ The source can be folded.  Keep independent hiding and password masks."
         (emacsvox-aural-submission-interruption-policy 'none))
     (if (eobp)
         (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation)
-      (emacsvox-org--submit-text
-       (propertize (emacsvox-org--line-content) emacsvox-aural-object-property
-                   (list 'org-agenda-entry (line-beginning-position)))
-       (emacsvox-org--feedback-facts 'org-agenda-entry 'focus-entered 'agenda-navigation)
-       'navigation))))
+      (emacsvox-org--agenda-row t))))
 
 (defun emacsvox-org--change-agenda-marks (command original arguments)
   "Report marks changed by COMMAND when calling ORIGINAL with ARGUMENTS."
