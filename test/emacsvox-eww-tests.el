@@ -1825,8 +1825,8 @@
     (save-window-excursion
       (with-temp-buffer
         (switch-to-buffer (current-buffer))
-        (let ((eww-mode-hook nil) (eww-retrieve-command nil)
-              (emacsvox-eww-post-hook nil) (eww-auto-rename-buffer nil)
+        (let ((eww-mode-hook '(emacsvox-eww--setup-renderers))
+              (eww-retrieve-command nil) (emacsvox-eww-post-hook nil) (eww-auto-rename-buffer nil)
               (emacsvox-eww-rename-buffer nil)
               (page (expand-file-name "filter.html" directory)))
           (eww-mode)
@@ -2062,6 +2062,82 @@ With MULTI, supply a universal prefix.  Return speech and plans."
        (should (eq page eww-data))
        (should (= here (point)))
        (should (string-search "Visible" (buffer-string)))))))
+
+(ert-deftest emacsvox-eww-media-keys-reach-the-nearest-playable-link ()
+  "Visit each clip in page order.  Semicolon must play that clip."
+  (let ((shr-use-xwidgets-for-media nil)
+        (shr-use-fonts nil))
+    (emacsvox-test--eww-filter-page
+     (concat "<p>Start</p><p>One <video src='first.mp4'></video></p>"
+             "<p>Two <audio src='second.ogg'></audio>"
+             "<audio><source src='third.ogg' type='audio/ogg'></audio></p><p>End</p>")
+     (lambda ()
+       (let ((next (key-binding (kbd ";")))
+             (previous (key-binding (kbd "M-;")))
+             played)
+         (cl-letf (((symbol-function 'emacsvox-empv-play-url)
+                    (lambda (url) (setq played (file-name-nondirectory url)))))
+           (cl-labels
+               ((visit (command clip)
+                  (emacsvox-test--eww-output (lambda () (call-interactively command)))
+                  (should (looking-at "\\[\\(video\\|audio\\)\\]"))
+                  (should (eq (key-binding (kbd ";")) 'emacsvox-eww-play-audio/video))
+                  (setq played nil)
+                  (emacsvox-test--eww-output
+                   (lambda () (call-interactively (key-binding (kbd ";")))))
+                  (should (equal played clip)))
+                (boundary (command)
+                  (let ((start (point)))
+                    (should-error (call-interactively command) :type 'user-error)
+                    (should (= start (point))))))
+             (visit next "first.mp4")
+             (forward-char 2)
+             (boundary previous)
+             (visit next "second.ogg")
+             (visit next "third.ogg")
+             (boundary next)
+             (goto-char (point-max))
+             (visit previous "third.ogg")
+             (forward-char 2)
+             (visit previous "second.ogg")
+             (visit previous "first.mp4")
+             (boundary previous))))))))
+
+(ert-deftest emacsvox-eww-media-skips-missing-and-blank-sources ()
+  "A placeholder with no source must never offer the page itself for playback."
+  (let ((shr-use-xwidgets-for-media nil))
+    (emacsvox-test--eww-filter-page
+     (concat "<p>Start</p><p><audio></audio><video src=' '></video></p>"
+             "<p>Clip <audio src='real.ogg'></audio></p>")
+     (lambda ()
+       (let ((next (key-binding (kbd ";"))))
+         (dolist (name '("audio" "video"))
+           (search-forward name)
+           (should-not (eq (key-binding (kbd ";")) 'emacsvox-eww-play-audio/video)))
+         (goto-char (point-min))
+         (emacsvox-test--eww-output (lambda () (call-interactively next)))
+         (should (equal (file-name-nondirectory (get-text-property (point) 'shr-url))
+                        "real.ogg")))))))
+
+(ert-deftest emacsvox-eww-media-play-requires-an-actual-destination ()
+  "Refuse an empty media tag and still play a regular link on request."
+  (emacsvox-test--eww-filter-page
+   "<p>Start</p><audio></audio><p><a href='track.mp3'>Sound</a></p>"
+   (lambda ()
+     (let (played)
+       (cl-letf (((symbol-function 'emacsvox-empv-play-url)
+                  (lambda (url) (push (file-name-nondirectory url) played))))
+         (dolist (word '("Sta" "[aud" "Soun"))
+           (search-forward word)
+           (let ((wire (car (emacsvox-test--eww-output
+                             (lambda ()
+                               (call-interactively #'emacsvox-eww-play-audio/video))))))
+             (if (equal word "Soun")
+                 (progn
+                   (should (equal played '("track.mp3")))
+                   (should (string-match-p "button" wire)))
+               (should-not played)
+               (should-not (string-match-p "button" wire))))))))))
 
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."

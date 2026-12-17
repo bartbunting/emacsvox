@@ -1336,29 +1336,29 @@ For a TRANSIENT buffer release its generated HTML file after use."
     map)
   "Keymap used on audio elements.")
 
+(defun emacsvox-eww--render-media (dom render)
+  "Use RENDER for DOM and offer playback only on a media link."
+  (let ((start (point))
+        (tag (dom-tag dom))
+        (source (or (dom-attr dom 'src) (car (shr--extract-best-source dom)))))
+    (funcall render dom)
+    ;; With no source SHR can expand the empty URL to the page itself.
+    ;; Keep the tag for inspection, including on an embedded widget.
+    (put-text-property start (point) tag (cons 'shr-tag start))
+    (when (and (stringp source) (not (string-blank-p source))
+               (get-text-property start 'shr-url))
+      (add-text-properties
+       start (point)
+       (list 'keymap emacsvox-eww-audio-keymap 'help-echo "; to play"
+             'emacsvox-eww-media (cons tag start))))))
+
 (defun emacsvox-eww-tag-audio (dom)
-  "Tag audio , then render."
-  
-  (let ((start (point)))
-    (shr-tag-audio dom)
-    (add-text-properties
-     start (point)
-     (list
-      'keymap emacsvox-eww-audio-keymap
-      'help-echo "; to play"
-      'audio 'shr-tag))))
+  "Render the audio element DOM."
+  (emacsvox-eww--render-media dom #'shr-tag-audio))
 
 (defun emacsvox-eww-tag-video (dom)
-  "Tag video tag, then render."
-  
-  (let ((start (point)))
-    (shr-tag-video dom)
-    (add-text-properties
-     start (point)
-     (list
-      'keymap emacsvox-eww-audio-keymap
-      'help-echo "; to play"
-      'video 'shr-tag))))
+  "Render the video element DOM."
+  (emacsvox-eww--render-media dom #'shr-tag-video))
 
 (defun emacsvox-eww-tag-article (dom)
   "Tag article, then render."
@@ -1944,29 +1944,27 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
 
 ;;;  Element Navigation:
 
-(defun emacsvox-eww-next-audio/video ()
-  "Next audio element."
-  (interactive)
-  (let ((target
-         (or (next-single-property-change (point) 'audio)
-             (next-single-property-change (point) 'video))))
-    (unless target  (user-error   "No  audio/video elements"))
-    (goto-char target)
+(defun emacsvox-eww--move-media (backward)
+  "Go to the nearest playable media link, searching in reverse if BACKWARD."
+  (let ((match (save-excursion
+                 (if backward
+                     (text-property-search-backward 'emacsvox-eww-media nil nil t)
+                   (text-property-search-forward 'emacsvox-eww-media nil nil t)))))
+    (unless match (user-error "No audio/video elements"))
+    (goto-char (prop-match-beginning match))
     (emacsvox-speak-line)
     (tts-notify "Press ; to play")
     (emacsvox-icon 'large-movement)))
 
-(defun emacsvox-eww-previous-audio/video ()
-  "Previous audio element."
+(defun emacsvox-eww-next-audio/video ()
+  "Go to the next audio or video link."
   (interactive)
-  (let ((target
-         (or (previous-single-property-change (point) 'audio)
-             (previous-single-property-change (point) 'video))))
-    (unless target  (user-error   "No  audio/video elements"))
-    (goto-char target)
-    (emacsvox-speak-line)
-    (tts-notify "Press ; to play")
-    (emacsvox-icon 'large-movement)))
+  (emacsvox-eww--move-media nil))
+
+(defun emacsvox-eww-previous-audio/video ()
+  "Go to the previous audio or video link."
+  (interactive)
+  (emacsvox-eww--move-media t))
 
 (defvar emacsvox-eww-el-nav-history nil
   "History for element navigation.")
@@ -2947,12 +2945,16 @@ Use \\[emacsvox-eww-restore] to return to the previous view."
 ;;; Audio element at point:
 
 (defun emacsvox-eww-play-audio/video ()
-  "Play audio/video tag at point"
+  "Play the media or linked URL at point."
   (interactive)
-  (emacsvox-icon 'button)
-  (let ((url (get-text-property (point ) 'shr-url)))
-    (if url
-        (emacsvox-empv-play-url url)
+  (let ((url (get-text-property (point) 'shr-url)))
+    (if (and (stringp url) (not (string-blank-p url))
+             (or (get-text-property (point) 'emacsvox-eww-media)
+                 (not (or (get-text-property (point) 'audio)
+                          (get-text-property (point) 'video)))))
+        (progn
+          (emacsvox-icon 'button)
+          (emacsvox-empv-play-url url))
       (message "No URL here to play"))))
 
 (put 'emacsvox-eww-play-audio/video 'repeat-map 'empv-map)
