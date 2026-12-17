@@ -176,8 +176,10 @@
        'smartparens text (list :role 'code-operation :code-operation-kind target)))
     (car copy)))
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
 (defun emacsvox-smartparens--report-kill (target &optional text)
-  "Present the deletion made by TARGET, including TEXT when known."
+  "Report the deletion made by TARGET, or the resulting line after a splice."
   (let ((facts (list :role 'code-construct :events '(object-changed)
                      :code-edit-kind target))
         (actions (list (emacsvox-aural-compatibility-icon 'delete-object))))
@@ -185,29 +187,42 @@
         (emacsvox-aural-submit
          (emacsvox-speak--copy-content text text)
          :module 'smartparens :occasion 'edit :facts facts :compatibility-actions actions)
-      (emacsvox-aural-submit-actions
-       :module 'smartparens :occasion 'edit :facts facts :compatibility-actions actions))))
+      (let ((emacsvox-aural-submission-module 'smartparens)
+            (emacsvox-aural-submission-occasion 'edit)
+            (emacsvox-aural-submission-facts facts)
+            (emacsvox-aural-submission-lane 'main)
+            (emacsvox-aural-submission-delivery-policy 'replaceable)
+            (emacsvox-aural-submission-replacement-key target)
+            (emacsvox-aural-submission-interruption-policy 'lane))
+        (emacsvox-speak--present-physical-line nil actions)))))
 
 (defun emacsvox--advice-sp--splice-sexp-do-killing-around
     (original from to &rest arguments)
-  "Keep protection on the text ORIGINAL retains between FROM and TO.
-Smartparens can pass the bounds in either order.  Restore the masks
+  "Keep masks and voices on text ORIGINAL retains between FROM and TO.
+Smartparens can pass the bounds in either order.  Restore these properties
 on insertion, before reindentation moves words in a multiline expression.
 Pass ARGUMENTS and the original bounds to Smartparens unchanged."
   (let ((source (current-buffer))
         (mask (emacsvox-aural-source-substring from to)))
-    (if (not (emacsvox--protected-deletion-p mask))
+    (if (not (or (emacsvox--protected-deletion-p mask)
+                 (text-property-not-all 0 (length mask) 'personality nil mask)))
         (apply original from to arguments)
-      (let* ((kept (buffer-substring-no-properties from to))
+      (let* ((kept (buffer-substring from to))
              (restore
               (lambda (beg end old)
                 (when (and kept (eq source (current-buffer)) (zerop old)
                            (= (- end beg) (length kept))
                            (equal kept (buffer-substring-no-properties beg end)))
-                  (setq kept nil)
-                  (emacsvox--restore-inserted-masks beg mask))))
-             (after-change-functions (cons restore after-change-functions)))
-        (apply original from to arguments)))))
+                  (emacsvox--restore-inserted-masks beg mask)
+                  (emacsvox--restore-inserted-voices beg end kept)
+                  (setq kept nil)))))
+        (unwind-protect
+            (progn
+              (add-hook 'after-change-functions restore nil t)
+              (apply original from to arguments))
+          (when (buffer-live-p source)
+            (with-current-buffer source
+              (remove-hook 'after-change-functions restore t))))))))
 
 (push '(sp--splice-sexp-do-killing :around
         emacsvox--advice-sp--splice-sexp-do-killing-around)
@@ -235,13 +250,15 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
                        :syntax-role (if word 'word 'symbol)
                        :code-edit-kind (if word 'kill-word 'kill-symbol))
           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object)))))))
-   ((memq target '(sp-splice-sexp-killing-around sp-splice-sexp-killing-forward
-                   sp-splice-sexp-killing-backward))
+   ((memq target '(sp-raise-sexp sp-splice-sexp-killing-around
+                   sp-splice-sexp-killing-forward sp-splice-sexp-killing-backward))
     ;; Splicing can delete the whole list and reinsert the part to keep.
     ;; Neither the temporary deletion nor an old kill describes the edit.
     (ems-interactive-p target)
     (let ((tick (buffer-chars-modified-tick)))
-      (prog1 (apply original arguments)
+      ;; Smartparens suppresses its indentation messages.  Keep the
+      ;; corresponding progress sound out of the edit confirmation too.
+      (prog1 (let ((emacsvox-use-icons nil)) (apply original arguments))
         (unless (= tick (buffer-chars-modified-tick))
           (emacsvox-smartparens--report-kill target)))))
    (t
@@ -252,8 +269,9 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
 (dolist (target '(sp-kill-word sp-backward-kill-word sp-kill-symbol sp-backward-kill-symbol
                   sp-kill-whole-line sp-kill-region sp-backward-kill-sexp
                   sp-splice-sexp-killing-around sp-splice-sexp-killing-backward
-                  sp-splice-sexp-killing-forward sp-kill-sexp sp-kill-hybrid-sexp
-                  sp-copy-sexp sp-backward-copy-sexp sp--kill-or-copy-region))
+                  sp-raise-sexp sp-splice-sexp-killing-forward sp-kill-sexp
+                  sp-kill-hybrid-sexp sp-copy-sexp sp-backward-copy-sexp
+                  sp--kill-or-copy-region))
   (let ((advice-function
          (intern (format "emacsvox--advice-%s-around" target))))
     (eval
@@ -286,7 +304,6 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
    sp-highlight-current-sexp sp-forward-whitespace
    sp-html-previous-tag sp-html-next-tag
    sp-next-sexp sp-previous-sexp
-   sp-raise-sexp
    sp-rewrap-sexp sp-swap-enclosing-sexp
    sp-ruby-forward-sexp sp-ruby-backward-sexp
    sp-select-next-thing sp-select-previous-thing

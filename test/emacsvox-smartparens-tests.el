@@ -358,6 +358,68 @@
               (dolist (text (cons (car capture) (cddr capture)))
                 (should-not (string-search "Reed" text))))))))))
 
+(ert-deftest emacsvox-smartparens-splice-retains-original-voices ()
+  "Retained words keep their explicit voices after a splice and reindent."
+  (dolist (voice '(voice-animate inaudible))
+    (dolist (case '((sp-splice-sexp-killing-around 6 nil)
+                    (sp-splice-sexp-killing-around 10 -1)
+                    (sp-splice-sexp-killing-forward 10 nil)
+                    (sp-splice-sexp-killing-backward 6 nil)
+                    (sp-raise-sexp 6 nil)))
+      (ert-info ((format "%S, %S" case voice))
+        (with-temp-buffer
+          (emacs-lisp-mode)
+          (smartparens-strict-mode 1)
+          (setq-local voice-lock-mode t)
+          (insert "(one Reed three)")
+          (put-text-property 6 10 'personality voice)
+          (goto-char (nth 1 case))
+          (let ((out (emacsvox-test--command-output (car case) (nth 2 case))))
+            (goto-char 1)
+            (search-forward "Reed")
+            (should (eq (get-text-property (1- (point)) 'personality) voice))
+            (let ((review (car (emacsvox-test--command-output 'emacsvox-speak-line))))
+              (if (eq voice 'inaudible)
+                  (progn
+                    (should-not (string-search "Reed" (car out)))
+                    (should-not (string-search "Reed" review)))
+                (should (string-search "Reed" review))))))))))
+
+(ert-deftest emacsvox-smartparens-splice-reports-the-result-once ()
+  "Both names for raising an expression announce one edit or stay quiet."
+  (pcase-dolist
+      (`(,command ,text ,position ,count ,result)
+       '((sp-splice-sexp-killing-around "a (one Reed three) b" 8 nil "a Reed b")
+         (sp-raise-sexp "a (one Reed three) b" 8 nil "a Reed b")
+         (sp-splice-sexp-killing-forward "(apple (one Reed three) orange)"
+                                        17 2 "apple one Reed")
+         (sp-splice-sexp-killing-backward "(one Reed three)" 6 nil "Reed three")
+         (sp-splice-sexp-killing-around "one Reed three" 5 nil nil)
+         (sp-raise-sexp "one Reed three" 5 nil nil)))
+    (ert-info ((format "%S in %s" command text))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (smartparens-strict-mode 1)
+        (insert text)
+        (goto-char position)
+        (pcase-let ((`(,wire ,plans . ,_)
+                     (emacsvox-test--command-output command count)))
+          (should (equal (buffer-string) (or result text)))
+          (if (not result)
+              (progn
+                (should-not plans)
+                (should-not (string-match-p "^[apqlt] " wire)))
+            (should (string-search (concat "q {" result " ") wire))
+            (should (= (length plans) 1))
+            (should (string-search "delete-object" wire))
+            (should-not (string-match-p "large-movement\\|time\\.ogg" wire))
+            (let ((context (emacsvox-aural-concrete-plan-context (car plans)))
+                  (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (eq (plist-get context :module) 'smartparens))
+              (should (eq (plist-get context :occasion) 'edit))
+              (should (eq (plist-get facts :code-edit-kind) command))
+              (should (memq 'object-changed (plist-get facts :events))))))))))
+
 (ert-deftest emacsvox-smartparens-splice-never-reviews-an-unrelated-kill ()
   "Splicing can replace the list in place without making a kill."
   (with-temp-buffer
