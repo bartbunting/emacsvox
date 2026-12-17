@@ -202,11 +202,9 @@
 ;; These elements often appear many times on a page, and can be
 ;; deeply nested, making it difficult to focus on the relevant
 ;; content on the page, e.g. news sites.
-;; Commands @code{emacsvox-eww-dive-into-div}
-;; help  in such cases, @kbd{C-d} renders the @code{div} containing
-;; point in a separate buffer
-;;  As with the filtering commands, @kbd{l} returns to the
-;; buffer where these commands were executed.
+;; Use @kbd{C-d} to focus on the innermost @code{div} at point.
+;; The section opens in the same EWW buffer.  Use @kbd{DEL} or
+;; @kbd{l} to return to the previous view.
 ;; Long-term users of Emacsvox who still remember Emacs-W3 will
 ;; recognize this as the @strong{focus} command implemented by
 ;; Emacsvox for W3.
@@ -2139,9 +2137,9 @@ A double universal prefix changes the setting on success."
               (let ((gap (1- (point))))
                 (skip-chars-forward " \t" end)
                 (when (> gap start)
-                  (dolist (tag (emacsvox-eww-here-tags))
+                  (dolist (tag (cons 'eww-dom (emacsvox-eww-here-tags)))
                     (let ((value (get-text-property (point) tag)))
-                      (when (eq (get-text-property (1- gap) tag) value)
+                      (when (and value (eq (get-text-property (1- gap) tag) value))
                         (put-text-property gap (point) tag value)))))))))))))
 
 (advice-add 'shr-fill-line :around #'emacsvox--advice-shr-fill-line-around
@@ -2894,8 +2892,8 @@ Value is specified as a position in the list of table cells.")
   "Render DOM once and cache it on the inserted div text."
   (let ((start (point))
         (result (funcall original dom)))
-    (unless (get-text-property start 'eww-dom)
-      (put-text-property start (point) 'eww-dom dom))
+    ;; A nested div has already recorded its own section.
+    (font-lock-fillin-text-property start (point) 'eww-dom dom)
     result))
 
 (advice-add
@@ -2904,10 +2902,12 @@ Value is specified as a position in the list of table cells.")
  '((name . emacsvox-div-dom)))
 
 (defun emacsvox-eww-dive-into-div ()
-  "Focus on current div by rendering it in a new buffer."
+  "Focus on the innermost div at point in this EWW buffer.
+Use \\[emacsvox-eww-restore] to return to the previous view."
   (interactive)
-  (cl-assert (memq 'div (emacsvox-eww-here-tags) ) t "No div here.")
   (let ((dom (get-text-property (point) 'eww-dom)))
+    (unless (and dom (memq 'div (emacsvox-eww-here-tags)))
+      (user-error "No div here."))
     (emacsvox-eww-view-helper
      (dom-html-from-nodes (list dom) (eww-current-url)))))
 

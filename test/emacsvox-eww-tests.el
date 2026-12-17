@@ -2013,6 +2013,56 @@ With MULTI, supply a universal prefix.  Return speech and plans."
          (emacsvox-test--eww-output (lambda () (call-interactively #'eww-forward-url)))
          (should (equal (split-string (buffer-string)) '("First"))))))))
 
+(ert-deftest emacsvox-eww-dive-follows-the-innermost-div ()
+  "Focus on a nested section or its parent, then return to the same text."
+  (let ((shr-width 22) (shr-use-fonts nil))
+    (emacsvox-test--eww-filter-page
+     (concat "<div><p>Intro</p><div><p>Target words that wrap onto another row."
+             "</p></div><p>Tail</p></div>"
+             "<div><div><p>Early</p></div><p>Later</p></div><p>Outside</p>")
+     (lambda ()
+       (let ((buffer (current-buffer)) (text (buffer-string)))
+         (pcase-dolist (`(,needle ,wrap ,start ,exclude)
+                        '(("Target" nil "Target" "Intro")
+                          ("Target" t "Target" "Tail")
+                          ("Tail" nil "Intro" "Early")
+                          ("Early" nil "Early" "Later")
+                          ("Later" nil "Early" "Outside")))
+           (goto-char (point-min))
+           (search-forward needle)
+           (backward-char)
+           (when wrap
+             (end-of-line)
+             (should (looking-at "\n[a-z]")))
+           (let* ((here (point))
+                  (wire (car (emacsvox-test--eww-output
+                              (lambda () (call-interactively (key-binding (kbd "C-d"))))))))
+             (should (eq buffer (current-buffer)))
+             (should (string-prefix-p start (string-trim (buffer-string))))
+             (should (string-search needle (buffer-string)))
+             (should-not (string-search exclude (buffer-string)))
+             (when (display-graphic-p)
+               (should (string-search start wire))
+               (should-not (string-search exclude wire)))
+             (emacsvox-test--eww-output
+              (lambda () (call-interactively (key-binding (kbd "DEL")))))
+             (should (= here (point)))
+             (should (equal (buffer-string) text)))))))))
+
+(ert-deftest emacsvox-eww-dive-requires-a-renderable-section ()
+  "A div marker without a source node must not open an empty view."
+  (emacsvox-test--eww-filter-page
+   "<div><p>Visible</p></div>"
+   (lambda ()
+     (search-forward "Vis")
+     (let ((inhibit-read-only t) (page eww-data) (here (point)))
+       (remove-text-properties (point-min) (point-max) '(eww-dom nil))
+       (should (memq 'div (emacsvox-eww-here-tags)))
+       (should-error (call-interactively (key-binding (kbd "C-d"))) :type 'user-error)
+       (should (eq page eww-data))
+       (should (= here (point)))
+       (should (string-search "Visible" (buffer-string)))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))
