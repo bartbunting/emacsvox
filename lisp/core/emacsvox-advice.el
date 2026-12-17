@@ -2333,7 +2333,7 @@ can prevent COMMAND from exposing the whole buffer."
  '((name . emacsvox)))
 
 (advice-add
- 'where-is :after #'emacsvox--advice-where-is-after
+ 'where-is :around #'emacsvox--advice-where-is-around
  '((name . emacsvox)))
 
 ;;;  apropos and friends

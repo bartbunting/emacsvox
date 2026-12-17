@@ -349,21 +349,42 @@ Emacs marks both the effective and the untranslated sequences."
         result)
     (apply original arguments)))
 
-(defun ems--get-where-is (cmd )
-  "Return string describing keys that invoke `cmd'. "
-  (let* ((keys (where-is-internal cmd overriding-local-map nil nil ))
-         (desc
-          (if (zerop (length keys))
-              "is not on any key"
-            (mapconcat 'key-description keys ", "))))
-    (concat
-     (format "%s  " cmd)
-     (ems-canonicalize-key-description desc))))
+(defun emacsvox--where-is-description (answer insert)
+  "Expand key sequences in the printed ANSWER from `where-is'.
+With INSERT, keys appear in parentheses or in an extended command.
+`princ' drops the key faces, so leave unfamiliar output intact."
+  (let ((case-fold-search nil))
+    (mapconcat
+     (lambda (line)
+       (cond
+        ((string-match (if insert " (\\(.+\\))\\'" " is on \\(.+\\)\\'") line)
+         (replace-match
+          (save-match-data
+            (ems-canonicalize-key-description (match-string 1 line)))
+          t t line 1))
+        ((and insert (string-match "\\(?:\\`\\| \\)\\(M-x \\(.+\\) RET\\)\\'" line))
+         (replace-match (concat "meta x " (match-string 2 line) " return") t t line 1))
+        (t line)))
+     (split-string answer ";\n") ";\n")))
 
-(defun emacsvox--advice-where-is-after (definition &optional _insert)
-  "Speak keys for interactive `where-is' DEFINITION."
-  (when (ems-interactive-p 'where-is)
-    (tts-speak (ems--get-where-is definition))))
+(defun emacsvox--advice-where-is-around (original &rest arguments)
+  "Read the actual bindings printed or inserted by ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p 'where-is))
+      (apply original arguments)
+    (let ((insert (cadr arguments)) (start (point)) answer result)
+      ;; Only Emacs knows the complete set of aliases and remappings.
+      (if insert
+          (progn
+            (setq result (apply original arguments))
+            (when (< start (point))
+              (setq answer (emacsvox-aural--feedback-copy
+                            (emacsvox-aural-source-substring start (point))))))
+        (setq answer (with-output-to-string
+                       (setq result (apply original arguments))))
+        (princ answer))
+      (when answer
+        (emacsvox--speak-key-binding (emacsvox--where-is-description answer insert)))
+      result)))
 
 (provide 'emacsvox-advice-help)
 ;;; emacsvox-advice-help.el ends here
