@@ -123,12 +123,16 @@
 (defvar-local emacsvox-ivy--protected-default nil
   "Speech copy of the default with masks from the original prompt and input.")
 
+(defun emacsvox-ivy--marked-p (choice)
+  "Return non-nil when Ivy added a mark to CHOICE."
+  (and (bound-and-true-p ivy-marked-candidates)
+       (stringp choice) (string-prefix-p ivy-mark-prefix choice)
+       (member choice ivy-marked-candidates)))
+
 (defun emacsvox-ivy--protect-choice (choice)
   "Keep field, default and title masks on CHOICE, accounting for Ivy's mark."
   (when (stringp choice)
-    (let* ((marked (and (bound-and-true-p ivy-marked-candidates)
-                        (string-prefix-p ivy-mark-prefix choice)
-                        (member choice ivy-marked-candidates)))
+    (let* ((marked (emacsvox-ivy--marked-p choice))
            (start (if marked (length ivy-mark-prefix) 0))
            (name (if marked (substring choice start) choice)))
       (cond
@@ -223,35 +227,46 @@
          (memq this-command '(ivy-partial ivy-partial-or-done)))))))
 
 (defun emacsvox-ivy--display ()
-  "Return Ivy's displayed index, count, value and extra prompt text."
+  "Return the displayed selection, prompt status and total number marked."
   (list ivy--index ivy--length
         (if (< ivy--index 0) ivy-text (ivy-state-current ivy-last))
-        ivy--prompt-extra))
+        ivy--prompt-extra (length (bound-and-true-p ivy-marked-candidates))))
 
-(defun emacsvox-ivy-speak-selection ()
-  "Speak current ivy selection."
-  (pcase-let* ((`(,index ,count ,current ,extra) (emacsvox-ivy--display))
+(defun emacsvox-ivy--present-selection (display)
+  "Read the choice and its position and marks from DISPLAY."
+  (pcase-let* ((`(,index ,count ,current ,extra ,total) display)
                (selected (and (<= 0 index) (< index count)))
+               (marked (and selected (emacsvox-ivy--marked-p current)))
                (current (emacsvox-ivy--protect-choice current))
+               (name (if marked (substring current (length ivy-mark-prefix)) current))
                (text (cond
                       (selected
-                       (format "%d of %d, %s" (1+ index) count
-                               (if (equal current "") "Empty candidate" current)))
+                       (format "%d of %d, %s%s" (1+ index) count
+                               (if marked "marked " "")
+                               (if (equal name "") "Empty candidate" name)))
                       ((< index 0)
                        (if (string-empty-p current) "Empty input"
                          (concat "Input, " current)))
-                      (t "No matches"))))
+                      (t "No matches")))
+               (message (concat text extra (when (> total 0) (format ", %d marked" total)))))
     (emacsvox-aural-submit
-     (concat text extra) :module 'ivy
-     :occasion (if (zerop count) 'state-change 'navigation)
+     (if selected
+         (propertize message emacsvox-aural-object-property (list 'ivy-candidate index))
+       message)
+     :module 'ivy :occasion (if (zerop count) 'state-change 'navigation)
      :facts (append (list :role 'candidate
                           :events (if (zerop count) '(completion-input-updated)
                                     '(focus-entered))
                           :completion-index (if selected index -1))
-                    (when selected '(:states (selected))))
+                    (cond (marked '(:states (selected marked)))
+                          (selected '(:states (selected)))))
      :compatibility-actions
      (when (and selected (memq this-command emacsvox-ivy--navigation-targets))
        (list (emacsvox-aural-compatibility-icon 'select-object))))))
+
+(defun emacsvox-ivy-speak-selection ()
+  "Speak current ivy selection."
+  (emacsvox-ivy--present-selection (emacsvox-ivy--display)))
 
 (defun emacsvox--advice-ivy--insert-minibuffer-after (text)
   "Present the selection once when Ivy displays TEXT.
@@ -263,7 +278,7 @@ Both keyboard navigation and asynchronous results update this display."
         (emacsvox-ivy--protect-input)
         (let ((display (emacsvox-ivy--display)))
           (unless (equal display emacsvox-ivy--last-display)
-            (emacsvox-ivy-speak-selection)
+            (emacsvox-ivy--present-selection display)
             (setq emacsvox-ivy--last-display display)))))))
 
 (defun emacsvox--advice-ivy-read-before (prompt &rest _)

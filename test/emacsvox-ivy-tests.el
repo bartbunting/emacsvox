@@ -169,7 +169,15 @@
          (ivy-inhibit-action (eq kind 'inhibit))
          (ivy-use-selectable-prompt nil) (ivy-auto-select-single-candidate nil)
          (ivy-history nil) (ivy-last (make-ivy-state)) (ivy-marked-candidates nil)
-         (minibuffer-setup-hook '(emacsvox-minibuffer-setup-hook))
+         (minibuffer-setup-hook
+          (list #'emacsvox-minibuffer-setup-hook
+                (lambda ()
+                  ;; Simulate a pause after each key so the next one cannot
+                  ;; cancel the navigation we are checking.
+                  (add-hook 'post-command-hook
+                            (lambda ()
+                              (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                            90 t))))
          (minibuffer-exit-hook '(emacsvox-minibuffer-exit-hook))
          (pre-command-hook nil) (post-command-hook nil)
          (emacsvox-minibuffer-dictionary (make-hash-table :test #'equal))
@@ -237,6 +245,36 @@
                         (plist-get facts :events)))
           (should (equal (plist-get facts :completion-index) index))
           (should (equal (plist-get facts :states) (and state (list state)))))))))
+
+(ert-deftest emacsvox-ivy-navigation-identifies-marked-choices ()
+  "Read the candidate and mark total, including marks outside the filter."
+  (dolist (test '(("M-a C-n RET" "blue" 1 t 3)
+                  ("C-c m C-p RET" "red" 0 t 1)
+                  ("C-c m g RET" "green" 0 nil 1)))
+    (pcase-let* ((`(,keys ,name ,index ,marked ,total) test)
+                 (`(,_ ,_ ,plans ,wire) (emacsvox-ivy-test--marks keys))
+                 (plan (car (last (seq-filter
+                                   (lambda (item)
+                                     (eq (plist-get (emacsvox-aural-concrete-plan-context item)
+                                                    :occasion)
+                                         'navigation))
+                                   plans))))
+                 (facts (emacsvox-aural-concrete-plan-facts plan)))
+      (ert-info (keys)
+        (should (string-match (format "%d of " (1+ index)) wire))
+        (should (string-match (if marked (concat "marked " name) name) wire (match-end 0)))
+        (should (string-search (format "%d marked" total) wire (match-end 0)))
+        (should-not (string-search "greater than" wire))
+        (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                       (list 'ivy-candidate index)))
+        (should (equal (plist-get facts :completion-index) index))
+        (should (memq 'selected (plist-get facts :states)))
+        (should (eq marked (not (null (memq 'marked (plist-get facts :states)))))))))
+  ;; A candidate can start with the same text as Ivy's mark prefix.
+  (let ((ivy-mark-prefix "bl"))
+    (pcase-let ((`(,_ ,_ ,_ ,wire) (emacsvox-ivy-test--marks "C-c m RET")))
+      (should (string-search "blue" wire))
+      (should-not (string-search "marked blue" wire)))))
 
 (ert-deftest emacsvox-ivy-graphical-private-buffer-name ()
   "Protect the buffer default, spoken selection, displayed list and inserted name."
