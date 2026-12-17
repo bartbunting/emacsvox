@@ -199,16 +199,6 @@ FACTS describe the object or event, and OCCASION describes the interaction."
      (when icon (emacsvox-icon icon))
      (apply function arguments))))
 
-(defun emacsvox-comint--present-feedback-after
-    (facts occasion icon function &rest arguments)
-  "Under FACTS and OCCASION, call FUNCTION then present ICON.
-ARGUMENTS are passed to FUNCTION."
-  (emacsvox-comint--call-with-aural-presentation
-   facts occasion
-   (lambda ()
-     (apply function arguments)
-     (when icon (emacsvox-icon icon)))))
-
 (defun emacsvox-comint--submit
     (content facts occasion &optional icon icon-phase)
   "Submit CONTENT with FACTS and OCCASION as one aural transaction.
@@ -736,19 +726,24 @@ replace pending progress output."
 
 (defun emacsvox--advice-comint-insert-previous-argument-around
     (original index)
-  "Call ORIGINAL once with INDEX, then speak inserted text interactively."
-  (let ((interactive-p
-         (ems-interactive-p 'comint-insert-previous-argument)))
-    (if (not interactive-p)
-        (funcall original index)
-      (let ((origin (point))
-            (result (funcall original index)))
-        (emacsvox-comint--present-feedback-after
-         (emacsvox-comint-facts
-          'command-input 'object-changed 'insert-argument
-          '(:command-input-origin previous-argument))
-         'edit 'yank-object #'emacsvox-speak-region origin (point))
-        result))))
+  "Call ORIGINAL with INDEX and read the argument that Comint inserted."
+  (if (not (ems-interactive-p 'comint-insert-previous-argument))
+      (funcall original index)
+    (prog1 (funcall original index)
+      ;; Cycling replaces the earlier argument.  Its old end may now
+      ;; be past the end of the buffer.
+      (when-let* ((start comint-insert-previous-argument-last-start-pos)
+                  ((< start (point)))
+                  (text (emacsvox-aural-source-substring start (point)))
+                  ((not (string-blank-p text))))
+        (emacsvox-aural-submit
+         text :module (emacsvox-comint--module) :occasion 'edit
+         :facts (emacsvox-comint-facts
+                 'command-input 'object-changed 'insert-argument
+                 '(:command-input-origin previous-argument))
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object 'after))
+         :delivery-policy 'replaceable :replacement-key 'comint-insert-previous-argument
+         :interruption-policy 'lane)))))
 
 (advice-add
  'comint-insert-previous-argument :around

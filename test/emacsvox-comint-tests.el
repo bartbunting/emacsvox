@@ -1401,34 +1401,67 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
       (should (= calls 1))
       (should-not events))))
 
-(ert-deftest emacsvox-comint-previous-argument-calls-original-once ()
-  "Previous-argument insertion speaks one insertion from one call."
-  (with-temp-buffer
-    (insert "prompt ")
-    (let ((ems--interactive-fn-name 'comint-insert-previous-argument)
-          (origin (point))
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end)
-                   (push (list 'region start end) events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
-        (should
-         (eq
-          (emacsvox--advice-comint-insert-previous-argument-around
-           (lambda (index)
-             (cl-incf calls)
-             (should (= index 2))
-             (insert "prior")
-             'argument-result)
-           2)
-          'argument-result)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        `((region ,origin ,(point)) (icon yank-object)))))))
+(ert-deftest emacsvox-comint-argument-cycling-follows-the-new-text ()
+  "Exercise a longer, a shorter and a same-length replacement at point."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode "Apples\nTest $ "
+     (lambda ()
+       (let ((command (key-binding (kbd "C-c .")))
+             (last-command nil) (comint-insert-previous-argument-from-end nil)
+             (comint-input-ring (make-ring 5)))
+         (dolist (argument '("XXX" "ABC" "Oranges" "Lemons"))
+           (ring-insert comint-input-ring (concat "echo " argument " tail")))
+         (goto-char (- (point-max) 5))
+         (dolist (argument '("Lemons" "Oranges" "ABC" "XXX" "Lemons"))
+           (pcase-let ((`(,wire ,plans . ,_)
+                        (emacsvox-test--command-output command (unless last-command 1))))
+             (should (string-suffix-p (concat "Draft " argument " text") (buffer-string)))
+             (should (< (string-search argument wire) (string-search "yank-object" wire)))
+             (should-not (string-match-p "Draft\\|tail\\|text" wire))
+             (should (= 1 (length plans)))
+             (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+               (should (eq 'command-input (plist-get facts :role)))
+               (should (eq 'previous-argument (plist-get facts :command-input-origin)))
+               (should (eq 'insert-argument (plist-get facts :command-operation)))
+               (should (equal '(object-changed) (plist-get facts :events)))))
+           (setq last-command command)))))))
+
+(ert-deftest emacsvox-comint-argument-replace-pending-speech ()
+  "Only the most recent argument and its cue should remain queued."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nTest $ "
+   (lambda ()
+     (let ((command (key-binding (kbd "C-c .")))
+           (last-command nil) (comint-input-ring (make-ring 5)))
+       (dolist (argument '("Gold" "Blue" "Jade" "Teal"))
+         (ring-insert comint-input-ring (concat "echo " argument)))
+       (emacsvox-test--command-output command)
+       (setq last-command command)
+       (let ((wire (car (emacsvox-test--command-output command nil 3))))
+         (should (string-suffix-p "Draft text Gold" (buffer-string)))
+         (should (string-search "Gold" wire))
+         (should-not (string-match-p "Blue\\|Jade\\|Teal" wire))
+         (should (= 2 (length (split-string wire "yank-object")))))))))
+
+(ert-deftest emacsvox-comint-argument-preserves-protection-and-skips-false-paste ()
+  "Do not reveal protected arguments or play Paste for a missing argument."
+  (dolist (index '(-1 5))
+    (emacsvox-test--with-comint-output
+     'shell-mode "Apples\nTest $ "
+     (lambda ()
+       (let ((last-command nil) (comint-insert-previous-argument-from-end nil)
+             (comint-input-ring (make-ring 2)))
+         (ring-insert comint-input-ring (concat "echo " (propertize "Private" 'secret ?*)))
+         (pcase-let ((`(,wire ,_ ,history ,log)
+                      (emacsvox-test--command-output (key-binding (kbd "C-c .")) index)))
+           (dolist (record (list wire history log))
+             (should-not (string-search "Private" record)))
+           (if (< index 0)
+               (progn
+                 (should (string-suffix-p "Draft text Private" (buffer-string)))
+                 (should (string-search "yank-object" wire)))
+             (should-not (string-search "yank-object" wire)))))))))
 
 (ert-deftest emacsvox-comint-kill-input-reports-only-what-was-killed ()
   "Confirm one actual kill from the process mark to point."
