@@ -274,9 +274,14 @@ the new column for a run of whitespace, including a hungry deletion."
                (emacsvox-aural-submit text :module module :facts facts :occasion 'edit)
              (emacsvox-aural-submit-actions :module module :facts facts :occasion 'edit))))))))
 
+(defvar emacsvox--backward-deletion-buffer nil
+  "Buffer where the calling command reports a delegated Backspace.")
+
 (defun emacsvox--backward-delete-char-around (target original arguments)
   "Present the deletion made by TARGET with ORIGINAL and ARGUMENTS."
-  (emacsvox--deletion-around target original arguments))
+  (if (eq emacsvox--backward-deletion-buffer (current-buffer))
+      (apply original arguments)
+    (emacsvox--deletion-around target original arguments)))
 
 (defun emacsvox--advice-delete-forward-char-around (original &rest arguments)
   "Announce the text removed by delete-forward-char."

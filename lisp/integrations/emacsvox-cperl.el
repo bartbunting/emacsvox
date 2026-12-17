@@ -35,6 +35,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  voice locking:
 
@@ -45,11 +46,11 @@
 
 (defun emacsvox--advice-cperl-electric-backspace-around
     (original &rest arguments)
-  "Speak character you're deleting."
-  (when (ems-interactive-p 'cperl-electric-backspace)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char)))
-  (apply original arguments))
+  "Report the range CPerl removes, including electric whitespace."
+  ;; With untabifying off CPerl calls delete-backward-char interactively.
+  (let ((emacsvox--backward-deletion-buffer (current-buffer)))
+    (emacsvox--code-deletion-around
+     'cperl 'cperl-electric-backspace original arguments)))
 
 (advice-add
  'cperl-electric-backspace :around

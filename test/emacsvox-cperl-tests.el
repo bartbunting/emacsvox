@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'cperl-mode)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -44,58 +45,46 @@
            (intern (format "emacsvox--advice-%s-around" target))))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-cperl-backspace-calls-original-once ()
-  "CPerl backspace speaks before one original call and preserves result."
-  (with-temp-buffer
-    (insert "x")
-    (let ((ems--interactive-fn-name 'cperl-electric-backspace)
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (character)
-                   (push (list 'character character) events))))
-        (should
-         (eq
-          'result
-          (emacsvox--advice-cperl-electric-backspace-around
-           (lambda (&rest arguments)
-             (setq calls (1+ calls))
-             (should (equal arguments '(1)))
-             (push 'original events)
-             (delete-char -1)
-             'result)
-           1))))
-      (should (= calls 1))
-      (should (equal (buffer-string) ""))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) (character 120) original))))))
+(ert-deftest emacsvox-cperl-backspace-reports-one-removal ()
+  "Check DEL with untabifying and with delegated interactive deletion."
+  (dolist (untabify '(t nil))
+    (ert-info ((format "Untabify %s" untabify))
+      (let ((cperl-electric-backspace-untabify untabify))
+        (emacsvox-test--backspace-cases #'cperl-mode 'cperl)))))
 
-(ert-deftest emacsvox-cperl-backspace-is-quiet-programmatically ()
-  "Programmatic CPerl backspace calls once without feedback."
-  (let ((ems--interactive-fn-name nil)
-        (calls 0)
-        feedback)
-    (cl-letf
-        (((symbol-function 'emacsvox-speak-edit-operation)
-          (lambda (&rest _) (setq feedback t)))
-         ((symbol-function 'emacsvox-speak-this-char)
-          (lambda (&rest _) (setq feedback t))))
-      (should
-       (eq
-        (emacsvox--advice-cperl-electric-backspace-around
-         (lambda (&rest arguments)
-           (cl-incf calls)
-           (should (equal arguments '(2)))
-           'programmatic-result)
-         2)
-        'programmatic-result)))
-    (should (= calls 1))
-    (should-not feedback)))
+(ert-deftest emacsvox-cperl-backspace-electric-whitespace ()
+  "Use the whole electric range, including text after point."
+  (with-temp-buffer
+    (cperl-mode)
+    (insert "a  b")
+    (goto-char 3)
+    (overlay-put (make-overlay 3 4) 'secret ?*)
+    (let ((last-command 'cperl-electric-lbrace) (cperl-auto-newline t))
+      (emacsvox-test--check-deletion 'cperl (key-binding (kbd "DEL")) nil "ab" "dot"))))
+
+(ert-deftest emacsvox-cperl-backspace-failure-and-programmatic ()
+  "Keep errors, return values and arguments without an extra edit cue."
+  (with-temp-buffer
+    (cperl-mode)
+    (let ((cperl-electric-backspace-untabify nil) calls feedback)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (push 'speech feedback)))
+                ((symbol-function 'emacsvox-aural-submit-actions)
+                 (lambda (&rest _) (push 'cue feedback)))
+                ((symbol-function 'emacsvox-speak-edit-operation)
+                 (lambda (&rest _) (push 'edit feedback)))
+                ((symbol-function 'emacsvox-speak-this-char)
+                 (lambda (&rest _) (push 'letter feedback))))
+        (should-error (call-interactively #'cperl-electric-backspace)
+                      :type 'beginning-of-buffer)
+        (insert "ab")
+        (cperl-electric-backspace 1)
+        (should (equal "a" (buffer-string)))
+        (should (eq 'result
+                    (emacsvox--advice-cperl-electric-backspace-around
+                     (lambda (count) (push count calls) 'result) 2)))
+        (should (equal calls '(2)))
+        (should-not feedback)))))
 
 (ert-deftest emacsvox-cperl-linefeed-calls-original-once ()
   "CPerl linefeed cues indentation before one original call."
