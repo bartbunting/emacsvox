@@ -31,6 +31,51 @@
                 'moved))))
         (should (= calls 1))))))
 
+(ert-deftest emacsvox-lispy-yank-reviews-the-actual-insertion ()
+  "Exercise C-y inside quotes with no mark and with an unrelated mark."
+  (require 'emacsvox-test-speech)
+  (dolist (case '(unmarked stale escaped protected selection))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (lispy-mode 1)
+        (insert (if (eq case 'selection) "(Red Past Blue)" "(Red \"\" Blue)"))
+        (goto-char (if (eq case 'selection) 6 7))
+        (let* ((delete-selection-mode t) (transient-mark-mode t)
+               (interprogram-paste-function nil) (interprogram-cut-function nil)
+               (lispy-safe-paste nil) (lispy-safe-delete nil)
+               (kill-ring (list (pcase case
+                                  ('protected (propertize "PrivateValue" 'secret ?*))
+                                  ('escaped "A\"B")
+                                  (_ "Yard"))))
+               (kill-ring-yank-pointer kill-ring)
+               (command (key-binding (kbd "C-y"))))
+          (pcase case
+            ('selection (push-mark 10 t t))
+            ('stale (push-mark 1 t)))
+          (should (eq command 'lispy-yank))
+          (let* ((out (emacsvox-test--command-output command))
+                 (wire (car out)) (plans (cadr out)))
+            (should (equal (buffer-string)
+                           (pcase case
+                             ('selection "(Red Yard Blue)")
+                             ('protected "(Red \"PrivateValue\" Blue)")
+                             ('escaped "(Red \"A\\\"B\" Blue)")
+                             (_ "(Red \"Yard\" Blue)"))))
+            (should (= 1 (length plans)))
+            (should (eq 'lispy (plist-get (emacsvox-aural-concrete-plan-context
+                                          (car plans)) :module)))
+            (should (string-search "yank-object" wire))
+            (should-not (string-match-p "Red\\|Blue\\|Past" wire))
+            (pcase case
+              ('protected
+               (dolist (text (cons wire (cddr out)))
+                 (should-not (string-search "PrivateValue" text))))
+              ('escaped
+               (should (string-search "A backslash" wire))
+               (should (string-search "B " wire)))
+              (_ (should (string-search "Yard" wire))))))))))
+
 (ert-deftest emacsvox-lispy-delete-preserves-feedback-order ()
   "Interactive forward deletion presents feedback before calling once."
   (with-temp-buffer

@@ -53,6 +53,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'lispy "lispy" 'no-error)
 
 ;;;  Map Faces:
@@ -291,13 +292,34 @@
    lispy-kill-sentence lispy-kill-at-point)
  #'emacsvox-lispy--kill-feedback)
 
-(defun emacsvox--advice-lispy-yank-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-yank)
-    (emacsvox-icon 'yank-object)
-    (emacsvox-speak-region (region-beginning) (region-end))))
+(declare-function emacsvox--yank-text "emacsvox-advice" (start end))
 
-(push '(lispy-yank :after emacsvox--advice-lispy-yank-after)
+(defun emacsvox--advice-lispy-yank-around (original &rest arguments)
+  "Speak the insertion made by ORIGINAL, including text escaped inside quotes."
+  (if (not (ems-interactive-p 'lispy-yank))
+      (apply original arguments)
+    ;; Lispy sets the mark only for an ordinary paste.  The markers also
+    ;; converge at the insertion point when Lispy first removes a selection.
+    (let ((start (point-marker)) (end (copy-marker (point) t))
+          (emacsvox--yank-review (list (current-buffer))))
+      (unwind-protect
+          (prog1 (apply original arguments)
+            (when (and (eq (current-buffer) (marker-buffer start)) (< start end))
+              (if (emacsvox-aural--password-input-start)
+                  (emacsvox-icon 'yank-object)
+                (emacsvox-aural-submit
+                 (emacsvox--yank-text (marker-position start) (marker-position end))
+                 :module 'lispy :occasion 'edit
+                 :facts '(:role code-construct :events (object-changed)
+                          :code-edit-kind lispy-yank)
+                 :compatibility-actions
+                 (list (emacsvox-aural-compatibility-icon 'yank-object))
+                 :delivery-policy 'replaceable :replacement-key 'speaker
+                 :interruption-policy 'lane))))
+        (set-marker start nil)
+        (set-marker end nil)))))
+
+(push '(lispy-yank :around emacsvox--advice-lispy-yank-around)
       emacsvox-lispy--advice)
 
 (defun emacsvox--advice-lispy-delete-backward-around (orig-fun &rest args)
