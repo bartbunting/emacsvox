@@ -4,8 +4,8 @@
 
 * How to use this list
 
-Finish the confirmed bookshelf data loss fixes first. Then work through
-Org, Markdown, Notmuch and shell interaction, in that order.
+Start with Org, Markdown, Notmuch and shell interaction, in that
+order. The confirmed bookshelf data loss fixes have regression tests.
 If a lower priority check reveals a risk to data or privacy, move it
 to the top. Run focused tests with each fix.
 
@@ -23,16 +23,7 @@ A file count cannot tell you how many commands have passed. See the
 The checks below describe work to do, including gaps in otherwise
 tested areas. They do not imply a known defect in every module.
 
-* 1. Confirmed data loss risks and the next four areas
-
-** EPUB shelves
-
-Check where Save writes, what a named shelf refreshes and what a copy
-contains. Protect open edits and the original file on failed copies.
-Check the file at point before confirming a deletion. Recheck marks,
-book links and the opening sound.
-
-Recheck changes in =epub=.
+* 1. Org, Markdown, mail and shell interaction
 
 ** Org
 
@@ -95,6 +86,14 @@ Recheck changes in =dired=, =buff-menu=, =ibuffer=.
 
 Also check =wdired=, =bs=, =bookmark=, =desktop=, =arc=, =tar=,
 =ffap=, =ffip=, =ebuku=.
+
+** EPUB shelves
+
+Verify the opening cue and the announcement after deleting a file.
+Check for duplicate sounds on refresh. Recheck file identity, named
+lists, unsaved edits, copies, marks and book links after changes.
+
+Recheck changes in =epub=.
 
 ** Questions, credentials and private fields
 

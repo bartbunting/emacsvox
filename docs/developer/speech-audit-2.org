@@ -63,18 +63,23 @@ tests for keys, voices, paging and cancellation. Separate checks
 loaded the compiled modules and captured the speech protocol. Listening
 checks remain open.
 
-Both versions passed 40 graphical EPUB tests after the shelf
-navigation, removal, sorting and metadata fixes. The batch run passed
-39 and skipped the graphical opening check. A fresh compiled Emacs
-confirmed the title and author voices and the completion sound.
+After the shelf fixes, both versions passed 43 graphical EPUB tests.
+The batch run passed 42 and skipped one graphical test. Checks used
+disposable shelves, book files and unsaved edits. A fresh compiled
+Emacs verified which shelf changed and which files stayed intact.
 
-1. Finish the confirmed data loss fixes for named shelves, unsaved
-   edits and copy failures. Use disposable lists and book files.
-2. Check Org, Markdown, Notmuch and shell interaction next, in that
+The first Org run passed 111 graphical tests on each version.
+After the Tab fix, 113 batch tests and 32 focused graphical tests
+passed. All 19 tests for table reading and related commands passed
+on both versions after the header fix. The graphical runs used
+Org 9.7.11 and 9.8.7. Compiled probes checked the queued speech.
+
+1. Continue with Org, Markdown, Notmuch and shell interaction in that
    order. See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
-   module inventory and follow-up checks. Compare actual commands
-   with speech plans, voices, sounds, queued output and replay.
-   Confirm any additional feedback before adding it.
+   inventory. Compare actual commands with speech plans, voices,
+   sounds, queued output and replay.
+2. Check the remaining shelf opening sounds and the other integrations.
+   Confirm additional feedback before adding it.
 3. Reconcile the manual with bounded reading, the Vertico sole match
    setting, Shell, EWW and EPUB. Check the generated reference and run
    the full unit, integration, graphical and documentation checks on
@@ -2077,6 +2082,56 @@ both repeat a protected filename. Dired still passes the real name to
 the tool. The error now uses the masked name once and omits output
 that could reveal it in speech, replay or diagnostics.  (=18b43e639=)
 
+* Org
+
+** Cancelling a capture
+
+On ~C-c C-k~, Org finalizes a capture while aborting it. The target
+file contained no new entry but the Save sound preceded Close.
+Emacsvox now checks the abort flag. Cancelling gives just Close
+and an ordinary save keeps its Save sound. (=21472e195=)
+
+** Reading a cell during an edit
+
+Reading the cell from the middle of “North” left point at the start
+of the field. The next letter went into the wrong place. All four
+readers that fetch the field now preserve point. The test inserts a
+letter after review and checks that the result is “NorXth”.
+(=5fc0767f5=)
+
+** Copying down
+
+Copying North over South first read South during an internal move.
+Emacsvox now waits for the edit to finish. The paste cue and North
+describe the changed cell at its final row and column. (=58aeb7169=)
+
+** Moving between fields
+
+Tab and Shift Tab each called the configured cell reader twice.
+Although only one plan survived, two stop requests reached speech.
+The outer command now runs the reader once after the move. The test
+checks the actual keys, reader calls and stop requests. (=1156a6373=)
+
+** Reading a cell with its headers
+
+With both headers enabled, the top left cell read “Name, Name, Name”.
+A first column value also served as its own row header. The readers
+now compare positions and report which headers they used. Different
+cells containing the same word still read separately. Blank headers
+can no longer trigger an empty speech submission. (=e50e8ffa8=)
+
+** Decisions to check
+
+A capture with =:no-save= can sound saved while the change is still in
+the buffer. A jump to a saved entry can omit the destination line.
+Check the result and destination before choosing feedback.
+
+In the tested setup, ~S-RET~ tried to go back a row but graphical
+Shift Return copied down. The backward command can cross a separator
+incorrectly, leave the table or insert a newline. Settle the key and
+boundary behaviour. Also settle feedback for blank headers, empty
+fields with headers and explicit review on a separator.
+
 * Search and replacement
 
 ** Highlighting a match or mark
@@ -2994,6 +3049,31 @@ and =n= read only the first. Blank fields could produce “nil”.
 The shelf keeps the title and author on one row, separates long
 fields and uses “Untitled” and “Unknown” for blank values. It also
 handles older saved lists. (=86fe9a59b=)
+
+** Protecting open shelf edits
+
+Reading or saving a shelf could close a buffer visiting the list
+and discard unsaved text. Reading now uses a separate temporary
+buffer. Before overwriting an edited list, Emacsvox stops with
+“Shelf has unsaved edits”. The open buffer and file stay intact.
+(=41dd54b62=)
+
+** Saving and refreshing a named shelf
+
+After =b= opened a named shelf, removing a book and saving changed
+the default list. Refresh could put the default books under the
+named header. Edits and saves now use the open shelf. Refresh
+reloads that list and drops missing files. Only the default shelf
+scans the library. A failed open preserves the current shelf.
+(=fde873541=)
+
+** Copying a shelf
+
+The =r= command copied the default list even when another shelf was
+open. Copying onto the original file could empty it on Emacs 31.
+The copy now uses the open shelf and reports “Already the current
+shelf” for a self-copy. It checks for unsaved edits and replaces an
+existing copy only after the new copy succeeds. (=976d60347=)
 
 ** Opening a book without a contents processor
 
