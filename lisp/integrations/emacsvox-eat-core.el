@@ -796,6 +796,8 @@ the terminal still existed instead of consulting its deleted cursor."
               (emacsvox-eat--screen-diff
                emacsvox-eat--pending-screen-baseline new))
         (if (and (plist-get emacsvox-eat--pending-screen-diff :unchanged)
+                 ;; In line mode a second clear can repaint the same prompt.
+                 (not (plist-get emacsvox-eat--alternate-submission :clear-prompt))
                  ;; A yank or explicit redraw can leave every cell unchanged.
                  (not (and (eq emacsvox-eat-application-profile 'vim)
                            (emacsvox-eat--vim-unchanged-input-p)))

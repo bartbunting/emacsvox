@@ -1793,6 +1793,37 @@ Each string is a separately settled reply.  Other steps act in the terminal."
   (should-not (emacsvox-eat-test--alternate-output
                "host$ vim" 'return "\r\nsome file\r\nother$ ")))
 
+(ert-deftest emacsvox-eat-alternate-output-after-clear ()
+  "Announce the returning prompt once, even when clear erases its own echo."
+  (let ((emacsvox-eat-prompt-feedback 'text)
+        (emacsvox-eat--alternate-screen-editing t)
+        (submit-line (lambda ()
+                       (eat-line-mode)
+                       (goto-char (point-max))
+                       (insert "clear")
+                       (eat-line-send-input))))
+    (dolist (history '("" "earlier\r\n"))
+      (should (equal (emacsvox-eat-test--alternate-output
+                      (concat history "host$ clear") 'return
+                      "\e[H\e[2K\e[2;1H\e[K\e[H" "host$" " "
+                      "\e[6;1H[updated]\e[1;7H")
+                     '("host$ ")))
+      (should (equal (emacsvox-eat-test--alternate-output
+                      (concat history "host$ ") submit-line
+                      "\e[H\e[2K\e[2;1H\e[K\e[Hhost$ ")
+                     '("host$ ")))))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "$ clear" 'return "\e[H\e[J$ ")
+                 '(cue)))
+  (pcase-dolist (`(,input ,reply)
+                 '(("host$ run" "host$ ")
+                   ("host$ echo clear" "host$ ")
+                   ("host$ clear" "other$ ")
+                   ("host$ ask\r\nAmount> clear" "Amount> ")
+                   ("host$ clear" "host$ \r\nother pane\e[1;7H")))
+    (should-not (emacsvox-eat-test--alternate-output
+                 input 'return (concat "\e[H\e[J" reply)))))
+
 (ert-deftest emacsvox-eat-alternate-output-distinguishes-questions-from-the-shell ()
   "Answering a repeated question must not announce that the shell is ready."
   (dolist (question '("Amount> " "Price$ " "> "))

@@ -358,7 +358,20 @@ reaches this advice."
              (not (eq emacsvox-eat--output-skip-row-p 'protected))
              (not emacsvox-eat--secure-input-active-p)
              (emacsvox-eat--automatic-eligible-p))
-    (setq emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot))
+    ;; Line mode keeps the draft outside the display.  Remember only the
+    ;; visible prompt when the single command will erase its own row.
+    (let* ((screen emacsvox-eat--screen-snapshot)
+           (command "clear")
+           (prompt
+            (if (bound-and-true-p eat--line-mode)
+                (let ((start (eat-term-end eat-terminal)))
+                  (when (and (= (- (point-max) start) (length command))
+                             (equal (buffer-substring-no-properties start (point-max))
+                                    command))
+                    (emacsvox-eat--alternate-prompt screen)))
+              (emacsvox-eat--alternate-prompt screen command))))
+      (setq emacsvox-eat--alternate-submission
+            (if prompt (append (list :clear-prompt prompt) screen) screen))))
   (setq emacsvox-eat--alternate-multiline-input-p nil))
 
 (defun emacsvox-eat--interrupt-for-submit ()

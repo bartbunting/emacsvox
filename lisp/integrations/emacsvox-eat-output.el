@@ -868,16 +868,22 @@ must not outweigh a different shell prompt above the exchange."
                    history)))
              (or (not first) (string-prefix-p prompt first))))))
 
-(defun emacsvox-eat--alternate-prompt (screen)
+(defun emacsvox-eat--alternate-prompt (screen &optional command)
   "Return a shell-like prompt ending at the visible cursor in SCREEN.
+If COMMAND is given, require it between the prompt and the cursor.
 Require an unobstructed row.  A divider or text beyond the cursor
 could belong to another pane."
-  (when-let* (((plist-get screen :alternate-screen))
+  (when-let* (((or command (plist-get screen :alternate-screen)))
               ((not (eq (plist-get screen :cursor-type) :invisible)))
               ((not (plist-get screen :cursor-past-margin)))
               (row (plist-get screen :cursor-row))
-              (line (nth row (plist-get screen :rows)))
-              (column (plist-get screen :cursor-column))
+              (input (nth row (plist-get screen :rows)))
+              (cursor (plist-get screen :cursor-column))
+              ((or (not command)
+                   (and (= cursor (string-width input))
+                        (string-suffix-p command input))))
+              (line (if command (string-remove-suffix command input) input))
+              (column (if command (- cursor (string-width command)) cursor))
               ((not (string-match-p "[│┃║|]" line)))
               (prefix (string-trim-right line))
               ((string-match-p (rx (any "$#%>❯") string-end) prefix))
@@ -938,10 +944,22 @@ the command, even if the window closes before the prompt returns."
 Keep waiting across partial replies while the command remains visible.
 The prompt must have preceded the input even when its echo arrived late."
   (when-let* ((before emacsvox-eat--alternate-submission))
-    (let ((row (emacsvox-eat--alternate-command-row before screen))
+    (let ((clear-prompt (plist-get before :clear-prompt))
+          (row (emacsvox-eat--alternate-command-row before screen))
           (end (plist-get screen :cursor-row))
           (prompt (emacsvox-eat--alternate-prompt screen)))
       (cond
+       ;; Clear erases the command itself.  Only the matching top prompt
+       ;; can return, possibly in pieces, above an optional status bar.
+       ((and clear-prompt (eql end 0) (not (plist-get before :height-changed))
+             (seq-every-p #'string-blank-p
+                          (seq-take (cdr (plist-get screen :rows))
+                                    (- (cdr (plist-get screen :size)) 2)))
+             (string-prefix-p (string-trim-right (car (plist-get screen :rows)))
+                              clear-prompt))
+        (when (equal prompt clear-prompt)
+          (setq emacsvox-eat--alternate-submission nil)
+          (list prompt)))
        ;; On shrink EAT can temporarily move the cursor to the status
        ;; bar.  The command still matches, so wait for a visible prompt.
        ((and (plist-get before :height-changed) (not prompt)) nil)
