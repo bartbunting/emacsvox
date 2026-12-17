@@ -56,23 +56,84 @@
       (nreverse events)
       '(speak-line (icon mark-object))))))
 
-(ert-deftest emacsvox-package-execute-runs-once-quietly ()
-  "Package execution preserves its result after one silenced call."
-  (let ((calls 0) feedback)
-    (cl-letf (((symbol-function 'emacsvox-speak-message-again)
-               (lambda () (setq feedback t))))
-      (should
-       (eq
-        'result
-        (emacsvox--advice-package-menu-execute-around
-         (lambda (&rest arguments)
-           (setq calls (1+ calls))
-           (should (equal arguments '(t)))
-           (should-not emacsvox-speak-messages)
-           'result)
-         t))))
-    (should (= calls 1))
-    (should feedback)))
+(ert-deftest emacsvox-package-execute-reports-only-the-current-operation ()
+  "Check declined, successful and failed actions independently of Messages."
+  (require 'emacsvox-advice)
+  (let* ((package--initialized t) (package-archives nil)
+         (package-archive-contents nil) (package-menu-use-current-if-no-marks t)
+         (package-load-list '(all)) (package-list-unsigned nil)
+         (package-selected-packages '(examplelocal))
+         (package-user-dir temporary-file-directory)
+         (dir (make-temp-file "examplelocal-" t))
+         (local (package-desc-create :name 'examplelocal :version '(1 0)
+                                     :dir dir :kind 'single :summary "Local package"))
+         (package-alist (list (list 'examplelocal local)))
+         (debug-on-error nil) (emacsvox-use-icons nil)
+         (emacsvox-speak-messages t) (tts-quiet nil)
+         (current-prefix-arg nil) (inhibit-message nil)
+         (emacsvox-last-message nil) choice deleted spoken)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (package-menu-mode)
+            (setq tabulated-list-entries (list (package-menu--print-info-simple local)))
+            (tabulated-list-print)
+            (goto-char (point-min))
+            (should (equal (package-menu-get-status) "installed"))
+            (cl-letf (((symbol-function 'package-menu--prompt-transaction-p)
+                       (lambda (delete _install _upgrade)
+                         (should (equal delete (list local)))
+                         (not (eq choice 'decline))))
+                      ((symbol-function 'package--update-selected-packages) #'ignore)
+                      ((symbol-function 'package--removable-packages) #'ignore)
+                      ((symbol-function 'package-delete)
+                       (lambda (pkg &rest _)
+                         (push pkg deleted)
+                         (should-not emacsvox-speak-messages)
+                         (pcase choice
+                           ('fail (error "Deletion refused"))
+                           ('private (error "Refused %s" (propertize "PrivateSample" 'secret ?*)))
+                           (_ (message "Progress")))))
+                      ((symbol-function 'tts-speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-module
+                                     emacsvox-aural-submission-occasion
+                                     (plist-get emacsvox-aural-submission-facts :events))
+                               spoken))))
+              (dolist (message-log-max '(t nil))
+                (dolist (action '(decline fail private delete))
+                  (let ((emacsvox-speak-messages nil)) (message "Previous operation finished"))
+                  (setq choice action deleted nil spoken nil
+                        emacsvox-last-message "Earlier operation")
+                  (let ((result (call-interactively (key-binding "x"))))
+                    (if (eq action 'delete)
+                        (should (string-match-p "Operation .*Delete 1 .*finished" result))
+                      (should-not result)))
+                  (if (eq action 'decline)
+                      (progn (should-not deleted) (should-not spoken))
+                    (should (equal deleted (list local)))
+                    (should (length= spoken 1))
+                    (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+                          (interprogram-cut-function nil) (interprogram-paste-function nil)
+                          (report (caar spoken)))
+                      (funcall-interactively #'emacsvox-speak-message-again '(4))
+                      (should (length= spoken 2))
+                      (should (equal report (car (pop spoken))))
+                      (when (display-graphic-p) (should (equal report (car kill-ring)))))
+                    (let ((failure (memq action '(fail private))))
+                      (should-not (string-search "PrivateSample" (caar spoken)))
+                      (should (string-match-p
+                               (pcase action
+                                 ('fail "Deletion refused")
+                                 ('private "Error trying to delete .*examplelocal.*hidden")
+                                 (_ "Operation .*Delete 1 .*finished"))
+                               (caar spoken)))
+                      (should (equal (cdar spoken)
+                                     (list 'package 'state-change
+                                           (if failure '(operation-failed)
+                                             '(operation-completed))))))))))))
+      (delete-directory dir))))
 
 (ert-deftest emacsvox-package-upgrade-feedback-is-target-aware ()
   "Interactive upgrade marking reports the selected package names."

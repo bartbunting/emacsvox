@@ -117,12 +117,36 @@
 (advice-add 'package-menu-describe-package :after
             #'emacsvox--advice-package-menu-describe-package-after)
 
-(defun emacsvox--advice-package-menu-execute-around (orig-fun &rest args)
-  "Silence messages while installing packages. "
-  (let ((result
-         (ems-with-messages-silenced
-           (apply orig-fun args))))
-    (emacsvox-speak-message-again)
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
+
+(defun emacsvox--advice-package-menu-execute-around (original &rest args)
+  "Announce only the result of ORIGINAL with ARGS.
+A successful operation returns its final message.  A declined
+operation and a failed deletion both return nil.  Keep the errors
+that Package Menu reports while progress messages are silent."
+  (let* (errors
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (result
+          (ems-with-messages-silenced
+            (let ((emacsvox--message-presenter
+                   (lambda (arguments text)
+                     (if (and (stringp text)
+                              ;; Emacs 30 prints the error object, 31 its description.
+                              (member (car arguments)
+                                      '("Error trying to delete `%s': %S"
+                                        "Error trying to delete `%s': %s")))
+                         (push (emacsvox-aural--replay-copy text) errors)
+                       (and outer (funcall outer arguments text))))))
+              (apply original args))))
+         (report (cond (errors (string-join (nreverse errors) "\n"))
+                       ((stringp result) (emacsvox-aural--replay-copy result)))))
+    (when report
+      (emacsvox-aural-submit
+       report :module 'package :occasion 'state-change
+       :facts (if errors '(:events (operation-failed)) '(:events (operation-completed)))
+       :interruption-policy (if tts-stop-immediately 'lane 'none))
+      (setq emacsvox-last-message report))
     result))
 
 (advice-add 'package-menu-execute :around
