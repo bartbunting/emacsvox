@@ -63,6 +63,8 @@
 (declare-function markdown-heading-at-point "markdown-mode")
 (declare-function markdown-outline-level "markdown-mode")
 (declare-function markdown-link-at-pos "markdown-mode")
+(declare-function markdown-link-p "markdown-mode")
+(declare-function markdown-make-regex-link-generic "markdown-mode")
 (declare-function markdown-reference-definition "markdown-mode")
 (declare-function markdown--unhex-url-string "markdown-mode")
 (declare-function markdown-wiki-link-p "markdown-mode")
@@ -761,15 +763,88 @@ When reading mode is active, strip markup from speech."
               (emacsvox-markdown--link-target link start)
               "Unnamed link"))))))
 
+(defun emacsvox-markdown--link-stop (begin end)
+  "Find a position from BEGIN to END where following opens this link.
+Return the position paired with a label override for overlapping references."
+  ;; The preceding link can own the opening bracket and the whole label.
+  ;; A following wiki link can own the closing character.  Check against
+  ;; the same parser as the command that follows the link.
+  (save-excursion
+    (save-match-data
+      (or (cl-loop for pos in (list begin (1- end) (- end 2))
+                   do (goto-char pos)
+                   when (equal begin (cond ((markdown-wiki-link-p) (match-beginning 1))
+                                           ((markdown-link-p) (car (markdown-link-at-pos pos)))))
+                   return (cons pos nil))
+          ;; In [One][id][Two][][[Three]], [id][Two] has the same
+          ;; destination as [Two][].  Use the actual label for speech.
+          (when (and (eq (char-after begin) ?\[)
+                     (eq (char-before end) ?\]) (eq (char-after (- end 2)) ?\[))
+            (goto-char (- end 2))
+            (when (and (markdown-link-p)
+                       (equal (nth 4 (markdown-link-at-pos (point)))
+                              (buffer-substring-no-properties (1+ begin) (- end 3))))
+              (cons (point) (emacsvox-markdown--link-label (1+ begin) (- end 3)))))))))
+
+(defun emacsvox-markdown--adjacent-link (origin forward)
+  "Find a link beside another link in the requested direction from ORIGIN.
+Scan the current line in document order, even for a backwards search.
+FORWARD is non-nil for the next link."
+  (save-excursion
+    (save-match-data
+      (beginning-of-line)
+      (let ((end (line-end-position)) previous candidate adjacent)
+        (when (and (save-excursion
+                     (re-search-forward
+                      (rx (any "]>)") (or "[" "![" "<" (seq (any " \t\n") "[[")))
+                      (min (point-max) (+ end 3)) t))
+                   (not (markdown-code-block-at-point-p)))
+          (let ((regexp (markdown-make-regex-link-generic)))
+            (while (and (< (point) end) (not (and forward candidate))
+                        (re-search-forward regexp end t))
+              (let* ((begin (or (match-beginning 1) (match-beginning 0)))
+                     (open (match-beginning 5))
+                     ;; The regexp ends at the first closing parenthesis.
+                     (finish (or (and open (eq (char-after open) ?\()
+                                      (eq (char-before (point)) ?\))
+                                      (ignore-errors (scan-sexps open 1)))
+                                 (point))))
+                (when (if forward (> begin origin) (<= finish origin))
+                  (setq candidate (cons begin (point))
+                        adjacent (or (and previous (<= (match-beginning 0) previous))
+                                     (save-excursion
+                                       (goto-char finish)
+                                       (looking-at-p (rx (or "[" "![" "<"
+                                                             (seq (any " \t\n") "[["))))))))
+                ;; Wiki links include the preceding character in the match.
+                (setq previous finish)
+                (goto-char (1- finish))))))
+        (when adjacent
+          (emacsvox-markdown--link-stop (car candidate) (cdr candidate)))))))
+
 (defun emacsvox-markdown--navigate-link (forward original arguments)
   "Call ORIGINAL with ARGUMENTS and present a link in the requested direction.
 FORWARD is non-nil for the next link."
   (let* ((start (point))
-         (result (apply original arguments))
+         (native (apply original arguments))
+         (stop (or (save-excursion
+                     (goto-char start)
+                     (emacsvox-markdown--adjacent-link start forward))
+                   ;; A wiki link can claim the previous line's newline.
+                   (when (and forward (> (point) start) (bolp) (looking-at-p (rx "[[")))
+                     (save-excursion
+                       (forward-line -1)
+                       (emacsvox-markdown--adjacent-link start forward)))
+                   (unless (<= (line-beginning-position) start (line-end-position))
+                     (emacsvox-markdown--adjacent-link start forward))))
+         (result (if stop (goto-char (car stop)) native))
          (text (and (if forward (> (point) start) (< (point) start))
-                    (emacsvox-markdown--link-text))))
+                    (or (cdr stop) (emacsvox-markdown--link-text)))))
     (if text
         (progn
+          ;; View mode can otherwise move off hidden markup after the
+          ;; command and land on a different link than the one spoken.
+          (when stop (setq disable-point-adjustment t))
           (emacsvox-markdown--submit-text
            (if (string-blank-p text) "Empty link" text)
            '(:role markdown-link :events (markdown-link-navigated)

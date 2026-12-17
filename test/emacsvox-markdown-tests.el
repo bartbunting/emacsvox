@@ -928,6 +928,122 @@
           (ert-info ((format "%s on %s" key (car case)))
             (should (equal speech (list (cadr case))))))))))
 
+(defun emacsvox-markdown-test--follow ()
+  "Record what Markdown would open without visiting a file or a browser."
+  (let* (destination
+         (markdown-follow-link-functions
+          (list (lambda (url) (setq destination url) t))))
+    (cl-letf (((symbol-function 'markdown--browse-url)
+               (lambda (&rest _) (ert-fail "Unexpected browser request")))
+              ((symbol-function 'markdown-follow-wiki-link)
+               (lambda (name &rest _) (setq destination name))))
+      (markdown-follow-thing-at-point nil))
+    destination))
+
+(ert-deftest emacsvox-markdown-link-neighbors-open-the-announced-target ()
+  "Follow each stop in both directions, including ambiguous brackets."
+  (dolist (case '(("[One](a)[Two](b)" "a" "b")
+                  ("[One](a)![Two](b)" "a" "b")
+                  ("[One][a][Two][b]" "alpha" "bravo")
+                  ("[One](a)[[b|Two]]" "a" "b")
+                  ("[One](a) [[b|Two]]" "a" "b")
+                  ("[[a|One]] [[b|Two]]" "a" "b")
+                  ("[One](a)[Two]((b).md)" "a" "(b).md")
+                  ("[One]((a).md)[Two]((b).md)" "(a).md" "(b).md")))
+    (with-temp-buffer
+      (insert "Try " (car case) " [Three](c) here\n\n[a]: alpha\n[b]: bravo\n")
+      (markdown-mode)
+      (setq-local markdown-enable-wiki-links t markdown-wiki-link-alias-first nil)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (let ((text (buffer-string))
+            (first (nth 1 case)) (second (nth 2 case)))
+        (dolist (step `(("M-n" "One" ,first) ("M-n" "Two" ,second)
+                        ("M-n" "Three" "c") ("M-p" "Two" ,second)
+                        ("M-p" "One" ,first)))
+          (ert-info ((format "%s in %s, expected %s" (car step) (car case) (cadr step)))
+            (pcase-let* ((`(,wire ,plans . ,_)
+                           (emacsvox-markdown-test--command (key-binding (kbd (car step)))))
+                          (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (equal (emacsvox-markdown-test--follow) (nth 2 step)))
+              (should (string-search (cadr step) wire))
+              (should (memq 'markdown-link-navigated (plist-get facts :events)))
+              (should (= 1 (1- (length (split-string wire "/button\\."))))))))
+        (should (equal (buffer-string) text))))))
+
+(ert-deftest emacsvox-markdown-link-neighbors-with-hidden-markup ()
+  "After Emacs adjusts point, following still opens what speech named."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (links '("[One](a)[Two](b)" "[One][aa][Two][bb]"
+                     "[One](a)[[b|Two]]" "[One](a)![Two](b)"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "x " links " [Three](c) after\n\n[aa]: a\n[bb]: b\n")
+        (goto-char (point-min))
+        (let ((markdown-enable-wiki-links t) (markdown-wiki-link-alias-first nil)
+              spoken)
+          (markdown-view-mode)
+          (font-lock-ensure)
+          (redisplay t)
+          (should (invisible-p 3))
+          (cl-letf (((symbol-function 'emacsvox-markdown--submit-text)
+                     (lambda (text &rest _) (push (substring-no-properties text) spoken))))
+            (dolist (step '(("M-n" "One" "a") ("M-n" "Two" "b") ("M-n" "Three" "c")
+                            ("M-p" "Two" "b") ("M-p" "One" "a")))
+              (ert-info ((format "%s on %s, expected %s" (car step) links (cadr step)))
+                (setq spoken nil)
+                (execute-kbd-macro (kbd (car step)))
+                (should (equal spoken (list (cadr step))))
+                (should (equal (emacsvox-markdown-test--follow) (nth 2 step)))))))))))
+
+(ert-deftest emacsvox-markdown-link-neighbors-on-other-lines ()
+  "Check both sides of a line break and skip link examples in fenced code."
+  (dolist (doc '("Before\n[One](a)\n[[b|Two]] [Three](c)\n"
+                 "Before\n[One](a)[Two](b)\n```\n[x](p)[y](q)\n```\n[Three](c)\n"))
+    (with-temp-buffer
+      (insert doc)
+      (markdown-mode)
+      (setq-local markdown-enable-wiki-links t markdown-wiki-link-alias-first nil)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (dolist (step '(("M-n" "a") ("M-n" "b") ("M-n" "c") ("M-p" "b") ("M-p" "a")))
+        (emacsvox-markdown-test--command (key-binding (kbd (car step))))
+        (should (equal (emacsvox-markdown-test--follow) (cadr step)))))))
+
+(ert-deftest emacsvox-markdown-link-neighbors-overlapping-references ()
+  "Read the middle label even when an overlapping reference opens it."
+  (with-temp-buffer
+    (insert "Try [One][first][Two][][[third|Three]]\n\n[first]: alpha\n[two]: bravo\n")
+    (markdown-mode)
+    (setq-local markdown-enable-wiki-links t markdown-wiki-link-alias-first nil)
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (dolist (step '(("M-n" "One" "alpha") ("M-n" "Two" "bravo") ("M-n" "Three" "third")
+                    ("M-p" "Two" "bravo") ("M-p" "One" "alpha")))
+      (let ((wire (car (emacsvox-markdown-test--command (key-binding (kbd (car step)))))))
+        (should (equal (emacsvox-markdown-test--follow) (nth 2 step)))
+        (should (string-search (nth 1 step) wire))))))
+
+(ert-deftest emacsvox-markdown-link-neighbors-at-the-buffer-edges ()
+  "At the outermost characters, visit the inner targets and stop at the edges."
+  (with-temp-buffer
+    (insert "[One](a)[Two](b)[Three](c)")
+    (markdown-mode)
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (dolist (step '(("M-n" "b") ("M-n" "c") ("M-n" nil) ("M-p" "b")
+                    ("M-p" "a") ("M-p" nil)))
+      (let* ((start (point)) (cmd (key-binding (kbd (car step))))
+             (wire (car (emacsvox-markdown-test--command cmd))))
+        (if (cadr step)
+            (should (equal (emacsvox-markdown-test--follow) (cadr step)))
+          (should (= (point) start))
+          (should-not (string-search "/button." wire)))))
+    (goto-char (point-max))
+    (emacsvox-markdown-test--command #'markdown-previous-link)
+    (should (equal "c" (emacsvox-markdown-test--follow)))))
+
 (ert-deftest emacsvox-markdown-link-navigation-boundaries ()
   "An unsuccessful link jump keeps point and omits the activation cue."
   (dolist (source '("Plain prose" "x [Only](a)" "x [Only](a) y" ""))
