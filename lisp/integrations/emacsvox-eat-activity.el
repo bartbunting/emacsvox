@@ -185,6 +185,10 @@ be a cancellation for the first such redraw of ACTIVITY."
   "Return NEW with the recognised activity after OLD.
 ELIGIBLE permits starting an opening announcement. The application
 continues to own its display when automatic feedback is disabled."
+  ;; The calling row and cursor offsets are relative to the previous
+  ;; size. No action, including a pending return, can outlive a resize.
+  (when (and emacsvox-eat--activity-action (not (equal (plist-get old :size) (plist-get new :size))))
+    (emacsvox-eat--cancel-activity-action))
   (let* ((prior (plist-get old :activity))
          (operation (plist-get emacsvox-eat--activity-action :operation))
          (entry (plist-get emacsvox-eat--activity-action :entry))
@@ -196,8 +200,8 @@ continues to own its display when automatic feedback is disabled."
                               (plist-get emacsvox-eat--alternate-submission :pager-action))
                     (or (emacsvox-eat--finder-display new area)
                         (emacsvox-eat--mixer-display new area))))
-         (same (and prior current
-                    (eq (plist-get prior :kind) (plist-get current :kind))
+         (continuing (and prior current (eq (plist-get prior :kind) (plist-get current :kind))))
+         (same (and continuing
                     (emacsvox-eat--same-area-p (plist-get prior :area) area)
                     (equal (plist-get old :size) (plist-get new :size)))))
     (when resumed (setq new (plist-put new :shell-start resumed)))
@@ -209,6 +213,7 @@ continues to own its display when automatic feedback is disabled."
                             origin)))
              (direct (and (not (or (plist-get area :window) (plist-get area :layout)))
                           (or (plist-get caller :direct)
+                              (and continuing (plist-get prior :direct))
                               (and old (not (plist-get old :alternate-screen))))))
              (parent (plist-get caller :parent))
              (activity (append current (list :area area :direct direct :parent parent))))

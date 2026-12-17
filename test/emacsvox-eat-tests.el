@@ -1949,6 +1949,34 @@ the status above the shell."
                  "host$ " command)
          '(:wait 100) (if status '(:speech) (list :speech (concat "host$ " command))))))
 
+(ert-deftest emacsvox-eat-failed-keys-do-not-claim-a-redraw ()
+  "Ignore a matching later repaint if the terminal failed to send the key."
+  (let ((emacsvox-character-echo t) (emacsvox-word-echo nil))
+    (dolist (example '((?\t "c/") (?x "x") (left "\e[D")))
+      (ert-info ((format "Key %S" (car example)))
+        (emacsvox-eat-test--replay
+         40 6
+         (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ cd sr"
+               '(:wait 100) '(:speech)
+               (lambda ()
+                 (eat-term-set-parameter
+                  eat-terminal 'input-function (lambda (&rest _) (error "Failed send")))
+                 (should-error (eat-self-input 1 (car example))))
+               (cadr example) '(:wait 150) '(:speech) '(:sent "")))))))
+
+(ert-deftest emacsvox-eat-failed-line-does-not-claim-a-reply ()
+  "A failed line submission cannot identify a reply on a later redraw."
+  (emacsvox-eat-test--replay
+   40 6
+   (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ " '(:wait 100) '(:speech)
+         (lambda ()
+           (eat-line-mode)
+           (goto-char (point-max))
+           (insert "clear")
+           (let ((eat-line-input-send-function (lambda () (error "Failed send"))))
+             (should-error (eat-line-send-input))))
+         "\e[H\e[Khost$ " '(:wait 110) '(:speech) '(:sent ""))))
+
 (ert-deftest emacsvox-eat-automatic-speech-follows-recognised-windows ()
   "Fresh terminals need no switch for editing, replies or document navigation."
   (dolist (status '("[0] 0:bash*" "1 shell"))
@@ -2702,6 +2730,41 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
             "echo ok" '(:wait 100) '(:speech)
             '(:key ?\r) "\r\nok\r\nhost$ " '(:wait 100) '(:speech "ok\nhost$ ")
             '(:sent "\rb\C-c\r"))))))
+
+(ert-deftest emacsvox-eat-finder-return-cannot-cross-windows ()
+  "Cancel the acceptance even on a switch back before the result settles."
+  (emacsvox-eat-test--replay
+   40 7
+   (append
+    (emacsvox-eat-test--finder-start "[0] 0:bash*")
+    (list '(:key ?\r)
+          "\e[7;1H[0] 1:bash*\e[H\e[Khost$ other\e[2;1H\e[K"
+          "\e[H\e[Khost$ pick\e[2;1H\e[Jlate\r\nhost$ \e[7;1H[0] 0:bash*\e[3;7H"
+          '(:wait 100) '(:speech) '(:sent "\r\r")))))
+
+(ert-deftest emacsvox-eat-finder-return-cannot-cross-resize ()
+  "Discard a result drawn in another layout even if the calling row matches."
+  (emacsvox-eat-test--replay
+   40 7
+   (append
+    (emacsvox-eat-test--finder-start "[0] 0:bash*")
+    (list '(:key ?\r)
+          (lambda () (eat-term-resize eat-terminal 51 7))
+          "\e[H\e[Khost$ pick\e[2;1H\e[Jlate\r\nhost$ \e[7;1H[0] 0:bash*\e[3;7H"
+          '(:wait 100) '(:speech) '(:sent "\r\r")))))
+
+(ert-deftest emacsvox-eat-finder-fresh-movement-after-resize ()
+  "Do not speak an old action on resize. Resume on the next clear movement."
+  (emacsvox-eat-test--replay
+   40 7
+   (append
+    (emacsvox-eat-test--finder-start 'direct)
+    (list '(:key up)
+          (lambda () (eat-term-resize eat-terminal 51 7))
+          (emacsvox-eat-test--finder "" '("alpha" beta "gamma") 3)
+          '(:wait 100) '(:speech)
+          '(:key down) (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3)
+          '(:wait 100) '(:speech "alpha") '(:sent "\r\e[A\e[B")))))
 
 (ert-deftest emacsvox-eat-finder-wrapped-command-and-delayed-return ()
   "Preserve a caller over an empty line, a wrapped command and a late prompt."

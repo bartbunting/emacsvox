@@ -460,16 +460,25 @@ NO-NEWLINE and edits before the terminal end leave speech running."
     (emacsvox-eat--interrupt-for-submit)
     (emacsvox-eat--remember-alternate-submit)))
 
+(defun emacsvox--advice-eat-line-send-input-around (original &optional no-newline)
+  "Call ORIGINAL with NO-NEWLINE and discard provisional feedback on failure."
+  (let (completed)
+    (unwind-protect
+        (progn
+          (emacsvox--advice-eat-line-send-input-before no-newline)
+          (prog1 (funcall original no-newline) (setq completed t)))
+      (unless completed (emacsvox-eat--cancel-terminal-action)))))
+
 (defconst emacsvox-eat--before-advice
   '((eat-reset . emacsvox--advice-eat-reset-before)
     (eat-reload . emacsvox--advice-eat-reload-before)
-    (eat-line-send-input . emacsvox--advice-eat-line-send-input-before)
     (eat-term-send-string-as-yank . emacsvox-eat--before-terminal-paste))
   "EAT targets and native before-advice used for state invalidation.")
 
 (defconst emacsvox-eat--around-advice
   (append
    '((eat-send-password . emacsvox--advice-eat-send-password-around)
+     (eat-line-send-input . emacsvox--advice-eat-line-send-input-around)
      (eat-term-process-output . emacsvox-eat--process-rendered-output)
      (eat-self-input . emacsvox--advice-eat-self-input-around))
    (mapcar
@@ -480,6 +489,9 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 
 (defun emacsvox-eat--install-advice ()
   "Install native advice after the optional Eat package loads."
+  ;; Preparation now runs inside the guard for a failed line submission.
+  (when (fboundp 'eat-line-send-input)
+    (advice-remove 'eat-line-send-input #'emacsvox--advice-eat-line-send-input-before))
   ;; Reloads must remove the superseded fixed-label raw-input adapter before
   ;; installing observed deletion feedback.
   (when (fboundp 'eat-self-input)
@@ -1202,13 +1214,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
           (progn
             (emacsvox-eat--commit-deletion serial)
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
-        (emacsvox-eat--cancel-submission)
-        (emacsvox-eat--cancel-activity-action)
-        (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
-        (when (and serial emacsvox-eat--deletion-intent
-                   (= serial
-                      (plist-get emacsvox-eat--deletion-intent :serial)))
-          (emacsvox-eat--cancel-deletion))))
+        (emacsvox-eat--cancel-terminal-action)))
     result))
 
 (defun emacsvox-eat--screen-cursor-input (snapshot)

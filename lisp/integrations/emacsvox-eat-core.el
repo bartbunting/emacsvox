@@ -892,6 +892,7 @@ Other commands can interrupt speech internally while sending a key."
       ;; each observed switch, even if we switch back before settling.
       (when (and (eq emacsvox-eat-application-profile 'terminal)
                  (or emacsvox-eat--alternate-submission emacsvox-eat--completion-snapshot
+                     emacsvox-eat--activity-action
                      emacsvox-eat--deletion-intent emacsvox-eat--pending-navigation-intent
                      emacsvox-eat--input-start-row emacsvox-eat--recent-input navigation)
                  (emacsvox-eat--window-changed-p old new))
