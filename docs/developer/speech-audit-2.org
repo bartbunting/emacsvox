@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =1660bb5c6= the branch differs from =2c27b7204= in
+integrations. At =b3bdff89e= the branch differs from =2c27b7204= in
 105 Lisp files, including 58 integrations, and 100 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -89,7 +89,7 @@ each Emacs version. Tests used disposable sessions and synthetic
 commands. Listen separately for interruption and the timing of cues.
 
 1. Continue the [[*Flyspell checks to finish][Flyspell checks]] and the [[*Notmuch checks to finish][Notmuch checks]].
-   Revisit [[*Replacement captures][voices after replacement]], the
+   Revisit the
    [[*History and input checks to finish][Shell history checks]], [[*Editing choices to finish][editing choices]] and
    [[*Markdown checks to finish][Markdown tables and link commands]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
@@ -1171,6 +1171,13 @@ happened. Speech now follows the actual destination after a successful
 move, including moves between buffers and voices supplied through Font
 Lock.  (=93174f661=)
 
+A temporary highlight with a voice could make a muted word
+audible. With Voice Lock on, reading and editing now respect
+muting on the underlying word, including a buffer's own face
+mapping. Compare a line with and without a highlight. Of 164
+command checks, 21 exposed muted words before this change.
+The other readings stayed the same. (=c2af8d1df=)
+
 ** Overlapping folds
 
 Opening or moving a fold could reveal text that was independently
@@ -1596,6 +1603,27 @@ the text removed by the command. A filtered kill and a repeated
 kill can leave a different value in the kill ring. The checks compared
 36 actions per version against Lispy alone. (=342940cfe=, =a81371d00=)
 
+A second copy of the same expression could sound like a fresh
+copy. A declined copy could read an older entry. Lispy now says
+“Already copied” with the length on a deliberate repeat and
+“Nothing copied” on refusal. It no longer imports clipboard text
+a second time to check the result. (=c59f1ffca=)
+
+In a read-only buffer, =C-,= could play Delete after a copy.
+It now gives the copy cue and reads the saved text. A filter can
+change that text or refuse it. Both versions matched the original
+edits and clipboard writes in 88 copy and cut cases. Check a
+protected word, a partial selection and a command handled by a
+hook. (=04d5ca73f=)
+
+Backspace could speak a protected character or announce deletion
+at the start of a buffer. On a closing parenthesis, =C-d= could
+move to the opening one while announcing the closing one as
+deleted. The reader now reports the actual text removed or names
+the destination delimiter without the deletion cue. Checks covered
+104 commands per version, including counts, selections, matching
+quotes, errors and muted delimiters. (=b3bdff89e=)
+
 ** Optional Python Mode and Smartparens
 
 Python Mode could remove one character and say it removed two.
@@ -1605,6 +1633,13 @@ reader checks the enclosing block before describing a dedent.
 With Smartparens, Backspace could announce a deletion before an
 error. It now reports text only after a successful deletion, including
 both delimiters when the pair disappears. (=a0af6315b=, =b1513c04c=)
+
+In strict mode, =C-d= could remove text silently. Backspace
+could play Delete while stepping over a delimiter. The reader
+now distinguishes a real deletion, a crossed delimiter and a
+protected pair. Both directions keep the configured edit cue
+for a deletion. Checks compared 84 actions per version.
+(=4bf4376e8=)
 
 ** Smartparens word and expression edits
 
@@ -1624,31 +1659,44 @@ saving a kill. It gets the deletion cue on a change. An ordinary
 copy no longer plays that cue. Explicit =C-e k= still reviews what
 you can paste. (=e7028c8f6=)
 
-With Smartparens 20260129.1214, 354 comparisons on private displays
-matched the actions and kill rings with the adapter disabled. They
-included 120 clipboard checks. Both graphical Emacs versions and
-compiled Emacs 31 passed all nine tests. Listen for one deletion
-sound on a real edit and for interruption on quick repeats.
+Copying backwards or applying a copy filter could give the wrong
+text or no result. Both directions now report the saved expression
+or the refusal. Word and symbol kills report only the text just
+removed, including the forward commands. Tests compared both
+directions with the original commands, including negative counts.
+(=cb763b89f=, =b2c24ee11=)
+
+A splice could strip the speech mask or voice of the expression
+it kept. A temporary change recorder could also lose editing hooks
+installed by the mode. The reader now preserves explicit masks,
+voices and muting on the retained expression and leaves those
+hooks installed. The splice commands and =sp-raise-sexp= read
+the resulting line once after a change. Checks matched all 84
+actions against Smartparens 20260129.1214. Listen for the edit
+cue without a separate indentation sound.
+(=9da42ac9e=, =a09a16c60=, =3e888ed7f=)
 
 ** Editing choices to finish
 
-Offer a column, character count or just the edit cue for several
-spaces or tabs removed by Backspace or forward deletion. Keep
-single characters and mode-specific indentation distinct. In Lispy,
-check copying twice, read-only expressions, protected deletions
-and movement to a matching delimiter.
-
-In strict Smartparens mode, read the delimiter crossed or say
-“Pair protected” if blocked. Check forward deletion, copying,
-the resulting line after a splice and the progress sound during
-indentation. Recheck zero word counts and copying past the end
-after a Smartparens upgrade. Both raised errors in plain Smartparens.
+In Smartparens, the separate word and symbol deletion commands
+can edit silently. Check whether to use the kill commands' feedback
+for both directions and handle an explicit zero count as a no-op.
+Recheck zero word counts and copying past the end after an upgrade.
+Both raised errors in plain Smartparens. In Lispy, copying from
+an empty buffer raises a type error even without the adapter.
 
 ** Deleting whitespace
 
 Whitespace commands could leave out the configured edit cue or repeat it
 when another command did the work. The cue now accompanies one
 successful deletion, leaving unchanged text alone.  (=7bd5add0b=)
+
+Removing several spaces or tabs at once could sound like a
+single space. The default now gives the new column. Use
+=emacsvox-whitespace-deletion-feedback= to hear the character
+count or only the edit cue. A tab counts as one character.
+Single deletions and mode-specific indentation reports keep
+their own feedback. (=6e9552e02=)
 
 ** Transposing text
 
@@ -2891,9 +2939,12 @@ a match, including repeated groups, case changes and a template
 edited with =\?=. Public words around them remain readable.
 (=d181e4b6f=)
 
-Keep new literal words readable. Verify that reused text keeps
-its protection, explicit voices and muting as on paste. Leave
-ordinary highlighting and folds to the destination mode.
+A backreference could lose an explicit voice and make a muted
+word audible. Replace and Query Replace now retain explicit
+voices on reused text. New literal words remain readable.
+The destination mode still controls ordinary highlighting and
+folds. Checks on both Emacs versions covered 42 voice cases and
+122 cases with protected text. (=008284c14=)
 
 ** Undo inside Query Replace
 
@@ -4542,6 +4593,12 @@ place. Confirmation now follows the send when messages are on.
 The checks used an isolated process and compared 26 commands
 on each version and compiled Emacs 31. All 99 graphical Shell,
 Comint, Eshell and Sage checks passed. (=2f0878b6d=)
+
+The separate =sage-shell:send-eof= command sent EOF silently.
+It now gives the same confirmation as =C-d= when message speech
+is on and the send succeeds. The tests used a pipe process in
+Sage Shell mode. Listening with a Sage session remains open.
+(=b3986ee35=)
 
 ** Reviewing the previous result
 
