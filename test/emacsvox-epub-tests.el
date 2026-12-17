@@ -341,6 +341,60 @@
                 (should (zerop (hash-table-count (read (current-buffer)))))))
           (delete-file emacsvox-epub-db-file))))))
 
+(ert-deftest emacsvox-epub-add-and-review-read-the-whole-multiline-title ()
+  "Line breaks in the package metadata must not split a shelf entry."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (let* ((directory (make-temp-file "shelf-" t))
+         (default-directory (file-name-as-directory directory))
+         (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+         (emacsvox-epub-db (make-hash-table :test #'equal)))
+    (unwind-protect
+        (let ((book (emacsvox-test--epub-create directory "lines.epub")))
+          (with-temp-file "OPS/package.opf"
+            (insert "<package><metadata><title>The\n  Silver   Gate</title>"
+                    "<creator>Anna\nSmith</creator></metadata></package>"))
+          (should (zerop (call-process "zip" nil nil nil "-q" book "OPS/package.opf")))
+          (with-temp-buffer
+            (use-local-map emacsvox-epub-mode-map)
+            (let* ((shelf (current-buffer))
+                   (added (emacsvox-test--bookshare-output
+                           (lambda ()
+                             (with-current-buffer shelf (funcall-interactively (key-binding "a") book))))))
+              (should (string-search "The Silver Gate" (car added)))
+              (should (string-search "Anna Smith" (car added)))
+              (should (= 1 (count-lines (point-min) (point-max))))
+              (should (equal (get-text-property (point) 'epub) (shell-quote-argument book)))
+              (dolist (by-author '(nil t))
+                (emacsvox-epub-bookshelf-redraw by-author)
+                (let ((wire (car (emacsvox-test--shelf-command "n" 0))))
+                  (should (string-search "The Silver Gate" wire))
+                  (should (string-search "Anna Smith" wire)))))))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-epub-cached-fields-stay-separate-in-either-order ()
+  "Handle saved whitespace and fields wider than the shelf columns."
+  (with-temp-buffer
+    (use-local-map emacsvox-epub-mode-map)
+    (let* ((emacsvox-epub-db (make-hash-table :test #'equal))
+           (title (make-string 61 ?T))
+           (author "InternationalBooksCompany"))
+      (puthash "A" (make-emacsvox-epub-metadata :title "\n  " :author (make-string 21 ?\s))
+               emacsvox-epub-db)
+      (puthash "B" (make-emacsvox-epub-metadata :title title :author author)
+               emacsvox-epub-db)
+      (dolist (by-author '(nil t))
+        (emacsvox-epub-bookshelf-redraw by-author)
+        (should (= 2 (count-lines (point-min) (point-max))))
+        (should (string-search (if by-author (concat author " " title) (concat title " " author))
+                               (buffer-string)))
+        (goto-char (point-min))
+        (should (search-forward "Untitled" nil t))
+        (let ((wire (car (emacsvox-test--shelf-command "n" 0))))
+          (should (string-search "Untitled" wire))
+          (should (string-search "Unknown" wire))
+          (should-not (string-search "nil" wire)))))))
+
 (ert-deftest emacsvox-epub-shelf-distinguishes-books-with-the-same-title ()
   "Both a and C-o select the requested file after the shelf has been sorted."
   (skip-unless (and (libxml-available-p) (executable-find "zip")

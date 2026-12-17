@@ -397,6 +397,11 @@ receives one shell-quoted filename at %s; do not quote that placeholder.")
   title  author
   )
 
+(defun emacsvox-epub--metadata-line (value fallback)
+  "Keep VALUE on one shelf row, using FALLBACK for an empty field."
+  (let ((words (split-string (or value ""))))
+    (if words (string-join words " ") fallback)))
+
 (defun emacsvox-epub-make-epub  (epub-file)
   "Construct an epub object given an epub filename."
   (let* ((path (emacsvox-epub--filename epub-file))
@@ -410,10 +415,10 @@ receives one shell-quoted filename at %s; do not quote that placeholder.")
     (unless (> (length opf) 0) (error "EPUB %s: No Package" path))
     (unless (> (length toc) 0) (error "EPUB %s: No TOC" path))
     (setq opf-dom (emacsvox-epub-dom-from-archive path opf 'xml))
-    (setq title (emacsvox-dom-inner-text (dom-by-tag opf-dom 'title))
-          author (emacsvox-dom-inner-text (dom-by-tag opf-dom 'creator)))
-    (when (zerop (length author)) (setq author "Unknown"))
-    (when (zerop (length title)) (setq title "Untitled"))
+    (setq title (emacsvox-epub--metadata-line
+                 (emacsvox-dom-inner-text (dom-by-tag opf-dom 'title)) "Untitled")
+          author (emacsvox-epub--metadata-line
+                  (emacsvox-dom-inner-text (dom-by-tag opf-dom 'creator)) "Unknown"))
     (setq this 
           (make-emacsvox-epub
            :path path
@@ -645,6 +650,7 @@ A nil member in a page mark identifies the file list."
 
 (defun emacsvox-epub-format-author (name)
   "Format author name, abbreviating if needed."
+  (setq name (emacsvox-epub--metadata-line name "Unknown"))
   (let ((len (length name))
         (fields nil))
     (cond
@@ -673,8 +679,10 @@ A nil member in a page mark identifies the file list."
   (let ((start (point)))
     (insert
      (format
-      "%-60s%s\n"
-      (propertize (emacsvox-epub-metadata-title epub) 'face 'italic)
+      "%-59s %s\n"
+      (propertize (emacsvox-epub--metadata-line
+                   (emacsvox-epub-metadata-title epub) "Untitled")
+                  'face 'italic)
       (emacsvox-epub-format-author (emacsvox-epub-metadata-author epub))))
     (put-text-property start (point) 'epub key)))
 
@@ -683,9 +691,11 @@ A nil member in a page mark identifies the file list."
   (let ((start (point)))
     (insert
      (format
-      "%-20s%s\n"
+      "%-19s %s\n"
       (emacsvox-epub-format-author (emacsvox-epub-metadata-author epub))
-      (propertize (emacsvox-epub-metadata-title epub) 'face 'italic)))
+      (propertize (emacsvox-epub--metadata-line
+                   (emacsvox-epub-metadata-title epub) "Untitled")
+                  'face 'italic)))
     (put-text-property start (point) 'epub key)))
 
 (defvar-local emacsvox-epub--author-first nil
