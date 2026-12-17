@@ -7458,6 +7458,45 @@ With QUOTE, use the semi-character quoted input command."
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
+(ert-deftest emacsvox-eat-pager-arrows-above-multiplexer-status ()
+  "A one-line shift can answer an arrow without identifying an application."
+  (dolist (status '("[0] 0:bash*" "0 bash"))
+    (emacsvox-eat-test--replay
+     40 6
+     (list (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row status)
+                   "\e[Hone\r\ntwo\r\nthree\r\nfour\r\n:")
+           '(:wait 125) '(:speech)
+           '(:key down) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
+           '(:wait 100) '(:speech "five")
+           '(:key up) "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\e[K\r\n:"
+           '(:wait 100) '(:speech "one")
+           ;; A single scroll says nothing about Space in this program.
+           '(:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
+           '(:wait 100) '(:speech) '(:sent "\e[B\e[A ")))))
+
+(ert-deftest emacsvox-eat-pager-arrows-wait-through-clock-only ()
+  "Keep a pending generic arrow across a clock update in the same window."
+  (dolist (switch '(nil t))
+    (emacsvox-eat-test--replay
+     40 6
+     (list "\e[?1049h\e[6;1H[0] 0:bash* 12:00\e[Hone\r\ntwo\r\nthree\r\nfour\r\n:"
+           '(:wait 125) '(:speech) '(:key down)
+           (concat "\e[6;1H[0] " (if switch "1" "0") ":bash* 12:01\e[5;2H")
+           '(:wait 110) '(:speech)
+           "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
+           '(:wait 100) (if switch '(:speech) '(:speech "five")) '(:sent "\e[B")))))
+
+(ert-deftest emacsvox-eat-pager-arrows-respect-output-override ()
+  "A muted pager cannot fall through to generic arrow feedback."
+  (dolist (status '("[0] 0:less*" "0 bash"))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--pager-start status)
+      (list (lambda () (emacsvox-eat--set-alternate-policy 'output nil)))
+      '((:key down) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
+        (:wait 100) (:speech) (:sent "\r\e[B"))))))
+
 (ert-deftest emacsvox-eat-pager-arrows-read-only-a-confirmed-scroll ()
   "Follow one exposed row above a pager prompt on either display."
   (dolist (alternate '(t nil))

@@ -907,7 +907,9 @@ Other commands can interrupt speech internally while sending a key."
               emacsvox-eat--input-row-anchor nil))
       ;; A status row or menu style can refresh before the application moves.
       ;; Reserve the arrow until that move or its original deadline.
-      (if (or (and navigation (emacsvox-eat--alternate-editing-p)
+      (if (or (and navigation
+                   (or (memq (plist-get navigation :direction) '(up down))
+                       (emacsvox-eat--alternate-editing-p))
                    (emacsvox-eat--status-refresh-p old new))
               (and (memq (plist-get navigation :direction) '(up down))
                    (emacsvox-eat--automatic-eligible-p)
