@@ -1551,43 +1551,94 @@
         (should (eq 'markdown-separator (plist-get facts :role)))
         (should (eq 'separator (plist-get facts :line-condition)))))))
 
+(ert-deftest emacsvox-markdown-read-definitions-once ()
+  "Read each definition once and reserve link arrival for actual jumps."
+  (dolist (mode '(markdown-mode gfm-mode))
+    (dolist (fixture '(("[^one]: My **note**" markdown-footnote "one" "note")
+                       ("  [^two]: Second" markdown-footnote "two" "Second")
+                       ("[^three]:" markdown-footnote "three" nil)
+                       ("[Guide]: https://example.org/a_b_c" markdown-link "Guide" "a_b_c")
+                       (" [Manual]: <path/to/book> \"Title\"" markdown-link "Manual" "path/to/book")))
+      (ert-info ((format "%s, %S" mode fixture))
+        (with-temp-buffer
+          (funcall mode)
+          (insert (car fixture) "\n")
+          (goto-char (point-min))
+          (font-lock-ensure)
+          (let* ((emacsvox-markdown-reading-mode t)
+                 (output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+                 (wire (car output))
+                 (plans (cadr output)))
+            (should plans)
+            (should (= 1 (cl-count (nth 2 fixture)
+                                   (split-string wire "[^[:alnum:]]+" t) :test #'equal)))
+            (when (nth 3 fixture)
+              (should (string-search (nth 3 fixture) wire)))
+            (when (eq (cadr fixture) 'markdown-footnote)
+              (should (= 1 (cl-count "footnote" (split-string (downcase wire) "[^a-z]+" t)
+                                     :test #'equal))))
+            (dolist (plan plans)
+              (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                (should (eq (cadr fixture) (plist-get facts :role)))
+                (should (equal '(focus-entered) (plist-get facts :events)))))))))))
+
+(ert-deftest emacsvox-markdown-read-definition-preserves-source ()
+  "Keep masks in labels and bodies through delivery, history and diagnostics."
+  (dolist (fixture '("[^PrivateWord]: Public After"
+                     "[^one]: Public **PrivateWord** After"
+                     "[PrivateWord]: https://example.org/Public/After"
+                     "[Public]: https://example.org/PrivateWord/After"))
+    (dolist (kind '(property overlay))
+      (ert-info ((format "%s, %s" fixture kind))
+        (with-temp-buffer
+          (markdown-mode)
+          (insert fixture "\n")
+          (goto-char (point-min))
+          (font-lock-ensure)
+          (emacsvox-markdown-test--protect "PrivateWord" kind)
+          (let ((emacsvox-markdown-reading-mode t))
+            (emacsvox-markdown-test--check-mask
+             (emacsvox-markdown-test--command 'emacsvox-speak-line))))))))
+
+(ert-deftest emacsvox-markdown-inline-footnote-starts-a-word ()
+  "An inline footnote needs a word break even without punctuation."
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "Details[^1] and more [^two].")
+    (let ((emacsvox-markdown-reading-mode t)
+          (tts-punctuation-mode 'none))
+      (let ((wire (car (emacsvox-markdown-test--command 'emacsvox-speak-line))))
+        (should (string-search "Details footnote" wire))
+        (should (string-search "more footnote" wire))))))
+
 (ert-deftest emacsvox-markdown-structural-lines-submit-action-feedback ()
-  "Table separators and reference definitions cannot leave stale speech."
-  (dolist
-      (case
-       '(("|---|---|"
-          (:role markdown-separator :events (focus-entered)
-           :markdown-navigation-kind line :line-condition separator))
-         ("[ref]: https://example.test"
-          (:role markdown-link
-           :events (focus-entered markdown-link-navigated)
-           :markdown-navigation-kind line))))
-    (with-temp-buffer
-      (insert (car case))
-      (setq major-mode 'markdown-mode)
-      (let (submission)
-        (cl-letf
-            (((symbol-function 'emacsvox-aural-submit)
-              (lambda (&rest _)
-                (ert-fail "Structural Markdown line submitted speech")))
-             ((symbol-function 'emacsvox-aural-submit-actions)
-              (lambda (&rest arguments)
-                (setq submission arguments))))
-          (emacsvox-markdown--speak-line-clean))
-        (should (equal (plist-get submission :facts) (cadr case)))
-        (should (eq (plist-get submission :module) 'markdown))
-        (should (eq (plist-get submission :occasion) 'navigation))))))
+  "A Markdown table separator gives a tone without spelling the punctuation."
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "|---|---|")
+    (let* ((emacsvox-markdown-reading-mode t)
+           (output (emacsvox-markdown-test--command 'emacsvox-speak-line))
+           (wire (car output))
+           (plan (caadr output))
+           (context (emacsvox-aural-concrete-plan-context plan))
+           (facts (emacsvox-aural-concrete-plan-facts plan)))
+      (should (string-match-p "^t [0-9]+" wire))
+      (should-not (string-match-p "^q {" wire))
+      (should (eq 'markdown (plist-get context :module)))
+      (should (eq 'navigation (plist-get context :occasion)))
+      (should (eq 'markdown-separator (plist-get facts :role)))
+      (should (eq 'separator (plist-get facts :line-condition))))))
 
 (ert-deftest emacsvox-markdown-structural-line-plans-are-audible ()
-  "Default structural-line plans contain a tone or auditory cue."
+  "Table separators and link navigation have distinct cues."
   (dolist
       (case
        '(((:role markdown-separator :events (focus-entered)
            :markdown-navigation-kind line :line-condition separator)
           tone line-separator)
          ((:role markdown-link
-           :events (focus-entered markdown-link-navigated)
-           :markdown-navigation-kind line)
+           :events (markdown-link-navigated)
+           :markdown-navigation-kind structural)
           cue button)))
     (pcase-let ((`(,facts ,kind ,value) case))
       (let* ((context

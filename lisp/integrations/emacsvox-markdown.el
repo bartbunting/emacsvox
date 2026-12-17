@@ -56,6 +56,7 @@
 
 (defvar markdown-mode-map)
 (defvar markdown-regex-list)
+(defvar markdown-regex-reference-definition)
 (defvar markdown-regex-gfm-code-block-open)
 (defvar markdown-regex-tilde-fence-begin)
 (declare-function markdown-code-block-at-point-p "markdown-mode")
@@ -441,18 +442,17 @@ The same parser finds YAML metadata, which has no code fence."
          (emacsvox-markdown--table-separator-p
           (buffer-substring-no-properties (point) (line-end-position))))))
 
-(defun emacsvox-markdown--at-reference-link-def-p ()
-  "Return non-nil if point is at a reference link definition."
-  (save-excursion
-    (beginning-of-line)
-    (looking-at-p "^[ \t]*\\[.+\\]:[ \t]+\\S-")))
-
 (defun emacsvox-markdown--at-footnote-def-p ()
-  "Return footnote number if at footnote definition."
+  "Recognise an indented footnote and keep accepting text next to the colon."
   (save-excursion
     (beginning-of-line)
-    (when (looking-at "^\\[\\^\\([^]]+\\)\\]:[ \t]*")
-      (match-string 1))))
+    (looking-at-p "^ \\{0,3\\}\\[\\^[^]\n]+\\]:")))
+
+(defun emacsvox-markdown--at-reference-link-def-p ()
+  "Return non-nil if this line has definition syntax, including a footnote."
+  (save-excursion
+    (beginning-of-line)
+    (looking-at-p markdown-regex-reference-definition)))
 
 (defun emacsvox-markdown--at-link-p ()
   "Return non-nil when the current line contains a Markdown link."
@@ -544,6 +544,8 @@ when the distinction is relevant to compatibility presentation."
       (setq result (replace-regexp-in-string "\\[\\([^]]+\\)\\](\\([^)]+\\))" "\\1 link" result))
       (setq result (replace-regexp-in-string "\\[\\([^]]+\\)\\]\\[[^]]*\\]" "\\1 link" result))
       (setq result (replace-regexp-in-string "<\\([^>]+\\)>" "\\1" result))
+      ;; Keep an inline marker separate from the preceding word.
+      (setq result (replace-regexp-in-string "\\([^[:space:]]\\)\\(\\[\\^[^]]+\\]\\)" "\\1 \\2" result))
       (setq result (replace-regexp-in-string "\\[\\^\\([^]]+\\)\\]" "footnote \\1" result))
       (setq result (replace-regexp-in-string "^>+\\s-*" "" result))
       (setq result (replace-regexp-in-string "^    " "" result))
@@ -578,28 +580,42 @@ but you won't hear the literal markup characters."
     (if emacsvox-markdown-reading-mode 'enabled 'disabled))
    'state-change))
 
+(defun emacsvox-markdown--definition-text (text footnote)
+  "Read a label and its note or destination from the source copy TEXT.
+FOOTNOTE distinguishes note text from a URL with an optional title."
+  (when (string-match markdown-regex-reference-definition text)
+    (let ((label (match-string 2 text)))
+      (if footnote
+          (let ((body (string-trim (substring text (match-end 4)))))
+            (concat "Footnote " (substring label 1)
+                    (unless (string-empty-p body)
+                      (concat ". " (emacsvox-markdown--strip-markup body)))))
+        (let ((url (match-string 5 text)))
+          (when (and (string-prefix-p "<" url) (string-suffix-p ">" url))
+            (setq url (substring url 1 -1)))
+          (concat label (unless (string-empty-p url) (concat ". " url))))))))
+
 (defun emacsvox-markdown--speak-line-clean ()
   "Present the current line with markup removed and structure announced."
   (let* ((text
           (emacsvox-aural-source-substring
            (line-beginning-position) (line-end-position)))
-         (clean (emacsvox-markdown--strip-markup text))
          (heading (emacsvox-markdown--get-heading-info t))
          (task (emacsvox-markdown--at-task-list-p))
-         (footnote (emacsvox-markdown--at-footnote-def-p))
          (table-separator (emacsvox-markdown--at-table-separator-p))
-         (reference-definition
-          (emacsvox-markdown--at-reference-link-def-p))
-         (facts
-          (emacsvox-markdown-facts-at-point 'focus-entered 'line))
+         (facts (emacsvox-markdown-facts-at-point 'focus-entered 'line))
+         (role (plist-get facts :role))
+         (definition
+          (when (memq role '(markdown-footnote markdown-link))
+            (emacsvox-markdown--definition-text text (eq role 'markdown-footnote))))
+         (clean (unless definition (emacsvox-markdown--strip-markup text)))
          (content
           (cond
            (heading heading)
            ((emacsvox-markdown--at-horizontal-rule-p)
             "section separator")
            (table-separator nil)
-           (reference-definition nil)
-           (footnote (format "footnote %s: %s" footnote clean))
+           (definition definition)
            ((emacsvox-markdown--at-table-row-p) clean)
            (task clean)
            ((emacsvox-markdown--at-list-item-p)
@@ -613,17 +629,6 @@ but you won't hear the literal markup characters."
       (emacsvox-markdown--submit-actions
        (emacsvox-markdown--merge-facts
         facts '(:line-condition separator))
-       'navigation))
-     (reference-definition
-      (emacsvox-markdown--submit-actions
-       (emacsvox-markdown--merge-facts
-        facts
-        (list
-         :events
-         (delete-dups
-          (append
-           (copy-sequence (plist-get facts :events))
-           '(markdown-link-navigated)))))
        'navigation))
      ((string-match-p "\\`[[:space:]]*\\'" content)
       (emacsvox-markdown--submit-actions
