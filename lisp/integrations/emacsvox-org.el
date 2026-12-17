@@ -1220,6 +1220,35 @@ legacy Org completion feedback did."
 
 ;;;  Agenda:
 
+(defvar emacsvox-org--agenda-region-buffer nil
+  "Agenda in which Org is stepping through a selection.")
+
+(defun emacsvox--advice-org-agenda-do-in-region-around (original &rest arguments)
+  "Limit the final row workaround to Org's own selection loop."
+  (let ((emacsvox-org--agenda-region-buffer (current-buffer)))
+    (apply original arguments)))
+
+(defun emacsvox--advice-org-agenda-next-item-around (original count)
+  "End a selection if Org cannot advance to another item.
+Org through 9.8.13 can process the last task forever when the
+selection includes its newline.  The loop saves and restores point."
+  (if (not (and (eq (current-buffer) emacsvox-org--agenda-region-buffer)
+                (eql count 1)
+                (not (eq ems--interactive-fn-name 'org-agenda-next-item))))
+      (funcall original count)
+    (let ((start (line-beginning-position)))
+      (prog1 (funcall original count)
+        (when (and (eq (current-buffer) emacsvox-org--agenda-region-buffer)
+                   (= start (line-beginning-position)) (not (eobp)))
+          (goto-char (point-max))
+          (emacsvox-aural-diagnostic-log-event
+           'org-agenda-region-stopped :reason 'no-progress :org-version org-version))))))
+
+(advice-add 'org-agenda-do-in-region :around
+            #'emacsvox--advice-org-agenda-do-in-region-around '((name . emacsvox)))
+(advice-add 'org-agenda-next-item :around
+            #'emacsvox--advice-org-agenda-next-item-around '((name . emacsvox-org-region)))
+
 (defun emacsvox-org--agenda-mark (position)
   "Return the bulk mark displayed at POSITION, if any."
   (when position

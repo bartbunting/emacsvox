@@ -2591,6 +2591,87 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
            (should (equal words '("TODO" "Apples"))))))
      "* TODO Apples\nSCHEDULED: <2026-12-11 Fri +1d>\n* TODO Bananas\n")))
 
+(ert-deftest emacsvox-org-agenda-check-upstream-final-row ()
+  "Check whether Org still needs the final row guard, without changing tasks."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (let ((org-agenda-loop-over-headlines-in-active-region t)
+           (next (symbol-function 'org-agenda-next-item))
+           visits)
+       (cl-letf (((symbol-function 'org-agenda-next-item)
+                  (lambda (n)
+                    (let ((emacsvox-org--agenda-region-buffer nil))
+                      (funcall next n)))))
+         (catch 'repeat
+           (org-agenda-do-in-region
+            (line-beginning-position) (point-max)
+            (lambda ()
+              (push (org-get-at-bol 'txt) visits)
+              (when (= (length visits) 3) (throw 'repeat t))))))
+       (pcase (nreverse visits)
+         ('("TODO Apples" "TODO Bananas" "TODO Bananas"))
+         ('("TODO Apples" "TODO Bananas")
+          (display-warning
+           'emacsvox
+           (format "Org %s finishes Agenda selections. Review the final row guard." org-version)))
+         (other (ert-fail (list "Unexpected Org selection order" other))))))
+   "* TODO Apples\n* TODO Bananas\n"))
+
+(ert-deftest emacsvox-org-agenda-final-row-diagnostic ()
+  "A failed step in the loop gives a diagnostic with no task text."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (let* ((file (make-temp-file "org-agenda-" nil ".log"))
+            (emacsvox-aural-diagnostic-log-file file)
+            (here (line-beginning-position)))
+       (unwind-protect
+           (progn
+             ;; Simulate the failed step even on an Org that advances.
+             (let ((emacsvox-org--agenda-region-buffer (current-buffer)))
+               (emacsvox--advice-org-agenda-next-item-around #'ignore 1)
+               (should (eobp)))
+             (goto-char here)
+             (emacsvox--advice-org-agenda-next-item-around #'ignore 1)
+             (should (= here (point)))
+             (with-temp-buffer
+               (insert-file-contents file)
+               (goto-char (point-min))
+               (let ((record (read (current-buffer))))
+                 (should (eq (plist-get record :event) 'org-agenda-region-stopped))
+                 (should (eq (plist-get record :reason) 'no-progress))
+                 (should (equal (plist-get record :org-version) org-version)))
+               (should-error (read (current-buffer)) :type 'end-of-file)
+               (should-not (string-search "Apples" (buffer-string)))))
+         (delete-file file))))))
+
+(ert-deftest emacsvox-org-agenda-todo-including-final-newline ()
+  "Visit the last selected task once, including when the region ends at point-max."
+  (dolist (backward '(nil t))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let ((transient-mark-mode t) (org-log-done nil)
+             (org-use-fast-todo-selection nil)
+             (org-agenda-loop-over-headlines-in-active-region t)
+             (steps 0)
+             (next (symbol-function 'org-agenda-next-item)))
+         (set-mark (point-max))
+         (when backward (exchange-point-and-mark))
+         (activate-mark)
+         ;; Keep a regression from cycling forever in the final task.
+         (cl-letf (((symbol-function 'org-agenda-next-item)
+                    (lambda (n)
+                      (when (> (cl-incf steps) 2) (ert-fail "Repeated last task"))
+                      (funcall next n))))
+           (let ((wire (car (emacsvox-test--org-command-output 'org-agenda-todo))))
+             (should (equal (emacsvox-test--org-queued-words wire) '("2" "DONE")))
+             (should (= 2 steps))
+             (with-current-buffer source
+               (should (equal (buffer-string) "* DONE Apples\n* DONE Bananas\n")))))))
+     "* TODO Apples\n* TODO Bananas\n")))
+
 (ert-deftest emacsvox-org-agenda-todo-respects-region-setting ()
   "Change exactly the tasks Org would process and report their final states."
   (dolist (org-agenda-loop-over-headlines-in-active-region '(t nil))
