@@ -40,6 +40,8 @@
 (defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat--generation)
 (defvar emacsvox-eat--update-serial)
+(defvar emacsvox-eat--screen-snapshot)
+(defvar emacsvox-eat--navigation-timeout)
 (defvar emacsvox-eat--terminal-id)
 (defvar emacsvox-eat--secure-input-active-p)
 (declare-function emacsvox-eat--foreground-p "emacsvox-eat-core" ())
@@ -266,6 +268,9 @@ before a row separator."
   "Exclude the current input row from output collection.
 A SUBMIT can arrive before the terminal echoes a preceding paste."
   (setq emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
+  ;; A fresh key can replace the document before its resize completes.
+  (when (plist-get emacsvox-eat--screen-snapshot :pager-resize)
+    (setf (plist-get emacsvox-eat--screen-snapshot :pager-resize) nil))
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--cancel-submission)
   (emacsvox-eat--clear-unfinished-output)
@@ -1025,6 +1030,44 @@ The opening prompt can show FILENAME."
         ;; Keep the original bounds and window for checking the next key.
         (plist-put (copy-sequence area) :notice t)
       (emacsvox-eat--visible-pager old new area))))
+
+(defun emacsvox-eat--same-document-start-p (old new top bottom)
+  "Check OLD and NEW for two distinct matching lines from TOP before BOTTOM.
+Stop at the first mismatch, including any leading blank lines."
+  (let (first)
+    (cl-loop for a in (nthcdr top (plist-get old :rows))
+             for b in (nthcdr top (plist-get new :rows))
+             for row from top below bottom
+             while (equal a b)
+             unless (string-blank-p a) do
+             (cond ((not first) (setq first a))
+                   ((not (equal first a)) (cl-return t))))))
+
+(defun emacsvox-eat--resize-pager (old new)
+  "Reidentify a pager in NEW after a resize from OLD.
+EAT can report truncated rows before the application redraws its
+prompt.  Carry only the original area and a short deadline through
+those updates.  Never carry a pending key to the new size."
+  (let* ((pending (plist-get old :pager-resize))
+         (area (or (car pending) (plist-get old :pager))))
+    (or (when-let* ((area)
+                    ((or pending (not (equal (plist-get old :size) (plist-get new :size)))))
+                    ((plist-get new :alternate-screen))
+                    ((not (or (plist-get area :search) (plist-get area :notice))))
+                    ((or (plist-get area :direct) (plist-get area :window)))
+                    ((or (not pending) (< (float-time) (cdr pending))))
+                    (current (emacsvox-eat--application-area new (plist-get area :direct)))
+                    ((or (not (plist-get current :window))
+                         (emacsvox-eat--same-window-p area current)))
+                    ((emacsvox-eat--same-document-start-p
+                      old new (plist-get area :top)
+                      (1- (min (plist-get area :bottom) (plist-get current :bottom))))))
+          (if (and (emacsvox-eat--same-window-p area current)
+                   (emacsvox-eat--less-body new current))
+              (plist-put new :pager current)
+            (let ((hint (or pending (cons area (+ (float-time) emacsvox-eat--navigation-timeout)))))
+              (plist-put new :pager-resize hint))))
+        new)))
 
 (defun emacsvox-eat--visible-pager (old new area)
   "Check the current pager prompt in NEW against AREA from OLD."

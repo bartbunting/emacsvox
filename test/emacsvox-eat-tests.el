@@ -3086,6 +3086,46 @@ Override the Item header with ITEM for a partial redraw."
     '("\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
       (:wait 100) (:speech) (:sent "\r ")))))
 
+(ert-deftest emacsvox-eat-pager-replay-resume-after-resize ()
+  "A matching redraw restores the pager for review and the next key only."
+  (dolist (status '(nil "0 bash"))
+    (let* ((height (if status 6 5))
+           (caption (if status (concat "\e[5;1H" (emacsvox-eat-test--status-row status)) "")))
+      (emacsvox-eat-test--replay
+       40 height
+       (append
+        (emacsvox-eat-test--pager-start status)
+        (list '(:key ?\s)
+              (lambda () (emacsvox-eat-test--alternate-resize (1- height)))
+              (concat caption "\e[4;1H:\e[K") '(:wait 125) '(:speech)
+              'emacsvox-eat-speak-active-area '(:speech "one\ntwo\nthree")
+              '(:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\n:"
+              '(:wait 100) '(:speech "four")
+              (lambda () (emacsvox-eat-test--alternate-resize height))
+              (concat (when status (concat "\e[6;1H" (emacsvox-eat-test--status-row status)))
+                      "\e[4;1Hfive\e[K\r\n:\e[K")
+              '(:wait 100) '(:speech)
+              '(:key ?\s) "\e[Hsix\e[K\r\nseven\e[K\r\neight\e[K\r\nnine\e[K\r\n:"
+              '(:wait 100) '(:speech "six\nseven\neight\nnine") '(:sent "\r \r ")))))))
+
+(ert-deftest emacsvox-eat-pager-replay-resize-needs-same-document ()
+  "Another document or window, input and expiry all invalidate recovery."
+  (dolist (failure '(document window input expired))
+    (ert-info ((format "Invalidation %s" failure))
+      (emacsvox-eat-test--replay
+       40 6
+       (append
+        (emacsvox-eat-test--pager-start "0 bash")
+        (list (lambda () (emacsvox-eat-test--alternate-resize 5)))
+        (pcase failure ('input '((:key ?q))) ('expired '((:wait 1500))))
+        (list (concat "\e[5;1H" (emacsvox-eat-test--status-row (if (eq failure 'window) "1 bash" "0 bash"))
+                      (when (eq failure 'document) "\e[2;1Hother\e[K")
+                      "\e[4;1H:\e[K")
+              '(:wait 150) '(:speech)
+              '(:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\n:"
+              '(:wait 100) '(:speech)
+              (list :sent (if (eq failure 'input) "\rq " "\r "))))))))
+
 (ert-deftest emacsvox-eat-pager-replay-top-status ()
   "An independent status refresh must not consume a pending arrow."
   (emacsvox-eat-test--replay

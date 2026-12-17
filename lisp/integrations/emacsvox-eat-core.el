@@ -884,10 +884,13 @@ Other commands can interrupt speech internally while sending a key."
           (setq emacsvox-eat--pending-screen-baseline nil
                 emacsvox-eat--pending-alternate-screen-transitions nil
                 emacsvox-eat--pending-user-input-p nil)))
-      (when-let* ((area (emacsvox-eat--continuing-pager old new)))
-        (setq new (plist-put new :pager area))
-        ;; A notice answers this key without moving the document.
-        (when (plist-get area :notice) (emacsvox-eat--cancel-submission)))
+      (when (or (plist-get old :pager) (plist-get old :pager-resize))
+        (if-let* ((area (emacsvox-eat--continuing-pager old new)))
+            (progn
+              (setq new (plist-put new :pager area))
+              ;; A notice answers this key without moving the document.
+              (when (plist-get area :notice) (emacsvox-eat--cancel-submission)))
+          (setq new (emacsvox-eat--resize-pager old new))))
       ;; The prompt and cursor can look identical in two windows.  Check
       ;; each observed switch, even if we switch back before settling.
       (when (and (eq emacsvox-eat-application-profile 'terminal)
