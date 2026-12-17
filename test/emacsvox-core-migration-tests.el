@@ -574,7 +574,7 @@
           (icon large-movement)))))))
 
 (ert-deftest emacsvox-core-sexp-advice-calls-original-once-before-feedback ()
-  "Sexp movement preserves return value and speaks the traversed region."
+  "Pass the cue with the traversed region and preserve the command result."
   (with-temp-buffer
     (insert "(one) (two)")
     (goto-char 1)
@@ -586,7 +586,8 @@
                 ((symbol-function 'emacsvox-speak-region)
                  (lambda (start end)
                    (push
-                    (list 'speak-region start end emacsvox-show-point)
+                    (list 'speak-region start end emacsvox-show-point
+                          emacsvox-speak--passage-icon)
                     events))))
         (should
          (eq
@@ -603,8 +604,7 @@
        (equal
         (nreverse events)
         '((original (1))
-          (icon large-movement)
-          (speak-region 1 6 t)))))))
+          (speak-region 1 6 t large-movement)))))))
 
 (ert-deftest emacsvox-speak-windows-scroll-other-window-uses-visible-range ()
   "Read the scrolled window without resizing it or asking for another target."
