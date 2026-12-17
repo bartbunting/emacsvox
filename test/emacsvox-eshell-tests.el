@@ -14,6 +14,7 @@
 (require 'esh-arg)
 (require 'em-cmpl)
 (require 'em-rebind)
+(require 'emacsvox-test-speech)
 
 ;; Bind EAT's state dynamically even when running without the package.
 (defvar eat-terminal)
@@ -49,9 +50,9 @@
 
 (defconst emacsvox-test--eshell-editing-advice
   '((eshell-delchar-or-maybe-eof
-     :before emacsvox--advice-eshell-delchar-or-maybe-eof-before)
+     :around emacsvox--advice-eshell-delchar-or-maybe-eof-around)
     (eshell-delete-backward-char
-     :before emacsvox--advice-eshell-delete-backward-char-before)
+     :around emacsvox--advice-eshell-delete-backward-char-around)
     (eshell-show-output
      :after emacsvox--advice-eshell-show-output-after)
     (eshell-mark-output
@@ -134,71 +135,97 @@
   (should-not (fboundp 'eshell-toggle))
   (should-not (fboundp 'eshell-toggle-cd)))
 
-(ert-deftest emacsvox-eshell-deletion-feedback-is-target-aware ()
-  "Only the matching interactive deletion command gives feedback."
-  (with-temp-buffer
-    (insert "ab")
-    (let ((ems--interactive-fn-name 'eshell-delete-backward-char)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (character)
-                   (push (list 'char character) events)))
-                ((symbol-function 'emacsvox-speak-char)
-                 (lambda (&rest arguments)
-                   (push (cons 'speak-char arguments) events))))
-        (emacsvox--advice-eshell-delchar-or-maybe-eof-before)
-        (emacsvox--advice-eshell-delete-backward-char-before))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) (char 98)))))))
+(defun emacsvox-test--eshell-input (text offset)
+  "Set up Eshell's optional input bindings at OFFSET into TEXT."
+  (insert "Test $ ")
+  (setq-local eshell-last-output-end (copy-marker (point))
+              eshell-foreground-command nil eshell-remap-previous-input nil
+              voice-lock-mode t tts-punctuation-mode 'none)
+  (insert text)
+  (goto-char (+ eshell-last-output-end offset))
+  (eshell-setup-input-keymap)
+  (use-local-map eshell-input-keymap))
 
-(ert-deftest emacsvox-eshell-forward-deletion-preserves-feedback-order ()
-  "Eshell forward deletion presents edit feedback before its character."
-  (with-temp-buffer
-    (insert "ab")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'eshell-delchar-or-maybe-eof)
-          events)
-      (cl-letf
-          (((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation)
-              (push (list 'edit operation) events)))
-           ((symbol-function 'emacsvox-speak-char)
-            (lambda (delete-p)
-              (push (list 'char delete-p) events))))
-        (emacsvox--advice-eshell-delchar-or-maybe-eof-before))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) (char t)))))))
+(ert-deftest emacsvox-eshell-rebound-input-deletion ()
+  "Read what each input binding removes, and keep prompt text out."
+  (dolist (case '(("<backspace>" "abcXYZ" 3 -1 "abcYZ" "X")
+                  ("<backspace>" "abcXYZ" 3 2 "aXYZ" "bc")
+                  ("<backspace>" "abcXYZ" 3 0 "abcXYZ" nil)
+                  ("<backspace>" "aQb" 2 nil "ab" "dot" secret)
+                  ("<backspace>" "aQb" 2 nil "ab" "Deleted hidden text" fold)
+                  ("<backspace>" "aQb" 2 nil "ab" muted mute)
+                  ("C-d" "abcXYZ" 3 -1 "abXYZ" "c")
+                  ("C-d" "abcXYZ" 3 2 "abcZ" "XY")
+                  ("C-d" "abcXYZ" 3 0 "abcXYZ" nil)
+                  ("C-d" "aQb" 1 nil "ab" "dot" secret)
+                  ("C-d" "aQb" 1 nil "ab" "Deleted hidden text" fold)
+                  ("C-d" "aQb" 1 nil "ab" muted mute)))
+    (ert-info ((format "%S" case))
+      (with-temp-buffer
+        (emacsvox-test--eshell-input (nth 1 case) (nth 2 case))
+        (let ((start (1+ eshell-last-output-end)) (kill-ring nil)
+              (interprogram-cut-function nil))
+          (pcase (nth 6 case)
+            ('secret (overlay-put (make-overlay start (1+ start)) 'secret ?*))
+            ('fold (overlay-put (make-overlay start (1+ start)) 'invisible t))
+            ('mute (put-text-property start (1+ start) 'personality 'inaudible)))
+          (let ((facts (emacsvox-test--check-deletion
+                        'eshell (key-binding (kbd (car case))) (nth 3 case)
+                        (concat "Test $ " (nth 4 case)) (nth 5 case))))
+            (when facts
+              (should (eq 'command-input (plist-get facts :role)))
+              (should (eq 'shell (plist-get facts :command-interaction-kind))))))))))
 
-(ert-deftest emacsvox-eshell-forward-deletion-keeps-eof-isolated ()
-  "Eshell EOF reports its action without deletion feedback."
+(ert-deftest emacsvox-eshell-rebound-input-boundaries ()
+  "An input boundary cannot confirm either deletion or EOF."
+  (dolist (key '("<backspace>" "C-d"))
+    (with-temp-buffer
+      (emacsvox-test--eshell-input "abc" (if (equal key "C-d") 3 0))
+      (let ((emacsvox-speak-messages t) (ring-bell-function #'ignore)
+            calls)
+        (cl-letf (((symbol-function 'process-send-eof)
+                   (lambda (&rest _) (push 'eof calls)))
+                  ((symbol-function 'message)
+                   (lambda (&rest args) (push args calls))))
+          (pcase-let ((`(,wire ,plans . ,_)
+                       (emacsvox-test--command-output (key-binding (kbd key)))))
+            (should (equal "Test $ abc" (buffer-string)))
+            (should-not (string-match-p "EOF" (format "%S%s" calls wire)))
+            (dolist (plan plans)
+              (should-not (eq 'deletion (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                   :edit-operation))))))))))
+
+(ert-deftest emacsvox-eshell-rebound-eof-confirms-success-only ()
+  "Run Control d on an empty input line with a foreground command."
   (with-temp-buffer
-    (insert "ab")
-    (goto-char (point-max))
-    (let ((ems--interactive-fn-name 'eshell-delchar-or-maybe-eof)
-          events)
-      (cl-letf
-          (((symbol-function 'message)
-            (lambda (format-string &rest arguments)
-              (push
-               (list 'message
-                     (apply #'format format-string arguments))
-               events)))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (&rest _) (push 'edit events)))
-           ((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'char events))))
-        (emacsvox--advice-eshell-delchar-or-maybe-eof-before))
-      (should
-       (equal
-        events
-        '((message "Sending EOF to comint process")))))))
+    (emacsvox-test--eshell-input "" 0)
+    (setq-local eshell-foreground-command '(command (test-process)))
+    (let ((emacsvox-speak-messages t) (inhibit-message nil)
+          (command (key-binding (kbd "C-d")))
+          calls)
+      (should (eq command 'eshell-delchar-or-maybe-eof))
+      (cl-letf (((symbol-function 'process-send-eof)
+                 (lambda () (push 'sent calls) 'sent)))
+        (dotimes (_ 2)
+          (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output command))
+                       (plan (car plans)))
+            (should (string-search "Sent EOF" wire))
+            (should (= 1 (length plans)))
+            (should (eq 'eshell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                           :module)))
+            (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+              (should (equal '(command-process-signalled) (plist-get facts :events)))
+              (should (eq 'send-eof (plist-get facts :command-operation)))
+              (should (eq 'command-interaction (plist-get facts :role)))))))
+      (should (equal calls '(sent sent)))
+      (cl-letf (((symbol-function 'process-send-eof)
+                 (lambda () (user-error "Send failed")))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (push 'spoke calls)))
+                ((symbol-function 'message)
+                 (lambda (&rest _) (push 'message calls))))
+        (should-error (call-interactively command) :type 'user-error)
+        (should (equal calls '(sent sent)))))))
 
 (ert-deftest emacsvox-eshell-output-feedback-is-target-aware ()
   "Only matching interactive output deletion produces its feedback."

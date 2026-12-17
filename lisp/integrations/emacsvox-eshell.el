@@ -44,6 +44,9 @@
 ;;  required modules
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-aural-provider-workflows)
+(declare-function eshell-head-process "esh-cmd" ())
 (require 'esh-arg)
 
 ;;;   setup various EShell hooks
@@ -196,30 +199,50 @@ personalities.")
 
 ;;;  advice esh-mode
 
-(defun emacsvox--advice-eshell-delchar-or-maybe-eof-before (&rest _)
-  "Speak character you're deleting."
-  (when (ems-interactive-p 'eshell-delchar-or-maybe-eof)
-    (cond
-     ((= (point) (point-max))
-      (message "Sending EOF to comint process"))
-     (t
-      (emacsvox-speak-edit-operation 'deletion)
-      (emacsvox-speak-char t)))))
+(defun emacsvox-eshell--input-deleted (removed)
+  "Describe REMOVED command input after an Eshell deletion."
+  (let ((facts '(:role command-input :command-interaction-kind shell
+                 :events (object-changed) :edit-operation deletion))
+        (text (emacsvox--deletion-text removed)))
+    (if text
+        (emacsvox-aural-submit text :module 'eshell :facts facts :occasion 'edit)
+      (emacsvox-aural-submit-actions :module 'eshell :facts facts :occasion 'edit))))
 
-(defun emacsvox--advice-eshell-delete-backward-char-before (&rest _)
-  "Speak character you're deleting."
-  (when (ems-interactive-p 'eshell-delete-backward-char)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char))))
+(defun emacsvox-eshell--sent-eof ()
+  "Confirm that Eshell sent end of file to a process."
+  (let ((text "Sent EOF to process"))
+    (let ((emacsvox-speak-messages nil)) (message "%s" text))
+    (when (and emacsvox-speak-messages (not inhibit-message))
+      (emacsvox-aural-submit
+       text :module 'eshell :occasion 'state-change
+       :facts '(:role command-interaction :command-interaction-kind shell
+                :events (command-process-signalled) :command-operation send-eof)
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'key))))))
+
+(defun emacsvox--advice-eshell-delchar-or-maybe-eof-around (original &rest args)
+  "Confirm an input deletion or a successful EOF from ORIGINAL with ARGS."
+  (if (not (eobp))
+      (emacsvox--deletion-around
+       'eshell-delchar-or-maybe-eof original args nil #'emacsvox-eshell--input-deleted)
+    ;; With unsent input Eshell beeps.  Without a process it may exit.
+    (let ((send (and (ems-interactive-p 'eshell-delchar-or-maybe-eof)
+                     (= (point) eshell-last-output-end) (eshell-head-process))))
+      (prog1 (apply original args)
+        (when send (emacsvox-eshell--sent-eof))))))
+
+(defun emacsvox--advice-eshell-delete-backward-char-around (original &rest args)
+  "Confirm the input characters removed by ORIGINAL with ARGS."
+  (emacsvox--deletion-around
+   'eshell-delete-backward-char original args nil #'emacsvox-eshell--input-deleted))
 
 (with-eval-after-load 'em-rebind
   (advice-add
-   'eshell-delchar-or-maybe-eof :before
-   #'emacsvox--advice-eshell-delchar-or-maybe-eof-before
+   'eshell-delchar-or-maybe-eof :around
+   #'emacsvox--advice-eshell-delchar-or-maybe-eof-around
    '((name . emacsvox)))
   (advice-add
-   'eshell-delete-backward-char :before
-   #'emacsvox--advice-eshell-delete-backward-char-before
+   'eshell-delete-backward-char :around
+   #'emacsvox--advice-eshell-delete-backward-char-around
    '((name . emacsvox))))
 
 (defun emacsvox--advice-eshell-show-output-after (&rest _)
