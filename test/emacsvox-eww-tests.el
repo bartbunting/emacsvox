@@ -1759,7 +1759,8 @@
             (`(,key ,cue ,word)
              '((emacsvox-eww-next-h5 "section" "First") ("N" "section" "Second")
                ("]" "paragraph" "First") ("N" "paragraph" "Second")
-               ("o" "item" "First") ("N" "item" "Second") ("P" "item" "First")))
+               ("o" "item" "First") ("N" "item" "Second") ("P" "item" "First")
+               ("M-SPC" "select-object" "First")))
           (let* ((command (if (stringp key) (key-binding (kbd key)) key))
                  (output (emacsvox-test--eww-output
                           (lambda () (call-interactively command))))
@@ -1769,9 +1770,13 @@
             (should (string-match "/scroll\\." wire (match-end 0)))
             (should (string-match-p word wire (match-end 0)))
             (should-not (string-match-p (if (equal word "First") "Second" "First") wire))
-            (should (memq 'focus-entered
-                          (plist-get (emacsvox-aural-concrete-plan-facts plan)
-                                     :events)))))))))
+            (let ((inspect (equal key "M-SPC"))
+                  (context (emacsvox-aural-concrete-plan-context plan))
+                  (facts (emacsvox-aural-concrete-plan-facts plan)))
+              (should (eq (plist-get context :occasion)
+                          (if inspect 'inspection 'navigation)))
+              (should (eq (and (memq 'focus-entered (plist-get facts :events)) t)
+                          (not inspect))))))))))
 
 (ert-deftest emacsvox-eww-mark-confirmations-keep-their-sound ()
   "On a shared speaker, stop before the cue and confirm each change once."
