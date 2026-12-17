@@ -1710,11 +1710,12 @@ FALLBACK is used when neither provides useful content."
  '((name . emacsvox)))
 
 (defun emacsvox--advice-org-capture-finalize-after (&rest _)
-  "Cue after finalizing an Org capture."
-  (emacsvox-org--submit-actions
-   (emacsvox-org--feedback-facts
-    'org-capture 'object-changed 'capture-saved)
-   'notification 'save-object))
+  "Cue a completed capture.  Org also finalizes a cancelled capture."
+  (unless org-note-abort
+    (emacsvox-org--submit-actions
+     (emacsvox-org--feedback-facts
+      'org-capture 'object-changed 'capture-saved)
+     'notification 'save-object)))
 
 (advice-add
  'org-capture-finalize :after

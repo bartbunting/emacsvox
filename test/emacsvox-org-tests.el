@@ -70,6 +70,35 @@
        ,@body)
      (nreverse captured)))
 
+(defun emacsvox-test--org-command-output (command &optional prefix)
+  "Run COMMAND with PREFIX and collect speech packets and delivered plans."
+  (let* ((speaker (make-pipe-process :name "org-test" :noquery t))
+         (tts-speaker-process speaker)
+         (tts-notify-process nil)
+         (tts-program "log-null")
+         (tts-quiet nil)
+         (tts-stop-immediately t)
+         (tts-stopped-hook nil)
+         (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil)
+         (emacsvox-use-icons t)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         (current-prefix-arg prefix)
+         (this-command command)
+         (real-this-command command)
+         writes plans
+         (emacsvox-aural-plan-presented-hook (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process text) (when (eq process speaker) (push text writes)))))
+          (call-interactively command)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)))
+      (delete-process speaker))))
+
 (defun emacsvox-test--org-line-runs (&optional command arg)
   "Return final TTS runs for COMMAND with ARG, defaulting to line reading."
   (let ((tts-stop-immediately nil)
@@ -2702,6 +2731,44 @@
          (car
           (plist-get arguments :compatibility-actions)))
         'large-movement)))))
+
+(ert-deftest emacsvox-org-capture-save-and-cancel-match-the-stored-note ()
+  "C-c C-k also calls finalization.  Only a stored note should signal Save."
+  (dolist (case '(cancel save))
+    (let* ((file (make-temp-file "org-capture-" nil ".org" "* Existing\n"))
+           (org-capture-templates (list (list "t" "Test" 'entry (list 'file file) "* Note %?")))
+           (org-capture-last-stored-marker (make-marker))
+           (org-capture-plist nil)
+           (org-capture-bookmark nil)
+           (org-capture-after-finalize-hook nil)
+           (org-capture-prepare-finalize-hook nil)
+           (org-mode-hook (remq #'emacsvox-org-mode-setup org-mode-hook))
+           (org-note-abort nil)
+           (kill-ring nil)
+           (kill-ring-yank-pointer nil)
+           (interprogram-cut-function nil)
+           (tts-quiet t)
+           (cancel (eq case 'cancel)))
+      (unwind-protect
+          (save-window-excursion
+            (org-capture nil "t")
+            (insert "sample")
+            (pcase-let* ((command (key-binding (kbd (if cancel "C-c C-k" "C-c C-c"))))
+                         (`(,wire ,plans) (emacsvox-test--org-command-output command))
+                         (actions (delq nil (mapcar
+                                             (lambda (plan)
+                                               (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                          :org-action))
+                                             plans))))
+              (should (equal actions (if cancel '(capture-cancelled) '(capture-saved))))
+              (should (string-search (if cancel "/close-object." "/save-object.") wire))
+              (should-not (string-search (if cancel "/save-object." "/close-object.") wire))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (should (equal (not (search-forward "Note sample" nil t)) cancel)))))
+        (when-let* ((base (find-buffer-visiting file)))
+          (with-current-buffer base (set-buffer-modified-p nil) (kill-buffer)))
+        (delete-file file)))))
 
 (ert-deftest emacsvox-org-capture-lifecycle-cues-remain-unconditional ()
   "Finalizing and cancelling captures submit their lifecycle cues natively."
