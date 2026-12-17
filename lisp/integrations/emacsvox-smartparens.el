@@ -124,21 +124,6 @@
 (push '(sp-delete-char :around emacsvox--advice-sp-delete-char-around)
       emacsvox-smartparens--advice)
 
-(defun emacsvox--advice-sp-backward-kill-word-around (original &rest arguments)
-  "Report the words Smartparens removes, leaving balanced delimiters out."
-  (emacsvox--deletion-around
-   'sp-backward-kill-word original arguments " "
-   (lambda (text)
-     (emacsvox-aural-submit
-      text :module 'smartparens :occasion 'edit
-      :facts '(:role code-construct :events (object-changed)
-               :syntax-role word :code-edit-kind kill-word)
-      :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object))))))
-
-(push '(sp-backward-kill-word :around
-        emacsvox--advice-sp-backward-kill-word-around)
-      emacsvox-smartparens--advice)
-
 (defun emacsvox-smartparens--movement-around (target orig-fun &rest args)
   "Call ORIG-FUN once and speak movement by Smartparens TARGET."
   (let ((start (point))
@@ -239,6 +224,17 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
         (and (eq target 'sp--kill-or-copy-region) (nth 2 arguments)))
     (ems-interactive-p target)
     (emacsvox-smartparens--copy-around target original arguments))
+   ((memq target '(sp-kill-word sp-backward-kill-word sp-kill-symbol sp-backward-kill-symbol))
+    (let ((word (memq target '(sp-kill-word sp-backward-kill-word))))
+      (emacsvox--deletion-around
+       target original arguments " "
+       (lambda (text)
+         (emacsvox-aural-submit
+          text :module 'smartparens :occasion 'edit
+          :facts (list :role 'code-construct :events '(object-changed)
+                       :syntax-role (if word 'word 'symbol)
+                       :code-edit-kind (if word 'kill-word 'kill-symbol))
+          :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object)))))))
    ((memq target '(sp-splice-sexp-killing-around sp-splice-sexp-killing-forward
                    sp-splice-sexp-killing-backward))
     ;; Splicing can delete the whole list and reinsert the part to keep.
@@ -253,7 +249,8 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
      target original arguments " "
      (lambda (text) (emacsvox-smartparens--report-kill target text))))))
 
-(dolist (target '(sp-kill-whole-line sp-kill-region sp-backward-kill-sexp
+(dolist (target '(sp-kill-word sp-backward-kill-word sp-kill-symbol sp-backward-kill-symbol
+                  sp-kill-whole-line sp-kill-region sp-backward-kill-sexp
                   sp-splice-sexp-killing-around sp-splice-sexp-killing-backward
                   sp-splice-sexp-killing-forward sp-kill-sexp sp-kill-hybrid-sexp
                   sp-copy-sexp sp-backward-copy-sexp sp--kill-or-copy-region))
