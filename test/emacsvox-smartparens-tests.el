@@ -196,6 +196,10 @@
                 (let ((context (emacsvox-aural-concrete-plan-context (car plans)))
                       (facts (emacsvox-aural-concrete-plan-facts (car plans))))
                   (should (eq (plist-get context :module) 'smartparens))
+                  (when copy
+                    (should (string-search "mark-object" wire))
+                    (should (eq 'copy (plist-get facts :kill-ring-result)))
+                    (should (eq command (plist-get facts :code-operation-kind))))
                   (should (memq (if copy 'operation-completed 'object-changed)
                                 (plist-get facts :events))))
                 (should (eq (not (string-search "delete-object" wire)) copy))
@@ -219,6 +223,21 @@
       (should (equal (buffer-string) "next"))
       (should (string-search "one Reed three" (car output)))
       (should (= (length (cadr output)) 1)))))
+
+(ert-deftest emacsvox-smartparens-expression-copy-in-both-directions ()
+  "Read the copied expression or report a refusal without a success cue."
+  (dolist (command '(sp-copy-sexp sp-backward-copy-sexp))
+    (dolist (expected '("Reed" nil))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (smartparens-strict-mode 1)
+        (insert "(one Reed three)")
+        (goto-char (if (eq command 'sp-copy-sexp) 6 10))
+        (let* ((out (emacsvox-test--check-copy 'smartparens command expected))
+               (facts (emacsvox-aural-concrete-plan-facts (caadr out))))
+          (should (eq command (plist-get facts :code-operation-kind)))
+          (should (equal (buffer-string) "(one Reed three)"))
+          (when expected (should (string-search expected (car out)))))))))
 
 (ert-deftest emacsvox-smartparens-copy-checks-the-filtered-entry ()
   "A repeated copy can succeed without adding an entry.  A filter can refuse it."
@@ -245,7 +264,9 @@
                               ('refuse '("Older")) (_ '("one ReedOlder")))))
         (should-not (string-search "Older" (car output)))
         (if (eq kind 'refuse)
-            (should-not (cadr output))
+            (progn
+              (should (string-search "Nothing copied" (car output)))
+              (should-not (string-search "mark-object" (car output))))
           (should (string-search (pcase kind ('transform "REED") ('prepend "one Reed")
                                         (_ "Reed"))
                                  (car output))))))))

@@ -143,19 +143,14 @@
 (defun emacsvox-smartparens--copy-around (target original arguments)
   "Read only the text TARGET adds to the kill ring."
   (let* ((previous (and (eq last-command 'kill-region) (car kill-ring)))
-         (copy (emacsvox--observe-copy original arguments))
+         (copy (emacsvox--observe-copy original arguments nil 'declined))
          (entry (cdr copy))
-         (text (cond ((not previous) entry)
-                     ((not entry) nil)
+         (text (cond ((or (not previous) (not (stringp entry))) entry)
                      ((string-prefix-p previous entry) (substring entry (length previous)))
                      ((string-suffix-p previous entry) (substring entry 0 (- (length previous)))))))
-    (when (and text (not (string-empty-p text)))
-      (emacsvox-aural-submit
-       (emacsvox-speak--copy-content text text)
-       :module 'smartparens :occasion 'state-change
-       :facts (list :role 'code-operation :code-operation-kind target
-                    :events '(operation-completed))
-       :delivery-policy 'replaceable :replacement-key target :interruption-policy 'lane))
+    (when (or (eq text 'declined) (and text (not (string-empty-p text))))
+      (emacsvox--present-copy
+       'smartparens text (list :role 'code-operation :code-operation-kind target)))
     (car copy)))
 
 (defun emacsvox-smartparens--report-kill (target &optional text)
@@ -201,7 +196,7 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
    ((or (not (eq target ems--interactive-fn-name))
         (emacsvox-aural--password-input-start))
     (apply original arguments))
-   ((or (eq target 'sp-copy-sexp)
+   ((or (memq target '(sp-copy-sexp sp-backward-copy-sexp))
         (and (memq target '(sp-kill-sexp sp-backward-kill-sexp)) (cadr arguments))
         (and (eq target 'sp--kill-or-copy-region) (nth 2 arguments)))
     (ems-interactive-p target)
@@ -223,7 +218,7 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
 (dolist (target '(sp-kill-whole-line sp-kill-region sp-backward-kill-sexp
                   sp-splice-sexp-killing-around sp-splice-sexp-killing-backward
                   sp-splice-sexp-killing-forward sp-kill-sexp sp-kill-hybrid-sexp
-                  sp-copy-sexp sp--kill-or-copy-region))
+                  sp-copy-sexp sp-backward-copy-sexp sp--kill-or-copy-region))
   (let ((advice-function
          (intern (format "emacsvox--advice-%s-around" target))))
     (eval
