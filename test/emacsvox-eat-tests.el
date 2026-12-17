@@ -2257,6 +2257,19 @@ Keep the full redacted display for review without reading the other region."
       "\e[2;1Hsix\e[K\r\nseven\e[K\r\neight\e[K\r\nnine\e[K\r\n:"
       (:wait 100) (:speech "nine") (:sent "\r \e[B")))))
 
+(ert-deftest emacsvox-eat-pager-replay-blank-edges ()
+  "Two pages can share blank outer rows.  Wait for both text rows."
+  (dolist (status '(nil "[0] 0:less*" "   0 bash"))
+    (emacsvox-eat-test--replay
+     40 (if status 6 5)
+     (append
+      (emacsvox-eat-test--pager-start status)
+      '((:key ?\s) "\e[H\e[K\r\nfive\e[K\r\nsix\e[K\r\n\e[K\r\n:"
+        (:wait 100) (:speech "\nfive\nsix\n")
+        (:key ?\s) "\e[2;1Hseven\e[K\e[5;2H" (:wait 120) (:speech)
+        "\e[3;1Height\e[K\e[5;2H" (:wait 100) (:speech "\nseven\neight\n")
+        (:sent "\r  "))))))
+
 (ert-deftest emacsvox-eat-pager-replay-split-page ()
   "The same redraw must produce one complete page across settling intervals."
   (dolist (delay '(10 120))

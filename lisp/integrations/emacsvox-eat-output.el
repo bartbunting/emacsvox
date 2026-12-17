@@ -1024,13 +1024,17 @@ With neither, expect a page turn."
 (defun emacsvox-eat--page-complete-p (action before old body prompt)
   "Whether BODY and PROMPT complete ACTION after the OLD rows in BEFORE.
 If the old prompt remains in place, a change at just one end of the
-document can be half a redraw.  A returning prompt also lets us accept
-pages that share their first or last line."
+document can be half a redraw.  Ignore unchanged blank margins when
+checking the extent of the change, but keep them in the spoken page."
   (or (plist-get action :filename)
       (plist-get action :prompt-cleared)
       (not (equal prompt (emacsvox-eat--pager-prompt before)))
-      (and (not (equal (car old) (car body)))
-           (not (equal (car (last old)) (car (last body)))))))
+      (when-let* ((span (emacsvox-eat--sequence-change old body))
+                  (start (plist-get span :start))
+                  (end (plist-get span :old-end)))
+        (and (> (- end start) 1)
+             (seq-every-p #'string-blank-p (seq-take old start))
+             (seq-every-p #'string-blank-p (nthcdr end old))))))
 
 (defun emacsvox-eat--pager-result (before screen)
   "Return the confirmed area and speech result for BEFORE in SCREEN.
