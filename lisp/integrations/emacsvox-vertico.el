@@ -114,6 +114,7 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function emacsvox--prepare-minibuffer-default "emacsvox-advice-input")
 (declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
 
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 
@@ -134,7 +135,8 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
        ((and (equal choice default) (not (string-empty-p choice)))
         (setq choice (copy-sequence choice))
         (emacsvox--protect-default-copies
-         default (emacsvox--prompt-default-copies default) choice)))))
+         (emacsvox--protect-default-choice default)
+         (emacsvox--prompt-default-copies default) choice)))))
   choice)
 
 ;;;  Semantic aural presentation:

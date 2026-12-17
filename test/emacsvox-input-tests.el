@@ -1855,6 +1855,49 @@ Return the reader's result and the speech and stop events in order."
                        (should (= 2 (length (split-string wire "hidden password")))))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-input-graphical-file-default ()
+  "Match a suggested file name to its full path only in the prompt directory."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "file" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 40)
+         (folder (file-name-as-directory (make-temp-file "file-prompt" t)))
+         (default-directory folder)
+         (plain "Packing list.txt") (private (propertize plain 'secret t))
+         (use-file-dialog nil) (file-name-history nil))
+    (unwind-protect
+        (dolist (case '(shown compact elsewhere separate marked-prompt marked-default))
+          (ert-info ((symbol-name case))
+            (let* ((minibuffer-default-prompt-format
+                    (if (eq case 'compact) " [%s]" " (default %s)"))
+                   (emacsvox-aural-presentation-history nil)
+                   (prompt (if (eq case 'separate) "Save: "
+                             (format-prompt "Save" (if (eq case 'marked-prompt)
+                                                       private plain))))
+                   (path (concat default-directory (when (eq case 'elsewhere) "Other/")
+                                 (if (eq case 'marked-default) private plain)))
+                   (unread-command-events (list ?\r ?\C-g))
+                   packets)
+              (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text packets) (funcall queue text))))
+                (should (equal path (read-file-name prompt default-directory path)))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (let ((wire (apply #'concat (nreverse packets))))
+                (should emacsvox-aural-presentation-history)
+                (pcase case
+                  ((or 'marked-default 'marked-prompt)
+                   (should (string-search "hidden password" wire))
+                   (should-not (string-search plain wire))
+                   (should-not (string-search plain
+                                              (prin1-to-string emacsvox-aural-presentation-history))))
+                  ('elsewhere (should (string-search "Other/Packing list.txt" wire)))
+                  (_ (should (= 2 (length (split-string wire (regexp-quote plain)))))))))))
+      (delete-process tts-speaker-process)
+      (delete-directory folder))))
+
 (ert-deftest emacsvox-input-graphical-masked-default-keeps-review-private ()
   "Review the initial value again and type past its original end."
   (skip-unless (display-graphic-p))
