@@ -65,8 +65,6 @@
 (defvar emacsvox-agent-shell--last-completed-answer)
 (defvar emacsvox-agent-shell--latest-turn-outcome)
 (defvar agent-shell-ui--fold-toggle-state)
-(declare-function agent-shell-copy-source-block-at-point
-                  "agent-shell" (&optional pos))
 (declare-function shell-maker-history "shell-maker" ())
 (declare-function agent-shell-markdown-source-block-at-point
                   "agent-shell-markdown" (&optional pos))
@@ -1661,14 +1659,20 @@ RECURSIVE selects the enclosing group when the command toggles its children."
         (list :agent-source-language language)))
      'inspection 'item)))
 
+(defun emacsvox-agent-shell--source-block-copy-command ()
+  "Return the source block command used by this version of Agent Shell."
+  (if (fboundp 'agent-shell-markdown-copy-source-block-at-point)
+      'agent-shell-markdown-copy-source-block-at-point
+    'agent-shell-copy-source-block-at-point))
+
 (defun emacsvox-agent-shell-copy-source-block ()
   "Copy the rendered Markdown source block at point using agent-shell."
   (interactive)
   (let ((location (emacsvox-agent-shell--source-block-at-point)))
     (prog1
         (let ((inhibit-message t))
-          (agent-shell-copy-source-block-at-point
-           (plist-get location :position)))
+          (funcall (emacsvox-agent-shell--source-block-copy-command)
+                   (plist-get location :position)))
       (emacsvox-agent-shell--submit-text-feedback
        "Copied source block"
        (emacsvox-agent-shell--block-facts
@@ -1679,7 +1683,8 @@ RECURSIVE selects the enclosing group when the command toggles its children."
 
 (defun emacsvox-agent-shell--yank-dwim-around (original &rest arguments)
   "Let an interactive Agent Shell text paste use normal yank feedback."
-  (if (ems-interactive-p 'agent-shell-yank-dwim)
+  (if (or (ems-interactive-p 'agent-shell-yank-dwim)
+          (ems-interactive-p 'agent-shell-quick-prompt-yank))
       (let ((ems--interactive-fn-name 'yank))
         (apply original arguments))
     (apply original arguments)))

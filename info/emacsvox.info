@@ -17,7 +17,7 @@ This manual documents *Emacsvox, The Complete Audio Desktop*.
 Indirect:
 emacsvox.info-1: 384
 emacsvox.info-2: 301914
-emacsvox.info-3: 602166
+emacsvox.info-3: 603887
 
 Tag Table:
 (Indirect)
@@ -235,100 +235,100 @@ Node: Notmuch Support Boundaries482320
 Node: Notmuch Troubleshooting483597
 Node: Agent Shell484551
 Node: Starting An Agent Shell Session486405
-Node: Answering Agent Questions496377
-Node: Agent Shell Speech And Privacy499657
-Ref: agent-shell-frame-subscriptions501209
-Node: Agent Shell Permissions506112
-Node: Reading Agent Responses507746
-Node: Agent Shell Transcript Navigation508885
-Node: Agent Shell Source Blocks514682
-Ref: agent-shell-text-trees515636
-Node: Agent Shell Tables520775
-Node: Agent Shell Recovery527026
-Node: EAT Terminal Access528368
-Node: EAT Input Modes530771
-Node: EAT Automatic Feedback533549
-Node: EAT Terminal Completion543330
-Node: EAT Screen Review545141
-Node: EAT Feedback Preferences548330
-Node: EAT Shell Integration551771
-Node: EAT Passwords And Privacy553081
-Node: EAT Clipboard Trust557509
-Node: EAT Full-screen Applications559200
-Node: Vim in EAT567746
-Node: Vim navigation569919
-Node: Vim editing and selection573724
-Node: Vim search and command results577465
-Node: Vim over SSH or inside tmux579419
-Node: EAT In Eshell580915
-Node: Running Terminal Based Applications581735
-Node: Starting Term582872
-Node: Term Input Modes583652
-Node: Term Speech Feedback584943
-Node: Reviewing The Term Screen586011
-Node: Term Help And Recovery588052
-Node: Speech Backends589108
-Node: Supported Platform Routes591041
-Node: Installing An Omnivox Release Binary595141
-Node: Installing An Omnivox Windows Release Under WSL2602166
-Node: Optional Omnivox Engine Modules607173
-Ref: Inspect running engines607595
-Ref: Browse voices and variants609771
-Ref: Install and activate voice packages613216
-Ref: Remove or import managed voices616720
-Ref: Configure and check an engine617901
-Ref: Manage the installed Omnivox release620068
-Node: Trying Native Windows Emacsvox625451
-Ref: Download And Verify Omnivox632188
-Ref: Install And Check The Native Server633888
-Ref: Start Native Emacsvox635353
-Ref: Verify Speech And Report Problems636224
-Node: Installing Omnivox From Source638540
-Node: Building Omnivox For WSL2639969
-Node: Selecting And Checking Omnivox645644
-Ref: Remote workstation speech setup651526
-Ref: remote-frame-speech654481
-Ref: iphone-speech-preview656345
-Node: Compatibility Speech Servers657327
-Node: Backend Diagnostics And Ownership658942
-Node: Emacsvox Keyboard Commands663912
-Node: Everyday Reading Commands665572
-Node: Everyday Editing Commands668308
-Node: Everyday Workspace Commands671468
-Node: Everyday Help Commands673873
-Node: Everyday Speech Commands675924
-Node: Emacsvox Key Prefixes677761
-Node: Finding Tasks681534
-Node: Finding Reading Tasks682896
-Node: Finding Editing Tasks685683
-Node: Finding Voice Tasks687216
-Node: Finding Settings Tasks689375
-Node: Finding Application Tasks691321
-Node: Finding Problem Tasks694729
-Node: Emacsvox Terminology697933
-Node: Working Context Terms699354
-Node: Editing Terms702242
-Node: Presentation Resource Terms705213
-Node: Speech And Settings Terms707315
-Node: Copyright709157
-Node: Acknowledgments709740
-Node: Developer Guide710766
-Node: Documentation Maintenance713527
-Node: Speech Server Protocols719241
-Ref: Testing A Direct Legacy Server730459
-Ref: Commands That Queue Output731018
-Ref: Commands That Set State734250
-Node: Integration Maintenance736721
-Ref: Background startup ownership and failure recovery747471
-Ref: Supported Emacs versions750624
-Ref: Native Windows builds753861
-Ref: Offline Windows development bundle756077
-Ref: Public Windows installer previews765098
-Ref: Remote preview validation768162
-Ref: Internal ownership and renderer tests793060
-Ref: Upstream contract layers796671
-Node: Authoring Sound Packs826921
-Node: Concept Index831094
+Node: Answering Agent Questions497936
+Node: Agent Shell Speech And Privacy501228
+Ref: agent-shell-frame-subscriptions502780
+Node: Agent Shell Permissions507683
+Node: Reading Agent Responses509317
+Node: Agent Shell Transcript Navigation510456
+Node: Agent Shell Source Blocks516403
+Ref: agent-shell-text-trees517357
+Node: Agent Shell Tables522496
+Node: Agent Shell Recovery528747
+Node: EAT Terminal Access530089
+Node: EAT Input Modes532492
+Node: EAT Automatic Feedback535270
+Node: EAT Terminal Completion545051
+Node: EAT Screen Review546862
+Node: EAT Feedback Preferences550051
+Node: EAT Shell Integration553492
+Node: EAT Passwords And Privacy554802
+Node: EAT Clipboard Trust559230
+Node: EAT Full-screen Applications560921
+Node: Vim in EAT569467
+Node: Vim navigation571640
+Node: Vim editing and selection575445
+Node: Vim search and command results579186
+Node: Vim over SSH or inside tmux581140
+Node: EAT In Eshell582636
+Node: Running Terminal Based Applications583456
+Node: Starting Term584593
+Node: Term Input Modes585373
+Node: Term Speech Feedback586664
+Node: Reviewing The Term Screen587732
+Node: Term Help And Recovery589773
+Node: Speech Backends590829
+Node: Supported Platform Routes592762
+Node: Installing An Omnivox Release Binary596862
+Node: Installing An Omnivox Windows Release Under WSL2603887
+Node: Optional Omnivox Engine Modules608894
+Ref: Inspect running engines609316
+Ref: Browse voices and variants611492
+Ref: Install and activate voice packages614937
+Ref: Remove or import managed voices618441
+Ref: Configure and check an engine619622
+Ref: Manage the installed Omnivox release621789
+Node: Trying Native Windows Emacsvox627172
+Ref: Download And Verify Omnivox633909
+Ref: Install And Check The Native Server635609
+Ref: Start Native Emacsvox637074
+Ref: Verify Speech And Report Problems637945
+Node: Installing Omnivox From Source640261
+Node: Building Omnivox For WSL2641690
+Node: Selecting And Checking Omnivox647365
+Ref: Remote workstation speech setup653247
+Ref: remote-frame-speech656202
+Ref: iphone-speech-preview658066
+Node: Compatibility Speech Servers659048
+Node: Backend Diagnostics And Ownership660663
+Node: Emacsvox Keyboard Commands665633
+Node: Everyday Reading Commands667293
+Node: Everyday Editing Commands670029
+Node: Everyday Workspace Commands673189
+Node: Everyday Help Commands675594
+Node: Everyday Speech Commands677645
+Node: Emacsvox Key Prefixes679482
+Node: Finding Tasks683255
+Node: Finding Reading Tasks684617
+Node: Finding Editing Tasks687404
+Node: Finding Voice Tasks688937
+Node: Finding Settings Tasks691096
+Node: Finding Application Tasks693042
+Node: Finding Problem Tasks696450
+Node: Emacsvox Terminology699654
+Node: Working Context Terms701075
+Node: Editing Terms703963
+Node: Presentation Resource Terms706934
+Node: Speech And Settings Terms709036
+Node: Copyright710878
+Node: Acknowledgments711461
+Node: Developer Guide712487
+Node: Documentation Maintenance715248
+Node: Speech Server Protocols720962
+Ref: Testing A Direct Legacy Server732180
+Ref: Commands That Queue Output732739
+Ref: Commands That Set State735971
+Node: Integration Maintenance738442
+Ref: Background startup ownership and failure recovery749192
+Ref: Supported Emacs versions752345
+Ref: Native Windows builds755582
+Ref: Offline Windows development bundle757798
+Ref: Public Windows installer previews766819
+Ref: Remote preview validation769883
+Ref: Internal ownership and renderer tests794781
+Ref: Upstream contract layers798392
+Node: Authoring Sound Packs828642
+Node: Concept Index832815
 
 End Tag Table
 

@@ -10913,8 +10913,6 @@ Return speech events plus the target character.  DIRECTION is `forward' or
            (face-list))
           (lambda (a b) (string< (symbol-name a) (symbol-name b))))))
     (should (equal configured current))
-    (should (= (if (facep 'agent-shell-markdown-table) 20 19)
-               (length configured)))
     (dolist (face configured)
       (should (facep face)))))
 
@@ -12299,13 +12297,17 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (emacsvox-agent-shell-test--capture-events
         (execute-kbd-macro (kbd "RET")))
       (let* ((draft (agent-shell--prompt-input))
+             (expected (if (memq style '(earcon both)) 1 0))
              submissions
              (events
               (emacsvox-agent-shell-test--capture-events
                 (let ((submit (symbol-function 'emacsvox-aural-submit-actions)))
                   (cl-letf (((symbol-function 'emacsvox-aural-submit-actions)
                              (lambda (&rest arguments)
-                               (push arguments submissions)
+                               ;; The blank destination can have its own line cue.
+                               (when (memq 'agent-input-state-changed
+                                           (plist-get (plist-get arguments :facts) :events))
+                                 (push arguments submissions))
                                (apply submit arguments))))
                     (execute-kbd-macro (kbd "<up>"))
                     (should emacsvox-agent-shell--input-editing)
@@ -12317,8 +12319,8 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (should buffer-read-only)
         (should (equal draft (agent-shell--prompt-input)))
         (should-not (member '(speak "Browsing") events))
-        (should (= (cl-count '(notify-icon agent-input-off) events :test #'equal)
-                   (if (memq style '(earcon both)) 1 0)))
+        (should (= (cl-count '(notify-icon agent-input-off) events :test #'equal) expected))
+        (should (= (length submissions) expected))
         (dolist (submission submissions)
           (should (eq (plist-get submission :lane) 'notification))
           (should (eq (plist-get submission :interruption-policy) 'none))
@@ -12478,13 +12480,17 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                    emacsvox-agent-shell--speech-control-map
                    emacsvox-agent-shell--table-navigation-map
                    emacsvox-agent-shell--block-repeat-map))
-      (dolist (upstream '(agent-shell-mode-map shell-maker-mode-map
-                          agent-shell-markdown--blockquote-map
-                          agent-shell-viewport-view-mode-map
-                          agent-shell-viewport-edit-mode-map
-                          agent-shell-ui-fragment-map
-                          agent-shell-list-edit-mode-map
-                          agent-shell-elicitation-map))
+      (dolist (upstream
+               (append '(agent-shell-mode-map shell-maker-mode-map
+                         agent-shell-markdown--blockquote-map
+                         agent-shell-viewport-view-mode-map
+                         agent-shell-viewport-edit-mode-map
+                         agent-shell-ui-fragment-map
+                         agent-shell-list-edit-mode-map
+                         agent-shell-elicitation-map)
+                       (when (version<= "1.0.6" agent-shell--version)
+                         '(agent-shell-markdown--source-block-map
+                           agent-shell-markdown--table-cell-map))))
         (dolist (entry (append
                        (emacsvox-agent-shell-test--public-key-bindings
                         (symbol-value own) t)
@@ -12504,10 +12510,15 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (sort overlap (lambda (a b) (string< (prin1-to-string a) (prin1-to-string b))))
       ;; Return activates Explicit input only at the live prompt. Elsewhere
       ;; these upstream actions keep their bindings, including on inline controls.
-      '((emacsvox-agent-shell--input-map
+      `((emacsvox-agent-shell--input-map
          agent-shell-elicitation-map "RET" agent-shell-elicitation-act)
         (emacsvox-agent-shell--input-map
          agent-shell-markdown--blockquote-map "RET" agent-shell-markdown-copy-blockquote-at-point)
+        ,@(when (version<= "1.0.6" agent-shell--version)
+            '((emacsvox-agent-shell--input-map agent-shell-markdown--source-block-map
+               "RET" agent-shell-markdown-copy-source-block-at-point)
+              (emacsvox-agent-shell--input-map agent-shell-markdown--table-cell-map
+               "RET" agent-shell-markdown-copy-table-cell-at-point)))
         (emacsvox-agent-shell--input-map agent-shell-mode-map "RET" comint-send-input)
         (emacsvox-agent-shell--input-map
          agent-shell-ui-fragment-map "RET" agent-shell-ui-toggle-fragment)
@@ -13626,6 +13637,25 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                      (execute-kbd-macro (kbd "RET"))))))
       (should (equal speech '("Answers sent."))))))
 
+(when (fboundp 'agent-shell--jump-to-latest-pending-prompt-in-all-buffers)
+  (ert-deftest emacsvox-agent-shell-question-next-pending-form ()
+    "Submitting a form announces the answer and the next pending control."
+    (emacsvox-agent-shell-test--with-question
+      (dolist (id '(100 101))
+        (let ((request (emacsvox-agent-shell-test--question-request)))
+          (setf (map-elt request 'id) id)
+          (emacsvox-agent-shell-test--capture-events
+            (agent-shell--on-request :state agent-shell--state :acp-request request))))
+      (emacsvox-agent-shell-test--question-goto 'submit)
+      (let ((speech (emacsvox-agent-shell-test--question-speech
+                     (emacsvox-agent-shell-test--capture-events
+                       (execute-kbd-macro (kbd "RET"))))))
+        (should (equal (car speech) "Answers sent."))
+        (should (= (length speech) 2))
+        (should (string-prefix-p "Destination, required." (cadr speech)))
+        (should (equal 101 (map-elt (get-text-property
+                                     (point) 'agent-shell-elicitation-control) :id)))))))
+
 (ert-deftest emacsvox-agent-shell-question-links-select-or-open ()
   "RET chooses a linked answer; C-u RET opens its URL without choosing."
   (dolist (title '("https://example.invalid/choice — use this site"
@@ -13864,12 +13894,20 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (condition-case nil (call-interactively #'agent-shell-elicitation-act)
             (quit nil))))))
     (emacsvox-agent-shell-test--question-goto 'decline)
-    (let ((emacsvox-agent-shell-speech-level 'quiet))
-      (should
-       (equal '("Question declined.")
-              (emacsvox-agent-shell-test--question-speech
-               (emacsvox-agent-shell-test--capture-events
-                 (execute-kbd-macro (kbd "RET")))))))))
+    (let ((emacsvox-agent-shell-speech-level 'quiet) notifications)
+      ;; Newer agents also interrupt the turn.  Keep the real settlement
+      ;; and interrupt paths, stopping only at the client boundary.
+      (cl-letf (((symbol-function 'acp-send-notification)
+                 (lambda (&rest args) (push (plist-get args :notification) notifications))))
+        (should
+         (equal '("Question declined.")
+                (emacsvox-agent-shell-test--question-speech
+                 (emacsvox-agent-shell-test--capture-events
+                   (execute-kbd-macro (kbd "RET")))))))
+      (should (eq 'declined (map-nested-elt agent-shell--state '(:elicitations 123 :status))))
+      (when (version<= "1.0.6" agent-shell--version)
+        (should (equal (mapcar (lambda (n) (map-elt n :method)) notifications)
+                       '("session/cancel")))))))
 
 (ert-deftest emacsvox-agent-shell-control-sensors-avoid-overlapping-notifications ()
   "Question and fold hints stay visible without a second voice on entry."
@@ -14145,8 +14183,111 @@ Return speech events plus the target character.  DIRECTION is `forward' or
             (should (= (length speech) 1))
             (should (string-match-p "region.*copied" (car speech)))))))))
 
+(when (fboundp 'agent-shell-list-buffers)
+  (ert-deftest emacsvox-agent-shell-buffer-list-actions ()
+    "Read the affected session and preserve native actions across refreshes."
+    (save-window-excursion
+      (let* ((agent-shell-buffer-list--buffer-name (generate-new-buffer-name " *shell list*"))
+             (agent-shell-show-config-icons nil)
+             (agent-shell-prefer-viewport-interaction nil)
+             (first (generate-new-buffer "Claude @ alpha"))
+             (second (generate-new-buffer "Claude @ beta"))
+             (shells (list first second)))
+        (unwind-protect
+            (cl-letf (((symbol-function 'agent-shell-buffers)
+                       (lambda () (seq-filter #'buffer-live-p shells)))
+                      ((symbol-function 'agent-shell-status) (lambda (&rest _) 'ready)))
+              (cl-mapc
+               (lambda (shell title)
+                 (with-current-buffer shell
+                   (setq major-mode 'agent-shell-mode)
+                   (setq-local shell-maker--config '((:name . "test")))
+                   (setq-local agent-shell--state
+                               (agent-shell--make-state
+                                :buffer shell :agent-config '((:buffer-name . "Claude")
+                                                              (:identifier . claude))))
+                   (setf (map-elt (map-elt agent-shell--state :session) :title) title)))
+               shells '("First task" "Second task"))
+              (cl-flet ((press (key)
+                          (emacsvox-agent-shell-test--question-speech
+                           (emacsvox-agent-shell-test--capture-events
+                             (execute-kbd-macro (kbd key))))))
+                (should (equal (emacsvox-agent-shell-test--question-speech
+                                (emacsvox-agent-shell-test--capture-events
+                                  (call-interactively #'agent-shell-list-buffers)))
+                               '("2 agent shells. alpha, First task, ready")))
+                (should (equal (press "<down>") '("beta, Second task, ready")))
+                (should (equal (press "<right>") '("ready")))
+                (should (equal (press "<up>") '("ready")))
+                (should (equal (press "<left>") '("alpha, First task, ready")))
+                (let ((agent-shell-show-config-icons t))
+                  (cl-letf (((symbol-function 'agent-shell--config-icon) (lambda (&rest _) "*")))
+                    (should (equal (press "g") '("2 agent shells. alpha, First task, ready")))
+                    (goto-char (point-min))
+                    (should (equal (press ".") '("alpha, First task, ready")))))
+                (press "g")
+                (should (equal (press "m") '("Marked alpha, First task, ready")))
+                (should (eq second (tabulated-list-get-id)))
+                (when (version<= "1.0.8" agent-shell--version)
+                  (let (renamed)
+                    (cl-letf (((symbol-function 'agent-shell-rename-session)
+                               (lambda () (interactive) (setq renamed (current-buffer)))))
+                      (press "R"))
+                    (should (eq renamed first))))
+                (should-not (emacsvox-agent-shell-test--question-speech
+                             (emacsvox-agent-shell-test--capture-events
+                               (agent-shell-buffer-list--refresh))))
+                (should (eq second (tabulated-list-get-id)))
+                (should (equal (press "<up>") '("Marked, alpha, First task, ready")))
+                (should (equal (press "u") '("Unmarked alpha, First task, ready")))
+                (should (equal (press "M") '("2 of 2 marked.")))
+                (should (equal (press "t") '("0 of 2 marked.")))
+                (should (equal (press "A") '("2 of 2 marked.")))
+                (should (equal (press "U") '("0 of 2 marked.")))
+                (should (equal (press "(") '("Full names. 2 agent shells. Claude @ beta, ready")))
+                (should (equal (press ".") '("Claude @ beta, ready")))
+                (should (equal (press "g") '("2 agent shells. Claude @ beta, ready")))
+                (emacsvox-agent-shell-test--capture-events (emacsvox-table-reader-mode 1))
+                (should (eq (key-binding "k") 'agent-shell-buffer-list-kill))
+                (should (eq (key-binding "t") 'agent-shell-buffer-list-toggle-marks))
+                (should (eq (key-binding (kbd "RET")) 'agent-shell-buffer-list-visit))
+                (emacsvox-agent-shell-test--capture-events (emacsvox-table-reader-mode -1))
+                (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) nil)))
+                  (should-not (press "k")))
+                (should (buffer-live-p second))
+                (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+                  (should (equal (press "k") '("Closed 1. 1 agent shell. Claude @ alpha, ready"))))
+                (should-not (buffer-live-p second))
+                (should (= 1 (length (press "RET"))))
+                (should (eq first (current-buffer)))
+                (switch-to-buffer agent-shell-buffer-list--buffer-name)
+                (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+                  (should (equal (press "k") '("Closed 1. 0 agent shells."))))
+                (should (equal (press "g") '("0 agent shells.")))))
+          (when-let* ((list-buffer (get-buffer agent-shell-buffer-list--buffer-name)))
+            (kill-buffer list-buffer))
+          (mapc #'kill-buffer (seq-filter #'buffer-live-p shells)))))))
+
+(when (fboundp 'agent-shell-quick-prompt-yank)
+  (ert-deftest emacsvox-agent-shell-quick-prompt-yank ()
+    "Quick Prompt's remapped yank speaks the inserted text once."
+    (require 'emacsvox-advice)
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (use-local-map agent-shell-quick-prompt-map)
+        (let ((kill-ring '("first" "second")) (kill-ring-yank-pointer nil)
+              (current-prefix-arg nil) (prefix-arg nil) (last-prefix-arg nil)
+              (interprogram-paste-function nil))
+          (cl-letf (((symbol-function 'window-system) (lambda (&optional _) nil)))
+            (should (equal (emacsvox-agent-shell-test--question-speech
+                            (emacsvox-agent-shell-test--capture-events
+                              (execute-kbd-macro (kbd "M-2 C-y"))))
+                           '("second")))
+            (should (equal (buffer-string) "second"))))))))
+
 (ert-deftest emacsvox-agent-shell-copy-rendered-elements ()
-  "M-w copies each supported element and speaks one confirmation."
+  "M-w and contextual Return copy each element and speak one confirmation."
   (require 'emacsvox-advice)
   (save-window-excursion
     (dolist (case '(("| Name |\n|---|\n| Orbit |\n" "Orbit" "Orbit" "Table cell copied")
@@ -14162,10 +14303,13 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         (search-forward (nth 1 case))
         (backward-char)
         (let ((emacsvox-speak-messages nil) (kill-ring nil) (kill-ring-yank-pointer nil))
-          (let ((events (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "M-w")))))
-            (should (equal (current-kill 0) (nth 2 case)))
-            (should (equal (emacsvox-agent-shell-test--question-speech events)
-                           (list (nth 3 case))))))))))
+          (dolist (key (if (version<= "1.0.6" agent-shell--version)
+                           '("M-w" "RET") '("M-w")))
+            (setq kill-ring nil kill-ring-yank-pointer nil)
+            (let ((events (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd key)))))
+              (should (equal (current-kill 0) (nth 2 case)))
+              (should (equal (emacsvox-agent-shell-test--question-speech events)
+                             (list (nth 3 case)))))))))))
 
 (ert-deftest emacsvox-agent-shell-titled-session-keeps-its-number ()
   "An automatically titled shell keeps its original session number in speech."

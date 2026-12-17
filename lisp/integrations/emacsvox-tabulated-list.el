@@ -237,7 +237,9 @@
 
 (defun emacsvox-tabulated-list--snapshot ()
   "Return the visible printed cell at point with its complete logical value."
-  (when (and (eq tabulated-list-printer #'tabulated-list-print-entry)
+  ;; Agent Shell uses the standard printer and adds a mark in the padding.
+  (when (and (memq tabulated-list-printer
+                   '(tabulated-list-print-entry agent-shell-buffer-list--print-entry))
              (> (length tabulated-list-format) 0)
              (tabulated-list-get-entry) (not (invisible-p (point))))
     (let* ((titles (mapcar #'car tabulated-list-format))

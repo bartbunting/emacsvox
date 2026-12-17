@@ -3569,10 +3569,12 @@ separate from this setting.
 
    When you paste text into the live prompt, Emacsvox reads the inserted
 text, even if you use a prefix argument to select another kill-ring
-entry.  To attach a clipboard image on a display with native clipboard
-access, run ‘M-x yank-media <RET>’.  Agent Shell provides the feedback
-for image attachments and keeps the previews when you queue or steer a
-prompt.
+entry.  The same feedback applies to text pasted with ‘C-y’ in ‘M-x
+agent-shell-quick-prompt’.  From Agent Shell 1.0.6, Quick Prompt can
+also attach a clipboard image.  To attach an image in the live prompt on
+a display with native clipboard access, run ‘M-x yank-media <RET>’.
+Agent Shell provides feedback for image attachments and keeps the
+previews when you queue or steer a prompt.
 
    With Agent Shell's persistent prompt enabled, you can keep typing
 while the agent works.  Read the prompt to hear its current state.  The
@@ -3677,18 +3679,42 @@ entry in the transcript for account details.  When
 positive cost, the header includes the cumulative cost with Agent
 Shell's currency and rounding.
 
+11.1.5 Find and manage open sessions
+------------------------------------
+
+With Agent Shell 1.0.7 or later, run ‘M-x agent-shell-list-buffers
+<RET>’.  You hear how many shells are open and which session is at
+point.  In the name column, use Up and Down to hear each session's name,
+title and status.  You also hear whether it is marked.  Use Left and
+Right to inspect other columns, including recent activity and location.
+Press ‘.’ to repeat the current entry or cell.  The list updates
+silently.  Press ‘g’ to refresh it and hear where you are.
+
+   Press ‘<RET>’ to visit the session at point.  If you prefer viewport
+interaction and that shell has a viewport, Agent Shell opens it.  To
+distinguish similar sessions, press ‘(’ to replace short names and
+titles with full buffer names.  Press it again to restore the columns.
+
+   Press ‘m’ to mark a shell or ‘u’ to unmark it.  You hear which shell
+you changed as point advances.  ‘M’ or ‘A’ marks all shells, ‘U’ clears
+all marks and ‘t’ reverses them.  Each reports the total marked.
+
+   Check the marks before pressing ‘k’.  Agent Shell asks to close all
+marked shells, or just the shell at point if none are marked.  Emacsvox
+reports how many closed.  From 1.0.8, ‘R’ renames the single marked
+session or, with no marks, the session at point.  The agent must support
+renaming.
+
 
 File: emacsvox.info,  Node: Answering Agent Questions,  Next: Agent Shell Speech And Privacy,  Prev: Starting An Agent Shell Session,  Up: Agent Shell
 
 11.2 Answer an agent's question
 ===============================
 
-Some providers ask you to complete a structured form rather than answer
-in ordinary prompt text.  Agent Shell's form support is experimental and
-off by default.  To try it, set
+Some providers ask you to complete a structured form.  Agent Shell 1.0.7
+and later enable forms by default.  On 1.0.4 through 1.0.6, set
 ‘agent-shell-elicitation--experimental-feature-enabled’ to non-nil after
-loading Agent Shell and start a new session so the agent learns that
-forms are supported.  This upstream experimental setting may change.
+loading Agent Shell and start a new session to enable forms.
 
    When a form arrives, Emacsvox announces that an answer is needed and
 reads the question.  Automatic question feedback follows the session's
@@ -3705,13 +3731,13 @@ question” and keeps your place.
    Use ‘<TAB>’ and ‘S-<TAB>’ to move between controls in the shell or
 viewport.  On entering a field, you hear its question or field name and
 whether it is required.  Moving between choices reads the choice and its
-state.  Agent Shell 1.0.5 opens the form on its first control and can
-preselect the first option.  When the form places you on an answer, you
-hear its state.  Press ‘<RET>’ to choose an option, toggle a checkbox,
-or edit a text or number field.  In 1.0.5, pressing Return on a selected
-option can clear it.  Emacsvox tells you when the last answer is
-required.  On an empty _Other_ checkbox, Return asks for your text.
-Press it again to clear your text when the form permits.
+state.  From 1.0.5, Agent Shell opens the form on its first control and
+can preselect the first option.  When the form places you on an answer,
+you hear its state.  Press ‘<RET>’ to choose an option, toggle a
+checkbox, or edit a text or number field.  From 1.0.5, pressing Return
+on a selected option can clear it.  Emacsvox tells you when the last
+answer is required.  On an empty _Other_ checkbox, Return asks for your
+text.  Press it again to clear your text when the form permits.
 
    Selecting an option with an inline preview reads the preview and
 displays it below the option.  You can inspect an unselected option's
@@ -3723,13 +3749,15 @@ Emacsvox reads both actions when you reach the link.  Links in the
 question text open with ‘<RET>’.  Inline previews display their contents
 as source text.
 
-   Choose _Submit_ to send the answers or _Decline_ to decline the
-question.  Missing required answers are reported without announcing
-successful submission.  ‘C-c C-c’ interrupts the running request,
-including any pending form.  To revisit the latest visible form even
-after answering it, use ‘M-x
-agent-shell-elicitation-jump-to-latest-form’.  The next-field and
-previous-field commands are also available through ‘M-x’.
+   Choose _Submit_ to send the answers.  If a required answer is
+missing, you hear what to complete.  From Agent Shell 1.0.6, answering a
+form or permission request moves point to the latest remaining request,
+or to the end if none remain.  Choosing _Decline_ on a form also
+interrupts the turn in these versions.  ‘C-c C-c’ interrupts the running
+request, including any pending form.  Use ‘M-x
+agent-shell-elicitation-jump-to-latest-form’ to reach the latest form.
+The next-field and previous-field commands are also available through
+‘M-x’.
 
    If controls remain visible after their form expires, ‘<TAB>’ and
 ‘S-<TAB>’ read the displayed option and identify the question as
@@ -3959,10 +3987,14 @@ link or source-block copy control inside the quote, ‘<RET>’ acts on that
 item.  Up and Down cross a rendered divider inside a quote in one step.
 
    ‘M-w’ copies the active region or the innermost link, table cell,
-source block, or quotation at point.  You hear confirmation even with
-message speech turned off.  When you navigate to a rendered document
-preview, Emacsvox identifies it and reads its destination once.  Press
-‘<RET>’ to open the original document.
+source block, or quotation at point.  From Agent Shell 1.0.6, ‘<RET>’
+also copies a rendered code block or table cell when point is in its
+text.  Links keep their own action.  You hear copy confirmation even
+with message speech turned off.
+
+   When you navigate to a rendered document preview, Emacsvox identifies
+it and reads its destination once.  Press ‘<RET>’ to open the original
+document.
 
 ‘h / H’
      Use ‘h’ (‘emacsvox-agent-shell-next-heading’) or ‘H’

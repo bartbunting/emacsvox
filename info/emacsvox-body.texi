@@ -9218,9 +9218,12 @@ confirmations remain separate from this setting.
 
 When you paste text into the live prompt@comma{} Emacsvox reads the inserted
 text@comma{} even if you use a prefix argument to select another kill-ring
-entry. To attach a clipboard image on a display with native clipboard
-access@comma{} run @kbd{M-x yank-media @key{RET}}. Agent Shell provides the feedback for
-image attachments and keeps the previews when you queue or steer a prompt.
+entry. The same feedback applies to text pasted with @kbd{C-y} in
+@kbd{M-x agent-shell-quick-prompt}. From Agent Shell 1.0.6@comma{} Quick Prompt
+can also attach a clipboard image. To attach an image in the live
+prompt on a display with native clipboard access@comma{} run @kbd{M-x yank-media @key{RET}}.
+Agent Shell provides feedback for image attachments and keeps the
+previews when you queue or steer a prompt.
 
 With Agent Shell's persistent prompt enabled@comma{} you can keep typing
 while the agent works. Read the prompt to hear its current state.
@@ -9314,14 +9317,37 @@ When @code{agent-shell-show-cost-indicator} is enabled and the provider reports 
 positive cost@comma{} the header includes the cumulative cost with Agent Shell's
 currency and rounding.
 
+@subsection Find and manage open sessions
+
+With Agent Shell 1.0.7 or later@comma{} run @kbd{M-x agent-shell-list-buffers @key{RET}}.
+You hear how many shells are open and which session is at point. In the
+name column@comma{} use Up and Down to hear each session's name@comma{} title and
+status. You also hear whether it is marked. Use Left and Right to inspect
+other columns@comma{} including recent activity and location. Press @kbd{.} to
+repeat the current entry or cell. The list updates silently. Press @kbd{g}
+to refresh it and hear where you are.
+
+Press @kbd{@key{RET}} to visit the session at point. If you prefer viewport
+interaction and that shell has a viewport@comma{} Agent Shell opens it.
+To distinguish similar sessions@comma{} press @kbd{(} to replace short names and
+titles with full buffer names. Press it again to restore the columns.
+
+Press @kbd{m} to mark a shell or @kbd{u} to unmark it. You hear which shell you
+changed as point advances. @kbd{M} or @kbd{A} marks all shells@comma{} @kbd{U} clears all
+marks and @kbd{t} reverses them. Each reports the total marked.
+
+Check the marks before pressing @kbd{k}. Agent Shell asks to close all marked
+shells@comma{} or just the shell at point if none are marked. Emacsvox reports
+how many closed. From 1.0.8@comma{} @kbd{R} renames the single marked session or@comma{}
+with no marks@comma{} the session at point. The agent must support renaming.
+
 @node Answering Agent Questions
 @section Answer an agent's question
 
-Some providers ask you to complete a structured form rather than answer in
-ordinary prompt text. Agent Shell's form support is experimental and off by
-default. To try it@comma{} set @code{agent-shell-elicitation--experimental-feature-enabled}
-to non-nil after loading Agent Shell and start a new session so the agent learns
-that forms are supported. This upstream experimental setting may change.
+Some providers ask you to complete a structured form. Agent Shell 1.0.7
+and later enable forms by default. On 1.0.4 through 1.0.6@comma{} set
+@code{agent-shell-elicitation--experimental-feature-enabled} to non-nil after
+loading Agent Shell and start a new session to enable forms.
 
 When a form arrives@comma{} Emacsvox announces that an answer is needed and reads the
 question. Automatic question feedback follows the session's speech level;
@@ -9336,11 +9362,11 @@ your place.
 
 Use @kbd{@key{TAB}} and @kbd{S-@key{TAB}} to move between controls in the shell or viewport.
 On entering a field@comma{} you hear its question or field name and whether it is
-required. Moving between choices reads the choice and its state. Agent Shell
-1.0.5 opens the form on its first control and can preselect the first option.
+required. Moving between choices reads the choice and its state. From 1.0.5@comma{}
+Agent Shell opens the form on its first control and can preselect the first option.
 When the form places you on an answer@comma{} you hear its state. Press @kbd{@key{RET}} to
 choose an option@comma{} toggle a checkbox@comma{} or edit a text or number field.
-In 1.0.5@comma{} pressing Return on a selected option can clear it. Emacsvox tells
+From 1.0.5@comma{} pressing Return on a selected option can clear it. Emacsvox tells
 you when the last answer is required. On an empty @emph{Other} checkbox@comma{} Return
 asks for your text. Press it again to clear your text when the form permits.
 
@@ -9353,11 +9379,13 @@ without changing the answer@comma{} press @kbd{C-u @key{RET}}. Emacsvox reads bo
 you reach the link. Links in the question text open with @kbd{@key{RET}}. Inline
 previews display their contents as source text.
 
-Choose @emph{Submit} to send the answers or @emph{Decline} to decline the question.
-Missing required answers are reported without announcing successful submission.
-@kbd{C-c C-c} interrupts the running request@comma{} including any pending form.
-To revisit the latest visible form even after answering it@comma{} use
-@kbd{M-x agent-shell-elicitation-jump-to-latest-form}.
+Choose @emph{Submit} to send the answers. If a required answer is missing@comma{}
+you hear what to complete. From Agent Shell 1.0.6@comma{} answering a form or
+permission request moves point to the latest remaining request@comma{} or to
+the end if none remain. Choosing @emph{Decline} on a form also interrupts
+the turn in these versions. @kbd{C-c C-c} interrupts the running request@comma{}
+including any pending form.
+Use @kbd{M-x agent-shell-elicitation-jump-to-latest-form} to reach the latest form.
 The next-field and previous-field commands are also available through @kbd{M-x}.
 
 If controls remain visible after their form expires@comma{} @kbd{@key{TAB}} and @kbd{S-@key{TAB}} read
@@ -9566,8 +9594,12 @@ copy control inside the quote@comma{} @kbd{@key{RET}} acts on that item. Up and 
 rendered divider inside a quote in one step.
 
 @kbd{M-w} copies the active region or the innermost link@comma{} table cell@comma{} source
-block@comma{} or quotation at point. You hear confirmation even with message speech
-turned off. When you navigate to a rendered document preview@comma{} Emacsvox
+block@comma{} or quotation at point. From Agent Shell 1.0.6@comma{} @kbd{@key{RET}} also copies
+a rendered code block or table cell when point is in its text. Links
+keep their own action. You hear copy confirmation even with message speech
+turned off.
+
+When you navigate to a rendered document preview@comma{} Emacsvox
 identifies it and reads its destination once. Press @kbd{@key{RET}} to open the original document.
 
 @table @kbd

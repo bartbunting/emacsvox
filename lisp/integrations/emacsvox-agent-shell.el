@@ -67,8 +67,6 @@
 (require 'agent-shell nil 'noerror)
 (require 'shell-maker nil 'noerror)
 
-(declare-function agent-shell-copy-source-block-at-point
-                  "agent-shell" (&optional pos))
 (declare-function agent-shell-markdown-source-block-at-point
                   "agent-shell-markdown" (&optional pos))
 ;; These public entry points are `cl-defun' keyword APIs.  A value of t keeps
@@ -96,6 +94,13 @@
 (defvar emacsvox-pronounce-sha-checksum-pattern)
 (defvar agent-shell-ui--fold-toggle-state)
 (defvar agent-shell-busy-submit-default-function)
+(defvar agent-shell-buffer-list--marked)
+(defvar agent-shell-buffer-list--full-names)
+(defvar tabulated-list-format)
+(defvar tabulated-list-entries)
+(declare-function tabulated-list-get-entry "tabulated-list" (&optional pos))
+(declare-function tabulated-list-get-id "tabulated-list" (&optional pos))
+(declare-function emacsvox-tabulated-list--column-at-point "emacsvox-tabulated-list" ())
 
 ;;;  Customization
 
@@ -495,11 +500,11 @@ The neutral viewport view face carries no state beyond its spoken text.")
   "Voice personalities for current agent-shell Markdown faces.")
 
 (defconst emacsvox-agent-shell--markdown-unvoiced-faces
-  (append '(agent-shell-markdown-table-zebra)
-          (when (facep 'agent-shell-markdown-table)
-            '(agent-shell-markdown-table)))
+  (seq-filter #'facep '(agent-shell-markdown-table-zebra
+                        agent-shell-markdown-table
+                        agent-shell-markdown-table-active-cell))
   "Agent-shell Markdown faces intentionally left without a voice.
-Zebra striping and the optional base table face are purely visual.")
+Table backgrounds and the cursor highlight leave the cell's voice intact.")
 
 (defconst emacsvox-agent-shell--chat-face-voice-map
   '((agent-shell-chat-me-label voice-bolden)
@@ -625,7 +630,8 @@ Provide an auditory icon if possible."
 
 (defun emacsvox-agent-shell--agent-shell-other-buffer-after (&rest _)
   "Announce buffer switch."
-  (when (ems-interactive-p 'agent-shell-other-buffer)
+  (when (or (ems-interactive-p 'agent-shell-other-buffer)
+            (ems-interactive-p 'agent-shell-buffer-list-visit))
     (emacsvox-agent-shell--submit-text-feedback
      (emacsvox-agent-shell--brief-session-speech)
      (emacsvox-agent-shell--presentation-facts
@@ -1040,14 +1046,104 @@ Return non-nil when point represents one of those semantic items."
 
 ;;;  Session Management
 
+(defun emacsvox-agent-shell--shell-list-row (&optional omit-mark)
+  "Describe the shell at point, leaving out its mark when OMIT-MARK is set."
+  (when-let* ((entry (tabulated-list-get-entry)))
+    ;; An optional icon shifts the columns.  Full names replace the title.
+    (let ((fields (seq-mapn (lambda (column value)
+                              (cons (car column) (substring-no-properties value)))
+                            tabulated-list-format entry)))
+      (string-join
+       (seq-filter #'emacsvox-agent-shell--nonempty-text
+                   (list (and (not omit-mark)
+                              (memq (tabulated-list-get-id) agent-shell-buffer-list--marked)
+                              "Marked")
+                         (cdr (assoc "Name" fields))
+                         (cdr (assoc "Title" fields))
+                         (cdr (assoc "Status" fields))))
+       ", "))))
+
+(defun emacsvox-agent-shell--shell-list-summary (&optional prefix)
+  "Speak the list size and current session after an explicit action with PREFIX."
+  (let ((count (length tabulated-list-entries)))
+    (emacsvox-agent-shell--submit-text-feedback
+     (concat prefix (format "%d agent shell%s." count (if (= count 1) "" "s"))
+             (when-let* ((row (emacsvox-agent-shell--shell-list-row)))
+               (concat " " row)))
+     '(:role agent-session :events (focus-entered)) 'navigation 'select-object)))
+
+(defun emacsvox-agent-shell--shell-list-opened (&rest _)
+  "Identify the displayed list after an interactive request."
+  (when (and (ems-interactive-p 'agent-shell-list-buffers)
+             (derived-mode-p 'agent-shell-buffer-list-mode))
+    (emacsvox-agent-shell--shell-list-summary)))
+
+(defun emacsvox-agent-shell--shell-list-refreshed (&rest _)
+  "Announce an explicit refresh while keeping timer updates quiet."
+  (when (and (derived-mode-p 'agent-shell-buffer-list-mode)
+             (ems-interactive-p 'revert-buffer))
+    (emacsvox-agent-shell--shell-list-summary)))
+
+(defun emacsvox-agent-shell--shell-list-cell (arguments)
+  "Describe the session in the name or icon column, keeping the cues in ARGUMENTS."
+  (if-let* (((derived-mode-p 'agent-shell-buffer-list-mode))
+            (column (emacsvox-tabulated-list--column-at-point))
+            ((member (car (elt tabulated-list-format column)) '("" "Name")))
+            (row (emacsvox-agent-shell--shell-list-row)))
+      (cons row (cons '(:role agent-session :events (focus-entered)) (cddr arguments)))
+    arguments))
+
+(defun emacsvox-agent-shell--shell-list-mark (original)
+  "Identify the shell marked or unmarked by ORIGINAL even when point advances."
+  (if (not (or (ems-interactive-p 'agent-shell-buffer-list-mark)
+               (ems-interactive-p 'agent-shell-buffer-list-unmark)))
+      (funcall original)
+    (let ((shell (tabulated-list-get-id))
+          (row (emacsvox-agent-shell--shell-list-row t)))
+      (prog1 (funcall original)
+        (let ((marked (memq shell agent-shell-buffer-list--marked)))
+          (emacsvox-agent-shell--submit-text-feedback
+           (concat (if marked "Marked " "Unmarked ") row)
+           '(:role agent-session :events (state-changed)) 'state-change
+           (if marked 'mark-object 'deselect-object)))))))
+
+(defun emacsvox-agent-shell--shell-list-changed (&rest _)
+  "Announce the new name display or the number of marked sessions."
+  (cond
+   ((ems-interactive-p 'agent-shell-buffer-list-toggle-full-names)
+    (emacsvox-agent-shell--shell-list-summary
+     (if agent-shell-buffer-list--full-names "Full names. " "Short names and titles. ")))
+   ((or (ems-interactive-p 'agent-shell-buffer-list-mark-all)
+        (ems-interactive-p 'agent-shell-buffer-list-unmark-all)
+        (ems-interactive-p 'agent-shell-buffer-list-toggle-marks))
+    (let ((count (length agent-shell-buffer-list--marked)))
+      (emacsvox-agent-shell--submit-text-feedback
+       (format "%d of %d marked." count (length tabulated-list-entries))
+       '(:role agent-session :events (state-changed)) 'state-change
+       (if (zerop count) 'deselect-object 'mark-object))))))
+
+(defun emacsvox-agent-shell--shell-list-kill (original)
+  "Report only sessions actually closed by ORIGINAL."
+  (if (not (ems-interactive-p 'agent-shell-buffer-list-kill))
+      (funcall original)
+    (let ((targets (or (seq-filter #'buffer-live-p agent-shell-buffer-list--marked)
+                       (list (tabulated-list-get-id)))))
+      (prog1 (funcall original)
+        (let ((closed (seq-count (lambda (b) (not (buffer-live-p b))) targets)))
+          (when (> closed 0)
+            (emacsvox-agent-shell--shell-list-summary
+             (format "Closed %d. " closed))))))))
+
 ;;;  Viewport Mode Integration
 
 (defun emacsvox-agent-shell--element-copy-feedback (result)
-  "Speak an element's confirmation RESULT for interactive context-sensitive copy."
-  ;; M-w calls the element command from Lisp. The region path goes directly
-  ;; through 'kill-ring-save' and already has standard Emacsvox feedback.
-  (when (and (ems-interactive-p 'agent-shell-copy-dwim)
-             (not emacsvox-speak-messages) (stringp result))
+  "Speak confirmation RESULT once for interactive element copies."
+  ;; Return invokes the element command directly.  M-w delegates to it.
+  (when (and (not emacsvox-speak-messages) (stringp result)
+             (or (ems-interactive-p 'agent-shell-copy-dwim)
+                 (ems-interactive-p (emacsvox-agent-shell--source-block-copy-command))
+                 (ems-interactive-p 'agent-shell-markdown-copy-table-cell-at-point)
+                 (ems-interactive-p 'agent-shell-markdown-copy-blockquote-at-point)))
     (emacsvox-agent-shell--submit-text-feedback
      result '(:events (agent-content-copied)) 'state-change 'yank-object))
   result)
@@ -1284,7 +1380,7 @@ Return non-nil when point represents one of those semantic items."
 ;;;  Enable/Disable support:
 
 (defconst emacsvox-agent-shell--advice-list
-  '((agent-shell--fail-shell :around emacsvox-agent-shell--fail-shell-around)
+  `((agent-shell--fail-shell :around emacsvox-agent-shell--fail-shell-around)
     (agent-shell--make-bootstrap-failure-handler :filter-return
      emacsvox-agent-shell--bootstrap-failure-callback)
     (agent-shell-markdown-open-link-at-point :around
@@ -1296,7 +1392,8 @@ Return non-nil when point represents one of those semantic items."
     (agent-shell--typing-at-prompt-p :filter-return emacsvox-agent-shell--input-typing-p)
     (agent-shell--editing-list-at-prompt-p :filter-return emacsvox-agent-shell--input-typing-p)
     (agent-shell-copy-link-url-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
-    (agent-shell-copy-source-block-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
+    (,(emacsvox-agent-shell--source-block-copy-command)
+     :filter-return emacsvox-agent-shell--element-copy-feedback)
     (agent-shell-markdown-copy-table-cell-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
     (agent-shell-markdown-copy-blockquote-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
     (agent-shell-submit :around emacsvox-agent-shell--input-submit-around)
@@ -1308,6 +1405,8 @@ Return non-nil when point represents one of those semantic items."
     (agent-shell-elicitation-previous-field :around emacsvox-agent-shell--question-navigation-around)
     (agent-shell-elicitation-jump-to-latest-form :around emacsvox-agent-shell--question-navigation-around)
     (agent-shell-yank-dwim :around emacsvox-agent-shell--yank-dwim-around)
+    ,@(when (fboundp 'agent-shell-quick-prompt-yank)
+        '((agent-shell-quick-prompt-yank :around emacsvox-agent-shell--yank-dwim-around)))
     (agent-shell--on-notification :around
      emacsvox-agent-shell--on-notification-around)
     (agent-shell--send-request :around emacsvox-agent-shell--send-request-around)
@@ -1370,6 +1469,18 @@ Return non-nil when point represents one of those semantic items."
      emacsvox-agent-shell--toggle-all-fragments-around)
     (agent-shell-other-buffer :after
      emacsvox-agent-shell--agent-shell-other-buffer-after)
+    ,@(when (featurep 'agent-shell-buffer-list)
+        '((agent-shell-list-buffers :after emacsvox-agent-shell--shell-list-opened)
+          (tabulated-list-revert :after emacsvox-agent-shell--shell-list-refreshed)
+          (emacsvox-tabulated-list--submit-cell :filter-args emacsvox-agent-shell--shell-list-cell)
+          (agent-shell-buffer-list-visit :after emacsvox-agent-shell--agent-shell-other-buffer-after)
+          (agent-shell-buffer-list-mark :around emacsvox-agent-shell--shell-list-mark)
+          (agent-shell-buffer-list-unmark :around emacsvox-agent-shell--shell-list-mark)
+          (agent-shell-buffer-list-mark-all :after emacsvox-agent-shell--shell-list-changed)
+          (agent-shell-buffer-list-unmark-all :after emacsvox-agent-shell--shell-list-changed)
+          (agent-shell-buffer-list-toggle-marks :after emacsvox-agent-shell--shell-list-changed)
+          (agent-shell-buffer-list-toggle-full-names :after emacsvox-agent-shell--shell-list-changed)
+          (agent-shell-buffer-list-kill :around emacsvox-agent-shell--shell-list-kill)))
     (agent-shell-interrupt :after
      emacsvox-agent-shell--agent-shell-interrupt-after)
     (agent-shell-next-item :around
@@ -1439,6 +1550,8 @@ Return non-nil when point represents one of those semantic items."
                (version<= "1.0.4" agent-shell--version))
     (user-error "Emacsvox requires Agent Shell 1.0.4 or newer"))
   (emacsvox-agent-shell--upgrade-response-monitoring)
+  (when (featurep 'agent-shell-buffer-list)
+    (require 'emacsvox-tabulated-list))
   (emacsvox-agent-shell--install-advice)
   ;; Remove hooks installed by earlier versions before installing the
   ;; centralized setup path.
