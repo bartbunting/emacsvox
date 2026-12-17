@@ -419,23 +419,40 @@ are in deletion order, so collect the parts in the opposite order."
 (push '(lispy-yank :around emacsvox--advice-lispy-yank-around)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-delete-backward-around (orig-fun &rest args)
-  "Speak the character deleted by ORIG-FUN, which is called once."
-  (when (ems-interactive-p 'lispy-delete-backward)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-this-char (preceding-char)))
-  (apply orig-fun args))
+(defun emacsvox-lispy--delete-around (target original arguments)
+  "Report an actual deletion by TARGET or follow its delimiter jump."
+  (if (or (not (eq ems--interactive-fn-name target))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let ((source (current-buffer)) (tick (buffer-chars-modified-tick))
+          (start (point)))
+      (prog1 (emacsvox--code-deletion-around 'lispy target original arguments 'newline t)
+        (when (and (eq source (current-buffer)) (= tick (buffer-chars-modified-tick))
+                   (/= start (point)))
+          ;; Lispy lands on an opening delimiter but just after a closing quote.
+          (let* ((pos (if (< (point) start) (point) (1- (point))))
+                 (char (emacsvox-aural-source-substring pos (1+ pos)))
+                 (name (if (emacsvox--hidden-deletion-p char) "Hidden text"
+                         (emacsvox--deletion-text char))))
+            (when name
+              (emacsvox-aural-submit
+               name :module 'lispy :occasion 'navigation
+               :facts (list :role 'code-construct :syntax-role 'delimiter
+                            :code-navigation-kind target :events '(focus-entered))
+               :lane 'main :delivery-policy 'replaceable :replacement-key target
+               :interruption-policy 'lane))))))))
+
+(defun emacsvox--advice-lispy-delete-backward-around (original &rest arguments)
+  "Report the result of a Lispy Backspace."
+  (emacsvox-lispy--delete-around 'lispy-delete-backward original arguments))
 
 (push '(lispy-delete-backward :around
         emacsvox--advice-lispy-delete-backward-around)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-delete-around (orig-fun &rest args)
-  "Speak the character deleted by ORIG-FUN, which is called once."
-  (when (ems-interactive-p 'lispy-delete)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-char t))
-  (apply orig-fun args))
+(defun emacsvox--advice-lispy-delete-around (original &rest arguments)
+  "Report the result of Lispy forward deletion."
+  (emacsvox-lispy--delete-around 'lispy-delete original arguments))
 
 (push '(lispy-delete :around emacsvox--advice-lispy-delete-around)
       emacsvox-lispy--advice)

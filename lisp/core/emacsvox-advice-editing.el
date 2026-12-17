@@ -301,14 +301,19 @@ The password prompt owns its own feedback."
           (emacsvox-speak-char t))))
       result)))
 
-(defun emacsvox--code-deletion-around (module target original arguments &optional column)
+(defun emacsvox--code-deletion-around
+    (module target original arguments &optional line-break region-command)
   "Present a character or selection removed by TARGET in MODULE.
-Pass ARGUMENTS unchanged to ORIGINAL.  When COLUMN is non-nil, report
-the new column for a whitespace run that crosses a line boundary."
+Pass ARGUMENTS unchanged to ORIGINAL.  For a whitespace run that
+crosses a line boundary, LINE-BREAK can request the name of the
+`newline' character or t for the new column.
+REGION-COMMAND means the command treats a selection as the target even
+with a count or when ordinary deletion ignores the selection."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
     (let* ((count (prefix-numeric-value (car arguments)))
-           (region (and (= count 1) delete-active-region (use-region-p)
+           (region (and (or region-command (and (= count 1) delete-active-region))
+                        (use-region-p)
                         (cons (region-beginning) (region-end)))))
       (emacsvox--deletion-around
        target original arguments nil
@@ -316,12 +321,15 @@ the new column for a whitespace run that crosses a line boundary."
          ;; A forward command may leave the active selection in place.
          (let* ((selection (and region (= (point) (car region))
                                 (= (+ (point) (length removed)) (cdr region))))
-                (run (and column (> (length removed) 1)
+                (run (and line-break (> (length removed) 1)
                           (string-match-p "[\n\r\f]" removed)
                           (string-match-p "\\`[ \t\n\r\f]+\\'" removed)))
                 (text (if selection "Deleted selection"
                         (emacsvox--deletion-text
-                         removed (and run (format "Column %d" (current-column))))))
+                         removed (when run
+                                   (if (eq line-break 'newline)
+                                       (tts-char-to-speech ?\n)
+                                     (format "Column %d" (current-column)))))))
                 (facts (list :role 'code-construct :events '(object-changed)
                              :syntax-role 'character
                              :code-edit-kind (if selection 'delete-selection 'delete-character)
