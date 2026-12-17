@@ -192,6 +192,10 @@ Use DESCRIPTION for an edit such as a change in indentation."
        (when (or line-kill (memq target '(kill-sexp kill-sentence evil-delete)))
          (list (emacsvox-aural-compatibility-icon 'delete-object))))))))
 
+(defvar emacsvox--character-deletion-presenter nil
+  "Buffer and presenter for a delegated interactive character deletion.
+The car is the input buffer and the cdr handles the removed text.")
+
 (defun emacsvox--deletion-around
     (target original arguments &optional separator present first-only)
   "Call ORIGINAL with ARGUMENTS and report the deletion made by TARGET.
@@ -205,6 +209,12 @@ The password prompt owns its own feedback."
           (emacsvox-aural--password-input-start))
       (apply original arguments)
     (let* ((source (current-buffer))
+           (present (or present
+                        (and (eq source (car emacsvox--character-deletion-presenter))
+                             (memq target '(delete-char delete-forward-char
+                                            backward-delete-char delete-backward-char
+                                            backward-delete-char-untabify))
+                             (cdr emacsvox--character-deletion-presenter))))
            (size (buffer-size))
            pending removed first
            (capture

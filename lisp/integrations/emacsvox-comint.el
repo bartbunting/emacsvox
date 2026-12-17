@@ -37,6 +37,7 @@
 
 (require 'cl-lib)
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-speak-completion)
@@ -783,45 +784,55 @@ replace pending progress output."
  #'emacsvox--advice-shell-dirstack-message-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-comint-delchar-or-maybe-eof-around
-    (original &optional argument)
-  "Give deletion or EOF feedback, then call ORIGINAL once with ARGUMENT."
-  (when (ems-interactive-p 'comint-delchar-or-maybe-eof)
-    (if
-        (when-let* ((process (get-buffer-process (current-buffer)))
-                    (process-mark (process-mark process)))
-          (and
-           (eobp)
-           (= (point) (marker-position process-mark))))
-        (emacsvox-comint--call-with-aural-presentation
-         (emacsvox-comint-facts
-          'command-interaction 'command-process-signalled 'send-eof)
-         'state-change #'message "Sending EOF to comint process")
-      (emacsvox-comint--call-with-aural-presentation
-       (emacsvox-comint-facts
-        'command-input 'object-changed nil)
-       'edit
-       (lambda ()
-         (emacsvox-speak-edit-operation 'deletion)
-         (emacsvox-speak-char t)))))
-  (funcall original argument))
+(defun emacsvox-comint--input-deleted (removed)
+  "Describe the command input REMOVED in a Comint buffer."
+  (let ((facts (emacsvox-comint-facts
+                'command-input 'object-changed nil '(:edit-operation deletion)))
+        (text (emacsvox--deletion-text removed)))
+    (if text
+        (emacsvox-comint--submit text facts 'edit)
+      (emacsvox-aural-submit-actions
+       :module (emacsvox-comint--module) :facts facts :occasion 'edit))))
+
+(defun emacsvox--advice-comint-delchar-or-maybe-eof-around (original &rest args)
+  "Report the edit made by ORIGINAL with ARGS, respecting key remapping."
+  (cond
+   ((not (eq ems--interactive-fn-name 'comint-delchar-or-maybe-eof))
+    (apply original args))
+   ;; Emacs 31 calls the global binding interactively.  Let that command
+   ;; handle the key, including any remapping to a different operation.
+   ((>= emacs-major-version 31)
+    (let ((emacsvox--character-deletion-presenter
+           (cons (current-buffer) #'emacsvox-comint--input-deleted)))
+      (apply original args)))
+   ((and (eobp)
+         (when-let* ((process (get-buffer-process (current-buffer))))
+           (= (point) (marker-position (process-mark process)))))
+    (apply original args))
+   (t
+    (emacsvox--deletion-around
+     'comint-delchar-or-maybe-eof original args nil #'emacsvox-comint--input-deleted))))
 
 (advice-add
  'comint-delchar-or-maybe-eof :around
  #'emacsvox--advice-comint-delchar-or-maybe-eof-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-comint-send-eof-before (&rest _)
-  "Announce an interactive EOF sent to the subprocess."
-  (when (ems-interactive-p 'comint-send-eof)
-    (emacsvox-comint--call-with-aural-presentation
-     (emacsvox-comint-facts
-      'command-interaction 'command-process-signalled 'send-eof)
-     'state-change #'message "Sending EOF to subprocess")))
+(defun emacsvox--advice-comint-send-eof-after (&rest _)
+  "Confirm a successful EOF from either interactive Comint command."
+  (when (or (ems-interactive-p 'comint-send-eof)
+            (ems-interactive-p 'comint-delchar-or-maybe-eof))
+    (let ((text "Sent EOF to process"))
+      (let ((emacsvox-speak-messages nil)) (message "%s" text))
+      (when (and emacsvox-speak-messages (not inhibit-message))
+        (emacsvox-comint--submit
+         text (emacsvox-comint-facts
+               'command-interaction 'command-process-signalled 'send-eof)
+         'state-change 'key)))))
 
 (advice-add
- 'comint-send-eof :before
- #'emacsvox--advice-comint-send-eof-before
+ 'comint-send-eof :after
+ #'emacsvox--advice-comint-send-eof-after
  '((name . emacsvox)))
 
 (defun emacsvox--advice-comint-accumulate-before (&rest _)

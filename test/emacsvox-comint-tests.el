@@ -9,6 +9,7 @@
 (require 'ert)
 (require 'comint)
 (require 'shell)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -1113,7 +1114,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
          (comint-delchar-or-maybe-eof
           :around emacsvox--advice-comint-delchar-or-maybe-eof-around)
          (comint-send-eof
-          :before emacsvox--advice-comint-send-eof-before)
+          :after emacsvox--advice-comint-send-eof-after)
          (comint-accumulate
           :before emacsvox--advice-comint-accumulate-before)
          (comint-send-input
@@ -1360,102 +1361,112 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
             (should (eq emacsvox-comint-output-monitor expected))))
       (setq-default emacsvox-comint-output-monitor original-default))))
 
-(ert-deftest emacsvox-comint-delete-or-eof-calls-original-once-after-feedback ()
-  "Delete-or-EOF gives feedback before one original call."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'comint-delchar-or-maybe-eof)
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
-                ((symbol-function 'emacsvox-speak-char)
-                 (lambda (&rest _) (push 'character events))))
-        (should
-         (eq
-          (emacsvox--advice-comint-delchar-or-maybe-eof-around
-           (lambda (argument)
-             (cl-incf calls)
-             (push 'original events)
-             (delete-char argument)
-             'delete-result)
-           1)
-          'delete-result)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) character original)))
-      (should (equal (buffer-string) "y")))))
+(ert-deftest emacsvox-comint-delete-actual-command-input ()
+  "Check the real Control d binding in Shell and Comint, including delegation."
+  (save-window-excursion
+    (dolist (mode '(shell-mode comint-mode))
+      (dolist (case '(("C-d" "abcXYZ" "abcYZ" "X")
+                      ("M-- M-1 C-d" "abcXYZ" "abXYZ" "c")
+                      ("M-2 C-d" "abcXYZ" "abcZ" "XY")
+                      ("M-0 C-d" "abcXYZ" "abcXYZ" nil)
+                      ("C-d" "abc?" "abc" "question mark")
+                      ("C-d" "abcQ" "abc" "dot" secret)
+                      ("C-d" "abcQ" "abc" "Deleted hidden text" fold)
+                      ("C-d" "abcQ" "abc" muted mute)))
+        (ert-info ((format "%s %S" mode case))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (funcall mode)
+            (setq-local voice-lock-mode t tts-punctuation-mode 'none)
+            (insert (nth 1 case))
+            (goto-char 4)
+            (pcase (nth 4 case)
+              ('secret (overlay-put (make-overlay 4 5) 'secret ?*))
+              ('fold (overlay-put (make-overlay 4 5) 'invisible t))
+              ('mute (put-text-property 4 5 'personality 'inaudible)))
+            (let* ((shell (eq mode 'shell-mode))
+                   (interprogram-cut-function nil) (kill-ring nil)
+                   (facts (emacsvox-test--check-deletion
+                           (if shell 'shell 'comint)
+                           (lambda () (interactive) (execute-kbd-macro (kbd (car case))))
+                           nil (nth 2 case) (nth 3 case))))
+              (when facts
+                (should (eq 'command-input (plist-get facts :role)))
+                (should (equal '(object-changed) (plist-get facts :events)))
+                (should (eq (if shell 'shell 'repl)
+                            (plist-get facts :command-interaction-kind)))))))))))
 
-(ert-deftest emacsvox-comint-delete-or-eof-keeps-eof-free-of-edit-feedback ()
-  "The EOF branch reports EOF and does not present a deletion."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-max))
-    (let ((process-marker (copy-marker (point-max)))
-          (ems--interactive-fn-name 'comint-delchar-or-maybe-eof)
-          (calls 0)
-          events)
-      (cl-letf
-          (((symbol-function 'get-buffer-process)
-            (lambda (&rest _) 'test-process))
-           ((symbol-function 'process-mark)
-            (lambda (process)
-              (should (eq process 'test-process))
-              process-marker))
-           ((symbol-function 'message)
-            (lambda (format-string &rest arguments)
-              (push
-               (list 'message
-                     (apply #'format format-string arguments))
-               events)))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation)
-              (push (list 'edit operation) events)))
-           ((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'character events))))
-        (should
-         (eq
-          (emacsvox--advice-comint-delchar-or-maybe-eof-around
-           (lambda (argument)
-             (cl-incf calls)
-             (push (list 'original argument) events)
-             'eof-result)
-           nil)
-          'eof-result)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((message "Sending EOF to comint process")
-          (original nil)))))))
+(ert-deftest emacsvox-comint-delete-honors-remapping ()
+  "Emacs 31 delegates to a remapped command while Emacs 30 deletes directly."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (comint-mode)
+      (use-local-map (copy-keymap (current-local-map)))
+      (keymap-local-set "<remap> <delete-char>" #'ignore)
+      (insert "abc")
+      (goto-char 2)
+      (emacsvox-test--check-deletion
+       'comint (lambda () (interactive) (execute-kbd-macro (kbd "C-d"))) nil
+       (if (>= emacs-major-version 31) "abc" "ac")
+       (when (< emacs-major-version 31) "b")))))
 
-(ert-deftest emacsvox-comint-delete-at-eob-with-input-is-not-misreported-as-eof ()
-  "End of buffer is deletion when unsent input follows the process mark."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-max))
-    (let ((process-marker (copy-marker (point-min)))
-          (ems--interactive-fn-name 'comint-delchar-or-maybe-eof)
-          events)
-      (cl-letf
-          (((symbol-function 'get-buffer-process)
-            (lambda (&rest _) 'test-process))
-           ((symbol-function 'process-mark)
-            (lambda (_process) process-marker))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation) (push (list 'edit operation) events)))
-           ((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'character events)))
-           ((symbol-function 'message)
-            (lambda (&rest _) (push 'message events))))
-        (emacsvox--advice-comint-delchar-or-maybe-eof-around
-         (lambda (&rest _) 'delete-result)
-         nil))
-      (should (equal (nreverse events) '((edit deletion) character))))))
+(ert-deftest emacsvox-comint-delete-no-cue-before-error ()
+  "A failed deletion or EOF must leave the error as the only feedback."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (comint-mode)
+      (insert "abc")
+      (let (events)
+        (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                   (lambda (&rest _) (push 'edit events)))
+                  ((symbol-function 'emacsvox-speak-char)
+                   (lambda (&rest _) (push 'character events)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest _) (push 'speech events)))
+                  ((symbol-function 'message)
+                   (lambda (fmt &rest args)
+                     (when (and fmt (string-match-p "EOF" (apply #'format fmt args)))
+                       (push 'sent events)))))
+          (should-error (execute-kbd-macro (kbd "C-d")) :type 'end-of-buffer)
+          (should-error (call-interactively #'comint-send-eof))
+          (should-not events))))))
+
+(ert-deftest emacsvox-comint-delete-and-direct-eof-confirm-after-sending ()
+  "Direct EOF and Control d confirm the same successful process signal."
+  (save-window-excursion
+    (dolist (command (list #'comint-send-eof
+                           (lambda () (interactive) (execute-kbd-macro (kbd "C-d")))))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (shell-mode)
+        (let ((process (make-pipe-process :name "shell-test" :buffer (current-buffer)
+                                          :noquery t))
+              (emacsvox-speak-messages t) (inhibit-message nil) events)
+          (unwind-protect
+              (progn
+                (set-marker (process-mark process) (point))
+                (cl-letf (((symbol-function 'process-send-eof)
+                           (lambda () (push 'sent events))))
+                  (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output command))
+                               (plan (car plans))
+                               (facts (emacsvox-aural-concrete-plan-facts plan)))
+                    (should (equal '(sent) events))
+                    (should (string-search "Sent EOF" wire))
+                    (should-not (string-match-p "^t " wire))
+                    (should (= (length plans) 1))
+                    (should (eq 'shell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                  :module)))
+                    (should (eq 'send-eof (plist-get facts :command-operation)))
+                    (should (equal '(command-process-signalled) (plist-get facts :events)))))
+                (cl-letf (((symbol-function 'process-send-eof)
+                           (lambda () (user-error "Signal failed")))
+                          ((symbol-function 'emacsvox-aural-submit)
+                           (lambda (&rest _) (push 'spoke events))))
+                  (should-error (call-interactively command) :type 'user-error)
+                  (should (equal '(sent) events))))
+            (delete-process process)))))))
 
 (ert-deftest emacsvox-comint-setup-leaves-undo-policy-to-comint ()
   "Speech setup does not override a derived mode's undo policy."
