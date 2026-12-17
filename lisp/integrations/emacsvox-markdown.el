@@ -962,11 +962,7 @@ FORWARD is non-nil for the next link."
                             (t (emacsvox--deletion-text removed count))))
                 (facts (emacsvox-markdown--merge-facts
                         (emacsvox-markdown-facts-at-point (and outdent 'object-changed))
-                        '(:edit-operation deletion)))
-                (emacsvox-aural-submission-lane 'main)
-                (emacsvox-aural-submission-delivery-policy 'replaceable)
-                (emacsvox-aural-submission-replacement-key 'markdown-backspace)
-                (emacsvox-aural-submission-interruption-policy 'lane))
+                        '(:edit-operation deletion))))
            (if text
                (emacsvox-markdown--submit-text text facts 'edit)
              (emacsvox-markdown--submit-actions facts 'edit))))))))

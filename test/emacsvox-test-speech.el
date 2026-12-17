@@ -6,8 +6,9 @@
 (require 'ert)
 (require 'emacsvox-advice)
 
-(defun emacsvox-test--command-output (command &optional prefix)
-  "Return protocol output, delivered plans, history and diagnostics for COMMAND."
+(defun emacsvox-test--command-output (command &optional prefix repeat)
+  "Return protocol output, delivered plans, history and diagnostics for COMMAND.
+Run it REPEAT times with PREFIX before flushing queued output."
   (let* ((speaker (make-pipe-process :name "command-test" :noquery t))
          (tts-speaker-process speaker) (tts-notify-process nil)
          (tts-program "log-null") (tts-quiet nil) (tts-stopped-hook nil)
@@ -24,7 +25,7 @@
         (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
                   ((symbol-function 'process-send-string)
                    (lambda (process text) (when (eq process speaker) (push text writes)))))
-          (call-interactively command)
+          (dotimes (_ (or repeat 1)) (call-interactively command))
           (emacsvox-aural-flush-pending-deliveries speaker)
           (list (apply #'concat (nreverse writes)) (nreverse plans)
                 (prin1-to-string emacsvox-aural-presentation-history)

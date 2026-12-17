@@ -92,6 +92,20 @@
                         (nth 2 case) (nth 3 case) (nth 4 case))))
             (should (eq (nth 5 case) (plist-get facts :syntax-role)))))))))
 
+(ert-deftest emacsvox-python-backspace-replaces-outdated-speech ()
+  "Holding Backspace should stop old speech and leave only the latest edit."
+  (with-temp-buffer
+    (let ((python-indent-guess-indent-offset nil)) (python-base-mode))
+    (insert "abcdef")
+    (pcase-let ((`(,wire ,plans ,_ ,_)
+                 (emacsvox-test--command-output
+                  #'python-indent-dedent-line-backspace nil 5)))
+      (should (equal (buffer-string) "a"))
+      (should (= 1 (length plans)))
+      (should (string-match-p "^s$" wire))
+      (should (string-search "q {b " wire))
+      (should-not (string-match-p "^[lq] {[c-f]" wire)))))
+
 (ert-deftest emacsvox-python-backspace-calls-original-once ()
   "Python backspace performs one deletion and submits the deleted character."
   (with-temp-buffer

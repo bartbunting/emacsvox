@@ -199,7 +199,8 @@ Use DESCRIPTION for an edit such as a change in indentation."
   "Call ORIGINAL with ARGUMENTS and report the deletion made by TARGET.
 Capture the range Emacs chooses, including a selection or a negative count.
 Use SEPARATOR between disjoint pieces such as rows in a block selection.
-After a successful deletion, call PRESENT with the removed text if given.
+If supplied, PRESENT receives the removed text after a successful edit.
+It can submit one main speech transaction that replaces pending repeats.
 The password prompt owns its own feedback."
   (if (or (not (ems-interactive-p target))
           (emacsvox-aural--password-input-start))
@@ -227,8 +228,13 @@ The password prompt owns its own feedback."
                      (apply original arguments))))
       (when (eq source (current-buffer))
         (cond
-         (removed (if present (funcall present removed)
-                    (emacsvox--present-deletion target removed)))
+         ((and removed present)
+          (let ((emacsvox-aural-submission-lane 'main)
+                (emacsvox-aural-submission-delivery-policy 'replaceable)
+                (emacsvox-aural-submission-replacement-key target)
+                (emacsvox-aural-submission-interruption-policy 'lane))
+            (funcall present removed)))
+         (removed (emacsvox--present-deletion target removed))
          ((eq target 'delete-blank-lines)
           (emacsvox--speak-region-result "No blank lines deleted"))
          ((and (eq target 'evil-delete-char) (eobp))
