@@ -28,6 +28,51 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
+** Restart checkpoint for 17 December 2026
+
+Continue on the local =fix/speech-audit-2= branch. Use
+=git worktree list= to locate its checkout. Check =git status --short=
+and the latest commits. Read =AGENTS.md= and run =make check-emacs=.
+Run =make bytecode-check= before a fresh profile.
+Use fresh, isolated Emacs processes for tests. Leave running sessions,
+personal settings and unrelated changes alone. EAT has a separate audit.
+
+The three initial Ivy and Proced cases have fixes and regression tests.
+The inventory covers 401 Lisp files. Compared with =2c27b7204=, this
+branch changes 85 Lisp files, including 43 integrations, and 80 test
+files. These counts measure the size of the changes. Some checks found
+no defect. Many integrations still need command tests.
+
+At =f30fa56e6= the full unit run had 5,198 passes, 498 skips and no
+failures. Later graphical runs on Emacs 30 and 31 included all 100
+EWW tests, 154 Help, input and navigation tests and a final set of
+93 tests for the Help voice change. All passed on both versions. The
+completion run passed 407 tests on Emacs 31. Emacs 30 passed 406 and
+skipped the column movement command it lacks. These runs overlap.
+The last code change at this checkpoint was =61978f019=.
+
+1. Resume at Package Menu. On Emacs 30 and 31, =list-packages= and its
+   alias =package-list-packages= displayed a populated menu silently.
+   Match =package-show-package-list= with one opening sound followed
+   by the first package row. Say “No packages” only for a finished
+   empty list. Leave programmatic calls quiet. Extend the opening tests
+   in =test/emacsvox-package-tests.el= using local archive entries.
+   Try both header layouts, a prefix, a pending refresh and its
+   completion. Check the separate =package-list-packages-no-fetch=
+   command before deciding whether it also needs feedback.
+2. Check links and position across chapter boundaries in a whole EPUB.
+   Continue with Ivy multiple selection, completion providers and the
+   remaining areas below. Trace actual speech plans, voices, sounds,
+   queued output and replay. Confirm any additional feedback before
+   adding it. Commit each verified fix separately.
+3. Reconcile the manual with bounded reading, the Vertico sole match
+   setting, Shell, EWW and EPUB. Check the generated reference and run
+   the full unit, integration, graphical and documentation checks on
+   the finished branch. Run the listening checks separately.
+
+Resume from the tracked tests and this record. Temporary test profiles,
+captures and scripts can disappear when the host restarts.
+
 ** How to interpret hidden content
 
 A password mask protects the value even when copied. A fold controls
@@ -98,28 +143,18 @@ and enabled diagnostic logs.
   Listen to the close sound on debugger quit and to the completion
   sound with “Continuing”. Check confirmations with both key readers.
 - Check Package Menu marking announcements and the start of the
-  destination row with and without icons. Decide whether opening
-  the list with =list-packages= should give the same feedback as
-  =package-show-package-list=.
+  destination row with and without icons.
 - Try typing past the first unique Vertico match in Doom with
   Orderless. Compare both settings and confirm the selection with
   Down or Up. Automated checks used standard Emacs completion.
 - Check the directory on entry and after changes in Ido. Listen to the
   filter, case and literal settings before the new choices.
-- Decide whether to read the insertion after ~C-u C-h c~ and how to
-  pronounce modified and named keys in key descriptions.
-- Decide how to handle a password requested in a visible EWW field.
-  Inspecting the field properties can expose it even on padding.
-- Listen to the opening sound and first passage in EWW. Review empty
-  filter choices, repeated text in nested matches and the header that
-  can interrupt ~M~ results. Decide whether to announce a rendering
-  failure, how to signal an empty tag list and which cues to use on
-  explicit review of a large element.
-- On a shared speaker the EWW playback hint cancels the destination
-  line. With two speakers they can overlap. Check the order and
-  pronunciation of the play key.
-- Check copied folds in completion and the boundaries between EPUB
-  chapters.
+- Listen to the translated and original names in ~C-h c~ and the
+  binding list in ~C-h w~. Try punctuation keys with punctuation off.
+- Listen for one opening sound before EWW filter results. Check
+  selection before scrolling on ~M-SPC~. After a media jump, listen
+  for the line followed by “Press semicolon to play” on the same
+  speaker. Check the order with one and two speech connections.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=
@@ -253,12 +288,13 @@ and reading a copy on Emacs 30 and 31. (=9ac5516ae=)
 
 ** Requesting a password in an ordinary field
 
-Choosing a password with ~C-RET p~ in a text or email field said
-“hidden password” but left the value visible. On Emacs 30 and 31,
-reading the line or a copy exposed it. Inspecting the field properties
-even on padding could also read and copy it. Tests used a local page
-and dummy values. Until this case is resolved, use the command only
-in password fields.
+In EWW, ~C-RET p~ explicitly requests the saved password for the
+page. The command remains available in a text or email field.
+Its immediate response says “hidden password”. The field itself is
+ordinary visible text. Reviewing the line, copying it or inspecting
+field properties can reveal the value. The check used a local page
+with a dummy password. Emacsvox does not infer a password from the
+spelling of text.
 
 ** Display properties containing private data
 
@@ -357,12 +393,37 @@ expand. The result carries a key binding field on a single inspection.
 ~C-u C-h c~ also finishes inserting without trying to speak a nil
 return value. (=fc9743ff8=)
 
+The prefix inserts a description and returns nil. The command now
+reads the inserted range once, preserving native key notation in the
+buffer. A failed insertion stays quiet and a marked field keeps its
+mask. (=1048cc6c9=)
+
+** Speaking key names and modifiers
+
+Both Help commands could read the angle brackets around a named key
+and interpret Hyper as an uppercase H and a dash. They now say the
+modifiers and key names, preserving both names when Emacs reports a
+translation. A mapped Help key voice covers the complete key sequence,
+including modifiers. Muting that face leaves the explanation audible.
+(=a23fc278a=)
+
+A punctuation key could disappear when speech punctuation was off.
+Both commands now name such keys. Checks included a comma used as a
+key next to commas separating several bindings. Character choice
+prompts keep their existing notation. (=0c87857ce=)
+
 ** Looking up a command
 
 ~C-h w~ did a second lookup for speech. It missed aliases and could
 attribute a replacement command’s other keys to the original. Speech
 now follows the answer Emacs prints or inserts, including an extended
 command when there is no direct binding. (=1749413d8=)
+
+Printing a binding list stripped the Help key face. ~C-h w~ now
+applies that face to the spoken keys, including ~M-x~ and ~RET~ in an
+inserted extended command. The command name retains its own voice.
+Both speech adapters kept the mapped key voice, including a silent
+mapping. (=61978f019=)
 
 ** Variable Help
 
@@ -596,6 +657,23 @@ marked choice with the same name. The prompt, suggestions and history
 now retain the protection from the original entry and the default.
 The command still receives the name it selected.  (=12538b986=)
 
+** Changing the case of a typed prefix
+
+Completing a word outside a prompt could replace protected letters
+with an uppercase version. The new spelling then reached speech,
+Recent Feedback and diagnostics. Completion now keeps explicit
+protection across the replacement. A temporary overlay still follows
+its own range. (=239acafa2=)
+
+** Reviewing an expanded word after a fold changes
+
+An automatic completion could expose folded letters or leave public
+letters sounding hidden on later review. The immediate announcement
+uses the visibility of the typed text and the candidate. Subsequent
+review follows the destination buffer. Tests covered single and
+shared completions, case changes, active folds and secret spans.
+(=03b3a1d2c=)
+
 ** Replacing a private choice in Ido
 
 A private match beyond the visible list could leave shared letters
@@ -817,6 +895,18 @@ entire inserted value. Pasting the same public text elsewhere remains
 audible.  (=3c4fac8bc=)
 
 * Visibility and voices
+
+** Typing after a voice change
+
+On Emacs 31, newly typed text after a muted word could stay silent.
+The rule that stops the previous voice spreading to new text applied
+only to the buffer used during loading. It now sets the default for
+new buffers and respects existing choices. (=e7424cba3=)
+
+Opening EWW on Emacs 30 could change the same rule in unrelated
+buffers. Emacsvox now keeps EWW’s field settings local. Tests checked
+new text after both muted and emphasised words and after interrupted
+EWW setup. (=74ce94b50=)
 
 ** Folding and reading quotations and comments
 
@@ -2696,6 +2786,35 @@ text, point, header and history, including any Forward destination.
 The error test used a custom paragraph renderer that failed during
 the second paragraph. (=7774821f0=)
 
+A failed renderer could leave the original page in place without
+explaining why. Each failed attempt now reports “Filtering failed”
+when message speech is enabled. The result is available for replay.
+A second failure in compiled code exposed a missing variable
+declaration. Tests now check repeated attempts and a separate
+~C-g~ cancellation. (=d11673965=)
+
+** Ending a filter selection
+
+An empty first answer could trigger an error or redisplay the page
+at the top. It now cancels the filter and preserves the page, point
+and history. With a prefix, an empty answer after complete choices
+applies just those choices. An incomplete attribute pair no longer
+starts another prompt. (=dc72e284d=)
+
+** Reading nested matches
+
+A matching section and two matching sections inside it could repeat
+the same passage three times. The filter now keeps each nested match
+inside its parent. Separate sections with the same words still appear,
+including in reverse order. (=f4974c1e4=)
+
+** Reading the text filter result
+
+After ~M~ began reading the matching passages, a second opening
+sound and the page title interrupted them. One opening sound now
+precedes the passages in the requested order. Use ~C-e C-x~ to
+review the title. (=249a68f5e=)
+
 ** Extracting an article
 
 After an unsuccessful extraction, the opening sound and a reading
@@ -2855,6 +2974,18 @@ navigation now follows playable links in page order, including
 adjacent clips. The checks compared the actual key binding and the
 destination passed to a substitute player. (=d723c9de8=)
 
+A playback hint could interrupt the destination line or overlap it
+on a second speaker. Media jumps now append “Press semicolon to play”
+to the line on the main speaker. The key name remains audible with
+punctuation off. (=8d0340a32=)
+
+** Checking the tags at point
+
+The colon key sent an empty utterance on a separator. It now says
+“No element here” and records a failed inspection. When tags exist,
+the reading identifies the EWW inspection and leaves the printed
+list available. (=cb3b30ba5=)
+
 ** Finding the next element
 
 A gap between headings could send point to the wrong heading. At the
@@ -2919,6 +3050,10 @@ Direct and repeated jumps now keep it before the scroll sound.
 On a page of over 105,000 characters, the forward and reverse
 jumps kept the emphasis and stayed inside the requested paragraph.
 (=09639134c=)
+
+Explicit review with ~M-SPC~ also lost the selection sound on a
+long element. It now keeps selection before scrolling and records
+an inspection without claiming that focus moved. (=22331a65c=)
 
 ** Lists
 
@@ -3419,6 +3554,21 @@ insertion filters and avoids a duplicate minibuffer echo. Errors and
 manual line reading remain available.  (=b5bdea080=)
 
 * Regression coverage
+
+** Three checks that depended on the test environment
+
+A fixed reading limit could miss the fallback in a small split window.
+The test now sets the limit from the window height and checks that
+other windows stay open. (=debabadfc=)
+
+A history test expected a second confirmation after Vertico accepted
+a choice. It now checks for one completion sound and leaves the
+result to the command. (=43b4d2ed5=)
+
+An unrelated buffer containing the letter Z could change Ido’s Tab
+from a shared insertion into a Help display. The test now offers only
+its own buffers and checks the real insertion, including the mask
+from a match outside the visible list. (=b40efe716=)
 
 ** Temporary Flyspell drafts
 
