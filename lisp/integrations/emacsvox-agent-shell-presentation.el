@@ -519,12 +519,16 @@ Return non-nil when an announcement was delivered."
   (when (emacsvox-agent-shell--unspoken-graphical-header-p)
     (when-let* ((state (emacsvox-agent-shell--header-state))
                 (speech
-                 (emacsvox-agent-shell--format-brief-header state)))
+                 (emacsvox-agent-shell--format-brief-header state))
+                (occasion (or emacsvox-aural-submission-occasion 'inspection)))
       (emacsvox-agent-shell--submit-text-feedback
        speech
        (emacsvox-agent-shell--presentation-facts
-        'agent-session 'agent-content-inspected)
-       'inspection 'item)
+        'agent-session
+        (pcase occasion
+          ((or 'navigation 'state-change) 'agent-session-opened)
+          ('inspection 'agent-content-inspected)))
+       occasion 'item)
       t)))
 
 (defun emacsvox-agent-shell-speak-header ()

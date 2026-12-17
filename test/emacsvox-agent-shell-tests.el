@@ -2051,6 +2051,26 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (mapcar #'emacsvox-aural-compatibility-action-value actions)
           '(item)))))))
 
+(ert-deftest emacsvox-agent-shell-header-on-buffer-switch ()
+  "Prepare the brief header under the enclosing buffer switch occasion."
+  (let ((submit (symbol-function 'emacsvox-aural-submit)))
+    (dolist (emacsvox-aural-submission-occasion '(navigation state-change))
+      (let (submission)
+        (cl-letf (((symbol-function 'emacsvox-agent-shell--unspoken-graphical-header-p)
+                   (lambda () t))
+                  ((symbol-function 'emacsvox-agent-shell--header-state)
+                   (lambda () '(:agent "Codex agent" :project "demo")))
+                  ((symbol-function 'emacsvox-aural--call-on-submission-lane) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest args) (setq submission (apply submit args)))))
+          (should (emacsvox-agent-shell--speak-focus-header-if-needed)))
+        (should (equal (emacsvox-aural-submission-content submission)
+                       "Codex agent, demo."))
+        (should (eq (plist-get (emacsvox-aural-submission-context submission) :occasion)
+                    emacsvox-aural-submission-occasion))
+        (should (memq 'agent-session-opened
+                      (plist-get (emacsvox-aural-submission-facts submission) :events)))))))
+
 (ert-deftest emacsvox-agent-shell-speech-level-feedback-is-native ()
   "Session and background speech controls should submit selected levels."
   (let ((shell (generate-new-buffer "Codex Agent @ native-level"))
