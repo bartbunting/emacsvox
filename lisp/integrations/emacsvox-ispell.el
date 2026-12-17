@@ -81,46 +81,69 @@ highest-ranked corrections and announces the total."
       (setq key (1+ key)))
     (nreverse keys)))
 
+(defun emacsvox-ispell--private-p (start end)
+  "Check whether any part of the spelling from START to END is marked private."
+  (let (private)
+    (while (and (< start end) (not private))
+      (setq private (or (get-char-property start 'secret)
+                        (emacsvox-aural--password-at-p start))
+            start (next-char-property-change start end)))
+    private))
+
+(defun emacsvox-ispell--line (start end)
+  "Highlight the spelling at START to END in the speech copy only."
+  (save-excursion
+    (goto-char start)
+    (let* ((begin (line-beginning-position))
+           (line (emacsvox-aural-source-substring begin (line-end-position)))
+           (from (- start begin))
+           (to (min (length line) (- end begin))))
+      (when (< from to)
+        (emacsvox-speak--highlight-text line from to 'voice-bolden)
+        (add-text-properties
+         from to
+         (list emacsvox-aural-object-property 'ispell-word
+               emacsvox-aural-facts-property '(:events (spelling-error-located)))
+         line))
+      line)))
+
+(defvar emacsvox-flyspell-use-tone)
+(defvar emacsvox-flyspell-use-earcon)
+
 (defun emacsvox--advice-ispell-command-loop-before
     (choices _guess _word start end)
   "Speak the misspelled text and correction CHOICES from START to END."
-  (let*
-      ((line nil)
-       (total (length choices))
-       (limit (min total (max 0 emacsvox-ispell-max-choices)))
-       (keys (emacsvox-ispell--choice-keys limit))
-       (pos ""))
-    (setq line
-          (ems-set-personality-temporarily start end 'voice-bolden
-                                           (buffer-substring
-                                            (line-beginning-position)
-                                            (line-end-position))))
-    (with-temp-buffer
-      (setq voice-lock-mode t) (setq buffer-undo-list t)
-      (tts-set-punctuations 'all)
-      (insert line "\n")
-      (cond
-       ((zerop total)
-        (insert "No suggested corrections.\n"))
-       (t
-        (when (> total limit)
-          (insert
-           (format
-            "%d corrections available; speaking the first %d.\n"
-            total limit)))
-        (insert "Choose by key.\n")
-        (cl-loop
-         for choice in choices
-         for key in keys
-         repeat limit do
-         (setq pos
-               (propertize
-                (single-key-description key)
-                'personality 'voice-smoothen))
-         (insert pos)
-         (insert (format " %s\n" choice)))))
-      (insert "Space keeps the spelling.")
-      (modify-syntax-entry 10 ">") (tts-speak (buffer-string)))))
+  ;; Keep the established voices for the target and choice keys.  A
+  ;; Flyspell overlay on this line need not announce the error again.
+  (let* ((voice-lock-mode t)
+         (emacsvox-flyspell-use-tone nil)
+         (emacsvox-flyspell-use-earcon nil)
+         (private (emacsvox-ispell--private-p start end))
+         (total (length choices))
+         (limit (min total (max 0 emacsvox-ispell-max-choices)))
+         (keys (emacsvox-ispell--choice-keys limit))
+         (line (emacsvox-ispell--line start end))
+         (prompt
+          (with-temp-buffer
+            (insert line "\n")
+            (if (zerop total)
+                (insert "No suggested corrections.\n")
+              (when (> total limit)
+                (insert (format "%d corrections available; speaking the first %d.\n"
+                                total limit)))
+              (insert "Choose by key.\n")
+              (cl-loop for choice in choices
+                       for key in keys do
+                       (insert (propertize (single-key-description key)
+                                           'personality 'voice-smoothen)
+                               " " (if private
+                                       (propertize choice 'emacsvox-aural--password-source 'hidden)
+                                     choice)
+                               "\n")))
+            (insert "Space keeps the spelling.")
+            (buffer-string))))
+    (tts-with-punctuations 'all
+      (emacsvox-aural-submit prompt :module 'ispell :occasion 'notification))))
 
 (defun emacsvox--advice-ispell-command-loop-around
     (original choices guess word start end)

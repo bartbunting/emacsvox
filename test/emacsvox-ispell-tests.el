@@ -84,6 +84,119 @@
       (should (eq (get-text-property 0 'personality spoken) 'voice-bolden))
       (should-not (get-text-property 3 'personality spoken)))))
 
+(ert-deftest emacsvox-ispell-checking-retains-original-voices ()
+  "Keeping a spelling must keep every voice in the document."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil)
+        ;; Ispell's non-graphical fallback can reinsert the word as
+        ;; plain text.  Exercise its ordinary overlay on a real frame.
+        (ispell-highlight-p (and (display-graphic-p) ispell-highlight-p))
+        (tts-quiet t) (emacsvox-use-icons nil)
+        (emacsvox-speak-messages nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Some mispeled text today.")
+            (put-text-property 10 14 'personality 'inaudible)
+            (goto-char 8)
+            (set-buffer-modified-p nil)
+            (let ((before (buffer-string))
+                  (unread-command-events (list ?\s 7)))
+              (call-interactively #'ispell-word)
+              (should (= (point) 8))
+              (should-not (buffer-modified-p))
+              (should (equal (buffer-string) before))
+              ;; An overlay can leave stickiness metadata.  Compare
+              ;; the actual voice of every character.
+              (dotimes (i (length before))
+                (should (eq (get-text-property (1+ i) 'personality)
+                            (get-text-property i 'personality before)))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
+(ert-deftest emacsvox-ispell-choices-use-source-voices-and-spelling-facts ()
+  "Check the context, target and correction keys in the delivered prompt."
+  (require 'emacsvox-flyspell)
+  (let* ((tts-speaker-process (make-pipe-process :name "ispell" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (queue (symbol-function 'tts--protocol-queue-text)))
+    (unwind-protect
+        (dolist (case '(plain muted face nearby folded protected flagged))
+          (ert-info ((symbol-name case))
+            (with-temp-buffer
+              (insert "Some mispeled text.")
+              (goto-char 8)
+              (setq-local voice-lock-mode t)
+              (setq-local voice-setup-local-map (make-hash-table :test #'eq))
+              (puthash 'bold 'inaudible voice-setup-local-map)
+              (pcase case
+                ('muted (put-text-property 6 14 'personality 'inaudible))
+                ('face (put-text-property 6 14 'face 'bold))
+                ('nearby (put-text-property 15 19 'face 'bold))
+                ('folded (overlay-put (make-overlay 15 19) 'invisible t))
+                ('protected (overlay-put (make-overlay 7 10) 'secret ?*))
+                ('flagged
+                 (setq-local flyspell-mode t)
+                 (make-flyspell-overlay 6 14 'flyspell-incorrect 'highlight)))
+              (let ((emacsvox-aural-presentation-history nil)
+                    (emacsvox-aural-presentation-history-limit 10)
+                    (emacsvox-use-icons (eq case 'flagged))
+                    (emacsvox-flyspell-use-earcon t)
+                    (tts-punctuation-mode 'none) spoken packets)
+                (cl-letf (((symbol-function 'process-send-string)
+                           (lambda (_ text) (push text packets)))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text) (push text spoken) (funcall queue text))))
+                  (emacsvox--advice-ispell-command-loop-before
+                   '("misspelled") nil "mispeled" 6 14)
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (let* ((wire (apply #'concat (nreverse spoken)))
+                       (record (emacsvox-aural-last-presentation))
+                       (plans (emacsvox-aural-presentation-record-effective-plans record))
+                       (context (emacsvox-aural-concrete-plan-context (car plans))))
+                  (should (string-search "Some" wire))
+                  (should-not (string-search "/help." (apply #'concat packets)))
+                  (if (eq case 'protected)
+                      (progn
+                        (should-not (string-search "misspelled" wire))
+                        (should (string-search "hidden text" wire))
+                        (should-not (string-search "misspelled" (prin1-to-string record))))
+                    (should (string-search "misspelled" wire)))
+                  (if (memq case '(muted face protected))
+                      (should-not (string-search "mispeled" wire))
+                    (should (string-search "mispeled" wire)))
+                  (if (memq case '(nearby folded))
+                      (should-not (string-search "text" wire))
+                    (should (string-search "text" wire)))
+                  (should (eq tts-punctuation-mode 'none))
+                  (should (eq (plist-get context :module) 'ispell))
+                  (should (eq (plist-get context :occasion) 'notification))
+                  (when (eq case 'plain)
+                    (should
+                     (cl-some
+                      (lambda (plan)
+                        (memq 'spelling-error-located
+                              (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+                      plans))))))))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-ispell-choices-leave-newline-syntax-alone ()
+  "A correction prompt must leave the shared syntax table alone."
+  (let* ((table (standard-syntax-table))
+         (before (aref table ?\n))
+         (tts-quiet t))
+    (unwind-protect
+        (with-temp-buffer
+          (insert "bad line")
+          (emacsvox--advice-ispell-command-loop-before '("good") nil "bad" 1 4)
+          (should (equal before (aref table ?\n))))
+      (unless (equal before (aref table ?\n))
+        (set-char-table-range table ?\n before)))))
+
 (ert-deftest emacsvox-ispell-choice-keys-match-native-command-loop ()
   "Correction labels skip keys reserved for native Ispell commands."
   (should
