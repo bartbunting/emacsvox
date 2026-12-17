@@ -1396,6 +1396,115 @@ legacy Org completion feedback did."
  'org-agenda :after #'emacsvox--advice-org-agenda-after
  '((name . emacsvox)))
 
+(defvar org-agenda-bulk-marked-entries)
+(defvar emacsvox-org--marking-agenda nil
+  "Non-nil while one command owns feedback for all its marks.")
+
+(declare-function emacsvox--org-copy-fold-p "emacsvox-advice-editing" (pos))
+
+(defun emacsvox-org--agenda-task-title ()
+  "Return the title of the task at point without its state or tags."
+  (when-let* ((entry (org-get-at-bol 'org-hd-marker))
+              ((marker-buffer entry)))
+    (org-with-point-at entry
+      (beginning-of-line)
+      (let ((case-fold-search nil))
+        (when (and (looking-at org-complex-heading-regexp) (match-beginning 4))
+          (let* ((start (match-beginning 4))
+                 (end (match-end 4))
+                 (title (emacsvox-aural-source-substring start end))
+                 (pos start))
+            ;; The agenda shows the title even inside a collapsed subtree.
+            ;; Keep independent hiding and password masks on the copy.
+            (while (< pos end)
+              (let ((next (next-char-property-change pos end)))
+                (when (and (invisible-p pos)
+                           (fboundp 'emacsvox--org-copy-fold-p)
+                           (emacsvox--org-copy-fold-p pos))
+                  (remove-list-of-text-properties
+                   (- pos start) (- next start)
+                   (list 'invisible emacsvox-aural-source-invisible-property) title))
+                (setq pos next)))
+            title))))))
+
+(defun emacsvox-org--agenda-after-mark ()
+  "Read the row where marking left point after the change is spoken."
+  (let ((emacsvox-aural-submission-delivery-policy 'ordered)
+        (emacsvox-aural-submission-interruption-policy 'none))
+    (if (eobp)
+        (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation)
+      (emacsvox-org--submit-text
+       (propertize (emacsvox-org--line-content) emacsvox-aural-object-property
+                   (list 'org-agenda-entry (line-beginning-position)))
+       (emacsvox-org--feedback-facts 'org-agenda-entry 'focus-entered 'agenda-navigation)
+       'navigation))))
+
+(defun emacsvox-org--change-agenda-marks (command original arguments)
+  "Report marks changed by COMMAND when calling ORIGINAL with ARGUMENTS."
+  (let* ((emacsvox-org--marking-agenda t)
+         (emacsvox-speak-messages nil)
+         (start (line-beginning-position))
+         (single (pcase command
+                   ('org-agenda-bulk-mark
+                    (and (= (or (car arguments) 1) 1) (not (use-region-p))))
+                   ('org-agenda-bulk-unmark (not (car arguments)))
+                   ('org-agenda-bulk-toggle
+                    (or (emacsvox-org--agenda-mark start) (not (use-region-p))))))
+         (title (and single (emacsvox-org--agenda-task-title)))
+         (before (length org-agenda-bulk-marked-entries))
+         (invert (eq command 'org-agenda-bulk-toggle-all))
+         (old (and invert (copy-sequence org-agenda-bulk-marked-entries))))
+    (prog1
+        (condition-case err
+            (apply original arguments)
+          (user-error
+           (let ((added (- (length org-agenda-bulk-marked-entries) before)))
+             (if (and (> added 0) (equal (cadr err) "Nothing to mark at point"))
+                 (user-error "%d marked. %s" added (cadr err))
+               (signal (car err) (cdr err))))))
+      (let* ((total (length org-agenda-bulk-marked-entries))
+             (icon (cond ((and invert old (> total 0)
+                               (not (equal old org-agenda-bulk-marked-entries))) 'button)
+                         ((> total before) 'mark-object)
+                         ((< total before) 'deselect-object)))
+             (marked (and single (emacsvox-org--agenda-mark start)))
+             (result (cond
+                      ((and single icon)
+                       (string-trim-right (concat (if marked "Marked " "Unmarked ") title)))
+                      (icon (format "%d marked" total))
+                      (marked "Already marked")
+                      ((memq command '(org-agenda-bulk-unmark org-agenda-bulk-unmark-all))
+                       (if single "No entry to unmark here" "No entry to unmark"))
+                      (t "No new marks")))
+             (emacsvox-aural-submission-interruption-policy 'lane))
+        (emacsvox-org--submit-text
+         (if single
+             (propertize result emacsvox-aural-object-property (list 'org-agenda-entry start))
+           result)
+         (append (emacsvox-org--feedback-facts
+                  (if single 'org-agenda-entry 'org-content)
+                  (and icon 'state-changed) (and icon 'agenda-mark-changed))
+                 (when marked '(:states (marked))))
+         (if icon 'state-change 'inspection) icon)
+        (unless (= start (line-beginning-position))
+          (emacsvox-org--agenda-after-mark))))))
+
+(cl-loop
+ for target in '(org-agenda-bulk-mark org-agenda-bulk-mark-all
+                 org-agenda-bulk-mark-regexp org-agenda-bulk-unmark
+                 org-agenda-bulk-unmark-all org-agenda-bulk-toggle
+                 org-agenda-bulk-toggle-all)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Present the result of the whole interactive marking command once."
+       (if (or emacsvox-org--marking-agenda (not (ems-interactive-p ',target)))
+           (apply original arguments)
+         (emacsvox-org--change-agenda-marks ',target original arguments)))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
 (defun emacsvox-org--present-agenda-result
     (action icon prior-message prefer-message &optional fallback)
   "Present one agenda ACTION with ICON after an interactive command.
@@ -1440,13 +1549,6 @@ FALLBACK is used when neither provides useful content."
    (org-agenda-clock-in agenda-clock-changed button)
    (org-agenda-clock-out agenda-clock-changed button)
    (org-agenda-clock-cancel agenda-clock-changed button)
-   (org-agenda-bulk-mark agenda-mark-changed mark-object)
-   (org-agenda-bulk-mark-all agenda-mark-changed mark-object)
-   (org-agenda-bulk-mark-regexp agenda-mark-changed mark-object)
-   (org-agenda-bulk-unmark agenda-mark-changed mark-object)
-   (org-agenda-bulk-unmark-all agenda-mark-changed mark-object)
-   (org-agenda-bulk-toggle agenda-mark-changed mark-object)
-   (org-agenda-bulk-toggle-all agenda-mark-changed mark-object)
    (org-agenda-bulk-action agenda-bulk-action button)
    (org-agenda-ctrl-c-ctrl-c agenda-context-action button)
    (org-agenda-add-note note-changed button)

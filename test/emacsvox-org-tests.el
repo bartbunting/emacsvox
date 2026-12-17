@@ -2166,9 +2166,10 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (emacsvox-aural-compatibility-action-value action)
           'open-object))))))
 
-(defun emacsvox-test--org-with-tasks (agenda check)
-  "Run CHECK with a disposable Org file, optionally from its AGENDA."
-  (let* ((file (make-temp-file "tasks-" nil ".org" "* TODO Apples\n* TODO Bananas\n* Destination\n"))
+(defun emacsvox-test--org-with-tasks (agenda check &optional text)
+  "Run CHECK with a disposable Org file containing TEXT, optionally from its AGENDA."
+  (let* ((file (make-temp-file "tasks-" nil ".org"
+                              (or text "* TODO Apples\n* TODO Bananas\n* Destination\n")))
          (org-agenda-files (list file))
          (org-agenda-buffer-tmp-name (generate-new-buffer-name " *Agenda*"))
          (org-agenda-window-setup 'current-window)
@@ -2447,6 +2448,115 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
        (eq
         (emacsvox-aural-compatibility-action-phase action)
         'before)))))
+
+(ert-deftest emacsvox-org-agenda-mark-and-unmark-identify-both-rows ()
+  "Change Apples and arrive at Bananas without attributing the change to it."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (dolist (step '(("m" ("Marked" "Apples") "/mark-object." t)
+                     ("m" ("Already" "marked") nil t)
+                     ("u" ("Unmarked" "Apples") "/deselect-object." nil)))
+       (goto-char 1)
+       (search-forward "Apples")
+       (beginning-of-line)
+       (pcase-let* ((`(,key ,change ,cue ,marked) step)
+                    (start (point))
+                    (`(,wire ,plans ,history)
+                     (emacsvox-test--org-command-output (key-binding (kbd key)) nil t))
+                    (words (emacsvox-test--org-queued-words wire))
+                    (facts (emacsvox-aural-concrete-plan-facts (car plans)))
+                    (last (car (last plans))))
+         (should (equal marked (save-excursion (goto-char start) (org-agenda-bulk-marked-p))))
+         (should (string-search "Bananas" (thing-at-point 'line t)))
+         (should (equal (take 2 words) change))
+         (should (equal (last words 2) '("TODO" "Bananas")))
+         (should (= 2 (length history)))
+         (should (eq (plist-get facts :org-action) (and cue 'agenda-mark-changed)))
+         (should (eq (not (memq 'marked (plist-get facts :states))) (not marked)))
+         (should (eq (plist-get (emacsvox-aural-concrete-plan-facts last) :org-action)
+                     'agenda-navigation))
+         (should (equal (emacsvox-aural-concrete-plan-object-id (car plans))
+                        (list 'org-agenda-entry start)))
+         (should-not (equal (emacsvox-aural-concrete-plan-object-id last)
+                            (emacsvox-aural-concrete-plan-object-id (car plans))))
+         (if cue (should (string-search cue wire))
+           (should-not (string-search "/mark-object." wire)))
+         (should-not (string-search "\ns\n" (substring wire (string-search "q {" wire)))))))))
+
+(ert-deftest emacsvox-org-agenda-mark-folded-source ()
+  "Name the task visible in the agenda without exposing protected words."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (with-current-buffer source
+       (goto-char 1)
+       (org-fold-hide-subtree)
+       (save-excursion
+         (search-forward "Oranges")
+         (overlay-put (make-overlay (- (point) 7) (point)) 'secret ?x)))
+     (pcase-let ((`(,wire ,_ ,history)
+                  (emacsvox-test--org-command-output (key-binding (kbd "m")) nil t)))
+       (should (equal (take 2 (emacsvox-test--org-queued-words wire)) '("Marked" "Apples")))
+       (should-not (string-search "Oranges" wire))
+       (should-not (string-search "Oranges" (prin1-to-string history)))
+       (with-current-buffer source
+         (goto-char 1)
+         (should (invisible-p (search-forward "Apples"))))))
+   "* Fruit\n** TODO Apples Oranges\n* TODO Bananas\n"))
+
+(ert-deftest emacsvox-org-agenda-mark-bulk-counts-once ()
+  "Give the actual total once, even if Org marks individual tasks interactively."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (dolist (step '((org-agenda-bulk-mark-all 2 "2 marked" "/mark-object.")
+                     (org-agenda-bulk-mark-all 2 "No new marks" nil)
+                     (org-agenda-bulk-unmark-all 0 "0 marked" "/deselect-object.")
+                     (org-agenda-bulk-unmark-all 0 "No entry to unmark" nil)))
+       (pcase-let* ((`(,command ,total ,text ,cue) step)
+                    (`(,wire ,plans ,history)
+                     (emacsvox-test--org-command-output command nil t)))
+         (should (= total (length org-agenda-bulk-marked-entries)))
+         (should (equal (emacsvox-test--org-queued-words wire) (split-string text)))
+         (should (= 1 (length history)))
+         (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (car plans)) :org-action)
+                     (and cue 'agenda-mark-changed)))
+         (should (= (if cue 1 0) (cl-count-if (lambda (line) (string-prefix-p "a " line))
+                                              (split-string wire "\n"))))
+         (when cue (should (string-search cue wire))))))))
+
+(ert-deftest emacsvox-org-agenda-mark-same-total-can-be-a-change ()
+  "Inverting one of two marks exchanges the tasks even though the total stays one."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (org-agenda-bulk-mark)
+     (let ((original (car org-agenda-bulk-marked-entries))
+           (output (emacsvox-test--org-command-output 'org-agenda-bulk-toggle-all)))
+       (should (= 1 (length org-agenda-bulk-marked-entries)))
+       (should-not (equal original (car org-agenda-bulk-marked-entries)))
+       (should (equal (emacsvox-test--org-queued-words (car output)) '("1" "marked")))
+       (should (string-search "/button." (car output)))))))
+
+(ert-deftest emacsvox-org-agenda-mark-last-row-and-partial-error ()
+  "Keep a successful last mark clear even if a second mark fails."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (search-forward "Bananas")
+     (beginning-of-line)
+     (let ((here (point)) (command (key-binding (kbd "m"))))
+       (should (equal (emacsvox-test--org-queued-words
+                       (car (emacsvox-test--org-command-output command)))
+                      '("Marked" "Bananas" "End" "of" "agenda")))
+       (should (eobp))
+       (goto-char here)
+       (org-agenda-bulk-unmark-all)
+       (let ((failure (should-error (emacsvox-test--org-command-output command 2)
+                                    :type 'user-error)))
+         (should (= 1 (length org-agenda-bulk-marked-entries)))
+         (should (equal (error-message-string failure) "1 marked. Nothing to mark at point")))))))
 
 (ert-deftest emacsvox-org-agenda-marked-line-and-navigation ()
   "Real marks survive navigation and line review independently of the mark character."
