@@ -50,6 +50,7 @@
 (defvar org-ans2 nil)
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
 (defvar emacsvox-eww-post-hook)
 
 ;;; Character and word navigation:
@@ -2208,19 +2209,101 @@ execution."
  #'emacsvox--advice-org-fill-paragraph-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-org-todo-after (&rest _)
-  "Report the state after interactively changing an Org TODO item."
-  (when (ems-interactive-p 'org-todo)
-    (setq emacsvox-org--context-feedback-pending nil)
-    (let ((state (org-get-todo-state)))
-      (emacsvox-org--submit-message-feedback
-       (emacsvox-org--feedback-facts
-        'org-content 'state-changed 'todo-changed)
-       'state-change 'button
-       (or state "State unset")))))
+(defun emacsvox-org--state-totals (states unchanged)
+  "Count changed STATES in document order and add the UNCHANGED total."
+  (let (counts)
+    (dolist (state states)
+      (cl-incf (alist-get state counts 0 nil #'equal)))
+    (when (> unchanged 0) (push (cons "unchanged" unchanged) counts))
+    (if counts
+        (mapconcat (lambda (pair) (format "%d %s" (cdr pair) (car pair)))
+                   (nreverse counts) ", ")
+      "0 changed")))
+
+(defun emacsvox-org--todo-label ()
+  "Return the current keyword without the individual heading's presentation."
+  (let ((label (save-match-data (org-get-todo-state))))
+    (if (not label) "state unset"
+      (remove-list-of-text-properties
+       0 (length label) (list 'face 'font-lock-face emacsvox-aural-facts-property
+                              emacsvox-aural-module-property) label)
+      label)))
+
+(defun emacsvox-org--present-todo (changed already repeat)
+  "Read a single task's state, including Org's ALREADY or REPEAT notice.
+Only use the change cue when CHANGED is non-nil."
+  (save-excursion
+    (org-back-to-heading t)
+    (let ((state (or (org-get-todo-state) "State unset")))
+      (cond
+       ((not changed)
+        (emacsvox-org--submit-text
+         (or (and emacsvox-speak-messages already) state)
+         (emacsvox-org-heading-facts) 'inspection))
+       ((and repeat emacsvox-speak-messages)
+        ;; Keep the heading voice on the keyword and the date's own faces
+        ;; on the planning information, in one uninterrupted submission.
+        (emacsvox-org--submit-message-feedback
+         (emacsvox-org--feedback-facts 'org-content 'state-changed 'todo-changed)
+         'state-change 'button
+         (concat (propertize state emacsvox-aural-facts-property
+                             (emacsvox-org-heading-facts 'state-changed 'todo-changed))
+                 ", " repeat)))
+       (t
+        (emacsvox-org--submit-message-feedback
+         (emacsvox-org-heading-facts 'state-changed 'todo-changed)
+         'state-change 'button state))))))
+
+(defun emacsvox--advice-org-todo-around (original &rest arguments)
+  "Report the final task states once for the interactive TODO command."
+  (if (not (ems-interactive-p 'org-todo))
+      (apply original arguments)
+    (let* ((group (and org-loop-over-headlines-in-active-region (org-region-active-p)))
+           (source (current-buffer))
+           (seen (make-hash-table :test #'eql))
+           (unchanged 0) states already repeat
+           ;; Org chooses the headings to process.  A repeating task can
+           ;; reach DONE and return to TODO in two calls for the same heading.
+           (org-trigger-hook
+            (cons (lambda (change)
+                    (when (and (eq (current-buffer) source)
+                               (eq (plist-get change :type) 'todo-state-change))
+                      (let ((pos (marker-position (plist-get change :position))))
+                        (unless (gethash pos seen)
+                          (puthash pos t seen)
+                          (if (equal (plist-get change :from) (plist-get change :to))
+                              (cl-incf unchanged)
+                            (push (emacsvox-org--todo-label) states))))))
+                  org-trigger-hook))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (cond
+               ((equal (car args) "TODO state was already %s")
+                (setq already (apply #'format args)))
+               ((equal (car args) "TODO state changed to %s") t)
+               ((and (stringp (car args)) (eq (car args) org-log-post-message)
+                     (string-prefix-p "Entry repeats: " (car args)))
+                (setq repeat (string-trim-right (car args))))
+               ;; Blocked headings in a selection never run the trigger hook.
+               ((and group
+                     (equal (car args) "TODO state change from %s to %s blocked (by %s)"))
+                (cl-incf unchanged))
+               (outer (funcall outer args result))))))
+      ;; Org signals a blocked single task only for an interactive call.
+      ;; Its own recursive calls over a region must remain noninteractive.
+      (prog1 (apply #'funcall-interactively original arguments)
+        (setq emacsvox-org--context-feedback-pending nil)
+        (if group
+            (emacsvox-org--submit-text
+             (emacsvox-org--state-totals (nreverse states) unchanged)
+             (emacsvox-org--feedback-facts
+              'org-content (and states 'state-changed) (and states 'todo-changed))
+             (if states 'state-change 'inspection) (and states 'button))
+          (emacsvox-org--present-todo states already repeat))))))
 
 (advice-add
- 'org-todo :after #'emacsvox--advice-org-todo-after
+ 'org-todo :around #'emacsvox--advice-org-todo-around
  '((name . emacsvox)))
 
 ;;;  Metadata and context-sensitive state:

@@ -701,7 +701,7 @@
     org-beginning-of-line org-end-of-line
     org-edit-src-exit org-edit-src-abort
     org-edit-src-code org-edit-special org-switchb
-    org-fill-paragraph org-todo)
+    org-fill-paragraph)
   "Native after-advice targets in the Org editing slice.")
 
 (defconst emacsvox-test--org-capture-after-targets
@@ -710,7 +710,7 @@
   "Native after-advice targets in the Org capture slice.")
 
 (defconst emacsvox-test--org-document-state-around-targets
-  '(org-priority org-set-tags-command org-schedule org-deadline
+  '(org-todo org-priority org-set-tags-command org-schedule org-deadline
     org-set-effort org-inc-effort org-set-property
     org-set-property-and-value org-toggle-ordered-property
     org-update-statistics-cookies org-toggle-radio-button
@@ -2982,22 +2982,205 @@
         (should (equal "TODO" (org-get-todo-state)))))))
 
 (ert-deftest emacsvox-org-todo-feedback-reports-current-state ()
-  "Interactive TODO changes submit the resulting state once."
-  (let ((ems--interactive-fn-name 'org-todo)
-        submitted)
-    (cl-letf
-        (((symbol-function 'org-get-todo-state)
-          (lambda () "DONE"))
-         ((symbol-function 'emacsvox-org--submit-message-feedback)
-          (lambda (facts occasion icon text)
-            (setq submitted (list facts occasion icon text)))))
-      (emacsvox--advice-org-todo-after))
-    (should
-     (equal
-      submitted
-      '((:role org-content :events (state-changed)
-         :org-action todo-changed)
-        state-change button "DONE")))))
+  "Check the task's actual state and heading, including an unset keyword."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Work\n** TODO Buy\nBody\n")
+    (search-backward "Body")
+    (let ((org-use-fast-todo-selection nil)
+          (org-log-done nil))
+      (dolist (step '(("DONE" ("DONE")) (nil ("State" "unset")) ("TODO" ("TODO"))))
+        (pcase-let* ((`(,wire ,plans)
+                      (emacsvox-test--org-command-output (key-binding (kbd "C-c C-t"))))
+                     (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+          (should (equal (org-get-todo-state) (car step)))
+          (should (= (line-number-at-pos) 3))
+          (should (= 1 (length plans)))
+          (should (equal (emacsvox-test--org-queued-words wire) (cadr step)))
+          (should (string-search "/button." wire))
+          (should (eq (plist-get facts :role) 'heading))
+          (should (= 2 (plist-get facts :level)))
+          (should (equal (plist-get facts :events) '(state-changed)))
+          (should (eq (plist-get facts :org-action) 'todo-changed)))))))
+
+(ert-deftest emacsvox-org-todo-numeric-prefix-can-leave-state-unchanged ()
+  "Ask repeatedly for the existing keyword with and without message speech."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* TODO Work\n")
+    (goto-char (point-min))
+    (dolist (emacsvox-speak-messages '(t t nil))
+      (pcase-let* ((`(,wire ,plans) (emacsvox-test--org-command-output 'org-todo 1))
+                   (plan (car plans))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (equal (org-get-todo-state) "TODO"))
+        (should (= 1 (length plans)))
+        (should-not (string-search "/button." wire))
+        (should (equal (emacsvox-test--org-queued-words wire)
+                       (if emacsvox-speak-messages
+                           '("TODO" "state" "was" "already" "TODO")
+                         '("TODO"))))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
+                    'inspection))
+        (should (eq (plist-get facts :role) 'heading))
+        (should-not (memq 'state-changed (plist-get facts :events)))
+        (should-not (eq (plist-get facts :org-action) 'todo-changed))))))
+
+(ert-deftest emacsvox-org-todo-selection-reports-final-states-once ()
+  "Count one result per heading, including a task that immediately repeats."
+  (dolist (emacsvox-speak-messages '(t nil))
+    (dolist (step '((nil ("1" "state" "unset," "2" "TODO"))
+                    (1 ("2" "TODO," "1" "unchanged"))
+                    (8 ("2" "state" "unset," "1" "unchanged"))))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "Notes\n* DONE Send\n** Buy\n* TODO Walk\nSCHEDULED: <2026-12-11 Fri +1d>\n")
+        (goto-char (point-min))
+        (set-mark (point-max))
+        (let ((org-use-fast-todo-selection nil)
+              (org-log-done nil) (org-log-repeat nil)
+              (org-loop-over-headlines-in-active-region t)
+              (transient-mark-mode t) (mark-active t)
+              (tts-punctuation-mode 'none))
+          (pcase-let* ((`(,wire ,plans)
+                        (emacsvox-test--org-command-output
+                         (key-binding (kbd "C-c C-t")) (car step)))
+                       (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+            (should (equal (emacsvox-test--org-queued-words wire) (cadr step)))
+            (should (= 1 (length plans)))
+            (should (= 1 (cl-count-if (lambda (line) (string-search "/button." line))
+                                      (split-string wire "\n"))))
+            (should (eq (plist-get facts :role) 'org-content))
+            (should (eq (plist-get facts :org-action) 'todo-changed))
+            (should (equal (plist-get facts :events) '(state-changed)))
+            (when (null (car step))
+              (should (string-search "* Send\n** TODO Buy\n* TODO Walk\nSCHEDULED: <2026-12-12"
+                                     (buffer-string))))))))))
+
+(ert-deftest emacsvox-org-todo-selection-counts-only-processed-headings ()
+  "Respect Org's start-level selection and do not claim an edit for a no-op."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* TODO One\n** Nested\n* TODO Two\n")
+    (goto-char (point-min))
+    (set-mark (point-max))
+    (let* ((org-loop-over-headlines-in-active-region 'start-level)
+           (org-use-fast-todo-selection nil)
+           (transient-mark-mode t) (mark-active t)
+           (output (emacsvox-test--org-command-output 'org-todo 1))
+           (plan (caadr output)))
+      (should (equal (buffer-string) "* TODO One\n** Nested\n* TODO Two\n"))
+      (should (equal (emacsvox-test--org-queued-words (car output)) '("2" "unchanged")))
+      (should-not (string-search "/button." (car output)))
+      (should-not (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))
+      (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
+                  'inspection)))))
+
+(ert-deftest emacsvox-org-todo-selected-blocked-parent-does-not-stop-other-edits ()
+  "A selected parent can be blocked while Org still updates the other tasks."
+  (with-temp-buffer
+    (let ((noninteractive nil)
+          (org-enforce-todo-dependencies t)
+          (org-blocker-hook nil)
+          (org-use-fast-todo-selection nil)
+          (org-log-done nil)
+          (org-loop-over-headlines-in-active-region t)
+          (transient-mark-mode t))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* TODO Parent\n** TODO Child\n* TODO Other\n")
+      (goto-char (point-min))
+      (set-mark (point-max))
+      (let* ((mark-active t) (tts-punctuation-mode 'none)
+             (output (emacsvox-test--org-command-output 'org-todo 2)))
+        (should (equal (emacsvox-test--org-queued-words (car output))
+                       '("2" "DONE," "1" "unchanged")))
+        (should (= 1 (length (cadr output)))))
+      (should (equal (buffer-string) "* TODO Parent\n** DONE Child\n* DONE Other\n")))))
+
+(ert-deftest emacsvox-org-todo-totals-do-not-inherit-an-individual-heading ()
+  "The totals describe the selection, including the spoken keyword."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* TODO First\n** TODO Second\n")
+    (goto-char (point-min))
+    (font-lock-ensure)
+    (set-mark (point-max))
+    (let* ((org-use-fast-todo-selection nil) (org-log-done nil)
+           (org-loop-over-headlines-in-active-region t)
+           (transient-mark-mode t) (mark-active t)
+           (runs (emacsvox-test--org-line-runs (lambda (_) (call-interactively 'org-todo)))))
+      (should (equal (string-trim (mapconcat #'cadr runs "")) "2 DONE"))
+      (dolist (run runs)
+        (let ((facts (emacsvox-aural-concrete-plan-facts (car run))))
+          (should (eq 'org-content (plist-get facts :role)))
+          (should-not (plist-get facts :level)))))))
+
+(ert-deftest emacsvox-org-todo-empty-selection-before-headings ()
+  "Do not look up the current heading when Org has processed none."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "Notes\nBody\n* TODO Other\n")
+    (goto-char (point-min))
+    (set-mark (1- (line-beginning-position 3)))
+    (let* ((org-loop-over-headlines-in-active-region t)
+           (transient-mark-mode t) (mark-active t)
+           (output (emacsvox-test--org-command-output 'org-todo)))
+      (should (equal (emacsvox-test--org-queued-words (car output)) '("0" "changed")))
+      (should-not (string-search "/button." (car output)))
+      (should (equal (buffer-string) "Notes\nBody\n* TODO Other\n")))))
+
+(ert-deftest emacsvox-org-todo-single-blocked-task-still-signals ()
+  "The interactive command must preserve Org's refusal and its explanation."
+  (with-temp-buffer
+    (let ((noninteractive nil) (org-enforce-todo-dependencies t)
+          (org-blocker-hook nil) (org-use-fast-todo-selection nil))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* TODO Parent\n** TODO Child\n")
+      (goto-char (point-min))
+      (should-error (emacsvox-test--org-command-output 'org-todo 2) :type 'user-error)
+      (should (equal (buffer-string) "* TODO Parent\n** TODO Child\n")))))
+
+(ert-deftest emacsvox-org-todo-date-keeps-its-own-presentation ()
+  "Keep the task and planning information in one object with distinct roles."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* TODO Walk\nSCHEDULED: <2026-12-11 Fri +1d>\n")
+    (goto-char (point-min))
+    (font-lock-ensure)
+    (let* ((emacsvox-speak-messages t) (org-log-done nil) (org-log-repeat nil)
+           (org-use-fast-todo-selection nil)
+           (runs (emacsvox-test--org-line-runs (lambda (_) (call-interactively 'org-todo))))
+           (keyword (caar runs))
+           (date (car (seq-find (lambda (run) (string-search "2026-12-12" (cadr run))) runs))))
+      (should (eq (plist-get (emacsvox-aural-concrete-plan-facts keyword) :role) 'heading))
+      (should date)
+      (should (eq (plist-get (emacsvox-aural-concrete-plan-facts date) :role) 'org-content))
+      (should (equal (emacsvox-aural-concrete-plan-object-id keyword)
+                     (emacsvox-aural-concrete-plan-object-id date))))))
+
+(ert-deftest emacsvox-org-todo-recurring-task-keeps-its-change-cue ()
+  "Read the actual state with the new date when message speech is on."
+  (dolist (emacsvox-speak-messages '(t nil))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* TODO Walk\nSCHEDULED: <2026-12-11 Fri +1d>\n")
+      (goto-char (point-min))
+      (let* ((org-log-done nil) (org-log-repeat nil)
+             (org-use-fast-todo-selection nil)
+             (output (emacsvox-test--org-command-output 'org-todo))
+             (spoken (string-join (emacsvox-test--org-queued-words (car output)) " ")))
+        (should (equal (org-get-todo-state) "TODO"))
+        (should (search-forward "2026-12-12" nil t))
+        (should (string-search "/button." (car output)))
+        (should (= 1 (length (cadr output))))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (caadr output))
+                               :org-action)
+                    'todo-changed))
+        (if emacsvox-speak-messages
+            (progn
+              (should (string-prefix-p "TODO" spoken))
+              (should (string-search "2026-12-12" spoken)))
+          (should (equal spoken "TODO")))))))
 
 (ert-deftest emacsvox-org-state-messages-use-native-submission ()
   "Org state messages remain visible but have one native audible owner."
