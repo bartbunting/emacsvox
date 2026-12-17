@@ -683,7 +683,7 @@
     org-agenda-sunrise-sunset org-agenda
     orgtbl-mode org-return
     org-table-next-field org-table-previous-field
-    org-table-next-row org-table-previous-row)
+    org-table-next-row)
   "Native after-advice targets in the Org agenda and table slice.")
 
 (defconst emacsvox-test--org-editing-after-targets
@@ -1643,6 +1643,8 @@
 
 (ert-deftest emacsvox-org-agenda-table-advice-is-directly-registered ()
   "Org agenda and table advice uses native advice directly."
+  (should (advice-member-p #'emacsvox--advice-org-table-previous-row-around
+                           'org-table-previous-row))
   (dolist (target emacsvox-test--org-agenda-table-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -2159,6 +2161,67 @@
   (cl-loop for line in (split-string wire "\n")
            when (string-match "\\`q {\\(.*\\)}\\'" line)
            append (split-string (match-string 1 line))))
+
+(ert-deftest emacsvox-org-table-shift-return-moves-up-without-overwriting ()
+  "Both forms of Shift Return must skip separators without copying a value."
+  (require 'emacsvox-keymap)
+  (dolist (key '("S-<return>" "S-RET"))
+    (with-temp-buffer
+      (let ((org-mode-map (copy-keymap org-mode-map))
+            (source (concat "Before\n| Name | State |\n|------+-------|\n"
+                            "| Blue | North |\n| Gold | South |\n| Grey | East  |\n"))
+            (emacsvox-org-table-after-movement-function
+             #'emacsvox-org-table-speak-current-element))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (emacsvox-org-update-keys)
+        (insert source)
+        (goto-char (point-min))
+        (search-forward "Sou")
+        (let ((command (key-binding (kbd key)))
+              (org-table-may-need-update nil))
+          (dolist (step '((2 "North") (1 "State") (1 "First row") (1 "First row")))
+            (pcase-let* ((before (point))
+                         (`(,wire ,plans) (emacsvox-test--org-command-output command))
+                         (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (equal source (buffer-string)))
+              (should (equal (org-table-current-line) (car step)))
+              (should (= 2 (org-table-current-column)))
+              (should-not (org-at-table-hline-p))
+              (should (= (length plans) 1))
+              (should (equal (emacsvox-test--org-queued-words wire) (split-string (cadr step))))
+              (should-not (string-search "/yank-object." wire))
+              (should (eq (plist-get facts :role) 'org-table))
+              (should (= (car step) (plist-get facts :org-table-row)))
+              (should (= 2 (plist-get facts :org-table-column)))
+              (if (equal (cadr step) "First row")
+                  (progn
+                    (should (= before (point)))
+                    (should-not (memq 'focus-entered (plist-get facts :events))))
+                (should (memq 'focus-entered (plist-get facts :events)))))))))))
+
+(ert-deftest emacsvox-org-table-previous-row-requires-a-data-field ()
+  "No new line or movement outside a table cell, including at the separator."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (let ((source "Before\n| Data |\n|------|\n| Row  |\n"))
+      (insert source)
+      (dolist (pos '(1 4 8 19))
+        (goto-char pos)
+        (should-error (emacsvox-test--org-command-output 'org-table-previous-row)
+                      :type 'user-error)
+        (should (= pos (point)))
+        (should (equal source (buffer-string)))))))
+
+(ert-deftest emacsvox-org-table-previous-row-keeps-point-without-matching-column ()
+  "Preserve point when the previous row lacks this field and alignment is off."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| One |\n| Two | Here |\n")
+    (search-backward "Here")
+    (let ((before (point)) (org-table-automatic-realign nil))
+      (should-error (call-interactively 'org-table-previous-row) :type 'user-error)
+      (should (= before (point)))
+      (should (equal "Here" (org-table-get nil nil))))))
 
 (ert-deftest emacsvox-org-meta-table-keys-keep-only-the-edit-result ()
   "Table editing through the Meta keys must not interrupt the new cell."

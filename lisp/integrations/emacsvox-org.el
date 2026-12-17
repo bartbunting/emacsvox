@@ -1582,6 +1582,7 @@ FALLBACK is used when neither provides useful content."
      ("M-S-<up>" org-shiftmetaup)
      ("M-S-RET" org-insert-todo-heading)
      ("S-RET" org-table-previous-row)
+     ("S-<return>" org-table-previous-row)
      ("S-<down>" org-shiftdown)
      ("S-<left>" org-shiftleft)
      ("S-<right>" org-shiftright)
@@ -1824,8 +1825,7 @@ FALLBACK is used when neither provides useful content."
 
 (cl-loop
  for target in
- '(org-table-next-field org-table-previous-field
-                        org-table-next-row org-table-previous-row)
+ '(org-table-next-field org-table-previous-field org-table-next-row)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -1840,24 +1840,36 @@ FALLBACK is used when neither provides useful content."
 
 (unless (fboundp 'org-table-previous-row)
   (defun org-table-previous-row ()
-    "Go to the previous row (same column) in the current table.
+    "Go to the previous data row in the same column of the current table.
 Before doing so, re-align the table if necessary."
     (interactive)
     (org-table-maybe-eval-formula)
     (org-table-maybe-recalculate-line)
-    (if (or (looking-at "[ \t]*$")
-            (save-excursion (skip-chars-backward " \t") (bolp)))
-        (newline)
-      (if (and org-table-automatic-realign
-               org-table-may-need-update)
-          (org-table-align))
-      (let ((col (org-table-current-column)))
-        (beginning-of-line 0)
-        (when (or (not (org-at-table-p)) (org-at-table-hline-p))
-          (beginning-of-line 1))
-        (org-table-goto-column col)
-        (skip-chars-backward "^|\n\r")
-        (if (looking-at " ") (forward-char 1))))))
+    (when (and org-table-automatic-realign org-table-may-need-update)
+      (org-table-align))
+    (let ((column (org-table-current-column)))
+      ;; Check the destination before leaving the original field.  An
+      ;; unaligned table can have a shorter row above the current one.
+      (goto-char
+       (save-excursion
+         (org-table-goto-line (1- (org-table-current-line)))
+         (org-table-goto-column column)
+         (org-table-check-inside-data-field)
+         (point))))))
+
+(defun emacsvox--advice-org-table-previous-row-around (move &rest arguments)
+  "Report the upper edge in place or read the field reached by MOVE."
+  (org-table-check-inside-data-field)
+  (if (= (org-table-current-line) 1)
+      (emacsvox-org--submit-message-feedback
+       (emacsvox-org--table-facts 'cell 'table-navigation 'operation-failed)
+       'navigation nil "First row")
+    (prog1 (apply move arguments)
+      (emacsvox-org--present-table-after-movement))))
+
+(advice-add 'org-table-previous-row :around
+            #'emacsvox--advice-org-table-previous-row-around
+            '((name . emacsvox)))
 
 ;;;  Capture
 
