@@ -792,31 +792,29 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
      (emacsvox-org--table-facts 'cell action 'focus-entered)
      'inspection)))
 
-;; orgalist-mode defines structured navigators that in turn call org-cycle.
-;; Removing itneractive check in advice for org-cycle
-;; to speech enable all such nav commands.
-;; Note that org itself produces the folded state via org-unlogged-message
-;; Which gets spoken by Emacsvox
 (cl-loop
- for target in
- '(org-cycle org-shifttab)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in '(org-cycle org-shifttab)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Speak after Org visibility cycling or report the current table cell."
-       (cond
-        ((org-at-table-p 'any)
-         (emacsvox-org--present-table-after-movement))
-        (t
-         (let ((tts-stop-immediately nil))
-           (when (ems-interactive-p ',target)
+     (defun ,function (original &rest arguments)
+       "Present the final table cell or the result of visibility cycling."
+       (prog1
+           ;; Org delegates Tab and Shift Tab to advised field commands.
+           (let ((emacsvox-org-table-after-movement-function #'ignore))
+             (apply original arguments))
+         (cond
+          ((org-at-table-p 'any)
+           (emacsvox-org--present-table-after-movement))
+          ((ems-interactive-p ',target)
+           ;; Let Org's own visibility message finish before the line.
+           (let ((tts-stop-immediately nil))
              (emacsvox-org-refresh-aural-heading)
              (emacsvox-org-speak-line-semantically
               'state-change 'state-changed))))))
      (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+      ',target :around #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-org-overview-after (&rest _)
   "Announce an interactively requested Org overview."

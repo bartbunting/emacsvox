@@ -664,7 +664,7 @@
     org-mark-element org-mark-subtree
     org-backward-paragraph org-forward-paragraph
     org-agenda-forward-block org-agenda-backward-block
-    org-cycle-list-bullet org-cycle org-shifttab
+    org-cycle-list-bullet
     org-overview org-content org-tree-to-indirect-buffer)
   "Native after-advice targets in the Org structure and folding slice.")
 
@@ -843,7 +843,7 @@
   "Org link and refile commands with native result ownership.")
 
 (defconst emacsvox-test--org-visibility-around-targets
-  '(org-fold-reveal org-fold-show-children org-fold-show-subtree
+  '(org-cycle org-shifttab org-fold-reveal org-fold-show-children org-fold-show-subtree
     org-cycle-force-archived org-occur org-sparse-tree
     org-match-sparse-tree)
   "Org visibility and outline-search commands with native feedback.")
@@ -1567,17 +1567,34 @@
           'before))))))
 
 (ert-deftest emacsvox-org-cycle-keeps-table-feedback-unconditional ()
-  "Org visibility cycling always reports the current table cell."
-  (let* ((ems--interactive-fn-name nil)
-         events
-         (emacsvox-org-table-after-movement-function
-          (lambda () (push 'table-cell events))))
-    (cl-letf (((symbol-function 'org-at-table-p)
-               (lambda (&rest _) t))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-org-cycle-after))
-    (should (equal events '(table-cell)))))
+  "Direct and interactive cycling both call the selected reader once."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Blue | North |\n| Gold | South |\n")
+    (goto-char (point-min))
+    (search-forward "Blu")
+    (let* ((ems--interactive-fn-name nil)
+           (calls 0)
+           (emacsvox-org-table-after-movement-function
+            (lambda ()
+              (cl-incf calls)
+              (emacsvox-org-table-speak-current-element))))
+      (dolist (sample '(("TAB" "North" 2) ("<backtab>" "Blue" 1)))
+        (pcase-let* ((`(,key ,word ,column) sample)
+                     (command (key-binding (kbd key)))
+                     (output (emacsvox-test--org-command-output command))
+                     (wire (car output))
+                     (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+          (should (= 1 calls))
+          (should (= 1 (cl-count "s" (split-string wire "\n") :test #'equal)))
+          (should (string-search word wire))
+          (should (= column (org-table-current-column)))
+          (should (= column (plist-get facts :org-table-column)))
+          (should (eq 'table-navigation (plist-get facts :org-action)))
+          (setq calls 0)))
+      (let ((tts-quiet t)) (org-cycle))
+      (should (= 1 calls))
+      (should (= 2 (org-table-current-column))))))
 
 (ert-deftest emacsvox-org-cycle-nontable-feedback-is-target-aware ()
   "Only matching interactive non-table cycling submits the line."
@@ -1591,8 +1608,8 @@
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (push (cons content arguments) submissions))))
-        (emacsvox--advice-org-cycle-after)
-        (emacsvox--advice-org-shifttab-after))
+        (emacsvox--advice-org-cycle-around #'ignore)
+        (emacsvox--advice-org-shifttab-around #'ignore))
       (should (= (length submissions) 1))
       (should
        (equal
@@ -1612,7 +1629,7 @@
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq submission (cons content arguments)))))
-        (emacsvox--advice-org-cycle-after))
+        (emacsvox--advice-org-cycle-around #'ignore))
       (should
        (equal
         (plist-get (cdr submission) :facts)
