@@ -351,13 +351,17 @@ reaches this advice."
 
 (defun emacsvox-eat--remember-alternate-submit ()
   "Remember the visible display for a single eligible Return in a shell."
-  (when (and emacsvox-eat--alternate-screen-output
-             (not emacsvox-eat--alternate-multiline-input-p)
+  (when (and (not emacsvox-eat--alternate-multiline-input-p)
              (eq emacsvox-eat-application-profile 'terminal)
-             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
              (not (eq emacsvox-eat--output-skip-row-p 'protected))
              (not emacsvox-eat--secure-input-active-p)
-             (emacsvox-eat--automatic-eligible-p))
+             (emacsvox-eat--automatic-eligible-p)
+             (if (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+                 emacsvox-eat--alternate-screen-output
+               ;; A direct pager takes over the display after Return.
+               (when-let* ((input (emacsvox-eat--alternate-shell-input
+                                   emacsvox-eat--screen-snapshot)))
+                 (string-prefix-p "less " input))))
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
     (let* ((screen emacsvox-eat--screen-snapshot)
@@ -1106,6 +1110,18 @@ padding, but require all unrelated rows to remain equal."
       (emacsvox-eat--remember-input-row-offset)
       (emacsvox-eat--capture-completion
        (eat-term-display-cursor eat-terminal)))
+     ((and (eq event ?\s) (equal count 1)
+           alternate-screen-p
+           (or emacsvox-eat--alternate-screen-output
+               (eq (plist-get emacsvox-eat--screen-snapshot :less-page) 'direct))
+           (emacsvox-eat--less-waiting-p emacsvox-eat--screen-snapshot)
+           (emacsvox-eat--automatic-eligible-p))
+      (emacsvox-eat--cancel-completion)
+      (setq emacsvox-eat--recent-input nil
+            emacsvox-eat--recent-navigation-intent nil
+            emacsvox-eat--pending-navigation-intent nil
+            emacsvox-eat--alternate-submission
+            (append '(:less-next t) emacsvox-eat--screen-snapshot)))
      (direction
       (emacsvox-eat--cancel-completion)
       (when (and (memq direction '(up down))

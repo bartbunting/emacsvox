@@ -1841,6 +1841,71 @@ Each string is a separately settled reply.  Other steps act in the terminal."
     (should-not (emacsvox-eat-test--alternate-output
                  "host$ cd sr" enable tab "\r\nanother row"))))
 
+(ert-deftest emacsvox-eat-alternate-output-less-pages ()
+  "Read the document once on entering less and once for each page advance."
+  (let ((open "\e[Hfirst\e[K\r\nsecond\r\nthird\r\nfourth\r\n\e[7mnotes.org\e[m")
+        (next "\e[Hfifth\e[K\r\nsixth\e[K\r\nseventh\r\neighth\r\n:\e[K")
+        (space (lambda () (eat-self-input 1 ?\s))))
+    (let ((emacsvox-eat--maximum-output-lines 2))
+      (should (equal (emacsvox-eat-test--alternate-output
+                      "host$ less notes.org" 'return open
+                      "\e[6;1H[0] 0:less*\e[5;10H" space next
+                      space "\e[Hlast\e[K\r\n~\e[K\r\n~\e[K\r\n~\e[K\r\n\e[7m(END)\e[m")
+                     '("first\nsecond\nthird\nfourth"
+                       "fifth\nsixth\nseventh\neighth" "last"))))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "host$ echo less notes.org" 'return open space next))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "host$ less ~/org/notes.org" 'return
+                    "\e[Hfirst\e[K\r\nsecond\e[5;1H/demo/org/notes.org")
+                   '("first\nsecond\n\n")))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "\e[6;1H[0] 0:less*\e[Hfirst\e[5;1H:" space next)
+                   '("fifth\nsixth\nseventh\neighth")))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "host$ less notes.org" 'return "\e[Hleft│right\e[5;1H:"))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "host$ less notes.org" 'return "\e[Hmenu\e[5;1HContinue? "))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "host$ less notes.org"
+                 (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+                 'return open space next))))
+
+(ert-deftest emacsvox-eat-direct-less-pages ()
+  "A direct less invocation has no tmux status row or switch requirement."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let (spoken)
+        (unwind-protect
+            (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args)
+                         (when (eq (plist-get args :module) 'eat)
+                           (push text spoken)))))
+              (eat-term-set-parameter eat-terminal 'input-function #'ignore)
+              (eat-semi-char-mode)
+              (eat-term-resize eat-terminal 40 5)
+              (emacsvox-eat-test--deliver-queued-output "user@host:~$ less org/notes.org ")
+              (setq spoken nil)
+              (eat-self-input 1 ?\r)
+              (emacsvox-eat-test--deliver-queued-output
+               "\r\n\e[?1049h\e[Hone\r\ntwo\r\nthree\r\nfour\r\n\e[7morg/notes.org\e[m")
+              (eat-self-input 1 ?\s)
+              (emacsvox-eat-test--deliver-queued-output
+               "\e[H\e[Jfive\r\nsix\r\nseven\r\neight\r\n:")
+              (eat-self-input 1 ?\s)
+              (emacsvox-eat-test--deliver-queued-output
+               "\e[H\e[Jnine\r\n~\r\n~\r\n~\r\n\e[7m(END)\e[m")
+              (should (equal (nreverse spoken)
+                             '("Terminal application screen entered"
+                               "one\ntwo\nthree\nfour" "five\nsix\nseven\neight" "nine"))))
+          (emacsvox-eat--clear-transient-state)
+          (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
+
 (ert-deftest emacsvox-eat-alternate-output-distinguishes-questions-from-the-shell ()
   "Answering a repeated question must not announce that the shell is ready."
   (dolist (question '("Amount> " "Price$ " "> "))

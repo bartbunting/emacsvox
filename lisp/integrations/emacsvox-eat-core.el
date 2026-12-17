@@ -452,6 +452,8 @@ Do nothing when an input start is already known for the current prompt."
                      emacsvox-eat--automatic-feedback-allowed-p)
             (emacsvox-eat--present-alternate-screen-transitions states))
           t))
+       ((plist-get diff :less-page)
+        (emacsvox-eat--retain-screen-change diff snapshot))
        ((when-let* ((deletion (plist-get diff :deletion)))
           (emacsvox-eat--present-observed-deletion deletion snapshot))
         (emacsvox-eat--retain-screen-change diff snapshot))
@@ -545,6 +547,21 @@ Do nothing when an input start is already known for the current prompt."
                   (emacsvox-eat--present-status status))
               (emacsvox-eat--diagnose-output 'retained 'no-ordinary-output)))))))
     (when (and emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
+      (when-let* ((page (plist-get diff :less-page))
+                  ((not (eq emacsvox-eat-verbosity 'terse))))
+        ;; Queue the opening page after the screen entry announcement.
+        ;; A later page replaces the one the reader has left.
+        (let ((text (mapconcat (lambda (row)
+                                 (emacsvox-eat--speech-row
+                                  (emacsvox-eat--sanitize-output-row row)))
+                               page "\n")))
+          (if (plist-get diff :alternate-screen-changed)
+              (emacsvox-eat--submit
+               text (emacsvox-eat--facts 'command-output 'command-output-received)
+               'continuous)
+            (emacsvox-eat--submit
+             text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+             'navigation nil 'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))))
       (emacsvox-eat--present-metadata-change diff snapshot)
       (emacsvox-eat--present-prompt-status diff))))
 
@@ -632,12 +649,16 @@ the terminal still existed instead of consulting its deleted cursor."
                    baseline snapshot diff
                    (and live emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p))))
                (live
-                (when-let* ((emacsvox-eat--automatic-feedback-allowed-p)
-                            (emacsvox-eat-autospeak)
-                            (reply (emacsvox-eat--alternate-reply snapshot)))
-                  (setq prompt (car reply))
-                  (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
-                    (setq diff (plist-put diff :collected-output output))))
+                (when (and emacsvox-eat--automatic-feedback-allowed-p emacsvox-eat-autospeak)
+                  (if-let* ((page (emacsvox-eat--less-page
+                                   emacsvox-eat--alternate-submission snapshot)))
+                      (setq emacsvox-eat--screen-snapshot (plist-put snapshot :less-page (car page))
+                            emacsvox-eat--alternate-submission nil
+                            diff (plist-put diff :less-page (cdr page)))
+                    (when-let* ((reply (emacsvox-eat--alternate-reply snapshot)))
+                      (setq prompt (car reply))
+                      (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
+                        (setq diff (plist-put diff :collected-output output))))))
                 (emacsvox-eat--screen-quiesced diff snapshot)
                 (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
                   (emacsvox-eat--present-ready-prompt prompt)))
@@ -729,6 +750,12 @@ the terminal still existed instead of consulting its deleted cursor."
                                             (car (plist-get new :size))))
           (setq navigation nil)
         (setq emacsvox-eat--recent-navigation-intent nil))
+      ;; The status bar can refresh while less waits for a key.
+      (when (and (plist-get old :less-page)
+                 (emacsvox-eat--less-body
+                  new (nth (plist-get old :cursor-row) (plist-get old :rows))
+                  (eq (plist-get old :less-page) 'direct)))
+        (setq new (plist-put new :less-page (plist-get old :less-page))))
       (setq emacsvox-eat--update-serial
             (1+ emacsvox-eat--update-serial)
             emacsvox-eat--screen-snapshot new)

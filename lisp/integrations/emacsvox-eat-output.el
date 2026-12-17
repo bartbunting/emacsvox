@@ -112,7 +112,7 @@ After a screen replacement only the size and digest remain for Return.")
   "Whether the next reply may contain a multiline input echo.")
 
 (defvar-local emacsvox-eat--alternate-submission nil
-  "Redacted screen at Return, valid for one foreground shell reply.")
+  "Redacted screen at Return or pager Space, valid for one foreground reply.")
 
 (defvar-local emacsvox-eat--submitted-menu nil
   "Question marker, expected rendered answer and deadline for a submitted menu.")
@@ -905,6 +905,57 @@ could belong to another pane."
               ((emacsvox-eat--alternate-prompt screen input)))
     input))
 
+(defun emacsvox-eat--less-body (screen &optional filename direct)
+  "Return the document above the less prompt in SCREEN.
+DIRECT means less owns the last row.  Inside tmux a status bar follows.
+The opening prompt can show FILENAME.  Later pages normally show a colon."
+  (when-let* (((plist-get screen :alternate-screen))
+              ((not (eq (plist-get screen :cursor-type) :invisible)))
+              (rows (plist-get screen :rows))
+              (height (cdr (plist-get screen :size)))
+              (row (plist-get screen :cursor-row))
+              ((and (> height 2) (= height (length rows))
+                    (= row (- height (if direct 1 2)))))
+              (status (string-trim-right (nth row rows)))
+              ((equal (string-width status) (plist-get screen :cursor-column)))
+              ((or (member status '(":" "(END)"))
+                   (and filename
+                        (or (equal status filename)
+                            ;; The shell expands ~/ before starting less.
+                            (string-suffix-p (concat "/" filename) status)))))
+              (body (seq-take rows row))
+              ((or direct
+                   (not (seq-some (lambda (line) (string-match-p "[│┃║─━═]" line)) body)))))
+    body))
+
+(defun emacsvox-eat--less-page (before screen)
+  "Return the less layout and document rows after BEFORE changes to SCREEN."
+  (when-let* ((before)
+              ((plist-get screen :alternate-screen))
+              ((not (plist-get before :height-changed)))
+              (layout (or (plist-get before :less-page)
+                          (if (plist-get before :alternate-screen) 'tmux 'direct)))
+              (body
+               (if (plist-get before :less-next)
+                   (emacsvox-eat--less-body screen nil (eq layout 'direct))
+                 (when-let* ((input (emacsvox-eat--alternate-shell-input before))
+                             ((string-prefix-p "less " input))
+                             ((string-match (rx (group (+ (not (any "/ ")))) (* blank) string-end)
+                                            input)))
+                   (emacsvox-eat--less-body screen (match-string 1 input) (eq layout 'direct)))))
+              ((not (equal body (seq-take (plist-get before :rows) (length body))))))
+    ;; Only discard less's empty-row markers at the foot of the page.
+    (when (equal (string-trim-right (nth (length body) (plist-get screen :rows))) "(END)")
+      (setq body (nreverse (seq-drop-while (lambda (row) (equal row "~")) (reverse body)))))
+    (and body (cons layout body))))
+
+(defun emacsvox-eat--less-waiting-p (screen)
+  "Whether SCREEN shows a known pager waiting for navigation.
+After a resize, tmux can identify less even if its prompt briefly vanished."
+  (or (plist-get screen :less-page)
+      (and (string-match-p (rx (+ digit) ":less*") (car (last (plist-get screen :rows))))
+           (emacsvox-eat--less-body screen))))
+
 (defun emacsvox-eat--alternate-command-row (before after)
   "Find the submitted row from BEFORE on the new alternate screen AFTER.
 Allow a final echo to extend the input row.  When the shell scrolls,
@@ -938,7 +989,8 @@ the command, even if the window closes before the prompt returns."
         (previous (plist-get old :size))
         (size (plist-get new :size)))
     (cond
-     ((or (not (plist-get new :alternate-screen))
+     ((or (and (not (plist-get new :alternate-screen))
+               (plist-get before :alternate-screen))
           (not (equal (car previous) (car size))))
       (setq emacsvox-eat--alternate-submission nil))
      ((or (plist-get before :height-changed) (not (equal previous size)))
