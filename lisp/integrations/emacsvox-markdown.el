@@ -352,7 +352,7 @@ as the optional argument to `emacsvox-speak-line'."
   (save-excursion
     (beginning-of-line)
     (when (looking-at "^[ \t]*\\(```\\|~~~\\)\\([a-zA-Z0-9_+-]*\\)[ \t]*$")
-      (let ((lang (match-string 2)))
+      (let ((lang (emacsvox-aural-source-substring (match-beginning 2) (match-end 2))))
         (if (string-empty-p lang) "code" lang)))))
 
 (defun emacsvox-markdown--at-table-row-p ()
@@ -442,7 +442,9 @@ when the distinction is relevant to compatibility presentation."
      (when task (list :states (list task)))
      (when heading (list :level (plist-get heading :level)))
      (when visibility (list :visibility visibility))
-     (when fence (list :markdown-language fence))
+     ;; A masked or incomplete name cannot identify the declared language.
+     (when (and fence (equal fence (emacsvox-aural--feedback-copy fence)))
+       (list :markdown-language (substring-no-properties fence)))
      ;; A link or other structure can take precedence over its list container.
      ;; List attributes must describe the selected role, not just the syntax.
      (when (and list-kind (memq role '(markdown-list-item markdown-task)))

@@ -511,6 +511,29 @@
               (should (equal speech
                              (list (format "heading level %d: SYNC IMPACT REPORT" expected-level)))))))))))
 
+(ert-deftest emacsvox-markdown-fence-language-keeps-secrets-out-of-facts ()
+  "An explicitly protected language stays out of rules, replay and diagnostics."
+  (dolist (kind '(property overlay))
+    (with-temp-buffer
+      (insert "```PrivateWord\nExample\n```\n")
+      (markdown-mode)
+      (font-lock-ensure)
+      (emacsvox-markdown-test--protect "PrivateWord" kind)
+      (goto-char (point-min))
+      (dolist (reading '(nil t))
+        (let ((emacsvox-markdown-reading-mode reading))
+          (pcase-let ((`(,wire ,plans ,history ,diagnostics)
+                       (emacsvox-markdown-test--command #'emacsvox-speak-line)))
+            (should (string-search "hidden password" wire))
+            (should plans)
+            (dolist (text (list wire history diagnostics))
+              (should-not (string-search "PrivateWord" text)))
+            (dolist (plan plans)
+              (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                (should (eq 'markdown-code-block (plist-get facts :role)))
+                (should-not (plist-member facts :markdown-language)))))))
+      (should (looking-at-p "```PrivateWord")))))
+
 (ert-deftest emacsvox-markdown-structure-facts-are-specific ()
   "Tasks, code, tables, links, footnotes, and lists expose distinct intent."
   (dolist
