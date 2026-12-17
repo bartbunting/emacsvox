@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =e7028c8f6= the branch differs from =2c27b7204= in
-101 Lisp files, including 54 integrations, and 95 test files.
+integrations. At =1660bb5c6= the branch differs from =2c27b7204= in
+105 Lisp files, including 58 integrations, and 100 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -1387,6 +1387,30 @@ An empty region or a read-only copy could be announced as a successful
 kill. The report now distinguishes a copy from a deletion and a kill. An
 empty range no longer produces a false success cue.  (=3b1046864=)
 
+When a filter declined a copy, =M-w= still played the copy sound.
+=C-w= could delete the text and leave the old kill available for
+pasting. You now hear “Nothing copied” or the number of lines
+deleted and “Not copied”. A refused read-only copy says “Read
+only. Nothing copied”. (=6f56671c6=)
+
+The copy sound and line count used to arrive separately. The
+=:kill-ring-result= fact now distinguishes =copy=, =cut=,
+=copy-declined= and =cut-declined=. Existing deletion rules
+continue to match cuts. The checks compared 84 commands and
+passed all 27 speech traces. The core run passed 1,204 tests
+with 29 skips. (=a4dea9dd1=)
+
+** Copies in Calculator, Sage Shell and Empv
+
+Reviewing the latest kill could replace the copied value with
+another application’s clipboard. Each command now gives the copy
+sound and reads the value Emacs saved. A declined copy gets no
+sound. Calculator keeps its explanation for an incomplete
+expression. Sage keeps protection on the copied output. Empv
+reads links containing percent signs once. The checks used a
+synthetic process, local results and 72 command comparisons.
+(=0af6529ed=, =b158c65db=, =f69ba7009=)
+
 ** Filling and centring a region
 
 Reformatting can move the end of the selection. Counting lines
@@ -1556,6 +1580,22 @@ reports the actual deletion once. YAML used to name the letter left
 behind. It now checks the edit and skips the deletion cue when
 indentation increases. (=6706ede92=, =767fa9980=)
 
+YAML Backspace could say “space” after moving from four spaces
+to two or six. You now hear the new indentation after a change.
+Each Emacs version and compiled Emacs 31 passed 115 edit checks.
+The optional Python Mode kept the closing sound and block header
+for nine actual dedents with a distinct header in 70 checks.
+(=1660bb5c6=)
+
+** Lispy
+
+Pasting inside quotes could raise an error after the paste or read
+from an old mark. The reader now follows the inserted text, including
+escapes and protected words. Line, sentence and word kills now read
+the text removed by the command. A filtered kill and a repeated
+kill can leave a different value in the kill ring. The checks compared
+36 actions per version against Lispy alone. (=342940cfe=, =a81371d00=)
+
 ** Optional Python Mode and Smartparens
 
 Python Mode could remove one character and say it removed two.
@@ -1592,19 +1632,17 @@ sound on a real edit and for interruption on quick repeats.
 
 ** Editing choices to finish
 
-Decide how to customise the column report for whitespace. Check
-the wording for YAML indentation changes and which surrounding
-block to read after a Python Mode dedent. In strict Smartparens
-mode, check crossing a delimiter, blocked movement, forward
-deletion, copying and what to read after a splice. Trace the
-progress sound during indentation. Recheck zero word counts and
-copying past the end after a Smartparens upgrade. Both raised
-errors with the package alone.
+Offer a column, character count or just the edit cue for several
+spaces or tabs removed by Backspace or forward deletion. Keep
+single characters and mode-specific indentation distinct. In Lispy,
+check copying twice, read-only expressions, protected deletions
+and movement to a matching delimiter.
 
-Check automatic clipboard reads after other commands that copy or
-cut. When a kill filter declines an entry, =M-w= still reports a
-copy. =C-w= deletes the text and calls it a kill. The next paste
-uses older text in both cases. Check the feedback for each outcome.
+In strict Smartparens mode, read the delimiter crossed or say
+“Pair protected” if blocked. Check forward deletion, copying,
+the resulting line after a splice and the progress sound during
+indentation. Recheck zero word counts and copying past the end
+after a Smartparens upgrade. Both raised errors in plain Smartparens.
 
 ** Deleting whitespace
 
@@ -2767,13 +2805,17 @@ and on compiled Emacs 31. (=9f5eb4511=)
 
 ** Markdown checks to finish
 
-Tab and Backtab can read the same row when the selected cell
-changes. Compare the destination cell with the separate table
-reader. Settle the cues for moving, inserting and deleting rows
-and columns. Check =C-c C-d= on a link, reference or footnote and
-the opening cue for =C-c C-o=. A fragment in a local link can also
-be ignored in plain Markdown Mode. Keep the opener independent
-of speech fixes.
+Check the destination cell for Tab, Backtab and Return with
+title and empty cell settings. Distinguish a move from a new
+or deleted row or column, including automatic insertion. Check
+the change cue and customisation, cell role, position and part
+read. Keep whole row review separate.
+
+Compare =C-c C-d= and =C-c C-o= on a local or wiki link. Name
+the destination once. Check movement to and from references
+and footnotes, including the destination line. A fragment in a
+local link can be ignored by plain Markdown Mode. Keep external
+browser handoffs quiet.
 
 * Search and replacement
 
@@ -2849,11 +2891,9 @@ a match, including repeated groups, case changes and a template
 edited with =\?=. Public words around them remain readable.
 (=d181e4b6f=)
 
-Decide how to treat a new literal that replaces a protected word
-without reusing it. Emacs also drops an explicit voice or muting
-when inserting a capture. Compare the new text with pasting that
-same word. Check these separately from ordinary mode highlighting
-and folds.
+Keep new literal words readable. Verify that reused text keeps
+its protection, explicit voices and muting as on paste. Leave
+ordinary highlighting and folds to the destination mode.
 
 ** Undo inside Query Replace
 
@@ -3032,6 +3072,15 @@ name. Both parts stay in order on speech servers with and without
 native replacement.  (=1b4b742a5=)
 
 * Magit
+
+** Copying a change
+
+The confirmation could import another application’s clipboard.
+It now follows the accepted copy. Copying one side of a hunk
+also lost protection when Magit removed the diff prefixes.
+The saved text now retains those masks. The checks included
+119 graphical tests and 80 hunk comparisons on synthetic changes.
+(=8a88c2762=, =d9d533b8c=)
 
 ** Fetching repositories
 
@@ -3545,6 +3594,20 @@ its own shell and viewport buffers. Other modes retain control of their
 prompts.  (=d8cc83871=)
 
 * EWW and electronic books
+
+** Copying a link
+
+A missing link could replay an old kill. A Google result saved
+two addresses, leaving the tracking URL available on the next
+paste cycle. Copy now saves the clean destination once and leaves
+the clipboard alone when there is no link. With messages on, you
+hear EWW’s explanation. (=62da5617a=)
+
+On a repeat, EWW can look up a redirect. The reader confirmed
+the old address before the response. It now confirms a saved
+redirect only while you are on the same link. The 48 simulated
+responses per Emacs version included a second occurrence of the
+same address and a page rendered again. (=3943dbced=)
 
 ** Filter choices from an earlier page
 
@@ -4453,12 +4516,12 @@ Emacs 31. Five of these checks need a frame. (=51afc8140=)
 
 ** Notmuch checks to finish
 
-Revisit paging and empty searches, Return at the boundary, the
-=k= tag menu and tags applied to a selection. When the region ends
-at the next row, that row can be named even though it was outside
-the operation. A removed tag can also sound current until refresh.
-Check the wording for counts and partial saves after a quit. Review
-=h= and Return on a part that can be expanded or collapsed in place.
+Check paging, empty searches and repeated Return at the boundary.
+Read only current tags. Compare the =k= menu, selections and search
+operations. Count targeted threads without including the next row.
+Check =h= and Return on each part of an attachment row. Verify the
+number saved on refusal, interruption or error against the files
+written.
 
 * Shell and other Comint buffers
 
@@ -4473,6 +4536,12 @@ deletion. Repeated keys replace queued speech. Comint and Eshell
 confirm EOF only after sending it. In Eshell an unsent draft or a
 closed buffer could previously sound like a successful send.
 (=1136103e1=, =751ca6471=)
+
+In Sage Shell, =C-d= could say it sent EOF when no send took
+place. Confirmation now follows the send when messages are on.
+The checks used an isolated process and compared 26 commands
+on each version and compiled Emacs 31. All 99 graphical Shell,
+Comint, Eshell and Sage checks passed. (=2f0878b6d=)
 
 ** Reviewing the previous result
 
@@ -4525,11 +4594,12 @@ just finished. (=5730ec3cd=)
 
 ** History and input checks to finish
 
-Check how much of a multiline command to read, the position
-message on =C-c M-r= and prompt boundaries. Decide what to say for
-missing arguments, empty output, a failed recall with messages off,
-Eshell input boundaries and a closed Eshell. Check the wording
-after clearing output and how much marked output to read.
+Check full command recall without a number, “Input restored” with
+the draft, failed recall with messages off and “No such argument”.
+Verify “Output cleared” once, “No output” on an empty result
+and the first line when marking Eshell output. Check partial
+input kills, both input boundaries and the destination on closing
+or burying Eshell.
 
 ** Prompt after a command
 
@@ -4672,17 +4742,16 @@ earcon as you enter an error with the arrow keys.
 
 ** Flyspell checks to finish
 
-Check the timing and wording of correction confirmations and exit
-feedback. On a monochrome terminal, plain Ispell deletes and
-reinserts a word to highlight it. Even Space moves markers and
-drops text properties. Compare a VT100 with a colour terminal.
-Consider the overlay highlighter for monochrome displays.
+Verify the actual replacement or kept word once. Distinguish exit
+from suspension and give resume keys when available. Compare the
+overlay highlighter on VT100 and colour terminals. Plain Ispell
+can drop properties and move markers on monochrome displays.
 
-Revisit =C-,= at the boundaries, the timing of suggestions and quick
-key feedback. Compare spelling voices with existing emphasis and
-check the preview with a muted face and spelling voices off. Try
-ordinary text, code and quoted mail. Listen for tone and voice changes
-while typing and reading.
+Check =C-,= at boundaries and wrap, =C-.= while cycling, quick
+keys with and without Vertico and customisation of results.
+Compare the preview with actual reading. Check muting with
+spelling voices off, emphasis when a flag clears and spelling
+tones with icons off. Listen in ordinary text, code and mail.
 
 * IRC monitoring
 
