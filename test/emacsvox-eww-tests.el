@@ -2238,6 +2238,43 @@ With MULTI, supply a universal prefix.  Return speech and plans."
            (should-not (string-search (if (equal expected "Single") "Combined" "Single")
                                       (car result)))))))))
 
+(ert-deftest emacsvox-eww-immediate-review-of-a-password-edit-is-masked ()
+  "Review the line before EWW's next display update and after it."
+  (let ((shr-width 70) (shr-use-fonts nil))
+    (dolist (type '("password" "text"))
+      (dolist (method '(fill paste))
+        (ert-info ((format "%s %s" type method))
+          (emacsvox-test--eww-filter-page
+           (format "<form><p>Name <input name='user' type='%s' size='20'></p></form><p>End</p>" type)
+           (lambda ()
+             (let* ((private (equal type "password"))
+                    (value (if private "SampleValue" "Alex"))
+                    (start (text-property-any (point-min) (point-max) 'local-map eww-text-map))
+                    (kill-ring (list value))
+                    (kill-ring-yank-pointer kill-ring)
+                    (select-enable-clipboard nil)
+                    (select-enable-primary nil)
+                    output)
+               (goto-char start)
+               (setq output
+                     (emacsvox-test--eww-output
+                      (lambda ()
+                        (if (eq method 'paste)
+                            (call-interactively #'yank)
+                          (cl-letf (((symbol-function 'read-char)
+                                     (lambda (&rest _) (if private ?p ?u)))
+                                    ((symbol-function 'url-user-for-url) (lambda (_) value))
+                                    ((symbol-function 'url-password-for-url) (lambda (_) value)))
+                            (call-interactively (key-binding [C-return]))))
+                        (call-interactively #'emacsvox-speak-line))))
+               (should (equal value (buffer-substring-no-properties start (+ start (length value)))))
+               (when (bound-and-true-p eww--change-tracker-id)
+                 (eww--track-changes eww--change-tracker-id))
+               (dolist (result (list output (emacsvox-test--eww-output #'emacsvox-speak-line)))
+                 (should (string-search "Name" (car result)))
+                 (should-not (string-search "SampleValue" (car result)))
+                 (should (string-search (if private "hidden password" "Alex") (car result))))))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))

@@ -1420,10 +1420,24 @@ For a TRANSIENT buffer release its generated HTML file after use."
     copy)
   "Renderers used when filtering.")
 
+(defun emacsvox-eww--protect-password-edit (start end _old-length)
+  "Protect new text from START to END until EWW updates the password field."
+  ;; Emacs 31 assigns field properties on a timer.  Use the same
+  ;; neighbouring field as EWW if a review arrives before that timer.
+  (when (and (bound-and-true-p eww--change-tracker-id) (< start end))
+    (let ((form (or (get-text-property end 'eww-form)
+                    (and (> start (point-min))
+                         (get-text-property (1- start) 'eww-form)))))
+      (when (and (equal (plist-get form :type) "password")
+                 (not (eq form (get-text-property start 'eww-form))))
+        (with-silent-modifications
+          (put-text-property start end 'emacsvox-aural--password-source t))))))
+
 (defun emacsvox-eww--setup-renderers ()
-  "Install Emacsvox SHR renderers in the current EWW buffer."
+  "Install local EWW renderers and protect pending password edits."
   (setq-local shr-external-rendering-functions
-              emacsvox-eww-filter-renderers))
+              emacsvox-eww-filter-renderers)
+  (add-hook 'after-change-functions #'emacsvox-eww--protect-password-edit nil t))
 
 (add-hook 'eww-mode-hook #'emacsvox-eww--setup-renderers)
 
