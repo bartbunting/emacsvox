@@ -122,6 +122,56 @@
             (emacsvox-search--present-match start end query)))))
     result))
 
+(declare-function emacsvox-advice-completion--protect-prefix
+                  "emacsvox-advice-completion" (prefix start end))
+
+(defun emacsvox-replace--protected-match-p (data)
+  "Return non-nil if the match in DATA can contain password masks."
+  (let ((start (car data)) (end (cadr data)))
+    (or (text-property-not-all start end 'secret nil)
+        (text-property-not-all start end 'emacsvox-aural--password-source nil)
+        (text-property-not-all start end 'emacsvox--overlay-secret nil)
+        (text-property-not-all start end 'eww-form nil))))
+
+(defun emacsvox-replace--copied-text (text literal data)
+  "Find the parts of TEXT copied from the match in DATA.
+LITERAL disables backreferences.  Expand before changing case so that
+capitalizing the result cannot strip the original speech masks."
+  (save-match-data
+    (set-match-data data)
+    (cond
+     ((and (not literal) (string-search "\\" text))
+      ;; Let the command itself handle an invalid or unfinished template.
+      (ignore-errors (match-substitute-replacement text t)))
+     ((string-equal-ignore-case text (match-string-no-properties 0))
+      (match-string 0)))))
+
+(defun emacsvox-replace--copy-around (original text fixed literal noedit data &rest args)
+  "Keep masks when ORIGINAL reuses parts of a match.
+TEXT, FIXED, LITERAL, NOEDIT, DATA and ARGS have the meanings used by
+`replace-match-maybe-edit'.  Emacs leaves the new bounds in match data,
+even when replacing backwards."
+  (if (not (emacsvox-replace--protected-match-p data))
+      (apply original text fixed literal noedit data args)
+    (let* ((copy (emacsvox-replace--copied-text text literal data))
+           (source (current-buffer))
+           (depth (minibuffer-depth))
+           ;; With \\? the final template is known only after editing.
+           (minibuffer-exit-hook
+            (if (or literal noedit (not (string-search "\\?" text)))
+                minibuffer-exit-hook
+              (cons (lambda ()
+                      (when (= (minibuffer-depth) (1+ depth))
+                        (let ((edited (minibuffer-contents-no-properties)))
+                          (with-current-buffer source
+                            (setq copy (emacsvox-replace--copied-text edited nil data))))))
+                    minibuffer-exit-hook))))
+      (prog1 (apply original text fixed literal noedit data args)
+        (when copy
+          (save-match-data
+            (emacsvox-advice-completion--protect-prefix
+             copy (match-beginning 0) (match-end 0))))))))
+
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)
   "Silence repeated prompts from ORIGINAL and report interactive results."

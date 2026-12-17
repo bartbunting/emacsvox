@@ -105,6 +105,9 @@ DOCSTRING and BODY define the feedback function for each command."
  'perform-replace :around #'emacsvox--advice-perform-replace-around
  '((name . emacsvox)))
 
+(advice-add 'replace-match-maybe-edit :around #'emacsvox-replace--copy-around
+            '((name . emacsvox)))
+
 (advice-add
  'replace-highlight :after #'emacsvox--advice-replace-highlight-after
  '((name . emacsvox)))

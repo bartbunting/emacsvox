@@ -19,6 +19,7 @@
 (defconst emacsvox-test--replace-direct-advice
   '((funcall-interactively :around emacsvox-search--interactive-around)
     (perform-replace :around emacsvox--advice-perform-replace-around)
+    (replace-match-maybe-edit :around emacsvox-replace--copy-around)
     (replace-highlight :after emacsvox--advice-replace-highlight-after)
     (occur-mode-goto-occurrence :around emacsvox-occur--visit-around)
     (occur-mode-goto-occurrence-other-window :around emacsvox-occur--visit-around)
@@ -794,6 +795,111 @@
                 (should-not isearch-mode)
                 (should-not (member "alpha first" spoken)))
             (when isearch-mode (isearch-done))))))))
+
+(ert-deftest emacsvox-replace-regexp-keeps-masks-on-copied-groups ()
+  "Check which letters still have speech protection after the actual edit."
+  (require 'replace)
+  (pcase-dolist
+      (`(,source ,replacement ,result ,ranges)
+       '(("pass samplephrase" "prefix-\\1" "prefix-samplephrase" ((8 14)))
+         ("PASS SAMPLEPHRASE" "prefix-\\1" "PREFIX-SAMPLEPHRASE" ((8 14)))
+         ("pass samplephrase" "\\1-\\1" "samplephrase-samplephrase" ((1 7) (14 20)))
+         ("pass samplephrase" "\\2+\\1" "phrase+samplephrase" ((8 14)))
+         ("pass samplephrase" "copy \\&" "copy pass samplephrase" ((11 17)))
+         ("pass samplephrase" "literal \\\\1" "literal \\1" nil)))
+    (ert-info ((format "%s -> %s" source result))
+      (with-temp-buffer
+        (insert source)
+        (put-text-property 6 12 'secret ?*)
+        (goto-char 1)
+        (let ((case-fold-search t) (case-replace t)
+              (query-replace-lazy-highlight nil) (tts-quiet t)
+              (emacsvox-speak-messages nil) (emacsvox-use-icons nil))
+          (funcall-interactively 'replace-regexp
+                                 "pass \\(sample\\(phrase\\)\\)" replacement))
+        (should (equal (buffer-string) result))
+        (cl-loop for pos from 1 below (point-max) do
+                 (should (eq (cl-some (lambda (r) (<= (car r) pos (1- (cadr r)))) ranges)
+                             (and (or (get-char-property pos 'secret)
+                                      (emacsvox-aural--password-at-p pos))
+                                  t))))))))
+
+(ert-deftest emacsvox-query-replace-graphical-keeps-masks-on-review ()
+  "Read accepted captures, including backward search and Replace All."
+  (skip-unless (display-graphic-p))
+  (unless (boundp 'tts-default-voice) (require 'plain-voices))
+  (let* ((tts-speaker-process (make-pipe-process :name "review" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null")
+         (tts-quiet nil) (emacsvox-use-icons nil)
+         (query-replace-lazy-highlight nil) (emacsvox-speak-messages nil)
+         (query-replace-highlight t) (case-fold-search nil)
+         (queue (symbol-function 'tts--protocol-queue-text)))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (action '(forward backward all))
+            (ert-info ((symbol-name action))
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (insert "pass samplephrase\n")
+                (put-text-property 6 18 'emacsvox-aural--password-source 'hidden)
+                (when (eq action 'all) (insert "pass readable\n"))
+                (goto-char (if (eq action 'backward) (point-max) 1))
+                (let ((unread-command-events (list (if (eq action 'all) ?! ?y) ?q))
+                      (emacsvox-aural-presentation-history nil)
+                      (emacsvox-aural-presentation-history-limit 50) speech)
+                  (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                            ((symbol-function 'tts--protocol-queue-text)
+                             (lambda (text) (push text speech) (funcall queue text))))
+                    (funcall-interactively 'query-replace-regexp
+                                           "pass \\(.*\\)" "prefix-\\1" nil nil nil
+                                           (eq action 'backward))
+                    (should (equal (buffer-string)
+                                   (concat "prefix-samplephrase\n"
+                                           (when (eq action 'all) "prefix-readable\n"))))
+                    (goto-char 1)
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                    (setq speech nil)
+                    (call-interactively #'emacsvox-speak-line)
+                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                    (let ((spoken (apply #'concat (nreverse speech)))
+                          (history emacsvox-aural-presentation-history))
+                      (should (string-search "prefix" spoken))
+                      (should (string-search "hidden" spoken))
+                      (should-not (string-search "samplephrase" spoken))
+                      (should-not (string-search "samplephrase" (prin1-to-string history))))
+                    (when (eq action 'all)
+                      (forward-line)
+                      (setq speech nil)
+                      (call-interactively #'emacsvox-speak-line)
+                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                      (should (string-search "readable" (apply #'concat speech))))))))))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-query-replace-graphical-keeps-edited-masks ()
+  "Keep just the protected part of the template accepted at the keyboard."
+  (skip-unless (display-graphic-p))
+  (let ((query-replace-lazy-highlight nil) (tts-quiet t)
+        (emacsvox-speak-messages nil) (emacsvox-use-icons nil))
+    (save-window-excursion
+      (pcase-dolist
+          (`(,template ,keys ,result ,from)
+           '(("abc-\\?-\\1" "y z RET" "abc-z-samplephrase" 7)
+             ("abc-\\1-\\?" "y z RET" "abc-samplephrase-z" 5)
+             ("abc-\\1-\\?" "y C-a C-k A RET" "A" nil)
+             ("abc-\\?" "y \\ 1 RET" "abc-samplephrase" 5)))
+        (ert-info ((format "%s, %s" template keys))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "pass samplephrase")
+            (put-text-property 6 18 'secret ?*)
+            (goto-char 1)
+            (let ((unread-command-events
+                   (append (listify-key-sequence (kbd keys)) '(?q ?\C-g))))
+              (funcall-interactively 'query-replace-regexp "pass \\(.*\\)" template))
+            (should (equal (buffer-string) result))
+            (cl-loop for pos from 1 below (point-max) do
+                     (should (eq (and from (<= from pos (+ from 11)))
+                                 (and (emacsvox-aural--password-at-p pos) t))))))))))
 
 (ert-deftest emacsvox-query-replace-graphical-protects-captured-prompt ()
   "Capture a secret from an overlay, then replay the cached question."
