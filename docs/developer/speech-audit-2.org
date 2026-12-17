@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =b4cb7ef79= the branch differs from =2c27b7204= in
+integrations. At =2f3be96b0= the branch differs from =2c27b7204= in
 100 Lisp files, including 54 integrations, and 94 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -88,8 +88,8 @@ and Eshell, including 120 history and 160 split-line cases on
 each Emacs version. Tests used disposable sessions and synthetic
 commands. Listen separately for interruption and the timing of cues.
 
-1. Check [[*Replacement captures][speech after replacement]]. Continue the [[*Flyspell checks to finish][Flyspell checks]]
-   and the [[*Notmuch checks to finish][Notmuch checks]]. Revisit the
+1. Continue the [[*Flyspell checks to finish][Flyspell checks]] and the [[*Notmuch checks to finish][Notmuch checks]].
+   Revisit [[*Replacement captures][voices after replacement]], the
    [[*History and input checks to finish][Shell history checks]], [[*Editing choices to finish][editing choices]] and
    [[*Markdown checks to finish][Markdown tables and link commands]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
@@ -2794,11 +2794,28 @@ A replacement can expand captured text from a masked match. Repeating
 its question could reveal that text. The preview now keeps protection
 through expansion and replay.  (=60262eb37=)
 
-After accepting a replacement that includes captured text, check
-the new line too. Replacing a line containing a word marked with
-=secret= by a prefix and that captured word could remove the mark.
-Both versions then spoke the word during line review and retained
-it in feedback. Test a literal replacement separately.
+Accepting the replacement could also strip the mask. Reading the
+result disclosed the word and kept it in Recent Feedback and
+diagnostics. Replace and Query Replace now protect copied parts of
+a match, including repeated groups, case changes and a template
+edited with =\?=. Public words around them remain readable.
+(=d181e4b6f=)
+
+Decide how to treat a new literal that replaces a protected word
+without reusing it. Emacs also drops an explicit voice or muting
+when inserting a capture. Compare the new text with pasting that
+same word. Check these separately from ordinary mode highlighting
+and folds.
+
+** Undo inside Query Replace
+
+Emacs saves the original letters without their text properties.
+Pressing =u= or =U= could disclose a restored word at the next
+question and on later review. Query Replace now keeps the original
+masks until the command finishes. Test two adjacent deletions at
+the same position, including identical words where only one has a
+mask. The text, point and command results matched the original
+across 163 cases per Emacs version. (=e213a42ca=)
 
 ** Finding a protected query elsewhere
 
@@ -2812,6 +2829,16 @@ diagnostics and Recent Feedback.  (=801966402=)
 A replacement preview ending at a line break could read the following
 row. The preview now starts at the proposed match, identifying the text
 affected by the next answer.  (=a3dd7a2af=)
+
+Automatic Replace Regexp highlights the first match while checking
+whether you need to edit the replacement. Speech read the old line
+and recorded a move even when a Lisp program was replacing text.
+You now hear the line only for a question or an editable template.
+Check =\?= and an escaped backslash before a question mark.
+All 47 graphical search tests passed on both Emacs versions and
+compiled Emacs 31. The 64 command checks per version included
+entering both prompts and comparing the resulting counts.
+(=b0f72e822=)
 
 ** Replacement totals
 
@@ -4548,6 +4575,23 @@ Emacs 31, including a fresh compiled run. On Emacs 30, 79 passed
 and the abbreviation test was unavailable. Of the 80, five need a
 frame. Comparing 54 commands with and without the Ispell adapter
 showed the same text, return values, positions and resume markers.
+
+** Spelling cues during movement and checks
+
+With only the earcon enabled, Recent Feedback recorded Help with
+no source or spelling event. With a tone, moving into a misspelled
+word counted as editing. Both now identify Flyspell and the
+spelling error. You can distinguish navigation from editing and
+an explicit word check in a rule. The existing sound follows the
+letter in the speech queue. On a server without native replacement,
+trying to replace the cue could stop the letter. (=2f3be96b0=)
+
+The 206 command checks covered both Emacs versions. They compared
+the sequence of letters, words, sounds and stops and checked the
+occasion of 64 spelling events. The graphical suite passed all
+239 tests on Emacs 31 from source and byte-code. On Emacs 30,
+237 passed and two were unavailable. Listen for the timing of the
+earcon as you enter an error with the arrow keys.
 
 ** Flyspell checks to finish
 
