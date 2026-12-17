@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--overlay-direct-advice
   '((remove-overlays :around emacsvox--advice-remove-overlays-around)
@@ -343,6 +344,59 @@
       (delete-overlay overlay)
       (should (eq (get-text-property 2 'invisible) 'other))
       (should (equal "afoldedz" (emacsvox-aural--feedback-copy (buffer-string)))))))
+
+(ert-deftest emacsvox-overlay-voice-respects-muted-words ()
+  "An ordinary highlight must not revive a muted part of its label."
+  (dolist (style '(direct mapped personality))
+    (ert-info ((format "Mute by %s" style))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (text-mode)
+          (insert "Red Reed Blue\nElse")
+          (font-lock-ensure)
+          (goto-char 5)
+          (setq-local voice-lock-mode t
+                      voice-setup-local-map (make-hash-table :test #'eq))
+          (puthash 'highlight 'voice-animate voice-setup-local-map)
+          (pcase style
+            ('direct (put-text-property 5 9 'personality 'inaudible))
+            ('mapped (put-text-property 5 9 'face 'bold))
+            ('personality (put-text-property 5 9 'personality 'voice-smoothen)))
+          (unless (eq style 'direct)
+            (emacsvox-test--command-output 'voice-setup-toggle-silence-personality))
+          (let ((overlay (make-overlay 1 (line-end-position)))
+                (interprogram-cut-function nil) (interprogram-paste-function nil)
+                (kill-ring nil) (last-command nil))
+            (overlay-put overlay 'face 'highlight)
+            (redisplay t)
+            (should (eq (tts-get-style 1) 'voice-animate))
+            (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-line))))
+              (should (string-search "Red" wire))
+              (should (string-search "Blue" wire))
+              (should-not (string-search "Reed" wire)))
+            (move-overlay overlay 1 4)
+            (should (emacsvox-aural-voice-inaudible-p (tts-get-style 5)))
+            (move-overlay overlay 1 (line-end-position))
+            ;; Change the underlying voice's local setting while the
+            ;; highlight is still drawn, using the same voice outside it.
+            (unless (eq style 'direct)
+              (save-excursion
+                (if (eq style 'personality)
+                    (put-text-property 15 19 'personality 'voice-smoothen)
+                  (put-text-property 15 19 'face 'bold))
+                (goto-char 15)
+                (emacsvox-test--command-output 'voice-setup-toggle-silence-personality)
+                (goto-char 5)
+                (should (string-search
+                         "Reed" (car (emacsvox-test--command-output 'emacsvox-speak-line))))
+                (goto-char 15)
+                (emacsvox-test--command-output 'voice-setup-toggle-silence-personality)))
+            (let ((wire (car (emacsvox-test--command-output 'kill-word))))
+              (should-not (string-search "Reed" wire))
+              (should (equal (car kill-ring) "Reed")))
+            (delete-overlay overlay)
+            (should-not (get-text-property 1 'personality))))))))
 
 (ert-deftest emacsvox-overlay-voice-restores-the-source-on-removal ()
   "Keep original and newly supplied voices, including changes inside a run."
