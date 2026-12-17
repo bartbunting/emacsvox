@@ -122,6 +122,11 @@
 
 ;;;  Heading helpers:
 
+(defun emacsvox-markdown--heading-text (start end)
+  "Copy a heading title with its source voices and protected spans."
+  (save-match-data
+    (string-trim (emacsvox-aural-source-substring start end))))
+
 (defun emacsvox-markdown--heading-data ()
   "Return heading level and text at point, or nil outside a heading."
   (save-excursion
@@ -130,16 +135,15 @@
      ((looking-at "^\\(#+\\)[ \t]+\\(.*?\\)[ \t]*#*[ \t]*$")
       (list
        :level (length (match-string 1))
-       :text (string-trim (match-string-no-properties 2))))
+       :text (emacsvox-markdown--heading-text (match-beginning 2) (match-end 2))))
      ((and
        (< (line-end-position) (point-max))
        (save-excursion
          (forward-line 1)
          (looking-at "^[ \t]*\\([=-]+\\)[ \t]*$")))
       (let ((text
-             (string-trim
-              (buffer-substring-no-properties
-               (line-beginning-position) (line-end-position)))))
+             (emacsvox-markdown--heading-text
+              (line-beginning-position) (line-end-position))))
         (save-excursion
           (forward-line 1)
           (list
@@ -150,14 +154,12 @@
       (when (markdown-heading-at-point)
         ;; The predicate sets header match data; its return value is boolean.
         ;; Group 1 is Setext text, including when point is on its underline.
-        (let ((heading (or (match-string-no-properties 1)
-                           (match-string-no-properties 5)))
-              (underline (and (match-beginning 1)
-                              (> (line-beginning-position) (match-beginning 1)))))
-          (list
-           :level (markdown-outline-level)
-           :text (string-trim heading)
-           :underline underline)))))))
+        (let* ((group (if (match-beginning 1) 1 5))
+               (heading (emacsvox-markdown--heading-text
+                         (match-beginning group) (match-end group)))
+               (underline (and (match-beginning 1)
+                               (> (line-beginning-position) (match-beginning 1)))))
+          (list :level (markdown-outline-level) :text heading :underline underline)))))))
 
 (defun emacsvox-markdown--get-heading-info (&optional line)
   "Return spoken heading information at point.

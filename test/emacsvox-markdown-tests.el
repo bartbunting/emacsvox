@@ -9,6 +9,54 @@
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
 
+(defun emacsvox-markdown-test--command (command &optional prefix)
+  "Return protocol output, delivered plans, history and diagnostics for COMMAND."
+  (let* ((speaker (make-pipe-process :name "markdown-test" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-program "log-null") (tts-quiet nil) (tts-stopped-hook nil)
+         (tts-stop-immediately t) (tts-handle-unicode nil)
+         (tts-get-voice-command (lambda (_voice) ""))
+         (emacsvox-play-program nil) (emacsvox-use-icons t)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-aural-presentation-history nil)
+         (emacsvox-aural-diagnostic-log-file (make-temp-file "markdown-command"))
+         (current-prefix-arg prefix) (this-command command) (real-this-command command)
+         writes plans
+         (emacsvox-aural-plan-presented-hook (list (lambda (plan) (push plan plans)))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (process text) (when (eq process speaker) (push text writes)))))
+          (call-interactively command)
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (list (apply #'concat (nreverse writes)) (nreverse plans)
+                (prin1-to-string emacsvox-aural-presentation-history)
+                (with-temp-buffer
+                  (insert-file-contents emacsvox-aural-diagnostic-log-file)
+                  (buffer-string))))
+      (delete-process speaker)
+      (delete-file emacsvox-aural-diagnostic-log-file))))
+
+(defun emacsvox-markdown-test--protect (word kind)
+  "Mark WORD with a secret property or overlay of KIND."
+  (save-excursion
+    (goto-char (point-min))
+    (search-forward word)
+    (let ((start (- (point) (length word))))
+      (if (eq kind 'overlay)
+          (overlay-put (make-overlay start (point)) 'secret ?x)
+        (put-text-property start (point) 'secret ?x)))))
+
+(defun emacsvox-markdown-test--check-mask (output)
+  "Expect public words and no protected value at every output boundary."
+  (pcase-let ((`(,wire ,plans ,history ,diagnostics) output))
+    (should plans)
+    (should (string-search "hidden password" wire))
+    (dolist (text (list wire history diagnostics))
+      (should (string-search "Public" text))
+      (should (string-search "After" text))
+      (should-not (string-search "PrivateWord" text)))))
+
 (defun emacsvox-markdown-test--presentation-snapshot ()
   "Return copied semantic state at the current output boundary."
   (list
@@ -319,6 +367,49 @@
   (should
    (gethash
     'markdown-compatibility emacsvox-aural-module-fragment-registry)))
+
+(ert-deftest emacsvox-markdown-headings-retain-secret-marks-during-reading-and-navigation ()
+  "Heading descriptions keep both text and overlay protection, including underlines."
+  (dolist (header '("## Public PrivateWord After ##" "Public PrivateWord After\n----------------------"))
+    (dolist (kind '(text overlay))
+      (with-temp-buffer
+        (insert "Intro\n\n" header "\n\nBody\n")
+        (markdown-mode)
+        (font-lock-ensure)
+        (emacsvox-markdown-test--protect "PrivateWord" kind)
+        (dolist (step '((markdown-next-visible-heading "Intro")
+                        (emacsvox-speak-line "Public")
+                        (emacsvox-speak-line "Public" t)
+                        (emacsvox-markdown-speak-heading "After")
+                        (emacsvox-markdown-speak-heading "-----")))
+          (goto-char (point-min))
+          (when (search-forward (cadr step) nil t)
+            (let* ((emacsvox-markdown-reading-mode (nth 2 step))
+                   (output (emacsvox-markdown-test--command (car step)))
+                   (plan (caadr output))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+              (emacsvox-markdown-test--check-mask output)
+              (should (eq (plist-get facts :role) 'heading))
+              (should (= (plist-get facts :level) 2))
+              (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                          'markdown))
+              (should (string-search "PrivateWord" (buffer-string))))))))))
+
+(ert-deftest emacsvox-markdown-heading-level-preserves-muted-words ()
+  "Keep the heading voice while skipping text marked inaudible."
+  (with-temp-buffer
+    (insert "## Before " (propertize "MutedWord" 'personality 'inaudible) " After\n")
+    (markdown-mode)
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (let* ((output (emacsvox-markdown-test--command 'emacsvox-markdown-speak-heading))
+           (wire (car output)))
+      (should (string-search "Before" wire))
+      (should (string-search "After" wire))
+      (should-not (string-search "MutedWord" wire))
+      (should (eq 'heading-2
+                  (emacsvox-aural-concrete-content-voice-request
+                   (emacsvox-aural-concrete-plan-content (caadr output))))))))
 
 (ert-deftest emacsvox-markdown-headings-cover-atx-and-setext ()
   "ATX and Setext headings expose the same heading-level contract."
