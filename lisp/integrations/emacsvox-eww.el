@@ -959,8 +959,8 @@ speech rate and any explicit punctuation override."
     (when emacsvox-eww-rename-buffer
       (setq emacsvox-eww--automatic-name (rename-buffer title 'unique)
             eww-data (plist-put eww-data :emacsvox-buffer-title title)))
-    (when alt
-      (put-text-property 0 1 'auditory-icon 'mark-object  header-line-format))
+    (when (and alt (stringp header-line-format) (length> header-line-format 0))
+      (put-text-property 0 1 'auditory-icon 'mark-object header-line-format))
     (emacsvox-speak-voice-annotate-paragraphs)
     (when (and reload (emacsvox-eww-current-dom))
       (emacsvox-eww-post-render-actions))

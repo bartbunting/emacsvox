@@ -1940,6 +1940,39 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                (should (string-search "Example" wire))
                (should (= 2 (length (split-string wire "Filtered"))))))))))))
 
+(ert-deftest emacsvox-eww-alternate-link-respects-disabled-headers ()
+  "Finish rendering a page offering an RSS feed with or without a header."
+  (skip-unless (libxml-available-p))
+  (ert-with-temp-directory directory
+    (let ((page (expand-file-name "alternate.html" directory)))
+      (with-temp-file page
+        (insert "<html><head><title>Guide</title>"
+                "<link rel='alternate' type='application/rss+xml' href='updates.atom'>"
+                "</head><body><p>Article</p></body></html>"))
+      (save-window-excursion
+        (dolist (format '(nil "" "Heading %t"))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let* ((eww-mode-hook nil) (eww-retrieve-command nil)
+                   (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+                   (emacsvox-eww-post-hook nil) (eww-header-line-format format)
+                   (this-command 'eww-open-file)
+                   finished
+                   (eww-after-render-hook
+                    (list #'emacsvox-eww-after-render-hook (lambda () (setq finished t)))))
+              (eww-mode)
+              (let ((wire (car (emacsvox-test--eww-output
+                                (lambda () (funcall-interactively 'eww-open-file page))))))
+                (should finished)
+                (should (string-search "Article" (buffer-string)))
+                (if (not (length> format 0))
+                    (should-not (length> header-line-format 0))
+                  (should (eq (get-text-property 0 'auditory-icon header-line-format)
+                              'mark-object))
+                  (when (display-graphic-p)
+                    (should (string-search "mark-object" wire))
+                    (should (string-search "Guide" wire))))))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))
