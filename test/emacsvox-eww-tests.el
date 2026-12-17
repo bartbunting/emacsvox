@@ -1818,6 +1818,57 @@
                (call-interactively #'eww-forward-url)
                (check "two" "p" "h2")))))))))
 
+(defun emacsvox-test--eww-filter-page (body check)
+  "Open an HTML page containing BODY and run CHECK in its EWW buffer."
+  (unless (libxml-available-p) (ert-skip "EWW needs libxml"))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((eww-mode-hook nil) (eww-retrieve-command nil)
+              (emacsvox-eww-post-hook nil) (eww-auto-rename-buffer nil)
+              (emacsvox-eww-rename-buffer nil)
+              (page (expand-file-name "filter.html" directory)))
+          (eww-mode)
+          (with-temp-file page
+            (insert "<html><head><title>Example</title></head><body>"
+                    body "</body></html>"))
+          (emacsvox-test--eww-output (lambda () (eww-open-file page)))
+          (funcall check))))))
+
+(defun emacsvox-test--eww-filter (key answers &optional multi)
+  "Run the filter on KEY with ANSWERS from its offered choices.
+With MULTI, supply a universal prefix.  Return speech and plans."
+  (let ((command (if (symbolp key) key (key-binding (kbd key))))
+        (current-prefix-arg (and multi '(4))))
+    (prog1
+        (emacsvox-test--eww-output
+         (lambda ()
+           (cl-letf (((symbol-function 'completing-read)
+                      (lambda (_prompt choices &rest _)
+                        (should answers)
+                        (let ((value (pop answers)))
+                          (should (or (string-empty-p value) (member value choices)))
+                          value))))
+             (call-interactively command))))
+      (should-not answers))))
+
+(ert-deftest emacsvox-eww-filter-multiple-attributes ()
+  "Select or exclude rows matching either pair, with a repeated choice."
+  (dolist (key '("A" "M-a"))
+    (emacsvox-test--eww-filter-page
+     (concat "<p id='one'>Alpha</p><p class='two'>Beta</p>"
+             "<p id='three'>Gamma</p>")
+     (lambda ()
+       (let* ((result (emacsvox-test--eww-filter
+                       key '("id" "one" "class" "two" "id" "one" "") t))
+              (words (if (equal key "A") '("Alpha" "Beta") '("Gamma"))))
+         (should (equal words (split-string (buffer-string))))
+         (when (display-graphic-p)
+           (dolist (word '("Alpha" "Beta" "Gamma"))
+             (should (eq (and (member word words) t)
+                         (and (string-search word (car result)) t))))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))

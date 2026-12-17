@@ -1529,7 +1529,7 @@ for use as a DOM filter."
      do
      (setq value (funcall reader))
      (cond
-      (value (cl-pushnew   value value-list :test #'string=))
+      (value (cl-pushnew value value-list :test #'equal))
       (t (setq done t))))
     value-list))
 
