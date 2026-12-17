@@ -2197,6 +2197,24 @@ With MULTI, supply a universal prefix.  Return speech and plans."
          (should-not (dom-by-tag (emacsvox-eww-current-dom) 'img))
          (should (string-search "Editable" (buffer-string))))))))
 
+(ert-deftest emacsvox-eww-filter-offers-each-class-without-blank-choices ()
+  "Offer the same class names that filtering can recognise."
+  (dolist (key '("C" "M-c" "A" "M-a"))
+    (emacsvox-test--eww-filter-page
+     (concat "<p class='  red&#9;blue&#10;green  red  '>Selected</p>"
+             "<p class='blueberry'>Other</p>")
+     (lambda ()
+       (emacsvox-eww-prepare-eww)
+       (should (equal (sort (copy-sequence eww-class-cache) #'string-lessp)
+                      '("blue" "blueberry" "green" "red")))
+       (let* ((answers (if (member key '("A" "M-a")) '("class" "blue") '("blue")))
+              (result (emacsvox-test--eww-filter key answers))
+              (words (if (member key '("C" "A")) '("Selected" "Other") '("Other" "Selected"))))
+         (should (equal (split-string (buffer-string)) (list (car words))))
+         (when (display-graphic-p)
+           (should (string-search (car words) (car result)))
+           (should-not (string-search (cadr words) (car result)))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))

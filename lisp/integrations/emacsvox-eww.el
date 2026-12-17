@@ -1319,9 +1319,8 @@ For a TRANSIENT buffer release its generated HTML file after use."
           (children (dom-children dom)))
       (when id (cl-pushnew id eww-id-cache :test #'string=))
       (when class
-        (let ((classes (split-string class " ")))
-          (cl-loop for c in classes do
-                   (cl-pushnew c eww-class-cache :test #'string=))))
+        (dolist (name (split-string class "[ \t\r\n\f]+" t))
+          (cl-pushnew name eww-class-cache :test #'string=)))
       (when itemprop (cl-pushnew itemprop eww-itemprop-cache :test #'string=))
       (when role (cl-pushnew role eww-role-cache :test #'string=))
       (when property (cl-pushnew property eww-property-cache :test #'string=))
