@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =2f3be96b0= the branch differs from =2c27b7204= in
-100 Lisp files, including 54 integrations, and 94 test files.
+integrations. At =e7028c8f6= the branch differs from =2c27b7204= in
+101 Lisp files, including 54 integrations, and 95 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -970,6 +970,26 @@ Removing text properties during a copy could remove the only record of a
 password mask. The copy path now restores the necessary speech
 protection while respecting the filter’s result.  (=9c2d402b5=)
 
+A second filter, =kill-transform-function=, can change an entry just
+before Emacs saves it. It could drop the marks restored during
+extraction. Emacsvox now preserves them through that filter, including
+when it edits the same string or appends to an earlier cut. The text
+and the filter’s decision to accept or decline it stay intact. If
+offsets change, the existing fallback protects the whole result.
+The 144 comparisons included explicit review, paste and reading the
+pasted line. Ordinary folds follow current visibility on that last
+reading. (=1bf5f79c8=)
+
+** Off-screen copy samples
+
+When mark is outside the window, =M-w= can quote a sample from that
+end of the selection. Reading it in Messages exposed marked words.
+Emacsvox now restores their speech protection in the log and leaves
+the surrounding words readable. All 36 graphical cases kept the
+same selection, copy and immediate confirmation. Recheck after
+changes to the sample format in =indicate-copied-region=.
+(=7bfb6ca2b=)
+
 ** Plain text pastes
 
 A destination that strips properties could undo a password mask on
@@ -1546,17 +1566,45 @@ With Smartparens, Backspace could announce a deletion before an
 error. It now reports text only after a successful deletion, including
 both delimiters when the pair disappears. (=a0af6315b=, =b1513c04c=)
 
+** Smartparens word and expression edits
+
+With a negative count, =M-DEL= could say the word before point while
+removing the one after it. It also included closing parentheses
+that stayed in the buffer. The command now reports the removed
+words in order. Check two words separated by a delimiter. The
+speech queue must keep them separate. (=a4f1a60ea=)
+
+Reviewing the latest kill after copying or deleting an expression
+could import another application’s clipboard, even when the command
+did nothing. This changed the next paste and exposed clipboard text
+in speech, Recent Feedback and diagnostics. A whole-line kill could
+read just the newline. Feedback now follows actual deletions and the
+accepted copy. Splicing can reinsert a retained expression without
+saving a kill. It gets the deletion cue on a change. An ordinary
+copy no longer plays that cue. Explicit =C-e k= still reviews what
+you can paste. (=e7028c8f6=)
+
+With Smartparens 20260129.1214, 354 comparisons on private displays
+matched the actions and kill rings with the adapter disabled. They
+included 120 clipboard checks. Both graphical Emacs versions and
+compiled Emacs 31 passed all nine tests. Listen for one deletion
+sound on a real edit and for interruption on quick repeats.
+
 ** Editing choices to finish
 
 Decide how to customise the column report for whitespace. Check
 the wording for YAML indentation changes and which surrounding
 block to read after a Python Mode dedent. In strict Smartparens
 mode, check crossing a delimiter, blocked movement, forward
-deletion, word kills and copying expressions. In particular, a
-zero count can read a previous copy, and repeated kills can read
-the entire accumulated text. Recheck zero word counts and copying
-past the end with the package alone. Those errors also occurred
-without Emacsvox.
+deletion, copying and what to read after a splice. Trace the
+progress sound during indentation. Recheck zero word counts and
+copying past the end after a Smartparens upgrade. Both raised
+errors with the package alone.
+
+Check automatic clipboard reads after other commands that copy or
+cut. When a kill filter declines an entry, =M-w= still reports a
+copy. =C-w= deletes the text and calls it a kill. The next paste
+uses older text in both cases. Check the feedback for each outcome.
 
 ** Deleting whitespace
 
@@ -3338,6 +3386,25 @@ readings, so the device and audible warning still need checking.
 
 * Speech delivery and interruption
 
+** Spoken Caps Lock reminders
+
+When you choose Speech for keyboard reminders, “Caps Lock” should
+follow the letter you type. On servers without native replacement,
+a reminder sent a stop after the letter. A newer request can now
+replace a pending one without cutting off speech. This applies to
+replaceable output with no interruption requested. Navigation,
+modifier reminders and actual lock changes still interrupt older
+speech. (=6c9e29e0d=)
+
+The 132 command checks compared both Emacs versions with three
+speech configurations. On the older protocol the fix removed eight
+unwanted stops in each Emacs version. Both newer configurations kept
+the same output. All 367 delivery and character checks passed in
+each graphical Emacs and in compiled Emacs 31. All 19 Caps Lock
+checks passed on a private X display, including modifier keys,
+focus changes and normal typing. Listen for the end of the letter
+and the start of the reminder during rapid typing.
+
 ** Workstation connection status
 
 A failed notification connection could expose protected details in
@@ -4534,6 +4601,16 @@ All 26 command cases kept Flyspell's text and final point. The 70
 graphical checks passed in Emacs 30 and 31 and compiled Emacs 31.
 Two need a frame. Tests used Hunspell with the Australian English
 dictionary and flyspell-correct 20260106.955. (=def9c5e63=)
+
+The built-in previous-word command calls the correction routine
+from Lisp. Its list of suggestions could disclose an explicitly
+marked word and leave the correction unprotected. The suggestions
+and the new word now keep the same protection as a direct correction.
+Muted or folded text stays out of automatic speech. Check =C-;=
+without the optional chooser. Run
+=M-x flyspell-auto-correct-previous-word= twice. All 108 command
+comparisons retained the original edits and positions, including
+44 cases with marked text. (=896c84dfe=)
 
 ** Native suggestion prompt
 
