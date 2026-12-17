@@ -2745,6 +2745,52 @@
           :org-action source-block-navigation)))
       (should (eq (plist-get (cdar submissions) :occasion) 'navigation)))))
 
+(ert-deftest emacsvox-org-shift-arrows-report-the-command-they-ran-once ()
+  "Keep the actual state, bullet or list destination after a Shift arrow."
+  (dolist (step '(("Buy" "S-<right>" "DONE Buy" ("DONE") todo-changed state-change)
+                  ("Buy" "S-<left>" "** Buy" ("State" "unset") todo-changed state-change)
+                  ("red" "S-<right>" "+ red" ("+" "red") list-style-changed state-change)
+                  ("red" "S-<down>" "- blue" ("-" "blue") item-navigation navigation)
+                  ("blue" "S-<up>" "- red" ("-" "red") item-navigation navigation)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Work\n** TODO Buy\n- red\n- blue\n")
+      (goto-char (point-min))
+      (let ((org-support-shift-select nil)
+            (org-use-fast-todo-selection nil)
+            (org-log-done nil))
+        (pcase-let* ((`(,source ,key ,result ,words ,action ,occasion) step)
+                     (_ (search-forward source))
+                     (`(,wire ,plans)
+                      (emacsvox-test--org-command-output (key-binding (kbd key))))
+                     (plan (car plans)))
+          (should (string-search result (thing-at-point 'line t)))
+          (should (= (length plans) 1))
+          (should (equal (emacsvox-test--org-queued-words wire) words))
+          (should (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :org-action)
+                      action))
+          (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)
+                      occasion)))))))
+
+(ert-deftest emacsvox-org-shift-right-leaves-a-blocked-task-alone ()
+  "Let Org explain the blocking child without confirming a state change."
+  (with-temp-buffer
+    ;; Org signals a blocked edit only when called interactively.
+    (let ((noninteractive nil)
+          (org-enforce-todo-dependencies t)
+          (org-blocker-hook nil)
+          (org-treat-S-cursor-todo-selection-as-state-change t)
+          (org-use-fast-todo-selection nil))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* TODO Project\n** TODO Buy\n")
+      (goto-char (point-min))
+      (let ((submissions
+             (emacsvox-test--capture-org-submissions
+               (should-error (call-interactively (key-binding (kbd "S-<right>")))
+                             :type 'user-error))))
+        (should-not submissions)
+        (should (equal "TODO" (org-get-todo-state)))))))
+
 (ert-deftest emacsvox-org-todo-feedback-reports-current-state ()
   "Interactive TODO changes submit the resulting state once."
   (let ((ems--interactive-fn-name 'org-todo)

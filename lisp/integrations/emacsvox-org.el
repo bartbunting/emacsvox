@@ -598,6 +598,9 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
 
 ;;;  Structure Navigation:
 
+(defvar emacsvox-org--context-feedback-pending nil
+  "Non-nil while an interactive Org context command still needs feedback.")
+
 (defun emacsvox-org-speak-item  ()
   "Speak the current Org item through one semantic presentation."
   (interactive)
@@ -622,6 +625,7 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
      (defun ,function (&rest _)
        "Cue and speak after interactive Org item movement."
        (when (ems-interactive-p ',target)
+         (setq emacsvox-org--context-feedback-pending nil)
          (emacsvox-org-speak-item)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
@@ -653,9 +657,6 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
           'structure-navigation 'large-movement)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
-
-(defvar emacsvox-org--context-feedback-pending nil
-  "Non-nil while an interactive Org context command still needs feedback.")
 
 (cl-loop
  for target in
@@ -705,6 +706,7 @@ operation, and FALLBACK-ICON plays alongside a non-heading line."
 (defun emacsvox--advice-org-cycle-list-bullet-after (&rest _)
   "Cue and speak after interactively cycling an Org list bullet."
   (when (ems-interactive-p 'org-cycle-list-bullet)
+    (setq emacsvox-org--context-feedback-pending nil)
     (emacsvox-org--submit-text
      (emacsvox-org--line-content)
      (emacsvox-org--feedback-facts
@@ -2190,6 +2192,7 @@ execution."
 (defun emacsvox--advice-org-todo-after (&rest _)
   "Report the state after interactively changing an Org TODO item."
   (when (ems-interactive-p 'org-todo)
+    (setq emacsvox-org--context-feedback-pending nil)
     (let ((state (org-get-todo-state)))
       (emacsvox-org--submit-message-feedback
        (emacsvox-org--feedback-facts
@@ -2272,10 +2275,12 @@ execution."
        "Call an interactive Org state command quietly and present its result."
        (if (not (eq ems--interactive-fn-name ',target))
            (apply original arguments)
-         (let ((emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-document-state ',action ',icon)))))
+         (let ((emacsvox-speak-messages nil)
+               (emacsvox-org--context-feedback-pending t))
+           (prog1 (apply original arguments)
+             ;; Shift arrows delegate to TODO, bullet and item commands.
+             (when emacsvox-org--context-feedback-pending
+               (emacsvox-org--present-document-state ',action ',icon))))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
