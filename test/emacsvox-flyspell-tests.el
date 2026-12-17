@@ -65,7 +65,7 @@
          (flyspell-auto-correct-word
           :around emacsvox--advice-flyspell-auto-correct-word-around)
          (flyspell-goto-next-error
-          :after emacsvox--advice-flyspell-goto-next-error-after)))
+          :around emacsvox--advice-flyspell-goto-next-error-around)))
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
       (should (advice-member-p function target)))))
@@ -1027,6 +1027,72 @@ Scanning a buffer or a region should still mark errors quietly."
               (flyspell-post-command-hook)
               (should (= 1 (length cues))))))
       (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
+(defun emacsvox-test--flyspell-navigate (prefix messages)
+  "Run one Flyspell jump and check the destination and submitted plan."
+  (pcase-let*
+      ((`(,plans ,wire)
+        (emacsvox-test--flyspell-output
+         (lambda ()
+           (let ((current-prefix-arg prefix)
+                 (this-command 'flyspell-goto-next-error)
+                 (emacsvox-speak-messages messages))
+             (emacsvox-flyspell--clear-read-errors)
+             (call-interactively this-command)))))
+       (flag (seq-find #'flyspell-overlay-p (overlays-at (point)))))
+    (should (length= plans 1))
+    (let* ((plan (car plans))
+           (context (emacsvox-aural-concrete-plan-context plan))
+           (facts (emacsvox-aural-concrete-plan-facts plan)))
+      (should (eq (plist-get context :module) 'flyspell))
+      (should (eq (plist-get context :occasion) 'navigation))
+      (if flag
+          (progn
+            (should (memq 'focus-entered (plist-get facts :events)))
+            (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                           (list 'flyspell-error (overlay-start flag) (overlay-end flag))))
+            (should (string-search "mispeled" wire))
+            (should (string-search "help.ogg" wire))
+            (should-not (string-match-p "No more\\|Restarting" wire)))
+        (should (memq 'operation-failed (plist-get facts :events)))
+        (should (string-search "q {No more misspelled words " wire))
+        (should-not (string-match-p "^[apt] \\|Lead\\|Final\\|From the" wire))))
+    wire))
+
+(ert-deftest emacsvox-flyspell-navigation-boundaries-and-wrap ()
+  "Keep the restart and line together.  A failed jump never reads the last line."
+  (dolist (messages '(nil t))
+    (with-temp-buffer
+      (text-mode)
+      (insert "Lead line.\nA mispeled word.\nFinal line.")
+      (setq-local flyspell-mode t)
+      (make-flyspell-overlay 14 22 'flyspell-incorrect 'highlight)
+      (let ((flyspell-old-buffer-error nil) (flyspell-old-pos-error nil))
+        (goto-char (point-min))
+        (should-not (string-search "From the" (emacsvox-test--flyspell-navigate nil messages)))
+        (should (= (point) 14))
+        (emacsvox-test--flyspell-navigate nil messages)
+        (should (eobp))
+        (let ((wire (emacsvox-test--flyspell-navigate nil messages)))
+          (should (= (point) 14))
+          (should (eq messages (and (string-search "From the beginning" wire) t))))
+        (emacsvox-test--flyspell-navigate '(4) messages)
+        (should (bobp))
+        (let ((wire (emacsvox-test--flyspell-navigate '(4) messages)))
+          (should (seq-find #'flyspell-overlay-p (overlays-at (point))))
+          (should (eq messages (and (string-search "From the end" wire) t))))))))
+
+(ert-deftest emacsvox-flyspell-navigation-first-word-and-empty-buffer ()
+  "The first word can be flagged even when Flyspell says it reached the edge."
+  (with-temp-buffer
+    (text-mode)
+    (setq-local flyspell-mode t)
+    (let ((flyspell-old-buffer-error nil) (flyspell-old-pos-error nil))
+      (dotimes (_ 2) (emacsvox-test--flyspell-navigate nil nil))
+      (insert "mispeled word.")
+      (make-flyspell-overlay 1 9 'flyspell-incorrect 'highlight)
+      (emacsvox-test--flyspell-navigate '(4) t)
+      (should (seq-find #'flyspell-overlay-p (overlays-at (point)))))))
 
 (ert-deftest emacsvox-flyspell-character-cues-follow-word-entry ()
   "Character movement cues the entered word, never its following space."

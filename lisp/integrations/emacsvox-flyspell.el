@@ -619,13 +619,38 @@ each word.  Leave point and the result to the outer command."
 (with-eval-after-load 'flyspell-correct
   (emacsvox-flyspell--install-correct-advice))
 
-(defun emacsvox--advice-flyspell-goto-next-error-after (&rest _)
-  "Speak the destination after interactive error movement."
-  (when (ems-interactive-p 'flyspell-goto-next-error)
-    (emacsvox-speak-line)))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(advice-add 'flyspell-goto-next-error :after
-            #'emacsvox--advice-flyspell-goto-next-error-after)
+(defun emacsvox--advice-flyspell-goto-next-error-around (original &rest arguments)
+  "Read the error reached by ORIGINAL or report the boundary."
+  (if (not (ems-interactive-p 'flyspell-goto-next-error))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           restart
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (pcase (car args)
+                ("Restarting from beginning of buffer" (setq restart "From the beginning"))
+                ("Restarting from end of the buffer" (setq restart "From the end"))
+                ("No more miss-spelled words" t)
+                (_ (and outer (funcall outer args value)))))))
+      (prog1 (apply original arguments)
+        ;; A backward jump can reach an error at the start of the buffer
+        ;; and still produce Flyspell's end-of-search message.
+        (if-let* ((flag (cl-find-if #'flyspell-overlay-p (overlays-at (point)))))
+            (emacsvox-aural-call-with-submission
+             #'emacsvox-speak--present-physical-line
+             :module 'flyspell :occasion 'navigation :facts '(:events (focus-entered))
+             :arguments (list nil nil (list 'flyspell-error (overlay-start flag)
+                                             (overlay-end flag))
+                              (and emacsvox-speak-messages (not inhibit-message) restart)))
+          (emacsvox-aural-submit
+           "No more misspelled words" :module 'flyspell :occasion 'navigation
+           :facts '(:events (operation-failed))))))))
+
+(advice-remove 'flyspell-goto-next-error 'emacsvox--advice-flyspell-goto-next-error-after)
+(advice-add 'flyspell-goto-next-error :around
+            #'emacsvox--advice-flyspell-goto-next-error-around)
 
 (provide 'emacsvox-flyspell)
 ;;;  emacs local variables
