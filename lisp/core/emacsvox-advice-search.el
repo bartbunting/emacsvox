@@ -146,37 +146,61 @@ capitalizing the result cannot strip the original speech masks."
      ((string-equal-ignore-case text (match-string-no-properties 0))
       (match-string 0)))))
 
+(defvar emacsvox-replace--saved-matches nil
+  "Protected matches by position, scoped to one query replacement.")
+
+(defun emacsvox-replace--undo-copy (text data protected)
+  "Recover masks when Query Replace restores TEXT at the start of DATA.
+Emacs saves the original letters without properties.  Keep a copy for
+PROTECTED matches.  Several successive deletions can share one position,
+so remember intervening public matches there too."
+  (when emacsvox-replace--saved-matches
+    (let* ((pos (car data))
+           (start (if (markerp pos) (marker-position pos) pos))
+           (saved (gethash start emacsvox-replace--saved-matches)))
+      (cond
+       ((equal text (car saved))
+        (pop (gethash start emacsvox-replace--saved-matches)))
+       ((or saved protected)
+        (push (buffer-substring start (cadr data))
+              (gethash start emacsvox-replace--saved-matches))
+        nil)))))
+
 (defun emacsvox-replace--copy-around (original text fixed literal noedit data &rest args)
   "Keep masks when ORIGINAL reuses parts of a match.
 TEXT, FIXED, LITERAL, NOEDIT, DATA and ARGS have the meanings used by
 `replace-match-maybe-edit'.  Emacs leaves the new bounds in match data,
 even when replacing backwards."
-  (if (not (emacsvox-replace--protected-match-p data))
-      (apply original text fixed literal noedit data args)
-    (let* ((copy (emacsvox-replace--copied-text text literal data))
-           (source (current-buffer))
-           (depth (minibuffer-depth))
-           ;; With \\? the final template is known only after editing.
-           (minibuffer-exit-hook
-            (if (or literal noedit (not (string-search "\\?" text)))
-                minibuffer-exit-hook
-              (cons (lambda ()
-                      (when (= (minibuffer-depth) (1+ depth))
-                        (let ((edited (minibuffer-contents-no-properties)))
-                          (with-current-buffer source
-                            (setq copy (emacsvox-replace--copied-text edited nil data))))))
-                    minibuffer-exit-hook))))
-      (prog1 (apply original text fixed literal noedit data args)
-        (when copy
-          (save-match-data
-            (emacsvox-advice-completion--protect-prefix
-             copy (match-beginning 0) (match-end 0))))))))
+  (let* ((protected (emacsvox-replace--protected-match-p data))
+         (restored (emacsvox-replace--undo-copy text data protected)))
+    (if (not (or restored protected))
+        (apply original text fixed literal noedit data args)
+      (let* ((copy (or restored (emacsvox-replace--copied-text text literal data)))
+             (source (current-buffer))
+             (depth (minibuffer-depth))
+             ;; With \\? the final template is known only after editing.
+             (minibuffer-exit-hook
+              (if (or literal noedit (not (string-search "\\?" text)))
+                  minibuffer-exit-hook
+                (cons (lambda ()
+                        (when (= (minibuffer-depth) (1+ depth))
+                          (let ((edited (minibuffer-contents-no-properties)))
+                            (with-current-buffer source
+                              (setq copy
+                                    (emacsvox-replace--copied-text edited nil data))))))
+                      minibuffer-exit-hook))))
+        (prog1 (apply original text fixed literal noedit data args)
+          (when copy
+            (save-match-data
+              (emacsvox-advice-completion--protect-prefix
+               copy (match-beginning 0) (match-end 0)))))))))
 
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)
   "Silence repeated prompts from ORIGINAL and report interactive results."
   (let* ((command ems--interactive-fn-name)
          (query (nth 2 arguments))
+         (emacsvox-replace--saved-matches (when query (make-hash-table :test #'eql)))
          (emacsvox-replace--prompt-state
           (when query
             (if (emacsvox-search--private-p (car arguments)) 'private-query 'query)))
