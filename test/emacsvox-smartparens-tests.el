@@ -64,6 +64,22 @@
                                      :edit-operation)
                           'deletion)))))))
 
+(ert-deftest emacsvox-smartparens-backspace-keeps-syntax-tracking ()
+  "A later edit of the same length can turn the expression into a comment."
+  (with-temp-buffer
+    (insert "(ab cde)")
+    (emacs-lisp-mode)
+    (font-lock-ensure)
+    (smartparens-strict-mode 1)
+    (goto-char 2)
+    (emacsvox-test--command-output (key-binding (kbd "DEL")))
+    (should (equal (buffer-string) "(ab cde)"))
+    (should-not (sp-point-in-comment (point-max)))
+    (subst-char-in-region 1 2 ?\( ?\;)
+    (goto-char (point-max))
+    (should (sp-point-in-comment))
+    (should (nth 4 (syntax-ppss)))))
+
 (ert-deftest emacsvox-smartparens-delete-calls-original-once ()
   "Keep the return value and buffer boundary error without a deletion cue."
   (with-temp-buffer

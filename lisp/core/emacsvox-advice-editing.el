@@ -260,11 +260,18 @@ The password prompt owns its own feedback."
                                   (concat removed (and removed separator) pending))
                         first start final-length old-length))
                 (setq pending nil))))
-           (result (let ((before-change-functions
-                          (cons capture before-change-functions))
-                         (after-change-functions
-                          (cons record after-change-functions)))
-                     (apply original arguments))))
+           ;; Modes such as Smartparens can install their own hooks during
+           ;; the edit.  A temporary binding would discard those hooks on exit.
+           (result
+            (unwind-protect
+                (progn
+                  (add-hook 'before-change-functions capture nil t)
+                  (add-hook 'after-change-functions record nil t)
+                  (apply original arguments))
+              (when (buffer-live-p source)
+                (with-current-buffer source
+                  (remove-hook 'before-change-functions capture t)
+                  (remove-hook 'after-change-functions record t))))))
       (when (eq source (current-buffer))
         (when (and removed (emacsvox--horizontal-deletion-p removed)
                    (or present
