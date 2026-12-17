@@ -53,6 +53,7 @@
 (require 'emacsvox-advice-input)
 
 (defvar emacsvox-speak--word-navigation-p)
+(defvar emacsvox-speak--passage-icon)
 (defvar emacsvox-aural-submission-facts nil
   "Dynamically bound semantic facts for the current speech submission.")
 (defvar emacsvox-aural-submission-occasion nil
@@ -586,11 +587,11 @@ When on a close delimiter, speak matching delimiter after a small delay. "
             result)
         (setq result (apply original arguments))
         (let ((emacsvox-aural-submission-occasion 'navigation))
-          (emacsvox-icon 'large-movement)
-          (cond
-           ((>= end (point))
-            (emacsvox-speak-region start (point)))
-           (t (emacsvox-speak-line))))
+          (if (>= end (point))
+              (let ((emacsvox-speak--passage-icon 'large-movement))
+                (emacsvox-speak-region start (point)))
+            (emacsvox-icon 'large-movement)
+            (emacsvox-speak-line)))
         result)
     (apply original arguments)))
 
@@ -616,8 +617,8 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (emacsvox-advice--define-interactive-after-advice
     (forward-paragraph backward-paragraph)
     "Speak the paragraph after moving."
-  (let ((emacsvox-aural-submission-occasion 'navigation))
-    (emacsvox-icon 'paragraph)
+  (let ((emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-speak--passage-icon 'paragraph))
     (emacsvox-speak-paragraph)))
 
 ;; list navigation:
@@ -633,8 +634,8 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (emacsvox-advice--define-interactive-after-advice
     (forward-page backward-page)
     "Speak the page after moving."
-  (let ((emacsvox-aural-submission-occasion 'navigation))
-    (emacsvox-icon 'scroll)
+  (let ((emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-speak--passage-icon 'scroll))
     (emacsvox-speak-page)))
 
 (require 'emacsvox-advice-windows)

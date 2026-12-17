@@ -341,6 +341,9 @@ Measure the text in place without recentering or changing the layout."
        (emacsvox-aural-source-substring (point-min) (point))
        (if icon (list icon 'scroll) 'scroll)))))
 
+(defvar emacsvox-speak--passage-icon nil
+  "Movement cue to present with the passage after interrupting old speech.")
+
 (defun emacsvox-speak-region (start end)
   "Speak region bounded by start and end. "
   (interactive "r")
@@ -348,8 +351,8 @@ Measure the text in place without recentering or changing the layout."
         (deactivate-mark nil))
     (let ((content (emacsvox-speak-region-content start end)))
       (if content
-          (emacsvox-aural--submit-passage content)
-        (emacsvox-speak--windowful-in-range start end)))))
+          (emacsvox-aural--submit-passage content emacsvox-speak--passage-icon)
+        (emacsvox-speak--windowful-in-range start end emacsvox-speak--passage-icon)))))
 
 (defun emacsvox-speak-extent (beg end &optional no-case)
   "Speak extent delimited by beg and end.
@@ -1090,7 +1093,8 @@ Negative prefix arg will read from start of current page to point. "
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (emacsvox-aural--submit-passage (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage
+       (emacsvox-aural-source-substring start end) emacsvox-speak--passage-icon))))
 
 (defun emacsvox-speak-paragraph (&optional arg)
   "Speak paragraph.
@@ -1110,7 +1114,8 @@ Negative prefix arg will read from start of current paragraph to point. "
        ((null arg))
        ((> arg 0) (setq start orig))
        ((< arg 0) (setq end orig)))
-      (emacsvox-aural--submit-passage (emacsvox-aural-source-substring start end)))))
+      (emacsvox-aural--submit-passage
+       (emacsvox-aural-source-substring start end) emacsvox-speak--passage-icon))))
 
 ;;;   Speak buffer objects such as help, completions minibuffer etc
 
