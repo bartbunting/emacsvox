@@ -2708,6 +2708,51 @@
           (should (string-search "Copied 2 lines" (car output)))
           (should (= 1 (length (cadr output)))))))))
 
+(ert-deftest emacsvox-magit-copy-filtered-hunk-keeps-source-protection ()
+  "Copy only the requested side of a hunk and review the actual entry."
+  (dolist (case '(overlay text removed part stripped))
+    (ert-info ((symbol-name case))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (magit-section-mode)
+          (let ((inhibit-read-only t))
+            (magit-insert-section (root)
+              (magit-insert-section (file "path")
+                (magit-insert-heading "path")
+                (magit-insert-section (hunk "@@ -1,2 +1,2 @@")
+                  (magit-insert-heading "@@ -1,2 +1,2 @@")
+                  (insert " context\n-Old line\n+New Reed line\n after\n")))))
+          (goto-char (point-min))
+          (search-forward "Reed")
+          (if (eq case 'text)
+              (with-silent-modifications (put-text-property (- (point) 4) (point) 'secret ?*))
+            (overlay-put (make-overlay (- (point) 4) (point)) 'secret ?*))
+          (let* ((transient-mark-mode t) (select-active-regions nil)
+                 (interprogram-cut-function nil) (interprogram-paste-function nil)
+                 (kill-transform-function (and (eq case 'stripped) #'substring-no-properties))
+                 (kill-ring nil) (kill-ring-yank-pointer nil)
+                 (end (line-end-position)) (removed (eq case 'removed)))
+            (goto-char (if (eq case 'part) (- (point) 4) (line-beginning-position 0)))
+            (push-mark end t t)
+            (should (magit-section-internal-region-p))
+            (dolist (command '(magit-copy-section-value emacsvox-speak-current-kill))
+              (let ((out (emacsvox-test--command-output
+                          command (and (eq command 'magit-copy-section-value)
+                                       (if removed -1 1)))))
+                (should (equal (car kill-ring)
+                               (pcase case
+                                 ('removed "Old line\n") ('part "Reed line")
+                                 (_ "New Reed line"))))
+                (should (string-search
+                         (cond ((not removed) "hidden")
+                               ((eq command 'magit-copy-section-value) "Copied 1 line")
+                               (t "Old"))
+                         (car out)))
+                (should (string-search "line" (car out)))
+                (dolist (s (cons (car out) (cddr out)))
+                  (should-not (string-search "Reed" s)))))))))))
+
 (ert-deftest emacsvox-magit-copy-empty-heading-does-not-claim-old-kill ()
   (emacsvox-magit-test--with-sections
     (let ((kill-ring '("unrelated old text"))

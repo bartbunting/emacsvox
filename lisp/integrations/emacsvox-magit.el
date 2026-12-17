@@ -42,6 +42,7 @@
 ;;; Forward declarations:
 
 (declare-function magit-current-section "magit-section" ())
+(declare-function magit-section-internal-region-p "magit-section" (&optional section))
 (declare-function magit-section-hidden "magit-section" (section))
 (declare-function magit-region-values "magit-section" (&optional condition multiple))
 (declare-function magit-diff-scope "magit-diff" (&optional section strict))
@@ -1241,6 +1242,21 @@ ARGUMENTS are passed to ORIGINAL unchanged."
    (t
     (concat (propertize "Copied. " 'personality 'voice-annotate) text))))
 
+(defun emacsvox-magit--hunk-copy-source (prefix)
+  "Keep protection on lines Magit selects with PREFIX inside a hunk.
+Project only speech properties through the same two diff filters.
+Magit still supplies the actual text and runs the normal copy command."
+  (when (and prefix (region-active-p)
+             (eq (emacsvox-magit--section-value (magit-current-section) 'type) 'hunk)
+             (magit-section-internal-region-p))
+    (let ((source (emacsvox--plain-copy-source (region-beginning) (region-end))))
+      (when (or (text-properties-at 0 source)
+                (next-property-change 0 source))
+        (replace-regexp-in-string
+         "^[ +-]" ""
+         (replace-regexp-in-string
+          (if (< (prefix-numeric-value prefix) 0) "^\\+.*\n?" "^-.*\n?") "" source))))))
+
 (defun emacsvox-magit--call-copy-command (original target arguments)
   "Call copy command ORIGINAL for TARGET with ARGUMENTS."
   (if (not (ems-interactive-p target))
@@ -1248,7 +1264,10 @@ ARGUMENTS are passed to ORIGINAL unchanged."
     ;; Magit displays the value before Emacs decides whether to accept it.
     (pcase-let ((`(,result . ,copied)
                  (let ((emacsvox-speak-messages nil))
-                   (emacsvox--observe-copy original arguments))))
+                   (emacsvox--observe-copy
+                    original arguments
+                    (and (eq target 'magit-copy-section-value)
+                         (emacsvox-magit--hunk-copy-source (car arguments)))))))
       (emacsvox-magit--submit-text
        (if copied (emacsvox-magit--copied-content copied) "Nothing to copy here")
        (append
