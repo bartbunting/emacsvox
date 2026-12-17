@@ -377,7 +377,7 @@ consecutive input commands instead of buffer positions."
 
 (defun emacsvox--present-command-error (data)
   "Display and present command error DATA as one bounded transaction."
-  (let* ((quit-p (eq (car-safe data) 'quit))
+  (let* ((quit-p (memq 'quit (get (car-safe data) 'error-conditions)))
          (edge (and (memq this-command
                           '(right-char left-char forward-char backward-char
                             next-line previous-line next-logical-line previous-logical-line

@@ -237,6 +237,38 @@
           'warn-user))))
     (should (equal emacsvox-last-message "Quit"))))
 
+(ert-deftest emacsvox-message-minibuffer-quit-is-a-cancellation ()
+  "Cancelling a real prompt follows the same delivery policy as C-g elsewhere."
+  (skip-unless (display-graphic-p))
+  (let* ((speaker (make-pipe-process :name "prompt-quit" :noquery t))
+         (tts-speaker-process speaker) (tts-notify-process nil)
+         (tts-program "log-null") (tts-quiet nil) (tts-stopped-hook nil)
+         (tts-notification-device "default") (emacsvox-use-icons nil)
+         (emacsvox-speak-messages nil) (emacsvox-last-message nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (submit (symbol-function 'emacsvox-aural-submit))
+         reports writes)
+    (unwind-protect
+        (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                  ((symbol-function 'process-send-string)
+                   (lambda (p packet) (when (eq p speaker) (push packet writes))))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest options)
+                     (when (equal text "Quit") (push options reports))
+                     (apply submit text options))))
+          (let ((unread-command-events (list ?\C-g)))
+            (condition-case data (read-string "Example: ")
+              (quit
+               (should (eq (car data) 'minibuffer-quit))
+               (emacsvox-error-handler data nil nil))))
+          (emacsvox-aural-flush-pending-deliveries speaker)
+          (should (= (length reports) 1))
+          (should (cl-some (lambda (packet) (string-search "Quit" packet)) writes))
+          (should-not (plist-get (car reports) :facts))
+          (should (eq (plist-get (car reports) :delivery-policy) 'replaceable))
+          (should (eq (plist-get (car reports) :replacement-key) 'command-quit)))
+      (delete-process speaker))))
+
 (ert-deftest emacsvox-command-error-submits-operation-failure ()
   "A genuine command error carries failure semantics in one presentation."
   (let ((emacsvox-speak-messages t)
@@ -276,8 +308,9 @@
               (plist-get arguments :delivery-policy)
               (plist-get arguments :replacement-key))
              submissions))))
-      (dotimes (_ 20)
-        (emacsvox-error-handler '(quit) nil nil)))
+      (dotimes (_ 10)
+        (emacsvox-error-handler '(quit) nil nil)
+        (emacsvox-error-handler '(minibuffer-quit) nil nil)))
     (should
      (equal
       submissions
