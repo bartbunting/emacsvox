@@ -1462,21 +1462,16 @@ For a TRANSIENT buffer release its generated HTML file after use."
         (cons (dom-tag dom) (cons (dom-attributes dom) filtered)))))))
 
 (defun eww-attribute-list-tester (attr-list)
-  "Return predicate that tests for attr=value from members of
-attr-value list for use as a DOM filter."
-  (eval
-   `#'(lambda (node)
-        (let (attr  value found)
-          (cl-loop
-           for pair in (quote ,attr-list)
-           until found
-           do
-           (setq attr (cl-first pair)
-                 value (cl-second pair))
-           (setq found
-                 (when (dom-attr  node attr)
-                   (member value (split-string (dom-attr  node attr))))))
-          (when found node)))))
+  "Return a predicate matching any attribute and value pair in ATTR-LIST.
+Only classes are offered as individual names within a list."
+  (lambda (node)
+    (cl-loop for (attr value) in attr-list
+             for actual = (and value (dom-attr node attr))
+             when (and actual
+                       (if (eq attr 'class)
+                           (member value (split-string actual "[ \t\r\n\f]+" t))
+                         (equal value actual)))
+             return node)))
 
 (defun eww-attribute-tester (attr value)
   "Return predicate that tests for attr=value for use as a DOM filter."

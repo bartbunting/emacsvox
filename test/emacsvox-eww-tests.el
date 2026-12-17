@@ -2215,6 +2215,29 @@ With MULTI, supply a universal prefix.  Return speech and plans."
            (should (string-search (car words) (car result)))
            (should-not (string-search (cadr words) (car result)))))))))
 
+(ert-deftest emacsvox-eww-filter-matches-the-offered-attribute-value ()
+  "Positive and negative filters agree on a complete multiword value."
+  (pcase-dolist
+      (`(,key ,answers ,expected)
+       '(("R" ("switch button") "Combined")
+         ("A" ("role" "switch button") "Combined")
+         ("A" ("role" "button") "Single")
+         ("M-r" ("button") "Combined")
+         ("M-r" ("switch button") "Single")
+         ("M-a" ("role" "switch button") "Single")
+         (eww-view-dom-not-having-itemprop ("author editor") "Single")
+         (eww-view-dom-not-having-property ("first second") "Single")))
+    (emacsvox-test--eww-filter-page
+     (concat "<p role='switch button' itemprop='author editor' property='first second'>"
+             "Combined</p><p role='button' itemprop='author' property='first'>Single</p>")
+     (lambda ()
+       (let ((result (emacsvox-test--eww-filter key answers)))
+         (should (equal (split-string (buffer-string)) (list expected)))
+         (when (display-graphic-p)
+           (should (string-search expected (car result)))
+           (should-not (string-search (if (equal expected "Single") "Combined" "Single")
+                                      (car result)))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))
