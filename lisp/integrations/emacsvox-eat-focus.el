@@ -429,8 +429,8 @@ Read only an unanswered question ending in a colon, never input after it."
 
 (defun emacsvox-eat--arrow-scroll-row (diff snapshot)
   "Return the row exposed by a single vertical arrow in DIFF and SNAPSHOT.
-A pager can leave its cursor on the final status row, even as the
-status text changes.  All overlapping rows above it must agree."
+A recognised pager and its arrows share document bounds.  For other
+programs require a stationary cursor on the last terminal row."
   (when-let* ((navigation (plist-get diff :navigation))
               ((eq (plist-get navigation :unit) 'arrow))
               ((equal (plist-get navigation :count) 1))
@@ -439,19 +439,21 @@ status text changes.  All overlapping rows above it must agree."
               ((not (plist-get diff :size-changed)))
               ((not (plist-get diff :alternate-screen-changed)))
               (height (cdr (plist-get snapshot :size)))
-              ((>= height 4))
+              (area (or (plist-get snapshot :pager) (list :top 0 :bottom height)))
+              (prompt (1- (plist-get area :bottom)))
+              ((>= (- prompt (plist-get area :top)) 3))
               ((not (or (plist-get diff :prompt-output)
                         (plist-get diff :command-completed))))
-              ((equal (1- height) (plist-get navigation :cursor-row)))
-              ((equal (1- height) (plist-get diff :old-cursor-row)))
-              ((equal (1- height) (plist-get snapshot :cursor-row)))
+              ((equal prompt (plist-get navigation :cursor-row)))
+              ((equal prompt (plist-get diff :old-cursor-row)))
+              ((equal prompt (plist-get snapshot :cursor-row)))
               (old (plist-get diff :old-rows))
               (new (plist-get snapshot :rows))
               ((= height (length old) (length new)))
               (direction (plist-get navigation :direction))
               ((memq direction '(up down)))
-              (earlier (butlast (if (eq direction 'down) old new)))
-              (later (butlast (if (eq direction 'down) new old)))
+              (earlier (emacsvox-eat--document-rows area (if (eq direction 'down) old new)))
+              (later (emacsvox-eat--document-rows area (if (eq direction 'down) new old)))
               (shared (cdr earlier))
               ((equal shared (butlast later)))
               ((not (equal (cdr later) (butlast earlier))))

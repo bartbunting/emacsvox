@@ -114,6 +114,12 @@ After a screen replacement only the size and digest remain for Return.")
 (defvar-local emacsvox-eat--alternate-submission nil
   "Redacted screen at Return or pager Space, valid for one foreground reply.")
 
+(defun emacsvox-eat--cancel-submission ()
+  "Release the pending terminal reply and its deadline, if any."
+  (when-let* ((timer (plist-get emacsvox-eat--alternate-submission :timer)))
+    (cancel-timer timer))
+  (setq emacsvox-eat--alternate-submission nil))
+
 (defvar-local emacsvox-eat--submitted-menu nil
   "Question marker, expected rendered answer and deadline for a submitted menu.")
 
@@ -192,8 +198,8 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
       (setf (plist-get paste :lines) 0
             (plist-get paste :characters) 0
             (plist-get paste :truncated) nil))
+    (emacsvox-eat--cancel-submission)
     (setq emacsvox-eat--output-frontier nil
-          emacsvox-eat--alternate-submission nil
           emacsvox-eat--paste-echo paste
           emacsvox-eat--paste-ended-at (and keep-paste emacsvox-eat--paste-ended-at)
           emacsvox-eat--output-partial ""
@@ -250,7 +256,7 @@ before a row separator."
   "Exclude the current input row from output collection.
 A SUBMIT can arrive before the terminal echoes a preceding paste."
   (emacsvox-eat--forget-submitted-menu)
-  (setq emacsvox-eat--alternate-submission nil)
+  (emacsvox-eat--cancel-submission)
   (emacsvox-eat--clear-unfinished-output)
   ;; Another key can arrive before the program finishes echoing protected
   ;; input. Only a line boundary or identified prompt can release that row.
@@ -905,56 +911,120 @@ could belong to another pane."
               ((emacsvox-eat--alternate-prompt screen input)))
     input))
 
-(defun emacsvox-eat--less-body (screen &optional filename direct)
-  "Return the document above the less prompt in SCREEN.
-DIRECT means less owns the last row.  Inside tmux a status bar follows.
+(defun emacsvox-eat--document-rows (area rows)
+  "Return ROWS within AREA above its navigation prompt."
+  (emacsvox-eat--list-slice rows (plist-get area :top) (1- (plist-get area :bottom))))
+
+(defun emacsvox-eat--less-body (screen area &optional filename)
+  "Return the document above the less prompt in SCREEN within AREA.
 The opening prompt can show FILENAME.  Later pages normally show a colon."
   (when-let* (((plist-get screen :alternate-screen))
               ((not (eq (plist-get screen :cursor-type) :invisible)))
               (rows (plist-get screen :rows))
-              (height (cdr (plist-get screen :size)))
               (row (plist-get screen :cursor-row))
-              ((and (> height 2) (= height (length rows))
-                    (= row (- height (if direct 1 2)))))
+              ((and (= (length rows) (cdr (plist-get screen :size)))
+                    (= row (1- (plist-get area :bottom)))
+                    (>= (- row (plist-get area :top)) 2)))
               (status (string-trim-right (nth row rows)))
               ((equal (string-width status) (plist-get screen :cursor-column)))
               ((or (member status '(":" "(END)"))
                    (and filename
                         (or (equal status filename)
-                            ;; The shell expands ~/ before starting less.
                             (string-suffix-p (concat "/" filename) status)))))
-              (body (seq-take rows row))
-              ((or direct
+              (body (emacsvox-eat--document-rows area rows))
+              ((or (plist-get area :direct)
                    (not (seq-some (lambda (line) (string-match-p "[│┃║─━═]" line)) body)))))
     body))
 
+(defun emacsvox-eat--continuing-pager (old new)
+  "Return the pager area if OLD and NEW still show the same document view."
+  (when-let* ((area (plist-get old :pager))
+              ((equal (plist-get old :size) (plist-get new :size)))
+              (current (emacsvox-eat--application-area new (plist-get area :direct)))
+              ((emacsvox-eat--same-area-p area current))
+              (prompt (nth (plist-get old :cursor-row) (plist-get old :rows)))
+              ((emacsvox-eat--less-body new current prompt)))
+    current))
+
+(defun emacsvox-eat--unchanged-pager-p (old new)
+  "Whether NEW continues OLD with identical document rows and prompt."
+  (when-let* ((area (plist-get new :pager))
+              (top (plist-get area :top))
+              (bottom (plist-get area :bottom)))
+    (equal (emacsvox-eat--list-slice (plist-get old :rows) top bottom)
+           (emacsvox-eat--list-slice (plist-get new :rows) top bottom))))
+
+(defun emacsvox-eat--expire-page-turn (buffer turn)
+  "Release an unanswered TURN only if BUFFER still owns that action."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (eq turn (plist-get emacsvox-eat--alternate-submission :page-turn))
+        (emacsvox-eat--cancel-submission)
+        (emacsvox-eat--diagnose-output 'retained 'page-incomplete)))))
+
+(defun emacsvox-eat--begin-page-turn (screen area timeout)
+  "Keep SCREEN as the baseline for a turn in AREA for at most TIMEOUT seconds."
+  (let* ((turn (list :area area :deadline (+ (float-time) timeout) :prompt-cleared nil))
+         (timer (run-at-time timeout nil #'emacsvox-eat--expire-page-turn
+                             (current-buffer) turn)))
+    (setq emacsvox-eat--alternate-submission
+          (append (list :page-turn turn :timer timer) screen))))
+
+(defun emacsvox-eat--page-complete-p (turn old body prompt old-prompt)
+  "Check whether BODY and PROMPT complete TURN from OLD and OLD-PROMPT.
+If the old prompt remains in place, a change at just one end of the
+document can be half a redraw.  A returning prompt also lets us accept
+pages that share their first or last line."
+  (and (< (float-time) (plist-get turn :deadline))
+       (or (plist-get turn :prompt-cleared)
+           (not (equal prompt old-prompt))
+           (and (not (equal (car old) (car body)))
+                (not (equal (car (last old)) (car (last body))))))))
+
 (defun emacsvox-eat--less-page (before screen)
-  "Return the less layout and document rows after BEFORE changes to SCREEN."
+  "Return the pager area and document after BEFORE changes to SCREEN."
   (when-let* ((before)
               ((plist-get screen :alternate-screen))
               ((not (plist-get before :height-changed)))
-              (layout (or (plist-get before :less-page)
-                          (if (plist-get before :alternate-screen) 'tmux 'direct)))
+              (previous (or (plist-get (plist-get before :page-turn) :area)
+                            (emacsvox-eat--application-area
+                             before (not (plist-get before :alternate-screen)))))
+              (area (emacsvox-eat--application-area screen (plist-get previous :direct)))
+              ((emacsvox-eat--same-area-p previous area))
               (body
-               (if (plist-get before :less-next)
-                   (emacsvox-eat--less-body screen nil (eq layout 'direct))
+               (if (plist-get before :page-turn)
+                   (emacsvox-eat--less-body screen area)
                  (when-let* ((input (emacsvox-eat--alternate-shell-input before))
                              ((string-prefix-p "less " input))
                              ((string-match (rx (group (+ (not (any "/ ")))) (* blank) string-end)
                                             input)))
-                   (emacsvox-eat--less-body screen (match-string 1 input) (eq layout 'direct)))))
-              ((not (equal body (seq-take (plist-get before :rows) (length body))))))
-    ;; Only discard less's empty-row markers at the foot of the page.
-    (when (equal (string-trim-right (nth (length body) (plist-get screen :rows))) "(END)")
+                   (emacsvox-eat--less-body screen area (match-string 1 input)))))
+              (old (emacsvox-eat--document-rows previous (plist-get before :rows)))
+              ((not (equal body old)))
+              (prompt (string-trim-right (nth (plist-get screen :cursor-row)
+                                              (plist-get screen :rows))))
+              ((or (not (plist-get before :page-turn))
+                   (emacsvox-eat--page-complete-p
+                    (plist-get before :page-turn) old body prompt
+                    (string-trim-right (nth (plist-get before :cursor-row)
+                                            (plist-get before :rows)))))))
+    (when (equal prompt "(END)")
       (setq body (nreverse (seq-drop-while (lambda (row) (equal row "~")) (reverse body)))))
-    (and body (cons layout body))))
+    (and body (cons area body))))
 
-(defun emacsvox-eat--less-waiting-p (screen)
-  "Whether SCREEN shows a known pager waiting for navigation.
-After a resize, tmux can identify less even if its prompt briefly vanished."
-  (or (plist-get screen :less-page)
-      (and (string-match-p (rx (+ digit) ":less*") (car (last (plist-get screen :rows))))
-           (emacsvox-eat--less-body screen))))
+(defun emacsvox-eat--pager-at-prompt (screen)
+  "Return the known pager area in SCREEN or recover it after a resize."
+  (or (plist-get screen :pager)
+      (when-let* ((area (emacsvox-eat--application-area screen))
+                  (window (plist-get area :window))
+                  ((eq (car window) 'tmux))
+                  (status (nth (if (zerop (plist-get area :top)) (plist-get area :bottom) 0)
+                               (plist-get screen :rows)))
+                  ((string-match-p (rx blank (literal (nth 2 window)) ":less*"
+                                       (or blank string-end))
+                                   status))
+                  ((emacsvox-eat--less-body screen area)))
+        area)))
 
 (defun emacsvox-eat--alternate-command-row (before after)
   "Find the submitted row from BEFORE on the new alternate screen AFTER.
@@ -985,14 +1055,24 @@ The last row can be a status bar that changes independently."
 An Emacs window can change the height while a shell is answering.
 After any resize, require the same width and the same rows through
 the command, even if the window closes before the prompt returns."
-  (let ((before emacsvox-eat--alternate-submission)
-        (previous (plist-get old :size))
-        (size (plist-get new :size)))
+  (let* ((before emacsvox-eat--alternate-submission)
+         (turn (plist-get before :page-turn))
+         (area (plist-get turn :area))
+         (previous (plist-get old :size))
+         (size (plist-get new :size)))
     (cond
      ((or (and (not (plist-get new :alternate-screen))
                (plist-get before :alternate-screen))
-          (not (equal (car previous) (car size))))
-      (setq emacsvox-eat--alternate-submission nil))
+          (not (equal (car previous) (car size)))
+          (and turn (not (equal previous size))))
+      (emacsvox-eat--cancel-submission))
+     (turn
+      (cond
+       ((not (emacsvox-eat--same-area-p
+              area (emacsvox-eat--application-area new (plist-get area :direct))))
+        (emacsvox-eat--cancel-submission))
+       ((string-blank-p (or (nth (1- (plist-get area :bottom)) (plist-get new :rows)) ""))
+        (setf (plist-get turn :prompt-cleared) t))))
      ((or (plist-get before :height-changed) (not (equal previous size)))
       (let* ((count (1+ (plist-get before :cursor-row)))
              (rows (seq-take (plist-get before :rows) count)))
@@ -1007,7 +1087,8 @@ the command, even if the window closes before the prompt returns."
   "Return the matching prompt and newly exposed rows in SCREEN once.
 Keep waiting across partial replies while the command remains visible.
 The prompt must have preceded the input even when its echo arrived late."
-  (when-let* ((before emacsvox-eat--alternate-submission))
+  (when-let* ((before emacsvox-eat--alternate-submission)
+              ((not (plist-get before :page-turn))))
     (let ((clear-prompt (plist-get before :clear-prompt))
           (row (emacsvox-eat--alternate-command-row before screen))
           (end (plist-get screen :cursor-row))

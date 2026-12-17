@@ -399,6 +399,48 @@ Only public EAT terminal accessors and rendered buffer properties are used."
        :title (emacsvox-eat--sanitize-metadata-value title)
        :cwd (emacsvox-eat--sanitize-metadata-value default-directory)))))
 
+(defun emacsvox-eat--tmux-window (line)
+  "Identify the session and active window on a default tmux status LINE.
+The program title and clock can change without switching windows."
+  (when (and line
+             (string-match (rx string-start "[" (group (+ (not (any "]")))) "]"
+                               (*? anything) blank (group (+ digit)) ":"
+                               (+ (not blank)) "*")
+                           line))
+    (list 'tmux (match-string 1 line) (match-string 2 line))))
+
+(defun emacsvox-eat--application-area (screen &optional direct)
+  "Locate the application rows in SCREEN, with an exclusive bottom.
+DIRECT means the application took over the main terminal itself.
+Otherwise recognise one outer status row or a numbered Screen caption.
+Keep the original screen intact for explicit review."
+  (let* ((rows (plist-get screen :rows))
+         (height (cdr (plist-get screen :size)))
+         (outer (and (not direct) (plist-get screen :alternate-screen)))
+         (top (and outer (emacsvox-eat--tmux-window (car rows))))
+         (last (and outer (nth (1- height) rows)))
+         (bottom (and last
+                      (or (emacsvox-eat--tmux-window last)
+                          (when (string-match
+                                 (rx string-start (group (+ digit)) (+ blank) (not blank))
+                                 last)
+                            (list 'screen (match-string 1 last)))))))
+    (list :top (if top 1 0)
+          :bottom (if (or bottom
+                          (and last (string-match-p
+                                     (rx string-start "[" (+ (not (any "]"))) "]"
+                                         (* blank) string-end)
+                                     last)))
+                      (1- height) height)
+          :window (or top bottom) :direct direct)))
+
+(defun emacsvox-eat--same-area-p (before after)
+  "Whether application areas BEFORE and AFTER still agree."
+  (and (= (plist-get before :top) (plist-get after :top))
+       (= (plist-get before :bottom) (plist-get after :bottom))
+       (or (null (plist-get before :window))
+           (equal (plist-get before :window) (plist-get after :window)))))
+
 (defun emacsvox-eat--sequence-change (old new)
   "Return the smallest changed span between OLD and NEW sequences.
 The returned start and end offsets are zero-based and end-exclusive."

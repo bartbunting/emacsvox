@@ -652,9 +652,10 @@ the terminal still existed instead of consulting its deleted cursor."
                 (when (and emacsvox-eat--automatic-feedback-allowed-p emacsvox-eat-autospeak)
                   (if-let* ((page (emacsvox-eat--less-page
                                    emacsvox-eat--alternate-submission snapshot)))
-                      (setq emacsvox-eat--screen-snapshot (plist-put snapshot :less-page (car page))
-                            emacsvox-eat--alternate-submission nil
-                            diff (plist-put diff :less-page (cdr page)))
+                      (progn
+                        (emacsvox-eat--cancel-submission)
+                        (setq emacsvox-eat--screen-snapshot (plist-put snapshot :pager (car page))
+                              diff (plist-put diff :less-page (cdr page))))
                     (when-let* ((reply (emacsvox-eat--alternate-reply snapshot)))
                       (setq prompt (car reply))
                       (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
@@ -738,24 +739,21 @@ the terminal still existed instead of consulting its deleted cursor."
           (setq emacsvox-eat--pending-screen-baseline nil
                 emacsvox-eat--pending-alternate-screen-transitions nil
                 emacsvox-eat--pending-user-input-p nil)))
-      ;; A height or style update can arrive before a menu moves its marker.
-      ;; Leave the arrow available, with its original deadline, for that move.
+      (when-let* ((area (emacsvox-eat--continuing-pager old new)))
+        (setq new (plist-put new :pager area)))
+      ;; A menu style or status bar can refresh before the application
+      ;; moves.  Reserve the arrow until that move or its original deadline.
       (if (and (memq (plist-get navigation :direction) '(up down))
                (emacsvox-eat--automatic-eligible-p)
-               (not (plist-get new :alternate-screen))
-               (equal (car (plist-get old :size)) (car (plist-get new :size)))
-               (equal (plist-get old :text) (plist-get new :text))
-               (emacsvox-eat--question-menu (plist-get new :rows)
-                                            (plist-get new :cursor-row)
-                                            (car (plist-get new :size))))
+               (or (emacsvox-eat--unchanged-pager-p old new)
+                   (and (not (plist-get new :alternate-screen))
+                        (equal (car (plist-get old :size)) (car (plist-get new :size)))
+                        (equal (plist-get old :text) (plist-get new :text))
+                        (emacsvox-eat--question-menu (plist-get new :rows)
+                                                     (plist-get new :cursor-row)
+                                                     (car (plist-get new :size))))))
           (setq navigation nil)
         (setq emacsvox-eat--recent-navigation-intent nil))
-      ;; The status bar can refresh while less waits for a key.
-      (when (and (plist-get old :less-page)
-                 (emacsvox-eat--less-body
-                  new (nth (plist-get old :cursor-row) (plist-get old :rows))
-                  (eq (plist-get old :less-page) 'direct)))
-        (setq new (plist-put new :less-page (plist-get old :less-page))))
       (setq emacsvox-eat--update-serial
             (1+ emacsvox-eat--update-serial)
             emacsvox-eat--screen-snapshot new)
@@ -1191,9 +1189,9 @@ use the same protected text, including when inspecting scrollback."
     (emacsvox-eat--vim-reset)
     (emacsvox-eat--cancel-completion)
     (emacsvox-eat--cancel-deletion)
+    (emacsvox-eat--cancel-submission)
     (setq emacsvox-eat--last-status-text nil
           emacsvox-eat-application-profile profile
-          emacsvox-eat--alternate-submission nil
           emacsvox-eat--recent-input nil
           emacsvox-eat--recent-navigation-intent nil
           emacsvox-eat--pending-navigation-intent nil
@@ -1267,8 +1265,8 @@ switch and zero or a negative prefix disables it."
       (setq enabled (if argument (> (prefix-numeric-value argument) 0)
                       (not emacsvox-eat--alternate-screen-output)))
       (unless (eq enabled emacsvox-eat--alternate-screen-output)
-        (setq emacsvox-eat--alternate-submission nil
-              emacsvox-eat--alternate-screen-output enabled)))
+        (emacsvox-eat--cancel-submission)
+        (setq emacsvox-eat--alternate-screen-output enabled)))
     (emacsvox-eat--submit
      (format "Output on alternate screens %s" (if enabled "on" "off"))
      (emacsvox-eat--facts 'command-interaction 'state-changed)

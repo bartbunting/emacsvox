@@ -1087,7 +1087,8 @@ padding, but require all unrelated rows to remain equal."
                  (emacsvox-eat--navigation-unit event)))
          (action (emacsvox-eat--raw-input-action event))
          (alternate-screen-p
-          (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
+          (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
+         pager)
     (emacsvox-eat--output-input-boundary (eq action 'submit))
     (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
@@ -1112,16 +1113,15 @@ padding, but require all unrelated rows to remain equal."
        (eat-term-display-cursor eat-terminal)))
      ((and (eq event ?\s) (equal count 1)
            alternate-screen-p
-           (or emacsvox-eat--alternate-screen-output
-               (eq (plist-get emacsvox-eat--screen-snapshot :less-page) 'direct))
-           (emacsvox-eat--less-waiting-p emacsvox-eat--screen-snapshot)
-           (emacsvox-eat--automatic-eligible-p))
+           (emacsvox-eat--automatic-eligible-p)
+           (setq pager (emacsvox-eat--pager-at-prompt emacsvox-eat--screen-snapshot))
+           (or emacsvox-eat--alternate-screen-output (plist-get pager :direct)))
       (emacsvox-eat--cancel-completion)
       (setq emacsvox-eat--recent-input nil
             emacsvox-eat--recent-navigation-intent nil
-            emacsvox-eat--pending-navigation-intent nil
-            emacsvox-eat--alternate-submission
-            (append '(:less-next t) emacsvox-eat--screen-snapshot)))
+            emacsvox-eat--pending-navigation-intent nil)
+      (emacsvox-eat--begin-page-turn
+       emacsvox-eat--screen-snapshot pager emacsvox-eat--navigation-timeout))
      (direction
       (emacsvox-eat--cancel-completion)
       (when (and (memq direction '(up down))
@@ -1165,7 +1165,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
           (progn
             (emacsvox-eat--commit-deletion serial)
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
-        (setq emacsvox-eat--alternate-submission nil)
+        (emacsvox-eat--cancel-submission)
         (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
         (when (and serial emacsvox-eat--deletion-intent
                    (= serial
