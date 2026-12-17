@@ -836,20 +836,25 @@ replace pending progress output."
  #'emacsvox--advice-comint-send-eof-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-comint-accumulate-before (&rest _)
-  "Cue and speak an interactively accumulated Comint line."
-  (when (ems-interactive-p 'comint-accumulate)
+(defun emacsvox--advice-comint-accumulate-after (&rest _)
+  "Confirm the line just finished by an interactive Comint accumulation."
+  (when (and (ems-interactive-p 'comint-accumulate) (eq (char-before) ?\n))
     (save-excursion
-      (comint-bol)
+      (goto-char (1- (point)))
+      ;; A single input field may span several physical lines.
+      (goto-char (max (pos-bol) (min (point) (comint-line-beginning-position))))
       (emacsvox-comint--present-line-feedback
-       (emacsvox-comint-facts
-        'command-input 'focus-entered 'accumulate
-        '(:command-input-origin accumulated))
+       (if (when-let* ((process (get-buffer-process (current-buffer))))
+             (< (point) (process-mark process)))
+           (emacsvox-comint-facts 'command-interaction 'object-changed 'accumulate)
+         (emacsvox-comint-facts
+          'command-input 'object-changed 'accumulate
+          '(:command-input-origin accumulated)))
        'edit 'select-object 'before 1))))
 
 (advice-add
- 'comint-accumulate :before
- #'emacsvox--advice-comint-accumulate-before
+ 'comint-accumulate :after
+ #'emacsvox--advice-comint-accumulate-after
  '((name . emacsvox)))
 
 (defun emacsvox-comint--history-facts ()

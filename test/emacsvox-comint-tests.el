@@ -504,12 +504,57 @@
                (should (eq 'delete-output (plist-get facts :command-operation)))
                (should (equal '(object-changed) (plist-get facts :events)))))))))))
 
+(ert-deftest emacsvox-comint-accumulate-confirms-the-completed-line ()
+  "After splitting the draft, confirm just the part above the new line."
+  (dolist (case '(split second empty secret))
+    (ert-info ((symbol-name case))
+      (emacsvox-test--with-comint-output
+       'shell-mode "Apples\nTest $ "
+       (lambda ()
+         (let* ((start (- (point-max) 10))
+                (command (key-binding (kbd "C-c SPC"))))
+           (goto-char (+ start 5))
+           (pcase case
+             ('second (insert "\nNext"))
+             ('empty (insert "\n"))
+             ('secret (overlay-put (make-overlay (+ start 1) (+ start 4)) 'secret ?*)))
+           (pcase-let ((`(,wire ,plans ,history ,log)
+                        (emacsvox-test--command-output command)))
+             (should (string-suffix-p "\n text" (buffer-string)))
+             (should (= (point) comint-accum-marker))
+             (should (string-search "select-object" wire))
+             (should-not (string-match-p "Test\\| text" wire))
+             (pcase case
+               ('split (should (string-search "Draft" wire)))
+               ('empty (should (string-match-p "^t " wire))
+                       (should-not (string-search "Draft" wire)))
+               ('second (should (string-search "Next" wire))
+                        (should-not (string-search "Draft" wire)))
+               ('secret (dolist (record (list wire history log))
+                          (should-not (string-search "raf" record)))))
+             (should (= 1 (length plans)))
+             (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+               (should (eq 'accumulate (plist-get facts :command-operation)))
+               (should (eq 'accumulated (plist-get facts :command-input-origin)))
+               (should (equal '(object-changed) (plist-get facts :events)))))))))))
+
+(ert-deftest emacsvox-comint-accumulate-leaves-failures-alone ()
+  "No line is added or announced when editing is disallowed."
+  (emacsvox-test--with-comint-output
+   'comint-mode "Apples\nTest $ "
+   (lambda ()
+     (let* ((buffer-read-only t) presented
+            (emacsvox-aural-plan-presented-hook
+             (list (lambda (plan) (push plan presented)))))
+       (should-error (call-interactively (key-binding (kbd "C-c SPC"))) :type 'buffer-read-only)
+       (should (string-suffix-p "Draft text" (buffer-string)))
+       (should-not presented)))))
+
 (ert-deftest emacsvox-comint-editing-keeps-line-cues-atomic ()
   "Editing and state-change cues precede speech in one line submission."
   (dolist
       (case
        '((comint-clear-buffer state-change delete-object nil clear-buffer)
-         (comint-accumulate edit select-object 1 accumulate)
          (comint-copy-old-input edit yank-object nil copy-input)))
     (pcase-let ((`(,target ,occasion ,icon ,argument ,operation) case))
       (let ((ems--interactive-fn-name target)
@@ -521,12 +566,7 @@
                 (setq
                  observed
                  (list facts value action action-phase line-arg)))))
-          (funcall
-           (intern
-            (format
-             "emacsvox--advice-%s-%s"
-             target
-             (if (eq target 'comint-accumulate) "before" "after")))))
+          (funcall (intern (format "emacsvox--advice-%s-after" target))))
         (should (eq (nth 1 observed) occasion))
         (should (eq (nth 2 observed) icon))
         (should (eq (nth 3 observed) 'before))
@@ -1250,7 +1290,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
          (comint-send-eof
           :after emacsvox--advice-comint-send-eof-after)
          (comint-accumulate
-          :before emacsvox--advice-comint-accumulate-before)
+          :after emacsvox--advice-comint-accumulate-after)
          (comint-send-input
           :after emacsvox--advice-comint-send-input-after)
          (comint-kill-input
