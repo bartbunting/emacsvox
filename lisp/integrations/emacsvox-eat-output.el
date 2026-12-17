@@ -381,6 +381,10 @@ escape parsing or shell-prompt guessing is performed here."
          (set-marker (car emacsvox-eat--prompt-identity) nil))
        (setq emacsvox-eat--prompt-identity nil))
       ("e;B"
+       ;; A marked prompt owns its ready cue, even when its end marker
+       ;; arrives after the visible text has already settled.
+       (when (plist-get emacsvox-eat--alternate-submission :clear-prompt)
+         (emacsvox-eat--cancel-submission))
        (emacsvox-eat--prune-prompt-ranges)
        (when (>= (length emacsvox-eat--prompt-ranges)
                  emacsvox-eat--maximum-output-lines)
@@ -879,8 +883,7 @@ must not outweigh a different shell prompt above the exchange."
 If COMMAND is given, require it between the prompt and the cursor.
 Require an unobstructed row.  A divider or text beyond the cursor
 could belong to another pane."
-  (when-let* (((or command (plist-get screen :alternate-screen)))
-              ((not (eq (plist-get screen :cursor-type) :invisible)))
+  (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
               ((not (plist-get screen :cursor-past-margin)))
               (row (plist-get screen :cursor-row))
               (input (nth row (plist-get screen :rows)))
@@ -1026,22 +1029,25 @@ pages that share their first or last line."
                   ((emacsvox-eat--less-body screen area)))
         area)))
 
-(defun emacsvox-eat--alternate-command-row (before after)
+(defun emacsvox-eat--alternate-command-row (before after area)
   "Find the submitted row from BEFORE on the new alternate screen AFTER.
 Allow a final echo to extend the input row.  When the shell scrolls,
 require surviving history above the command and a cursor near the bottom.
-The last row can be a status bar that changes independently."
-  (when-let* ((start (plist-get before :cursor-row))
+Use only the application AREA so a clock can change independently."
+  (when-let* ((top (plist-get area :top))
+              (bottom (plist-get area :bottom))
+              (start (plist-get before :cursor-row))
               (end (plist-get after :cursor-row))
-              ((<= start end))
+              ((<= top start end (1- bottom)))
               (old (plist-get before :rows))
               (new (plist-get after :rows))
               (input (nth start old))
               ((not (string-blank-p input)))
-              (row (emacsvox-eat--suffix-prefix-row-overlap
-                    (seq-take old start) (seq-take new end)))
+              (row (+ top (emacsvox-eat--suffix-prefix-row-overlap
+                           (emacsvox-eat--list-slice old top start)
+                           (emacsvox-eat--list-slice new top end))))
               ((or (= row start)
-                   (and (> row 0) (>= end (- (cdr (plist-get after :size)) 2)))))
+                   (and (> row top) (>= end (- (cdr (plist-get after :size)) 2)))))
               (echo (nth row new))
               ((string-prefix-p input echo))
               ;; A wrapped input could otherwise be read back as output.
@@ -1089,33 +1095,35 @@ Keep waiting across partial replies while the command remains visible.
 The prompt must have preceded the input even when its echo arrived late."
   (when-let* ((before emacsvox-eat--alternate-submission)
               ((not (plist-get before :page-turn))))
-    (let ((clear-prompt (plist-get before :clear-prompt))
-          (row (emacsvox-eat--alternate-command-row before screen))
-          (end (plist-get screen :cursor-row))
-          (prompt (emacsvox-eat--alternate-prompt screen)))
+    (let* ((clear-prompt (plist-get before :clear-prompt))
+           (area (emacsvox-eat--application-area screen))
+           (rows (plist-get screen :rows))
+           (end (plist-get screen :cursor-row))
+           (alternate (plist-get screen :alternate-screen))
+           (row (and alternate (emacsvox-eat--alternate-command-row before screen area)))
+           (prompt (emacsvox-eat--alternate-prompt screen)))
       (cond
-       ;; Clear erases the command itself.  Only the matching top prompt
-       ;; can return, possibly in pieces, above an optional status bar.
-       ((and clear-prompt (eql end 0) (not (plist-get before :height-changed))
+       ;; Clear erases its own command.  Wait for the original prompt
+       ;; at the top of the shell with no other application text.
+       ((and clear-prompt (eq alternate (plist-get before :alternate-screen))
+             (eql end (plist-get area :top)) (not (plist-get before :height-changed))
              (seq-every-p #'string-blank-p
-                          (seq-take (cdr (plist-get screen :rows))
-                                    (- (cdr (plist-get screen :size)) 2)))
-             (string-prefix-p (string-trim-right (car (plist-get screen :rows)))
-                              clear-prompt))
+                          (seq-take (nthcdr (1+ end) rows) (- (plist-get area :bottom) end 1)))
+             (string-prefix-p (string-trim-right (nth end rows)) clear-prompt))
         (when (equal prompt clear-prompt)
-          (setq emacsvox-eat--alternate-submission nil)
+          (emacsvox-eat--cancel-submission)
           (list prompt)))
        ;; On shrink EAT can temporarily move the cursor to the status
        ;; bar.  The command still matches, so wait for a visible prompt.
        ((and (plist-get before :height-changed) (not prompt)) nil)
-       ((null row) (setq emacsvox-eat--alternate-submission nil))
+       ((null row) (emacsvox-eat--cancel-submission))
        ((and prompt (< row end))
         (when-let* ((input (nth (plist-get before :cursor-row) (plist-get before :rows)))
                     ((string-prefix-p prompt input))
                     ;; A shell can paint the space after its sign separately.
                     ((not (and (not (string-suffix-p " " prompt))
                                (string-prefix-p (concat prompt " ") input)))))
-          (setq emacsvox-eat--alternate-submission nil)
+          (emacsvox-eat--cancel-submission)
           (let ((rows (emacsvox-eat--list-slice (plist-get screen :rows)
                                                  (1+ row) end)))
             ;; A second command can arrive in the same redraw.

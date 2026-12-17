@@ -1917,19 +1917,81 @@ expectation.  Functions can change the environment between updates."
             (emacsvox-eat--clear-transient-state)
             (let ((inhibit-read-only t)) (eat-term-delete eat-terminal))))))))
 
-(defun emacsvox-eat-test--pager-start (status &optional top)
-  "Return steps opening a four-row document with optional outer STATUS.
+(defun emacsvox-eat-test--shell-start (command status &optional top)
+  "Return steps showing COMMAND at a shell prompt with optional outer STATUS.
 Nil is direct entry.  An empty string hides the status row.  TOP moves
-the status above the document."
+the status above the shell."
   (append
    (when status
      (list (lambda () (setq emacsvox-eat--alternate-screen-output t))))
    (list (concat (when status "\e[?1049h")
                  (when (and status (not (string-empty-p status)))
                    (if top (concat status "\r\n") (concat "\e[6;1H" status "\e[H")))
-                 "host$ less notes.org")
-         '(:wait 100) (if status '(:speech) '(:speech "host$ less notes.org"))
-         '(:key ?\r)
+                 "host$ " command)
+         '(:wait 100) (if status '(:speech) (list :speech (concat "host$ " command))))))
+
+(ert-deftest emacsvox-eat-alternate-shell-top-bar ()
+  "Read the reply, clear and completion without a changing top status line."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "echo done" "[0] 0:bash* 12:00" t)
+    '((:key ?\r) "\e[H[0] 0:bash* 12:01\e[3;1Hdone\r\nhost$ "
+      (:wait 100) (:speech "done" cue)
+      "clear" (:wait 100) (:key ?\r) "\e[2;1H\e[Jhost$" (:wait 100) (:speech)
+      " " (:wait 100) (:speech cue) "cd sr" (:wait 100))
+    (list (lambda () (setq emacsvox-eat--alternate-screen-editing t)))
+    '((:key ?\t) "\e[H[0] 0:bash* 12:02\e[2;12Hc/"
+      (:wait 100) (:speech "src/") (:sent "\r\r\t")))))
+
+(ert-deftest emacsvox-eat-alternate-shell-window-change ()
+  "A different window cannot answer Return or Tab, even at the same prompt."
+  (dolist (pair '(("[0] 0:bash*" "[0] 1:bash*") ("0 bash" "1 bash")))
+    (dolist (tab '(nil t))
+      (emacsvox-eat-test--replay
+       40 6
+       (append
+        (emacsvox-eat-test--shell-start (if tab "cd sr" "run") (car pair))
+        (list (lambda () (setq emacsvox-eat--alternate-screen-editing t))
+              (if tab '(:key ?\t) '(:key ?\r))
+              (concat "\e[6;1H" (cadr pair) "\e[K"
+                      (if tab "\e[1;12Hc/" "\e[2;1Hother window\r\nhost$ "))
+              '(:wait 100) '(:speech) (if tab '(:sent "\t") '(:sent "\r"))))))))
+
+(ert-deftest emacsvox-eat-alternate-shell-clear-checks-last-row ()
+  "A display with no outer status needs an empty final row after clear."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "clear" "")
+    '((:key ?\r) "\e[H\e[Jhost$ \e[6;1Hother application\e[1;7H"
+      (:wait 100) (:speech) (:sent "\r")))))
+
+(ert-deftest emacsvox-eat-direct-shell-clear ()
+  "Give one ready cue after clear with or without EAT prompt markers."
+  (dolist (prompt '("host$ " "\e]51;e;J\e\\\e]51;e;B\e\\host$ \e]51;e;C\e\\"))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start "clear" nil)
+      (list '(:key ?\r) (concat "\r\n\e[H\e[J" prompt)
+            '(:wait 100) '(:speech cue) '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-direct-shell-clear-waits-for-marker ()
+  "If shell integration starts a prompt, wait for its end marker."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "clear" nil)
+    '((:key ?\r) "\r\n\e[H\e[J\e]51;e;B\e\\host$ "
+      (:wait 120) (:speech) "\e]51;e;C\e\\" (:wait 100) (:speech cue)
+      (:sent "\r")))))
+
+(defun emacsvox-eat-test--pager-start (status &optional top)
+  "Open a four-row document with optional STATUS at the bottom or TOP."
+  (append
+   (emacsvox-eat-test--shell-start "less notes.org" status top)
+   (list '(:key ?\r)
          (concat (unless status "\r\n\e[?1049h")
                  (if top "\e[2;1H" "\e[H") "one\e[K\r\ntwo\r\nthree\r\nfour\r\n:")
          '(:wait 100)

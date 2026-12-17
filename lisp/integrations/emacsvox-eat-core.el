@@ -657,7 +657,7 @@ the terminal still existed instead of consulting its deleted cursor."
                         (setq emacsvox-eat--screen-snapshot (plist-put snapshot :pager (car page))
                               diff (plist-put diff :less-page (cdr page))))
                     (when-let* ((reply (emacsvox-eat--alternate-reply snapshot)))
-                      (setq prompt (car reply))
+                      (setq prompt (or prompt (car reply)))
                       (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
                         (setq diff (plist-put diff :collected-output output))))))
                 (emacsvox-eat--screen-quiesced diff snapshot)
@@ -739,6 +739,18 @@ the terminal still existed instead of consulting its deleted cursor."
           (setq emacsvox-eat--pending-screen-baseline nil
                 emacsvox-eat--pending-alternate-screen-transitions nil
                 emacsvox-eat--pending-user-input-p nil)))
+      ;; The prompt and cursor can look identical in two windows.  Check
+      ;; each observed switch, even if we switch back before settling.
+      (when (and (eq emacsvox-eat-application-profile 'terminal)
+                 (or emacsvox-eat--alternate-submission emacsvox-eat--completion-snapshot
+                     emacsvox-eat--deletion-intent emacsvox-eat--pending-navigation-intent
+                     navigation)
+                 (emacsvox-eat--window-changed-p old new))
+        (emacsvox-eat--cancel-submission)
+        (emacsvox-eat--cancel-completion)
+        (emacsvox-eat--cancel-deletion)
+        (setq navigation nil
+              emacsvox-eat--pending-navigation-intent nil))
       (when-let* ((area (emacsvox-eat--continuing-pager old new)))
         (setq new (plist-put new :pager area)))
       ;; A menu style or status bar can refresh before the application

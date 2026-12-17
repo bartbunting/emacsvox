@@ -434,12 +434,23 @@ Keep the original screen intact for explicit review."
                       (1- height) height)
           :window (or top bottom) :direct direct)))
 
+(defun emacsvox-eat--same-window-p (before after)
+  "Check the window in AFTER against any known identity in BEFORE."
+  (or (null (plist-get before :window))
+      (equal (plist-get before :window) (plist-get after :window))))
+
 (defun emacsvox-eat--same-area-p (before after)
   "Whether application areas BEFORE and AFTER still agree."
   (and (= (plist-get before :top) (plist-get after :top))
        (= (plist-get before :bottom) (plist-get after :bottom))
-       (or (null (plist-get before :window))
-           (equal (plist-get before :window) (plist-get after :window)))))
+       (emacsvox-eat--same-window-p before after)))
+
+(defun emacsvox-eat--window-changed-p (old new)
+  "Whether a previously identified window in OLD has changed in NEW."
+  (and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
+       (let ((area (or (plist-get old :pager) (emacsvox-eat--application-area old))))
+         (and (plist-get area :window)
+              (not (emacsvox-eat--same-window-p area (emacsvox-eat--application-area new)))))))
 
 (defun emacsvox-eat--sequence-change (old new)
   "Return the smallest changed span between OLD and NEW sequences.

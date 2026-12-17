@@ -350,21 +350,18 @@ reaches this advice."
   "Current Eat targets that receive native after advice.")
 
 (defun emacsvox-eat--remember-alternate-submit ()
-  "Remember the visible display for a single eligible Return in a shell."
+  "Remember eligible alternate replies and commands that replace the display."
   (when (and (not emacsvox-eat--alternate-multiline-input-p)
              (eq emacsvox-eat-application-profile 'terminal)
              (not (eq emacsvox-eat--output-skip-row-p 'protected))
              (not emacsvox-eat--secure-input-active-p)
              (emacsvox-eat--automatic-eligible-p)
-             (if (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
-                 emacsvox-eat--alternate-screen-output
-               ;; A direct pager takes over the display after Return.
-               (when-let* ((input (emacsvox-eat--alternate-shell-input
-                                   emacsvox-eat--screen-snapshot)))
-                 (string-prefix-p "less " input))))
+             (or (not (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
+                 emacsvox-eat--alternate-screen-output))
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
     (let* ((screen emacsvox-eat--screen-snapshot)
+           (alternate (plist-get screen :alternate-screen))
            (command "clear")
            (prompt
             (if (bound-and-true-p eat--line-mode)
@@ -374,8 +371,12 @@ reaches this advice."
                                     command))
                     (emacsvox-eat--alternate-prompt screen)))
               (emacsvox-eat--alternate-prompt screen command))))
-      (setq emacsvox-eat--alternate-submission
-            (if prompt (append (list :clear-prompt prompt) screen) screen))))
+      (cond
+       (prompt
+        (setq emacsvox-eat--alternate-submission (append (list :clear-prompt prompt) screen)))
+       ((or alternate (when-let* ((input (emacsvox-eat--alternate-shell-input screen)))
+                        (string-prefix-p "less " input)))
+        (setq emacsvox-eat--alternate-submission screen)))))
   (setq emacsvox-eat--alternate-multiline-input-p nil))
 
 (defun emacsvox-eat--interrupt-for-submit ()
