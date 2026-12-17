@@ -763,6 +763,10 @@ Other commands can interrupt speech internally while sending a key."
           (setq emacsvox-eat--pending-screen-baseline nil
                 emacsvox-eat--pending-alternate-screen-transitions nil
                 emacsvox-eat--pending-user-input-p nil)))
+      (when-let* ((area (emacsvox-eat--continuing-pager old new)))
+        (setq new (plist-put new :pager area))
+        ;; A notice answers this key without moving the document.
+        (when (plist-get area :notice) (emacsvox-eat--cancel-submission)))
       ;; The prompt and cursor can look identical in two windows.  Check
       ;; each observed switch, even if we switch back before settling.
       (when (and (eq emacsvox-eat-application-profile 'terminal)
@@ -775,8 +779,6 @@ Other commands can interrupt speech internally while sending a key."
               emacsvox-eat--input-start-row nil
               emacsvox-eat--input-row-offset nil
               emacsvox-eat--input-row-anchor nil))
-      (when-let* ((area (emacsvox-eat--continuing-pager old new)))
-        (setq new (plist-put new :pager area)))
       ;; A status row or menu style can refresh before the application moves.
       ;; Reserve the arrow until that move or its original deadline.
       (if (or (and navigation (emacsvox-eat--alternate-editing-p)

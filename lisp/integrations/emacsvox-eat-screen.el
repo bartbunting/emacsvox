@@ -409,6 +409,16 @@ The program title and clock can change without switching windows."
                            line))
     (list 'tmux (match-string 1 line) (match-string 2 line))))
 
+(defun emacsvox-eat--inverse-range-p (screen start end)
+  "Whether adjacent inverse runs cover START through END exclusive in SCREEN.
+Restoring part of a caption can split the highlighting into several runs."
+  (seq-some (lambda (run)
+              (when (and (<= (car run) start) (< start (cadr run))
+                         (memq 'inverse-like (plist-get (caddr run) :traits)))
+                (setq start (cadr run))
+                (>= start end)))
+            (plist-get screen :styles)))
+
 (defun emacsvox-eat--screen-caption (screen line &optional offset)
   "Identify a GNU Screen caption LINE at OFFSET or at the bottom of SCREEN.
 The default window number is padded.  Require a full inverse row so
@@ -419,11 +429,7 @@ ordinary numbered text remains part of the application."
              (= (string-width line) (car (plist-get screen :size))))
     (let* ((start (or offset (- (length (plist-get screen :text)) (length line))))
            (end (+ start (length line))))
-      (when (seq-some (lambda (run)
-                        (and (<= (car run) start)
-                             (>= (cadr run) end)
-                             (memq 'inverse-like (plist-get (caddr run) :traits))))
-                      (plist-get screen :styles))
+      (when (emacsvox-eat--inverse-range-p screen start end)
         (list 'screen (match-string 1 line))))))
 
 (defun emacsvox-eat--application-area (screen &optional direct)
@@ -448,6 +454,25 @@ Keep the original screen intact for explicit review."
                                      last)))
                       (1- height) height)
           :window (or top bottom) :direct direct)))
+
+(defun emacsvox-eat--bottom-notice-p (old new area)
+  "Check for a padded inverse message below or over AREA in NEW.
+GNU Screen can replace the caption or application prompt with a visual
+bell.  The cursor follows the message.  All rows above it must match OLD."
+  (when-let* (((not (plist-get area :direct)))
+              ((memq (car (plist-get area :window)) '(nil screen)))
+              ((plist-get new :alternate-screen))
+              (rows (plist-get new :rows))
+              ((= (1+ (plist-get new :cursor-row)) (length rows)
+                  (cdr (plist-get new :size))))
+              (line (car (last rows)))
+              (text (string-trim-right line))
+              ((string-prefix-p " " text))
+              ((< (string-width text) (plist-get new :cursor-column)))
+              (start (- (length (plist-get new :text)) (length line))))
+    (and (emacsvox-eat--inverse-range-p new start (+ start (length text)))
+         (not (plist-get (emacsvox-eat--application-area new) :window))
+         (equal (butlast rows) (butlast (plist-get old :rows))))))
 
 (defun emacsvox-eat--area-status-row (screen area)
   "Return the outer status row for AREA in SCREEN, if present."

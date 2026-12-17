@@ -2133,6 +2133,54 @@ the status above the shell."
       (:key up) "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\e[K\r\n:\e[K"
       (:wait 100) (:speech "one") (:sent "\r\r\r\e[A")))))
 
+(ert-deftest emacsvox-eat-pager-replay-visual-bell ()
+  "A visual bell can cover the prompt or caption until the next key.
+Recover scrolling only in the original window.  A restored caption
+can have adjacent runs with different styles."
+  (dolist (layout '(caption hidden switch))
+    (ert-info ((format "Layout %S" layout))
+      (let ((hidden (eq layout 'hidden))
+            (switch (eq layout 'switch)))
+        (emacsvox-eat-test--replay
+         40 (if hidden 5 6)
+         (append
+          (emacsvox-eat-test--pager-start (if hidden "" "0 shell"))
+          '((:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n(END)"
+            (:wait 100) (:speech "five") (:key ?\r))
+          (list (concat (if hidden "\e[5;1H" "\e[6;1H")
+                        "\e[7m  Limit  \e[m  \e[2D")
+                '(:wait 1200) '(:speech) '(:key up))
+          (unless hidden
+            (list (concat "\e[6;1H\e[7m" (if switch "1" "0") " shell"
+                          "\e[1m" (make-string 33 ?\s) "\e[m\e[5;6H")))
+          (list "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\e[K\r\n:\e[K"
+                '(:wait 100) (if switch '(:speech) '(:speech "one"))
+                '(:key ?\r)
+                "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n(END)"
+                '(:wait 100) (if switch '(:speech) '(:speech "five"))
+                '(:sent "\r\r\r\e[A\r"))))))))
+
+(ert-deftest emacsvox-eat-pager-replay-page-after-notice ()
+  "Restoring the prompt under a visual bell cannot confirm a partial page."
+  (emacsvox-eat-test--replay
+   40 5
+   (append
+    (emacsvox-eat-test--pager-start "")
+    '((:key up) "\r\e[7m  Limit  \e[m" (:wait 100) (:speech)
+      (:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\e[5;1H:\e[K" (:wait 100) (:speech)
+      "\e[3;1Hseven\e[K\r\neight\e[K\e[5;2H" (:wait 100)
+      (:speech "five\nsix\nseven\neight") (:sent "\r\e[A ")))))
+
+(ert-deftest emacsvox-eat-pager-replay-notice-needs-unchanged-document ()
+  "A message on a changed display must not preserve the old pager."
+  (emacsvox-eat-test--replay
+   40 5
+   (append
+    (emacsvox-eat-test--pager-start "")
+    '((:key ?\r) "\e[Hother\e[K\e[5;1H\e[7m  Notice  \e[m" (:wait 100) (:speech)
+      (:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:\e[K"
+      (:wait 100) (:speech) (:sent "\r\r\r")))))
+
 (ert-deftest emacsvox-eat-pager-replay-search ()
   "Search input owns Space and Enter until the navigation prompt returns.
 Even a one-line search result is not a request to read the bottom line."

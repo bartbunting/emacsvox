@@ -963,10 +963,19 @@ The opening prompt can show FILENAME."
     body))
 
 (defun emacsvox-eat--continuing-pager (old new)
-  "Follow the same pager from OLD to NEW, suspending navigation during search."
+  "Follow the same pager from OLD to NEW through a search or visual bell."
   (when-let* ((area (plist-get old :pager))
-              ((equal (plist-get old :size) (plist-get new :size)))
-              (current (emacsvox-eat--application-area new (plist-get area :direct)))
+              ((equal (plist-get old :size) (plist-get new :size))))
+    (if (and (or (plist-get area :notice)
+                 (plist-get emacsvox-eat--alternate-submission :pager-action))
+             (emacsvox-eat--bottom-notice-p old new area))
+        ;; Keep the original bounds and window for checking the next key.
+        (plist-put (copy-sequence area) :notice t)
+      (emacsvox-eat--visible-pager old new area))))
+
+(defun emacsvox-eat--visible-pager (old new area)
+  "Check the current pager prompt in NEW against AREA from OLD."
+  (when-let* ((current (emacsvox-eat--application-area new (plist-get area :direct)))
               ((emacsvox-eat--same-area-p area current))
               (body (emacsvox-eat--pager-document new current))
               (prompt (emacsvox-eat--pager-prompt new)))
@@ -1028,7 +1037,8 @@ document can be half a redraw.  Ignore unchanged blank margins when
 checking the extent of the change, but keep them in the spoken page."
   (or (plist-get action :filename)
       (plist-get action :prompt-cleared)
-      (not (equal prompt (emacsvox-eat--pager-prompt before)))
+      (and (not (plist-get (plist-get action :area) :notice))
+           (not (equal prompt (emacsvox-eat--pager-prompt before))))
       (when-let* ((span (emacsvox-eat--sequence-change old body))
                   (start (plist-get span :start))
                   (end (plist-get span :old-end)))
