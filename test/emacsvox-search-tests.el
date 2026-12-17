@@ -65,13 +65,18 @@
     (should emacsvox-speak-messages)
     (should-not inhibit-message)))
 
-(ert-deftest emacsvox-replace-highlight-always-speaks-line ()
-  "Replacement highlighting speaks its line for every invocation."
-  (let (events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'speak-line events))))
-      (emacsvox--advice-replace-highlight-after))
-    (should (equal events '(speak-line)))))
+(ert-deftest emacsvox-replace-highlight-reviews-the-proposed-line ()
+  "A standalone replacement preview reads the match and preserves point."
+  (require 'replace)
+  (with-temp-buffer
+    (insert "draft one\nnext line")
+    (let ((query-replace-highlight t) (query-replace-lazy-highlight nil)
+          (replace-overlay nil) (emacsvox-use-icons nil) (tts-quiet nil) spoken)
+      (cl-letf (((symbol-function 'tts--speak)
+                 (lambda (text) (push text spoken))))
+        (replace-highlight 1 6 1 (point-max) "draft" nil nil nil))
+      (should (= (point) (point-max)))
+      (should (equal spoken '("draft one"))))))
 
 (ert-deftest emacsvox-nonincremental-search-ignores-no-hit-and-zero-count ()
   "Neither a nil result nor zero requested matches announces a hit."
@@ -1092,6 +1097,47 @@
           (should (equal (buffer-string) "draft new\nsecond line\n"))
           (should-not unread-command-events)
           (should (equal spoken '(("draft one" core (focus-entered))))))))))
+
+(ert-deftest emacsvox-replace-graphical-reads-only-pending-decisions ()
+  "Compare automatic edits, real questions and editable replacements."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (pcase-dolist
+        (`(,kind ,replacement ,keys ,line ,previews)
+         '((interactive "final" "dr.ft\rfinal\r" "final" nil)
+           (automatic "final" "" "final" nil)
+           (script "final" "" "final" nil)
+           (escaped "final \\\\?" "" "final \\?" nil)
+           (query "final" "!" "final" ("draft one"))
+           (editable "final \\?" "z\rz\r" "final z" ("draft one" "draft two"))))
+      (ert-info ((symbol-name kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "draft one\ndraft two\n")
+          (goto-char 1)
+          (let ((query-replace-highlight t) (query-replace-lazy-highlight nil)
+                (query-replace-defaults nil) (query-replace-history nil)
+                (unread-command-events (string-to-list keys))
+                (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+                (submit (symbol-function 'emacsvox-aural-submit))
+                lines statuses)
+            (cl-letf (((symbol-function 'tts--speak) #'ignore)
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest args)
+                         (pcase (plist-get args :occasion)
+                           ('navigation (push text lines))
+                           ('state-change (push text statuses)))
+                         (apply submit text args))))
+              (pcase kind
+                ('interactive (call-interactively #'replace-regexp))
+                ('script (replace-regexp "dr.ft" replacement))
+                ('query (funcall-interactively 'query-replace-regexp "dr.ft" replacement))
+                (_ (funcall-interactively 'replace-regexp "dr.ft" replacement))))
+            (should-not unread-command-events)
+            (should (equal (buffer-string) (concat line " one\n" line " two\n")))
+            (should (equal (nreverse lines) previews))
+            (should (equal statuses (unless (eq kind 'script)
+                                      '("Replaced 2 occurrences"))))))))))
 
 (ert-deftest emacsvox-query-replace-graphical-count-comes-from-finished-command ()
   "Compare the actual edits, including undo and skipped matches, with the report."

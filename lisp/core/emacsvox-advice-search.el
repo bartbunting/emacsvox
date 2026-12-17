@@ -54,7 +54,8 @@
 (defvar menu-bar-last-search-type)
 
 (defvar emacsvox-replace--prompt-state nil
-  "Non-nil during query replacement.
+  "Current replacement context, or nil outside replacement.
+`automatic' needs no decision unless the template asks for editing.
 `private' protects one match.  `private-query' protects every match.")
 
 (defun emacsvox-search--private-p (string)
@@ -166,11 +167,31 @@ so remember intervening public matches there too."
               (gethash start emacsvox-replace--saved-matches))
         nil)))))
 
+(defun emacsvox-replace--read-line (start end)
+  "Read the proposed match from START to END on its first line."
+  (let ((emacsvox-speak--line-highlight
+         (when-let* (((and start end (bound-and-true-p query-replace-highlight)))
+                     (voice (tts-get-voice-for-face 'query-replace)))
+           (list start end voice)))
+        (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+        (emacsvox-aural-submission-occasion 'navigation))
+    (save-excursion
+      (when start (goto-char start))
+      (emacsvox-speak-line))))
+
 (defun emacsvox-replace--copy-around (original text fixed literal noedit data &rest args)
   "Keep masks when ORIGINAL reuses parts of a match.
 TEXT, FIXED, LITERAL, NOEDIT, DATA and ARGS have the meanings used by
 `replace-match-maybe-edit'.  Emacs leaves the new bounds in match data,
 even when replacing backwards."
+  ;; Automatic Replace Regexp can still ask for input.  Only the expanded
+  ;; template tells us whether an unescaped \\? opens a prompt here.
+  (when (and (eq emacsvox-replace--prompt-state 'automatic)
+             (not literal) (not noedit)
+             (string-match-p (rx (or string-start (not (any "\\"))) (* "\\\\") "\\?")
+                             text))
+    (emacsvox-replace--read-line (car data) (cadr data)))
   (let* ((protected (emacsvox-replace--protected-match-p data))
          (restored (emacsvox-replace--undo-copy text data protected)))
     (if (not (or restored protected))
@@ -202,8 +223,9 @@ even when replacing backwards."
          (query (nth 2 arguments))
          (emacsvox-replace--saved-matches (when query (make-hash-table :test #'eql)))
          (emacsvox-replace--prompt-state
-          (when query
-            (if (emacsvox-search--private-p (car arguments)) 'private-query 'query)))
+          (cond ((not query) 'automatic)
+                ((emacsvox-search--private-p (car arguments)) 'private-query)
+                (t 'query)))
          (emacsvox--replacement-status
           (when (and (memq command '(query-replace query-replace-regexp
                                      map-query-replace-regexp replace-string replace-regexp
@@ -225,24 +247,20 @@ even when replacing backwards."
     result))
 
 (defun emacsvox--advice-replace-highlight-after (&optional start end &rest _)
-  "Read the line containing the start of the match from START to END."
-  (if (eq emacsvox-replace--prompt-state 'private-query)
-      (emacsvox-isearch--present (emacsvox-search--hidden-hit start) nil 'focus-entered)
+  "Read a proposed match from START to END when a decision is pending."
+  (cond
+   ;; Emacs also highlights the first match of an automatic replacement
+   ;; before checking whether its template needs editing.
+   ((eq emacsvox-replace--prompt-state 'automatic) nil)
+   ((eq emacsvox-replace--prompt-state 'private-query)
+    (emacsvox-isearch--present (emacsvox-search--hidden-hit start) nil 'focus-entered))
+   (t
     (when (and emacsvox-replace--prompt-state start end)
       (setq emacsvox-replace--prompt-state
             (if (emacsvox-search--private-p
                  (emacsvox-aural-source-substring start end))
                 'private 'query)))
-    (let ((emacsvox-speak--line-highlight
-           (when-let* (((and start end (bound-and-true-p query-replace-highlight)))
-                       (voice (tts-get-voice-for-face 'query-replace)))
-             (list start end voice)))
-          (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
-          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
-          (emacsvox-aural-submission-occasion 'navigation))
-      (save-excursion
-        (when start (goto-char start))
-        (emacsvox-speak-line)))))
+    (emacsvox-replace--read-line start end))))
 
 (defun emacsvox-replace--protect-key-prompt (args)
   "Keep captured text from a protected match out of the key prompt in ARGS.
