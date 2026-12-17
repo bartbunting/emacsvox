@@ -191,6 +191,53 @@
               (should (equal (gethash key saved) metadata)))))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-epub-shelf-respects-an-open-editor ()
+  "Opening, refreshing and saving preserve a visiting buffer and its edits."
+  (let* ((directory (file-name-as-directory (make-temp-file "shelf-" t)))
+         (emacsvox-epub-library-directory directory)
+         (emacsvox-epub-db-file (expand-file-name ".bookshelf.bsf" directory))
+         (emacsvox-epub-db (make-hash-table :test #'equal))
+         (file (expand-file-name "test.epub" directory))
+         (key (shell-quote-argument file))
+         (tts-quiet t)
+         editor)
+    (unwind-protect
+        (with-temp-buffer
+          (with-temp-file file)
+          (puthash key (make-emacsvox-epub-metadata :title "Alpha" :author "Brown")
+                   emacsvox-epub-db)
+          (with-temp-file emacsvox-epub-db-file (print emacsvox-epub-db (current-buffer)))
+          (setq editor (find-file-noselect emacsvox-epub-db-file))
+          (emacsvox-epub-mode)
+          (should (buffer-live-p editor))
+          (funcall-interactively (key-binding "b") emacsvox-epub-db-file)
+          (should (buffer-live-p editor))
+          (call-interactively (key-binding (kbd "M-s")))
+          (should (buffer-live-p editor))
+          (with-current-buffer editor
+            (goto-char (point-max))
+            (insert "unsaved changes"))
+          (let ((disk (with-temp-buffer
+                        (insert-file-contents emacsvox-epub-db-file) (buffer-string)))
+                (text (with-current-buffer editor (buffer-string)))
+                (rows (buffer-string)))
+            (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+                      ((symbol-function 'delete-file)
+                       (lambda (&rest _) (ert-fail "Deletion while the shelf was being edited"))))
+              (dolist (keys '("M-s" "C-x C-s" "C-x C-q" "d" "c" "C-k"))
+                (let ((err (should-error (call-interactively (key-binding (kbd keys)))
+                                         :type 'user-error)))
+                  (should (equal "Shelf has unsaved edits" (error-message-string err))))
+                (should (gethash key emacsvox-epub-db))
+                (should (equal rows (buffer-string)))
+                (should (equal disk (with-temp-buffer
+                                      (insert-file-contents emacsvox-epub-db-file) (buffer-string))))
+                (should (buffer-modified-p editor))
+                (should (equal text (with-current-buffer editor (buffer-string))))))))
+      (when (buffer-live-p editor)
+        (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))
+      (delete-directory directory t))))
+
 (defun emacsvox-test--shelf-command (key &optional prefix)
   "Run KEY with PREFIX in the shelf and collect speech, plans and history."
   (let ((shelf (current-buffer)))

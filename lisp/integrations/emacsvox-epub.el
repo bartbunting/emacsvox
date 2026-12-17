@@ -728,6 +728,7 @@ Optional interactive prefix arg author-first prints author at the
   (interactive)
   (unless (eq major-mode 'emacsvox-epub-mode)
     (error "Not in the EPub Bookshelf."))
+  (emacsvox-epub--shelf-editor)
   (emacsvox-epub-bookshelf-load)
   (emacsvox-epub-bookshelf-update)
   (emacsvox-epub-bookshelf-redraw)
@@ -804,6 +805,7 @@ Letters do not insert themselves; instead, they are commands.
 
 (defun emacsvox-epub-bookshelf-update ()
   "Update bookshelf metadata."
+  (emacsvox-epub--shelf-editor)
   (let ((updated nil)
         (filename nil))
     (cl-loop
@@ -856,6 +858,7 @@ Interactive prefix arg `overwrite' will overwrite existing file."
 Interactive prefix arg searches recursively in directory."
   (interactive "DAdd books from Directory: \nP")
   
+  (emacsvox-epub--shelf-editor)
   (let ((updated 0)
         (filename nil))
     (cl-loop
@@ -883,6 +886,7 @@ Interactive prefix arg searches recursively in directory."
   (let* ((book (emacsvox-epub-make-epub file))
          (key (shell-quote-argument (emacsvox-epub-path book)))
          (title (emacsvox-epub-title book)))
+    (emacsvox-epub--shelf-editor)
     (puthash key (make-emacsvox-epub-metadata
                   :title title :author (emacsvox-epub-author book))
              emacsvox-epub-db)
@@ -923,6 +927,7 @@ Interactive prefix arg searches recursively in directory."
 Interactive prefix arg searches recursively in directory."
   (interactive "DRemove Directory: \nP")
   
+  (emacsvox-epub--shelf-editor)
   (let ((updated 0)
         (filename nil))
     (cl-loop
@@ -946,6 +951,7 @@ No book files are deleted."
   (interactive)
   (when-let* ((book (get-text-property (point) 'epub))
               ((gethash book emacsvox-epub-db)))
+    (emacsvox-epub--shelf-editor)
     (let ((neighbour (or (emacsvox-epub--adjacent-book nil)
                          (emacsvox-epub--adjacent-book t))))
       (remhash book emacsvox-epub-db)
@@ -970,6 +976,7 @@ No book files are deleted."
   (when
       (or (not (called-interactively-p 'interactive))
           (y-or-n-p "Clear bookshelf?"))
+    (emacsvox-epub--shelf-editor)
     (clrhash emacsvox-epub-db)
     (setq header-line-format
           (propertize "EPub Bookshelf" 'face 'bold))
@@ -977,34 +984,44 @@ No book files are deleted."
     (emacsvox-epub-bookshelf-redraw)
     (message "Cleared bookshelf.")))
 
+(defun emacsvox-epub--shelf-editor (&optional file)
+  "Return the buffer visiting FILE or the current shelf, refusing unsaved edits."
+  (when-let* ((editor (find-buffer-visiting (or file emacsvox-epub-db-file))))
+    (when (buffer-modified-p editor)
+      (user-error "Shelf has unsaved edits"))
+    editor))
+
+(defun emacsvox-epub--read-shelf (file)
+  "Read the saved bookshelf in FILE without disturbing a visiting buffer."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (read (current-buffer))))
+
 (defun emacsvox-epub-bookshelf-save ()
   "Save bookshelf metadata."
   (interactive)
-  
-  (let ((buff (find-file-noselect emacsvox-epub-db-file))
-        (emacsvox-speak-messages nil)
-        (print-length  nil)
-        (print-level nil))
-    (save-current-buffer
-      (set-buffer buff)
-      (setq buffer-undo-list  t)
-      (erase-buffer)
-      (print  emacsvox-epub-db  buff)
-      (save-buffer buff)
-      (kill-buffer buff)
-      (when (called-interactively-p 'interactive)
-        (emacsvox-icon 'save-object)))))
+  (let* ((editor (emacsvox-epub--shelf-editor))
+         (books emacsvox-epub-db)
+         (inhibit-message t)
+         (print-length nil)
+         (print-level nil)
+         (buffer (or editor (find-file-noselect emacsvox-epub-db-file))))
+    (with-current-buffer buffer
+      (save-restriction
+        (widen)
+        (atomic-change-group
+          (erase-buffer)
+          (print books (current-buffer))
+          (save-buffer))))
+    (unless editor (kill-buffer buffer)))
+  (when (called-interactively-p 'interactive)
+    (emacsvox-icon 'save-object)))
 
 (defun emacsvox-epub-bookshelf-load ()
   "Load bookshelf metadata from disk."
   (interactive)
-  
   (when (file-exists-p emacsvox-epub-db-file)
-    (let ((buffer (find-file-noselect emacsvox-epub-db-file)))
-      (with-current-buffer buffer
-        (goto-char (point-min))
-        (setq emacsvox-epub-db (read buffer)))
-      (kill-buffer buffer))))
+    (setq emacsvox-epub-db (emacsvox-epub--read-shelf emacsvox-epub-db-file))))
 
 (defun emacsvox-epub-bookshelf-open (bookshelf)
   "Load bookshelf metadata from specified bookshelf."
@@ -1015,12 +1032,8 @@ No book files are deleted."
                     nil t nil
                     #'(lambda (s) (string-match "\\.bsf\\'" s)))))
   
-  (let ((buffer (find-file-noselect bookshelf))
-        (bookshelf-name  (substring (file-name-nondirectory bookshelf) 0 -4)))
-    (with-current-buffer buffer
-      (goto-char (point-min))
-      (setq emacsvox-epub-db (read buffer)))
-    (kill-buffer buffer)
+  (let ((bookshelf-name (file-name-base bookshelf)))
+    (setq emacsvox-epub-db (emacsvox-epub--read-shelf bookshelf))
     (emacsvox-epub-bookshelf-redraw)
     (setq header-line-format
           (propertize
@@ -1273,6 +1286,7 @@ A prefix gives the number of books to move.  Zero reviews the current book."
      ((null file) (error "No EPub under point."))
      (t (when (y-or-n-p
                (format "Delete %s" file))
+          (emacsvox-epub--shelf-editor)
           (delete-file (emacsvox-epub-shell-unquote file))
           (emacsvox-epub-bookshelf-refresh)
           (emacsvox-icon 'delete-object))))))
