@@ -58,6 +58,7 @@
 (defvar markdown-regex-gfm-code-block-open)
 (defvar markdown-regex-tilde-fence-begin)
 (declare-function markdown-code-block-at-point-p "markdown-mode")
+(declare-function markdown-cur-list-item-bounds "markdown-mode")
 (declare-function markdown-get-enclosing-fenced-block-construct "markdown-mode")
 (declare-function markdown-heading-at-point "markdown-mode")
 (declare-function markdown-outline-level "markdown-mode")
@@ -919,6 +920,47 @@ When reading mode is active, strip markup from speech."
           (emacsvox-markdown-facts-at-point event 'structural)
           occasion)))))
  (push (list target :after advice-function) emacsvox-markdown--advice))
+
+(defun emacsvox-markdown--present-task-change (start)
+  "Read the changed checkbox and item at START, even from a continuation."
+  (save-excursion
+    (save-match-data
+      (goto-char start)
+      (when (and (looking-at markdown-regex-list) (match-beginning 4))
+        (let* ((box (1+ (match-beginning 4)))
+               (body (match-end 4))
+               (facts (emacsvox-markdown--prose-facts 'state-changed nil))
+               (state (plist-get facts :markdown-task-state))
+               (label (capitalize (symbol-name state)))
+               (source (emacsvox-aural-source-substring box (1+ box)))
+               (item (emacsvox-aural-source-substring body (line-end-position))))
+          (set-text-properties 0 (length label) (text-properties-at 0 source) label)
+          (remove-text-properties 0 (length label) '(auditory-icon nil) label)
+          (when (and emacsvox-markdown-reading-mode (not (emacsvox-markdown--code-at-point)))
+            (setq item (emacsvox-markdown--table-plain-text
+                        (emacsvox-aural--describe-passwords item))))
+          (emacsvox-markdown--submit-text
+           (string-trim-right (concat label " " item)) facts 'state-change nil '(button)))))))
+
+(defun emacsvox--advice-markdown-toggle-gfm-checkbox-around (original &rest arguments)
+  "Report the result of ORIGINAL with ARGUMENTS for interactive checkbox edits."
+  (let* ((start (car (markdown-cur-list-item-bounds)))
+         (result (apply original arguments)))
+    ;; Consume the outer activation only when Markdown changed a checkbox.
+    ;; Other buttons and the other actions of `markdown-do' keep their cues.
+    (cond
+     ((and start result
+           (or (ems-interactive-p 'markdown-toggle-gfm-checkbox)
+               (ems-interactive-p 'markdown-do)
+               (ems-interactive-p 'push-button)))
+      (emacsvox-markdown--present-task-change start))
+     ((ems-interactive-p 'markdown-toggle-gfm-checkbox)
+      (emacsvox-markdown--submit-text
+       "No checkbox" '(:role markdown-content :events (operation-failed)) 'inspection)))
+    result))
+
+(push '(markdown-toggle-gfm-checkbox :around emacsvox--advice-markdown-toggle-gfm-checkbox-around)
+      emacsvox-markdown--advice)
 
 (defun emacsvox-markdown--operation-message (target)
   "Return the completion message for Markdown operation TARGET."
