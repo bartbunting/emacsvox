@@ -2257,6 +2257,50 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                (should (eq (plist-get facts :org-action) 'refile-target))
                (should (memq 'focus-entered (plist-get facts :events)))))))))))
 
+(ert-deftest emacsvox-org-agenda-refile-visit-keeps-the-agenda ()
+  "C-u C-c C-w visits the chosen heading without deleting or refreshing rows."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (org-agenda-bulk-mark)
+     (let* ((agenda (current-buffer))
+            (tick (buffer-chars-modified-tick))
+            (marks (copy-sequence org-agenda-bulk-marked-entries))
+            (target (with-current-buffer source
+                      (goto-char 1)
+                      (save-excursion
+                        (search-forward "Destination")
+                        (list "Destination" buffer-file-name "" (line-beginning-position)))))
+            (unread-command-events (list ?\r)))
+       (should marks)
+       (cl-letf (((symbol-function 'org-refile-get-location)
+                  (lambda (prompt buffer &rest _)
+                    (should (equal prompt "Goto"))
+                    (should (eq buffer source))
+                    target)))
+         (pcase-let* ((`(,wire ,plans)
+                       (emacsvox-test--org-command-output (key-binding (kbd "C-c C-w")) '(4)))
+                      (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+           (should (eq (window-buffer) source))
+           (should (= (window-point) (nth 3 target)))
+           (should-not (buffer-modified-p source))
+           (with-current-buffer agenda
+             (should (= tick (buffer-chars-modified-tick)))
+             (should (equal marks org-agenda-bulk-marked-entries)))
+           (should (equal (emacsvox-test--org-queued-words wire) '("Destination")))
+           (should (string-search "/large-movement." wire))
+           (should-not (string-search "/yank-object." wire))
+           (should (eq (plist-get facts :org-action) 'refile-target))))))))
+
+(ert-deftest emacsvox-org-agenda-refile-visit-requires-an-entry ()
+  "A visit on the agenda header still gives Org's own error."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (goto-char (point-min))
+     (should-error (emacsvox-test--org-command-output 'org-agenda-refile '(4)) :type 'user-error)
+     (should-not (buffer-modified-p source)))))
+
 (ert-deftest emacsvox-org-refile-completion-matches-the-insertion ()
   "Verify moves, copies and a running clock against real source and target text."
   (dolist (step '((org-refile nil refile-completed) (org-refile 2 refile-completed)

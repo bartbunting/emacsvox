@@ -2773,6 +2773,8 @@ while Org owns the single `open-object' cue confirming the transition."
             #'emacsvox--advice-org-refile-goto-last-stored-around
             '((name . emacsvox)))
 
+(declare-function org-agenda-error "org-agenda" ())
+
 (defun emacsvox-org--refile (original arguments agenda)
   "Call ORIGINAL with ARGUMENTS and distinguish visits, copies and moves.
 AGENDA is non-nil for a command issued from the agenda."
@@ -2790,7 +2792,14 @@ AGENDA is non-nil for a command issued from the agenda."
           (cons (lambda () (setq inserted (point-marker) copy org-refile-keep))
                 (bound-and-true-p org-after-refile-insert-hook)))
          (emacsvox-speak-messages nil))
-    (prog1 (apply original arguments)
+    (prog1
+        (if (and agenda (equal prefix '(4)))
+            ;; Agenda removes entries and restores the file's former point
+            ;; even for a visit.  Let Org visit from the unchanged agenda.
+            (let ((mark-active nil))
+              (unless (buffer-live-p source) (org-agenda-error))
+              (org-refile prefix source (nth 1 arguments)))
+          (apply original arguments))
       (cond
        ((member prefix '(0 (64)))
         (emacsvox-org--submit-text
