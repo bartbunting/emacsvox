@@ -747,15 +747,25 @@
                         (if interface
                             (emacsvox-aural-change-feedback-lifetime)
                           (completing-read "Ordinary choice: " '("First" "Second") nil t)))
-                      (should (cl-some (lambda (plan)
-                                        (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :role)
-                                            'candidate)) observed))
-                      (dolist (cue '(open-object close-object))
-                        (should (cl-some
-                                 (lambda (plan)
-                                   (cl-find cue (append (emacsvox-aural-concrete-plan-before plan)
-                                                        (emacsvox-aural-concrete-plan-after plan))
-                                            :key #'emacsvox-aural-concrete-action-cue)) observed)))
+                      (let ((accepted
+                             (cl-loop for plan in observed
+                                      for facts = (emacsvox-aural-concrete-plan-facts plan)
+                                      when (memq 'accepted (plist-get facts :events))
+                                      collect plan))
+                            (cues
+                             (cl-loop for plan in observed
+                                      append (mapcar
+                                              #'emacsvox-aural-concrete-action-cue
+                                              (append (emacsvox-aural-concrete-plan-before plan)
+                                                      (emacsvox-aural-concrete-plan-after plan))))))
+                        ;; Return confirms the accepted choice once on exit.
+                        (should (length= accepted 1))
+                        (should (eq (plist-get (emacsvox-aural-concrete-plan-facts
+                                                (car accepted)) :role)
+                                    'candidate))
+                        (should (memq 'open-object cues))
+                        (should (= (cl-count 'complete cues) 1))
+                        (should-not (memq 'close-object cues)))
                       (should (eq (not (null emacsvox-aural-presentation-history)) retain))
                       (dolist (plan observed)
                         (should (eq (not (null (plist-get (emacsvox-aural-concrete-plan-context plan)
