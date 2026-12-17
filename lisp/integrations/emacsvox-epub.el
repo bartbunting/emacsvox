@@ -845,18 +845,25 @@ Letters do not insert themselves; instead, they are commands.
             (split-string (buffer-substring (point-min)
                                             (point-max))
                           "\n"))))
+
 (defun emacsvox-epub-bookshelf-rename (name &optional overwrite)
-  "Saves current bookshelf to  specified name.
-Interactive prefix arg `overwrite' will overwrite existing file."
+  "Copy the current shelf to NAME without switching to the copy.
+A prefix argument OVERWRITE replaces an existing copy."
   (interactive "sBookshelf Name: \nP")
-  
-  (setq name (format "%s.bsf" name))
-  (let ((bookshelf
-         (expand-file-name ".bookshelf.bsf" emacsvox-epub-library-directory))
-        (bsf (expand-file-name name emacsvox-epub-bookshelf-directory)))
-    (when (and overwrite (file-exists-p bsf)) (delete-file bsf))
-    (copy-file bookshelf bsf)
-    (message "Copied current bookshelf to %s" name)))
+  (let* ((filename (concat name ".bsf"))
+         (target (expand-file-name filename emacsvox-epub-bookshelf-directory)))
+    (when (file-equal-p emacsvox-epub-db-file target)
+      (user-error "Already the current shelf"))
+    (emacsvox-epub--shelf-editor target)
+    (make-directory emacsvox-epub-bookshelf-directory t)
+    ;; A failed copy must leave the previous list intact.
+    (let ((temp (make-temp-file (expand-file-name ".shelf-" (file-name-directory target)))))
+      (unwind-protect
+          (progn
+            (copy-file emacsvox-epub-db-file temp t)
+            (rename-file temp target (and overwrite t)))
+        (when (file-exists-p temp) (delete-file temp))))
+    (message "Copied current bookshelf to %s" filename)))
 
 (defun emacsvox-epub-bookshelf-add-directory (directory &optional recursive)
   "Add EPubs found in specified directory to the bookshelf.
