@@ -1366,23 +1366,50 @@ BACKWARD means to start from the top of the current message."
    notmuch-show-previous-button)
  #'emacsvox-notmuch--speak-show-button)
 
-(defvar emacsvox-notmuch--part-default-feedback-owner nil
-  "Non-nil while a part button owns feedback for its nested default action.")
+(defvar emacsvox-notmuch--observe-part-save nil
+  "Function receiving a boolean for each MIME save during a Notmuch command.")
+
+(defun emacsvox--advice-notmuch-part-save-result (file)
+  "Report whether the MIME save wrote FILE and return its original result."
+  (when emacsvox-notmuch--observe-part-save
+    (funcall emacsvox-notmuch--observe-part-save (and file t)))
+  file)
+
+(push '(mm-save-part :filter-return emacsvox--advice-notmuch-part-save-result)
+      emacsvox-notmuch--advice)
 
 (defun emacsvox-notmuch--part-action-around
-    (target action original arguments)
-  "Confirm ACTION performed by TARGET on the current MIME part.
-Call ORIGINAL once with ARGUMENTS and preserve its result."
-  (let ((part
-         (or
-          (ignore-errors (notmuch-show-get-part-properties))
-          (emacsvox-notmuch--part-at-point (button-at (point)))))
-        (result (apply original arguments)))
-    (when (and part (not emacsvox-notmuch--part-default-feedback-owner)
-               (ems-interactive-p target)
-               (or (not (eq action 'save)) result))
-      (emacsvox-notmuch--part-action-feedback action part))
-    result))
+    (target action original arguments &optional button)
+  "Confirm what TARGET did to the current part or BUTTON.
+Call ORIGINAL once with ARGUMENTS.  When viewing falls back to saving,
+use the save result instead of the requested ACTION."
+  (if (or emacsvox-notmuch--observe-part-save
+          (not (eq ems--interactive-fn-name target)))
+      (apply original arguments)
+    (let* ((part (if button (emacsvox-notmuch--part-at-point button)
+                   (or (ignore-errors (notmuch-show-get-part-properties))
+                       (emacsvox-notmuch--part-at-point (button-at (point))))))
+           (before (and button (button-get button :notmuch-part-hidden)))
+           (save-result nil)
+           ;; A button may call the view or save command interactively.
+           ;; Keep the outer command responsible for one confirmation.
+           (emacsvox-notmuch--observe-part-save
+            (lambda (written) (setq save-result (if written 'save 'declined))))
+           (result (apply original arguments))
+           (after (and button (button-get button :notmuch-part-hidden))))
+      (when (and part
+                 (or (not (eq target 'push-button))
+                     (and action (eq before after)))
+                 (ems-interactive-p target))
+        (cond
+         ((not (eq before after))
+          (emacsvox-notmuch--part-visibility-feedback after part))
+         (save-result
+          (when (eq save-result 'save)
+            (emacsvox-notmuch--part-action-feedback 'save part)))
+         ((and action (or (eq action 'view) result))
+          (emacsvox-notmuch--part-action-feedback action part))))
+      result)))
 
 (defun emacsvox--advice-notmuch-show-save-part-around
     (original &rest arguments)
@@ -1444,30 +1471,13 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
 (defun emacsvox--advice-notmuch-show-part-button-default-around
     (original &rest arguments)
   "Confirm the default action on a Notmuch MIME-part button."
-  (let* ((button (or (car arguments) (button-at (point))))
-         (part (emacsvox-notmuch--part-at-point button))
-         (hidden-before
-          (and button (button-get button :notmuch-part-hidden)))
-         (action notmuch-show-part-button-default-action)
-         (emacsvox-notmuch--part-default-feedback-owner
-          (or emacsvox-notmuch--part-default-feedback-owner
-              (eq ems--interactive-fn-name 'notmuch-show-part-button-default)))
-         (result (apply original arguments)))
-    (when (and part
-               (ems-interactive-p 'notmuch-show-part-button-default))
-      (let ((hidden-after
-             (and button (button-get button :notmuch-part-hidden))))
-        (cond
-         ((not (eq hidden-before hidden-after))
-          (emacsvox-notmuch--part-visibility-feedback
-           hidden-after part))
-         ((and (eq action 'notmuch-show-save-part) result)
-          (emacsvox-notmuch--part-action-feedback 'save part))
-         ((memq action
-                '(notmuch-show-view-part
-                  notmuch-show-interactively-view-part))
-          (emacsvox-notmuch--part-action-feedback 'view part)))))
-    result))
+  (emacsvox-notmuch--part-action-around
+   (if (eq ems--interactive-fn-name 'push-button)
+       'push-button 'notmuch-show-part-button-default)
+   (pcase notmuch-show-part-button-default-action
+     ('notmuch-show-save-part 'save)
+     ((or 'notmuch-show-view-part 'notmuch-show-interactively-view-part) 'view))
+   original arguments (or (car arguments) (button-at (point)))))
 
 (push
  '(notmuch-show-part-button-default
