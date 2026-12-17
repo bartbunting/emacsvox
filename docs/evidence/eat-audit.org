@@ -872,7 +872,7 @@ redraw unrelated panes or its status bar. The independent output switch
 in =ffbd95cc1= starts off for each new process. The menu in =7ce10460e=
 leaves it out of Save defaults. Use ~C-e S o~ or
 ~M-x emacsvox-eat-toggle-alternate-screen-output~. See the
-[[file:../manual/chapters/eat.org::*Hear a shell inside tmux][tmux guide]] for limits and safe ways to review a quiet reply.
+[[file:../manual/chapters/eat.org::*Hear a shell inside tmux or GNU Screen][tmux guide]] for limits and safe ways to review a quiet reply.
 
 ** U-08. Medium. Empty Return in line mode. Workaround in 39a1edbc4.
 
@@ -946,3 +946,48 @@ imitates a prompt might receive a blank answer. Changed or conflicting
 prompts, wrapped commands, multiline input and ambiguous redraws can
 leave a reply silent. Check the cursor row before repeating input.
 Steps 4 and 5 above cover listening for editing, results and cues.
+
+* Shell and pager comparisons
+
+The first [[file:../eat-interaction-design.org::*First experiment][interaction experiment]] used Emacs 31.0.90 with compiled
+Emacsvox. The pinned EAT revision =c10a9b8d6= ran in semi-character
+mode and installed EAT 0.9.4 in character mode. Both passed the same
+checks in fresh graphical sessions with disposable terminals.
+
+- Bash and =less= 668 ran directly, in tmux 3.6 with the bar above,
+  below or hidden, and in GNU Screen 4.09.01 with the caption hidden,
+  customised or left at its default format. Each run checked typing,
+  movement, deletion, Tab completion and a reply. After =clear= the
+  tests checked the ready cue and the spoken prompt separately.
+- Opening a file and pressing Space each submitted one page. Down and
+  successive presses of Enter each submitted one new bottom line. Up
+  submitted one top line. Enter also submitted a search and dismissed
+  a failed search without announcing a scroll. Paging resumed afterwards.
+  Short files, a failed launch and the return to the shell were included.
+- Enter on a blank line gave the empty-line cue. Enter at the end of
+  the file left the last line quiet. GNU Screen displayed a visual bell
+  over the prompt or caption. After the bell, Up and Enter each read
+  the newly exposed line. A replay that switched windows while the
+  message was visible stayed quiet.
+- In separate checks, horizontal and vertical splits in both multiplexers
+  suppressed automatic page reading. This avoids reading an inactive
+  pane but leaves the active pane for review. Vim 9.1 retained movement
+  in Normal mode, literal input in Insert mode and the return to the
+  Terminal profile on exit in all three environments.
+
+For each EAT package, a separate replay sent the opening page, Space,
+Enter and Up through Omnivox 1.19.2 on Linux in all three layouts.
+Submission and dispatch identifiers matched one eSpeak synthesis and
+one playback completion per result on a null device. Listening with
+the desktop voice and checking interruption by ear remain open.
+
+Two timing runs compared the experiment with the original prototype
+on the same pinned EAT build. Each used the median of five trials.
+For 200 captures and comparisons of an unchanged 80 by 24 display,
+the experiment took 35 to 39 ms with 1,000 scrollback lines and 36 to
+39 ms with 50,000. Each trial submitted all 200 typing echoes and
+100 arrow results. Median time from key to submission was 0.62 to
+0.65 ms for typing and 6.1 to 7.1 ms for arrows, compared with 0.69
+to 0.70 ms and 6.6 to 6.9 ms respectively before the change. These
+replays delivered the redraw immediately and excluded the settling
+delay, synthesis and playback.

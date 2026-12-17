@@ -18,13 +18,38 @@ Keep the Terminal and Vim profiles. Let the active profile interpret the
 interaction. Share the evidence about the display, the safety checks and
 the standard ways of speaking results.
 
-Start by replaying today's behaviour across all three layouts. Test the
-shared design with a shell and =less=, then with =fzf= and =alsamixer=.
+The first experiment covers a shell and =less= in a single window.
 Keep Vim's command handling and both profiles' keys, settings and defaults
-intact during these experiments. The findings below describe the current
-prototype. The rest of the document proposes how to improve it.
+intact while testing the design with other applications.
 
-* Where today's decisions disagree
+** First experiment
+
+The [[file:../lisp/integrations/emacsvox-eat-screen.el][screen observer]] describes the application rows and any recognised
+outer window. The original redacted display remains available for
+review. A clock update leaves the action pending. A confirmed change
+of window cancels it.
+
+The [[file:../lisp/integrations/emacsvox-eat-output.el][pager]] uses the same document rows for opening a file, changing
+pages and scrolling by one line. It compares the result with the
+display at the key press, even when the prompt disappears between
+updates. Enter and Down both request one line at the navigation
+prompt. Enter in a search field submits the query. The original key
+always goes to EAT.
+
+A visual bell in GNU Screen can cover the pager prompt or caption.
+When only that row changes, end the current action and keep the
+original bounds for the next key. Check the window again before
+reading the result. Restoring the prompt alone cannot confirm a page.
+
+The [[file:../test/emacsvox-eat-tests.el][replays]] now give one complete page in all four timing cases.
+The [[file:evidence/eat-audit.org::*Shell and pager comparisons][shell and pager comparisons]] cover real applications and speech
+delivery. Emacsvox withholds automatic pages when it detects a split.
+With the status line hidden, it can miss a window change. The next
+steps are to check the results by ear, isolate the active pane and test
+nested layouts. Keep the two alternate-screen switches independent until the
+[[*When to reconsider the two switches][comparisons]] are complete.
+
+* Baseline before the first experiment
 
 ** Which rows belong to the pager
 
@@ -32,11 +57,11 @@ A shell, a pager and an editor can all occupy the same alternate screen
 in succession inside tmux. Opening a pager directly can switch screens.
 The screen alone cannot identify what you are doing.
 
-In the current prototype, [[file:../lisp/integrations/emacsvox-eat-input.el][input handling]] looks for a direct =less= command.
-[[file:../lisp/integrations/emacsvox-eat-output.el][Page recognition]] checks the command again and expects a status bar when
+In the original prototype, [[file:../lisp/integrations/emacsvox-eat-input.el][input handling]] looked for a direct =less= command.
+[[file:../lisp/integrations/emacsvox-eat-output.el][Page recognition]] checked the command again and expected a status bar when
 the previous display was already alternate. [[file:../lisp/integrations/emacsvox-eat-focus.el][Arrow handling]] independently
-expects the pager prompt on the last terminal row. [[file:../lisp/integrations/emacsvox-eat-core.el][Core]] remembers the
-pager and arranges for the first page to follow the screen announcement.
+expected the pager prompt on the last terminal row. [[file:../lisp/integrations/emacsvox-eat-core.el][Core]] remembered the
+pager and arranged for the first page to follow the screen announcement.
 
 Three synthetic replays used the same four document rows in semi-character
 mode with foreground speech at normal verbosity. Both alternate-screen
@@ -49,8 +74,8 @@ Installed EAT 0.9.4 and test revision =c10a9b8d6= gave the same results.
 | Alternate, one status row below pager  | Page 1     | Page 2    | Silent  | Silent  |
 | Alternate, no row below pager          | Silent     | Silent    | Nine    | Five    |
 
-Direct entry also announced the screen change. The comparison measures
-speech submissions in Emacs. Playback and real tmux layouts remain to verify.
+Direct entry also announced the screen change. The comparison measured
+speech submissions in Emacs and excluded playback.
 
 A fourth replay switched from a pager to a different tmux window. The
 active window number changed, but both programs ended in a colon at the
@@ -95,9 +120,10 @@ slower redraw.
   for shell readiness would hide them. Replace stale progress reports.
 - *Document reading.* Opening a pager or advancing a page reads the visible
   document once, excluding the pager prompt, confirmed filler and any
-  multiplexer status lines. A verified one-row scroll reads only the
-  exposed line, including the usual empty-line cue. A status refresh
-  alone stays quiet.
+  multiplexer status lines. At the navigation prompt, Enter or Down
+  reads the newly exposed bottom line and Up the top line. Require a
+  verified one-row scroll and use the usual cue for an empty line.
+  A status refresh alone stays quiet.
 - *Menus.* Read the question and initial choice on entry, then the new
   choice on movement. A highlight can also mark a search match, so require
   evidence that the selection moved. Leave ambiguous redraws for review.
@@ -233,7 +259,7 @@ differ from the area to read.
 | Interaction | Evidence to check                         | Content to read              |
 |-------------+-------------------------------------------+------------------------------|
 | Pager Space | Page redraw and navigation prompt agree   | Visible document             |
-| Pager Down  | All but one row overlap in one direction  | Newly exposed line           |
+| Enter, Down | All but one row overlap in one direction  | Newly exposed line           |
 | Vim motion  | Cursor and any visible active ruler agree | Text in the active window    |
 | Menu arrow  | Marker moves between recognised choices   | New choice                   |
 | Mixer Up    | Selected control shows a changed level    | New percentage               |
@@ -555,9 +581,9 @@ frozen review as a reliable way to inspect a busy or unfamiliar application.
 
 ** Start with reproducible replays
 
-Before changing recognition, extend the [[file:../test/emacsvox-eat-tests.el][EAT tests]] to replay synthetic
-displays, delivered keys, timed redraws and focus changes. Record what
-the prototype does separately from the expected result. Check speech
+Before changing recognition, use the [[file:../test/emacsvox-eat-tests.el][EAT tests]] to replay synthetic
+displays, delivered keys, timed redraws and focus changes. Record the
+baseline separately from the expected result. Check speech
 and silence at each step, retained review and any input sent to the
 terminal. Keep personal sessions out of the fixtures.
 
@@ -579,8 +605,9 @@ leave the page available for review without restarting speech.
 2. Exercise the shell and =less=. Check Tab, =clear=, a failed launch,
    a repeated question and quitting back to the shell. Use the same
    document bounds to open lines one to four, page to five through eight,
-   scroll down to six through nine, then up. Keep the generic one-line
-   scroll test for unknown programs.
+   scroll down to six through nine, then up. Repeat with Enter in place
+   of Down. Submit a search and dismiss a failed search with Enter.
+   Keep the generic one-line scroll test for unknown programs.
 3. Repeat the fzf exercise with and without previews. Check for duplicate
    echo, stale matches and accidental reading of another area. Replay
    rapid adjustments in =alsamixer=. Move to a second control and deliver
