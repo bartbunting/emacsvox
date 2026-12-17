@@ -61,40 +61,52 @@
 
 ;;;  Additional Commands
 
+(defvar emacsvox-last-message)
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+
+(defun emacsvox-package--summary (occasion)
+  "Report the current package name, status cue and description for OCCASION."
+  (let* ((entry (tabulated-list-get-entry))
+         (name (propertize (car (aref entry 0)) 'personality 'voice-bolden-medium))
+         ;; Mask first so the spoken replacement belongs to the same row.
+         (text (propertize
+                (emacsvox-aural--replay-copy (concat name ": " (aref entry 4)))
+                emacsvox-aural-object-property (list 'package (line-beginning-position))))
+         (facts (append '(:role field :field-kind summary)
+                        (when (eq occasion 'navigation) '(:events (focus-entered)))
+                        (when (memq (char-after (line-beginning-position)) '(?D ?I))
+                          '(:states (marked)))))
+         (icon (pcase (aref entry 2)
+                 ("installed" 'select-object)
+                 ("built-in" 'mark-object)
+                 ("dependency" 'close-object)
+                 ("obsolete" 'deselect-object)
+                 ("incompat" 'alert-user)
+                 (_ 'item))))
+    ;; A deliberate review can repeat the previous message.  Keep
+    ;; the normal message filters and the selected notification lane.
+    (cl-flet ((report () (emacsvox-speak--echo-result 'package text facts occasion icon)))
+      (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+          (let ((emacsvox-last-message nil)) (report))
+        (report)))))
+
 (defun emacsvox-package-summarize-line ()
   "Succinct Summary."
   (interactive)
-  (let* ((entry   (get-text-property (point) 'tabulated-list-entry))
-         (name (copy-sequence (cl-first (aref entry 0))))
-         (desc (aref entry 4))
-         (state (aref entry 2)))
-    (cond
-     ((string= state "installed")
-      (emacsvox-icon 'select-object))
-     ((string= state "built-in")
-      (emacsvox-icon 'mark-object))
-     ((string= state "dependency")
-      (emacsvox-icon 'close-object))
-     ((string= state "obsolete")
-      (emacsvox-icon 'deselect-object))
-     ((string= state "incompat")
-      (emacsvox-icon 'alert-user))
-     (t (emacsvox-icon 'item)))
-    (put-text-property 0 (length name)
-                       'personality 'voice-bolden-medium name)
-    (message  (concat name ": "desc))))
+  (emacsvox-package--summary 'inspection))
 
 (defun emacsvox-package-next-line ()
   "Move to next line and speak it."
   (interactive)
   (forward-line 1)
-  (emacsvox-package-summarize-line))
+  (emacsvox-package--summary 'navigation))
 
 (defun emacsvox-package-previous-line ()
   "Move to next line and speak it."
   (interactive)
   (forward-line -1)
-  (emacsvox-package-summarize-line))
+  (emacsvox-package--summary 'navigation))
 
 (defun emacsvox-package-mode-hook ()
   "Emacsvox setup hook for package-mode."
@@ -118,7 +130,6 @@
             #'emacsvox--advice-package-menu-describe-package-after)
 
 (defvar emacsvox--message-presenter)
-(defvar emacsvox-last-message)
 
 (defun emacsvox--advice-package-menu-execute-around (original &rest args)
   "Announce only the result of ORIGINAL with ARGS.
