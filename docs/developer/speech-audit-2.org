@@ -74,8 +74,13 @@ passed. All 19 tests for table reading and related commands passed
 on both versions after the header fix. The graphical runs used
 Org 9.7.11 and 9.8.7. Compiled probes checked the queued speech.
 
-1. Finish the Markdown structure checks. Continue with Notmuch and
-   shell interaction. Return to the open Org decisions as they settle.
+Both versions then passed all 51 graphical tests covering native
+Org tables and shared table reading. The batch run passed 50 and
+skipped the graphical wrapping case. The compiled Emacs 31 run
+passed all 51.
+
+1. Finish Org checkboxes, task changes and captures. Check Markdown
+   code blocks and links, then Notmuch and shell interaction.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
@@ -2137,22 +2142,53 @@ bullet or item command now reports the result once. Org still explains why a
 blocked task cannot change. Both versions passed 24
 focused graphical tests. (=2809cba19=)
 
-** Decisions to check
+** Going back a row
+
+Graphical Shift Return could copy one value over another. The other
+form of Shift Return could leave the table or insert a newline.
+Both now move up one data row in the same column, skipping separators.
+On the first row you hear “First row” and stay there. Copy down remains
+available with =M-x org-table-copy-down=. Both versions passed 22
+graphical checks. (=788c4889f=)
+
+** Moving rows and columns
+
+The direct movement commands could be silent. Meta arrows could
+describe navigation and read the entire row after an edit. Both routes
+now play the existing move sound and read the cell at its new position.
+An unsuccessful move gets no success sound. Both versions passed 18
+graphical checks. (=8ce65bac6=)
+
+** Empty fields and table separators
+
+With headers enabled an empty value could sound like just “Gold,
+Count”. Asking for an empty title on its own could give no speech.
+Org now says “space” for either requested value. It skips empty
+titles before cells and records the titles it used. Review on a
+horizontal rule says “Table separator” and leaves point there.
+There are no cell coordinates on a separator. Both versions passed
+26 graphical checks. (=f22b809b4=)
+
+** One optional phrase for empty cells
+
+Set =emacsvox-table-reader-empty-cell-phrase= through Customize to
+use the same words for empty cells in Org and the shared reader.
+An empty setting retains “space” for Org's own commands and “blank”
+for shared table reading. Tests covered moving, reading cells, rows
+and columns in Org and Markdown, asking Org for an empty header, and
+copying the underlying data. (=15f22e003=)
+
+** Reproduced cases to follow up
 
 A capture with =:no-save= can sound saved while the change is still in
-the buffer. A jump to a saved entry can omit the destination line.
-Check the result and destination before choosing feedback.
+the buffer. Use the completion sound and “Captured in buffer” in that
+case. A successful jump to the stored entry should play Save and read
+the captured line. Check that the jump actually reached the target.
 
-In the tested setup, ~S-RET~ tried to go back a row but graphical
-Shift Return copied down. The backward command can cross a separator
-incorrectly, leave the table or insert a newline. Settle the key and
-boundary behaviour. Also settle feedback for blank headers, empty
-fields with headers and explicit review on a separator.
-
-Direct row and column moves can be silent while Meta arrows report
-navigation after moving a table row or column. Check the preferred
-scope of the reading. Checkboxes can sound alike with punctuation
-off. A checkbox toggle on a plain list item can claim a change.
+With punctuation off, checking and unchecking can sound alike. Say
+“checked”, “unchecked” or “partial” followed by the item after an
+explicit toggle. Avoid a change cue for a plain item left alone.
+Keep ordinary document reading unchanged.
 
 A numeric prefix that requests the current TODO state can trigger the
 change cue. Clearing the keyword can lose the heading role. A repeating
@@ -2161,7 +2197,8 @@ including selected tasks with different outcomes. Org skips a blocked
 parent while changing eligible children in a selection. Calling its
 inner operation interactively can wrongly stop the whole batch.
 A trial that did this was excluded. Check that both other tasks in a
-three-heading example become DONE while the parent stays TODO.
+three-heading example become DONE while the parent stays TODO. Report
+totals by resulting state and count unchanged tasks separately.
 
 * Markdown
 
@@ -2206,12 +2243,19 @@ role. The line reader now checks all cells with the same delimiter
 test as the table reader. True separators keep their cue.
 (=9b214a9a0=)
 
+** Headings next to a horizontal rule
+
+A task just before a rule could cause a speech error. A blank line
+there could sound like an empty heading. Reading now distinguishes
+tasks and breaks from underlined titles. A hash attached to a title
+such as C# follows the punctuation setting. All 49 Markdown batch
+tests passed. Both versions passed nine focused graphical tests.
+(=fd67aab01=)
+
 ** Reproduced cases to follow up
 
-A task just before a horizontal rule can produce a presentation
-error. A blank line there can sound like an empty heading. A title
-ending in C# can lose the hash. A shell comment in a fenced example
-can sound like a heading.
+A shell comment in a fenced example can sound like a heading.
+Check the roles, voices and cues for other code lines too.
 
 Meta n and Meta p can claim a successful jump while staying on the
 same link. Check adjacent links in plain Markdown Mode as well.
