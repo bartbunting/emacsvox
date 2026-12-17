@@ -95,8 +95,12 @@ and enabled diagnostic logs.
 - Printed evaluation results keep Emacs’s original text on screen.
   Verify the pronunciation of ellipses, integer forms and blank string
   counts. Check debugger feedback and the order of Help sounds.
-  Check whether quitting or continuing from a paused debugger should
-  play a sound. Continue already reports “Continuing” through messages.
+  Listen to the close sound on debugger quit and to the completion
+  sound with “Continuing”. Check confirmations with both key readers.
+- Check Package Menu marking announcements and the start of the
+  destination row with and without icons. Decide whether opening
+  the list with =list-packages= should give the same feedback as
+  =package-show-package-list=.
 - Try typing past the first unique Vertico match in Doom with
   Orderless. Compare both settings and confirm the selection with
   Down or Up. Automated checks used standard Emacs completion.
@@ -341,6 +345,14 @@ Emacs can strip properties when it records a message. A previously
 masked value could then be spoken on repeat. Emacsvox marks the
 protected part of the new entry and copies the safe replay once, leaving
 Emacs’s own text intact.  (=604315ad8=)
+
+** Confirmations with message speech off
+
+With the single-key reader, a command could silence a yes-or-no
+question along with its progress messages. The answer sounds gave
+no indication of what you were agreeing to. The key reader now
+speaks a matching confirmation at its own input depth. Ordinary
+key prompts keep the message preference.  (=139ac2526=)
 
 ** Extra copies of questions and status
 
@@ -619,6 +631,17 @@ and the ellipsis. Return can still expand and collapse an inserted
 result. An expanded private value stays masked during review.
 (=fe1f61d5e=)
 
+** Reviewing a pretty-printed value
+
+=ESC M-:= could expose protected values when you read the result
+buffer, including a character at a time. The original printed text
+stays available to Emacs. Speech, Recent Feedback and diagnostics
+now mask a printout containing a protected value.  (=e47028f95=)
+
+When a large result opened a separate buffer, the name interrupted
+the opening sound. The old speech now stops before the sound and
+the destination announcement.  (=5d51d4d64=)
+
 ** The Lisp debugger
 
 Pressing =e= could read just the closing parenthesis of a list.
@@ -646,6 +669,13 @@ left the integration inactive. The registration now follows Emacs’s
 Checks entered the actual debugger and captured the speech for
 evaluation, frame movement and the list of debugged functions.
 (=a49ec622e=)
+
+Quitting or continuing from a paused debugger left the command
+before the sound could play. A rejected continue could even say
+“Continuing”. The exit now gives one close or completion sound on
+success. The completion sound accompanies the message when message
+speech is enabled. A speech failure does not prevent the exit.
+(=d76620de0=)
 
 ** Protected values inside labels
 
@@ -1980,6 +2010,66 @@ the speech copy of the matched lines, leaving source formatting intact.
 Six search commands could stop speaking after the prompt. The direct
 commands and their aliases now present the resulting match in each
 direction.  (=09036c227=)
+
+* Package Menu
+
+** Opening Help
+
+=?= and Return sent the Help sound twice. The Help reader now owns
+the sound and reads the resulting description once.  (=809ca1631=)
+
+** Executing marked operations
+
+With logging off, declining an operation could repeat an earlier
+success from Messages. A failed deletion could sound successful too.
+The result now comes from this operation, including individual
+deletion errors with protected values masked.  (=c79a550ed=)
+
+The answer to the package prompt distinguishes a refusal from a
+failure. A refusal now says “Cancelled” after the answer sound.
+The confirmation question identifies Package Menu as its source.
+(=e0eee070e=)
+
+** Summaries and movement
+
+A percent sign in a description could stop the command with a format
+error. Space could also drop a repeated summary or interrupt the
+status sound. Summaries now read the description literally, identify
+the row and any mark, and keep the existing voices and sound.
+(=5ece857ba=)
+
+Moving past a package could land on a blank row and raise a Lisp
+error. The same error occurred on a heading in the buffer. Movement
+now follows the prefix count, stops at an actual package and reports
+the boundary. Space reviews the row. An empty list says “No packages”.
+(=b320d30ad=)
+
+** Marking upgrades
+
+=U= named upgrades before a refresh had finished. In a filtered list
+on Emacs 31 it also reported an upgrade when =x= offered only to delete
+the installed package. Emacs 30 left that row unmarked. Speech now
+waits for the marks and groups them as the confirmation does. It names
+deletions, installations and upgrades separately, even with message
+speech off. The native marks and confirmation are unchanged.
+(=c54c37208=)
+
+** Opening the list
+
+=package-show-package-list= played the marking sound even when no
+packages were present. The opening sound now precedes the first row
+or “No packages”. An in-buffer heading can precede that first row.
+The command moves past it so that the package you hear is at point.
+(=382e3a1c2=)
+
+** Marking a package
+
+The mark sound could mean that a package was marked, unmarked or
+skipped. The new feedback compares the flags and names the changed
+package before reading the destination row. Delete moves back to the
+row it unmarks, so “Unmarked” precedes the row without repeating the
+name. Both parts stay in order on speech servers with and without
+native replacement.  (=1b4b742a5=)
 
 * Magit
 
