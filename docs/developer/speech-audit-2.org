@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =6e471255d= the branch differs from =2c27b7204= in
-85 Lisp files, including 43 integrations, and 80 test files.
+integrations. At =e0329ed1e= the branch differs from =2c27b7204= in
+86 Lisp files, including 44 integrations, and 81 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -56,18 +56,18 @@ After the restart, all 11 Package Menu tests passed in graphical
 Emacs 30 and 31. The reading suite passed 161 tests on Emacs 31.
 Emacs 30 passed 160 and skipped a comparison with a newer DOM
 function. All 44 focused tests for links and marks passed on both
-versions after the position fix. All 13 Ivy tests passed on both
-versions with Ivy 20260913.715 after the exit fix. Separate checks
-loaded the compiled modules and captured the speech protocol.
-Listening checks remain open.
+versions after the position fix. All 18 Ivy tests passed on both
+versions with Ivy 20260913.715, including mark changes. Both versions
+passed 34 EPUB tests with the duplicate title fix and 11 Which-Key
+tests for keys, voices, paging and cancellation. Separate checks
+loaded the compiled modules and captured the speech protocol. Listening
+checks remain open.
 
-1. Continue with Ivy marking, including marks outside the current
-   filter. Name a single change and the affected choice before
-   reading the destination. For =M-a= report the total. Use one
-   mark or unmark sound for an actual change. Identify marked rows
-   and give the total while marks exist. Test ordinary candidates that
-   start with a greater-than sign too.
-2. Review the other completion providers and remaining integrations.
+1. Check bookshelf movement by book with numeric prefixes, empty lists
+   and removal of a book. After removal, prefer the next row or the
+   previous one at the end. Keep the completion sound and say
+   “No books” when empty.
+2. Check Icomplete, Fido, Corfu, Company and the other integrations.
    Check actual commands and their results against speech plans,
    voices, sounds, queued output and replay. Confirm any additional
    feedback before adding it. Commit each verified fix separately.
@@ -199,6 +199,24 @@ the current filter has no single visible index. A plain reader or
 one with its action inhibited still returns the highlighted choice.
 Tests compare the callback arguments, return value and actual close
 plan, including cancellation and explicit input. (=eda471976=)
+
+** Recognising marked choices in Ivy
+
+The visual mark could sound like a greater-than sign or disappear
+with punctuation off. A marked choice now says “marked”. The count
+includes marks outside the filter. A literal greater-than sign at
+the start of a name remains part of that name. (=2725a2405=)
+
+** Changing marks in Ivy
+
+Marking one choice could announce just the next one. You now hear
+one mark or unmark sound for an actual change, the affected choice
+and then the destination if it changed. =M-a= gives the total. When
+a bulk change exchanges two sets of the same size, the sound follows
+the highlighted choice. The individual commands require a highlighted
+choice. They leave the prompt open if the input has focus or the
+list is empty. Rapid and paced tests checked the order of the queued
+words and sounds. (=09c38d356=)
 
 ** Protected buffer names in Ivy
 
@@ -427,6 +445,51 @@ A punctuation key could disappear when speech punctuation was off.
 Both commands now name such keys. Checks included a comma used as a
 key next to commas separating several bindings. Character choice
 prompts keep their existing notation. (=0c87857ce=)
+
+** Which-Key popup review
+
+An echo-area list could repeat a stale side window. With automatic
+speech off, the review command could also read an earlier list.
+Review now follows the last displayed bindings. The temporary popup
+buffer had Voice Lock off, so even a correctly mapped face lost its
+voice. The invoking buffer now supplies the voice settings during
+display and review. (=acc53372b=)
+
+** Which-Key key names
+
+With punctuation off, a question mark produced silent audio in
+eSpeak and eSpeak NG. Both engines produced the same phonemes for
+Control dash and Control question mark. Which-Key now uses Help's
+spoken key names. A shortened label such as S for Space keeps its
+full name in speech and its special key voice. The tests checked
+the displayed text, speech plans and queued words. The audio checks
+used in-memory synthesis. (=9340b1b57=)
+
+** Turning a Which-Key page
+
+The page number interrupted the bindings. Manual review could lose the
+number instead. The first display sometimes played three sounds. The
+display now sends one sound, the page number for a list with several
+pages, and the bindings together. An explicit display uses the opening
+sound, an automatic one uses Help and a page turn uses scroll. Each
+page keeps its identity across turns and review. Tests include the
+indirect call from =C-h= and a map with no bindings. (=a425ff52f=)
+
+** Aborting Which-Key
+
+The abort command hid its popup and quit before the close sound
+could run. A deliberate abort now stops the reading even with icons
+off. With icons on it plays close once. The quit still reaches Emacs.
+Both the command and =C-h a= have graphical tests. (=14700e26d=)
+
+** Paging without wrapping in Which-Key
+
+In Emacs 30 and 31, both non-wrapping commands tried to compare the
+whole list of page numbers to one number. The same error occurred
+with the integration unloaded. The adapter handles that specific
+failure. Back at the start stays on page one. Forward after the
+last page opens standard Help without a scroll sound. The other
+paging commands keep their normal wraparound. (=a4c83fdb1=)
 
 ** Looking up a command
 
@@ -2886,6 +2949,15 @@ The title could interrupt its own opening sound. On one speaker the
 opening and item sounds now follow the interruption and accompany the
 title. With separate speakers the sounds stay on the main speaker.
 (=493d8cd0d=)
+
+** Adding two books with the same title
+
+After you added the second book, =a= could read the first author
+and =C-o= could open the first book. Both commands looked for the
+title in the sorted list. They now find the selected file on the
+shelf. The reader gets the same book that supplied the metadata.
+The announcement identifies the shelf row without recording its
+filename as the object identifier. (=e0329ed1e=)
 
 ** Opening a book without a contents processor
 
