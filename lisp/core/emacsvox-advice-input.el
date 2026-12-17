@@ -68,7 +68,8 @@
 (defvar emacsvox--message-presenter)
 
 (declare-function emacsvox--announce-message "emacsvox-advice-messages")
-(declare-function ems-canonicalize-key-description "emacsvox-advice-help")
+(declare-function emacsvox--key-event-description "emacsvox-advice-help"
+                  (key &optional literal-punctuation))
 
 (declare-function rmc--show-help "rmc")
 (declare-function rmc--add-key-description "rmc")
@@ -348,8 +349,7 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
     (?\r "return")
     (?\177 "delete")
     (?\t "tab")
-    (_ (string-trim (ems-canonicalize-key-description
-                     (single-key-description character))))))
+    (_ (emacsvox--key-event-description (single-key-description character) t))))
 
 (defun emacsvox--advice-read-char-choice-around (original prompt characters &rest args)
   "Present PROMPT and CHARACTERS once, when ORIGINAL is ready for input.

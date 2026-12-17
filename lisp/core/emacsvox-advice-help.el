@@ -268,9 +268,10 @@ TARGET identifies the key-description command."
       (goto-char (point-min))
       (emacsvox-speak-buffer))))
 
-(defun emacsvox--key-event-description (key)
-  "Name a single printed KEY, including each modifier in order."
-  (let (parts)
+(defun emacsvox--key-event-description (key &optional literal-punctuation)
+  "Name a single printed KEY, including each modifier in order.
+Keep LITERAL-PUNCTUATION in character choice prompts."
+  (let ((case-fold-search nil) parts)
     (while (and (> (length key) 2) (string-match-p "\\`[ACHMSs]-" key))
       (push (pcase (aref key 0)
               (?A "alt") (?C "control") (?H "hyper") (?M "meta")
@@ -288,7 +289,11 @@ TARGET identifies the key-description command."
       ((equal key "<backtab>") "back tab")
       ((string-match-p "\\`<.+>\\'" key)
        (replace-regexp-in-string "-" " " (substring key 1 -1) t t))
-      ((string-match-p "\\`[A-Z]\\'" key) (string-trim (tts-char-to-speech (aref key 0))))
+      ((and (not literal-punctuation) (equal key ";")) "semicolon")
+      ((or (string-match-p "\\`[A-Z]\\'" key)
+           (and (not literal-punctuation) (length= key 1)
+                (< (aref key 0) 128) (string-match-p "[[:punct:]]" key)))
+       (string-trim (tts-char-to-speech (aref key 0))))
       (t key))
      parts)
     (string-join (nreverse parts) " ")))

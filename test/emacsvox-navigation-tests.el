@@ -247,6 +247,24 @@
                                              "hyper s, control shift left"
                                            "control shift left, hyper s")))))))))))
 
+(ert-deftest emacsvox-where-is-names-punctuation-keys ()
+  "A comma can be a key as well as the separator between bindings."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (let ((this-command 'where-is) (tts-punctuation-mode 'none) spoken)
+      (cl-letf (((symbol-function 'test-punctuation) (lambda () (interactive) 7))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text spoken))))
+        (local-set-key (kbd "C-c ,") 'test-punctuation)
+        (local-set-key (kbd "C-c ;") 'test-punctuation)
+        (funcall-interactively 'where-is 'test-punctuation '(4))
+        (should (member (buffer-string)
+                        '("test-punctuation (C-c ,, C-c ;)" "test-punctuation (C-c ;, C-c ,)")))
+        (should (equal (length spoken) 1))
+        (should (member (car spoken)
+                        '("test-punctuation (control c comma, control c semicolon)"
+                          "test-punctuation (control c semicolon, control c comma)")))))))
+
 (ert-deftest emacsvox-where-is-follows-remapping-and-aliases ()
   "Speech and the printed answer agree, including with a prefix."
   (with-temp-buffer
