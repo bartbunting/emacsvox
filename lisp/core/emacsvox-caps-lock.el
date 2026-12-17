@@ -176,9 +176,7 @@ normal key feedback, while spoken modifier reminders interrupt older speech."
     (emacsvox-aural-submit-actions
      :context (emacsvox-caps-lock--tone-context)
      :module 'caps-lock :occasion 'inspection :lane 'main
-     ;; Tone-only output uses compatibility delivery.  Its replaceable path
-     ;; hard-stops the worker even with interruption `none'.  Ordered delivery
-     ;; sends the overlay immediately and preserves speech already playing.
+     ;; Send the overlay immediately, without waiting for idle time.
      :delivery-policy 'ordered
      :interruption-policy 'none)))
 
