@@ -2152,6 +2152,35 @@
                       (equal (plist-get f :org-table-column) 2)))
                facts)))))
 
+(defun emacsvox-test--org-queued-words (wire)
+  "Collect spoken words from the plain text packets in WIRE."
+  (cl-loop for line in (split-string wire "\n")
+           when (string-match "\\`q {\\(.*\\)}\\'" line)
+           append (split-string (match-string 1 line))))
+
+(ert-deftest emacsvox-org-table-headers-distinguish-positions-with-equal-text ()
+  "Read each requested cell once even at the top or left edge."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Name | State |\n|------+-------|\n| Blue | Blue  |\n")
+    (dolist (sample '((1 1 ("Name") cell)
+                      (1 2 ("Name" "State") cell-with-row-header)
+                      (2 1 ("Name" "Blue") cell-with-column-header)
+                      (2 2 ("Blue" "State" "Blue") cell-with-both-headers)
+                      (2 1 ("Blue") cell emacsvox-org-table-speak-row-header-and-element)
+                      (1 2 ("State") cell emacsvox-org-table-speak-column-header-and-element)))
+      (pcase-let* ((`(,row ,column ,words ,presentation . ,command) sample))
+        (goto-char (point-min))
+        (org-table-goto-line row)
+        (org-table-goto-column column)
+        (let* ((output (emacsvox-test--org-command-output
+                        (or (car command) #'emacsvox-org-table-speak-both-headers-and-element)))
+               (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
+          (should (equal (emacsvox-test--org-queued-words (car output)) words))
+          (should (eq (plist-get facts :org-table-presentation) presentation))
+          (should (= row (plist-get facts :org-table-row)))
+          (should (= column (plist-get facts :org-table-column))))))))
+
 (ert-deftest emacsvox-org-table-review-preserves-the-next-edit ()
   "Review the field from its middle, then type at the original position."
   (dolist (command '(emacsvox-org-table-speak-current-element

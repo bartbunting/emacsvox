@@ -737,9 +737,10 @@ occasion.  EVENT defaults to `focus-entered'."
 
 (defun emacsvox-org--submit-table-text (text presentation)
   "Display and submit Org table TEXT described by PRESENTATION."
-  (emacsvox-org--submit-message-feedback
-   (emacsvox-org--table-facts presentation)
-   emacsvox-org--table-presentation-occasion nil text))
+  (unless (string-blank-p text)
+    (emacsvox-org--submit-message-feedback
+     (emacsvox-org--table-facts presentation)
+     emacsvox-org--table-presentation-occasion nil text)))
 
 (defun emacsvox-org--present-table-after-movement ()
   "Present the configured Org table information after navigation."
@@ -1767,38 +1768,34 @@ FALLBACK is used when neither provides useful content."
            (org-table-current-column))
    'coordinates))
 
+(defun emacsvox-org--table-with-headers (row column)
+  "Read the current field with distinct ROW and COLUMN headers when requested."
+  ;; Compare coordinates.  Two different cells can contain the same word.
+  (let ((row-header (when (and row (> (org-table-current-column) 1))
+                      (propertize (string-trim (org-table-get nil 1)) 'face 'italic)))
+        (column-header (when (and column (> (org-table-current-line) 1))
+                         (propertize (string-trim (org-table-get 1 nil)) 'face 'bold))))
+    (emacsvox-org--submit-table-text
+     (string-join (delq nil (list row-header column-header (emacsvox-org--table-field-text))) " ")
+     (cond ((and row-header column-header) 'cell-with-both-headers)
+           (row-header 'cell-with-row-header)
+           (column-header 'cell-with-column-header)
+           (t 'cell)))))
+
 (defun emacsvox-org-table-speak-both-headers-and-element ()
   "Speak both headers and the current Org table cell."
   (interactive)
-  (emacsvox-org--submit-table-text
-   (concat
-    (propertize (string-trim (org-table-get nil 1)) 'face 'italic)
-    " "
-    (propertize (string-trim (org-table-get 1 nil)) 'face 'bold) " "
-    (emacsvox-org--table-field-text))
-   'cell-with-both-headers))
+  (emacsvox-org--table-with-headers t t))
 
 (defun emacsvox-org-table-speak-row-header-and-element ()
   "Speak the row header and current Org table cell."
   (interactive)
-  (emacsvox-org--submit-table-text
-   (concat
-    (propertize (string-trim (org-table-get nil 1)) 'face 'italic)
-    " "
-    (emacsvox-org--table-field-text))
-   'cell-with-row-header))
+  (emacsvox-org--table-with-headers t nil))
 
 (defun emacsvox-org-table-speak-column-header-and-element ()
   "Speak the column header and current Org table cell."
   (interactive)
-  (emacsvox-org--submit-table-text
-   (if (= (org-table-current-line) 1)
-       (emacsvox-org--table-field-text)
-     (concat
-      (propertize (string-trim (org-table-get 1 nil)) 'face 'bold)
-      " "
-      (emacsvox-org--table-field-text)))
-   'cell-with-column-header))
+  (emacsvox-org--table-with-headers nil t))
 
 (cl-loop
  for target in
