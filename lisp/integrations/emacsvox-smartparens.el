@@ -86,17 +86,19 @@
         emacsvox--advice-sp-backward-delete-char-around)
       emacsvox-smartparens--advice)
 
-(defun emacsvox--advice-sp-backward-kill-word-before (&rest _)
-  "Speak word before killing it."
-  (when (ems-interactive-p 'sp-backward-kill-word)
-    (when tts-stop-immediately (tts-stop 'all))
-    (let ((start (point)) (tts-stop-immediately nil))
-      (save-excursion
-        (forward-word -1) (emacsvox-icon 'delete-object)
-        (emacsvox-speak-region (point) start)))))
+(defun emacsvox--advice-sp-backward-kill-word-around (original &rest arguments)
+  "Report the words Smartparens removes, leaving balanced delimiters out."
+  (emacsvox--deletion-around
+   'sp-backward-kill-word original arguments " "
+   (lambda (text)
+     (emacsvox-aural-submit
+      text :module 'smartparens :occasion 'edit
+      :facts '(:role code-construct :events (object-changed)
+               :syntax-role word :code-edit-kind kill-word)
+      :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object))))))
 
-(push '(sp-backward-kill-word :before
-        emacsvox--advice-sp-backward-kill-word-before)
+(push '(sp-backward-kill-word :around
+        emacsvox--advice-sp-backward-kill-word-around)
       emacsvox-smartparens--advice)
 
 (defun emacsvox-smartparens--movement-around (target orig-fun &rest args)

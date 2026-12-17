@@ -85,5 +85,54 @@
         (should (equal calls '(-1)))
         (should-not feedback)))))
 
+(ert-deftest emacsvox-smartparens-backward-kill-word-reports-actual-text ()
+  "Exercise M-DEL across delimiters and in both directions."
+  (pcase-dolist
+      (`(,text ,position ,count ,result ,spoken ,kept ,secret)
+       '(("abcXYZ" 4 -1 "abc" "XYZ" "abc" nil)
+         ("(one two)" 10 nil "(one )" "two" ")" nil)
+         ("one (two) three" 9 2 "() three" "one two" "(" nil)
+         ("abc" 1 nil "abc" nil nil nil)
+         ("" 1 nil "" nil nil nil)
+         ("abQXYZ" 4 nil "XYZ" "ab" "Q" t)))
+    (ert-info ((format "Kill %S at %d in %S" count position text))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (smartparens-strict-mode 1)
+        (insert text)
+        (goto-char position)
+        (when secret (overlay-put (make-overlay 3 4) 'secret ?*))
+        (let* ((interprogram-cut-function nil) (interprogram-paste-function nil)
+               (kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+               (last-command 'kill-region) (command (key-binding (kbd "M-DEL")))
+               (output (emacsvox-test--command-output command count))
+               (wire (car output)) (plans (cadr output))
+               (queued (mapconcat #'identity
+                                  (cl-remove-if-not
+                                   (lambda (line) (string-prefix-p "q " line))
+                                   (split-string wire "\n"))
+                                  " ")))
+          (should (eq command 'sp-backward-kill-word))
+          (should (equal (buffer-string) result))
+          (should-not (string-search "Older" queued))
+          (if (not spoken)
+              (progn
+                (should-not plans)
+                (should-not (string-search "delete-object" wire)))
+            (should (string-search spoken queued))
+            (should-not (string-search kept queued))
+            (when secret
+              (dolist (s (cons wire (cddr output)))
+                (should-not (string-search "abQ" s))))
+            (should (string-search "delete-object" wire))
+            (should (= (length plans) 1))
+            (let ((context (emacsvox-aural-concrete-plan-context (car plans)))
+                  (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (eq 'smartparens (plist-get context :module)))
+              (should (eq 'edit (plist-get context :occasion)))
+              (should (eq (plist-get facts :role) 'code-construct))
+              (should (memq 'object-changed (plist-get facts :events)))
+              (should (eq (plist-get facts :code-edit-kind) 'kill-word)))))))))
+
 (provide 'emacsvox-smartparens-tests)
 ;;; emacsvox-smartparens-tests.el ends here
