@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =302baebe6= the branch differs from =2c27b7204= in
-97 Lisp files, including 52 integrations, and 93 test files.
+integrations. At =def9c5e63= the branch differs from =2c27b7204= in
+99 Lisp files, including 53 integrations, and 93 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -88,7 +88,7 @@ and Eshell, including 120 history and 160 split-line cases on
 each Emacs version. Tests used disposable sessions and synthetic
 commands. Listen separately for interruption and the timing of cues.
 
-1. Continue the [[*Notmuch checks to finish][Notmuch checks]] and check Flyspell. Revisit the
+1. Continue the [[*Flyspell checks to finish][Flyspell checks]] and the [[*Notmuch checks to finish][Notmuch checks]]. Revisit the
    [[*History and input checks to finish][Shell history checks]], [[*Editing choices to finish][editing choices]] and
    [[*Markdown checks to finish][Markdown tables and link commands]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
@@ -4337,14 +4337,27 @@ The 167 graphical checks passed with both Emacs versions using
 Notmuch 20261128.1533 and the pinned revision =094744b3f6f5=.
 Compiled Emacs 31 also passed. Five tests need a frame. (=d6dd44875=)
 
+** Saving attachments individually and together
+
+When Notmuch could only save a part, asking to view it could
+confirm a view even after a declined overwrite. The result now
+follows the actual save. Check Return on the attachment and
+=. v= with an unknown binary format. (=bd75e16df=)
+
+With =w=, declining every overwrite could still confirm a save.
+The confirmation now requires at least one file written. Tests
+compared 37 actions with the resulting files on each Emacs version.
+All 167 graphical checks passed on Emacs 30 and 31 and with compiled
+Emacs 31. Five of these checks need a frame. (=51afc8140=)
+
 ** Notmuch checks to finish
 
 Revisit paging and empty searches, Return at the boundary, the
 =k= tag menu and tags applied to a selection. When the region ends
 at the next row, that row can be named even though it was outside
 the operation. A removed tag can also sound current until refresh.
-Check MIME saves against the files actually written, including
-declined overwrites and partial saves.
+Check the wording for counts and partial saves after a quit. Review
+=h= and Return on a part that can be expanded or collapsed in place.
 
 * Shell and other Comint buffers
 
@@ -4446,6 +4459,56 @@ Both lists failed on Emacs 30 because the reader called an Emacs 31
 function. On Emacs 31, reading the original candidate or history item
 could expose a masked value. Both lists now use the displayed text and
 keep the original choice for Return.  (=1938bd158=)
+
+* Flyspell
+
+** Choosing a correction interface
+
+Disabling the optional chooser could stop setup. A missing interface
+could also leave keys pointing to unavailable commands. Setup now
+leaves Flyspell's keys alone when disabled and loads the chosen
+interface before installing keys. A missing module still gives a
+diagnostic. (=ac87181b3=)
+
+** Highlighting, voices and undo
+
+Clearing a spelling highlight could erase the word's earlier voice,
+mark the document as changed and add an undo step. It could also
+fail in read-only text. Ordinary overlay removal already restores
+the original voice. The extra edit is gone. (=316c74e57=)
+
+A spelling highlight could keep using an old voice after a mapping
+changed. Preview could also use the wrong voice. Reading now resolves
+the live mapping and respects muted text beneath a spelling highlight.
+Compare preview and reading with a local face mapping. (=d648c329d=)
+
+** Cycling and choosing a replacement
+
+=C-.= moved point while looking up the corrected word. Repeating it
+could then act on another word. With no correction, it could replay
+an unrelated message. Feedback now follows the inserted text and
+the suggestions for this invocation. Explicit secrets stay protected
+on replacement. Check repeated corrections inside a word and at its
+end, with and without a pause. (=292ce554b=)
+
+The optional chooser could read “today” after fixing an earlier word
+and move point even after a quit. The feedback now follows the actual
+insertion, including multiword replacements, and leaves point where
+the command put it. A temporary highlight cannot override source
+muting in the confirmation. Check =C-x .=, =C-;= and =C-'=.
+All 26 command cases kept Flyspell's text and final point. The 70
+graphical checks passed in Emacs 30 and 31 and compiled Emacs 31.
+Two need a frame. Tests used Hunspell with the Australian English
+dictionary and flyspell-correct 20260106.955. (=def9c5e63=)
+
+** Flyspell checks to finish
+
+Check the native suggestion prompt for repetitions and marked words.
+Revisit =C-,= at the boundaries, the timing of suggestions and quick
+key feedback. Compare spelling voices with existing emphasis and
+check the preview with a muted face and spelling voices off. Try
+ordinary text, code and quoted mail. Listen for tone and voice changes
+while typing and reading.
 
 * IRC monitoring
 
