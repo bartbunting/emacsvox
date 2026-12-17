@@ -121,6 +121,10 @@
          (ido-mode 'buffer) (ido-use-virtual-buffers nil)
          (minibuffer-setup-hook (cons #'ido-minibuffer-setup minibuffer-setup-hook))
          (ido-enable-flex-matching nil)
+         ;; An unrelated match can turn shared insertion into a Help display.
+         (ido-ignore-buffers
+          (list (lambda (name)
+                  (not (memq (get-buffer name) (list first second single origin))))))
          (ido-max-prospects 4)
          (ido-confirm-unique-completion t)
          (ido-buffer-history nil))
