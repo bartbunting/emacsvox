@@ -17,6 +17,30 @@
   ;; Exercise source even when a compiled integration module exists.
   (load module nil nil))
 
+(ert-deftest emacsvox-eww-keeps-form-inheritance-in-the-browser ()
+  "Starting EWW must not change voices or face inheritance in other buffers."
+  (let ((saved (default-value 'text-property-default-nonsticky))
+        (rules '((personality . t) (test-property . t))))
+    (unwind-protect
+        (progn
+          (set-default 'text-property-default-nonsticky rules)
+          (with-temp-buffer
+            (dotimes (_ 2)
+              (eww-mode)
+              (dolist (property '(face field eww-form))
+                (should (alist-get property text-property-default-nonsticky)))
+              (with-temp-buffer
+                (text-mode)
+                (insert (propertize "label" 'face 'italic 'personality 'inaudible))
+                (insert-and-inherit " word")
+                (should-not (get-text-property 7 'personality))
+                (should (eq 'italic (get-text-property 7 'face))))
+              (should (equal rules (default-value 'text-property-default-nonsticky)))))
+          (let ((eww-mode-hook (list (lambda () (error "Stopped during setup")))))
+            (with-temp-buffer (should-error (eww-mode))))
+          (should (equal rules (default-value 'text-property-default-nonsticky))))
+      (set-default 'text-property-default-nonsticky saved))))
+
 (ert-deftest emacsvox-eww-marks-upgrade-preserves-saved-position ()
   "An ordinary save adds the Lisp header and preserves existing marks."
   (ert-with-temp-directory directory

@@ -1433,6 +1433,22 @@ For a TRANSIENT buffer release its generated HTML file after use."
         (with-silent-modifications
           (put-text-property start end 'emacsvox-aural--password-source t))))))
 
+(defun emacsvox-eww--local-field-inheritance (original &rest arguments)
+  "Keep EWW field properties local while ORIGINAL starts the mode with ARGUMENTS.
+In Emacs 30, EWW replaces the default for every buffer.  A later insertion
+in another buffer can then inherit a muted voice or lose its face."
+  (let ((saved (default-value 'text-property-default-nonsticky)))
+    (unwind-protect
+        (apply original arguments)
+      (when (derived-mode-p 'eww-mode)
+        (make-local-variable 'text-property-default-nonsticky))
+      (set-default 'text-property-default-nonsticky saved))))
+
+;; Emacs 31 already makes the variable local when EWW sets it.
+(when (< emacs-major-version 31)
+  (advice-add 'eww-mode :around #'emacsvox-eww--local-field-inheritance
+              '((name . emacsvox))))
+
 (defun emacsvox-eww--setup-renderers ()
   "Install local EWW renderers and protect pending password edits."
   (setq-local shr-external-rendering-functions
