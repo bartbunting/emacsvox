@@ -193,6 +193,110 @@
       (should (= calls 1))
       (should-not events))))
 
+(defun emacsvox-test--read-spelling-prompt (use-vertico keys private)
+  "Try KEYS in a real correction prompt, optionally with USE-VERTICO or PRIVATE."
+  (unless (and (display-graphic-p) (executable-find "hunspell")
+               (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs a graphical minibuffer and Hunspell with en_AU"))
+  (when use-vertico
+    (unless (require 'vertico nil t) (ert-skip "Needs Vertico"))
+    (require 'emacsvox-vertico))
+  (let* ((was-active (bound-and-true-p vertico-mode))
+         (tts-speaker-process (make-pipe-process :name "spelling" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (emacsvox-aural-presentation-history-limit 50)
+         (emacsvox-aural-presentation-history nil)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (send (symbol-function 'process-send-string))
+         (unread-command-events nil) (minibuffer-history nil)
+         (completing-read-function #'completing-read-default)
+         (ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+         (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+         (events (listify-key-sequence (kbd keys))) packets)
+    (unwind-protect
+        (save-window-excursion
+          (when (fboundp 'vertico-mode) (vertico-mode (if use-vertico 1 -1)))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Some mispeled text.")
+            (when private (put-text-property 8 10 'secret ?*))
+            (goto-char 8)
+            (cl-letf (((symbol-function 'process-send-string)
+                       (lambda (process text)
+                         (unless (eq process tts-speaker-process)
+                           (funcall send process text))))
+                      ((symbol-function 'tts--protocol-queue-text)
+                       (lambda (text) (push text packets) (funcall queue text))))
+              (minibuffer-with-setup-hook
+                  (lambda ()
+                    (if (not use-vertico)
+                        (setq unread-command-events (append events '(7)))
+                      (add-hook 'post-command-hook
+                                (lambda ()
+                                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                                  (setq unread-command-events (list (or (pop events) 7))))
+                                95 t)))
+                (call-interactively #'flyspell-correct-at-point))
+              (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+            (should (equal (buffer-string)
+                           (if (equal keys "RET") "Some mispeled text."
+                             "Some misspelled text.")))
+            (let ((speech (apply #'concat (nreverse packets))))
+              (should (string-search "Suggestions for" speech))
+              (if private
+                  (progn
+                    (should (emacsvox-aural--password-at-p 8))
+                    (should (string-search "hidden" speech))
+                    (dolist (text '("mispeled" "misspelled" "m i s s p e l l e d"))
+                      (should-not (string-search text speech))
+                      (should-not
+                       (string-search text (prin1-to-string emacsvox-aural-presentation-history)))))
+                (should (= 2 (length (split-string speech "mispeled"))))
+                (when (and use-vertico (not (equal keys "RET")))
+                  (should (string-search "m i s s p e l l e d" speech)))))))
+      (when (fboundp 'vertico-mode) (vertico-mode (if was-active 1 -1)))
+      (when (process-live-p ispell-process) (delete-process ispell-process))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-flyspell-graphical-prompt-reads-original-once ()
+  "The original word is already in the question when it is the default."
+  (emacsvox-test--read-spelling-prompt nil "RET" nil)
+  (emacsvox-test--read-spelling-prompt t "C-n RET" nil))
+
+(ert-deftest emacsvox-flyspell-graphical-prompt-protects-marked-word ()
+  "Keep source protection through the question, suggestions and correction."
+  (emacsvox-test--read-spelling-prompt nil "1" t)
+  (emacsvox-test--read-spelling-prompt t "C-n RET" t))
+
+(ert-deftest emacsvox-flyspell-correct-word-preserves-source-mask ()
+  "A correct word has no suggestion prompt but still needs its source mask."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (emacsvox-speak-messages nil))
+    (unwind-protect
+        (dolist (private '(nil t))
+          (with-temp-buffer
+            (text-mode)
+            (insert "Some xylophone text.")
+            (when private (overlay-put (make-overlay 6 15) 'secret ?*))
+            (goto-char 9)
+            (let* (status
+                   (emacsvox--message-presenter
+                    (lambda (args value)
+                      (when (equal (car args) "%s is correct")
+                        (setq status (emacsvox-aural--feedback-copy value)))))
+                   (before (buffer-string)))
+              (call-interactively #'flyspell-correct-at-point)
+              (should (= (point) 9))
+              (should (equal (buffer-string) before))
+              (should (equal status (if private "hidden text is correct"
+                                      "XYLOPHONE is correct"))))))
+      (when (process-live-p ispell-process)
+        (delete-process ispell-process)))))
+
 (ert-deftest emacsvox-flyspell-real-correction-leaves-point-at-the-command-result ()
   "Follow the actual replacement when a correction command restores point."
   (skip-unless (executable-find "hunspell"))

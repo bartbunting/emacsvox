@@ -394,6 +394,12 @@ Pass ARGS and the original prompt through without changing the display."
       (while (setq pos (string-search field prompt pos))
         (push (+ (point-min) pos offset) copies)
         (cl-incf pos (length field))))
+    ;; Readers with their own prompt format can mark the default in place.
+    (when-let* (((stringp prompt))
+                (start (text-property-any 0 (length prompt) 'emacsvox--default-value t prompt))
+                ((<= (+ start (length value)) (length prompt)))
+                ((equal value (substring prompt start (+ start (length value))))))
+      (cl-pushnew (+ (point-min) start) copies))
     (when (equal value (minibuffer-contents-no-properties))
       (push (minibuffer-prompt-end) copies))
     copies))

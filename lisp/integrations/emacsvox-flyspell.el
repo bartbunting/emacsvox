@@ -467,12 +467,38 @@ Leave Flyspell's highlighting intact, including for duplicate words."
 (defvar emacsvox-flyspell--suggestion-count nil
   "Number of suggestions in the active native Flyspell correction.")
 
+(defun emacsvox-flyspell--private-word-p (word)
+  "Check WORD against the original spelling, including overlay masks."
+  (or (not (equal-including-properties word (emacsvox-aural--mask-passwords word)))
+      ;; The chooser supplies a property-free word, even for marked text.
+      (when-let* ((source (save-match-data
+                            (save-excursion (ignore-errors (flyspell-get-word)))))
+                  ((equal (car source) word)))
+        (eq (emacsvox-flyspell--word-protection (nth 1 source) (nth 2 source))
+            'secret))))
+
 (defun emacsvox-flyspell-correct-completing-read (candidates word)
   "Correct WORD from CANDIDATES through native completion.
 Publish the suggestion count dynamically so a speech-enabled completion
 frontend can include it in the initial presentation."
-  (let ((emacsvox-flyspell--suggestion-count (length candidates)))
-    (flyspell-correct-completing-read candidates word)))
+  (let* ((emacsvox-flyspell--suggestion-count (length candidates))
+         (private (emacsvox-flyspell--private-word-p word))
+         (default (propertize word 'emacsvox--default-value t))
+         (choices (if private
+                      (mapcar (lambda (text)
+                                (propertize text 'emacsvox-aural--password-source 'hidden))
+                              candidates)
+                    candidates)))
+    (when private
+      (put-text-property 0 (length default) 'emacsvox-aural--password-source 'hidden default))
+    ;; Keep presentation properties out of dictionary actions and edits.
+    (let ((answer (flyspell-correct-completing-read choices default)))
+      (cond
+       ((eq answer default) word)
+       ((and (consp answer) (eq (cdr answer) default)) (cons (car answer) word))
+       ((and private (memq answer choices))
+        (nth (cl-position answer choices :test #'eq) candidates))
+       (t answer)))))
 
 (defcustom emacsvox-flyspell-correct
   (and (locate-library "flyspell-correct") 'flyspell-correct)
@@ -534,7 +560,18 @@ each word.  Leave point and the result to the outer command."
   (if (not (and (memq ems--interactive-fn-name emacsvox-flyspell--correct-targets)
                 (ems-interactive-p ems--interactive-fn-name)))
       (apply original arguments)
-    (let (replacement)
+    (let* ((source (current-buffer))
+           (formatter ispell-format-word-function)
+           ;; A correctly spelled word bypasses the chooser.  Protect it
+           ;; before Ispell formats it for the echo area and Messages.
+           (ispell-format-word-function
+            (lambda (word)
+              (if (and (eq source (current-buffer))
+                       (emacsvox-flyspell--private-word-p word))
+                  (emacsvox-aural--describe-passwords
+                   (propertize word 'emacsvox-aural--password-source 'hidden))
+                (funcall formatter word))))
+           replacement)
       (prog1
           (emacsvox-flyspell--track-replacements
            original arguments (lambda (text _) (setq replacement text)))
