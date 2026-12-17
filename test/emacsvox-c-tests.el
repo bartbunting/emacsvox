@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'cc-mode)
 (require 'cc-awk)
 
@@ -41,95 +42,92 @@
     (should (eq (key-binding (kbd "M-n")) 'c-next-statement))
     (should (eq (key-binding (kbd "M-p")) 'c-previous-statement))))
 
-(defconst emacsvox-test--c-deletion-advice
-  '((c-electric-delete-forward
-     :before emacsvox--advice-c-electric-delete-forward-before)
-    (c-hungry-delete-forward
-     :before emacsvox--advice-c-hungry-delete-forward-before)
-    (c-hungry-delete-backwards
-     :before emacsvox--advice-c-hungry-delete-backwards-before)
-    (c-electric-backspace
-     :before emacsvox--advice-c-electric-backspace-before)
-    (c-electric-delete
-     :before emacsvox--advice-c-electric-delete-before)
-    (c-electric-semi&comma
-     :after emacsvox--advice-c-electric-semi&comma-after))
-  "CC Mode deletion and electric advice registrations.")
-
 (ert-deftest emacsvox-c-deletion-advice-is-directly-registered ()
-  "CC Mode deletion advice uses native advice directly."
-  (dolist (entry emacsvox-test--c-deletion-advice)
-    (pcase-let ((`(,target ,where ,function) entry))
+  "CC Mode deletion and electric feedback uses native advice."
+  (dolist (target '(c-electric-backspace c-electric-delete-forward c-electric-delete
+                    c-hungry-delete-backwards c-hungry-delete-forward c-hungry-backspace))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
       (should (fboundp function))
-      (should (advice-member-p function target)))))
+      (should (advice-member-p function target))))
+  (should (advice-member-p #'emacsvox--advice-c-electric-semi&comma-after
+                           'c-electric-semi&comma)))
 
-(ert-deftest emacsvox-c-forward-delete-runs-once-after-feedback ()
-  "Interactive forward deletion speaks first and invokes CC Mode once."
+(ert-deftest emacsvox-c-deletion-backspace ()
+  "Exercise the actual DEL binding with counts, selections and protected text."
+  (emacsvox-test--backspace-cases #'c-mode 'c))
+
+(ert-deftest emacsvox-c-deletion-follows-direction-and-selection ()
+  "Forward deletion can ignore an active region that Backspace would remove."
+  (dolist (case '(("C-d" nil "abcYZ" "X") ("C-d" -1 "abXYZ" "c")
+                  ("C-d" 0 "abcXYZ" nil) ("C-d" 2 "abcZ" "XY")
+                  (c-hungry-delete-forward nil "abcYZ" "X")
+                  (c-hungry-backspace nil "abc" "Deleted selection")
+                  (c-electric-delete -2 "abcZ" "XY")))
+    (ert-info ((format "%S" case))
+      (with-temp-buffer
+        (c-mode)
+        (insert "abcXYZ")
+        (goto-char 4)
+        (let* ((transient-mark-mode t) (delete-active-region t)
+               (command (if (stringp (car case)) (key-binding (kbd (car case)))
+                          (car case))))
+          (push-mark (point-max) t t)
+          (emacsvox-test--check-deletion
+           'c command (nth 1 case) (nth 2 case) (nth 3 case)))))))
+
+(ert-deftest emacsvox-c-deletion-hungry-whitespace ()
+  "Deleting a run of whitespace gives one result at the resulting column."
+  (dolist (command '(c-electric-backspace c-electric-delete-forward c-hungry-backspace
+                     c-hungry-delete-backwards c-hungry-delete-forward))
+    (dolist (spaces '("    " " \t  " "  \n  "))
+      (ert-info ((format "%S %S" command spaces))
+        (with-temp-buffer
+          (c-mode)
+          (setq-local c-hungry-delete-key t)
+          (insert "abcd" spaces "ABCD")
+          (goto-char (if (memq command '(c-electric-delete-forward c-hungry-delete-forward))
+                         5 (+ 5 (length spaces))))
+          (emacsvox-test--check-deletion 'c command nil "abcdABCD" "Column 4"))))))
+
+(ert-deftest emacsvox-c-deletion-distinguishes-untabifying ()
+  "Distinguish untabifying one tab from consuming whitespace ending in a tab."
+  (dolist (kind '(single hungry protected folded))
+    (ert-info ((format "%s" kind))
+      (with-temp-buffer
+        (c-mode)
+        (setq-local c-hungry-delete-key (not (eq kind 'single))
+                    tab-width 8 backward-delete-char-untabify-method 'untabify)
+        (insert "abcd \t")
+        (when (eq kind 'protected) (put-text-property 5 6 'secret ?*))
+        (when (eq kind 'folded) (overlay-put (make-overlay 6 7) 'invisible t))
+        (emacsvox-test--check-deletion
+         'c (key-binding (kbd "DEL")) nil
+         (if (eq kind 'single) "abcd   " "abcd")
+         (pcase kind ('single "tab") ('protected "dot") (_ "Column 4")))))))
+
+(ert-deftest emacsvox-c-deletion-no-change-or-failure ()
+  "A custom deletion can do nothing or fail without an edit cue."
   (with-temp-buffer
     (c-mode)
     (insert "ab")
     (goto-char 2)
-    (let ((c-hungry-delete-key nil)
-          (ems--interactive-fn-name 'c-electric-delete-forward)
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
+    (let ((c-hungry-delete-key nil) calls feedback)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (push 'speech feedback)))
+                ((symbol-function 'emacsvox-aural-submit-actions)
+                 (lambda (&rest _) (push 'cue feedback)))
                 ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (character)
-                   (push (list 'char character) events)))
-                (c-delete-function
-                 (lambda (count)
-                   (cl-incf calls)
-                   (push (list 'original count) events)
-                   'delete-result)))
-        (should (eq (c-electric-delete-forward nil) 'delete-result)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) (char 98) (original 1)))))))
-
-(ert-deftest emacsvox-c-deletion-feedback-is-target-aware ()
-  "Only the matching interactive deletion command gives feedback."
-  (with-temp-buffer
-    (insert "ab")
-    (goto-char 2)
-    (let ((ems--interactive-fn-name 'c-hungry-delete-backwards)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (character)
-                   (push (list 'char character) events))))
-        (emacsvox--advice-c-hungry-delete-forward-before)
-        (emacsvox--advice-c-hungry-delete-backwards-before))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) (char 97)))))))
-
-(ert-deftest emacsvox-c-electric-delete-preserves-character-first-order ()
-  "Electric delete speaks the character before its semantic edit feedback."
-  (with-temp-buffer
-    (insert "ab")
-    (goto-char 2)
-    (let ((ems--interactive-fn-name 'c-electric-delete)
-          events)
-      (cl-letf
-          (((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation)
-              (push (list 'edit operation) events)))
-           ((symbol-function 'emacsvox-speak-this-char)
-            (lambda (character)
-              (push (list 'char character) events))))
-        (emacsvox--advice-c-electric-delete-before))
-      (should
-       (equal
-        (nreverse events)
-        '((char 97) (edit deletion)))))))
+                 (lambda (&rest _) (push 'letter feedback)))
+                ((symbol-function 'emacsvox-speak-edit-operation)
+                 (lambda (&rest _) (push 'edit feedback))))
+        (let ((c-delete-function (lambda (count) (push count calls) 'unchanged)))
+          (should (eq 'unchanged (call-interactively #'c-electric-delete-forward)))
+          (should (equal calls '(1))))
+        (goto-char (point-max))
+        (should-error (call-interactively #'c-hungry-delete-forward) :type 'end-of-buffer)
+        (c-electric-backspace 1)
+        (should (equal (buffer-string) "a"))
+        (should-not feedback)))))
 
 (defconst emacsvox-test--c-navigation-after-targets
   '(c-up-conditional

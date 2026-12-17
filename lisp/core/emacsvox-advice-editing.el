@@ -128,12 +128,9 @@ For a negative count read the affected span.  Cue OPERATION only on change."
     (emacsvox-aural--string-style
      text 0 (emacsvox-aural--string-face-snapshot text 0))))
 
-(defun emacsvox--deletion-text (text count &optional description)
-  "Describe TEXT removed by a deletion with COUNT, keeping source voices.
+(defun emacsvox--deletion-text (text &optional description)
+  "Describe removed TEXT, keeping source voices.
 Use DESCRIPTION for an edit such as a change in indentation."
-  ;; Untabifying removes the tab and then some replacement spaces.
-  (when (and (= count 1) (string-match-p "\\` +\t\\'" text))
-    (setq text (substring text -1)))
   (cond
    ((emacsvox--protected-deletion-p text) "dot")
    ((emacsvox--hidden-deletion-p text) "Deleted hidden text")
@@ -206,6 +203,7 @@ The password prompt owns its own feedback."
           (emacsvox-aural--password-input-start))
       (apply original arguments)
     (let* ((source (current-buffer))
+           (size (buffer-size))
            pending removed first
            (capture
             (lambda (start end)
@@ -233,6 +231,10 @@ The password prompt owns its own feedback."
                 (emacsvox-aural-submission-delivery-policy 'replaceable)
                 (emacsvox-aural-submission-replacement-key target)
                 (emacsvox-aural-submission-interruption-policy 'lane))
+            ;; Untabifying replaces one tab and then deletes a newly
+            ;; inserted space.  A real space and tab shrink the buffer by two.
+            (when (and (equal removed " \t") (< (- size (buffer-size)) 2))
+              (setq removed (substring removed -1)))
             (funcall present removed)))
          (removed (emacsvox--present-deletion target removed))
          ((eq target 'delete-blank-lines)
@@ -240,6 +242,34 @@ The password prompt owns its own feedback."
          ((and (eq target 'evil-delete-char) (eobp))
           (emacsvox-speak-char t))))
       result)))
+
+(defun emacsvox--code-deletion-around (module target original arguments &optional column)
+  "Present a character or selection removed by TARGET in MODULE.
+Pass ARGUMENTS unchanged to ORIGINAL.  When COLUMN is non-nil, report
+the new column for a run of whitespace, including a hungry deletion."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let* ((count (prefix-numeric-value (car arguments)))
+           (region (and (= count 1) delete-active-region (use-region-p)
+                        (cons (region-beginning) (region-end)))))
+      (emacsvox--deletion-around
+       target original arguments nil
+       (lambda (removed)
+         ;; A forward command may leave the active selection in place.
+         (let* ((selection (and region (= (point) (car region))
+                                (= (+ (point) (length removed)) (cdr region))))
+                (run (and column (> (length removed) 1)
+                          (string-match-p "\\`[ \t\n\r\f]+\\'" removed)))
+                (text (if selection "Deleted selection"
+                        (emacsvox--deletion-text
+                         removed (and run (format "Column %d" (current-column))))))
+                (facts (list :role 'code-construct :events '(object-changed)
+                             :syntax-role 'character
+                             :code-edit-kind (if selection 'delete-selection 'delete-character)
+                             :edit-operation 'deletion)))
+           (if text
+               (emacsvox-aural-submit text :module module :facts facts :occasion 'edit)
+             (emacsvox-aural-submit-actions :module module :facts facts :occasion 'edit))))))))
 
 (defun emacsvox--backward-delete-char-around (target original arguments)
   "Present the deletion made by TARGET with ORIGINAL and ARGUMENTS."

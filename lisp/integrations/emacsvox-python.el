@@ -285,7 +285,7 @@ are captured as compatibility actions instead of resolving independently."
                                '(:edit-operation deletion)))
                 (text (if selection "Deleted selection"
                         (emacsvox--deletion-text
-                         removed arg
+                         removed
                          (and dedent (format "Indent %d" (current-indentation)))))))
            (if text
                (emacsvox-python--submit-text text facts 'edit)

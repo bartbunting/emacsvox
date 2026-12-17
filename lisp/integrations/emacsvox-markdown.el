@@ -959,7 +959,7 @@ FORWARD is non-nil for the next link."
          (let* ((outdent (and at-indent (< (current-indentation) indentation)))
                 (text (cond (selection "Deleted selection")
                             (outdent "Outdented")
-                            (t (emacsvox--deletion-text removed count))))
+                            (t (emacsvox--deletion-text removed))))
                 (facts (emacsvox-markdown--merge-facts
                         (emacsvox-markdown-facts-at-point (and outdent 'object-changed))
                         '(:edit-operation deletion))))
