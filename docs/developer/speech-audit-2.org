@@ -106,8 +106,13 @@ and enabled diagnostic logs.
   Down or Up. Automated checks used standard Emacs completion.
 - Check the directory on entry and after changes in Ido. Listen to the
   filter, case and literal settings before the new choices.
-- Check copied folds in completion, EWW filters and the boundaries
-  between EPUB chapters.
+- Decide whether to read the insertion after ~C-u C-h c~ and how to
+  pronounce modified and named keys in key descriptions.
+- Check the opening sound and first passage in EWW. Review empty filter
+  choices, repeated text in nested matches and the header that can
+  interrupt ~M~ results. Decide whether to announce a rendering failure.
+- Check copied folds in completion and the boundaries between EPUB
+  chapters.
 - Continue with file operations, voice overrides, structured documents,
   mail, chat buffers, diagnostic failures and backend differences.
   See the [[file:../evidence/eat-audit.org][separate EAT audit]] for the changes in =dc1cd43a6=
@@ -316,6 +321,22 @@ Opening Help could play two sounds and then stop both. Key,
 function, variable and symbol Help, explicit review and the Help
 page for a question now stop previous speech first. One Help sound
 precedes the page. Long pages keep the scrolling cue.  (=e88a57d62=)
+
+** Brief key descriptions
+
+~C-h c~ expanded parts of command names as if they were keys. For
+example, =2C-two-columns= became “2control two-columns”. Emacs marks
+both the effective and original keys, so only those sequences now
+expand. The result carries a key binding field on a single inspection.
+~C-u C-h c~ also finishes inserting without trying to speak a nil
+return value. (=fc9743ff8=)
+
+** Looking up a command
+
+~C-h w~ did a second lookup for speech. It missed aliases and could
+attribute a replacement command’s other keys to the original. Speech
+now follows the answer Emacs prints or inserts, including an extended
+command when there is no direct binding. (=1749413d8=)
 
 ** Variable Help
 
@@ -2576,6 +2597,58 @@ Restore could therefore open another page or try to reload a missing
 address. The filtered view now gets a separate record. Back and
 Forward preserve both views and the original reading position.
 (=d1bd63f54=)
+
+** Choosing several attributes
+
+~C-u A~ and ~C-u M-a~ compared attribute and value pairs as strings.
+The second choice raised a Lisp error. Both commands now compare
+complete pairs, ignore duplicates and apply every choice. (=0b6d839b7=)
+
+** Filtering a second time
+
+After filtering by element, ~A~ and ~M-a~ offered choices and silently
+left the same page in place. Both commands now search the HTML
+document whether EWW wrapped it in another node or the current view
+starts at that document. ~DEL~ restores the previous view and position.
+(=04e12a15d=)
+
+** Matching the value you chose
+
+A period in an ID matched any character and a bracket could raise
+a regexp error. Choosing the role =tab= included =tablist=. Completion
+choices now match literal values, respecting case and individual class
+names. The separate Lisp filters still accept regular expressions.
+(=902b92c74=)
+
+** Identifying a filtered view
+
+A filter replaced a custom or disabled header and added another copy
+of “Filtered” to the title each time. The header now keeps its format
+and identifies the filtered view once. (=b6c89f26a=)
+
+** Pages that offer a feed
+
+EWW tried to attach the alternate link sound to the first character
+of a disabled or empty header. This interrupted page setup and speech.
+A nonempty header retains the sound. The rest of the page now finishes
+loading in all three cases. (=7c8d0a609=)
+
+** Starting to read a view
+
+Filtered pages and readable articles sent an opening sound, a stop and
+then text. The stop could cut off the sound. Both now stop old speech
+first and put the opening sound on the first passage. Plans identify
+EWW and retain the voices in the article. A large page also keeps the
+scroll sound when reading just the first screenful. (=cb75350b0=)
+
+** Cancelling a filter
+
+A renderer error could replace the page with a partial result and
+read it as a successful filter. ~C-g~ during rendering also left the
+partial text behind. An interrupted render now keeps the original
+text, point, header and history, including any Forward destination.
+The error test used a custom paragraph renderer that failed during
+the second paragraph. (=7774821f0=)
 
 ** Extracting an article
 
