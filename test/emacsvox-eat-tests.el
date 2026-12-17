@@ -2422,6 +2422,57 @@ SECOND selects the bottom or right region.  Each region has five rows."
                     (+ 1 (string-width (car (last active)))
                        (if (and second vertical) (1+ width) 0))))))
 
+(ert-deftest emacsvox-eat-pager-replay-full-width-filename ()
+  "Read long paths on both sides of a split, even at the last cell."
+  (dolist (layout '(tmux-v screen-v))
+    (dolist (right '(nil t))
+      (dolist (end '(nil t))
+        (ert-info ((format "%s right=%S end=%S" layout right end))
+          (let* ((full (if end "example/a/file (END)" "directoryname/a/file"))
+                 (path (substring full 0 (when (eq layout 'screen-v) -1)))
+                 (start (if right 22 1))
+                 (column (+ start (if (or right (eq layout 'screen-v)) 19 20))))
+            (cl-labels ((view (rows) (emacsvox-eat-test--pane layout rows "other" right)))
+              (emacsvox-eat-test--replay
+               41 6
+               (list
+                (concat "\e[?1049h" (view '("host$ less ~/a/file"))) '(:wait 100) '(:speech)
+                '(:key ?\r)
+                (concat (view (if end '("one" "two" "~" "~") '("one" "two" "three" "four")))
+                        (format "\e[5;%dH\e[7m%s\e[m\e[5;%dH" start path column))
+                '(:wait 100) (if end '(:speech "one\ntwo") '(:speech "one\ntwo\nthree\nfour"))
+                #'emacsvox-eat-speak-active-area
+                (if end '(:speech "one\ntwo") '(:speech "one\ntwo\nthree\nfour"))
+                '(:key ?\s) (view '("five" "six" "seven" "eight" ":"))
+                '(:wait 100) '(:speech "five\nsix\nseven\neight") '(:sent "\r "))))))))))
+
+(ert-deftest emacsvox-eat-pager-replay-clipped-filename-needs-evidence ()
+  "A partial name alone cannot identify the opening page."
+  (dolist (case '(short plain cursor mismatch tmux-v))
+    (let ((layout (if (eq case 'tmux-v) case 'screen-v)))
+      (cl-labels ((view (rows) (emacsvox-eat-test--pane layout rows "other" t)))
+        (emacsvox-eat-test--replay
+         41 6
+         (list
+          (concat "\e[?1049h" (view '("host$ less ~/a/file"))) '(:wait 100) '(:speech)
+          '(:key ?\r)
+          (concat (view '("one" "two" "three" "four")) "\e[5;22H"
+                  (unless (eq case 'plain) "\e[7m")
+                  (pcase case ('short "a/fil") ('mismatch "directoryname/a/fix") (_ "directoryname/a/fil"))
+                  "\e[m" (if (eq case 'cursor) "\e[5;40H" ""))
+          '(:wait 100) '(:speech) '(:sent "\r")))))))
+
+(ert-deftest emacsvox-eat-pager-replay-divider-needs-full-highlight ()
+  "A cursor on a plain divider does not identify the pane on its left."
+  (emacsvox-eat-test--replay
+   41 6
+   (list
+    (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-v '("host$ less ~/a/file") "other"))
+    '(:wait 100) '(:speech) '(:key ?\r)
+    (emacsvox-eat-test--pane 'tmux-v '("one" "two" "three" "four" "directoryname/a/file") "other")
+    '(:wait 100) '(:speech) #'emacsvox-eat-speak-active-area
+    '(:speech "Active area uncertain. Use row or frozen screen review") '(:sent "\r"))))
+
 (ert-deftest emacsvox-eat-panes-read-just-the-active-document ()
   "A busy neighbour cannot delay a page, become document text or own a key."
   (dolist (layout '(tmux-h tmux-v screen-h screen-v))

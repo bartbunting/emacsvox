@@ -61,7 +61,7 @@ cursor and never copy styles from a neighbouring pane."
                (source (nthcdr top (plist-get screen :rows)))
                (pos 0) (lines nil) (runs nil) (cursor nil))
     (catch 'invalid
-      (unless (and (<= top row (1- bottom)) (<= left column (1- right)))
+      (unless (and (<= top row (1- bottom)) (<= left column right))
         (throw 'invalid nil))
       (cl-loop for y from top below bottom
                ;; EAT can omit trailing empty rows below a top caption.
@@ -81,6 +81,13 @@ cursor and never copy styles from a neighbouring pane."
                       (len (max trim (or offset 0))))
                  (when offset
                    (unless (<= 0 offset (length raw)) (throw 'invalid nil))
+                   ;; tmux can put the cursor just beyond a full highlighted
+                   ;; prompt, on the divider.  Never include the divider.
+                   (when (= column right)
+                     (unless (and (eq (car layer) 'tmux) (= row (1- bottom))
+                                  (= offset (length raw)) (= (string-width raw) (- right left))
+                                  (emacsvox-eat--inverse-range-p screen (+ begin a) (+ begin b)))
+                       (throw 'invalid nil)))
                    (setq cursor (+ pos offset)))
                  (push (substring raw 0 len) lines)
                  (let ((start (+ begin a)) (end (+ begin a len)))
@@ -200,7 +207,7 @@ region. Return `uncertain' for a shared caption with no reliable cut."
           (dolist (x columns)
             (if (< x col) (setq left (1+ x)) (setq right (min x right))))
           (cond
-           ((not (<= left col (1- right))) 'uncertain)
+           ((not (<= left col (if gnu (1- right) right))) 'uncertain)
            (caption
             (let* ((a (emacsvox-eat--column-index caption left))
                    (b (emacsvox-eat--column-index caption right))

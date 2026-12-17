@@ -1006,21 +1006,47 @@ Unlike a submitted command the cursor can be in the middle of the row."
                    (not (emacsvox-eat--divided-area-p screen area body)))))
     body))
 
-(defun emacsvox-eat--less-prompt-p (screen &optional filename)
-  "Check the less navigation prompt in SCREEN, allowing an opening FILENAME."
+(defun emacsvox-eat--less-name-p (name filename)
+  "Whether NAME ends with the complete path component FILENAME."
+  (or (equal name filename) (string-suffix-p (concat "/" filename) name)))
+
+(defun emacsvox-eat--less-margin-p (screen area prompt filename)
+  "Check an opening FILENAME at the right margin of AREA in SCREEN.
+When less fills its highlighted PROMPT, the cursor can stay on the
+final cell.  GNU Screen can also omit that one cell."
+  (when-let* ((width (car (plist-get screen :size)))
+              ((= (1- width) (plist-get screen :cursor-column)))
+              (start (emacsvox-eat--snapshot-row-start screen (plist-get screen :cursor-row)))
+              ((emacsvox-eat--inverse-range-p screen start (+ start (length prompt)))))
+    (if (= (string-width prompt) width)
+        (emacsvox-eat--less-name-p (string-remove-suffix " (END)" prompt) filename)
+      (and (= (string-width prompt) (1- width))
+           (or (eq (car (plist-get area :window)) 'screen)
+               (assq 'screen (plist-get area :layout)))
+           (or (and (string-suffix-p " (END" prompt)
+                    (emacsvox-eat--less-name-p (string-remove-suffix " (END" prompt) filename))
+               (and (> (length filename) 1) (= (string-width (substring filename -1)) 1)
+                    (string-suffix-p (concat "/" (substring filename 0 -1)) prompt)))))))
+
+(defun emacsvox-eat--less-end-p (prompt)
+  "Whether a confirmed less PROMPT shows the end of the document."
+  (or (equal prompt "(END)") (string-suffix-p " (END)" prompt)
+      (string-suffix-p " (END" prompt)))
+
+(defun emacsvox-eat--less-prompt-p (screen area &optional filename)
+  "Check a navigation prompt in AREA of SCREEN or an opening FILENAME."
   (let ((status (emacsvox-eat--pager-prompt screen)))
-    (and (= (string-width status) (plist-get screen :cursor-column))
-         (or (member status '(":" "(END)"))
-             (and filename
-                  (let ((name (string-remove-suffix " (END)" status)))
-                    (or (equal name filename)
-                        (string-suffix-p (concat "/" filename) name))))))))
+    (or (and (= (string-width status) (plist-get screen :cursor-column))
+             (or (member status '(":" "(END)"))
+                 (and filename
+                      (emacsvox-eat--less-name-p (string-remove-suffix " (END)" status) filename))))
+        (and filename (emacsvox-eat--less-margin-p screen area status filename)))))
 
 (defun emacsvox-eat--less-body (screen area &optional filename)
   "Return the document above a confirmed less prompt in AREA of SCREEN.
 The opening prompt can show FILENAME."
   (when-let* ((body (emacsvox-eat--pager-document screen area))
-              ((emacsvox-eat--less-prompt-p screen filename)))
+              ((emacsvox-eat--less-prompt-p screen area filename)))
     body))
 
 (defun emacsvox-eat--continuing-pager (old new)
@@ -1079,10 +1105,10 @@ those updates.  Never carry a pending key to the new size."
               (body (emacsvox-eat--pager-document new current))
               (prompt (emacsvox-eat--pager-prompt new)))
     (cond
-     ((or (emacsvox-eat--less-prompt-p new)
+     ((or (emacsvox-eat--less-prompt-p new current)
           (and (not (plist-get area :search))
                (equal prompt (emacsvox-eat--pager-prompt old))
-               (= (string-width prompt) (plist-get new :cursor-column))))
+               (= (plist-get old :cursor-column) (plist-get new :cursor-column))))
       current)
      ;; A query or its error can take several updates.  Keep only the
      ;; fact that search owns the keys, without copying the search text.
@@ -1163,7 +1189,7 @@ Compare with the screen at the key press even across several redraws."
         (when-let* ((row (emacsvox-eat--exposed-row old body direction)))
           (list area :pager-line row))
       (when (emacsvox-eat--page-complete-p action before old body prompt)
-        (when (or (equal prompt "(END)") (string-suffix-p " (END)" prompt))
+        (when (emacsvox-eat--less-end-p prompt)
           ;; Versions of less pad short files above with empty rows or
           ;; below with tildes.
           (when (plist-get action :filename)

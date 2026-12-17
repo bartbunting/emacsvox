@@ -273,7 +273,7 @@ An unresolved split must never widen the request to a whole terminal."
               ((plist-get emacsvox-eat--alternate-submission :pager-action) nil)
               (pager
                (let ((document (emacsvox-eat--pager-document screen area)))
-                 (if (string-suffix-p "(END)" (emacsvox-eat--pager-prompt screen))
+                 (if (emacsvox-eat--less-end-p (emacsvox-eat--pager-prompt screen))
                      (reverse (seq-drop-while (lambda (s) (equal s "~")) (reverse document)))
                    document)))
               (t
