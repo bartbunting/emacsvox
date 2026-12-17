@@ -384,13 +384,18 @@ consecutive input commands instead of buffer positions."
 (defun emacsvox--present-command-error (data)
   "Display and present command error DATA as one bounded transaction."
   (let* ((quit-p (memq 'quit (get (car-safe data) 'error-conditions)))
-         (edge (and (memq this-command
-                          '(right-char left-char forward-char backward-char
-                            next-line previous-line next-logical-line previous-logical-line
-                            scroll-up-command scroll-down-command))
+         (agenda (and (memq this-command '(org-agenda-next-line org-agenda-previous-line))
+                      (derived-mode-p 'org-agenda-mode)))
+         (edge (and (or agenda
+                        (memq this-command
+                              '(right-char left-char forward-char backward-char
+                                next-line previous-line next-logical-line previous-logical-line
+                                scroll-up-command scroll-down-command)))
                     (memq (car-safe data) '(end-of-buffer beginning-of-buffer))
                     (car data)))
-         (text (emacsvox--command-error-text data))
+         (text (if (and agenda edge)
+                   (if (eq edge 'end-of-buffer) "End of agenda" "Beginning of agenda")
+                 (emacsvox--command-error-text data)))
          (content (propertize text 'face 'error))
          (facts
           (unless quit-p

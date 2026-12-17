@@ -2467,6 +2467,41 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
              "** [[https://example.org/][Instructions]] [1/3]\n"
              "*** Mango Muted " (make-string 99 ?a) " Tail\n**** TODO Bananas\n"))))
 
+(ert-deftest emacsvox-org-agenda-held-line-boundaries ()
+  "Holding n or p produces one boundary, while Org still signals each error."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (_source)
+     (dolist (start '(last end beginning))
+       (goto-char (if (eq start 'beginning) (point-min) (point-max)))
+       (when (eq start 'last) (forward-line -1))
+       (let* ((beginning (eq start 'beginning))
+              (org-agenda-show-outline-path nil)
+              (overriding-terminal-local-map
+               (let ((map (make-sparse-keymap)))
+                 (define-key map [f12] #'exit-recursive-edit)
+                 map))
+              (unread-command-events (append (make-list 5 (if beginning ?p ?n)) '(f12)))
+              errors
+              (command-error-function
+               (lambda (data context command)
+                 (push (car data) errors)
+                 (emacsvox-error-handler data context command))))
+         (pcase-let ((`(,wire ,plans ,history)
+                      (emacsvox-test--org-command-output
+                       (lambda () (interactive) (recursive-edit)) nil t)))
+           (should (equal errors
+                          (make-list (if (eq start 'last) 4 5)
+                                     (if beginning 'beginning-of-buffer 'end-of-buffer))))
+           (should (equal (emacsvox-test--org-queued-words wire)
+                          (list (if beginning "Beginning" "End") "of" "agenda")))
+           (should-not (string-search "/select-object." wire))
+           (should (= (length history) 1))
+           (let ((context (emacsvox-aural-concrete-plan-context (car (last plans)))))
+             (should (eq (plist-get context :module) 'org))
+             (should (eq (plist-get context :occasion) 'navigation)))))))))
+
 (ert-deftest emacsvox-org-agenda-item-boundaries ()
   "A failed step or a move to the empty end of the list has no selection cue."
   (emacsvox-test--org-with-tasks

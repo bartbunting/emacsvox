@@ -1387,6 +1387,8 @@ Org's echo-area version drops source properties and truncates at the frame edge.
       'org-agenda-entry (and moved 'focus-entered) (and moved 'agenda-navigation))
      (if moved 'navigation 'inspection) (and moved cue))))
 
+(declare-function emacsvox--repeat-navigation-boundary-p "emacsvox-advice-messages" (edge))
+
 (defun emacsvox-org--agenda-navigate (command original arguments)
   "Run COMMAND and distinguish the destination from a failed item step."
   (let ((start (line-beginning-position))
@@ -1409,7 +1411,11 @@ Org's echo-area version drops source properties and truncates at the frame edge.
       (let ((moved (/= start (line-beginning-position))))
         (cond
          ((= (line-beginning-position) (point-max))
-          (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation))
+          ;; The next n will signal an error at this same boundary.
+          (unless (and (eq command 'org-agenda-next-line)
+                       (fboundp 'emacsvox--repeat-navigation-boundary-p)
+                       (emacsvox--repeat-navigation-boundary-p 'end-of-buffer))
+            (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation)))
          ((and item (not moved) (> (car arguments) 0))
           (emacsvox-org--submit-text
            (if (eq command 'org-agenda-next-item) "End of agenda" "Beginning of agenda")
