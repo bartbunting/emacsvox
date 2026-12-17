@@ -1451,8 +1451,6 @@ FALLBACK is used when neither provides useful content."
     agenda-entry-archived save-object "Agenda entry archived")
    (org-agenda-kill agenda-entry-deleted delete-object
                     "Agenda entry deleted")
-   (org-agenda-refile agenda-entry-refiled yank-object
-                      "Agenda entry refiled")
    (org-agenda-filter agenda-filter-changed button
                       "Agenda filter changed")
    (org-agenda-filter-by-category agenda-filter-changed button
@@ -2733,26 +2731,96 @@ while Org owns the single `open-object' cue confirming the transition."
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
+(defvar org-after-refile-insert-hook)
+(defvar org-refile-keep)
+
+(defun emacsvox-org--refile-location (marker source)
+  "Read the parent of the entry at MARKER, naming a new file outside SOURCE."
+  (with-current-buffer (marker-buffer marker)
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char marker)
+        (let ((parent (and (org-up-heading-safe) (emacsvox-org--line-content)))
+              (file (emacsvox-aural--feedback-buffer-name)))
+          (cond
+           ((or (not parent) (string-blank-p parent)) file)
+           ((eq source (current-buffer)) parent)
+           (t (concat parent " in " file))))))))
+
+(defun emacsvox-org--present-refile-visit ()
+  "Read the displayed destination even when Org has restored the agenda."
+  (let ((position (window-point)))
+    (with-current-buffer (window-buffer)
+      (save-excursion
+        (goto-char position)
+        (emacsvox-org--submit-text
+         (emacsvox-org--line-content)
+         (or (and (derived-mode-p 'org-mode)
+                  (emacsvox-org-heading-facts 'focus-entered 'refile-target))
+             (emacsvox-org--feedback-facts 'org-content 'focus-entered 'refile-target))
+         'navigation 'large-movement)))))
+
+(defun emacsvox--advice-org-refile-goto-last-stored-around (original &rest arguments)
+  "Read the last refile destination when visited directly."
+  (if (not (ems-interactive-p 'org-refile-goto-last-stored))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-refile-visit)))))
+
+(advice-add 'org-refile-goto-last-stored :around
+            #'emacsvox--advice-org-refile-goto-last-stored-around
+            '((name . emacsvox)))
+
+(defun emacsvox-org--refile (original arguments agenda)
+  "Call ORIGINAL with ARGUMENTS and distinguish visits, copies and moves.
+AGENDA is non-nil for a command issued from the agenda."
+  (let* ((prefix (car arguments))
+         (origin (window-buffer))
+         (start (window-point))
+         (source (if agenda
+                     (when-let* ((entry (org-get-at-bol 'org-hd-marker)))
+                       (marker-buffer entry))
+                   (current-buffer)))
+         inserted copy
+         ;; A numeric prefix can visit or move depending on the running
+         ;; clock.  An agenda refresh replaces the result in the echo area.
+         (org-after-refile-insert-hook
+          (cons (lambda () (setq inserted (point-marker) copy org-refile-keep))
+                (bound-and-true-p org-after-refile-insert-hook)))
+         (emacsvox-speak-messages nil))
+    (prog1 (apply original arguments)
+      (cond
+       ((member prefix '(0 (64)))
+        (emacsvox-org--submit-text
+         "Refile cache has been cleared"
+         (emacsvox-org--feedback-facts 'org-content nil 'refile-cache-cleared)
+         'notification))
+       (inserted
+        (emacsvox-org--submit-text
+         (concat (if copy "Copied to " "Refiled to ")
+                 (emacsvox-org--refile-location inserted source))
+         (emacsvox-org--feedback-facts
+          (if agenda 'org-agenda-entry 'org-content) 'object-changed
+          (cond (copy 'refile-copied) (agenda 'agenda-entry-refiled) (t 'refile-completed)))
+         'state-change 'yank-object))
+       ((or (member prefix '((4) (16)))
+            (and prefix (or (not (eq origin (window-buffer))) (/= start (window-point)))))
+        (emacsvox-org--present-refile-visit))))))
+
 (cl-loop
- for target in
- '(org-refile org-refile-copy org-refile-reverse)
+ for target in '(org-refile org-refile-copy org-refile-reverse org-agenda-refile)
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
      (defun ,function (original &rest arguments)
-       "Refile an interactive Org subtree quietly and present completion."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-message-result
-              'org-content 'object-changed 'refile-completed prior-message
-              "Org subtree refiled" 'state-change 'yank-object)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+       "Present the outcome of an interactive refile command."
+       (if (ems-interactive-p ',target)
+           (emacsvox-org--refile original arguments ,(eq target 'org-agenda-refile))
+         (apply original arguments)))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
  for target in

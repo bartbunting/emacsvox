@@ -129,7 +129,8 @@
                       timer-started timer-paused timer-stopped timer-set
                       timer-item-created
                       link-opened link-inserted link-stored link-previewed
-                      refile-completed subtree-archived
+                      refile-completed refile-copied refile-target
+                      refile-cache-cleared subtree-archived
                       visibility-changed sparse-tree-opened
                       note-changed agenda-file-changed
                       agenda-file-navigation

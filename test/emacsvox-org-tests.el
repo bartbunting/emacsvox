@@ -38,6 +38,8 @@
 (require 'org-agenda)
 (require 'org-archive)
 (require 'org-capture)
+(require 'org-refile)
+(require 'bookmark)
 (require 'org-src)
 (require 'ox)
 (require 'ox-md)
@@ -2164,26 +2166,179 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (emacsvox-aural-compatibility-action-value action)
           'open-object))))))
 
-(ert-deftest emacsvox-org-refile-preserves-completion-message ()
-  "Refiling submits Org's completion message once through native policy."
-  (let ((ems--interactive-fn-name 'org-refile)
-        (messages '("Before" "Refiled to Projects"))
-        submissions)
-    (cl-letf
-        (((symbol-function 'current-message)
-          (lambda () (pop messages)))
-         ((symbol-function 'emacsvox-aural-submit)
-          (lambda (content &rest arguments)
-            (push (cons content arguments) submissions))))
-      (emacsvox--advice-org-refile-around
-       (lambda (&rest _))))
-    (should (= (length submissions) 1))
-    (should (equal (caar submissions) "Refiled to Projects"))
-    (should
-     (equal
-      (plist-get (cdar submissions) :facts)
-      '(:role org-content :events (object-changed)
-        :org-action refile-completed)))))
+(defun emacsvox-test--org-with-tasks (agenda check)
+  "Run CHECK with a disposable Org file, optionally from its AGENDA."
+  (let* ((file (make-temp-file "tasks-" nil ".org" "* TODO Apples\n* TODO Bananas\n* Destination\n"))
+         (org-agenda-files (list file))
+         (org-agenda-buffer-tmp-name (generate-new-buffer-name " *Agenda*"))
+         (org-agenda-window-setup 'current-window)
+         (org-agenda-follow-mode nil)
+         (org-agenda-sorting-strategy '((todo category-keep)))
+         (org-agenda-sticky nil)
+         (org-mode-hook (remq #'emacsvox-org-mode-setup (copy-sequence org-mode-hook)))
+         (org-bookmark-names-plist nil)
+         (org-log-refile nil)
+         (org-clock-hd-marker (make-marker))
+         (org-refile-keep nil)
+         (org-refile-cache nil)
+         (org-refile-markers nil)
+         (org-refile-history nil)
+         (org-mark-ring (let ((ring (list (make-marker) (make-marker))))
+                          (setcdr (cdr ring) ring) ring))
+         (org-mark-ring-last-goto nil)
+         (org-after-refile-insert-hook nil)
+         (kill-ring nil) (kill-ring-yank-pointer nil)
+         (interprogram-cut-function nil)
+         (tts-punctuation-mode 'none)
+         (tts-quiet t)
+         (source (find-file-noselect file)))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer source)
+          (when agenda (org-todo-list))
+          (goto-char 1)
+          (search-forward "Apples")
+          (beginning-of-line)
+          (funcall check source))
+      (when (get-buffer org-agenda-buffer-tmp-name) (kill-buffer org-agenda-buffer-tmp-name))
+      (when (buffer-live-p source)
+        (with-current-buffer source (set-buffer-modified-p nil) (kill-buffer)))
+      (delete-file file))))
+
+(ert-deftest emacsvox-org-refile-cache-clear-repeats-without-a-move ()
+  "Every deliberate cache clear gets the same words, even on an empty cache."
+  (dolist (agenda '(nil t))
+    (emacsvox-test--org-with-tasks
+     agenda
+     (lambda (source)
+       (let ((cached (point-marker)))
+         (setq org-refile-markers (list cached))
+         (dolist (prefix '(0 (64) 0))
+           (pcase-let* ((`(,wire ,plans)
+                         (emacsvox-test--org-command-output (key-binding (kbd "C-c C-w")) prefix))
+                        (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+             (should-not (marker-buffer cached))
+             (should-not (buffer-modified-p source))
+             (should (equal (emacsvox-test--org-queued-words wire)
+                            '("Refile" "cache" "has" "been" "cleared")))
+             (should-not (string-search "/yank-object." wire))
+             (should (eq (plist-get facts :org-action) 'refile-cache-cleared))
+             (should-not (memq 'object-changed (plist-get facts :events))))))))))
+
+(ert-deftest emacsvox-org-refile-visits-the-displayed-heading ()
+  "A visit can leave the agenda current behind the selected window."
+  (dolist (step '((org-refile (4)) (org-refile-reverse (16)) (org-refile 2)
+                  (org-refile-goto-last-stored nil) (org-agenda-refile (16)) (org-agenda-refile 2)))
+    (ert-info ((format "%S" step))
+      (emacsvox-test--org-with-tasks
+       (eq (car step) 'org-agenda-refile)
+       (lambda (source)
+         (let* ((org-bookmark-names-plist '(:last-refile "Latest"))
+                (bookmark-alist nil) (bookmark-save-flag nil)
+                (bookmark-default-file (concat (buffer-file-name source) ".bookmarks"))
+                (target (with-current-buffer source
+                          (save-excursion
+                            (goto-char (point-max))
+                            (search-backward "* Destination")
+                            (bookmark-set "Latest")
+                            (list "Destination" buffer-file-name "" (point))))))
+           (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+             (pcase-let* ((`(,wire ,plans) (apply #'emacsvox-test--org-command-output step))
+                          (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+               (should-not (buffer-modified-p source))
+               (should (eq source (window-buffer)))
+               ;; With 2 but no clock, Agenda restores the source's old point.
+               (unless (equal step '(org-agenda-refile 2))
+                 (should (= (window-point) (nth 3 target))))
+               (should (equal (emacsvox-test--org-queued-words wire)
+                              (if (= (window-point) 1) '("TODO" "Apples") '("Destination"))))
+               (should (string-search "/large-movement." wire))
+               (should-not (string-search "/yank-object." wire))
+               (should (eq (plist-get facts :org-action) 'refile-target))
+               (should (memq 'focus-entered (plist-get facts :events)))))))))))
+
+(ert-deftest emacsvox-org-refile-completion-matches-the-insertion ()
+  "Verify moves, copies and a running clock against real source and target text."
+  (dolist (step '((org-refile nil refile-completed) (org-refile 2 refile-completed)
+                  (org-refile-copy nil refile-copied) (org-refile 3 refile-copied)
+                  (org-agenda-refile nil agenda-entry-refiled) (org-agenda-refile 3 refile-copied)))
+    (ert-info ((format "%S" step))
+      (emacsvox-test--org-with-tasks
+       (eq (car step) 'org-agenda-refile)
+       (lambda (source)
+         (let* ((copy (eq (nth 2 step) 'refile-copied))
+                (target (with-current-buffer source
+                          (save-excursion
+                            (goto-char (point-max))
+                            (search-backward "* Destination")
+                            (when (eq (cadr step) 2) (set-marker org-clock-hd-marker (point)))
+                            (list "Destination" buffer-file-name "" (point))))))
+           (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+             (pcase-let* ((`(,wire ,plans ,history)
+                           (emacsvox-test--org-command-output (car step) (cadr step) t))
+                          (words (emacsvox-test--org-queued-words wire)))
+               (with-current-buffer source
+                 (should (string-suffix-p "* Destination\n** TODO Apples\n" (buffer-string)))
+                 (should (eq (string-prefix-p "* TODO Apples" (buffer-string)) copy)))
+               (should (equal words (list (if copy "Copied" "Refiled") "to" "Destination")))
+               (should (string-search "/yank-object." wire))
+               (should (= 1 (length history)))
+               (dolist (plan plans)
+                 (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                   (should (eq (plist-get facts :org-action) (nth 2 step)))
+                   (should (memq 'object-changed (plist-get facts :events)))))))))))))
+
+(ert-deftest emacsvox-org-refile-another-file ()
+  "Disambiguate the destination file and handle filing at its top level."
+  (dolist (root '(t nil))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (source)
+       (let* ((file (make-temp-file "target-" nil ".org" "* Later\n"))
+              (other (find-file-noselect file))
+              (target (list "Later" file "" (unless root 1))))
+         (unwind-protect
+             (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+               (let* ((output (emacsvox-test--org-command-output 'org-refile 3))
+                      (wire (car output)))
+                 (should (string-search "Copied to" wire))
+                 (should (string-search (file-name-nondirectory file) wire))
+                 (unless root (should (string-search "Later" wire)))
+                 (should-not (buffer-modified-p source))
+                 (with-current-buffer other
+                   (should (string-suffix-p (if root "\n* TODO Apples\n" "\n** TODO Apples\n")
+                                            (buffer-string))))))
+           (with-current-buffer other (set-buffer-modified-p nil) (kill-buffer))
+           (delete-file file)))))))
+
+(ert-deftest emacsvox-org-refile-no-completion-on-declined-target ()
+  "Declining a new target can return normally without inserting anything."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (source)
+     (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) nil)))
+       (let ((output (emacsvox-test--org-command-output 'org-refile)))
+         (should-not (buffer-modified-p source))
+         (should-not (cadr output))
+         (should-not (string-search "/yank-object." (car output))))))))
+
+(ert-deftest emacsvox-org-refile-protected-target ()
+  "The plain label in Org's result message loses the heading's secret mark."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (source)
+     (let ((target (save-excursion
+                     (goto-char (point-max))
+                     (search-backward "Destination")
+                     (put-text-property (+ (point) 7) (+ (point) 11) 'secret ?x)
+                     (list "Destination" buffer-file-name "" (line-beginning-position)))))
+       (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+         (pcase-let ((`(,wire ,_ ,history)
+                      (emacsvox-test--org-command-output 'org-refile 3 t)))
+           (should (eq source (window-buffer)))
+           (should (string-search "Destina" wire))
+           (should-not (string-search "Destination" wire))
+           (should-not (string-search "Destination" (prin1-to-string history)))))))))
 
 (ert-deftest emacsvox-org-visibility-and-indirect-feedback-is-native ()
   "Overview, contents, and indirect-buffer results have semantic ownership."
