@@ -1793,7 +1793,8 @@
       (switch-to-buffer (current-buffer))
       (let* ((other (split-window-below))
              (height (window-body-height))
-             (ems--large-text-size 200)
+             ;; Even the shorter range must exceed the limit on a small frame.
+             (ems--large-text-size (* height (length "Row000.\n")))
              (emacsvox-aural-presentation-history nil))
         (dotimes (i (* height 5)) (insert (format "Row%03d.\n" i)))
         (set-window-start other (point-min))
