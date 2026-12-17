@@ -44,6 +44,8 @@
 (require 'comint)
 (require 'shell)
 
+(defvar emacsvox-speak--passage-icon)
+
 (define-key comint-mode-map (kbd "C-o") #'switch-to-completions)
 
 ;; Shell output is not a Lisp structure.  Keep these arrows from jumping
@@ -893,15 +895,41 @@ replace pending progress output."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
+(defun emacsvox-comint--output-end (start)
+  "Find the last output boundary at or after START, excluding a known prompt."
+  (when-let* ((marker (if-let* ((process (get-buffer-process (current-buffer))))
+                          (process-mark process)
+                        (cdr comint-last-prompt)))
+              (end (marker-position marker))
+              ((< start end)))
+    ;; Comint highlights even unfinished output as a prompt.  Apply the
+    ;; same prompt recognition as autospeak to just the final line.
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char end)
+        (forward-line 0)
+        (let* ((tail (max start (point)))
+               (split (emacsvox-comint--split-final-prompt
+                       (buffer-substring-no-properties tail end))))
+          (if split (+ tail (length (car split))) end))))))
+
 (defun emacsvox--advice-comint-show-output-after (&rest _)
-  "Speak the output selected by an interactive Comint command."
-  (when (ems-interactive-p 'comint-show-output)
-    (let ((emacsvox-show-point t))
-      (emacsvox-comint--present-feedback
+  "Read the latest result without including the command, prompt or draft."
+  ;; The mark records where review started.  With prompt regexps point
+  ;; can be on the command itself.
+  (when-let* (((ems-interactive-p 'comint-show-output))
+              (input-end (marker-position comint-last-input-end))
+              (output-end (emacsvox-comint--output-end input-end))
+              (start (max input-end (point-min)))
+              (end (min output-end (point-max)))
+              ((< start end)))
+    (let ((emacsvox-show-point t)
+          (emacsvox-speak--passage-icon 'large-movement))
+      (emacsvox-comint--call-with-aural-presentation
        (emacsvox-comint-facts
         'command-output 'focus-entered 'output-navigation)
-       'navigation 'large-movement #'emacsvox-speak-region
-       (point) (mark)))))
+       'navigation #'emacsvox-speak-region start end))))
 
 (advice-add
  'comint-show-output :after

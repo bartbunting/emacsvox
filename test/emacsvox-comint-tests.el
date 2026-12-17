@@ -369,6 +369,110 @@
             (plist-get (car observed) :command-operation)
             operation)))))))
 
+(defun emacsvox-test--with-comint-output (mode output function)
+  "Run FUNCTION in MODE with OUTPUT from the last command and a draft."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (funcall mode)
+      (setq-local comint-prompt-regexp "^Test \\$ "
+                  comint-input-sender #'ignore comint-process-echoes nil
+                  comint-input-ring-file-name nil emacsvox-comint-autospeak nil)
+      (let ((process (make-pipe-process :name "test-comint" :buffer (current-buffer)
+                                        :noquery t :sentinel #'ignore)))
+        (unwind-protect
+            (progn
+              (comint-output-filter process "Test $ ")
+              (when output
+                (insert "Previous command")
+                (comint-send-input)
+                (comint-output-filter process output))
+              (insert "Draft text")
+              (funcall function))
+          (delete-process process))))))
+
+(ert-deftest emacsvox-comint-review-reads-only-the-last-output ()
+  "Use the result boundaries even when the old point is inside the output."
+  (dolist (case '(draft previous repeat protected regexp))
+    (ert-info ((symbol-name case))
+      (emacsvox-test--with-comint-output
+       'shell-mode "Apples\nBananas\nTest $ "
+       (lambda ()
+         (pcase case
+           ('previous (goto-char (1+ comint-last-input-end)))
+           ('repeat (goto-char comint-last-input-end))
+           ('protected
+            (overlay-put (make-overlay comint-last-input-end (+ comint-last-input-end 6))
+                         'secret ?*))
+           ('regexp (setq-local comint-use-prompt-regexp t)))
+         (let ((old (point)))
+           (pcase-let ((`(,wire ,plans ,history ,diagnostics)
+                        (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+             (should (= old (mark t)))
+             (unless (eq case 'regexp) (should (= (point) comint-last-input-end)))
+             (should (< (string-search "large-movement" wire) (string-search "Bananas" wire)))
+             (unless (eq case 'protected) (should (string-search "Apples" wire)))
+             (dolist (record (list wire history diagnostics))
+               (dolist (word '("Test $" "Draft" "Previous command"))
+                 (should-not (string-search word record)))
+               (when (eq case 'protected)
+                 (should-not (string-search "Apples" record))))
+             (should plans)
+             (dolist (plan plans)
+               (should (eq 'shell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                             :module)))
+               (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                 (should (eq 'command-output (plist-get facts :role)))
+                 (should (eq 'output-navigation (plist-get facts :command-operation))))))))))))
+
+(ert-deftest emacsvox-comint-review-preserves-partial-results ()
+  "Read an unfinished line and a result joined to a known prompt."
+  (dolist (output '("PearsTest $ " "Pears" "Pears\n"))
+    (emacsvox-test--with-comint-output
+     'comint-mode output
+     (lambda ()
+       (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+         (should (string-search "Pears" wire))
+         (should-not (string-match-p "Draft\\|Test" wire)))))))
+
+(ert-deftest emacsvox-comint-review-keeps-empty-results-out-of-the-draft ()
+  "A silent command or a new prompt has no result to review."
+  (dolist (output '(nil "Test $ "))
+    (emacsvox-test--with-comint-output
+     'shell-mode output
+     (lambda ()
+       (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+         (should-not (string-match-p "Test\\|Draft\\|Previous\\|large-movement" wire)))))))
+
+(ert-deftest emacsvox-comint-review-respects-narrowing ()
+  "Keep review inside the accessible part of a result."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nBananas\nCherries\nTest $ "
+   (lambda ()
+     ;; Field-based motion requires the original input end to be accessible.
+     (setq-local comint-use-prompt-regexp t)
+     (narrow-to-region (+ comint-last-input-end 7) (+ comint-last-input-end 15))
+     (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+       (should (string-search "Bananas" wire))
+       (should-not (string-match-p "Apples\\|Cherries" wire))))))
+
+(ert-deftest emacsvox-comint-review-bounds-large-results ()
+  "Read one screen from the result with the usual movement and scroll cues."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-comint-output
+   'shell-mode
+   (concat "First result\n"
+           (apply #'concat (make-list (+ 20 (window-body-height)) "More output\n"))
+           "Final result\nTest $ ")
+   (lambda ()
+     (redisplay t)
+     (let* ((ems--large-text-size 50)
+            (wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+       (should (string-search "First result" wire))
+       (should (< (string-search "large-movement" wire) (string-search "scroll" wire)))
+       (should-not (string-match-p "Final result\\|Draft" wire))
+       (should (= (point) comint-last-input-end))))))
+
 (ert-deftest emacsvox-comint-editing-keeps-line-cues-atomic ()
   "Editing and state-change cues precede speech in one line submission."
   (dolist
