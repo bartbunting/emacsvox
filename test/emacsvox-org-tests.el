@@ -2371,6 +2371,31 @@
             (should (= row (plist-get facts :org-table-row)))
             (should (= column (plist-get facts :org-table-column)))))))))
 
+(ert-deftest emacsvox-org-table-custom-empty-phrase ()
+  "Read an empty value or requested header with the shared wording."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Name |      |\n|------+------|\n| Gold |      |\n| Blue | West |\n")
+    (goto-char (point-min))
+    (search-forward "Gold")
+    (org-table-goto-column 2)
+    (let ((emacsvox-table-reader-empty-cell-phrase "No value"))
+      (dolist (command '(emacsvox-org-table-speak-current-element
+                         emacsvox-org-table-speak-column-header
+                         emacsvox-org-table-speak-both-headers-and-element
+                         org-table-move-row))
+        (let* ((output (emacsvox-test--org-command-output command))
+               (words (emacsvox-test--org-queued-words (car output))))
+          (should (equal words (if (eq command 'emacsvox-org-table-speak-both-headers-and-element)
+                                   '("Gold" "No" "value")
+                                 '("No" "value"))))))
+      (should (equal (org-table-get 3 2) "")))
+    (let ((emacsvox-table-reader-empty-cell-phrase "  "))
+      (should (equal (emacsvox-test--org-queued-words
+                      (car (emacsvox-test--org-command-output
+                            'emacsvox-org-table-speak-current-element)))
+                     '("space"))))))
+
 (ert-deftest emacsvox-org-table-separator-has-no-cell-coordinates ()
   "Review the horizontal rule in place even in a table with no data."
   (dolist (text '("| Name | Size |\n|------+------|\n| Gold |    2 |\n" "|------+------|\n"))

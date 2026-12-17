@@ -46,6 +46,16 @@
   :type '(set (const column) (const row))
   :group 'emacsvox-table-reader)
 
+(defcustom emacsvox-table-reader-empty-cell-phrase nil
+  "What to say for an empty cell in Org and shared table reading.
+With nil or a blank phrase, Org's own table commands say “space”
+and the shared reader says “blank” in all modes.  A phrase such as
+“No value” replaces both.  Org also uses it when you ask for an
+empty header alone.  Copying still gives you the original contents."
+  :type '(choice (const :tag "Use each reader's wording" nil)
+                 (string :tag "Shared phrase"))
+  :group 'emacsvox-table-reader)
+
 (defcustom emacsvox-table-reader-data-position 'first
   "Whether table cell data precedes or follows its titles."
   :type '(choice (const first) (const last))
@@ -221,11 +231,20 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
     (add-face-text-property 0 (length title) face t title)
     title))
 
+(defun emacsvox-table-reader--empty-cell-text (default)
+  "Use the configured phrase, falling back to the reader's DEFAULT."
+  (let ((phrase emacsvox-table-reader-empty-cell-phrase))
+    (if (and (stringp phrase) (not (string-blank-p phrase)))
+        (string-trim phrase)
+      default)))
+
 (defun emacsvox-table-reader--cell-speech (cell)
   "Format semantic table CELL according to the table speech options."
   (let* ((raw-data (or (plist-get cell :data) ""))
          (data (string-trim raw-data))
-         (data (if (string-empty-p data) "blank" data))
+         (data (if (string-empty-p data)
+                   (emacsvox-table-reader--empty-cell-text "blank")
+                 data))
          (row-title
           (when (memq 'row emacsvox-table-reader-titles)
             (emacsvox-table-reader--title

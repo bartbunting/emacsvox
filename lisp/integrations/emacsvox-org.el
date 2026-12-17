@@ -763,7 +763,9 @@ occasion.  EVENT defaults to `focus-entered'."
   (emacsvox-org--submit-message-feedback
    (emacsvox-org--table-facts presentation)
    emacsvox-org--table-presentation-occasion nil
-   (if (org-at-table-hline-p) "Table separator" (or text "space"))))
+   (cond ((org-at-table-hline-p) "Table separator")
+         (text)
+         (t (emacsvox-table-reader--empty-cell-text "space")))))
 
 (defun emacsvox-org--present-table-after-movement ()
   "Present the configured Org table information after navigation."
@@ -789,7 +791,9 @@ occasion.  EVENT defaults to `focus-entered'."
 (defun emacsvox-org--table-field-text ()
   "Return the spoken field value without moving point."
   (let ((field (save-excursion (string-trim (org-table-get-field)))))
-    (if (string-empty-p field) "space" field)))
+    (if (string-empty-p field)
+        (emacsvox-table-reader--empty-cell-text "space")
+      field)))
 
 (defun emacsvox-org--table-cell-content ()
   "Return the spoken field or separator, or nil outside a table."
