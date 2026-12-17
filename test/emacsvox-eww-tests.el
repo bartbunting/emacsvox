@@ -1869,6 +1869,27 @@ With MULTI, supply a universal prefix.  Return speech and plans."
              (should (eq (and (member word words) t)
                          (and (string-search word (car result)) t))))))))))
 
+(ert-deftest emacsvox-eww-filter-attributes-within-a-filtered-page ()
+  "Use the visible HTML tree and leave earlier views in history."
+  (dolist (key '("A" "M-a"))
+    (emacsvox-test--eww-filter-page
+     "<p id='one'>Alpha</p><p id='two'>Beta</p><div>Footer</div>"
+     (lambda ()
+       (emacsvox-test--eww-filter "E" '("p"))
+       (should (equal (split-string (buffer-string)) '("Alpha" "Beta")))
+       (search-forward "Be")
+       (let* ((here (point))
+              (result (emacsvox-test--eww-filter key '("id" "one")))
+              (word (if (equal key "A") "Alpha" "Beta")))
+         (should (equal (split-string (buffer-string)) (list word)))
+         (when (display-graphic-p)
+           (should (string-search word (car result)))
+           (should-not (string-search "Footer" (car result))))
+         (emacsvox-test--eww-output
+          (lambda () (call-interactively #'emacsvox-eww-restore)))
+         (should (= here (point)))
+         (should (equal (split-string (buffer-string)) '("Alpha" "Beta"))))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))

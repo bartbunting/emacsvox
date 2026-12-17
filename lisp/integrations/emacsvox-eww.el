@@ -1600,6 +1600,11 @@ Optional interactive arg `multi' prompts for multiple ids."
              nil 'must-match))
       (list attr value))))
 
+(defun emacsvox-eww--filter-root ()
+  "Return the HTML document, including when it is the root of a filtered view."
+  (let ((dom (emacsvox-eww-current-dom)))
+    (or (dom-child-by-tag dom 'html) dom)))
+
 (defun eww-view-dom-having-attribute (&optional multi)
   "Display DOM filtered by specified attribute=value test.
 Optional interactive arg `multi' prompts for multiple classes."
@@ -1607,7 +1612,7 @@ Optional interactive arg `multi' prompts for multiple classes."
   (emacsvox-eww-prepare-eww)
   (let ((dom
          (eww-dom-keep-if
-          (dom-child-by-tag (emacsvox-eww-current-dom) 'html)
+          (emacsvox-eww--filter-root)
           (eww-attribute-list-tester
            (if multi
                (emacsvox-eww-read-list 'emacsvox-eww-read-attr-and-value)
@@ -1623,7 +1628,7 @@ Optional interactive arg `multi' prompts for multiple classes."
   (emacsvox-eww-prepare-eww)
   (let ((dom
          (eww-dom-remove-if
-          (dom-child-by-tag (emacsvox-eww-current-dom) 'html)
+          (emacsvox-eww--filter-root)
           (eww-attribute-list-tester
            (if multi
                (emacsvox-eww-read-list 'emacsvox-eww-read-attr-and-value)
