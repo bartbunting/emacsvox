@@ -918,8 +918,8 @@
                (lambda (description)
                  (push (list 'canonicalize description) events)
                  "canonical key"))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
+              ((symbol-function 'emacsvox-aural-submit)
+               (lambda (text &rest _) (push (list 'speak text) events))))
       (should
        (equal
         (emacsvox--advice-describe-key-briefly-around
@@ -928,7 +928,7 @@
            (push
             (list 'original arguments emacsvox-speak-messages)
             events)
-           "raw key")
+           (propertize "raw key" 'face 'help-key-binding))
          'key)
         "raw key")))
     (should (= calls 1))
@@ -940,12 +940,54 @@
         (speak "canonical key"))))
     (should emacsvox-speak-messages)))
 
+(ert-deftest emacsvox-describe-key-preserves-command-names ()
+  "Expand only keys, including translated keys, even with messages off."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (local-set-key (kbd "C-c t") '2C-two-columns)
+    (let ((emacsvox-speak-messages nil)
+          (this-command 'describe-key-briefly)
+          (keys (list (cons (kbd "C-c t") (kbd "C-c u"))))
+          spoken)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest args) (push (cons text args) spoken))))
+        (dotimes (_ 2)
+          (let ((result (funcall-interactively
+                         'describe-key-briefly keys nil (current-buffer))))
+            (should (equal result
+                           "C-c t (translated from C-c u) runs the command 2C-two-columns"))
+            (should (eq 'help-key-binding (get-text-property 0 'face result)))))
+        (should (= 2 (length spoken)))
+        (dolist (entry spoken)
+          (should (equal (car entry)
+                         "control c t (translated from control c u) runs the command 2C-two-columns"))
+          (should (eq (plist-get (cdr entry) :module) 'core))
+          (should (eq (plist-get (cdr entry) :occasion) 'inspection))
+          (should (equal (plist-get (cdr entry) :facts)
+                         '(:role field :field-kind key-binding))))))))
+
+(ert-deftest emacsvox-describe-key-inserts-with-prefix ()
+  "An insertion returns nil and keeps the native key notation."
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (local-set-key (kbd "C-c t") '2C-two-columns)
+    (let ((this-command 'describe-key-briefly))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 #'ignore))
+        (insert "Before. After.")
+        (goto-char 9)
+        (should-not (funcall-interactively 'describe-key-briefly
+                                           (kbd "C-c t") '(4) (current-buffer)))
+        (should (equal (buffer-string)
+                       "Before. C-c t runs the command 2C-two-columnsAfter."))
+        (should (looking-at "After\\."))))))
+
 (ert-deftest emacsvox-describe-key-advice-is-quiet-programmatically ()
   "A programmatic key description calls once without speech."
   (let ((ems--interactive-fn-name nil)
         (calls 0)
         feedback)
-    (cl-letf (((symbol-function 'tts-speak)
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (&rest _) (setq feedback t))))
       (should
        (equal

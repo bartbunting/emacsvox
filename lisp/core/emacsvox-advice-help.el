@@ -316,13 +316,36 @@ TARGET identifies the key-description command."
         (replace-match " cap \\& " t))
       (buffer-string))))
 
+(defun emacsvox--speak-key-binding (text)
+  "Present TEXT as one explicit inspection of a key binding."
+  (when (and (stringp text) (not (string-empty-p text)))
+    (emacsvox-aural-submit
+     text :module 'core :occasion 'inspection
+     :facts '(:role field :field-kind key-binding)
+     :interruption-policy (if tts-stop-immediately 'lane 'none))))
+
+(defun emacsvox--brief-key-description (text)
+  "Expand the keys in TEXT without changing the command name.
+Emacs marks both the effective and the untranslated sequences."
+  (let ((start 0) (limit (length text)) parts)
+    (while (< start limit)
+      (let* ((end (next-single-property-change start 'face text limit))
+             (part (substring text start end)))
+        (push (if (eq 'help-key-binding (get-text-property start 'face text))
+                  (ems-canonicalize-key-description part)
+                part)
+              parts)
+        (setq start end)))
+    (apply #'concat (nreverse parts))))
+
 (defun emacsvox--advice-describe-key-briefly-around
     (original &rest arguments)
   "Call ORIGINAL once and speak an interactive key description."
   (if (ems-interactive-p 'describe-key-briefly)
       (let* ((emacsvox-speak-messages nil)
              (result (apply original arguments)))
-        (tts-speak (ems-canonicalize-key-description result))
+        (when (stringp result)
+          (emacsvox--speak-key-binding (emacsvox--brief-key-description result)))
         result)
     (apply original arguments)))
 
