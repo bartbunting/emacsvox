@@ -893,6 +893,18 @@ could belong to another pane."
            prompt (seq-take (plist-get screen :rows) row))
       prompt)))
 
+(defun emacsvox-eat--alternate-shell-input (screen)
+  "Return visible single-line input after a recognised prompt in SCREEN."
+  (when-let* ((row (plist-get screen :cursor-row))
+              (line (nth row (plist-get screen :rows)))
+              ((string-match (rx (any "$#%>❯") (+ blank)
+                                 (group (+ nonl)) string-end)
+                             line))
+              (input (match-string 1 line))
+              ((not (string-match-p "[│┃║|]" input)))
+              ((emacsvox-eat--alternate-prompt screen input)))
+    input))
+
 (defun emacsvox-eat--alternate-command-row (before after)
   "Find the submitted row from BEFORE on the new alternate screen AFTER.
 Allow a final echo to extend the input row.  When the shell scrolls,

@@ -1097,7 +1097,11 @@ padding, but require all unrelated rows to remain equal."
       (when (and (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p))
         (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
         (emacsvox-eat--vim-record-key event count emacsvox-eat--screen-snapshot)))
-     ((and eat-terminal tab-p (not alternate-screen-p))
+     ((and eat-terminal tab-p
+           (or (not alternate-screen-p)
+               (and (emacsvox-eat--alternate-editing-p)
+                    (emacsvox-eat--raw-input-feedback-eligible-p)
+                    (emacsvox-eat--alternate-shell-input emacsvox-eat--screen-snapshot))))
       (setq emacsvox-eat--recent-input nil)
       (emacsvox-eat--remember-input-row-offset)
       (emacsvox-eat--capture-completion
@@ -1266,8 +1270,25 @@ returns nil because recognizing its logical word would require shell grammar."
 (defun emacsvox-eat--pending-inline-completion (snapshot)
   "Return inline completion facts for pending transaction at SNAPSHOT."
   (when (emacsvox-eat--completion-current-p)
-    (emacsvox-eat--inline-completion-change
-     (plist-get emacsvox-eat--completion-snapshot :screen) snapshot)))
+    (let ((old (plist-get emacsvox-eat--completion-snapshot :screen)))
+      (if (not (plist-get old :alternate-screen))
+          (emacsvox-eat--inline-completion-change old snapshot)
+        ;; A redraw elsewhere in tmux is not a completion.  Only speak
+        ;; an extension at the end of the same visible command row.
+        (when-let* (((emacsvox-eat--alternate-editing-p))
+                    ((plist-get snapshot :alternate-screen))
+                    ((equal (plist-get old :size) (plist-get snapshot :size)))
+                    (row (plist-get old :cursor-row))
+                    ((eql row (plist-get snapshot :cursor-row)))
+                    (before (nth row (plist-get old :rows)))
+                    (after (nth row (plist-get snapshot :rows)))
+                    ((and (string-prefix-p before after)
+                          (not (string-blank-p (substring after (length before))))))
+                    (input (emacsvox-eat--alternate-shell-input snapshot))
+                    (field (emacsvox-eat--completion-display-field input)))
+          (list :text (emacsvox-eat--completion-label field)
+                :diff (plist-put (emacsvox-eat--screen-diff old snapshot)
+                                 :user-input t)))))))
 
 (defun emacsvox-eat--completion-input-compatible-p (old-input new-input)
   "Return non-nil when NEW-INPUT can be a redraw of OLD-INPUT."

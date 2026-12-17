@@ -1211,6 +1211,7 @@ prefix ARGUMENT enable it, with zero or a negative prefix disable it."
       (unless (eq enabled emacsvox-eat--alternate-screen-editing)
         (when (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
           (emacsvox-eat--cancel-deletion)
+          (emacsvox-eat--cancel-completion)
           (setq emacsvox-eat--recent-input nil
                 emacsvox-eat--recent-navigation-intent nil
                 emacsvox-eat--pending-navigation-intent nil

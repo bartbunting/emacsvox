@@ -1824,6 +1824,23 @@ Each string is a separately settled reply.  Other steps act in the terminal."
     (should-not (emacsvox-eat-test--alternate-output
                  input 'return (concat "\e[H\e[J" reply)))))
 
+(ert-deftest emacsvox-eat-alternate-inline-completion ()
+  "Read a field extended by Tab at a shell prompt, without the prompt."
+  (let ((enable (lambda () (setq emacsvox-eat--alternate-screen-editing t)))
+        (tab (lambda () (eat-self-input 1 ?\t))))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "host$ cd sr" enable tab "c/")
+                   '("src/")))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "host$ cd ~/sr" enable tab "c/")
+                   '("src/")))
+    (should-not (emacsvox-eat-test--alternate-output "host$ cd sr" tab "c/"))
+    (should-not (emacsvox-eat-test--alternate-output "Search: sr" enable tab "c/"))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "host$ cd sr" enable tab "\e[6;1H[updated]\e[1;12H"))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "host$ cd sr" enable tab "\r\nanother row"))))
+
 (ert-deftest emacsvox-eat-alternate-output-distinguishes-questions-from-the-shell ()
   "Answering a repeated question must not announce that the shell is ready."
   (dolist (question '("Amount> " "Price$ " "> "))
