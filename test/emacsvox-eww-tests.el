@@ -1890,6 +1890,35 @@ With MULTI, supply a universal prefix.  Return speech and plans."
          (should (= here (point)))
          (should (equal (split-string (buffer-string)) '("Alpha" "Beta"))))))))
 
+(ert-deftest emacsvox-eww-filter-literal-choices ()
+  "Use the complete selected value, including case and regexp punctuation."
+  (dolist (entry '(("I" "a.b") ("I" "[n") ("C" "item") ("R" "tab")
+                   (eww-view-dom-having-property "name")
+                   (eww-view-dom-having-itemprop "ref")
+                   ("I" "a.b" "[n" "")))
+    (emacsvox-test--eww-filter-page
+     (concat "<p id='a.b' class='card item' role='tab' "
+             "property='name' itemprop='ref'>Alpha</p>"
+             "<p id='axb' class='itemized' role='tablist' "
+             "property='name2' itemprop='prefix'>Beta</p>"
+             "<p id='A.B' class='Item'>Gamma</p><p id='[n'>Delta</p>")
+     (lambda ()
+       (let* ((multi (cddr entry))
+              (wire (car (emacsvox-test--eww-filter (car entry) (cdr entry) multi)))
+              (words (cond (multi '("Alpha" "Delta"))
+                           ((equal (cadr entry) "[n") '("Delta"))
+                           (t '("Alpha")))))
+         (should (equal (split-string (buffer-string)) words))
+         (when (display-graphic-p)
+           (dolist (word words) (should (string-search word wire)))
+           (should-not (string-match-p "Beta\\|Gamma" wire)))))))
+  ;; The separate Lisp interface deliberately accepts regular expressions.
+  (emacsvox-test--eww-filter-page
+   "<p id='a.b'>Alpha</p><p id='axb'>Beta</p>"
+   (lambda ()
+     (emacsvox-test--eww-output (lambda () (eww-display-dom-by-id "a.b")))
+     (should (equal (split-string (buffer-string)) '("Alpha" "Beta"))))))
+
 (ert-deftest emacsvox-eww-restore-keeps-the-original-page-and-position ()
   "Restore the entire page from a filter, then go forward to the result."
   (skip-unless (libxml-available-p))

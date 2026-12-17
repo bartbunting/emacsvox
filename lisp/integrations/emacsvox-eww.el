@@ -1540,20 +1540,27 @@ for use as a DOM filter."
   (let ((value (completing-read "Value: " eww-id-cache nil 'must-match)))
     (unless (zerop (length value)) value)))
 
+(defun emacsvox-eww--view-attribute (attribute reader multi)
+  "Show elements with the ATTRIBUTE value chosen using READER.
+With MULTI, accept several choices.  Match literal values, including
+individual class names within a list."
+  (when-let* ((values (if multi (emacsvox-eww-read-list reader)
+                        (ensure-list (funcall reader))))
+              (pattern (if (eq attribute 'class)
+                           (concat "\\(?:\\`\\|[ \t\r\n\f]\\)" (regexp-opt values)
+                                   "\\(?:[ \t\r\n\f]\\|\\'\\)")
+                         (concat "\\`" (regexp-opt values) "\\'")))
+              (matches (let ((case-fold-search nil))
+                         (dom-elements (emacsvox-eww-current-dom) attribute pattern))))
+    (emacsvox-eww-view-helper
+     (dom-html-from-nodes matches (eww-current-url)))))
+
 (defun eww-view-dom-having-id (&optional multi)
   "Display DOM filtered by specified id=value test.
 Optional interactive arg `multi' prompts for multiple ids."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter (if multi #'dom-by-id-list #'dom-by-id))
-        (id  (if multi
-                 (emacsvox-eww-read-list 'emacsvox-eww-read-id)
-               (emacsvox-eww-read-id))))
-    (setq dom (funcall filter dom id))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'id #'emacsvox-eww-read-id multi))
 
 (defun eww-view-dom-not-having-id (&optional multi)
   "Display DOM filtered by specified nodes not passing  id=value test.
@@ -1649,15 +1656,7 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom  (emacsvox-eww-current-dom))
-        (filter (if multi #'dom-by-class-list #'dom-by-class))
-        (class  (if multi
-                    (emacsvox-eww-read-list 'emacsvox-eww-read-class)
-                  (emacsvox-eww-read-class))))
-    (setq dom (funcall filter dom class))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'class #'emacsvox-eww-read-class multi))
 
 (defun eww-view-dom-not-having-class (&optional multi)
   "Display DOM filtered by specified nodes not passing   class=value test.
@@ -1704,15 +1703,7 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter  (if multi #'dom-by-role-list #'dom-by-role))
-        (role  (if multi
-                   (emacsvox-eww-read-list 'emacsvox-eww-read-role)
-                 (emacsvox-eww-read-role))))
-    (setq dom (funcall filter dom role))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'role #'emacsvox-eww-read-role multi))
 
 (defun eww-view-dom-not-having-role (multi)
   "Display DOM filtered by specified  nodes not passing   role=value test.
@@ -1740,15 +1731,7 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter  (if multi #'dom-by-property-list #'dom-by-property))
-        (property  (if multi
-                       (emacsvox-eww-read-list 'emacsvox-eww-read-prop)
-                     (emacsvox-eww-read-prop))))
-    (setq dom (funcall filter dom property))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'property #'emacsvox-eww-read-prop multi))
 
 (defun eww-view-dom-not-having-property (multi)
   "Display DOM filtered by specified  nodes not passing   property=value test.
@@ -1776,15 +1759,7 @@ Optional interactive arg `multi' prompts for multiple classes."
 Optional interactive arg `multi' prompts for multiple classes."
   (interactive "P")
   (emacsvox-eww-prepare-eww)
-  (let ((dom (emacsvox-eww-current-dom))
-        (filter  (if multi #'dom-by-itemprop-list #'dom-by-itemprop))
-        (itemprop  (if multi
-                       (emacsvox-eww-read-list 'emacsvox-eww-read-itemprop)
-                     (emacsvox-eww-read-itemprop))))
-    (setq dom (funcall filter dom itemprop))
-    (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+  (emacsvox-eww--view-attribute 'itemprop #'emacsvox-eww-read-itemprop multi))
 
 (defun eww-view-dom-not-having-itemprop (multi)
   "Display DOM filtered by specified  nodes not passing   itemprop=value test.
