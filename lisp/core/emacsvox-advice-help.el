@@ -343,9 +343,19 @@ Emacs marks both the effective and the untranslated sequences."
   "Call ORIGINAL once and speak an interactive key description."
   (if (ems-interactive-p 'describe-key-briefly)
       (let* ((emacsvox-speak-messages nil)
-             (result (apply original arguments)))
-        (when (stringp result)
-          (emacsvox--speak-key-binding (emacsvox--brief-key-description result)))
+             (target (nth 2 arguments))
+             (buffer (if (buffer-live-p target) target (current-buffer)))
+             (start (and (cadr arguments) (with-current-buffer buffer (point))))
+             (result (apply original arguments))
+             ;; With a prefix Emacs inserts the description and returns nil.
+             (text (if (and start (buffer-live-p buffer))
+                       (with-current-buffer buffer
+                         (when (< start (point))
+                           (emacsvox-aural--feedback-copy
+                            (emacsvox-aural-source-substring start (point)))))
+                     result)))
+        (when (stringp text)
+          (emacsvox--speak-key-binding (emacsvox--brief-key-description text)))
         result)
     (apply original arguments)))
 

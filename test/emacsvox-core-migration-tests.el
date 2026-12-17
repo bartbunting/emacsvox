@@ -967,20 +967,21 @@
                          '(:role field :field-kind key-binding))))))))
 
 (ert-deftest emacsvox-describe-key-inserts-with-prefix ()
-  "An insertion returns nil and keeps the native key notation."
+  "Keep the native insertion and read just the new words once."
   (with-temp-buffer
     (use-local-map (make-sparse-keymap))
     (local-set-key (kbd "C-c t") '2C-two-columns)
-    (let ((this-command 'describe-key-briefly))
+    (let ((this-command 'describe-key-briefly) (emacsvox-speak-messages nil) spoken)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
-                 #'ignore))
+                 (lambda (text &rest _) (push text spoken))))
         (insert "Before. After.")
         (goto-char 9)
         (should-not (funcall-interactively 'describe-key-briefly
                                            (kbd "C-c t") '(4) (current-buffer)))
         (should (equal (buffer-string)
                        "Before. C-c t runs the command 2C-two-columnsAfter."))
-        (should (looking-at "After\\."))))))
+        (should (looking-at "After\\."))
+        (should (equal spoken '("control c t runs the command 2C-two-columns")))))))
 
 (ert-deftest emacsvox-describe-key-advice-is-quiet-programmatically ()
   "A programmatic key description calls once without speech."
