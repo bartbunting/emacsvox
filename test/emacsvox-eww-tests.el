@@ -1977,6 +1977,35 @@ With MULTI, supply a universal prefix.  Return speech and plans."
          (emacsvox-test--eww-filter key '("id" "one" "class" "") t)
          (should (equal words (split-string (buffer-string)))))))))
 
+(ert-deftest emacsvox-eww-filter-keeps-nested-text-once ()
+  "Retain a matched child in its parent and keep identical siblings."
+  (dolist (choice '(("C" ("box")) ("E" ("div")) ("E" ("div" "p" "") t)
+                    ("M" ("div") t) (eww-display-dom-by-class)))
+    (ert-info ((format "Filter %S" choice))
+      (emacsvox-test--eww-filter-page
+       (concat "<div class='box'>First<div class='box'><p class='box'>"
+               "Inside</p></div>Tail</div>"
+               "<div class='box'>Inside</div><div class='box'>Inside</div>"
+               "<div class='box'>Final</div>")
+       (lambda ()
+         (let* ((key (car choice))
+                (result
+                 (cond
+                  ((symbolp key)
+                   (emacsvox-test--eww-output (lambda () (funcall key "box"))))
+                  ((equal key "M")
+                   (cl-letf (((symbol-function 'read-from-minibuffer)
+                              (lambda (&rest _) "Inside\\|Final")))
+                     (apply #'emacsvox-test--eww-filter choice)))
+                  (t (apply #'emacsvox-test--eww-filter choice))))
+                (words (if (equal key "M")
+                           '("Final" "Inside" "Inside" "First" "Inside" "Tail")
+                         '("First" "Inside" "Tail" "Inside" "Inside" "Final"))))
+           (should (equal words (split-string (buffer-string))))
+           (when (display-graphic-p)
+             (should (= 3 (1- (length (split-string (car result) "Inside" nil)))))
+             (should (string-search "Tail" (car result))))))))))
+
 (ert-deftest emacsvox-eww-filter-multiple-attributes ()
   "Select or exclude rows matching either pair, with a repeated choice."
   (dolist (key '("A" "M-a"))

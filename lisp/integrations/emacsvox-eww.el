@@ -1613,6 +1613,22 @@ With MULTI, allow several choices."
                                       (eww-attribute-list-tester pairs))))
     (emacsvox-eww-view-helper (dom-html-add-base dom (eww-current-url)))))
 
+(defun emacsvox-eww--view-matches (matches)
+  "Display MATCHES once each, keeping nested matches in their parent."
+  (when (cdr matches)
+    ;; Compare nodes by identity.  Separate siblings can have identical text
+    ;; and attributes.  A reverse search can also put a child first.
+    (let ((nested (make-hash-table :test #'eq)))
+      (dolist (node matches)
+        (let ((pending (dom-non-text-children node)))
+          (while pending
+            (let ((child (pop pending)))
+              (unless (gethash child nested)
+                (puthash child t nested)
+                (setq pending (nconc (dom-non-text-children child) pending)))))))
+      (setq matches (cl-remove-if (lambda (node) (gethash node nested)) matches))))
+  (emacsvox-eww-view-helper (dom-html-from-nodes matches (eww-current-url))))
+
 (defun emacsvox-eww--view-attribute (attribute reader multi)
   "Show elements with the ATTRIBUTE value chosen using READER.
 With MULTI, accept several choices.  Match literal values, including
@@ -1624,8 +1640,7 @@ individual class names within a list."
                          (concat "\\`" (regexp-opt values) "\\'")))
               (matches (let ((case-fold-search nil))
                          (dom-elements (emacsvox-eww-current-dom) attribute pattern))))
-    (emacsvox-eww-view-helper
-     (dom-html-from-nodes matches (eww-current-url)))))
+    (emacsvox-eww--view-matches matches)))
 
 (defun eww-view-dom-having-id (&optional multi)
   "Display DOM filtered by specified id=value test.
@@ -1802,7 +1817,7 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
   (emacsvox-eww-prepare-eww)
   (when-let* ((tags (emacsvox-eww--filter-choices #'emacsvox-eww-read-element multi)))
     (if-let* ((dom (dom-by-tag-list (emacsvox-eww-current-dom) tags)))
-        (emacsvox-eww-view-helper (dom-html-from-nodes dom (eww-current-url)))
+        (emacsvox-eww--view-matches dom)
       (message "Filtering failed."))))
 
 (defun eww-view-dom-element-having-text (element text &optional reverse )
@@ -1819,8 +1834,7 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
                (cl-remove-if-not
                 (lambda (node) (string-match text (emacsvox-dom-inner-text node)))
                 (dom-by-tag (emacsvox-eww-current-dom) element))))
-        (emacsvox-eww-view-helper
-         (dom-html-from-nodes (if reverse (nreverse matches) matches) (eww-current-url)))
+        (emacsvox-eww--view-matches (if reverse (nreverse matches) matches))
       (message "Filtering failed."))))
 
 (defun eww-view-dom-not-having-elements (multi)
@@ -1853,8 +1867,7 @@ Optional interactive prefix arg `multi' prompts for multiple elements."
   (emacsvox-eww-prepare-eww)
   (let ((dom (funcall  filter  (emacsvox-eww-current-dom)arg)))
     (when dom
-      (emacsvox-eww-view-helper
-       (dom-html-from-nodes dom (eww-current-url))))))
+      (emacsvox-eww--view-matches dom))))
 
 (defun eww-display-dom-by-id (id)
   "Display DOM filtered by specified id."
