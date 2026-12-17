@@ -6,6 +6,7 @@
 (require 'package)
 (package-initialize)
 (require 'python-mode)
+(require 'emacsvox-test-speech)
 (defvar emacsvox-comint-autospeak)
 (load (expand-file-name "../lisp/integrations/emacsvox-py.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
@@ -18,79 +19,87 @@
       (when (fboundp target)
         (should (advice-member-p function target))))))
 
-(ert-deftest emacsvox-py-electric-delete-calls-original-once ()
-  "Forward deletion invokes its original once and submits the captured char."
-  (with-temp-buffer
-    (insert "x")
-    (goto-char (point-min))
-    (let ((calls 0)
-          (ems--interactive-fn-name 'py-electric-delete)
-          submission
-          events)
-      (cl-letf
-          (((symbol-function 'emacsvox-py--submit-text)
-            (lambda (&rest arguments)
-              (setq submission arguments)
-              (push 'submission events))))
-        (should
-         (eq
-          'deleted
-          (emacsvox--advice-py-electric-delete-around
-           (lambda (&rest arguments)
-             (cl-incf calls)
-             (push (cons 'original arguments) events)
-             'deleted)
-           2))))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((original 2) submission)))
-      (should
-       (equal
-        submission
-        '("Deleted 2 characters"
-          (:role code-construct :events (object-changed)
-           :syntax-role character :code-edit-kind delete-character
-           :edit-operation deletion)
-          edit))))))
+(ert-deftest emacsvox-py-electric-deletions-follow-the-edit ()
+  "Both electric commands can ignore the supplied count."
+  (dolist (case '((back "abcXYZ" 4 -2 "abXYZ" "c")
+                  (back "abcXYZ" 4 0 "abXYZ" "c")
+                  (back "abcXYZ" 1 nil "abcXYZ" nil)
+                  (back "a b" 3 nil "ab" "space")
+                  (back "a\tb" 3 nil "ab" "tab")
+                  (back "a?b" 3 2 "ab" "question mark")
+                  (back "aQb" 3 nil "ab" "dot" secret)
+                  (back "aQb" 3 nil "ab" "Deleted hidden text" fold)
+                  (back "aQb" 3 nil "ab" muted mute)
+                  (back "a()b" 3 nil "ab" "()" pair)
+                  (back "a()b" 3 nil "ab" "dot" protected-pair)
+                  (back "abc" 2 2 "a" "Deleted selection" region)
+                  (next "abcXYZ" 4 2 "abcYZ" "X")
+                  (next "abcXYZ" 7 nil "abcXYZ" nil)
+                  (next "a b" 2 nil "ab" "space")
+                  (next "a\tb" 2 nil "ab" "tab")
+                  (next "aQb" 2 nil "ab" "dot" secret)
+                  (next "aQb" 2 nil "ab" "Deleted hidden text" fold)
+                  (next "aQb" 2 nil "ab" muted mute)
+                  (next "abc" 2 nil "a" "Deleted selection" region)
+                  (next "abc" 2 (4) "ac" "b" region)))
+    (ert-info ((format "%S" case))
+      (pcase-let ((`(,direction ,text ,pos ,prefix ,result ,label . ,_) case)
+                  (kind (nth 6 case))
+                  (transient-mark-mode t))
+        (with-temp-buffer
+          (python-mode)
+          (use-local-map (copy-keymap (current-local-map)))
+          (py-electric-backspace-mode 1)
+          (insert text)
+          (goto-char pos)
+          (setq-local voice-lock-mode t tts-punctuation-mode 'none)
+          (pcase kind
+            ('secret (overlay-put (make-overlay 2 3) 'secret ?*))
+            ('fold (overlay-put (make-overlay 2 3) 'invisible t))
+            ('mute (put-text-property 2 3 'personality 'inaudible))
+            ((or 'pair 'protected-pair)
+             (setq-local electric-pair-mode t)
+             (when (eq kind 'protected-pair)
+               (overlay-put (make-overlay 3 4) 'secret ?*)))
+            ('region (push-mark (point-max) t t)))
+          (let* ((cmd (if (eq direction 'back) (key-binding (kbd "<backspace>"))
+                        'py-electric-delete))
+                 (facts (emacsvox-test--check-deletion 'python cmd prefix result label)))
+            (when facts
+              (should (eq (if (equal label "Deleted selection")
+                              'delete-selection 'delete-character)
+                          (plist-get facts :code-edit-kind))))))))))
 
-(ert-deftest emacsvox-py-whitespace-backspace-preserves-context ()
-  "Whitespace backspace presents deletion before its containing block."
-  (with-temp-buffer
-    (insert "    ")
-    (let ((calls 0)
-          (ems--interactive-fn-name 'py-electric-backspace)
-          events)
-      (cl-letf
-          (((symbol-function 'emacsvox-py--present-deletion)
-            (lambda (&rest arguments)
-              (push (cons 'deletion arguments) events)))
-           ((symbol-function 'py-beginning-of-block)
-            (lambda () (push 'beginning-of-block events)))
-           ((symbol-function 'emacsvox-py--present-current-line)
-            (lambda (&rest arguments)
-              (push (cons 'line arguments) events))))
-        (should
-         (=
-          (emacsvox--advice-py-electric-backspace-around
-           (lambda (&rest arguments)
-             (cl-incf calls)
-             (push (cons 'original arguments) events)
-             3)
-           1)
-          3)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((original 1)
-          (deletion (nil 32 t) 1 3)
-          beginning-of-block
-          (line
-           (:role code-construct :events (focus-entered)
-            :syntax-role block)
-           edit (close-object))))))))
+(ert-deftest emacsvox-py-electric-dedent-needs-a-containing-block ()
+  "Read a real enclosing header after the indentation, without interrupting it."
+  (dolist (case '(("    hi()" 0 nil)
+                  ("if earlier:\n    pass\nnoop\n    hi()" 0 nil)
+                  ("if ready:\n    hi()" 0 "ready")
+                  ("if ready:\n    if nested:\n        hi()" 4 "nested")))
+    (ert-info ((format "%S" case))
+      (with-temp-buffer
+        (python-mode)
+        (setq-local py-indent-offset 4)
+        (insert (car case))
+        (back-to-indentation)
+        (pcase-let* ((`(,wire ,plans . ,_)
+                      (emacsvox-test--command-output 'py-electric-backspace))
+                     (indent (format "Indent %d" (nth 1 case)))
+                     (header (nth 2 case))
+                     (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+          (should (= (current-indentation) (nth 1 case)))
+          (should (eq (plist-get facts :syntax-role) 'indentation))
+          (should (string-search indent wire))
+          (should-not (string-match-p "^q {.*hi" wire))
+          (if header
+              (progn
+                (should (string-search "close-object" wire))
+                (should (< (string-search indent wire) (string-search header wire)))
+                (should-not (string-match-p "^s$" (substring wire (string-search indent wire))))
+                (should (eq 'block (plist-get (emacsvox-aural-concrete-plan-facts
+                                               (car (last plans))) :syntax-role))))
+            (should-not (string-search "close-object" wire))
+            (should (= (length plans) 1))))))))
 
 (ert-deftest emacsvox-py-execution-feedback-is-started-not-completed ()
   "Executing Python code reports submission rather than false completion."
