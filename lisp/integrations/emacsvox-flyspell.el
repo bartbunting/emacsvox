@@ -393,13 +393,23 @@ AUTOMATIC correction also keep private suggestions out of the message log."
     (apply original arguments)))
 
 (defvar emacsvox--message-presenter)
+(defvar emacsvox-speak-messages)
 
 (defun emacsvox--advice-flyspell-auto-correct-word-around
     (orig-fun &rest args)
   "Read the replacement from this call to ORIG-FUN with ARGS.
 Leave point where Flyspell put it so the next command can cycle."
   (if (not (ems-interactive-p 'flyspell-auto-correct-word))
-      (apply orig-fun args)
+      ;; Correcting the previous word calls this command from Lisp.
+      ;; Keep Flyspell's own suggestion list for public corrections.
+      (let ((emacsvox-speak-messages (bound-and-true-p emacsvox-speak-messages))
+            (inhibit-message inhibit-message))
+        (emacsvox-flyspell--track-replacements
+         orig-fun args
+         (lambda (_text guard)
+           (when guard (setq emacsvox-speak-messages nil))
+           (when (eq guard 'secret) (setq inhibit-message t)))
+         t))
     (ems-with-messages-silenced
       (let* ((source (current-buffer))
              replacement corrections protection
