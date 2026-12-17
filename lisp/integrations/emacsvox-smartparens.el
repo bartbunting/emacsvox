@@ -40,6 +40,7 @@
 (eval-when-compile (require 'cl-lib))
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Map Faces:
 
@@ -77,11 +78,9 @@
 ;;;  Navigators And Modifiers:
 
 (defun emacsvox--advice-sp-backward-delete-char-around (orig-fun &rest args)
-  "Speak the character deleted by ORIG-FUN, which is called once."
-  (when (ems-interactive-p 'sp-backward-delete-char)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-this-char (preceding-char)))
-  (apply orig-fun args))
+  "Report the text or pair Smartparens actually removed."
+  (emacsvox--code-deletion-around
+   'smartparens 'sp-backward-delete-char orig-fun args))
 
 (push '(sp-backward-delete-char :around
         emacsvox--advice-sp-backward-delete-char-around)
