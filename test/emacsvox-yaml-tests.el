@@ -6,6 +6,7 @@
 (require 'package)
 (package-initialize)
 (require 'yaml-mode)
+(require 'emacsvox-test-speech)
 
 (load
  (expand-file-name
@@ -32,34 +33,53 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-yaml-backspace-calls-original-once ()
-  "Electric backspace calls once, passes ARG, and preserves its result."
+(ert-deftest emacsvox-yaml-backspace-reports-the-removal ()
+  "Read the removed characters even near a protected value."
+  (emacsvox-test--backspace-cases #'yaml-mode 'yaml)
   (with-temp-buffer
-    (insert "ab")
-    (let ((ems--interactive-fn-name 'yaml-electric-backspace)
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (char) (push (list 'char char) events))))
-        (should
-         (eq
-          'deleted
-          (emacsvox--advice-yaml-electric-backspace-around
-           (lambda (arg)
-             (cl-incf calls)
-             (should (= arg 2))
-             (delete-char -1)
-             (push 'original events)
-             'deleted)
-           2))))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '(original (edit deletion) (char 97)))))))
+    (yaml-mode)
+    (insert "aQcde")
+    (goto-char 4)
+    (overlay-put (make-overlay 2 3) 'secret ?*)
+    (pcase-let ((`(,wire ,_ ,history ,diagnostics)
+                 (emacsvox-test--command-output (key-binding (kbd "DEL")))))
+      (should (equal "aQde" (buffer-string)))
+      (should (string-search "q {c " wire))
+      (should-not (string-match-p "^[ql] {.*Q" wire))
+      (dolist (copy (list history diagnostics))
+        (should-not (string-search "\"Q\"" copy))))))
+
+(ert-deftest emacsvox-yaml-backspace-distinguishes-indent-changes ()
+  "Backspace can reinsert all indentation, or even increase it."
+  (dolist (case '(("    last" 0 "    last" nil)
+                  ("    last" -1 "      last" nil)
+                  ("   last" 0 "  last" "space")
+                  ("    last" nil "  last" "space")
+                  ("  last" 2 "last" "space")))
+    (ert-info ((format "%S" case))
+      (with-temp-buffer
+        (yaml-mode)
+        (setq-local yaml-indent-offset 2)
+        (insert (car case))
+        (back-to-indentation)
+        (let ((facts (emacsvox-test--check-deletion
+                      'yaml (key-binding (kbd "DEL")) (nth 1 case)
+                      (nth 2 case) (nth 3 case))))
+          (when facts (should (eq 'indentation (plist-get facts :syntax-role)))))))))
+
+(ert-deftest emacsvox-yaml-backspace-calls-original-once ()
+  "A custom function can ignore the count or leave the text alone."
+  (with-temp-buffer
+    (yaml-mode)
+    (insert "abc")
+    (let* (calls
+           (yaml-backspace-function
+            (lambda (arg) (push arg calls) (delete-char -1) 'deleted)))
+      (emacsvox-test--check-deletion 'yaml (key-binding (kbd "DEL")) 2 "ab" "c")
+      (should (equal calls '(2)))
+      (setq yaml-backspace-function (lambda (_) 'unchanged))
+      (emacsvox-test--check-deletion 'yaml (key-binding (kbd "DEL")) 1 "ab" nil)
+      (should (eq 'unchanged (call-interactively #'yaml-electric-backspace))))))
 
 (ert-deftest emacsvox-yaml-backspace-is-quiet-programmatically ()
   "Programmatic electric backspace calls once without edit feedback."
@@ -69,7 +89,11 @@
           (calls 0)
           feedback)
       (cl-letf
-          (((symbol-function 'emacsvox-speak-edit-operation)
+          (((symbol-function 'emacsvox-aural-submit)
+            (lambda (&rest _) (setq feedback t)))
+           ((symbol-function 'emacsvox-aural-submit-actions)
+            (lambda (&rest _) (setq feedback t)))
+           ((symbol-function 'emacsvox-speak-edit-operation)
             (lambda (&rest _) (setq feedback t)))
            ((symbol-function 'emacsvox-speak-this-char)
             (lambda (&rest _) (setq feedback t))))
