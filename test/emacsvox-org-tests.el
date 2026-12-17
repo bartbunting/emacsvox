@@ -2343,6 +2343,61 @@
           (should (= row (plist-get facts :org-table-row)))
           (should (= column (plist-get facts :org-table-column))))))))
 
+(ert-deftest emacsvox-org-table-reads-empty-fields-and-skips-empty-titles ()
+  "Give empty values a word and identify the headers actually spoken."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "|      | Count |      |\n|------+-------+------|\n| Gold |       | West |\n|      |     2 |      |\n")
+    (dolist (sample '((1 1 ("space") cell)
+                      (2 2 ("Gold" "Count" "space") cell-with-both-headers)
+                      (2 3 ("Gold" "West") cell-with-row-header)
+                      (3 2 ("Count" "2") cell-with-column-header)
+                      (3 3 ("space") cell)
+                      (2 3 ("space") column-header emacsvox-org-table-speak-column-header)
+                      (3 2 ("space") row-header emacsvox-org-table-speak-row-header)))
+      (pcase-let ((`(,row ,column ,words ,presentation . ,command) sample))
+        (goto-char (point-min))
+        (org-table-goto-line row)
+        (org-table-goto-column column)
+        (pcase-let* ((before (point))
+                     (`(,wire ,plans)
+                      (emacsvox-test--org-command-output
+                       (or (car command) #'emacsvox-org-table-speak-both-headers-and-element))))
+          (should (= before (point)))
+          (should (equal words (emacsvox-test--org-queued-words wire)))
+          (should (= 1 (length plans)))
+          (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+            (should (eq (plist-get facts :org-table-presentation) presentation))
+            (should (= row (plist-get facts :org-table-row)))
+            (should (= column (plist-get facts :org-table-column)))))))))
+
+(ert-deftest emacsvox-org-table-separator-has-no-cell-coordinates ()
+  "Review the horizontal rule in place even in a table with no data."
+  (dolist (text '("| Name | Size |\n|------+------|\n| Gold |    2 |\n" "|------+------|\n"))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert text)
+      (goto-char (point-min))
+      (search-forward "+")
+      (let ((before (point)))
+        (dolist (command '(emacsvox-org-table-speak-current-element
+                           emacsvox-org-table-speak-row-header
+                           emacsvox-org-table-speak-column-header
+                           emacsvox-org-table-speak-coordinates
+                           emacsvox-org-table-speak-both-headers-and-element
+                           emacsvox-org-table-speak-row-header-and-element
+                           emacsvox-org-table-speak-column-header-and-element))
+          (pcase-let ((`(,wire ,plans) (emacsvox-test--org-command-output command)))
+            (should (= before (point)))
+            (should (equal text (buffer-string)))
+            (should (equal (emacsvox-test--org-queued-words wire) '("Table" "separator")))
+            (should (= 1 (length plans)))
+            (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (eq 'org-table (plist-get facts :role)))
+              (should (eq 'table-inspection (plist-get facts :org-action)))
+              (dolist (key '(:org-table-presentation :org-table-row :org-table-column))
+                (should-not (plist-member facts key))))))))))
+
 (ert-deftest emacsvox-org-table-review-preserves-the-next-edit ()
   "Review the field from its middle, then type at the original position."
   (dolist (command '(emacsvox-org-table-speak-current-element

@@ -752,7 +752,7 @@ occasion.  EVENT defaults to `focus-entered'."
      (if (eq emacsvox-org--table-presentation-occasion 'navigation)
          'table-navigation
        'table-inspection)))
-   (when (or cell (org-at-table-p 'any))
+   (when (or cell (and (org-at-table-p 'any) (not (org-at-table-hline-p))))
      (list
       :org-table-row (if cell (1+ (plist-get cell :row-index)) (org-table-current-line))
       :org-table-column (if cell (1+ (plist-get cell :column-index)) (org-table-current-column))
@@ -760,10 +760,10 @@ occasion.  EVENT defaults to `focus-entered'."
 
 (defun emacsvox-org--submit-table-text (text presentation)
   "Display and submit Org table TEXT described by PRESENTATION."
-  (unless (string-blank-p text)
-    (emacsvox-org--submit-message-feedback
-     (emacsvox-org--table-facts presentation)
-     emacsvox-org--table-presentation-occasion nil text)))
+  (emacsvox-org--submit-message-feedback
+   (emacsvox-org--table-facts presentation)
+   emacsvox-org--table-presentation-occasion nil
+   (if (org-at-table-hline-p) "Table separator" (or text "space"))))
 
 (defun emacsvox-org--present-table-after-movement ()
   "Present the configured Org table information after navigation."
@@ -787,14 +787,14 @@ occasion.  EVENT defaults to `focus-entered'."
      '((name . emacsvox)))))
 
 (defun emacsvox-org--table-field-text ()
-  "Read the trimmed field without moving point to its first character."
-  (save-excursion (string-trim (org-table-get-field))))
+  "Return the spoken field value without moving point."
+  (let ((field (save-excursion (string-trim (org-table-get-field)))))
+    (if (string-empty-p field) "space" field)))
 
 (defun emacsvox-org--table-cell-content ()
-  "Return the trimmed current table cell, or nil outside a table."
+  "Return the spoken field or separator, or nil outside a table."
   (when (org-at-table-p 'any)
-    (let ((field (emacsvox-org--table-field-text)))
-      (if (string-empty-p field) "space" field))))
+    (if (org-at-table-hline-p) "Table separator" (emacsvox-org--table-field-text))))
 
 (defun emacsvox-org--present-table-change (action icon)
   "Present the current table cell after ACTION, with compatibility ICON."
@@ -1766,23 +1766,26 @@ FALLBACK is used when neither provides useful content."
 (defun emacsvox-org-table-speak-current-element ()
   "Speak the current Org table cell."
   (interactive)
-  (let ((field (emacsvox-org--table-field-text)))
-    (emacsvox-org--submit-table-text
-     (if (string-empty-p field) "space" field)
-     'cell)))
+  (emacsvox-org--submit-table-text (emacsvox-org--table-field-text) 'cell))
+
+(defun emacsvox-org--table-header (row column face)
+  "Return a nonempty title at ROW and COLUMN with FACE, or nil."
+  (when-let* ((title (org-table-get row column))
+              ((not (string-blank-p title))))
+    (propertize (string-trim title) 'face face)))
 
 (defun emacsvox-org-table-speak-column-header ()
   "Speak the current Org table column header."
   (interactive)
   (emacsvox-org--submit-table-text
-   (propertize (string-trim (org-table-get 1 nil)) 'face 'bold)
+   (emacsvox-org--table-header 1 nil 'bold)
    'column-header))
 
 (defun emacsvox-org-table-speak-row-header ()
   "Speak the current Org table row header."
   (interactive)
   (emacsvox-org--submit-table-text
-   (propertize (string-trim (org-table-get nil 1)) 'face 'italic)
+   (emacsvox-org--table-header nil 1 'italic)
    'row-header))
 
 (defun emacsvox-org-table-speak-coordinates ()
@@ -1798,9 +1801,9 @@ FALLBACK is used when neither provides useful content."
   "Read the current field with distinct ROW and COLUMN headers when requested."
   ;; Compare coordinates.  Two different cells can contain the same word.
   (let ((row-header (when (and row (> (org-table-current-column) 1))
-                      (propertize (string-trim (org-table-get nil 1)) 'face 'italic)))
+                      (emacsvox-org--table-header nil 1 'italic)))
         (column-header (when (and column (> (org-table-current-line) 1))
-                         (propertize (string-trim (org-table-get 1 nil)) 'face 'bold))))
+                         (emacsvox-org--table-header 1 nil 'bold))))
     (emacsvox-org--submit-table-text
      (string-join (delq nil (list row-header column-header (emacsvox-org--table-field-text))) " ")
      (cond ((and row-header column-header) 'cell-with-both-headers)
