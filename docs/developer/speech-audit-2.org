@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =def9c5e63= the branch differs from =2c27b7204= in
-99 Lisp files, including 53 integrations, and 93 test files.
+integrations. At =b4cb7ef79= the branch differs from =2c27b7204= in
+100 Lisp files, including 54 integrations, and 94 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -88,7 +88,8 @@ and Eshell, including 120 history and 160 split-line cases on
 each Emacs version. Tests used disposable sessions and synthetic
 commands. Listen separately for interruption and the timing of cues.
 
-1. Continue the [[*Flyspell checks to finish][Flyspell checks]] and the [[*Notmuch checks to finish][Notmuch checks]]. Revisit the
+1. Check [[*Replacement captures][speech after replacement]]. Continue the [[*Flyspell checks to finish][Flyspell checks]]
+   and the [[*Notmuch checks to finish][Notmuch checks]]. Revisit the
    [[*History and input checks to finish][Shell history checks]], [[*Editing choices to finish][editing choices]] and
    [[*Markdown checks to finish][Markdown tables and link commands]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
@@ -2793,6 +2794,12 @@ A replacement can expand captured text from a masked match. Repeating
 its question could reveal that text. The preview now keeps protection
 through expansion and replay.  (=60262eb37=)
 
+After accepting a replacement that includes captured text, check
+the new line too. Replacing a line containing a word marked with
+=secret= by a prefix and that captured word could remove the mark.
+Both versions then spoke the word during line review and retained
+it in feedback. Test a literal replacement separately.
+
 ** Finding a protected query elsewhere
 
 Even when the query itself was masked, reading the match could disclose
@@ -4501,9 +4508,55 @@ graphical checks passed in Emacs 30 and 31 and compiled Emacs 31.
 Two need a frame. Tests used Hunspell with the Australian English
 dictionary and flyspell-correct 20260106.955. (=def9c5e63=)
 
+** Native suggestion prompt
+
+The chooser repeated the original spelling after the question.
+Choices, the default and a status line could disclose explicitly
+marked letters. The prompt now names the original once and keeps
+the marked word and its suggestions private. Try Tab and a spelling
+review in both standard completion and Vertico. All 22 prompt
+cases passed on both Emacs versions. (=a17f5d27f=)
+
+** Checking a spelling with Ispell
+
+Keeping a spelling with Space could erase a voice in the middle
+of the word. The prompt also changed the meaning of a newline in
+the shared syntax table. Ispell now highlights its own speech
+copy, identifies the misspelling in the plan and keeps one prompt
+even when Flyspell has flagged the same word. Check the voice on
+the word and the correction keys. (=9d58dc589=)
+
+Ispell uses a plain copy of the word in its =M-$= status and
+replacement prompt. That copy and the choices now respect explicit
+secret marks.
+The inserted correction keeps a speech mask, even when only part
+of the original was protected. On Emacs 31, =C-u= before a choice
+can save a global abbreviation. Its announcement and replay now
+respect the mask. The actual abbreviation still works and the
+visible log entry still contains both words. (=00093438d=)
+
+A quiet check could replay a message from a different command.
+After a correction, it could announce the old spelling. Feedback
+now uses the current outcome. A refused resume, exit or suspension
+gets no completion sound. Only a region or buffer check can leave
+a position for =C-u M-$= to resume. Test corrections, Space,
+=x=, =X= and =C-g=, including a check inside a comment.
+(=b4cb7ef79=)
+
+The spelling and overlay suite passed all 80 graphical tests on
+Emacs 31, including a fresh compiled run. On Emacs 30, 79 passed
+and the abbreviation test was unavailable. Of the 80, five need a
+frame. Comparing 54 commands with and without the Ispell adapter
+showed the same text, return values, positions and resume markers.
+
 ** Flyspell checks to finish
 
-Check the native suggestion prompt for repetitions and marked words.
+Check the timing and wording of correction confirmations and exit
+feedback. On a monochrome terminal, plain Ispell deletes and
+reinserts a word to highlight it. Even Space moves markers and
+drops text properties. Compare a VT100 with a colour terminal.
+Consider the overlay highlighter for monochrome displays.
+
 Revisit =C-,= at the boundaries, the timing of suggestions and quick
 key feedback. Compare spelling voices with existing emphasis and
 check the preview with a muted face and spelling voices off. Try
