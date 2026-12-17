@@ -67,6 +67,14 @@
 (declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
                   (module text facts occasion &optional icon))
 
+(defun emacsvox-package--report (text facts occasion &optional icon)
+  "Announce TEXT with FACTS for OCCASION and optional ICON.
+Respect the message filter and repeat deliberate requests."
+  (cl-flet ((report () (emacsvox-speak--echo-result 'package text facts occasion icon)))
+    (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+        (let ((emacsvox-last-message nil)) (report))
+      (report))))
+
 (defun emacsvox-package--summary (occasion)
   "Report the current package name, status cue and description for OCCASION."
   (let* ((entry (tabulated-list-get-entry))
@@ -86,29 +94,50 @@
                  ("obsolete" 'deselect-object)
                  ("incompat" 'alert-user)
                  (_ 'item))))
-    ;; A deliberate review can repeat the previous message.  Keep
-    ;; the normal message filters and the selected notification lane.
-    (cl-flet ((report () (emacsvox-speak--echo-result 'package text facts occasion icon)))
-      (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
-          (let ((emacsvox-last-message nil)) (report))
-        (report)))))
+    (emacsvox-package--report text facts occasion icon)))
+
+(defun emacsvox-package--visit (count)
+  "Move COUNT rows, or review the current package when COUNT is zero."
+  (let ((origin (point))
+        (occasion (if (zerop count) 'inspection 'navigation)))
+    (if (and (or (zerop count) (zerop (forward-line count)))
+             (tabulated-list-get-entry))
+        (emacsvox-package--summary occasion)
+      ;; A menu can start with column labels and end with a blank row.
+      (let ((first (or (< count 0) (and (zerop count) (not (eobp))))))
+        (goto-char (if first (point-min) (point-max)))
+        (while (and (not (tabulated-list-get-entry))
+                    (zerop (forward-line (if first 1 -1)))))
+        (if (tabulated-list-get-entry)
+            (emacsvox-package--report
+             (if first "First package" "Last package")
+             '(:events (operation-failed)) occasion)
+          (goto-char origin)
+          (emacsvox-package--report
+           "No packages"
+           '(:role field :field-kind summary :states (empty) :events (operation-failed))
+           occasion))))))
 
 (defun emacsvox-package-summarize-line ()
-  "Succinct Summary."
+  "Read the name and description of the current package."
   (interactive)
-  (emacsvox-package--summary 'inspection))
+  (emacsvox-package--visit 0))
 
 (defun emacsvox-package-next-line ()
-  "Move to next line and speak it."
+  "Move to the next package and read its summary.
+A prefix gives the number of rows to move.  Zero reviews the current row."
   (interactive)
-  (forward-line 1)
-  (emacsvox-package--summary 'navigation))
+  (emacsvox-package--visit (if (ems-interactive-p 'emacsvox-package-next-line)
+                                (prefix-numeric-value current-prefix-arg)
+                              1)))
 
 (defun emacsvox-package-previous-line ()
-  "Move to next line and speak it."
+  "Move to the previous package and read its summary.
+A prefix gives the number of rows to move.  Zero reviews the current row."
   (interactive)
-  (forward-line -1)
-  (emacsvox-package--summary 'navigation))
+  (emacsvox-package--visit (if (ems-interactive-p 'emacsvox-package-previous-line)
+                                (- (prefix-numeric-value current-prefix-arg))
+                              -1)))
 
 (defun emacsvox-package-mode-hook ()
   "Emacsvox setup hook for package-mode."

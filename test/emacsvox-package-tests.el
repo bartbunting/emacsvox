@@ -351,5 +351,71 @@
                              0 (length text) emacsvox-aural-object-property id text))))
           (delete-process tts-speaker-process))))))
 
+(ert-deftest emacsvox-package-navigation-stays-on-entries ()
+  "Check real package rows, prefix counts, empty lists and a header in the buffer."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-advice)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (package-menu-mode)
+      (let* ((package--initialized t) (package-archives nil)
+             (package-alist nil) (package-archive-contents nil)
+             (tabulated-list-sort-key nil)
+             (entries (mapcar
+                       (lambda (name)
+                         (package-menu--print-info-simple
+                          (package-desc-create :name name :version '(1)
+                                               :kind 'single :summary "Example")))
+                       '(alpha beta gamma)))
+             (tts-speaker-process (make-pipe-process :name "package-edges" :noquery t))
+             (tts-notify-process tts-speaker-process) (tts-quiet nil)
+             (emacsvox-speak-messages t) (emacsvox-use-icons nil)
+             (emacsvox-last-message nil) (inhibit-message nil) spoken)
+        (unwind-protect
+            (cl-letf (((symbol-function 'tts-speak)
+                       (lambda (text)
+                         (push (list text emacsvox-aural-submission-occasion
+                                     (plist-get emacsvox-aural-submission-facts :events)
+                                     (plist-get emacsvox-aural-submission-facts :states))
+                               spoken))))
+              (cl-labels
+                  ((check (key count name text occasion event &optional state)
+                     (setq spoken nil)
+                     (let ((current-prefix-arg count) (before (point)))
+                       (call-interactively (key-binding (kbd key)))
+                       (unless name (should (= (point) before))))
+                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                     (should (eq name (when-let* ((id (tabulated-list-get-id)))
+                                        (package-desc-name id))))
+                     (should (equal spoken
+                                    (list (list text occasion (and event (list event))
+                                                (and state (list state))))))))
+                (dolist (tabulated-list-use-header-line '(t nil))
+                  (tabulated-list-init-header)
+                  (setq tabulated-list-entries entries)
+                  (tabulated-list-print)
+                  (goto-char (point-min))
+                  (unless tabulated-list-use-header-line
+                    (check "SPC" nil 'alpha "First package" 'inspection 'operation-failed))
+                  (dotimes (_ 2)
+                    (check "p" nil 'alpha "First package" 'navigation 'operation-failed))
+                  (check "n" 2 'gamma "gamma: Example" 'navigation 'focus-entered)
+                  (check "n" nil 'gamma "Last package" 'navigation 'operation-failed)
+                  (check "n" -1 'beta "beta: Example" 'navigation 'focus-entered)
+                  (check "p" 0 'beta "beta: Example" 'inspection nil)
+                  (check "p" -1 'gamma "gamma: Example" 'navigation 'focus-entered)
+                  (check "p" '(4) 'alpha "First package" 'navigation 'operation-failed)
+                  (check "n" 20 'gamma "Last package" 'navigation 'operation-failed)
+                  (goto-char (point-max))
+                  (check "SPC" nil 'gamma "Last package" 'inspection 'operation-failed)
+                  (setq tabulated-list-entries nil)
+                  (tabulated-list-print)
+                  (dolist (key '("n" "p" "SPC"))
+                    (check key nil nil "No packages"
+                           (if (string= key "SPC") 'inspection 'navigation)
+                           'operation-failed 'empty)))))
+          (delete-process tts-speaker-process))))))
+
 (provide 'emacsvox-package-tests)
 ;;; emacsvox-package-tests.el ends here
