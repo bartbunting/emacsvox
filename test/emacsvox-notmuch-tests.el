@@ -291,27 +291,84 @@ Return the beginning of the inserted row."
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-notmuch-quit-interrupts-before-close-feedback ()
-  "Quitting a Notmuch view urgently replaces speech already in progress."
-  (with-temp-buffer
-    (rename-buffer "*notmuch quit test*" t)
-    (setq major-mode 'notmuch-search-mode)
-    (let ((ems--interactive-fn-name 'notmuch-bury-or-kill-this-buffer)
-          captured)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (setq captured (cons content arguments)))))
-        (emacsvox--advice-notmuch-bury-or-kill-this-buffer-after))
-      (pcase-let* ((`(,content . ,arguments) captured)
-                   (actions
-                    (plist-get arguments :compatibility-actions)))
-        (should (string-match-p "notmuch quit test" content))
-        (should (eq (plist-get arguments :delivery-policy) 'urgent))
-        (should (= (length actions) 1))
-        (should
-         (eq
-          (emacsvox-aural-compatibility-action-value (car actions))
-          'close-object))))))
+  "Confirm a real exit, including a prefix that quits from the last row."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "Fruit basket" t)
+      (setq-local header-line-format
+                  (concat "Fruit basket | " (propertize "Private" 'secret ?*) " Apples"))
+      (let ((destination (current-buffer)) (emacsvox-speak-messages nil))
+        (dolist (mode '(notmuch-search-mode notmuch-show-mode notmuch-tree-mode))
+          ;; Temporary buffers suppress the query functions that can refuse a kill.
+          (let ((source (generate-new-buffer " *Notmuch quit test*")))
+            (unwind-protect
+                (progn
+                  (switch-to-buffer source)
+                  (funcall mode)
+                  (let ((kill-buffer-query-functions (list #'ignore)))
+                    (pcase-let ((`(,wire ,plans ,_ ,_)
+                                 (emacsvox-test--command-output (key-binding "q"))))
+                      (should (eq mode major-mode))
+                      (should (= 1 (length plans)))
+                      (should (string-search "Buffer still open" wire))
+                      (should-not (string-search "/close-object." wire))))
+                  (let* ((prefix (eq mode 'notmuch-tree-mode))
+                         (command (key-binding (if prefix "n" "q"))))
+                    (pcase-let* ((`(,wire ,plans ,history ,log)
+                                  (emacsvox-test--command-output command (and prefix '(4))))
+                                 (plan (car plans))
+                                 (facts (emacsvox-aural-concrete-plan-facts plan)))
+                      (should (eq (current-buffer) destination))
+                      (should (equal '(destination-buffer destination-header)
+                                     (mapcar #'emacsvox-aural-concrete-plan-object-id plans)))
+                      (should (eq (plist-get facts :mail-action-kind) 'close))
+                      (should (memq 'mail-view-closed (plist-get facts :events)))
+                      (should (string-prefix-p "s\n" wire))
+                      (let ((icon (string-search "/close-object." wire))
+                            (name (string-search "Fruit" wire)))
+                        (should (< icon name))
+                        (should-not (string-search "/close-object." wire (1+ icon)))
+                        (should-not (string-search "Fruit" wire (1+ name))))
+                      (should (string-search "Apples" wire))
+                      (should-not (string-match-p "Private" (concat wire history log))))))
+              (when (buffer-live-p source) (kill-buffer source)))))))))
+
+(ert-deftest emacsvox-notmuch-tree-quit-preview-reads-the-selection ()
+  "Closing just the preview leaves the selected row in focus."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((tree (current-buffer))
+             (notmuch-tree-target-msg "found")
+             (preview (generate-new-buffer " *Notmuch preview*"))
+             (window (split-window-below)))
+        (unwind-protect
+            (progn
+              (let ((inhibit-read-only t))
+                (notmuch-tree-insert-forest
+                 '((((:id "a" :match t :date_relative "today"
+                      :headers (:From "Alice" :Subject "Coffee")))))))
+              (goto-char (point-min))
+              (setq-local notmuch-tree-message-window window)
+              (setq-local notmuch-tree-message-buffer preview)
+              (set-window-buffer window preview)
+              (pcase-let ((`(,wire ,plans ,history ,_)
+                           (emacsvox-test--command-output (key-binding "q"))))
+                (should (eq (current-buffer) tree))
+                (should-not (window-live-p window))
+                (should (= 1 (length plans)))
+                (should (string-search "Coffee" history))
+                (should (< (string-search "/close-object." wire) (string-search "Alice" wire)))
+                (should (string-search "Coffee" wire))))
+          (when (buffer-live-p preview) (kill-buffer preview)))))))
 
 (ert-deftest emacsvox-notmuch-mode-hooks-set-semantic-module ()
   "Notmuch buffers identify their semantic module independently of text."
