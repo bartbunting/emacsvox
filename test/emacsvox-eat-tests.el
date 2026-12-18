@@ -31,6 +31,8 @@
                   "terminal/emacsvox-eat-presentation.el"
                   "terminal/emacsvox-eat-activity.el"
                   "terminal/emacsvox-eat-editing.el"
+                  "terminal/emacsvox-eat-completion.el"
+                  "terminal/emacsvox-eat-deletion.el"
                   "terminal/emacsvox-eat-tmux.el"
                   "terminal/emacsvox-eat-gnu-screen.el"
                   "terminal/emacsvox-eat-mux.el"

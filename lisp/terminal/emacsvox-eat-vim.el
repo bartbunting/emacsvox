@@ -31,6 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-presentation)
+(require 'emacsvox-eat-deletion)
 (require 'emacsvox-speak-presentation)
 (eval-when-compile (require 'cl-lib))
 (autoload 'emacsvox-speak--percentage-description "emacsvox-speak-status")
@@ -768,8 +769,6 @@ STATUS supplies an already parsed ruler when available."
     (_ (emacsvox-eat--submit content (emacsvox-eat--facts 'command-interaction 'state-changed)
                              'state-change icon))))
 
-(declare-function emacsvox-eat--deleted-character-name "emacsvox-eat-input" (character))
-(declare-function emacsvox-eat--deleted-text-content "emacsvox-eat-input" (text intent))
 (defvar emacsvox-line-echo)
 (defvar emacsvox-character-echo)
 (defvar emacsvox-word-echo)

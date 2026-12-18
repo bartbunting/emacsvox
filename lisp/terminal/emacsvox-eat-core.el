@@ -61,6 +61,8 @@
 (require 'emacsvox-eat-render)
 (require 'emacsvox-eat-activity)
 (require 'emacsvox-eat-editing)
+(require 'emacsvox-eat-deletion)
+(require 'emacsvox-eat-completion)
 (declare-function emacsvox-eat--speak-field-change "emacsvox-eat-input" (old new))
 (require 'emacsvox-eat-focus)
 (require 'emacsvox-eat-presentation)
@@ -87,28 +89,9 @@
 (declare-function eat-term-live-p "eat" (object))
 (declare-function eat-term-parameter "eat" (terminal parameter))
 (declare-function eat-term-set-parameter "eat" (terminal parameter value))
-(declare-function emacsvox-eat--cancel-completion "emacsvox-eat-input" ())
-(declare-function emacsvox-eat--cancel-deletion "emacsvox-eat-input" ())
-(declare-function emacsvox-eat--completion-current-p "emacsvox-eat-input" ())
-(declare-function emacsvox-eat--completion-repeated-p
-                  "emacsvox-eat-input" (completion))
-(declare-function emacsvox-eat--current-deletion-intent
-                  "emacsvox-eat-input" ())
 (declare-function emacsvox-eat--resume-notice-motion "emacsvox-eat-input" (prior before new outer))
-(declare-function emacsvox-eat--deletion-intent-current-p
-                  "emacsvox-eat-input" (intent))
 (declare-function emacsvox-eat--kill-review-buffer
                   "emacsvox-eat-review" ())
-(declare-function emacsvox-eat--pending-completion-output
-                  "emacsvox-eat-input" (snapshot))
-(declare-function emacsvox-eat--pending-inline-completion
-                  "emacsvox-eat-input" (snapshot))
-(declare-function emacsvox-eat--present-completion-output
-                  "emacsvox-eat-input" (completion))
-(declare-function emacsvox-eat--present-inline-completion
-                  "emacsvox-eat-input" (text))
-(declare-function emacsvox-eat--present-observed-deletion
-                  "emacsvox-eat-input" (intent snapshot))
 ;;;  Customization:
 
 (defgroup emacsvox-eat nil
@@ -213,15 +196,6 @@ Keep this while Terminal overrides Vim.  Never keep the prompt or command.")
 (defvar-local emacsvox-eat--last-exited-process nil
   "Most recent EAT process whose exit was observed in this buffer.")
 
-(defvar-local emacsvox-eat--completion-snapshot nil
-  "Generation-scoped public screen state captured before terminal Tab input.")
-
-(defvar-local emacsvox-eat--completion-timer nil
-  "Timer that expires `emacsvox-eat--completion-snapshot'.")
-
-(defvar-local emacsvox-eat--completion-serial 0
-  "Monotonic identity for terminal completion transactions in this buffer.")
-
 (defvar-local emacsvox-eat--pending-window-origin nil
   "Window identities and bounds before a move, without titles or contents.")
 
@@ -246,23 +220,11 @@ Keep this while Terminal overrides Vim.  Never keep the prompt or command.")
 (defvar-local emacsvox-eat--pending-follow-live-p nil
   "Non-nil when every update in the pending burst followed the live cursor.")
 
-(defvar-local emacsvox-eat--deletion-intent nil
-  "Observed main-screen deletion awaiting its rendered terminal result.")
-
-(defvar-local emacsvox-eat--deletion-timer nil
-  "Timer that resolves an unobserved terminal deletion with a cue.")
-
-(defvar-local emacsvox-eat--deletion-serial 0
-  "Monotonic identity for terminal deletion transactions in this buffer.")
-
 (defvar-local emacsvox-eat--pending-user-input-p nil
   "Non-nil when the current update burst followed terminal input.")
 
 (defvar-local emacsvox-eat--quiescence-started-at nil
   "Time at which the current bounded EAT update burst began.")
-
-(defvar-local emacsvox-eat--last-completion-output nil
-  "Latest quiesced terminal candidate/help-row presentation.")
 
 (defvar-local emacsvox-eat--background-output-timer nil
   "Timer waiting to finish one monitored background-output burst.")
@@ -284,12 +246,6 @@ Keep this while Terminal overrides Vim.  Never keep the prompt or command.")
 
 (defconst emacsvox-eat--quiescence-maximum-delay 0.25
   "Maximum seconds a continuous EAT update burst may postpone classification.")
-
-(defconst emacsvox-eat--maximum-spoken-candidates 8
-  "Maximum inferred terminal candidates spoken automatically at once.")
-
-(defconst emacsvox-eat--maximum-deletion-characters 32
-  "Maximum characters spoken from one observed deletion burst.")
 
 (defconst emacsvox-eat--maximum-review-lines 40
   "Maximum retained terminal rows spoken by one explicit review command.")
@@ -388,10 +344,9 @@ orientation cue until confirmation, cancellation or the original timeout."
        ((when-let* ((states
                      (emacsvox-eat--alternate-screen-transitions
                       diff snapshot)))
-          (emacsvox-eat--cancel-completion)
+          (emacsvox-eat--cancel-completion 'reset)
           (emacsvox-eat--cancel-deletion)
           (emacsvox-eat--take-input-echo)
-          (setq emacsvox-eat--last-completion-output nil)
           (emacsvox-eat--reset-feedback 'screen)
           (emacsvox-eat--retain-screen-change diff snapshot)
           (when (and emacsvox-eat-autospeak (not emacsvox-eat--interaction-interrupted)
@@ -411,29 +366,7 @@ orientation cue until confirmation, cancellation or the original timeout."
           (emacsvox-eat--present-observed-deletion deletion snapshot))
         (emacsvox-eat--diagnose-output 'presentation-selected 'deletion)
         (emacsvox-eat--retain-screen-change diff snapshot))
-       ((when-let* ((completion
-                     (emacsvox-eat--pending-inline-completion snapshot)))
-          (emacsvox-eat--retain-screen-change
-           (plist-get completion :diff) snapshot)
-          (emacsvox-eat--cancel-completion)
-          (setq emacsvox-eat--last-completion-output nil)
-          (emacsvox-eat--diagnose-output 'presentation-selected 'completion)
-          (emacsvox-eat--present-inline-completion
-           (plist-get completion :text))
-          t))
-       ((when-let* ((completion
-                     (emacsvox-eat--pending-completion-output snapshot)))
-          (setq completion
-                (plist-put
-                 completion :repeated
-                 (emacsvox-eat--completion-repeated-p completion)))
-          (emacsvox-eat--retain-screen-change
-           (plist-get completion :diff) snapshot)
-          (emacsvox-eat--cancel-completion)
-          (setq emacsvox-eat--last-completion-output completion)
-          (emacsvox-eat--diagnose-output 'presentation-selected 'completion)
-          (emacsvox-eat--present-completion-output completion)
-          t))
+       ((emacsvox-eat--finish-completion snapshot))
        ;; A question or status can include text drawn while away. Use only
        ;; the collected continuation until the program replaces that row.
        ((when-let* (((not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at)))
@@ -874,9 +807,8 @@ location with the destination once the control releases the display."
           (setq emacsvox-eat--vim-suspended t)))
         (emacsvox-eat--diagnose-output 'discarded 'window-changed)
         (emacsvox-eat--discard-prompt)
-        (setq old nil navigation nil
-              window-changed nil
-              emacsvox-eat--last-completion-output nil)
+        (setq old nil navigation nil window-changed nil)
+        (emacsvox-eat--cancel-completion 'reset)
         (emacsvox-eat--forget-input-row)
         (emacsvox-eat--reset-feedback 'pane))
       (when (and emacsvox-eat--vim-suspended (not control)
@@ -978,9 +910,9 @@ location with the destination once the control releases the display."
           (emacsvox-eat--vim-reset))
         (push (not (null (plist-get new :alternate-screen)))
               emacsvox-eat--pending-alternate-screen-transitions)
-        (emacsvox-eat--cancel-completion)
+        (emacsvox-eat--cancel-completion 'reset)
         (emacsvox-eat--cancel-deletion)
-        (setq navigation nil emacsvox-eat--last-completion-output nil)
+        (setq navigation nil)
         (emacsvox-eat--reset-editing 'screen)
         (emacsvox-eat--reset-feedback 'screen))
       (if (or emacsvox-eat--interpretation-paused
@@ -1120,7 +1052,7 @@ A process RESET also releases content-free records such as bell timing."
   (emacsvox-eat--kill-review-buffer)
   (emacsvox-eat--clear-background-monitor-state)
   (emacsvox-eat--cancel-quiescence)
-  (emacsvox-eat--cancel-completion)
+  (emacsvox-eat--cancel-completion 'reset)
   (emacsvox-eat--cancel-deletion)
   (emacsvox-eat--cancel-activity-action)
   (emacsvox-eat--publish-views nil nil)
@@ -1128,8 +1060,7 @@ A process RESET also releases content-free records such as bell timing."
   (setq emacsvox-eat--unzoomed-location nil
         emacsvox-eat--profile-caller nil
         emacsvox-eat--mux-request nil
-        emacsvox-eat--mux-prefix nil
-        emacsvox-eat--last-completion-output nil)
+        emacsvox-eat--mux-prefix nil)
   (emacsvox-eat--reset-editing (if reset 'process 'row))
   (emacsvox-eat--reset-feedback (if reset 'process 'protected)))
 
