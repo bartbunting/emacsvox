@@ -3568,6 +3568,24 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
              (:key ?\r) "\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq\r")))
           (_ '((:key ?q) "q\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq")))))))))
 
+(ert-deftest emacsvox-eat-patch-cleared-box ()
+  "A complete repaint can move the question above its former row."
+  (dolist (clear '(t nil))
+    (emacsvox-eat-test--replay
+     80 18
+     (append
+      (emacsvox-eat-test--staging-over-box 38 "same")
+      (list '(:speech "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?")
+            '(:key ?n)
+            ;; Both versions replace the question. Only the second leaves
+            ;; the old labels to the right of the changed lines.
+            (concat (if clear "\e[2J" "\e[6;80H\e[1J\e[9;1H\e[K")
+                    "\e[18;1H[0] 0:git* \e[4;1H--- a/next\r\n+++ b/next\r\n"
+                    "@@ -1 +1 @@\r\n-a\r\n+b\r\n" (emacsvox-eat-test--staging-question 1 1))
+            '(:wait 120)
+            (if clear '(:speech "next, hunk 1 of 1\nRemoved a\nAdded b\nStage this hunk?") '(:speech))
+            '(:sent "\r\r\rn"))))))
+
 (ert-deftest emacsvox-eat-patch-interrupted-after-dialogue ()
   "A late change must not sound like a new application after an interruption."
   (dolist (boundary '(resize window stop))

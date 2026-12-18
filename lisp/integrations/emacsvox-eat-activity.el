@@ -282,7 +282,9 @@ continues to own its display when automatic feedback is disabled."
          (same (and continuing previous)))
     (when resumed (setq new (plist-put new :shell-start resumed)))
     (when-let* ((limits (cond ((not current) remains)
-                              ((eq (plist-get current :kind) 'patch) patch-limits))))
+                              ((eq (plist-get current :kind) 'patch) patch-limits)))
+                (width (car (plist-get new :size)))
+                ((seq-some (lambda (cut) (< cut width)) (cdr limits))))
       (setq new (plist-put new :dialogue-remains limits)))
     (cond
      (current

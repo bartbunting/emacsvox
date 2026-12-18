@@ -237,7 +237,6 @@ whole box to stay in place."
               ((equal (plist-get old :size) (plist-get new :size)))
               ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old) area))
               (row (plist-get new :cursor-row))
-              ((or (not (plist-get old :dialogue-remains)) (<= (plist-get old :cursor-row) row)))
               ((or question (< row (+ (car box) (1- (length (cdr box))))))))
     (let ((column (plist-get new :cursor-column))
           (width (and question (car (plist-get new :size))))
@@ -253,7 +252,12 @@ whole box to stay in place."
                  (if-let* ((cut (emacsvox-eat--dialogue-row-limit a b limit width)))
                      (push cut limits)
                    (throw 'uncertain nil)))
-        (cons (car box) (nreverse limits))))))
+        ;; A question can move upwards after a complete repaint. If any
+        ;; old cells remain, their vertical position is no longer certain.
+        (when (or (not (plist-get old :dialogue-remains))
+                  (<= (plist-get old :cursor-row) row)
+                  (and width (seq-every-p (lambda (cut) (= cut width)) limits)))
+          (cons (car box) (nreverse limits)))))))
 
 (defun emacsvox-eat--dialogue-shell-view (screen &optional bounds)
   "Exclude verified old box cells from a reply or question at BOUNDS.
