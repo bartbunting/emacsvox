@@ -105,6 +105,8 @@ the answer."
 (defvar-local emacsvox-org-srs--current-type nil)
 (defvar-local emacsvox-org-srs--current-args nil)
 (defvar-local emacsvox-org-srs--phase nil)
+(defvar-local emacsvox-org-srs--previous-module nil
+  "Local module in a list before review, or nil for an inherited module.")
 
 (defun emacsvox-org-srs--rating-ready-p ()
   "Return non-nil when the current answer has been revealed."
@@ -159,8 +161,21 @@ the answer."
   :init-value nil
   :lighter " Vox-SRS"
   :keymap emacsvox-org-srs-review-mode-map
-  (when emacsvox-org-srs-review-mode
-    (setq-local emacsvox-aural-module 'org-srs)))
+  (if emacsvox-org-srs-review-mode
+      (unless (local-variable-p 'emacsvox-org-srs--previous-module)
+        (setq-local emacsvox-org-srs--previous-module
+                    (and (local-variable-p 'emacsvox-aural-module)
+                         (list emacsvox-aural-module))
+                    emacsvox-aural-module 'org-srs))
+    (when (and (local-variable-p 'emacsvox-org-srs--previous-module)
+               (eq emacsvox-aural-module 'org-srs))
+      (if emacsvox-org-srs--previous-module
+          (setq-local emacsvox-aural-module (car emacsvox-org-srs--previous-module))
+        (kill-local-variable 'emacsvox-aural-module)))
+    (kill-local-variable 'emacsvox-org-srs--previous-module)
+    (kill-local-variable 'emacsvox-org-srs--current-type)
+    (kill-local-variable 'emacsvox-org-srs--current-args)
+    (kill-local-variable 'emacsvox-org-srs--phase)))
 
 (defun emacsvox-org-srs--clean-content (content)
   "Remove Org-srs metadata and visual markup from CONTENT."
@@ -297,8 +312,7 @@ When ANSWER-P is non-nil, return the revealed answer."
   "Speak the question before Org-srs confirms TYPE with ARGS."
   (setq-local emacsvox-org-srs--current-type type
               emacsvox-org-srs--current-args args
-              emacsvox-org-srs--phase 'question
-              emacsvox-aural-module 'org-srs)
+              emacsvox-org-srs--phase 'question)
   (emacsvox-org-srs-review-mode 1)
   (org-srs-review-add-hook-once
    'org-srs-review-continue-hook
