@@ -26,6 +26,7 @@
   (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" root-directory))
   (add-to-list 'load-path test-directory)
   (add-to-list 'load-path lisp-directory)
+  (require 'emacsvox-preamble)
   (require 'emacsvox-notmuch-tests))
 
 (princ
