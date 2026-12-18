@@ -11520,6 +11520,20 @@ With QUOTE, use the semi-character quoted input command."
     (should (equal (send "\e[Hblue one\e[K\e[4;1H-- INSERT --\e[1;5H")
                    '("Insert mode" "blue")))))
 
+(ert-deftest emacsvox-eat-vim-first-motion-after-escape ()
+  "Read the first line reached whether Escape and movement repaint together or apart."
+  (emacsvox-eat-test--with-vim
+    (send "\e[4;1H-- INSERT --\e[K\e[2;4H" ?i)
+    (key 'escape)
+    (should (equal (send "\e[4;1H1,3 All\e[K\e[1;3H" ?k) '("Normal mode. alpha one")))
+    (should (equal emacsvox-eat--last-status-text "Normal mode"))
+    (should (equal (plist-get emacsvox-eat--last-likely-focus :text) "alpha one"))
+    ;; Escape alone moves left.  Keep the pending j until the row changes.
+    (send "\e[4;1H-- INSERT --\e[K\e[1;4H" ?a)
+    (mapc #'key '(escape ?j))
+    (should (equal (send "\e[4;1H1,3 All\e[K\e[1;3H") '("Normal mode")))
+    (should (equal (send "\e[4;1H2,3 All\e[K\e[2;3H") '("beta two")))))
+
 (ert-deftest emacsvox-eat-vim-delayed-and-partial-echo ()
   "Handle a late reply, acknowledge partial echoes and discard stale typing."
   (emacsvox-eat-test--with-vim

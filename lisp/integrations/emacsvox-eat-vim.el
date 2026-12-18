@@ -1635,6 +1635,13 @@ BEFORE and AFTER are cursor views.  FROM and TO describe their command rows."
                          (<= (apply #'+ (mapcar #'length rows)) 48))
                     (concat extent ", " (string-join (mapcar #'emacsvox-eat--vim-selection-row-text rows) ". "))
                   extent)))))
+     ((and new-mode (not (or mode prompt)) (memq (car keys) '(escape 3)) (cdr keys))
+      ;; Vim can wait for the next key before interpreting Escape.
+      ;; Leaving Insert can move left by itself.  Require a verified row
+      ;; motion before consuming the following keys in this repaint.
+      (when-let* ((motion (emacsvox-eat--vim-motion (cdr keys) old new before after from to))
+                  ((eq (car motion) 'row)))
+        (list 'row (cdr motion))))
      ((and (not selection) (not new-mode))
       (if-let* ((edit (emacsvox-eat--vim-edit keys old new before after typing to)))
           (if (consp edit) edit (list 'edit edit))
@@ -1818,6 +1825,9 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
                          (and compatible (not (or (plist-get from :confirmation) (plist-get to :confirmation)))
                               (not (and announcement message))
                               (emacsvox-eat--vim-feedback keys old screen before after from to)))))
+         ;; A new navigation request interrupts an earlier mode announcement.
+         ;; Combine them for speech while keeping the row and status distinct for review.
+         (row-mode (and (eq (car feedback) 'row) prior-mode (not (or mode message)) announcement))
          (remaining (cond ((and emacsvox-eat--vim-quitting (not (or message mode))
                                 (or prompt (not (plist-get to :ruler)))) keys)
                           ((eq (car feedback) 'match-location) keys)
@@ -1854,7 +1864,7 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
                     position)))))))
     (when announcement
       (setq emacsvox-eat--last-status-text announcement)
-      (when (and (or automatic keys) (not (and wrapped-search feedback)))
+      (when (and (or automatic keys) (not row-mode) (not (and wrapped-search feedback)))
         (when-let* ((automatic) ((not (eq emacsvox-eat-verbosity 'terse)))
                     (reply (emacsvox-eat--vim-shell-output screen (plist-get to :continue-row) command)))
           (emacsvox-eat--submit reply (emacsvox-eat--facts 'command-output 'command-output-received) 'continuous))
@@ -1886,10 +1896,10 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
                            :identity identity)))
          (setq emacsvox-eat--last-likely-focus focus)
          (setf (plist-get diff :likely-focus) focus)
-         (unless (equal identity emacsvox-eat--last-focus-presentation-identity)
+         (when (or row-mode (not (equal identity emacsvox-eat--last-focus-presentation-identity)))
            (setq emacsvox-eat--last-focus-presentation-identity identity)
-           (if (string-blank-p (plist-get after :line)) (emacsvox-eat--vim-blank-row)
-             (emacsvox-eat--vim-say text 'navigation)))))
+           (if (string-blank-p (plist-get after :line)) (emacsvox-eat--vim-blank-row row-mode)
+             (emacsvox-eat--vim-say (if row-mode (concat row-mode ". " text) text) 'navigation)))))
       ('copy (emacsvox-eat--vim-say (nth 1 feedback) 'edit 'mark-object))
       ('indent (emacsvox-eat--vim-say (nth 1 feedback) 'edit 'fill-object))
       ('fold-opened (emacsvox-eat--vim-say (nth 1 feedback) 'navigation 'open-object))
