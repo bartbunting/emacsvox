@@ -2113,7 +2113,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
               (progn
                 (set-marker (process-mark process) (point))
                 (cl-letf (((symbol-function 'process-send-eof)
-                           (lambda () (push 'sent events))))
+                           (lambda (&optional _process) (push 'sent events))))
                   (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output command))
                                (plan (car plans))
                                (facts (emacsvox-aural-concrete-plan-facts plan)))
@@ -2126,7 +2126,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                     (should (eq 'send-eof (plist-get facts :command-operation)))
                     (should (equal '(command-process-signalled) (plist-get facts :events)))))
                 (cl-letf (((symbol-function 'process-send-eof)
-                           (lambda () (user-error "Signal failed")))
+                           (lambda (&optional _process) (user-error "Signal failed")))
                           ((symbol-function 'emacsvox-aural-submit)
                            (lambda (&rest _) (push 'spoke events))))
                   (should-error (call-interactively command) :type 'user-error)
