@@ -14,6 +14,63 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Term Help And Recovery,  Prev: Reviewing The Term Screen,  Up: Running Terminal Based Applications
+
+13.5 Help And Recovery
+======================
+
+For visible but silent output, inspect ‘emacsvox-eterm-autospeak’ in the
+current buffer and ensure that buffer is displayed.  Toggle with ‘C-t
+C-q’ when necessary, then test new output.  An automatic-speech setting
+does not prove that the program has produced a new readable screen
+change.
+
+   If an Emacs command goes to the child, check the input mode.  In
+character mode use ‘C-c C-h m’, ‘C-c M-x’, or switch to line mode with
+‘C-c C-j’.  If dedicated review owns the keys, ‘q’ returns to character
+mode first.
+
+   When review has moved away from current output, ‘C-t .’
+resynchronises the pointer.  Leave dedicated review with ‘q’ before
+using the normal prefix.  For a full-screen redraw that Term cannot
+present reliably, try the workflow in *note EAT Terminal Access: EAT
+Terminal Access. and use that emulator's explicit review commands.
+
+
+File: emacsvox.info,  Node: Speech Backends,  Next: Emacsvox Keyboard Commands,  Prev: Running Terminal Based Applications,  Up: Top
+
+14 Speech Backends
+******************
+
+Emacsvox sends speech through a speech server.  For a new installation,
+use _Omnivox_.  The server communicates with the engine that produces
+speech: normally eSpeak NG on GNU/Linux, AVSpeechSynthesizer on macOS,
+and WinRT SpeechSynthesizer on Windows.
+
+   For your first speaking session, follow *note Installation:
+Installation.  To change a working setup, start with the *note supported
+platforms: Supported Platform Routes.  If speech has stopped or sounds
+delayed, go to *note speech server diagnostics: Backend Diagnostics And
+Ownership.
+
+   Use the manual that came with your checkout or package.  Older
+releases may have different menus.  For native builds, engine behaviour
+and the protocols supported by each release, see the Omnivox repository
+(https://github.com/bartbunting/omnivox).
+
+* Menu:
+
+* Supported Platform Routes::    Choose the maintained route for this machine.
+* Install Omnivox From A Release Binary: Installing An Omnivox Release Binary.  Install Omnivox through Homebrew or a verified release archive.
+* Install An Omnivox Windows Release Under WSL2: Installing An Omnivox Windows Release Under WSL2.  Use the matching verified Windows archive without a build toolchain.
+* Installing Native Windows Emacsvox: Trying Native Windows Emacsvox.  Install and verify supported native Windows x64 Emacsvox.
+* Installing Omnivox From Source:: Build when a release archive does not match the host.
+* Building Omnivox For WSL2::    Stage the Windows runtime from WSL2.
+* Selecting And Checking Omnivox:: Prove speech before starting Emacsvox.
+* Compatibility Speech Servers:: Understand the retained direct adapters.
+* Backend Diagnostics And Responsibilities: Backend Diagnostics And Ownership.  Locate failures and authoritative detail.
+
+
 File: emacsvox.info,  Node: Supported Platform Routes,  Next: Installing An Omnivox Release Binary,  Up: Speech Backends
 
 14.1 Supported Platform Routes
@@ -4656,7 +4713,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
                                                               (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 162)
+                                                              (line 216)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -4678,7 +4735,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
 * audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 162)
+                                                              (line 216)
 * auditory icon, meaning:                Presentation Resource Terms.
                                                               (line   6)
 * Aural Doctor:                          Presentation Troubleshooting.
@@ -4713,6 +4770,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * character mode, Term:                  Term Input Modes.    (line   6)
 * character speech rate:                 Reading Scope And Punctuation.
                                                               (line  43)
+* checklists, EAT:                       EAT Full-screen Applications.
+                                                              (line 162)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -4762,6 +4821,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * diagnostic logging, privacy:           Reporting Speech Problems.
                                                               (line   6)
 * diagrams, following a flowchart:       Browsing Structure.  (line  53)
+* dialog, EAT:                           EAT Full-screen Applications.
+                                                              (line 162)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -4826,15 +4887,17 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * frames, choosing a speech workstation: Selecting And Checking Omnivox.
                                                               (line 178)
-* frozen EAT review:                     EAT Screen Review.   (line  61)
+* frozen EAT review:                     EAT Screen Review.   (line  62)
 * fuzzy finder, EAT:                     EAT Full-screen Applications.
                                                               (line 142)
 * fzf, EAT:                              EAT Full-screen Applications.
                                                               (line 142)
+* git add -p, EAT:                       EAT Full-screen Applications.
+                                                              (line 194)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * GNU Screen, EAT:                       EAT Full-screen Applications.
-                                                              (line  16)
+                                                              (line  17)
 * go back, settings:                     Finding Problem Tasks.
                                                               (line   6)
 * headings, changing their voice:        Finding Voice Tasks. (line   6)
@@ -5106,6 +5169,9 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line 349)
 * spelling, hearing correction suggestions: Reviewing An Org Document.
                                                               (line  65)
+* SSH, EAT:                              EAT Input Modes.     (line   6)
+* staging changes, EAT:                  EAT Full-screen Applications.
+                                                              (line 194)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -5151,7 +5217,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * timeout, did anything change:          Finding Problem Tasks.
                                                               (line   6)
 * tmux, EAT:                             EAT Full-screen Applications.
-                                                              (line  16)
+                                                              (line  17)
 * tone envelope, ADSR:                   Reading Scope And Punctuation.
                                                               (line 461)
 * tone presets:                          Reading Scope And Punctuation.
@@ -5224,6 +5290,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * which voice setting to change:         Choosing A Presentation Change.
                                                               (line   6)
+* whiptail, EAT:                         EAT Full-screen Applications.
+                                                              (line 162)
 * why did it paste a filename:           Finding Problem Tasks.
                                                               (line   6)
 * widgets, Notmuch Hello:                Notmuch Hello And Searches.

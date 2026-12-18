@@ -5,9 +5,10 @@
 * Interaction design and current scope
 
 The goal is equivalent speech in ordinary EAT, tmux and GNU Screen.
-The Terminal profile now follows a shell, =less=, =fzf= and =alsamixer=
-in recognised windows, including split and nested layouts. Selecting
-Vim is still explicit. Editing and output have independent
+The Terminal profile follows shells, =less=, =fzf=, =alsamixer=,
+dialogue controls and Git staging questions. Each uses the active
+area in a recognised window, including split and nested layouts.
+Selecting Vim is still explicit. Editing and output have independent
 [[*When to reconsider the two switches][automatic settings and overrides]].
 
 Down in a pager should read the line that came into view. Down in Vim
@@ -191,6 +192,12 @@ information from the multiplexer. Use it only when it belongs to this
 session and agrees with the current display. Keep the screen-based path
 usable over SSH without installing anything on the remote host.
 
+A local prompt can still be visible after a remote login. For speech,
+allow a change of prompt when the nearest different shell shows a
+simple =ssh host= login. Exclude a trailing command or shell operator.
+Keep the stronger history check for sending an empty Return. The
+[[file:evidence/eat-audit.org::*SSH and interactive questions][SSH checks]] use a private server with delayed terminal output.
+
 ** Compare layouts in stages
 
 1. Compare ordinary EAT with one tmux pane and one GNU Screen region
@@ -213,11 +220,12 @@ usable over SSH without installing anything on the remote host.
 Automatic is the starting choice for both editing and output in each
 process. Require a recognised window number in the current status line,
 caption or enclosing layout. A clock alone cannot enable either. Editing
-also needs evidence of a shell field or finder query. Output covers
-shell replies, pages and control results. On permits other layouts
-subject to the same checks on the result. Off suppresses that category
-in the multiplexer. Both choices leave direct application results and
-Vim independent. The focused settings menu can restore Automatic.
+also needs a shell field, finder query or visible dialogue field.
+Output covers shell replies, pages, control results and Git staging
+questions. On permits other layouts subject to the same checks on the
+result. Off suppresses that category in the multiplexer. Both choices
+leave direct application results and Vim independent. The focused
+settings menu can restore Automatic.
 
 Only explicit On for output permits the empty Return workaround in line
 mode. Keep its separate prompt and input checks even when the layout
@@ -243,8 +251,9 @@ completes one action. The pager remains active for the next. Keep the
 interface private while testing these choices.
 
 The [[file:../lisp/integrations/emacsvox-eat-activity.el][activity code]] associates a delivered key with a previous view and
-a deadline. It checks the calling shell on return. The [[file:../lisp/integrations/emacsvox-eat-finder.el][finder]] and
-[[file:../lisp/integrations/emacsvox-eat-mixer.el][mixer]] recognise displayed fields and describe confirmed changes.
+a deadline. It checks the calling shell on return. The [[file:../lisp/integrations/emacsvox-eat-finder.el][finder]],
+[[file:../lisp/integrations/emacsvox-eat-mixer.el][mixer]], [[file:../lisp/integrations/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/integrations/emacsvox-eat-patch.el][Git staging]] readers recognise the current display
+and describe confirmed changes.
 The [[file:../lisp/integrations/emacsvox-eat-core.el][observer]] handles settling, interruption and presentation. Shell replies
 and pages share the existing submission path. Vim keeps its command
 history and mode checks.
@@ -288,6 +297,8 @@ differ from the area to read.
 | Enter, Down | All but one row overlap in one direction  | Newly exposed line           |
 | Vim motion  | Cursor and any visible active ruler agree | Text in the active window    |
 | Menu arrow  | Marker moves between recognised choices   | New choice                   |
+| Checkbox    | Same choice shows a changed mark          | Label and checked state      |
+| Git answer  | Hunk and current question agree           | File, changes and question   |
 | Mixer Up    | Selected control shows a changed level    | New percentage               |
 | Shell Tab   | Input field extends after delivered Tab   | Completed field              |
 
@@ -399,6 +410,47 @@ Reserve that view until it settles. Use the list width to exclude a
 preview even if it contains another query or a plausible match. Keep
 partial-height displays out of ordinary output collection.
 
+* Follow a question through several answers
+
+** Dialogue controls
+
+In [[https://manpages.debian.org/bookworm/whiptail/whiptail.1.en.html][whiptail]] a hidden cursor can move through the list. In
+[[https://invisible-island.net/dialog/manpage/dialog.html][dialog]] a visible cursor can stay on a button while a highlight
+moves through another part of the box. Require a frame and buttons.
+Read the title, question and focused control on entry. On movement,
+read just the new choice, changed state or button. Active review can
+include both the list item and the button.
+
+For an edit field, reuse ordinary typing, movement and deletion
+feedback after a visible change. Keep the value out of the heading
+and active review. Remember the field row across a move to a button.
+A program can mask every key and still print its answer on return.
+Omit that result from the return announcement for all recognised
+fields. Mask and label checks cannot replace protected input.
+
+** Repeated Git questions
+
+For [[https://git-scm.com/docs/git-add][git add -p]], the question can stay the same while the file or
+hunk changes. Pair the English staging prompt ending at the cursor
+with the nearest unified diff. A command followed by a partial diff
+can justify waiting. Neither the command nor the echoed answer can
+confirm a new question. Accept a change after a single key or after
+Return, according to the display. Leave all answers to Git.
+
+Name the file, hunk and changed lines before the question. Verify
+line counts when a full row could end at a change marker. Identify
+an off-screen start or uncertain line breaks. Apply the speech limit
+to the change or Help text so the question remains audible. When
+the shell returns, omit the earlier questions and answers.
+
+An earlier dialogue can still occupy part of a diff. Compare each
+row with the old box and exclude only verified remnants from speech.
+Keep the original rows for review. If the two sources cannot be
+separated, leave the change unconfirmed. A clock refresh or an
+echoed answer cannot resolve it. After a resize or window switch
+interrupts an action, wait for fresh input before announcing an
+application again.
+
 * Vim as a test of the design
 
 Keep [[file:../lisp/integrations/emacsvox-eat-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][explicit Vim profile]]. A single
@@ -476,7 +528,9 @@ it ran. Never infer a shell result from the expiry of a timer.
   pager timeouts so an unrelated error or password request can speak.
   When a menu spans a break in foreground speech, announce a new choice
   without repeating the earlier question. Check both [[file:evidence/eat-audit.org::*Decisions][privacy decisions]]
-  with delayed output and after a switch between buffers.
+  with delayed output and after a switch between buffers. Confirm
+  bracketed paste in a local line-mode draft only after insertion.
+  Give one content-free confirmation and leave sending to EAT.
 - *Eshell and review.* Follow [[file:manual/chapters/eat.org::*EAT In Eshell][EAT's existing handover to Eshell]] so final
   output speaks once. A frozen review keeps its captured text, selection
   and status as the live application changes. Reviewing it cannot send a
@@ -522,12 +576,6 @@ where shared behaviour falls short.
 - [[https://docs.python.org/3/tutorial/interpreter.html][Python]] and [[https://www.postgresql.org/docs/18/app-psql.html][psql]]. Distinguish a request for another line from a new
   command prompt. Read errors promptly. Follow a long query result into
   a pager and back to the database prompt.
-- [[https://git-scm.com/docs/git-add][git add -p]]. Identify the affected file and changed lines before the
-  staging question. Read the next change even when the wording of the
-  question repeats. Never assume that the shell is ready or send an answer.
-- [[https://manpages.debian.org/bookworm/whiptail/whiptail.1.en.html][whiptail]] and [[https://invisible-island.net/dialog/manpage/dialog.html][dialog]]. Cover installer menus, checklists, fields and
-  confirmation buttons. Announce the focused control and its state.
-  Keep password entries out of speech and diagnostics.
 
 ** Changing views
 
@@ -547,9 +595,9 @@ The [[file:manual/chapters/eat.org::*Explicit Review Commands][review commands]]
 changed the display.
 
 - ~C-e q b~ reads the active area. Prefer the document, active editor
-  window, finder field and match, or selected control. If the bounds
-  are uncertain, offer row or frozen review. Reading the whole terminal
-  remains an explicit choice.
+  window, finder field and match, selected control or current hunk.
+  If the bounds are uncertain, offer row or frozen review. Reading
+  the whole terminal remains an explicit choice.
 - ~C-e q e~ gives the selected profile, layout, interaction and reason
   for the last speech decision. A clock update can leave that decision
   relevant. A new key starts afresh. Distinguish a silent ready prompt
@@ -565,8 +613,8 @@ Opt-in =eat-output-decision= records contain fixed decisions and reasons
 plus the terminal, generation and update identifiers. Omit commands,
 filenames and screen text. Selecting speech cannot prove delivery.
 
-For a confirmed direct pager, finder or mixer, the first result serves
-as orientation. A pending launch can defer the entry announcement until
+For a confirmed direct pager, finder, dialogue or mixer, the first
+result serves as orientation. A launch can defer the entry cue until
 its original deadline. On expiry, announce an unidentified application
 screen once if it is still eligible. Stop, review, pause and exit
 cancel that delayed announcement.
@@ -651,6 +699,10 @@ leave the page available for review without restarting speech.
    delayed search, silent yank, shell escape and failed and successful
    quits. Check the profile and speech order with the Terminal choices
    on Automatic, On and Off.
+5. Compare both dialogue layouts. Change a checkbox, move to a button
+   and return from a field whose answer would otherwise be read aloud.
+   With Git, try two identical changes in separate hunks, a file change,
+   a pause mid-diff and a return to the shell after Help.
 
 ** Check every stage
 

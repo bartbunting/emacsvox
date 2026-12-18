@@ -225,10 +225,11 @@ region. Return `uncertain' for a shared caption with no reliable cut."
          (window (car (plist-get area :window)))
          (row (plist-get screen :cursor-row))
          (line (nth row rows))
+         (first (nth (plist-get area :top) rows))
          (last (1- (plist-get area :bottom))))
-    (or (and (eq window 'tmux)
+    (or (and (eq window 'tmux) first
              (string-match-p (rx string-start "(" (+ digit) ")" blank (any "+-") blank)
-                             (nth (plist-get area :top) rows))
+                             first)
              (string-search ":[tmux]*" (emacsvox-eat--area-status-row screen area)))
         (and (string-match-p (rx string-start (* blank) "Num" (+ blank) "Name"
                                  (+ blank) "Flags" (* blank) string-end) (car rows))

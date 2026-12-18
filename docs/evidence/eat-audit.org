@@ -697,12 +697,11 @@ Recorded on 2026-12-15 and 2026-12-16. Updated on 2026-12-18.
   visible characters to avoid reading the tail. A short reply that
   resembles the paste can stay silent. A program that changes or
   repeats the text can still expose it.
-- Pending, medium priority. In the fork, confirm a bracketed paste
-  into the line-mode draft without speaking the clipboard contents.
-  The current command inserts silently. “Pasted into terminal draft”
-  would distinguish insertion from sending, at the cost of an extra
-  message. Both kill-ring settings gave the same behaviour. The stable
-  package ignores the event in this mode. The guide explains both.
+- Accepted, medium priority, =175c2a79d=. Confirm a bracketed paste
+  once after =xterm-paste= inserts text into the unsent line-mode
+  draft. The pinned revision gave “Pasted into terminal draft” with
+  either kill-ring setting. The stable release ignored the event and
+  stayed quiet. Neither sent input to the terminal or read the text.
 - Accepted, high priority, =35610c099=. A Survey or Expo menu could
   repeat a question drawn while the terminal was in the background.
   Announce only a choice that first appears after speech resumes.
@@ -847,21 +846,44 @@ in semi-character mode with automatic speech on.
    mixer changes. Listen for the first result, rapid moves, interruption
    and the return to the shell. Compare ~C-e q b~, ~C-e q e~ and
    ~C-e q z~ with the full display in frozen review.
-8. Select Vim with ~C-e q a~. Compare movement, completion, ~:!echo hello~
-   and failed and successful quits across a pane switch and over SSH.
+8. After an SSH login, try Tab on a partial directory name, cancel
+   the line and run =clear=. Select Vim with ~C-e q a~ after opening
+   a practice file. Compare movement, completion, ~:!echo hello~ and
+   failed and successful quits across a pane switch and over SSH.
+9. In line mode, try a bracketed paste with harmless text on a build
+   that supports it. Check for one draft confirmation. Inspect the
+   unsent text, then erase it.
+10. Try the [[file:../manual/chapters/eat.org::*Choose an item in whiptail or dialog][checklist]] and [[file:../manual/chapters/eat.org::*Review a change before staging it in Git][Git staging]] exercises. Listen for which
+    item changed, which button has focus and where one hunk ends and
+    the next begins. Check the result with ~C-e q b~ before answering.
 
 * Evidence still needed
 
-One early graphical run included the echoed command in the count for
-a 40-row burst. Ten repeats of both input modes and three instrumented
-graphical runs passed. EAT-34 reproduced the symptom with a deliberate
-interruption. The original trigger is unknown. After EAT-35 a separate
-600-case check varied chunk boundaries and refresh grouping without
-another discrepancy.
+An early graphical check and a later run with dialogue support
+counted the echoed command in a 40-row reply. The later run read
+the command before the first result and reported 34 omitted lines
+instead of 33. EAT-34 reproduced the symptom with a deliberate
+interruption. The original trigger remains unknown.
 
-The line-mode draft paste confirmation remains open. Only the tests
-use the combined package by default. Existing stable installations
-retain the limitations listed above.
+Ten repeats in both input modes, three instrumented runs and a
+600-case replay after EAT-35 passed. The full graphical suite also
+passed on rerun. The first two long replies passed 40 times with
+dialogue support and 35 times without it. Another 880 replays varied
+chunk boundaries and redraws at two screen sizes. All excluded the
+command and reported 33 omitted lines.
+
+Fast redraws exposed a separate test problem. When several typed
+characters appear together, the test could count ordinary typing
+feedback as output. Tracing both kinds of speech distinguished
+them in 48 timing trials. The scrolling test now disables typing
+echo in its own buffer and checks the first eight rows and exact
+omission count. If the earlier error recurs, record input, redraws
+and changes of focus in a disposable terminal.
+
+Only the tests use the combined package by default. Existing stable
+installations retain the limitations listed above. The local SSH test
+leaves host-specific prompts and terminal configuration for a separate
+listening session.
 
 * Follow-up on Enter inside tmux
 
@@ -1038,8 +1060,8 @@ a version number. The runs checked the loaded files separately.
   where the caller alone cannot establish a pager. A verified one-row
   scroll can answer an arrow above the status line. Full pages still
   require pager evidence. Short output and a missing file did not
-  establish a pager. Text menus such as =whiptail= and the staging
-  prompt in =git add -p= remain candidates for better feedback.
+  establish a pager. The [[*SSH and interactive questions][dialogue and Git checks]] cover questions
+  that need a decision about a particular item.
 - =fzf= 0.67.0 exercised entry, filtering, a preview, a change of
   selection, no matches, acceptance and cancellation. The mixer test
   used =alsamixer= from alsa-utils 1.2.15.2 with a simulated ALSA
@@ -1054,8 +1076,8 @@ a version number. The runs checked the loaded files separately.
   expected line. A visible =vim= command also allowed the shell escape
   reply, continuation prompt, restored line and successful quit to be
   identified in both layouts. A launcher script can hide the evidence
-  needed to recognise the restored shell. An actual SSH connection
-  and remote terminal configuration remain untested.
+  needed to recognise the restored shell. The [[*SSH and interactive questions][SSH checks]] repeated
+  these actions through an encrypted terminal session.
 - The review keys read the active area and described the decision
   before and during a pause. Resuming did not replay a page. Tests
   used distinct text in inactive panes, previews, protected input
@@ -1077,11 +1099,69 @@ a version number. The runs checked the loaded files separately.
   both packages, speech requests included the reply and the next
   normal directory completion without any pasted rows.
 
+** SSH and interactive questions
+
+An OpenSSH 10.2p1 client connected to an isolated Twisted Conch
+server through a local =ProxyCommand=. The server allocated a terminal
+and ran Bash with a different prompt. It delayed replies by 175 ms.
+No external host was involved. The local login line could block Tab
+and replies in a multiplexer, or prompt feedback after =clear= on
+the main screen. A visible simple login now explains the change for
+speech. It cannot relax the checks on sending an empty Return.
+
+Both EAT builds ran directly, in tmux and in GNU Screen in both
+semi-character and character mode. The twelve sessions checked
+completion, editing, replies, =clear=, pages and single lines in
+=less=, Vim movement, search, shell escape, continuation and quitting
+with and without unsaved edits. Four split tmux sessions used a
+250 ms delay. Vim completed a filename. Leaving the pane during
+a search suppressed the late match. The next movement on return read
+the correct line.
+
+The same combinations of input modes, packages and local layouts
+covered the following applications.
+
+- =whiptail= 0.52.25 and =dialog= 1.3-20260107 exercised lists, checkboxes,
+  radio buttons, confirmations, message boxes, visible and masked
+  fields, Tab and the return to the shell. A separate replay exposed
+  a field printed in plain text after submission. Keeping the field
+  row across button changes now suppresses that immediate result.
+  Screen review and later output can still reveal printed values.
+- Git 2.53.0 exercised =git add -p= with Return and single-key answers,
+  Help, reprinting a change, repeated questions and changing files.
+  A removed line ending in the last column could absorb the following
+  addition. Tests covered both an exact fit and a wrapped continuation
+  starting with a plus sign. The disposable repositories had no staged
+  changes before or after the checks.
+
+A 76-column pane exposed two more cases. With a full command row,
+Bash put the cursor on the next empty row. Remembering that empty
+row lost the returning prompt. The check now uses the completed row.
+A GNU Screen split created in its startup file reported 153 columns
+to programs in the 76-column region. Both dialogues broke across
+rows. Creating the split interactively gave the correct width.
+The checklist, Git questions and shell prompt then spoke in the
+active pane. Text in the other pane stayed quiet.
+
+Running two checklists and Git in succession exposed two more
+problems. GNU Screen could pad the row above a command or restore
+the prompt on the last row. Both cases now give the ready cue.
+A dialogue left on screen could also mix earlier labels into a
+change. After the fixes, the sequence passed with tmux and Screen
+nested in both orders and through the local SSH connection. Replays
+covered a partly overwritten label, a status refresh, an echoed
+answer and a resize or window switch before the next question.
+A complete redraw could put a question above the earlier box and
+keep it silent. Eight positions passed once the check distinguished
+a fully cleared box from a partial redraw.
+
 ** Limits seen during the checks
 
 On Emacs 31, EAT 0.9.4 could lose updates containing terminal graphics.
 The mixer check used ~NCURSES_NO_UTF8_ACS=1 alsamixer -D sim~ with the
-simulated device. The pinned revision rendered the original borders.
+simulated device. The same environment setting allowed =dialog= to
+draw Unicode borders. The pinned revision rendered both applications
+without it.
 A hidden or customised status line can prevent recognition. The
 explicit overrides cannot reveal an unmarked window switch.
 
@@ -1103,6 +1183,19 @@ each matched one dispatch, one admission, eSpeak synthesis with
 nonempty audio, a mixer event and completed playback on a null device.
 These checks leave the desktop voice, audible timing and interruption
 for the [[*Listening acceptance still open][listening exercises]].
+
+Two further checks followed 110 speech requests from synthetic
+terminal updates through the same Linux runtime. The first covered
+dialogue labels, buttons, checkboxes, active review and successive
+Git questions in all three layouts. The second covered Git after a
+dialogue, a full redraw and an interruption. Each check included a
+line-mode paste. The pinned revision confirmed each insertion once.
+The installed release ignored the paste and stayed quiet.
+
+For all 110 requests the dispatch identifier matched admission,
+eSpeak synthesis with positive frame counts, a mixer event and
+completed playback on the null device. Neither the draft contents
+nor a masked value appeared in the speech requests.
 
 Two runs compared Automatic in =ed4c7f893= with both switches on
 in the earlier build, =be5c41fa4=. The runs reversed the order

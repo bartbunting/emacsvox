@@ -209,8 +209,9 @@
   '(("Capitalisation indication and camel case" "Capitalization indication and camel case")
     ("Agent processing start and finish cues" "Agent processing lifecycle cues")
     ("EAT application profile" "EAT Vim profile" "EAT Terminal profile")
-    ("EAT editing on alternate screens (tmux)" "GNU Screen editing" "tmux editing")
-    ("EAT output on alternate screens" "GNU Screen output" "less pages")
+    ("EAT editing on alternate screens (tmux)" "GNU Screen editing" "tmux editing" "dialogue field editing")
+    ("EAT output on alternate screens" "GNU Screen output" "less pages"
+     "whiptail menus" "dialog menus" "Git staging" "git add -p")
     ("Tree level change feedback" "tree tone" "tree tone editor" "tree pitch"
      "tree depth tone" "tree tone presets" "tree level voice")
     ("Line reading, visual wrapping, continuation and screen rows"

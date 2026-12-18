@@ -16,12 +16,20 @@ Only explicit On for output enables the empty Return workaround in
 line mode. Hear pages and single lines in =less=, matches in =fzf=
 and selected controls in =alsamixer=. Choose Vim with ~C-e q a~.
 
+After a simple SSH login, completion and prompt feedback can follow
+the remote shell while the local prompt is still visible. Hear the
+current choice, checkbox, field or button in =whiptail= and =dialog=.
+At Git’s English =git add -p= prompt, hear the file, hunk number and
+changed lines before deciding what to stage.
+
 Press ~C-e q b~ to read the active area or ~C-e q e~ to explain a
 speech decision. ~C-e q z~ pauses or resumes terminal feedback.
 
 On the main screen, a pause during a matching multiline paste no
 longer makes Emacsvox read part of the echo. If a menu starts while
 you are away, you hear a newly drawn choice without the earlier question.
+When EAT inserts a bracketed paste in a line-mode draft, you hear
+“Pasted into terminal draft” once without hearing the clipboard text.
 
 ** Agent Shell now requires version 1.0.4 or newer
 

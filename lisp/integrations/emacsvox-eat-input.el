@@ -169,6 +169,7 @@ the recalled input's navigation presentation.  Other messages remain audible."
   '((eat-yank . "Pasted terminal input")
     (eat-yank-from-kill-ring . "Pasted selected kill-ring input")
     (eat-xterm-paste . "Pasted clipboard input")
+    (xterm-paste . "Pasted into terminal draft")
     (eat-mouse-yank-primary . "Pasted primary selection")
     (eat-mouse-yank-secondary . "Pasted secondary selection"))
   "Human fallback feedback for EAT terminal paste commands.")
@@ -198,6 +199,18 @@ Mouse paste commands select their destination just before sending."
    (emacsvox-eat--facts
     'command-input 'object-changed nil '(:command-input-origin copied))
    'edit 'yank-object))
+
+(defun emacsvox--advice-eat-draft-paste-around (original event)
+  "Confirm EVENT only when ORIGINAL inserts text into a live EAT draft.
+Emacs handles the paste and the kill ring.  Never inspect the clipboard."
+  (if (and (bound-and-true-p eat--line-mode) (bound-and-true-p eat-terminal)
+           (eat-term-live-p eat-terminal) (>= (point) (eat-term-end eat-terminal))
+           (ems-interactive-p 'xterm-paste))
+      (let ((buffer (current-buffer)) (size (buffer-size)))
+        (prog1 (funcall original event)
+          (when (and (eq buffer (current-buffer)) (> (buffer-size) size))
+            (emacsvox-eat--present-terminal-paste 'xterm-paste))))
+    (funcall original event)))
 
 (defun emacsvox--advice-eat-term-send-string-as-yank-after (terminal text)
   "Read TEXT actually sent to TERMINAL for an interactive keyboard yank.
@@ -369,7 +382,7 @@ reaches this advice."
                  (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-output emacsvox-eat--screen-snapshot)))
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
-    (let* ((screen emacsvox-eat--screen-snapshot)
+    (let* ((screen (emacsvox-eat--dialogue-shell-view emacsvox-eat--screen-snapshot))
            (alternate (plist-get screen :alternate-screen))
            (command "clear")
            (file (emacsvox-eat--less-filename screen))
@@ -419,7 +432,7 @@ prompt or a recognisable shell prompt and corroborating tmux status."
        (get-pos-property (point) 'read-only)
        (emacsvox-eat--foreground-p)
        (when-let* ((screen (emacsvox-eat--capture-screen))
-                   (prompt (emacsvox-eat--alternate-prompt screen))
+                   (prompt (emacsvox-eat--alternate-prompt screen nil t))
                    (rows (plist-get screen :rows))
                    (row (plist-get screen :cursor-row))
                    (status (car (last rows))))
@@ -491,6 +504,12 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 
 (defun emacsvox-eat--install-advice ()
   "Install native advice after the optional Eat package loads."
+  ;; Earlier EAT versions ignore this event in line mode.
+  (when (and (boundp 'eat-line-mode-map)
+             (eq (lookup-key eat-line-mode-map [xterm-paste]) 'xterm-paste)
+             (not (advice-member-p #'emacsvox--advice-eat-draft-paste-around 'xterm-paste)))
+    (advice-add 'xterm-paste :around #'emacsvox--advice-eat-draft-paste-around
+                '((name . emacsvox-state))))
   ;; Preparation now runs inside the guard for a failed line submission.
   (when (fboundp 'eat-line-send-input)
     (advice-remove 'eat-line-send-input #'emacsvox--advice-eat-line-send-input-before))
@@ -1652,49 +1671,81 @@ Leave an isolated character to the standard character reader."
      (words
       (emacsvox-eat--bounded-output (list (string-join (nreverse words) " ")))))))
 
+(defun emacsvox-eat--speak-field-motion (before after direction)
+  "Read the character reached from BEFORE to AFTER in DIRECTION."
+  (when-let* ((field (plist-get after :field))
+              ((equal field (plist-get before :field)))
+              ((equal (plist-get before :heading) (plist-get after :heading)))
+              (from (plist-get before :point)) (to (plist-get after :point))
+              ((if (eq direction 'left) (< to from) (> to from))))
+    (emacsvox-eat--cancel-activity-action)
+    (emacsvox-eat--diagnose-output 'presentation-selected 'input-movement)
+    (if (< to (length field))
+        (emacsvox-speak-this-char (aref field to))
+      (emacsvox-eat--submit
+       "End of field" (emacsvox-eat--facts 'command-input 'focus-entered 'command-navigation
+                                             '(:command-input-origin current))
+       'navigation nil 'replaceable (emacsvox-eat--terminal-delivery-key 'main-navigation)))))
+
 (defun emacsvox-eat--speak-field-change (old new)
   "Confirm an input echo between the active fields of OLD and NEW.
 The surrounding list and preview may have changed independently."
   (when-let* ((action emacsvox-eat--activity-action)
-              ((eq (plist-get action :operation) 'edit))
+              (operation (plist-get action :operation))
+              ((memq operation '(left right edit)))
               ((< (float-time) (plist-get action :deadline)))
               (before (if emacsvox-eat--recent-input (plist-get action :before) (plist-get old :activity)))
               (after (plist-get new :activity))
               ((or (plist-get after :direct) (emacsvox-eat--alternate-editing-p)))
               ((emacsvox-eat--foreground-p)) ((emacsvox-eat--following-live-p))
               (a (plist-get before :field)) (b (plist-get after :field))
-              ((not (equal a b)))
               (left (plist-get before :point)) (right (plist-get after :point)))
-    (let* ((input emacsvox-eat--recent-input)
-           (edit (plist-get action :edit))
-           (size (- (length a) (length b)))
-           (added (- right left)))
-      (setq emacsvox-eat--recent-input nil)
-      (setf (plist-get emacsvox-eat--activity-action :partial) nil)
-      (cond
-       ((and input (not edit) (< 0 added (nth 4 input)) (= added (- size))
-             (equal a (concat (substring b 0 left) (substring b right))))
-        ;; The rest of a burst can arrive after quiescence. Keep the
-        ;; original fingerprint and deadline until the field agrees.
-        (setq emacsvox-eat--recent-input input)
-        (setf (plist-get emacsvox-eat--activity-action :partial) t))
-       ((and input (not edit) (> added 0) (= added (- size))
-             (= (car input) emacsvox-eat--generation)
-             (<= added emacsvox-eat--maximum-echo-keys) (= added (nth 4 input))
-             (equal a (concat (substring b 0 left) (substring b right)))
-             (eq (aref b (1- right)) (cadr input))
-             (equal (nth 3 input)
-                    (seq-reduce #'emacsvox-eat--extend-input-digest (substring b left (1- right)) nil)))
-        (if-let* ((feedback (emacsvox-eat--typing-feedback (substring b 0 right) left)))
-            (emacsvox-eat--submit feedback (emacsvox-eat--facts 'command-input 'object-changed nil
-                                      '(:command-input-origin current))
-                      'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
-          (when emacsvox-character-echo (emacsvox-speak-this-char (cadr input)))))
-       ((and (> size 0) (memq edit emacsvox-eat--deletion-actions)
-             (if (memq edit '(backspace backward-kill)) (= left (+ right size)) (= left right))
-             (equal b (concat (substring a 0 right) (substring a (+ right size)))))
-        (emacsvox-eat--present-removed-text
-         (substring a right (+ right size)) (list :action edit :count (plist-get action :count))))))))
+    (cond
+     ((memq operation '(left right))
+      (emacsvox-eat--speak-field-motion before after operation))
+     ((not (equal a b))
+      (emacsvox-eat--verify-field-edit action after a b left right)))))
+
+(defun emacsvox-eat--verify-field-edit (action after a b left right)
+  "Check ACTION against field AFTER, from A at LEFT to B at RIGHT."
+  (let* ((input emacsvox-eat--recent-input)
+         (edit (plist-get action :edit))
+         (size (- (length a) (length b)))
+         (added (- right left)))
+    (setq emacsvox-eat--recent-input nil)
+    (setf (plist-get emacsvox-eat--activity-action :partial) nil)
+    (cond
+     ((and input (not edit) (< 0 added (nth 4 input)) (= added (- size))
+           (equal a (concat (substring b 0 left) (substring b right))))
+      ;; The rest of a burst can arrive after quiescence. Keep the
+      ;; original fingerprint and deadline until the field agrees.
+      (setq emacsvox-eat--recent-input input)
+      (setf (plist-get emacsvox-eat--activity-action :partial) t))
+     ((and input (not edit) (> added 0) (= added (- size))
+           (= (car input) emacsvox-eat--generation)
+           (<= added emacsvox-eat--maximum-echo-keys) (= added (nth 4 input))
+           (equal a (concat (substring b 0 left) (substring b right)))
+           (eq (aref b (1- right)) (cadr input))
+           (equal (nth 3 input)
+                  (seq-reduce #'emacsvox-eat--extend-input-digest (substring b left (1- right)) nil)))
+      (let ((feedback (emacsvox-eat--typing-feedback (substring b 0 right) left)))
+        (when (eq (plist-get after :kind) 'dialogue)
+          (emacsvox-eat--cancel-activity-action)
+          (when (or feedback emacsvox-character-echo)
+            (emacsvox-eat--diagnose-output 'presentation-selected 'typing)))
+        (if feedback
+            (emacsvox-eat--submit
+             feedback (emacsvox-eat--facts 'command-input 'object-changed nil '(:command-input-origin current))
+             'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'word))
+          (when emacsvox-character-echo (emacsvox-speak-this-char (cadr input))))))
+     ((and (> size 0) (memq edit emacsvox-eat--deletion-actions)
+           (if (memq edit '(backspace backward-kill)) (= left (+ right size)) (= left right))
+           (equal b (concat (substring a 0 right) (substring a (+ right size)))))
+      (when (eq (plist-get after :kind) 'dialogue)
+        (emacsvox-eat--cancel-activity-action)
+        (emacsvox-eat--diagnose-output 'presentation-selected 'deletion))
+      (emacsvox-eat--present-removed-text
+       (substring a right (+ right size)) (list :action edit :count (plist-get action :count)))))))
 
 (defun emacsvox-eat--speak-input-correlated-update (cursor previous)
   "Echo verified input at CURSOR after a change from PREVIOUS."

@@ -16,8 +16,10 @@
                   "integrations/emacsvox-eat-output.el"
                   "integrations/emacsvox-eat-finder.el"
                   "integrations/emacsvox-eat-mixer.el"
-                  "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-focus.el"
+                  "integrations/emacsvox-eat-dialogue.el"
+                  "integrations/emacsvox-eat-patch.el"
+                  "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-presentation.el"
                   "integrations/emacsvox-eat-core.el"
                   "integrations/emacsvox-eat-vim.el"
@@ -310,6 +312,53 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          :occasion edit
          :compatibility-actions ((icon yank-object))))))))
 
+(ert-deftest emacsvox-eat-line-bracketed-paste-confirms-only-an-insertion ()
+  "Handle the actual line-mode binding without speaking or sending the draft."
+  (dolist (keep '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eat-mode)
+        (setq-local buffer-read-only nil
+                    eat-terminal (eat-term-make (current-buffer) (point-min)))
+        (let ((xterm-store-paste-on-kill-ring keep)
+              (kill-ring nil) (kill-ring-yank-pointer nil)
+              (interprogram-cut-function nil)
+              (event '(xterm-paste "private\nlines")) sent spoken)
+          (unwind-protect
+              (progn
+                (eat-line-mode)
+                (eat-term-set-parameter eat-terminal 'input-function
+                                        (lambda (_ data) (push data sent)))
+                (goto-char (point-max))
+                (insert "before after")
+                (backward-char 5)
+                (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                           (lambda (text &rest _) (push text spoken))))
+                  (let ((target (key-binding [xterm-paste])))
+                    (pcase target
+                      ('ignore
+                       (funcall-interactively target event)
+                       (should (equal (buffer-string) "before after"))
+                       (should-not spoken))
+                      ('xterm-paste
+                       (funcall-interactively target event)
+                       (should (equal (buffer-string) "before private\nlinesafter"))
+                       (should (equal spoken '("Pasted into terminal draft")))
+                       (setq spoken nil)
+                       (funcall target event)
+                       (should-not spoken)
+                       (let ((yank-transform-functions (list (lambda (_) ""))))
+                         (funcall-interactively target event)
+                         (should-not spoken))
+                       (let ((buffer-read-only t))
+                         (should-error (funcall-interactively target event))
+                         (should-not spoken)))
+                      (_ (ert-fail (format "Unexpected paste command %S" target)))))
+                  (should-not sent)))
+            (emacsvox-eat--clear-transient-state)
+            (let ((inhibit-read-only t)) (eat-term-delete eat-terminal))))))))
+
 (ert-deftest emacsvox-eat-keyboard-yank-presents-only-transported-text ()
   "Match the text EAT sent after yank transformations, including bracketed paste."
   (save-window-excursion
@@ -342,16 +391,16 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
 
 (ert-deftest emacsvox-eat-paste-feedback-covers-every-public-entry-point ()
   "Keyboard, kill-ring, xterm, and mouse paste paths have human labels."
-  (dolist (entry emacsvox-eat--yank-labels)
-    (let ((target (car entry))
-          (expected (cdr entry))
-          (ems--interactive-fn-name (car entry))
+  (dolist (target emacsvox-eat--yank-targets)
+    (let ((expected (alist-get target emacsvox-eat--yank-labels))
+          (ems--interactive-fn-name target)
           (kill-ring-yank-pointer nil)
           content)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (text &rest _) (setq content text))))
         (funcall
          (intern (format "emacsvox--advice-%s-after" target))))
+      (should (stringp expected))
       (should (equal content expected)))))
 
 (defun emacsvox-eat-test--paste-output (paste updates &optional keyboard earlier)
@@ -2140,6 +2189,15 @@ the status above the shell."
            '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" ready)
            '(:sent "x\ry\rza\r")))))
 
+(ert-deftest emacsvox-eat-tmux-top-status-precedes-application ()
+  "A status row can arrive before there is an application row to check."
+  (emacsvox-eat-test--replay
+   40 6
+   '("\e[?1049h[0] 0:bash*" (:wait 100) (:speech)
+     "\r\nhost$ echo done" (:wait 100)
+     (:key ?\r) "\r\ndone\r\nhost$ " (:wait 100) (:speech "done" ready)
+     (:sent "\r"))))
+
 (ert-deftest emacsvox-eat-alternate-shell-top-bar ()
   "Read the reply, clear and completion without a changing top status line."
   (emacsvox-eat-test--replay
@@ -2226,6 +2284,44 @@ the status above the shell."
       (emacsvox-eat-test--shell-start "clear" nil)
       (list '(:key ?\r) (concat "\r\n\e[H\e[J" prompt)
             '(:wait 100) '(:speech ready) '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-ssh-remote-prompt-after-local-command ()
+  "Read completion, a reply and a cleared remote prompt with local history."
+  (dolist (status '("[0] 0:ssh*" "0 shell"))
+    (ert-info ((format "Status %s" status))
+      (emacsvox-eat-test--replay
+       40 8
+       (list (concat "\e[?1049h\e[8;1H" (emacsvox-eat-test--status-row status)
+                     "\e[Hlocal$ pwd\r\n/tmp\r\nlocal$ ssh -p 2222 demo\r\nWelcome\r\nremote$ cd sr")
+             '(:wait 100) '(:speech)
+             '(:key ?\t) '(:wait 175) "c/" '(:wait 100) '(:speech "src/")
+             '(:key ?\r) "\r\nreply\r\nremote$ " '(:wait 100) '(:speech "reply" ready)
+             "clear" '(:wait 100) '(:key ?\r)
+             (concat "\e[2J\e[8;1H" (emacsvox-eat-test--status-row status) "\e[H")
+             '(:wait 100) '(:speech) "remote$ " '(:wait 100)
+             '(:speech ready) '(:sent "\t\r\r"))))))
+
+(ert-deftest emacsvox-eat-ssh-main-clear-after-local-command ()
+  "Give prompt feedback once after clearing an ordinary SSH terminal."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "ssh tester@demo" nil)
+    (list (lambda () (setq-local emacsvox-character-echo t emacsvox-word-echo nil)))
+    '((:key ?\r) "\r\nremote$ " (:wait 100) (:speech "remote$ ")
+      (:key ?c) "c" (:key ?l) "l" (:key ?e) "e" (:key ?a) "a" (:key ?r) "r"
+      (:wait 100) (:speech ?c ?l ?e ?a ?r) (:key ?\r) "\r\n\e[H\e[Jremote$ "
+      (:wait 100) (:speech ready) (:sent "\rclear\r")))))
+
+(ert-deftest emacsvox-eat-ssh-repeated-questions-are-not-prompts ()
+  "A login command cannot turn a question into a ready cue."
+  (dolist (history '("local$ ssh demo\r\nremote$ ask"
+                     "local$ ssh demo ask" "local$ echo ssh demo"))
+    (dolist (question '("Price$ " "Amount> " "> "))
+      (should-not
+       (emacsvox-eat-test--alternate-output
+        (concat history "\r\n" question "12") 'return
+        (concat "\r\n" question))))))
 
 (ert-deftest emacsvox-eat-direct-shell-clear-waits-for-marker ()
   "If shell integration starts a prompt, wait for its end marker."
@@ -3090,6 +3186,468 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
             '(:key down) (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3)
             '(:wait 100) '(:speech "alpha") '(:sent "\r\e[A\e[B"))))))
 
+(defun emacsvox-eat-test--staging-question (number total)
+  "Render a Git question at hunk NUMBER of TOTAL."
+  (format "(%d/%d) Stage this hunk [y,n,q,a,d,k,K,j,J,g,/,e,p,P,?]? " number total))
+
+(defun emacsvox-eat-test--staging-start (&optional status)
+  "Open a Git staging question above optional STATUS in a 40 by 28 terminal."
+  (append
+   (if status
+       (list (concat "\e[?1049h\e[28;1H" (emacsvox-eat-test--status-row status)
+                     "\e[Hhost$ git add -p")
+             '(:wait 100) '(:speech))
+     (emacsvox-eat-test--shell-start "git add -p" nil))
+   (list '(:key ?\r)
+         (concat "\r\ndiff --git a/plan b/plan\r\n--- a/plan\r\n+++ b/plan\r\n"
+                 "@@ -1,2 +1,2 @@\r\n same\r\n-old\r\n+new\r\n"
+                 (emacsvox-eat-test--staging-question 1 2))
+         '(:wait 110) '(:speech "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?"))))
+
+(ert-deftest emacsvox-eat-patch-repeated-question ()
+  "Read each real change once and wait for the actual shell to return."
+  (dolist (status '(nil "[0] 0:bash*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 28
+     (append
+      (emacsvox-eat-test--staging-start status)
+      (list (lambda ()
+              (let ((why (emacsvox-eat--explain-view)))
+                (should (string-match-p "Git staging" why))
+                (should-not (string-match-p "plan\\|old\\|new" why))))
+            #'emacsvox-eat-speak-active-area
+            '(:speech "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?")
+            '(:key ?n) "n" '(:wait 120) '(:speech)
+            '(:key ?\r) "\r\n@@ -10 +10 @@ context\r\n-old\r\n" '(:wait 120) '(:speech)
+            (concat "+new\r\n" (emacsvox-eat-test--staging-question 2 2))
+            '(:wait 120) '(:speech "plan, hunk 2 of 2\nRemoved old\nAdded new\nStage this hunk?")
+            '(:key ?n)
+            (concat "n\r\n\r\ndiff --git a/next file b/next file\r\n--- a/next file\r\n"
+                    "+++ b/next file\t\r\n@@ -7 +7 @@\r\n-first\r\n+last\r\n"
+                    (emacsvox-eat-test--staging-question 1 1))
+            '(:wait 120) '(:speech "next file, hunk 1 of 1\nRemoved first\nAdded last\nStage this hunk?")
+            '(:key ?q) "q\r\n\r\nhost$ " '(:wait 120) '(:speech ready)
+            '(:sent "\rn\rnq"))))))
+
+(ert-deftest emacsvox-eat-patch-no-stale-answers ()
+  "A redraw alone cannot answer a question or repeat the last decision."
+  (dolist (interrupt '(stop timeout window))
+    (emacsvox-eat-test--replay
+     40 28
+     (append
+      (emacsvox-eat-test--staging-start "[0] 0:bash*")
+      (list '(:key ?n) "\e[28;1H[0] 0:git* \e[10;16H" '(:wait 120) '(:speech)
+            (pcase interrupt
+              ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command))))
+              ('timeout '(:wait 3200))
+              ('window "\e[28;1H[0] 1:bash*\e[10;16H"))
+            (concat "n\r\n@@ -20 +20 @@\r\n-stale\r\n+other\r\n"
+                    (emacsvox-eat-test--staging-question 2 2))
+            '(:wait 120) '(:speech) '(:sent "\rn"))))))
+
+(ert-deftest emacsvox-eat-patch-bounded-changes ()
+  "Keep the question audible after the ordinary output limit."
+  (emacsvox-eat-test--replay
+   80 22
+   (append
+    (emacsvox-eat-test--shell-start "git add --patch" nil)
+    (list '(:key ?\r)
+          (concat "\r\n--- a/file\r\n+++ b/file\r\n@@ -1 +1,9 @@\r\n-previous\r\n"
+                  "+a\r\n+b\r\n+c\r\n+d\r\n+e\r\n+f\r\n+g\r\n+h\r\n+i\r\n"
+                  (emacsvox-eat-test--staging-question 1 1))
+          '(:wait 110)
+          (list :speech (concat "file, hunk 1 of 1\nRemoved previous\nAdded a\nAdded b\nAdded c\n"
+                                "Added d\nAdded e\nAdded f\nAdded g\n2 additional lines not spoken\n"
+                                "Stage this hunk?"))
+          #'emacsvox-eat-speak-active-area
+          (list :speech (concat "file, hunk 1 of 1\nRemoved previous\nAdded a\nAdded b\nAdded c\n"
+                                "Added d\nAdded e\nAdded f\nAdded g\nAdded h\nAdded i\nStage this hunk?"))
+          '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-patch-margin ()
+  "Distinguish an exact fit from a continuation starting with a diff sign."
+  (let ((end (make-string 39 ?x)))
+    (dolist (tail '("" "end" "+suffix" " and text"))
+      (let ((old (concat end tail)))
+        (emacsvox-eat-test--replay
+         40 14
+         (append
+          (emacsvox-eat-test--shell-start "git add -p" nil)
+          (list '(:key ?\r)
+                (concat "\r\n--- a/file\r\n+++ b/file\r\n@@ -1 +1 @@\r\n-" old "\r\n+new\r\n"
+                        (emacsvox-eat-test--staging-question 1 1))
+                '(:wait 110)
+                (list :speech (concat "file, hunk 1 of 1\nRemoved " old "\nAdded new\nStage this hunk?"))
+                '(:sent "\r"))))))))
+
+(ert-deftest emacsvox-eat-patch-ambiguous-margin ()
+  "Flag uncertain line breaks when more than one full row might wrap."
+  (emacsvox-eat-test--replay
+   40 14
+   (append
+    (emacsvox-eat-test--shell-start "git add -p" nil)
+    (list '(:key ?\r)
+          (concat "\r\n--- a/file\r\n+++ b/file\r\n@@ -1 +1 @@\r\n-" (make-string 39 ?x)
+                  "+" (make-string 39 ?y) "\r\n+new\r\n"
+                  (emacsvox-eat-test--staging-question 1 1))
+          '(:wait 110)
+          '(:speech "file, hunk 1 of 1\nLine breaks uncertain. Review the screen\nStage this hunk?")
+          '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-patch-scrolled-header ()
+  "Recover the file only where the current output and the visible hunk overlap."
+  (emacsvox-eat-test--replay
+   80 6
+   (append
+    (emacsvox-eat-test--shell-start "git add -p" nil)
+    (list '(:key ?\r)
+          (concat "\r\ndiff --git a/log b/log\r\n--- a/log\r\n+++ b/log\r\n"
+                  "@@ -1,3 +1,3 @@\r\n context\r\n-line\r\n+text\r\n more\r\n"
+                  (emacsvox-eat-test--staging-question 1 1))
+          '(:wait 110) '(:speech "log, hunk 1 of 1\nRemoved line\nAdded text\nStage this hunk?")
+          '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-patch-evidence ()
+  "A diff without a staging question and an isolated question stay ordinary output."
+  (dolist (text (list "+++ b/path\r\n@@ -1 +1 @@\r\n-old\r\n+new"
+                      (emacsvox-eat-test--staging-question 1 1)
+                      (concat "@@ -1 +1 @@\r\n-old\r\n+new\r\nunrelated\r\n"
+                              (emacsvox-eat-test--staging-question 1 1))
+                      (concat "+++ b/path\r\n@@ -1 +1 @@\r\n-old\r\n+new\r\n"
+                              (emacsvox-eat-test--staging-question 2 1))))
+    (emacsvox-eat-test--replay
+     80 12
+     (list text '(:wait 120) (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+           '(:sent "")))))
+
+(ert-deftest emacsvox-eat-patch-late-question ()
+  "A partial change that misses its deadline cannot become a fresh launch."
+  (emacsvox-eat-test--replay
+   40 28
+   (append
+    (emacsvox-eat-test--staging-start "[0] 0:bash*")
+    (list '(:key ?n) "n\r\n@@ -20 +20 @@\r\n-stale\r\n+other\r\n"
+          '(:wait 3250) '(:speech)
+          (emacsvox-eat-test--staging-question 2 2) '(:wait 110) '(:speech)
+          '(:sent "\rn")))))
+
+(ert-deftest emacsvox-eat-patch-split-opening ()
+  "Hold a staging diff through a pause before Git draws the question."
+  (emacsvox-eat-test--replay
+   80 24
+   (append
+    (emacsvox-eat-test--shell-start "git add -p" nil)
+    (list '(:key ?\r) "\r\ndiff --git a/plan b/plan\r\n--- a/plan\r\n+++ b/plan\r\n"
+          '(:wait 120) '(:speech)
+          "@@ -1 +1 @@\r\n-old\r\n+new\r\n" '(:wait 120) '(:speech)
+          (emacsvox-eat-test--staging-question 1 1)
+          '(:wait 120) '(:speech "plan, hunk 1 of 1\nRemoved old\nAdded new\nStage this hunk?")
+          '(:sent "\r")))))
+
+(defun emacsvox-eat-test--dialogue (lines row column &optional hidden)
+  "Frame LINES in a box with the cursor at ROW and COLUMN, possibly HIDDEN.
+Each body row has 26 visible cells. Highlighted text uses inverse video."
+  (concat "\e[H" (if hidden "\e[?25l" "\e[?25h")
+          "┌─────────┤ Trip ├─────────┐\r\n"
+          (mapconcat (lambda (line)
+                       (let ((width (string-width (replace-regexp-in-string "\e\\[[07]m" "" line))))
+                         (concat "│" line (make-string (- 26 width) ?\s) "│\r\n")))
+                     lines "")
+          "└──────────────────────────┘" (format "\e[%d;%dH" row column)))
+
+(defun emacsvox-eat-test--dialogue-start (box &optional status)
+  "Open BOX directly or above an outer STATUS, with automatic feedback."
+  (let ((caption (when status (concat "\e[12;1H" (emacsvox-eat-test--status-row status)))))
+    (append (if status
+                (list (concat "\e[?1049h" caption "\e[Hhost$ choose") '(:wait 100) '(:speech))
+              (emacsvox-eat-test--shell-start "choose" nil))
+            (list '(:key ?\r) (concat (unless status "\r\n\e[?1049h") "\e[2J" caption box)
+                  '(:wait 110)))))
+
+(ert-deftest emacsvox-eat-dialogue-menu-and-checkbox ()
+  "Follow whiptail's hidden cursor and name each changed state once."
+  (dolist (status '(nil "[0] 0:bash*" "0 shell"))
+    (let* ((box (emacsvox-eat-test--dialogue
+                 '(" Pick stops" "" "  [*] 1  Beach" "  [ ] 2  Station" ""
+                   "    <Ok>    <Cancel>" "") 4 8 t))
+           (first "Trip\nPick stops\n1 Beach, checked"))
+      (emacsvox-eat-test--replay
+       40 12
+       (append (emacsvox-eat-test--dialogue-start box status)
+               (list (list :speech first) #'emacsvox-eat-speak-active-area (list :speech first)
+                     '(:key down) "\e[5;8H" '(:wait 110) '(:speech "2 Station, unchecked")
+                     '(:key 32) "\e[5;5H*\e[5;8H" '(:wait 110) '(:speech "2 Station, checked")
+                     "\e[5;5H*\e[5;8H" '(:wait 110) '(:speech)
+                     '(:key 9) "\e[7;7H" '(:wait 110) '(:speech "OK button")
+                     '(:key 9) "\e[7;15H" '(:wait 110) '(:speech "Cancel button")
+                     '(:key 9) "\e[5;8H" '(:wait 110) '(:speech "2 Station, checked")
+                     '(:sent "\r\e[B \t\t\t")))))))
+
+(ert-deftest emacsvox-eat-dialogue-list-and-buttons ()
+  "Dialog's highlight can move while the cursor stays on the same button."
+  (cl-labels ((menu (one two &optional checked)
+                (emacsvox-eat-test--dialogue
+                 (list " Choose a route" " ┌───────────────────"
+                       (if one " │  \e[7m(*) 1  East\e[0m" " │  (*) 1  East")
+                       (cond (checked " │  \e[7m(*) 2  West\e[0m")
+                             (two " │  \e[7m( ) 2  West\e[0m") (t " │  ( ) 2  West"))
+                       " └" "" "    < OK >   <Cancel>") 8 8)))
+    (emacsvox-eat-test--replay
+     40 12
+     (append
+      (emacsvox-eat-test--dialogue-start (menu t nil))
+      (list '(:speech "Trip\nChoose a route\n1 East, selected")
+            '(:key down) (menu t t) '(:wait 110) '(:speech)
+            (menu nil t) '(:wait 110) '(:speech "2 West, not selected")
+            '(:key 32) (menu nil t t) '(:wait 110) '(:speech "2 West, selected")
+            '(:key 9) "\e[8;17H" '(:wait 110) '(:speech "Cancel button")
+            '(:key left) "\e[8;8H" '(:wait 110) '(:speech "OK button")
+            '(:sent "\r\e[B \t\e[D"))))))
+
+(ert-deftest emacsvox-eat-dialogue-return-after-full-command ()
+  "Keep the command when Bash has moved to the next empty row."
+  (let ((command (concat "host$ " (make-string 34 ?x)))
+        (caption "\e[12;1H[0] 0:bash*")
+        (box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    < Yes >   < No >") 4 9)))
+    (emacsvox-eat-test--replay
+     40 12
+     (list (concat "\e[?1049h" caption "\e[H" command "\r\n")
+           '(:wait 100) '(:speech)
+           '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
+           '(:speech "Trip\nSave changes?\nYes button")
+           '(:key ?\r) (concat "\e[2J" caption "\e[H" command "\r\nhost$ ")
+           '(:wait 110) '(:speech ready) '(:sent "\r\r")))))
+
+(ert-deftest emacsvox-eat-dialogue-return-on-padded-last-row ()
+  "Screen can pad the previous row and restore the shell on the same row."
+  (dolist (prompt '("host$ " "other$ "))
+    (dolist (above '("" "earlier output"))
+      (let* ((caption (concat "\e[12;1H" (emacsvox-eat-test--status-row "0 shell")))
+             (box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    < Yes >   < No >") 4 9)))
+        (emacsvox-eat-test--replay
+         40 12
+         (list (concat "\e[?1049h" caption "\e[10;1H" (format "%-40s" above)
+                       "\e[11;1H" (format "%-40s" "host$ choose") "\e[11;13H")
+               '(:wait 110) '(:speech)
+               '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
+               '(:speech "Trip\nSave changes?\nYes button")
+               '(:key ?\r) (concat "\e[2J" caption "\e[11;1H" prompt) '(:wait 110)
+               (if (equal prompt "host$ ") '(:speech ready) '(:speech))
+               '(:sent "\r\r")))))))
+
+(ert-deftest emacsvox-eat-dialogue-confirm-and-interrupt ()
+  "Do not guess an answer or report a result after review interrupted it."
+  (let ((box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    < Yes >   < No >") 4 9)))
+    (emacsvox-eat-test--replay
+     40 12
+     (append
+      (emacsvox-eat-test--dialogue-start box)
+      (list '(:speech "Trip\nSave changes?\nYes button") '(:key right)
+            #'emacsvox-eat-test--review-text "\e[4;18H" '(:wait 110) '(:speech)
+            #'emacsvox-eat-speak-active-area '(:speech "Trip\nSave changes?\nNo button")
+            '(:key left) "\e[4;9H" '(:wait 110) '(:speech "Yes button")
+            '(:key right) "\e[4;18H" '(:wait 110) '(:speech "No button")
+            '(:key ?\r) "\e[?1049l\r\nhost$ " '(:wait 110)
+            '(:speech "Terminal application screen exited" ready)
+            '(:sent "\r\e[C\e[D\e[C\r"))))))
+
+(ert-deftest emacsvox-eat-dialogue-visible-and-protected-fields ()
+  "Respect echo preferences. Do not read a field value on entry or review."
+  (dolist (hidden '(nil t))
+    (let* ((emacsvox-character-echo t) (emacsvox-word-echo nil)
+           (opening (if hidden "Trip\nAccess code\nProtected field" "Trip\nDestination\nEdit field"))
+           (box (emacsvox-eat-test--dialogue
+                 (list (if hidden " Access code" " Destination") ""
+                       (if hidden " *****_________" " Paris_________") ""
+                       "    <Ok>    <Cancel>") 4 8)))
+      (emacsvox-eat-test--replay
+       40 12
+       (append
+        (emacsvox-eat-test--dialogue-start box "[0] 0:bash*")
+        (list (list :speech opening)
+              (lambda ()
+                (let ((text (emacsvox-eat--explain-view)))
+                  (should (string-match-p "Dialogue" text))
+                  (should-not (string-match-p "Trip\\|Paris\\|code\\|Destination" text))))
+              #'emacsvox-eat-speak-active-area (list :speech opening)
+              '(:key left) "\e[4;7H" '(:wait 110) (if hidden '(:speech) '(:speech ?s))
+              '(:key right) "\e[4;8H" '(:wait 110) (if hidden '(:speech) '(:speech "End of field"))
+              '(:key ?x) (if hidden "*" "x") '(:wait 110) (if hidden '(:speech) '(:speech ?x))
+              '(:key 127) "\b_\b" '(:wait 110) (if hidden '(:speech) '(:speech deletion ?x))
+              '(:key 9) "\e[?25l\e[6;7H" '(:wait 110) '(:speech "OK button")
+              (lambda () (should-not (string-match-p "Paris" (emacsvox-eat--active-review-text))))
+              '(:key 9) "\e[?25h\e[4;8H" '(:wait 110)
+              (if hidden '(:speech "Protected field") '(:speech "Edit field"))
+              (lambda () (setq emacsvox-character-echo nil))
+              '(:key ?y) (if hidden "*" "y") '(:wait 110) '(:speech)
+              '(:sent "\r\e[D\e[Cx\177\t\ty")))))))
+
+(ert-deftest emacsvox-eat-dialogue-does-not-repeat-returned-field ()
+  "A program can echo its answer on the calling screen after Tab and Return."
+  (dolist (label '(" Passphrase" " Enter value"))
+    (let ((box (emacsvox-eat-test--dialogue
+                (list label "" " *****_________" "" "    <Ok>    <Cancel>") 4 8)))
+      (emacsvox-eat-test--replay
+       40 12
+       (append
+        (emacsvox-eat-test--dialogue-start box)
+        (list (list :speech (concat "Trip\n" (string-trim label) "\nProtected field"))
+              '(:key 9) "\e[?25l\e[6;7H" '(:wait 110) '(:speech "OK button")
+              '(:key ?\r) "\e[?25h\e[?1049lPRIVATE\r\nhost$ " '(:wait 110)
+              '(:speech "Terminal application screen exited" ready)
+              (lambda () (should-not (string-match-p "PRIVATE" (emacsvox-eat--explain-view))))
+              '(:sent "\r\t\r")))))))
+
+(ert-deftest emacsvox-eat-dialogue-return-over-old-box ()
+  "Keep the next command usable when tmux leaves the old frame below the prompt."
+  (dolist (change '(nil t))
+    (let* ((indent (make-string 15 ?\s))
+           (box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    <Yes>  <No>") 4 7))
+           (box (concat "\e[5;1H" indent
+                        (string-replace "\r\n" (concat "\r\n" indent)
+                                        (string-replace "\e[4;7H" "\e[8;22H" (substring box 3))))))
+      (emacsvox-eat-test--replay
+       50 12
+       (append
+        (emacsvox-eat-test--dialogue-start box "[0] 0:bash*")
+        (list '(:speech "Trip\nSave changes?\nYes button")
+              '(:key ?\r) '(:wait 950) "\e[3;1Hhost$ " '(:wait 100) '(:speech ready)
+              "echo work" '(:wait 110) '(:speech)
+              '(:key ?\r) (concat (when change "\e[6;20HX\e[3;16H") "\r\nwork\r\nhost$ ")
+              '(:wait 110) (if change '(:speech) '(:speech "work" ready))
+              (lambda () (should (string-match-p "Trip" (emacsvox-eat-test--screen-text))))
+              "clear" '(:wait 110) '(:speech)
+              '(:key ?\r) "\e[H\e[2Jhost$ \e[12;1H[0] 0:bash*\e[1;7H"
+              '(:wait 110) (if change '(:speech) '(:speech ready))
+              '(:sent "\r\r\r\r")))))))
+
+(defun emacsvox-eat-test--staging-over-box (left context)
+  "Draw a change with CONTEXT over part of a previous box at LEFT."
+  (let* ((indent (make-string left ?\s))
+         (caption "\e[18;1H[0] 0:bash*")
+         (box (emacsvox-eat-test--dialogue
+               '(" Old question" "" "  Old item" "" "    <Yes>  <No>") 6 7))
+         (box (concat "\e[7;1H" indent
+                      (string-replace "\r\n" (concat "\r\n" indent)
+                                      (string-replace "\e[6;7H" (format "\e[12;%dH" (+ left 7))
+                                                      (substring box 3))))))
+    (list (concat "\e[?1049h" caption "\e[Hhost$ choose") '(:wait 100) '(:speech)
+          '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
+          '(:speech "Trip\nOld question\nYes button")
+          '(:key ?\r) "\e[2;1Hhost$ " '(:wait 110) '(:speech ready)
+          "git add -p" '(:wait 110) '(:speech)
+          '(:key ?\r)
+          (concat "\r\ndiff --git a/plan b/plan\r\n--- a/plan\r\n+++ b/plan\r\n"
+                  "@@ -1,2 +1,2 @@\r\n " context "\r\n-old\r\n+new\r\n"
+                  (emacsvox-eat-test--staging-question 1 2))
+          '(:wait 110))))
+
+(ert-deftest emacsvox-eat-patch-after-dialogue ()
+  "Old box labels must not become part of a change or hide Git's question."
+  (let ((first "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?"))
+    (dolist (finish '(immediate early late covered))
+      (emacsvox-eat-test--replay
+       80 18
+       (append
+        (if (eq finish 'covered)
+            (emacsvox-eat-test--staging-over-box 21 (make-string 51 ?s))
+          (emacsvox-eat-test--staging-over-box 38 "same"))
+        (list (list :speech first)
+              (lambda () (should (string-match-p "Old question" (emacsvox-eat-test--screen-text))))
+              #'emacsvox-eat-speak-active-area (list :speech first))
+        (pcase finish
+          ('late
+           (list '(:key ?n) "n" '(:wait 110) '(:speech)
+                 '(:key ?\r) (concat "\r\n@@ -10 +10 @@\r\n-first\r\n+last\r\n"
+                                     (emacsvox-eat-test--staging-question 2 2))
+                 '(:wait 110) '(:speech "plan, hunk 2 of 2\nRemoved first\nAdded last\nStage this hunk?")
+                 '(:key ?q) "q\r\nhost$ " '(:wait 110) '(:speech ready)
+                 '(:sent "\r\r\rn\rq")))
+          ('early
+           '((:key ?q) "q" (:wait 110) (:speech)
+             (:key ?\r) "\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq\r")))
+          (_ '((:key ?q) "q\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq")))))))))
+
+(ert-deftest emacsvox-eat-patch-cleared-box ()
+  "A complete repaint can move the question above its former row."
+  (dolist (clear '(t nil))
+    (emacsvox-eat-test--replay
+     80 18
+     (append
+      (emacsvox-eat-test--staging-over-box 38 "same")
+      (list '(:speech "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?")
+            '(:key ?n)
+            ;; Both versions replace the question. Only the second leaves
+            ;; the old labels to the right of the changed lines.
+            (concat (if clear "\e[2J" "\e[6;80H\e[1J\e[9;1H\e[K")
+                    "\e[18;1H[0] 0:git* \e[4;1H--- a/next\r\n+++ b/next\r\n"
+                    "@@ -1 +1 @@\r\n-a\r\n+b\r\n" (emacsvox-eat-test--staging-question 1 1))
+            '(:wait 120)
+            (if clear '(:speech "next, hunk 1 of 1\nRemoved a\nAdded b\nStage this hunk?") '(:speech))
+            '(:sent "\r\r\rn"))))))
+
+(ert-deftest emacsvox-eat-patch-interrupted-after-dialogue ()
+  "A late change must not sound like a new application after an interruption."
+  (dolist (boundary '(resize window stop))
+    (ert-info ((format "Boundary %s" boundary))
+      (emacsvox-eat-test--replay
+       80 18
+       (append
+        (emacsvox-eat-test--staging-over-box 38 "same")
+        (list '(:speech "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?")
+              '(:key ?n)
+              (pcase boundary
+                ('resize (lambda () (emacsvox-eat-test--alternate-resize 19 40)
+                                   (emacsvox-eat-test--alternate-resize 18 80)))
+                ('window "\e[18;1H[0] 1:bash*\e[10;56H")
+                ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))))
+              (concat "n\r\n@@ -10 +10 @@\r\n-first\r\n+last\r\n"
+                      (emacsvox-eat-test--staging-question 2 2))
+              '(:wait 120) '(:speech)
+              '(:key ?n)
+              (concat "\e[2J\e[18;1H[0] " (if (eq boundary 'window) "1" "0") ":git* \e[H"
+                      "--- a/next\r\n+++ b/next\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n"
+                      (emacsvox-eat-test--staging-question 1 1))
+              '(:wait 120) '(:speech "next, hunk 1 of 1\nRemoved a\nAdded b\nStage this hunk?")
+              '(:sent "\r\r\rnn")))))))
+
+(ert-deftest emacsvox-eat-patch-over-uncertain-box ()
+  "Do not combine a hunk with a partially overwritten dialogue."
+  (emacsvox-eat-test--replay
+   80 18
+   (append
+    (emacsvox-eat-test--staging-over-box 21 (make-string 27 ?s))
+    (list '(:speech) "\e[18;1H[0] 0:git* \e[10;56H" '(:wait 120) '(:speech)
+          (lambda ()
+            (should (string-prefix-p "Active area uncertain" (emacsvox-eat--active-review-text))))
+          '(:key ?n) "n" '(:wait 110) '(:speech)
+          (lambda ()
+            (should (string-prefix-p "Active area uncertain" (emacsvox-eat--active-review-text))))
+          '(:key ?\r)
+          (concat "\e[2J\e[18;1H[0] 0:git* \e[H--- a/plan\r\n+++ b/plan\r\n"
+                  "@@ -10 +10 @@\r\n-first\r\n+last\r\n" (emacsvox-eat-test--staging-question 2 2))
+          '(:wait 120) '(:speech "plan, hunk 2 of 2\nRemoved first\nAdded last\nStage this hunk?")
+          '(:sent "\r\r\rn\r")))))
+
+(ert-deftest emacsvox-eat-dialogue-automatic-and-manual ()
+  "Recognising a dialogue does not turn on automatic feedback."
+  (dolist (off '(output terse foreground))
+    (let* ((box (emacsvox-eat-test--dialogue '(" Continue?" "" "    <Yes>    <No>") 4 7))
+           (start (emacsvox-eat-test--dialogue-start box "[0] 0:bash*")))
+      (emacsvox-eat-test--replay
+       40 12
+       (append
+        (butlast start 3)
+        (list (lambda ()
+                (pcase off
+                  ('output (setq-local emacsvox-eat--alternate-screen-output nil))
+                  ('terse (setq-local emacsvox-eat-verbosity 'terse))
+                  ('foreground (setq-local emacsvox-eat-autospeak nil)))))
+        (last start 3)
+        (list '(:speech) '(:key right) "\e[4;16H" '(:wait 120) '(:speech)
+              #'emacsvox-eat-speak-active-area '(:speech "Trip\nContinue?\nNo button")
+              '(:sent "\r\e[C")))))))
+
 (defun emacsvox-eat-test--mixer (first &optional second select capture meter item)
   "Draw two mixer controls with FIRST and SECOND readings and SELECT the second.
 Each reading contains the two percentages and the visible switch.
@@ -3704,7 +4262,7 @@ The next deliberate page turn must still work."
   (dolist (case '(off automatic review draft hidden foreign command protected prefix
                       programmatic uncertain question continuation repeated
                       banner-question first-question other-content
-                      repeated-question repeated-price))
+                      repeated-question repeated-price after-ssh))
     (let (sent)
       (emacsvox-eat-test--alternate-output
        (concat "\e[6;1H[demo] 0:bash*\e[Hhost$ echo earlier\r\nearlier\r\n"
@@ -3718,6 +4276,7 @@ The next deliberate page turn must still work."
                  ('repeated "> next\r\n> ")
                  ('repeated-question "Amount> 12\r\nAmount> ")
                  ('repeated-price "Price$ 12\r\nPrice$ ")
+                 ('after-ssh "host$ ssh demo\r\nremote$ echo ok\r\nremote$ ")
                  ('first-question "\e[H\e[KAmount> \e[2;1H\e[K\e[1;9H")
                  ('other-content "\e[H\e[Khost# \e[1;7H")
                  ('foreign "Confirm? ")
@@ -11468,7 +12027,11 @@ A nil element in CHUNKS finishes the current burst before later output."
                     ((symbol-function 'emacsvox-icon) #'ignore)
                     ((symbol-function 'emacsvox-speak-this-char) #'ignore))
             (eat-mode)
-            (setq-local eat-enable-shell-prompt-annotation nil
+            ;; Fast redraws can confirm several typed characters together.
+            ;; Measure the reply independently of that typing feedback.
+            (setq-local emacsvox-character-echo nil
+                        emacsvox-word-echo nil
+                        eat-enable-shell-prompt-annotation nil
                         eat-enable-auto-line-mode nil)
             (eat-exec
              buffer "EAT-output-test" (executable-find "python3") nil
@@ -11540,7 +12103,13 @@ A nil element in CHUNKS finishes the current burst before later output."
                    ((equal command "split 20")
                     (should (string-match-p "row-01" text))
                     (should (string-match-p "row-20" text)))
-                   (t (should (string-match-p "33 additional lines not spoken" text))))
+                   (t
+                    (let ((rows (if (equal command "same 40")
+                                    (make-list 8 "same")
+                                  (mapcar (lambda (n) (format "row-%02d" n))
+                                          (number-sequence 1 8)))))
+                      (should (equal text (concat (string-join rows "\n")
+                                                  "\n33 additional lines not spoken"))))))
                   (when (equal command "split 20")
                     (should (string-match-p "READY>" text))))))))
       (when (and process (process-live-p process)) (delete-process process))

@@ -553,12 +553,14 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat:: Speech-enable EAT.
 * emacsvox-eat-activity:: Track actions across EAT application redraws.
 * emacsvox-eat-core:: EAT lifecycle and observation coordination.
+* emacsvox-eat-dialogue:: Read focused controls in EAT dialogues.
 * emacsvox-eat-finder:: Read the current EAT finder selection.
 * emacsvox-eat-focus:: EAT focus inference and navigation feedback.
 * emacsvox-eat-input:: EAT interactive input feedback.
 * emacsvox-eat-layout:: Locate the active EAT terminal pane.
 * emacsvox-eat-mixer:: Read the selected EAT mixer control.
 * emacsvox-eat-output:: EAT rendered output collection.
+* emacsvox-eat-patch:: Read Git staging decisions in EAT.
 * emacsvox-eat-presentation:: EAT status and output presentation.
 * emacsvox-eat-review:: Frozen EAT screen review.
 * emacsvox-eat-screen:: EAT screen snapshots and differences.

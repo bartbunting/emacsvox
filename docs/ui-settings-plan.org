@@ -53,8 +53,9 @@ check and tree sounds do not need another general acceptance pass.
 
 Try the [[file:manual/chapters/eat.org::*Hear a shell inside tmux or GNU Screen][editing and output examples]] with Automatic and the separate On
 and Off choices. Check Enter on an empty line-mode prompt after explicit
-opt-in. Compare the first page, match or control directly and in a split.
-Check active review, explanations and pause against the [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
+opt-in. Compare the first page, match, dialogue control or Git question
+directly and in a split. Check field editing separately from output,
+then try active review, explanations and pause in the [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
 
 ** Review the later voice-menu organisation and tutorial
 

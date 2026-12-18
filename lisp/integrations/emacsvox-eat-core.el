@@ -218,7 +218,7 @@ when the terminal is selected again."
   (and (eq emacsvox-eat-application-profile 'terminal)
        (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-editing emacsvox-eat--screen-snapshot)
        (or (eq emacsvox-eat--alternate-screen-editing t)
-           (eq (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :kind) 'finder)
+           (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :field)
            (emacsvox-eat--shell-editing-row-p emacsvox-eat--screen-snapshot))))
 
 (defvar-local emacsvox-eat--pending-screen-baseline nil
@@ -598,7 +598,12 @@ orientation cue until confirmation, cancellation or the original timeout."
       (when-let* ((activity (plist-get snapshot :activity))
                   (text (emacsvox-eat--activity-result activity)))
         (emacsvox-eat--diagnose-output
-         'presentation-selected (if (eq (plist-get activity :kind) 'mixer) 'mixer-control 'finder-choice))
+         'presentation-selected
+         (pcase (plist-get activity :kind)
+           ('dialogue 'dialogue-control)
+           ('patch 'staging-question)
+           ('mixer 'mixer-control)
+           ('finder 'finder-choice)))
         (if (plist-get diff :alternate-screen-changed)
             (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received)
                       'continuous)
@@ -732,7 +737,8 @@ the terminal still existed instead of consulting its deleted cursor."
                         (setq snapshot (plist-put snapshot :pager (car result))
                               emacsvox-eat--screen-snapshot snapshot
                               diff (append (cdr result) diff)))
-                    (when-let* ((reply (emacsvox-eat--alternate-reply snapshot)))
+                    (when-let* ((reply (emacsvox-eat--alternate-reply
+                                        (emacsvox-eat--dialogue-shell-view snapshot))))
                       (setq prompt (or prompt (car reply)))
                       (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
                         (setq diff (plist-put diff :collected-output output))))))
@@ -786,7 +792,7 @@ the terminal still existed instead of consulting its deleted cursor."
 (defun emacsvox-eat--cancel-terminal-action ()
   "Forget local input awaiting a result, preserving independent output."
   (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
-  (emacsvox-eat--cancel-activity-action)
+  (emacsvox-eat--interrupt-activity-action)
   (emacsvox-eat--cancel-submission)
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
@@ -925,9 +931,7 @@ Other commands can interrupt speech internally while sending a key."
           (setq navigation nil)
         (setq emacsvox-eat--recent-navigation-intent nil))
       (when (eq emacsvox-eat-application-profile 'terminal)
-        (setq new (emacsvox-eat--observe-activity
-                   old new (and (not emacsvox-eat--interaction-interrupted)
-                                (emacsvox-eat--automatic-eligible-p))))
+        (setq new (emacsvox-eat--observe-activity old new (emacsvox-eat--automatic-eligible-p)))
         (when (or (plist-get new :activity) (plist-get new :activity-exit))
           ;; Part-height applications draw in the main buffer. Never
           ;; treat a preview, list or query redraw as shell output.
@@ -1481,7 +1485,8 @@ Use `automatic', t or nil for automatic, on or off."
 
 (defun emacsvox-eat-toggle-alternate-screen-editing (&optional argument)
   "Override automatic alternate-screen editing for this EAT process.
-Automatic follows recognised tmux and GNU Screen shells and finder fields.
+Automatic follows recognised tmux and GNU Screen shells, finder fields
+and visible dialogue fields.
 On also permits verified edits in other alternate screens.  Off suppresses
 this editing feedback.  Output and the Vim profile remain independent.
 Toggle based on the current layout, or enable with a positive prefix
@@ -1495,8 +1500,8 @@ to return to Automatic.  Frozen review controls its source terminal."
 Automatic follows recognised tmux and GNU Screen windows.  On also
 permits other layouts and enables sending an empty Return at a confirmed
 line-mode shell prompt.  Other programs can imitate that prompt.
-Off suppresses alternate output.  Direct pagers and controls still use
-foreground speech at normal or verbose detail.
+Off suppresses alternate output.  Direct pages, controls and Git staging
+questions still use foreground speech at normal or verbose detail.
 Toggle based on the current layout, or enable with a positive prefix
 ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
 to return to Automatic.  Frozen review controls its source terminal."
@@ -1583,7 +1588,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
   (setq emacsvox-eat--pending-automatic-p nil
         emacsvox-eat--pending-prompt nil
         emacsvox-eat--prompt-eligible-p nil)
-  (emacsvox-eat--cancel-activity-action)
+  (emacsvox-eat--interrupt-activity-action)
   (emacsvox-eat--clear-output-frontier 'keep-paste)
   (when emacsvox-eat--terminal-id
     (dolist (owner (list tts-speaker-process tts-notify-process))
