@@ -3020,6 +3020,24 @@ SECOND selects the bottom or right region.  Each region has five rows."
       #'emacsvox-eat-speak-active-area '(:speech "After control a\nShift Tab, focus prev")
       '(:key ?\r) (concat "\e[2J" bar) '(:wait 110) '(:speech "Screen help closed") '(:icons close-object)))))
 
+(ert-deftest emacsvox-eat-gnu-screen-chooser-order ()
+  "A change of order can leave the same window selected."
+  (let ((heading (format "\e[H%-55sFlags" " Num Name"))
+        (selected (format "\e[7m%4d %-55s\e[m" 1 "logs")))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption)) '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?\")
+           (concat (emacsvox-eat-test--gnu-caption "  --") heading
+                   "\e[3;1H   0 shell\e[4;1H" selected "\r")
+           '(:wait 110) '(:speech "Windows. Window 1, logs. Return to select.")
+           '(:key ?m) (concat "\e[3;1H" selected "\e[4;1H\e[K   0 shell\e[3;1H")
+           '(:wait 110) '(:speech "Window order changed. Window 1, logs")
+           '(:key ?g) '(:wait 110) '(:speech "Group nesting toggle requested")
+           '(:key ?a) '(:wait 110) '(:speech "All windows requested")
+           '(:key ?\C-g) (concat "\e[2J" (emacsvox-eat-test--gnu-caption))
+           '(:wait 110) '(:speech "Cancelled")))))
+
 (ert-deftest emacsvox-eat-gnu-screen-choices ()
   "Follow the selected window, nested question and final caption."
   (cl-labels ((item (number name) (format "\e[7m%4d %-55s\e[m" number name)))
@@ -3739,6 +3757,36 @@ SECOND selects the bottom or right region.  Each region has five rows."
            '(:wait 110) '(:speech "Session work, window 0, report")
            '(:icons open-object item select-object)))))
 
+(ert-deftest emacsvox-eat-tmux-chooser-tags-preview-sort ()
+  "Follow the previous tag when the chooser advances and do not read any paste preview."
+  (let* ((items '("(0) a: 09:00: PRIVATE" "(1) b: 09:00: SECRET"))
+         (tagged (cons "(0) a*: 09:00: PRIVATE" (cdr items)))
+         (both (list (car tagged) "(1) b*: 09:00: SECRET"))
+         (preview '("b" "PRIVATE PREVIEW"))
+         (sorted (string-replace "(sort: time)" "(sort: name)"
+                                 (emacsvox-eat-test--tmux-list items 1 preview))))
+    (emacsvox-eat-test--replay
+     41 12
+     (list "\e[?1049h\e[12;1H[0] 0:bash*\e[Hwork$ " '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?=) (emacsvox-eat-test--tmux-list items 0 '("a" "NEVER AUTOMATIC"))
+           '(:wait 110) '(:speech "Paste buffers. Buffer a") '(:icons open-object)
+           '(:key ?t) (emacsvox-eat-test--tmux-list tagged 1 preview)
+           '(:wait 110) '(:speech "Tagged. Buffer b") '(:icons mark-object)
+           '(:key ?\C-t) (emacsvox-eat-test--tmux-list both 1 preview)
+           '(:wait 110) '(:speech "2 visible tags") '(:icons mark-object)
+           '(:key ?T) (emacsvox-eat-test--tmux-list items 1 preview)
+           '(:wait 110) '(:speech "Visible tags cleared") '(:icons deselect-object)
+           '(:key ?v) (emacsvox-eat-test--tmux-list items 1) '(:wait 110) '(:speech "Preview hidden")
+           '(:key ?v) (emacsvox-eat-test--tmux-list items 1 preview)
+           '(:wait 110) '(:speech "Preview shown")
+           '(:key ?O) sorted '(:wait 110) '(:speech "Sorted by name")
+           '(:key ?r) (string-replace "(sort: name) ──┐" "(sort: name, reversed) ──┐" sorted)
+           '(:wait 110) '(:speech "Sorted by name, reversed")
+           '(:key ?T) '(:wait 110) '(:speech "Clear tags requested")
+           '(:key ?n) '(:wait 110) '(:speech "Repeat search requested")
+           '(:key ?q) "\e[?25h\e[2J\e[12;1H[0] 0:bash*\e[Hwork$ "
+           '(:wait 110) '(:speech "Paste buffers closed")))))
+
 (ert-deftest emacsvox-eat-tmux-tagged-items ()
   "Keep the chooser through a tagged confirmation and its redraw."
   (let* ((tree '("(0) - main: 2 windows (attached)" "(1) ├─> + 0*: bash*Z" "(2) └─> + 1: logs"))
@@ -3793,6 +3841,26 @@ SECOND selects the bottom or right region.  Each region has five rows."
            opening '(:wait 110) '(:speech)
            '(:key ?q) "\e[?25h\e[2J\e[12;1H[0] 0:bash*\e[Hwork$ " '(:wait 110)
            '(:speech "Paste buffers closed")))))
+
+(ert-deftest emacsvox-eat-tmux-menu-actions ()
+  "Use the confirmed pane mark after a menu and distinguish an unverified respawn."
+  (let* ((bar "\e[?25h\e[2J\e[12;1H[0] 0:bash*\e[Hwork$ ")
+         (marked (string-replace "bash*" "bash*M" bar))
+         (menu (lambda (text)
+                 (concat "\e[?25l\e[3;1H┌──────0:bash──────┐\e[4;1H│\e[30;43m"
+                         (format " %-17s " text) "\e[m│PRIVATE\e[5;1H└───────────────────┘\e[4;3H"))))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?>) (funcall menu "Mark        (m)")
+           '(:wait 110) '(:speech "Pane menu. Mark, m") '(:icons open-object)
+           '(:key ?\r) marked '(:wait 110) '(:speech "Pane marked") '(:icons mark-object)
+           '(:key ?\C-b) '(:key ?>) (funcall menu "Unmark      (m)")
+           '(:wait 110) '(:speech "Pane menu. Unmark, m")
+           '(:key ?m) bar '(:wait 110) '(:speech "Pane mark cleared")
+           '(:key ?\C-b) '(:key ?>) (funcall menu "Mark        (m)")
+           '(:wait 110) '(:speech "Pane menu. Mark, m")
+           '(:key ?R) bar '(:wait 110) '(:speech "Respawn pane requested")))))
 
 (ert-deftest emacsvox-eat-tmux-menu-clip ()
   "Limit the item to the popup and warn about immediate destructive commands."

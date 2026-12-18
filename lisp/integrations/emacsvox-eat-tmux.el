@@ -239,7 +239,8 @@ change in the highlight can confirm it."
                (or (memq key '(0 ?\C-\s ?\C-g))
                    (and (plist-get control :vi) (memq key '(?\s ?\e escape)))))
       (setq next (plist-put (copy-sequence control) :selecting (not (memq key '(?\C-g ?\e escape))))))
-    (list :next next :label (emacsvox-eat--tmux-copy-label control key))))
+    (list :next next :label (or (emacsvox-eat--tmux-copy-label control key)
+                                (emacsvox-eat--tmux-list-label (plist-get control :kind) key)))))
 
 (defun emacsvox-eat--tmux-scroll-marker (view row)
   "Locate the styled tmux scroll counter at the right edge of ROW in VIEW.
@@ -383,6 +384,28 @@ when speech resumes after the list was opened."
     (window-menu . "Window menu") (pane-menu . "Pane menu"))
   "tmux lists that put a hidden cursor on the highlighted item.")
 
+(defconst emacsvox-eat--tmux-list-motions
+  '(up down prior next home end ?\C-p ?\C-n ?j ?k ?\t tab)
+  "Chooser and menu motions that can stay on the current item.")
+
+(defun emacsvox-eat--tmux-list-label (kind key)
+  "Name a KEY in the tmux list of KIND if its effect can be invisible."
+  (when (assq kind emacsvox-eat--tmux-lists)
+    (cond
+     ((memq key emacsvox-eat--tmux-list-motions) "Move in list")
+     ((memq kind '(window-menu pane-menu)) nil)
+     ((eq key ?t) "Tag toggle") ((eq key ?T) "Clear tags") ((eq key ?\C-t) "Tag all")
+     ((eq key ?v) "Preview toggle") ((eq key ?n) "Repeat search") ((eq key ?N) "Reverse search")
+     ((and (eq key ?O) (not (eq kind 'options))) "Sort field change")
+     ((and (eq key ?r) (not (eq kind 'options))) "Reverse sort")
+     ((and (eq kind 'buffers) (memq key '(?d ?D))) "Delete buffer")
+     ((memq kind '(sessions windows))
+      (pcase key
+        (?m "Mark pane") (?M "Clear pane mark")
+        ((or ?< ?>) "Scroll previews")
+        ((or 'S-up 'S-down) "Swap windows")
+        ((or ?+ ?\M-+ 'right) "Expand") ((or ?- ?\M-- 'left) "Collapse"))))))
+
 (defun emacsvox-eat--tmux-highlighted-item (screen menu)
   "Read the highlighted item at the hidden cursor in SCREEN.
 For a popup MENU cut at both borders, excluding the pane outside it."
@@ -414,6 +437,10 @@ The standard Kill and Respawn entries run without a second prompt."
       (list :text (concat label (when warning target) ", " key (when warning ". No confirmation"))
             :item label :warning (and warning t)))))
 
+(defun emacsvox-eat--tmux-marked-item-p (item)
+  "Check for the mark flag among the window or pane flags on ITEM."
+  (string-match-p (rx (any "*-") (* (any "!#~Z-")) "M" (* (any "!#~Z-")) string-end) item))
+
 (defun emacsvox-eat--tmux-tree-item (kind item)
   "Name a window, pane, session or option ITEM in a chooser of KIND."
   (let* ((branch (string-match (rx string-start (* (any "│ ")) (any "└├") "─> " (* blank)) item))
@@ -435,10 +462,11 @@ The standard Kill and Respawn entries run without a second prompt."
      ((and branch (string-match (rx string-start (group (+ digit)) ": " (group (+ nonl)) string-end) name))
       (let* ((number (match-string 1 name)) (title (match-string 2 name))
              (flags (rx (any "*-") (* (any "!#~MZ-")) string-end))
-             (active (and (not state) (string-suffix-p "*" title))))
+           (active (and (not state) (string-match-p (rx "*" (* (any "!#~MZ-")) string-end) title)))
+             (marked (emacsvox-eat--tmux-marked-item-p title)))
         (string-join (delq nil (list (concat (if state "Window " "Pane ") number)
                                      (replace-regexp-in-string flags "" title)
-                                     (if active "active" state) tagged)) ", "))))))
+                                     (if active "active" state) (when marked "marked") tagged)) ", "))))))
 
 (defun emacsvox-eat--tmux-chooser-item (kind line)
   "Describe one numbered chooser LINE of KIND without the preview."
@@ -459,7 +487,29 @@ The standard Kill and Respawn entries run without a second prompt."
            (let ((client (match-string 1 item)) (session (match-string 2 item)))
              (list :text (concat "Client " (string-remove-suffix "*" client) ", session " session
                                  (when (string-suffix-p "*" client) ", tagged"))))))
-        (_ (when-let* ((text (emacsvox-eat--tmux-tree-item kind item))) (list :text text)))))))
+        (_ (when-let* ((text (emacsvox-eat--tmux-tree-item kind item)))
+             (list :text text :marked (and (memq kind '(windows sessions))
+                                           (emacsvox-eat--tmux-marked-item-p item) t))))))))
+
+(defun emacsvox-eat--tmux-list-details (raw kind)
+  "Collect visible tag positions and the preview frame in RAW for KIND.
+Stop at the first frame.  Its contents can resemble tagged items or
+even another chooser.  Keep no unselected names or paste summaries."
+  (let ((rows (plist-get raw :rows)) (y (plist-get raw :cursor-row))
+        tags preview order)
+    (cl-loop for line in rows for i from 0 until preview do
+             (cond
+              ((and (> i y) (string-prefix-p "┌ " line) (string-suffix-p "┐" line))
+               (setq preview i)
+               (when (and (not (eq kind 'options))
+                          (string-match (rx " (sort: " (group (or "name" "size" "creation" "activity" "index" "time")
+                                                              (optional ", reversed"))
+                                            ")" (* (any " ─")) "┐" string-end) line))
+                 (setq order (match-string 1 line))))
+              ((string-match-p (rx string-start "(" (+ (not (any ")"))) ")" (+ blank)
+                                   (+ (not (any ":"))) "*: ") line)
+               (push i tags))))
+    (list :tags tags :preview preview :sort order)))
 
 (defun emacsvox-eat--tmux-list (raw prior request)
   "Recognise the selected item in RAW for a new REQUEST or continuing PRIOR list."
@@ -469,33 +519,72 @@ The standard Kill and Respawn entries run without a second prompt."
            (line (emacsvox-eat--tmux-highlighted-item raw menu)))
       (when-let* ((line) (item (if menu (emacsvox-eat--tmux-menu-item kind line)
                                  (emacsvox-eat--tmux-chooser-item kind line))))
-        (append (list :kind kind :title title :line (plist-get raw :cursor-row)) item)))))
+        (append (list :kind kind :title title :line (plist-get raw :cursor-row)) item
+                (if menu (list :mark (emacsvox-eat--tmux-mark raw))
+                  (emacsvox-eat--tmux-list-details raw kind)))))))
 
 (defun emacsvox-eat--tmux-preview-line (raw control)
   "Read one visible preview line when RAW identifies CONTROL's buffer by name."
   (when-let* ((name (plist-get control :name))
               (prefix (concat "┌ " name " (sort: "))
-              (rows (plist-get raw :rows))
-              (heading (cl-position-if (lambda (line) (and (string-prefix-p prefix line)
-                                                           (string-suffix-p "┐" line)))
-                                       rows :start (1+ (plist-get control :line))))
+              (heading (plist-get control :preview))
+              ((string-prefix-p prefix (nth heading (plist-get raw :rows))))
               (line (emacsvox-eat--tmux-status-line raw (1+ heading)))
               ((string-prefix-p "│ " line)) ((string-suffix-p " │" line))
               (text (string-trim-right (substring line 2 -2))))
     (if (string-blank-p text) "Blank" (emacsvox-eat--bounded-output (list text)))))
 
+(defun emacsvox-eat--tmux-tag-result (control prior key)
+  "Report a visible tag change from PRIOR to CONTROL following KEY.
+A single toggle may advance the highlight.  Totals describe only the
+visible part of the list, since a tree can hide tagged descendants."
+  (let* ((old (plist-get prior :tags)) (new (plist-get control :tags))
+         (source (plist-get prior :line)) (text (plist-get control :text)))
+    (cond
+     ((and (eq key ?t) (xor (memq source old) (memq source new)))
+      (let ((tag (memq source new)))
+        (list 'tmux-control
+              (concat (if tag "Tagged" "Untagged")
+                      (unless (equal source (plist-get control :line)) (concat ". " text)))
+              (if tag 'mark-object 'deselect-object))))
+     ((and (eq key ?T) old (not new)) '(tmux-control "Visible tags cleared" deselect-object))
+     ((and (eq key ?\C-t) new (not (equal old new)))
+      (list 'tmux-control (format "%d visible %s" (length new) (if (cdr new) "tags" "tag")) 'mark-object)))))
+
 (defun emacsvox-eat--tmux-list-result (control prior key outer)
   "Announce entry or movement from PRIOR to CONTROL after KEY in OUTER."
   (let* ((kind (plist-get control :kind))
          (entry (not (eq kind (plist-get prior :kind))))
+         (text (plist-get control :text))
+         (changed (or (not (equal text (plist-get prior :text)))
+                      (not (equal (plist-get prior :line) (plist-get control :line)))))
+         (frame (plist-get control :preview)) (before (plist-get prior :preview))
+         (order (plist-get control :sort))
+         (label (emacsvox-eat--tmux-list-label kind key))
          (preview (and (not entry) (eq kind 'buffers)
-                       (memq key '(up down prior next home end ?\C-p ?\C-n ?j ?k ?n ?N ?\t tab))
+                       (or (memq key emacsvox-eat--tmux-list-motions) (memq key '(?n ?N)))
                        (not (equal (plist-get control :name) (plist-get prior :name)))
                        (emacsvox-eat--tmux-preview-line outer control))))
-    (list 'tmux-control
-          (concat (when entry (concat (plist-get control :title) ". "))
-                  (plist-get control :text) (when preview (concat ". " preview)))
-          (cond ((plist-get control :warning) 'warn-user) (entry 'open-object) (t 'item)))))
+    (cond
+     (entry (list 'tmux-control (concat (plist-get control :title) ". " text)
+                  (if (plist-get control :warning) 'warn-user 'open-object)))
+     ((emacsvox-eat--tmux-tag-result control prior key))
+     ((and (eq key ?m) (plist-get control :marked) (not (plist-get prior :marked)))
+      (list 'tmux-control text 'mark-object))
+     ((and (eq key ?M) (plist-get prior :marked) (not (plist-get control :marked))
+           (equal (plist-get prior :line) (plist-get control :line)))
+      '(tmux-control "Pane mark cleared" deselect-object))
+     ((and (eq key ?v) (not (equal before frame)))
+      (list 'tmux-control
+            (cond ((not frame) "Preview hidden") ((not before) "Preview shown")
+                  ((< frame before) "Preview larger") (t "Preview smaller"))
+            (cond ((not frame) 'close-object) ((not before) 'open-object) (t 'window-resize))))
+     ((and (memq key '(?O ?r)) order (not (equal order (plist-get prior :sort))))
+      (list 'tmux-control (concat "Sorted by " order) 'item))
+     ((and label (not (memq key emacsvox-eat--tmux-list-motions)) (not changed)) nil)
+     ((and (eq kind 'buffers) (memq key '(?d ?D))) (list 'tmux-request (concat label " requested. " text)))
+     (t (list 'tmux-control (concat text (when preview (concat ". " preview)))
+              (if (plist-get control :warning) 'warn-user 'item))))))
 
 (defconst emacsvox-eat--tmux-digits
   '((31 17 17 17 31) (1 1 1 1 1) (31 1 31 16 31) (31 1 31 1 31) (17 17 31 1 1)
@@ -711,6 +800,16 @@ Report only the position confirmed by VIEW in OUTER relative to ORIGIN."
                                       (emacsvox-eat--region-name window bounds 'tmux)))))) ", ")
           'select-object)))
 
+(defun emacsvox-eat--tmux-menu-action (menu key)
+  "Identify the default action of KEY in MENU, including Return."
+  (when (memq (plist-get menu :kind) '(pane-menu window-menu))
+    (if (memq key '(?\r ?\n return))
+        (pcase (plist-get menu :item)
+          ((or "Mark" "Unmark") 'mark) ("Kill" 'kill) ("Respawn" 'respawn)
+          ((or "Horizontal Split" "Vertical Split") 'split) ("Zoom" 'zoom))
+      (pcase key
+        (?m 'mark) (?R 'respawn) (?X 'kill) (?z 'zoom) ((or ?h ?v) 'split)))))
+
 (defun emacsvox-eat--tmux-control-result (control prior key origin view outer)
   "Report CONTROL or the verified return from PRIOR after KEY.
 Compare ORIGIN with the destination VIEW within OUTER before naming
@@ -741,6 +840,7 @@ the result of a destructive command."
     (emacsvox-eat--tmux-list-result control prior key outer))
    ((assq (plist-get prior :kind) emacsvox-eat--tmux-lists)
     (let* ((after (emacsvox-eat--window-locations view outer t))
+           (menu (emacsvox-eat--tmux-menu-action prior key))
            (destination (car after))
            (change (emacsvox-eat--window-change origin after))
            (session-change (not (equal (cadar destination) (cadr (caar origin))))))
@@ -750,10 +850,18 @@ the result of a destructive command."
              (or session-change (memq key '(?\r ?\n return)) (and (integerp key) (<= ?0 key ?9))))
         (emacsvox-eat--tmux-destination
          destination (or session-change (eq (plist-get prior :kind) 'sessions))))
-       ((and (eq (plist-get prior :kind) 'pane-menu)
-             (or (eq key ?X) (and (memq key '(?\r ?\n return)) (equal (plist-get prior :item) "Kill")))
+       ((and (eq (plist-get prior :kind) 'pane-menu) (eq menu 'kill)
              (emacsvox-eat--tmux-pane-closed prior origin (car after) 'close-object)))
-       (change (list (car change) (cdr change) 'select-object))
+       (change (list (car change) (cdr change)
+                     (pcase menu ('split 'open-object) ('zoom 'window-resize) (_ 'select-object))))
+       ((and after (eq menu 'mark))
+        (or (emacsvox-eat--tmux-command-result (list :command 'mark :mark (plist-get prior :mark))
+                                               origin view outer)
+            '(tmux-request "Toggle pane mark requested")))
+       ((and after (memq menu '(kill respawn)))
+        (list 'tmux-request (concat (if (eq menu 'kill) "Kill" "Respawn")
+                                    (if (eq (plist-get prior :kind) 'pane-menu) " pane" " window")
+                                    " requested")))
        ((and after (memq key '(?q ?\e escape ?\C-g ?\C-c)))
         (list 'tmux-control (concat (plist-get prior :title) " closed") 'close-object))
        ((and after (eq (plist-get prior :kind) 'buffers)

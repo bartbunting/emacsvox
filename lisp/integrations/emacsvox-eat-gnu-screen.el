@@ -95,11 +95,22 @@ The target of a silent find is one character, even if it is a command key."
                  control)))
     (list :next next :wait-until wait :label (emacsvox-eat--gnu-screen-control-label control key))))
 
+(defconst emacsvox-eat--gnu-screen-list-motions
+  '(up down home end next prior ?j ?k ?\C-a ?\C-e ?\C-n ?\C-p ?\C-b ?\C-f ?\C-u ?\C-d ?n ?N)
+  "Screen list keys that can leave the highlight on the same item.")
+
 (defun emacsvox-eat--gnu-screen-control-label (control event)
   "Return a request label if EVENT in CONTROL can have an invisible result."
   (pcase (plist-get control :kind)
-    ('displays (and (eq event ?\s) "Refresh"))
-    ('windows (and (memq event '(up down ?j ?k ?\C-n ?\C-p next prior ?n ?N)) "Window choice"))
+    ((or 'displays 'windows)
+     (cond
+      ((memq event emacsvox-eat--gnu-screen-list-motions) "Move in list")
+      ((eq (plist-get control :kind) 'displays) (and (eq event ?\s) "Refresh"))
+      ((and (integerp event) (<= ?0 event ?9)) "Window choice")
+      (t (pcase event
+           (?m "Window order toggle") (?g "Group nesting toggle") (?a "All windows")
+           ((or ?\C-h 'backspace 127) "Parent group")
+           ((or ?, ?.) "Window number swap")))))
     ('copy
      (cond
       ((plist-get control :find) "Find character")
@@ -380,6 +391,9 @@ Match the heading and row to COMMAND.  Omit device and account names."
                                           (group (+ nonl)) string-end) item))
           (let ((number (match-string 1 item)) (name (match-string 2 item)))
             (list :kind 'windows :title "Windows" :number number
+                  :order (cl-loop for row in rows
+                                  when (string-match (rx string-start (* blank) (group (+ digit)) blank) row)
+                                  collect (match-string 1 row))
                   :text (concat "Window " number ", " (emacsvox-eat--sanitize-metadata-value name)))))))
      ((and (eq command 'displays)
            (string-match-p (rx string-start "term-type" (+ blank) "size" (+ blank)) header)
@@ -409,9 +423,12 @@ Match the heading and row to COMMAND.  Omit device and account names."
          (list 'screen-control
                (if (eq kind 'windows) (concat "Windows. " text ". Return to select.")
                  (concat "Displays. " text ". Space to refresh, Return to close.")) 'open-object))
+        ((and (eq key ?m) (eq from 'windows)
+              (not (equal (plist-get prior :order) (plist-get control :order))))
+         (list 'screen-control (concat "Window order changed. " text) 'item))
         ((or (not (equal (plist-get prior :text) text)) (and (eq kind 'displays) (eq key ?\s)))
          (list 'screen-control text 'select-object))
-        ((emacsvox-eat--gnu-screen-control-label prior key) (list 'screen-control text 'item)))))))
+        ((memq key emacsvox-eat--gnu-screen-list-motions) (list 'screen-control text 'item)))))))
 
 (defconst emacsvox-eat--gnu-screen-copy-settings
   '((":set append" . "Append on") (":set noappend" . "Append off")
