@@ -33,20 +33,8 @@
 (require 'emacsvox-eat-screen)
 (eval-when-compile (require 'cl-lib))
 
-(defvar-local emacsvox-eat--mux-prefix nil
-  "Generation and path through the window receiving a multiplexer prefix.")
-
-(defvar-local emacsvox-eat--mux-request nil
-  "Most recent delivered action in a recognised multiplexer window.")
-
 (declare-function tts-char-to-speech "tts-speak" (char))
 (declare-function ems-canonicalize-key-description "emacsvox-advice-help" (desc))
-
-(defun emacsvox-eat--mux-current-request ()
-  "Return this terminal's most recent action while it can still explain a redraw."
-  (when (and emacsvox-eat--mux-request
-             (<= (float-time) (plist-get emacsvox-eat--mux-request :deadline)))
-    emacsvox-eat--mux-request))
 
 (defun emacsvox-eat--mux-key-name (key)
   "Name a printed KEY with the ordinary Emacsvox key reader."

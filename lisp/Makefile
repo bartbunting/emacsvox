@@ -305,6 +305,7 @@ terminal/emacsvox-eat-tmux.elc \
 terminal/emacsvox-eat-gnu-screen.elc \
 terminal/emacsvox-eat-mux.elc \
 terminal/emacsvox-eat-vim.elc \
+terminal/emacsvox-eat-interaction.elc \
 terminal/emacsvox-eat-core.elc \
 terminal/emacsvox-eat-input.elc \
 terminal/emacsvox-eat-review.elc \
@@ -531,6 +532,7 @@ terminal/emacsvox-eat-feedback.elc: terminal/emacsvox-eat-capture.elc terminal/e
 terminal/emacsvox-eat-editing.elc: terminal/emacsvox-eat-activity.elc
 terminal/emacsvox-eat-completion.elc: terminal/emacsvox-eat-editing.elc
 terminal/emacsvox-eat-deletion.elc: terminal/emacsvox-eat-editing.elc
+terminal/emacsvox-eat-interaction.elc: terminal/emacsvox-eat-mux.elc terminal/emacsvox-eat-completion.elc terminal/emacsvox-eat-deletion.elc
 terminal/emacsvox-eat-layout.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-pager.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-output.elc: terminal/emacsvox-eat-screen.elc
@@ -550,9 +552,7 @@ terminal/emacsvox-eat-tmux.elc: terminal/emacsvox-eat-focus.elc terminal/emacsvo
 terminal/emacsvox-eat-gnu-screen.elc: terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-layout.elc
 terminal/emacsvox-eat-mux.elc: terminal/emacsvox-eat-tmux.elc terminal/emacsvox-eat-gnu-screen.elc
 terminal/emacsvox-eat-vim.elc: terminal/emacsvox-eat-deletion.elc
-terminal/emacsvox-eat-core.elc: terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat-completion.elc terminal/emacsvox-eat-mux.elc \
-terminal/emacsvox-eat-screen.elc terminal/emacsvox-eat-render.elc \
-terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-presentation.elc
+terminal/emacsvox-eat-core.elc: terminal/emacsvox-eat-interaction.elc terminal/emacsvox-eat-vim.elc
 terminal/emacsvox-eat-input.elc: terminal/emacsvox-eat-core.elc
 terminal/emacsvox-eat-review.elc: terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-input.elc
 terminal/emacsvox-eat.elc: \

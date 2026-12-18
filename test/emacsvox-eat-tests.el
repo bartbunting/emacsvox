@@ -36,6 +36,7 @@
                   "terminal/emacsvox-eat-tmux.el"
                   "terminal/emacsvox-eat-gnu-screen.el"
                   "terminal/emacsvox-eat-mux.el"
+                  "terminal/emacsvox-eat-interaction.el"
                   "terminal/emacsvox-eat-core.el"
                   "terminal/emacsvox-eat-vim.el"
                   "terminal/emacsvox-eat-input.el"
