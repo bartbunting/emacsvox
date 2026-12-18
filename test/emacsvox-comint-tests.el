@@ -2297,6 +2297,58 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                              '("/usr/bin" "/mnt/c/emacs/libexec"))))
             (should (equal exec-path before))))))))
 
+(ert-deftest emacsvox-comint-output-leaves-the-prompt-voice-on-the-prompt ()
+  "Speak split words and output joined to a prompt in their own voices."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode nil
+     (lambda ()
+       (let ((proc (get-buffer-process (current-buffer)))
+             (emacsvox-comint-autospeak t)
+             (voice-lock-mode t))
+         (delete-region (process-mark proc) (point-max))
+         (cl-labels
+             ((send (&rest chunks)
+                (goto-char (point-max))
+                (insert "printf")
+                (emacsvox-test--command-output
+                 (lambda ()
+                   (interactive)
+                   (call-interactively (key-binding (kbd "RET")))
+                   (dolist (chunk chunks) (comint-output-filter proc chunk)))))
+              (faces (result)
+                (cl-loop for plan in (cadr result)
+                         when (eq 'command-output
+                                  (plist-get (emacsvox-aural-concrete-plan-facts plan) :role))
+                         append (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                           :legacy-faces))))
+           (let ((result (send "Pine" "apple\n" "Test $ ")))
+             (should (string-search "Pineapple" (car result)))
+             (should-not (memq 'comint-highlight-prompt (faces result))))
+           (let* ((result (send "PearsTest $ "))
+                  (review (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+             (dolist (out (list result review))
+               (should (string-search "Pears" (car out)))
+               (should-not (memq 'comint-highlight-prompt (faces out))))
+             (should (get-text-property comint-last-input-end 'font-lock-face)))
+           (let* ((marked (concat (propertize "Muted" 'personality 'inaudible)
+                                  " " (propertize "Pears" 'font-lock-face 'bold)
+                                  "Test $ "))
+                  (result (send marked))
+                  (review (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+             (dolist (out (list result review))
+               (should (memq 'bold (faces out)))
+               (should-not (memq 'comint-highlight-prompt (faces out)))
+               (should (string-search "Pears" (car out)))
+               (should-not (string-search "Muted" (car out)))))
+           (when (eq mode 'shell-mode)
+             (let* ((result (send "Test $ "))
+                    (plan (car (last (cadr result)))))
+               (should (string-search "Test" (car result)))
+               (should (memq 'comint-highlight-prompt
+                             (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                        :legacy-faces)))))))))))
+
 (ert-deftest emacsvox-comint-output-preserves-the-filters-mask ()
   "Protect filtered text before buffering, speaking and recording it."
   (dolist (case '((8 "MangoSample" "") (8192 "MangoSample" "")

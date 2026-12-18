@@ -200,12 +200,38 @@ FACTS describe the object or event, and OCCASION describes the interaction."
      (when icon (emacsvox-icon icon))
      (apply function arguments))))
 
+(defun emacsvox-comint--output-text (text)
+  "Omit Comint's temporary prompt highlighting from confirmed output TEXT.
+Comint marks the last unfinished line as a prompt.  That can include
+part of a word from a previous chunk or all the text before a prompt."
+  (let (copy)
+    (pcase-dolist (`(,start ,end ,props) (object-intervals text))
+      (let ((face (plist-get props 'font-lock-face)))
+        (when (or (eq face 'comint-highlight-prompt)
+                  (and (consp face) (memq 'comint-highlight-prompt face)))
+          (unless copy (setq copy (copy-sequence text)))
+          (add-text-properties
+           start end
+           (list 'font-lock-face (and (consp face) (remq 'comint-highlight-prompt face))
+                 emacsvox-aural-source-faces-property
+                 (emacsvox-aural--normalize-source-face-records
+                  (cl-remove-if
+                   (lambda (record)
+                     (and (eq (plist-get record :source) 'text-property)
+                          (eq (plist-get record :property) 'font-lock-face)
+                          (eq (plist-get record :face) 'comint-highlight-prompt)))
+                   (plist-get props emacsvox-aural-source-faces-property))))
+           copy))))
+    (or copy text)))
+
 (defun emacsvox-comint--submit
     (content facts occasion &optional icon icon-phase)
   "Submit CONTENT with FACTS and OCCASION as one aural transaction.
 When ICON is non-nil, preserve it in ICON-PHASE, which defaults to `before'."
   (emacsvox-aural-submit
-   content
+   (if (eq (plist-get facts :role) 'command-output)
+       (emacsvox-comint--output-text content)
+     content)
    :facts facts
    :module (emacsvox-comint--module)
    :occasion occasion
@@ -971,7 +997,10 @@ When CLEARING, keep an uncertain final line as Comint does."
   ;; can be on the command itself.
   (when (ems-interactive-p 'comint-show-output)
     (if-let* ((range (emacsvox-comint--output-range)))
-        (let ((emacsvox-show-point t))
+        (let ((emacsvox-show-point t)
+              (emacsvox-aural-source-annotation-functions
+               (cons #'emacsvox-comint--output-text
+                     emacsvox-aural-source-annotation-functions)))
           (emacsvox-comint--call-with-aural-presentation
            (emacsvox-comint-facts
             'command-output 'focus-entered 'output-navigation)
