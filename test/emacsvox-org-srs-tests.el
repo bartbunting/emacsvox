@@ -181,6 +181,36 @@
           (should (eq org-srs-item-confirm
                       #'org-srs-item-confirm-command)))))))
 
+(ert-deftest emacsvox-org-srs-reveal-reads-the-unfolded-answer-once ()
+  "Run Org SRS confirmation with its own Front and Back subheadings."
+  (skip-unless (locate-library "org-srs-item-card"))
+  (require 'org-srs-item-card)
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-test--activate-org-srs-mode)
+    (insert "* Australia\n** Front\nCapital city?\n** Back\nCanberra\n")
+    (goto-char (point-min))
+    (let ((emacsvox-org-srs--session-active-p nil)
+          (emacsvox-org-srs--pending-result nil)
+          (emacsvox-org-srs-announce-pending-count nil)
+          (org-srs-item-confirm #'org-srs-item-confirm-command)
+          (answer (save-excursion (search-forward "Canberra") (1- (point)))))
+      (setq-local org-srs-review-item '((card back)))
+      (setq-local org-srs-review-continue-hook '(t))
+      (let ((question (emacsvox-test--command-output
+                       (lambda () (interactive) (org-srs-item-review 'card 'back)))))
+        (should (string-search "Capital city" (car question)))
+        (should-not (string-search "Canberra" (car question))))
+      (should (invisible-p answer))
+      (pcase-let* ((`(,wire (,plan) ,history . ,_)
+                    (emacsvox-test--command-output (key-binding (kbd "C-c C-c"))))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should-not (invisible-p answer))
+        (should (string-search "Canberra" wire))
+        (should (string-search "Canberra" history))
+        (should-not (string-search "Capital city" wire))
+        (should (equal (plist-get facts :events) '(learning-answer-revealed)))))))
+
 (ert-deftest emacsvox-org-srs-reveal-speaks-only-the-answer ()
   "Answer reveal produces one ordered semantic answer submission."
   (with-temp-buffer

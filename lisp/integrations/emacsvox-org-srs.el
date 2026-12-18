@@ -66,7 +66,7 @@
 (declare-function org-srs-time-now "org-srs-time" () t)
 
 (defvar org-srs-item-before-confirm-hook)
-(defvar org-srs-item-after-review-hook)
+(defvar org-srs-item-after-confirm-hook)
 (defvar org-srs-item-confirm)
 (defvar org-srs-review-after-rate-hook)
 (defvar org-srs-review-continue-hook)
@@ -498,8 +498,10 @@ When ANSWER-P is non-nil, return the revealed answer."
                #'org-srs-review-message-review-done)
   (add-hook 'org-srs-item-before-confirm-hook
             #'emacsvox-org-srs--before-confirm)
-  (add-hook 'org-srs-item-after-review-hook
-            #'emacsvox-org-srs--after-review)
+  ;; With command confirmation, the after-review hook can run before
+  ;; the card is unfolded.  Read the answer after the item's own hooks.
+  (add-hook 'org-srs-item-after-confirm-hook
+            #'emacsvox-org-srs--after-review 80)
   (add-hook 'org-srs-review-after-rate-hook
             #'emacsvox-org-srs--after-rate)
   (add-hook 'org-srs-review-finish-hook #'emacsvox-org-srs--finish)
