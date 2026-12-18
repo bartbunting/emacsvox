@@ -88,7 +88,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1788 commands and 277 options.
+This chapter documents a total of 1788 commands and 278 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -5476,6 +5476,29 @@ Speak the current sound-pack column title and value.
 Immutable submission context, semantic text properties, source formatting
 records, and data-only face snapshots captured before speech text enters a
 scratch buffer.  This module does not compile or queue presentations.
+
+@subsection emacsvox-aural-source Options
+
+@defvar {User Option} emacsvox-folded-content-feedback
+@verbatim
+How to indicate folded text in Org and Markdown table readings.
+By default, play the ellipses sound once if the reading skips text.
+Also say “Hidden text” for a value that is entirely folded.  Choose
+speech or both to hear that phrase at each gap in a value too.
+
+The sound choice omits the phrase while auditory icons are on.
+With icons off, a fully folded value always says “Hidden text”.
+This setting leaves copying and ordinary line reading unchanged.
+@end verbatim
+
+Default Value:
+@verbatim
+
+automatic
+
+@end verbatim
+
+@end defvar
 
 @node emacsvox-aural-spatial
 @section emacsvox-aural-spatial

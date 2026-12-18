@@ -269,9 +269,21 @@ Capture only the cells we read, leaving rendered adapters alone."
       (save-match-data
         ;; Expand masks before a string of stars can become emphasis.
         (let* ((source (emacsvox-aural-source-substring (car span) (cdr span)))
-               (text (funcall clean (string-trim (emacsvox-aural--describe-passwords source)))))
+               (value (funcall clean (string-trim (emacsvox-aural--describe-passwords source))))
+               (text (emacsvox-aural--describe-folds value)))
           (if face (emacsvox-table-reader--title-face text face) text)))
     value))
+
+(defun emacsvox-table-reader--sentence (parts)
+  "Join PARTS without saying punctuation around sound-only values."
+  (let* ((spoken (seq-remove (lambda (part)
+                               (eq 'cue-only (get-text-property 0 'emacsvox-aural--folded part)))
+                             parts))
+         (text (if spoken (concat (string-join spoken ", ") ".") (copy-sequence " "))))
+    (unless (= (length parts) (length spoken))
+      ;; Keep the cue on the sentence even if all the values were omitted.
+      (put-text-property 0 1 'emacsvox-aural--folded t text))
+    text))
 
 (defun emacsvox-table-reader--cell-speech (cell)
   "Format semantic table CELL according to the table speech options."
@@ -297,7 +309,7 @@ Capture only the cells we read, leaving rendered adapters alone."
          (parts (if (eq emacsvox-table-reader-data-position 'first)
                     (cons data titles)
                   (append titles (list data)))))
-    (concat (mapconcat #'identity parts ", ") ".")))
+    (emacsvox-table-reader--sentence parts)))
 
 (defun emacsvox-table-reader--context-speech (cell)
   "Format the position and dimensions of semantic table CELL."
@@ -335,7 +347,7 @@ Capture only the cells we read, leaving rendered adapters alone."
 (defun emacsvox-table-reader--leading-title-speech (title face)
   "Format leading table TITLE with FACE, or return nil when it is blank."
   (when-let* ((title (emacsvox-table-reader--title title face "")))
-    (concat title ".")))
+    (emacsvox-table-reader--sentence (list title))))
 
 (defun emacsvox-table-reader--row-speech (cell)
   "Format the logical table row containing semantic CELL."
@@ -620,6 +632,26 @@ Rendered adapters retain their own mapping and are never cached here.")
   "Return the current cell or reject navigation outside a supported table."
   (or (emacsvox-table-reader--snapshot)
       (user-error "Not in a supported table")))
+
+(declare-function emacsvox-aural-submit "emacsvox-aural-submission")
+(declare-function emacsvox-aural-submit-actions "emacsvox-aural-submission")
+(declare-function emacsvox-aural-compatibility-icon "emacsvox-aural-submission")
+
+(defun emacsvox-table-reader--submit-source (text module facts occasion icon)
+  "Present source table TEXT for MODULE under FACTS and OCCASION with ICON.
+Indicate a fold only if it survived title selection and formatting."
+  (let* ((folded (text-property-not-all 0 (length text) 'emacsvox-aural--folded nil text))
+         (cues (delq nil (list icon (and folded (not (eq emacsvox-folded-content-feedback 'speech))
+                                         'ellipses))))
+         (args (list :module module :occasion occasion
+                     :facts (if folded
+                                (emacsvox-aural-merge-facts
+                                 facts '(:states (folded) :visibility folded))
+                              facts)
+                     :compatibility-actions (mapcar #'emacsvox-aural-compatibility-icon cues))))
+    (if (string-blank-p text)
+        (apply #'emacsvox-aural-submit-actions args)
+      (apply #'emacsvox-aural-submit text args))))
 
 (defun emacsvox-table-reader--submit (text occasion presentation icon &optional cell)
   "Submit TEXT, OCCASION, PRESENTATION and ICON with the selected CELL's facts."

@@ -4105,7 +4105,7 @@ Formulas are not evaluated.  Unrecognized syntax remains literal."
       (setq facts (cl-loop for (key value) on facts by #'cddr
                            unless (eq key :org-table-presentation)
                            append (list key value))))
-    (emacsvox-org--submit-text text facts occasion icon)))
+    (emacsvox-table-reader--submit-source text 'org facts occasion icon)))
 
 (setf (alist-get 'org-mode emacsvox-table-reader--adapters)
       '(emacsvox-org--table-snapshot emacsvox-org--table-submit))

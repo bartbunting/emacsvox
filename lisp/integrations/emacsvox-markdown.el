@@ -1486,13 +1486,12 @@ literal; cell values are never truncated to their displayed width."
 
 (defun emacsvox-markdown--table-submit (text occasion _presentation icon)
   "Submit reader TEXT with Markdown semantics under OCCASION and ICON."
-  (emacsvox-aural-submit
-   text :module 'markdown :occasion occasion
-   :facts (list :role 'markdown-table-row
-                :events (list (if (eq occasion 'state-change)
-                                  'state-changed 'focus-entered))
-                :markdown-navigation-kind 'structural)
-   :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
+  (emacsvox-table-reader--submit-source
+   text 'markdown
+   (list :role 'markdown-table-row
+         :events (list (if (eq occasion 'state-change) 'state-changed 'focus-entered))
+         :markdown-navigation-kind 'structural)
+   occasion icon))
 
 (setf (alist-get 'markdown-mode emacsvox-table-reader--adapters)
       '(emacsvox-markdown--table-snapshot emacsvox-markdown--table-submit))

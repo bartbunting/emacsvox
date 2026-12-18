@@ -144,6 +144,21 @@ occasion, or a new queued icon changes.")
   'emacsvox-aural-source-faces
   "Text property holding an authoritative named source-face snapshot.")
 
+(defcustom emacsvox-folded-content-feedback 'automatic
+  "How to indicate folded text in Org and Markdown table readings.
+By default, play the ellipses sound once if the reading skips text.
+Also say “Hidden text” for a value that is entirely folded.  Choose
+speech or both to hear that phrase at each gap in a value too.
+
+The sound choice omits the phrase while auditory icons are on.
+With icons off, a fully folded value always says “Hidden text”.
+This setting leaves copying and ordinary line reading unchanged."
+  :type '(choice (const :tag "Sound, with words for a fully folded value" automatic)
+                 (const :tag "Sound" sound)
+                 (const :tag "Speech" speech)
+                 (const :tag "Sound and speech" both))
+  :group 'emacsvox-aural)
+
 (defconst emacsvox-aural-source-invisible-property
   'emacsvox-aural-source-invisible
   "Text property recording effective source invisibility.
@@ -300,6 +315,30 @@ speech strings can still carry EWW form properties without a position."
        ('hidden "hidden text")
        (_ "hidden password")))
    t))
+
+(defun emacsvox-aural--describe-folds (text)
+  "Omit folded spans from captured TEXT and mark the result for one cue.
+Call this after removing markup so unused syntax does not signal a fold.
+A fully folded value marked `cue-only' still occupies a logical cell."
+  (let ((property emacsvox-aural-source-invisible-property))
+    (if (not (text-property-not-all 0 (length text) property nil text))
+        text
+      (let* ((visible (string-trim (emacsvox-aural--replace-property-runs
+                                    text property (lambda (_ _length) " "))))
+             (full (string-empty-p visible))
+             (result
+              (cond
+               (full (copy-sequence "Hidden text"))
+               ((memq emacsvox-folded-content-feedback '(speech both))
+                (string-trim (emacsvox-aural--replace-property-runs
+                              text property (lambda (_ _length) "Hidden text") t)))
+               (t visible))))
+        (put-text-property 0 (length result) 'emacsvox-aural--folded
+                           (if (and full (eq emacsvox-folded-content-feedback 'sound)
+                                    (emacsvox-aural-icons-enabled-p))
+                               'cue-only t)
+                           result)
+        result))))
 
 (defun emacsvox-aural-transform-source-text (text)
   "Apply the current mode-specific source transformation to TEXT."
