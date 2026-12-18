@@ -11135,6 +11135,18 @@ With QUOTE, use the semi-character quoted input command."
              (setq emacsvox-eat--interpretation-paused nil emacsvox-eat-autospeak t))
            '(:key up) "echo hello" '(:wait 100) '(:speech "echo hello")))))
 
+(ert-deftest emacsvox-eat-vim-first-key-after-mux-command ()
+  "A refresh belongs to tmux even when the editor has not repainted."
+  (emacsvox-eat-test--replay
+   40 5
+   (list "\e[?1049h\e[Hfirst\r\nsecond\e[4;23H1,1           All\e[5;1H[work] 0:one*\e[H"
+         '(:wait 100) '(:speech)
+         (lambda () (emacsvox-eat--set-application-profile 'vim))
+         '(:key ?\C-b) '(:key ?r) '(:wait 120) '(:speech "Refresh requested")
+         (lambda () (should-not emacsvox-eat--vim-keys))
+         '(:key ?j) "\e[4;23H2,1\e[2;1H" '(:wait 100) '(:speech "second")
+         '(:sent "\C-brj"))))
+
 (ert-deftest emacsvox-eat-automatic-vim-same-reader ()
   "Clear the manual selection but do not repeat Vim between editors."
   (emacsvox-eat-test--replay
@@ -11587,6 +11599,24 @@ With QUOTE, use the semi-character quoted input command."
     (should (equal (send "\e[1;11H") '("blue")))
     (should-not (send "\e[1;11H"))
     (should (equal (send "\e[1;11Hlue gold\e[K\e[1;11H" ?x) '(?b)))))
+
+(ert-deftest emacsvox-eat-vim-failed-send-keeps-the-last-confirmed-mode ()
+  "An undelivered Insert key cannot change Normal evidence or start a timer."
+  (emacsvox-eat-test--with-vim
+    (send "\e[2;1H" ?j)
+    (should emacsvox-eat--vim-normal-evidence)
+    (let (observed)
+      (should-error
+       (emacsvox--advice-eat-self-input-around
+        (lambda (count key)
+          (setq observed (list count key emacsvox-eat--vim-keys emacsvox-eat--vim-expiry emacsvox-eat--vim-normal-evidence))
+          (error "Failed send"))
+        1 ?i))
+      (should (equal observed '(1 ?i nil nil t))))
+    (should emacsvox-eat--vim-normal-evidence)
+    (should-not emacsvox-eat--vim-keys)
+    (should-not emacsvox-eat--vim-expiry)
+    (should (equal (send "\e[H" ?k) '("alpha one")))))
 
 (ert-deftest emacsvox-eat-vim-terminal-input-keys ()
   "Forward graphical Escape and word arrows only in Vim terminal input maps."

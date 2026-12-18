@@ -43,7 +43,6 @@
 (autoload 'emacsvox-eat--vim-unchanged-input-p "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-shell-return-p "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-reset "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-install-input-keys "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-entry-prompt "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-forget-input "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-record-key "emacsvox-eat-vim")
@@ -247,13 +246,22 @@ Only observe the delivered input, never send a second key."
                (t (emacsvox-eat--mux-prefix-command binding event path (butlast (cdr prefix)))))))
           t)))))
 
+(defun emacsvox-eat--accept-profile-key (event count screen)
+  "Give a delivered EVENT with COUNT to the profile that owned SCREEN."
+  (when (and (eq emacsvox-eat-application-profile 'vim) (not emacsvox-eat--vim-suspended))
+    (emacsvox-eat--vim-record-key event count screen)
+    (emacsvox-eat--vim-after-send)))
+
 (defun emacsvox-eat--delivered-control-key (event action count)
   "Follow delivered EVENT and ACTION with COUNT through the visible levels.
 Return the path to settle even if this control produces no redraw."
   (unless (emacsvox-eat--mux-pane-key event count)
     (if-let* ((control (emacsvox-eat--mux-input-control)))
         (emacsvox-eat--mux-control-key control event action count)
-      (emacsvox-eat--notice-motion event count)))
+      ;; A confirmed prefix consumes its key without changing the display.
+      ;; Only the level that received the key can claim its next redraw.
+      (unless (emacsvox-eat--notice-motion event count)
+        (emacsvox-eat--commit-input))))
   (cond
    ((plist-get emacsvox-eat--mux-request :origin) (emacsvox-eat--mux-path emacsvox-eat--mux-request))
    ((plist-get emacsvox-eat--mux-request :label) (emacsvox-eat--mux-path (plist-get emacsvox-eat--mux-request :control)))))
@@ -431,7 +439,6 @@ A Terminal override still needs to observe when the application ends."
 (defun emacsvox-eat--activate-profile (profile)
   "Give PROFILE the next input without carrying keys between readers."
   (unless (and (eq profile emacsvox-eat-application-profile) (not emacsvox-eat--vim-suspended))
-    (when (eq profile 'vim) (emacsvox-eat--vim-install-input-keys))
     (emacsvox-eat--vim-reset)
     ;; Recognising the editor completes the launch.  Interrupting it
     ;; instead would suppress the first announcement.

@@ -67,28 +67,8 @@
 (defconst emacsvox-eat--vim-input-timeout 3.0
   "Seconds to associate input with an SSH redraw, without polling.")
 
-(declare-function eat-self-input "eat" (n &optional event))
 (defvar emacsvox-eat-application-profile)
 (defvar emacsvox-eat-verbosity)
-
-(defun emacsvox-eat--vim-escape ()
-  "Send one Escape through EAT's normal input path."
-  (interactive)
-  (eat-self-input 1 27))
-
-(defun emacsvox-eat--vim-install-input-keys ()
-  "Route physical Escape and Control word arrows in Vim terminal input modes.
-Keep existing explicit bindings and leave the ASCII Meta prefix available."
-  (dolist (symbol '(eat-semi-char-mode-map eat-char-mode-map
-                    eat-eshell-semi-char-mode-map eat-eshell-char-mode-map))
-    (when-let* ((map (and (boundp symbol) (symbol-value symbol))))
-      (dolist (binding '(([escape] . emacsvox-eat--vim-escape)
-                         ([C-left] . eat-self-input) ([C-right] . eat-self-input)))
-        (unless (lookup-key map (car binding))
-          (define-key map (car binding)
-                      (list 'menu-item "" (cdr binding) :filter
-                            (lambda (command)
-                              (when (eq emacsvox-eat-application-profile 'vim) command)))))))))
 
 (defun emacsvox-eat--vim-forget-input ()
   "Discard keys and their original screen."

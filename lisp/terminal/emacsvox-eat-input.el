@@ -455,8 +455,30 @@ NO-NEWLINE and edits before the terminal end leave speech running."
     emacsvox-eat--history-navigation-targets))
   "EAT targets and native around-advice used for bounded input state.")
 
+(declare-function eat-self-input "eat" (n &optional event))
+
+(defun emacsvox-eat--vim-escape ()
+  "Send one Escape through EAT's normal input path."
+  (interactive)
+  (eat-self-input 1 27))
+
+(defun emacsvox-eat--vim-install-input-keys ()
+  "Route physical Escape and Control word arrows in Vim terminal input modes.
+Keep existing explicit bindings and leave the ASCII Meta prefix available."
+  (dolist (symbol '(eat-semi-char-mode-map eat-char-mode-map
+                    eat-eshell-semi-char-mode-map eat-eshell-char-mode-map))
+    (when-let* ((map (and (boundp symbol) (symbol-value symbol))))
+      (dolist (binding '(([escape] . emacsvox-eat--vim-escape)
+                         ([C-left] . eat-self-input) ([C-right] . eat-self-input)))
+        (unless (lookup-key map (car binding))
+          (define-key map (car binding)
+                      (list 'menu-item "" (cdr binding) :filter
+                            (lambda (command)
+                              (when (eq emacsvox-eat-application-profile 'vim) command)))))))))
+
 (defun emacsvox-eat--install-advice ()
   "Install native advice after the optional Eat package loads."
+  (emacsvox-eat--vim-install-input-keys)
   ;; Earlier EAT versions ignore this event in line mode.
   (when (and (boundp 'eat-line-mode-map)
              (eq (lookup-key eat-line-mode-map [xterm-paste]) 'xterm-paste)
@@ -549,7 +571,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
       (when (and (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--vim-suspended)
                  (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
         (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
-        (emacsvox-eat--vim-record-key event count emacsvox-eat--screen-snapshot)))
+        (emacsvox-eat--when-delivered #'emacsvox-eat--accept-profile-key event count emacsvox-eat--screen-snapshot)))
      ((emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
       (emacsvox-eat--cancel-completion)
       (emacsvox-eat--cancel-deletion)
@@ -624,11 +646,9 @@ text.  Only unambiguous deletion keys can give a cue on their own."
                 completed t))
       (if (and completed (not (emacsvox-eat--check-origin)))
           (progn
-            (emacsvox-eat--commit-input)
             (emacsvox-eat--commit-deletion serial)
             (when-let* ((path (emacsvox-eat--delivered-control-key event action count)))
-              (emacsvox-eat--mux-await-result path))
-            (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
+              (emacsvox-eat--mux-await-result path)))
         (emacsvox-eat--cancel-terminal-action)))
     result))
 
