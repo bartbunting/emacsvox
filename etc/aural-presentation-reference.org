@@ -286,16 +286,16 @@ Operational semantic contract version: =1=.
 | =learning-item= | =role= | =org-srs= | - | - | - | - | - | =navigation=, =state-change=, =notification=, =inspection=, =edit= | =before=, =content=, =after= | - | A question and answer reviewed through spaced repetition |
 | =learning-item-created= | =event= | =org-srs= | - | =learning-item= | - | - | - | =edit=, =state-change=, =notification= | =before=, =content=, =after= | - | A spaced-repetition item was created |
 | =learning-item-kind= | =attribute= | =org-srs= | =card=, =cloze= | =learning-item= | - | - | - | - | - | - | The presentation form of a spaced-repetition item |
-| =learning-item-postponed= | =event= | =org-srs= | - | =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A learning item was postponed |
-| =learning-item-rated= | =event= | =org-srs= | - | =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A learning item was rated and rescheduled |
-| =learning-item-suspended= | =event= | =org-srs= | - | =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A learning item was suspended |
+| =learning-item-postponed= | =event= | =org-srs= | - | =learning-session=, =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A learning item was postponed |
+| =learning-item-rated= | =event= | =org-srs= | - | =learning-session=, =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A learning item was rated and rescheduled |
+| =learning-item-suspended= | =event= | =org-srs= | - | =learning-session=, =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A learning item was suspended |
 | =learning-next-interval= | =attribute= | =org-srs= | =integer= | =learning-session=, =learning-item= | - | - | - | - | - | - | Seconds until the learning item is next due |
 | =learning-pending-count= | =attribute= | =org-srs= | =integer= | =learning-session=, =learning-item= | - | - | - | - | - | - | Number of learning items remaining in the review session |
 | =learning-phase= | =attribute= | =org-srs= | =question=, =answer=, =result= | =learning-session=, =learning-item= | - | - | - | - | - | - | The current stage of a spaced-repetition review |
 | =learning-question-presented= | =event= | =org-srs= | - | =learning-item= | - | - | - | =navigation=, =state-change=, =notification= | =before=, =content=, =after= | - | A learning item's question was presented |
 | =learning-rating= | =attribute= | =org-srs= | =again=, =hard=, =good=, =easy= | =learning-session=, =learning-item= | - | - | - | - | - | - | The recalled difficulty assigned to a learning item |
-| =learning-rating-redone= | =event= | =org-srs= | - | =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A previously undone learning-item rating was restored |
-| =learning-rating-undone= | =event= | =org-srs= | - | =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | The most recent learning-item rating was undone |
+| =learning-rating-redone= | =event= | =org-srs= | - | =learning-session=, =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A previously undone learning-item rating was restored |
+| =learning-rating-undone= | =event= | =org-srs= | - | =learning-session=, =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | The most recent learning-item rating was undone |
 | =learning-session= | =role= | =org-srs= | - | - | - | - | - | =state-change=, =notification=, =inspection= | =before=, =content=, =after= | - | A spaced-repetition review session |
 | =learning-session-finished= | =event= | =org-srs= | - | =learning-session= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A spaced-repetition review session finished |
 | =learning-session-started= | =event= | =org-srs= | - | =learning-session=, =learning-item= | - | - | - | =state-change=, =notification= | =before=, =content=, =after= | - | A spaced-repetition review session started |

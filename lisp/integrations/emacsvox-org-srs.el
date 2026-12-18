@@ -425,7 +425,8 @@ accessible text.  Neither should follow movement away from the item."
          (facts
           (append
            (list :role 'learning-session
-                 :events '(learning-session-finished)
+                 :events (delq nil (list 'learning-session-finished
+                                         (plist-get pending :event)))
                  :learning-phase 'result)
            (let ((rating (plist-get pending :rating)))
              (when rating (list :learning-rating rating)))
