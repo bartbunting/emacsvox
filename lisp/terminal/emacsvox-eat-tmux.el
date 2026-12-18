@@ -560,17 +560,39 @@ even another chooser.  Keep no unselected names or paste summaries."
                (push i tags))))
     (list :tags tags :preview preview :sort order)))
 
+(defun emacsvox-eat--tmux-list-cover-p (raw menu)
+  "Whether RAW still resembles a requested chooser or popup MENU.
+A preview can set the zoom flag and a popup can hide a divider.
+Neither proves that a particular item is selected."
+  (let ((rows (plist-get raw :rows)))
+    (if menu
+        (seq-some (lambda (line)
+                    (string-match-p
+                     (rx "│" (+ blank) (+ (not (any "│"))) " (" (+ (not (any ")│"))) ")" (+ blank) "│")
+                     line))
+                  rows)
+      (when-let* ((area (emacsvox-eat--application-area raw))
+                  (first (nth (plist-get area :top) rows)))
+        (or (string-match-p (rx string-start "(" (+ alnum) ")" (+ blank) (not blank)) first)
+            ;; The temporary zoom can arrive before the first item.
+            (and (string-blank-p first) (emacsvox-eat--tmux-zoomed-p raw area)))))))
+
 (defun emacsvox-eat--tmux-list (raw prior request)
-  "Recognise the selected item in RAW for a new REQUEST or continuing PRIOR list."
-  (when-let* ((kind (or (plist-get request :command) (plist-get prior :parent) (plist-get prior :kind)))
+  "Recognise a list item or a pending cover in RAW for REQUEST or PRIOR."
+  (when-let* ((kind (or (plist-get request :command) (plist-get prior :candidate)
+                         (plist-get prior :parent) (plist-get prior :kind)))
               (title (alist-get kind emacsvox-eat--tmux-lists)))
     (let* ((menu (memq kind '(window-menu pane-menu)))
            (line (emacsvox-eat--tmux-highlighted-item raw menu)))
-      (when-let* ((line) (item (if menu (emacsvox-eat--tmux-menu-item kind line)
-                                 (emacsvox-eat--tmux-chooser-item kind line))))
-        (append (list :kind kind :title title :line (plist-get raw :cursor-row)) item
-                (if menu (list :mark (emacsvox-eat--tmux-mark raw))
-                  (emacsvox-eat--tmux-list-details raw kind)))))))
+      (if-let* ((line) (item (if menu (emacsvox-eat--tmux-menu-item kind line)
+                               (emacsvox-eat--tmux-chooser-item kind line))))
+          (append (list :kind kind :title title :line (plist-get raw :cursor-row)) item
+                  (if menu (list :mark (emacsvox-eat--tmux-mark raw))
+                    (emacsvox-eat--tmux-list-details raw kind)))
+        ;; A restored application can itself start with a numbered row.
+        (when (and (not (memq (plist-get request :key) '(?q ?\e escape ?\C-c ?\C-g)))
+                   (emacsvox-eat--tmux-list-cover-p raw menu))
+          (list :kind 'pending-list :candidate kind :text (concat title " requested")))))))
 
 (defun emacsvox-eat--tmux-preview-line (raw control)
   "Read one visible preview line when RAW identifies CONTROL's buffer by name."
@@ -884,6 +906,8 @@ the result of a destructive command."
   (cond
    ((eq (plist-get control :kind) 'confirm)
     (list 'tmux-question (plist-get control :text) 'ask-short-question))
+   ((eq (plist-get control :kind) 'pending-list)
+    (unless prior (list 'tmux-request (plist-get control :text))))
    ((plist-get control :unconfirmed) (list 'tmux-request (plist-get control :text)))
    ((memq (plist-get control :kind) '(numbers clock))
     (list 'tmux-control (plist-get control :text) (if (eq (plist-get control :kind) 'clock) 'time 'item)))

@@ -4690,6 +4690,25 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
                     "\e[8;1H│ PRIVATE SECOND LINE                  │"))
           (format "\e[%d;1H" (1+ selected))))
 
+(ert-deftest emacsvox-eat-tmux-chooser-without-hidden-cursor ()
+  "Leave the chooser for review until the hidden cursor confirms a selection."
+  (let* ((split (emacsvox-eat-test--pane 'tmux-h '("work$ ") "PRIVATE" t))
+         (tree '("(0) - main: 2 windows (attached)" "(1) └─> + 0: bash*Z"))
+         (open (emacsvox-eat-test--tmux-list tree 1)))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" split) '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?w) (concat open "\e[?25h") '(:wait 110)
+           '(:speech "Windows requested") '(:icons)
+           '(:key up) (concat (emacsvox-eat-test--tmux-list tree 0) "\e[?25h")
+           '(:wait 110) '(:speech)
+           '(:key ?q) split '(:wait 110) '(:speech) '(:icons)
+           '(:key ?\C-b) '(:key ?w) (concat open "\e[?25h") '(:wait 110)
+           '(:speech "Windows requested")
+           "\e[?25l" '(:wait 110) '(:speech "Windows. Window 0, bash, collapsed")
+           '(:key ?q) (concat "\e[?25h" split) '(:wait 110) '(:speech "Windows closed")
+           '(:sent "\C-bw\e[Aq\C-bwq")))))
+
 (ert-deftest emacsvox-eat-tmux-window-chooser ()
   "Speak the chosen window or pane, suppress the temporary zoom and restore the split."
   (let* ((split (emacsvox-eat-test--pane 'tmux-h '("work$ ") "PRIVATE" t))
