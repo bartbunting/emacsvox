@@ -876,13 +876,14 @@ before its separate error process closes the diagnostics buffer."
 
 (defun emacsvox-notmuch--tree-feedback ()
   "Speak the selected Tree row and its relationship in one presentation."
-  (when (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded))
+  (when (eq major-mode 'notmuch-tree-mode)
     (if-let* ((message (notmuch-tree-get-message-properties)))
         (let* ((headers (plist-get message :headers))
                (sender (emacsvox-notmuch--tree-sender (plist-get headers :From)))
                (kind (plist-get message :emacsvox-reply-kind))
                (parent (emacsvox-notmuch--tree-sender (plist-get message :emacsvox-reply-to)))
-               (state (emacsvox-notmuch--tree-branch-state message))
+               (state (unless notmuch-tree-unthreaded
+                        (emacsvox-notmuch--tree-branch-state message)))
                (context
                 (cond
                  (parent
@@ -890,12 +891,13 @@ before its separate error process closes the diagnostics buffer."
                  ((eq kind 'sibling) (if sender "another reply" "Another reply"))
                  (kind (if sender "reply" "Reply"))
                  ((memq 'subject emacsvox-notmuch-search-result-fields)
-                  (emacsvox-notmuch--format-show-field 'subject message)))))
+                  (emacsvox-notmuch--format-show-field 'subject message))))
+               (row (string-join
+                     (delq nil (list (or sender (unless context "Message")) context state))
+                     emacsvox-notmuch-search-field-separator)))
           (emacsvox-notmuch--submit-content
-           (emacsvox-notmuch--tree-describe
-            (string-join (delq nil (list (or sender (unless context "Message")) context state))
-                         emacsvox-notmuch-search-field-separator)
-            message)
+           (if notmuch-tree-unthreaded row
+             (emacsvox-notmuch--tree-describe row message))
            (emacsvox-notmuch-message-facts message 'focus-entered) 'navigation
            (append (emacsvox-notmuch--leading-compatibility-actions
                     (emacsvox-notmuch--tree-fold-icon state))

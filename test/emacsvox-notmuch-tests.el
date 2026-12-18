@@ -3606,6 +3606,44 @@ Return the beginning of the inserted row."
                                (string-search "End of search results." text))))))
             (when (buffer-live-p parser) (kill-buffer parser))))))))
 
+(ert-deftest emacsvox-notmuch-tree-unthreaded-navigation ()
+  "The flat list uses actual status, sender and subject without tree levels."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (setq-local notmuch-tree-unthreaded t)
+      (let ((notmuch-tree-target-msg "found")
+            (emacsvox-speak-messages nil)
+            (emacsvox-notmuch-search-result-fields '(authors subject))
+            (emacsvox-notmuch-search-status-icons
+             '(("unread" . mail-unread) ("flagged" . mark-object))))
+        (let ((inhibit-read-only t))
+          (notmuch-tree-insert-forest
+           '((((:id "a" :match t :date_relative "today"
+                :headers (:From "Alice <a@example.org>" :Subject "Coffee"))))
+             (((:id "b" :match t :date_relative "today" :tags ("unread" "flagged")
+                :headers (:From "Ben <b@example.org>" :Subject "Lunch")))))))
+        (goto-char (point-min))
+        (dolist (step '(("n" "b" "Ben" "Lunch") ("P" "a" "Alice" "Coffee")
+                        ("N" "b" "Ben" "Lunch") ("p" "a" "Alice" "Coffee")))
+          (pcase-let* ((`(,key ,id ,name ,subject) step)
+                       (`(,wire ,plans ,history ,_)
+                        (emacsvox-test--command-output (key-binding key)))
+                       (facts (and plans (emacsvox-aural-concrete-plan-facts (car plans)))))
+            (should (equal id (notmuch-tree-get-message-id t)))
+            (should (= 1 (length plans)))
+            (should (string-search (concat "q {" name " ") wire))
+            (should (string-search (concat "q {" subject " ") wire))
+            (should-not (string-match-p "^q .*\\(?:Tree\\|Level\\|replying to\\)" wire))
+            (should (eq (equal id "b") (and (string-search "/mail-unread." wire) t)))
+            (should (eq (equal id "b") (and (string-search "/mark-object." wire) t)))
+            (should (equal '(focus-entered) (plist-get facts :events)))
+            (should (eq (equal id "b") (and (memq 'flagged (plist-get facts :states)) t)))
+            (should (string-search subject history))))))))
+
 (ert-deftest emacsvox-notmuch-tree-speaks-reply-relationships ()
   "Real Tree keys speak each selected row once, with its actual parent."
   (require 'notmuch-tree)
