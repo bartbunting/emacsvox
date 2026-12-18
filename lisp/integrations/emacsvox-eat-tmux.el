@@ -36,13 +36,8 @@
 (require 'emacsvox-eat-presentation)
 (eval-when-compile (require 'cl-lib))
 
-(defvar-local emacsvox-eat--tmux-request nil
-  "Most recent delivered action in a recognised tmux window.")
-
 (defvar emacsvox-eat--navigation-timeout)
 (defvar emacsvox-eat--update-serial)
-(declare-function ems-canonicalize-key-description "emacsvox-advice-help" (desc))
-
 (defconst emacsvox-eat--tmux-bindings
   '((?x confirm "Pane confirmation") (?& confirm "Window confirmation")
     (?: command "tmux command") (?, rename-window "Rename window")
@@ -87,12 +82,6 @@ request label.  A binding alone never proves a change took place.")
   (if (and (integerp event) (<= ?0 event ?9))
       (list event 'window (format "Window %c" event))
     (assq (if (eq event 'deletechar) 'delete event) emacsvox-eat--tmux-bindings)))
-
-(defun emacsvox-eat--tmux-current-request ()
-  "Return this terminal's most recent action while it can still explain a redraw."
-  (when (and emacsvox-eat--tmux-request
-             (<= (float-time) (plist-get emacsvox-eat--tmux-request :deadline)))
-    emacsvox-eat--tmux-request))
 
 (defun emacsvox-eat--tmux-mark (raw)
   "Return the mark flag of the current window in RAW or nil if unknown."
@@ -200,19 +189,13 @@ copy-mode search retains the view to return to when it closes."
     (cond ((nth 5 location) (length (nth 5 location)))
           ((equal (nth 3 location) '(0 . 0)) 1))))
 
-(defun emacsvox-eat--tmux-key-name (key)
-  "Name a printed tmux KEY with the ordinary Emacsvox key reader."
-  (cond ((fboundp 'ems-canonicalize-key-description) (ems-canonicalize-key-description key))
-        ((length= key 1) (string-trim (tts-char-to-speech (aref key 0))))
-        (t key)))
-
 (defun emacsvox-eat--tmux-binding-line (text)
   "Read one binding from tmux help TEXT, including punctuation keys."
   (let (case-fold-search)
     (when (string-match (rx string-start "C-b " (group (+ (not blank))) (+ blank)
                             (group (+ nonl)) string-end) text)
       (let ((key (match-string 1 text)) (description (match-string 2 text)))
-        (concat "control b " (emacsvox-eat--tmux-key-name key) ", " description)))))
+        (concat "control b " (emacsvox-eat--mux-key-name key) ", " description)))))
 
 (defconst emacsvox-eat--tmux-scroll-views
   '((bindings . "Key bindings") (copy . "Copy mode")
@@ -328,7 +311,7 @@ The standard Kill and Respawn entries run without a second prompt."
   (when (string-match (rx string-start (group (+ nonl)) (+ blank)
                           "(" (group (+ (not (any ")")))) ")" string-end) line)
     (let* ((label (string-trim-right (match-string 1 line)))
-           (key (emacsvox-eat--tmux-key-name (match-string 2 line)))
+           (key (emacsvox-eat--mux-key-name (match-string 2 line)))
            (warning (member label '("Kill" "Respawn")))
            (target (if (eq kind 'pane-menu) " pane" " window")))
       (list :text (concat label (when warning target) ", " key (when warning ". No confirmation"))
@@ -541,8 +524,8 @@ OLD and BEFORE are the preceding active and full displays.  Only a
 numbered tmux window can establish the position of its status row."
   (let* ((previous (or before old))
          (raw (or emacsvox-eat--outer-screen new))
-         (prior (plist-get old :tmux-control))
-         (request (emacsvox-eat--tmux-current-request)))
+         (prior (plist-get old :mux-control))
+         (request (emacsvox-eat--mux-current-request)))
     (if-let* ((new)
               (address (or (emacsvox-eat--tmux-status-address previous raw)
                            ;; A resize can displace the bar just as help
@@ -561,8 +544,8 @@ numbered tmux window can establish the position of its status row."
         (let ((panes (if prior (plist-get prior :panes)
                        (emacsvox-eat--tmux-pane-count (car (emacsvox-eat--window-locations old before t))))))
           (setq emacsvox-eat--outer-screen
-                (plist-put raw :tmux-control (list :row row :window id :kind (plist-get control :kind))))
-          (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer) :tmux-control
+                (plist-put raw :mux-control (list :row row :window id :kind (plist-get control :kind))))
+          (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer) :mux-control
                      (append control (list :row row :window id :origin origin :panes panes))))
       new)))
 
@@ -766,7 +749,7 @@ Never include job arguments, earlier shell output or the paste buffer."
   "Describe the settled VIEW in OUTER relative to ORIGIN.
 Prefer the rendered effect to an acknowledgement of REQUEST.  Only
 an UNCHANGED screen can justify a single-pane reply."
-  (let* ((control (plist-get view :tmux-control))
+  (let* ((control (plist-get view :mux-control))
          (prior (plist-get request :control))
          (key (plist-get request :key))
          (command (plist-get request :command))

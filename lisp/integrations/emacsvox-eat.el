@@ -33,6 +33,7 @@
 ;; - `emacsvox-eat-screen' owns screen snapshots and differences.
 ;; - `emacsvox-eat-layout' identifies active terminal regions and nested displays.
 ;; - `emacsvox-eat-tmux' follows tmux controls above the active pane.
+;; - `emacsvox-eat-gnu-screen' follows GNU Screen controls in the active region.
 ;; - `emacsvox-eat-focus' owns focus inference and navigation feedback.
 ;; - `emacsvox-eat-output' owns prompt boundaries and output collection.
 ;; - `emacsvox-eat-activity' coordinates actions across application redraws.

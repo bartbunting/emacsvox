@@ -39,8 +39,25 @@
 (defvar-local emacsvox-eat--pending-window-origin nil
   "Window identities and bounds before a move, without titles or contents.")
 
-(defvar-local emacsvox-eat--tmux-prefix nil
-  "Window identity and generation when EAT delivered the tmux prefix.")
+(defvar-local emacsvox-eat--mux-prefix nil
+  "Window identity and generation when EAT delivered a multiplexer prefix.")
+
+(defvar-local emacsvox-eat--mux-request nil
+  "Most recent delivered action in a recognised multiplexer window.")
+
+(declare-function ems-canonicalize-key-description "emacsvox-advice-help" (desc))
+
+(defun emacsvox-eat--mux-current-request ()
+  "Return this terminal's most recent action while it can still explain a redraw."
+  (when (and emacsvox-eat--mux-request
+             (<= (float-time) (plist-get emacsvox-eat--mux-request :deadline)))
+    emacsvox-eat--mux-request))
+
+(defun emacsvox-eat--mux-key-name (key)
+  "Name a printed KEY with the ordinary Emacsvox key reader."
+  (cond ((fboundp 'ems-canonicalize-key-description) (ems-canonicalize-key-description key))
+        ((length= key 1) (string-trim (tts-char-to-speech (aref key 0))))
+        (t key)))
 
 (defun emacsvox-eat--column-index (row column)
   "Return the character boundary at display COLUMN in ROW.
@@ -161,7 +178,7 @@ line or a box drawn in a document cannot enable speech on its own."
        (= (string-width line) width)))
 
 (defun emacsvox-eat--screen-columns (screen lines top caption starts)
-  "Locate GNU Screen borders in LINES beside the numbered CAPTION.
+  "Locate GNU Screen borders in LINES beside a confirmed CAPTION.
 They are inverse spaces at one column on every row.  Require a caption
 on each side.  A highlighted space in a file is insufficient."
   (when (emacsvox-eat--shared-caption-p caption)
@@ -174,11 +191,10 @@ on each side.  A highlighted space in a file is insufficient."
           (when (and cut (< cut (1- (length caption)))
                      (= (aref caption cut) ?\s)
                      (let ((left (substring caption 0 cut)) (right (substring caption (1+ cut))))
-                       (or (and (emacsvox-eat--caption-window left)
-                                (or (emacsvox-eat--caption-window right)
-                                    (emacsvox-eat--empty-caption-p right)))
-                           (and (emacsvox-eat--empty-caption-p left)
-                                (emacsvox-eat--caption-window right))))
+                       (and (or (emacsvox-eat--caption-window left)
+                                (emacsvox-eat--empty-caption-p left))
+                            (or (emacsvox-eat--caption-window right)
+                                (emacsvox-eat--empty-caption-p right))))
                      (cl-loop for line in lines for y from top
                               for i = (emacsvox-eat--column-index line x)
                               always (and i (< i (length line)) (= (aref line i) ?\s)
@@ -187,6 +203,17 @@ on each side.  A highlighted space in a file is insufficient."
                                              screen offset (1+ offset))))))
             (push x columns))))
       (nreverse columns))))
+
+(defun emacsvox-eat--screen-column-caption (screen line start left right)
+  "Test for a caption from LEFT to RIGHT within a confirmed Screen column.
+LINE starts at START in SCREEN. Require the entire width to be inverse."
+  (when-let* ((a (emacsvox-eat--column-index line left))
+              (b (emacsvox-eat--column-index line right))
+              ((< a b))
+              (text (substring line a b)))
+    (and (or (emacsvox-eat--caption-window text) (emacsvox-eat--empty-caption-p text))
+         (= (string-width text) (- right left))
+         (emacsvox-eat--inverse-range-p screen (+ start a) (+ start b)))))
 
 (defun emacsvox-eat--pane-layer (screen area &optional row column)
   "Identify the rectangle at ROW and COLUMN inside AREA of SCREEN.
@@ -208,7 +235,7 @@ region. Return `uncertain' for a shared caption with no reliable cut."
            (left 0) (right width) divided)
       (cl-loop for line in (nthcdr top rows) for y from top below bottom
                when (if gnu
-                        (emacsvox-eat--screen-caption screen line (aref starts y))
+                        (emacsvox-eat--screen-column-caption screen line (aref starts y) 0 width)
                       (emacsvox-eat--tmux-horizontal-border-p line width))
                do (setq divided t)
                (if (< y row) (setq top (1+ y)) (setq bottom y) (cl-return)))
@@ -220,8 +247,15 @@ region. Return `uncertain' for a shared caption with no reliable cut."
                                (emacsvox-eat--tmux-columns lines)))))
           (dolist (x columns)
             (if (< x col) (setq left (1+ x)) (setq right (min x right))))
+          ;; A later horizontal split can divide just one column.  Its
+          ;; caption stops at the vertical border, unlike a whole row.
+          (when (and gnu columns)
+            (cl-loop for line in lines for y from top
+                     when (emacsvox-eat--screen-column-caption screen line (aref starts y) left right)
+                     do (if (< y row) (setq top (1+ y)) (setq bottom y) (cl-return)))
+            (setq caption (nth (if above (1- top) bottom) rows)))
           (cond
-           ((not (<= left col (if gnu (1- right) right))) 'uncertain)
+           ((not (and (<= top row (1- bottom)) (<= left col (if gnu (1- right) right)))) 'uncertain)
            (caption
             (let* ((a (emacsvox-eat--column-index caption left))
                    (b (emacsvox-eat--column-index caption right))
@@ -316,7 +350,8 @@ Keep its window identity through a series of notices and prompts."
   (when-let* (((and (plist-get previous :alternate-screen) (plist-get screen :alternate-screen)))
               ((equal (plist-get previous :generation) (plist-get screen :generation)))
               ((equal (plist-get previous :size) (plist-get screen :size))))
-    (or (plist-get previous :tmux-control)
+    (or (let ((control (plist-get previous :mux-control)))
+          (and (not (eq (plist-get control :tool) 'screen)) control))
         (when-let* ((area (emacsvox-eat--application-area previous))
                     (id (plist-get area :window))
                     ((eq (car id) 'tmux)) ((emacsvox-eat--identified-window-p id)))
@@ -377,6 +412,20 @@ PREVIOUS identifies a status bar temporarily covered by a notice."
     (when-let* ((previous) ((not direct))
                 (notice (emacsvox-eat--tmux-window-notice previous raw)))
       (setq raw (plist-put raw :tmux-notice notice)))
+    ;; After splitting one column, both lower captions can be empty
+    ;; while a numbered caption spans only part of a row above them.
+    ;; Only follow that arrangement from a known Screen display. The
+    ;; pane reader still requires a continuous vertical separator.
+    (when-let* ((previous) ((not direct)) ((plist-get raw :alternate-screen))
+                ((equal (plist-get previous :generation) (plist-get raw :generation)))
+                (size (plist-get raw :size))
+                ((equal (plist-get previous :size) size))
+                (line (nth (1- (cdr size)) (plist-get raw :rows)))
+                ((string-match-p (rx string-start (* blank) "--" (+ (seq (+ blank) "--"))
+                                     (* blank) string-end) line))
+                ((or (eq (plist-get (plist-get previous :mux-control) :tool) 'screen)
+                     (eq (car (plist-get (emacsvox-eat--application-area previous) :window)) 'screen))))
+      (setq raw (plist-put raw :screen-empty-captions t)))
     (let ((view (if direct raw (emacsvox-eat--active-screen raw))))
       (when retain (setq emacsvox-eat--outer-screen (unless (eq raw view) raw)))
       view)))
@@ -466,13 +515,16 @@ split spans the smaller rectangle on the next pass."
         (while (< col right)
           (let ((layer (emacsvox-eat--pane-layer screen area row col)))
             (unless (and (eq (car-safe layer) 'screen)
-                         (= (nth 2 layer) row) (= (nth 3 layer) col)
+                         (<= (nth 2 layer) row) (= (nth 3 layer) col)
                          (< row (nth 4 layer)) (< col (nth 5 layer)))
               (throw 'uncertain nil))
-            (push (list (cddr layer) (cadr layer)
-                        (emacsvox-eat--window-title screen area (cadr layer) (cddr layer)))
-                  regions)
-            (setq end (nth 4 layer) col (1+ (nth 5 layer)))))
+            ;; Visit the shortest band first and count each spanning
+            ;; region only on the band where it starts.
+            (when (= (nth 2 layer) row)
+              (push (list (cddr layer) (cadr layer)
+                          (emacsvox-eat--window-title screen area (cadr layer) (cddr layer)))
+                    regions))
+            (setq end (min (or end bottom) (nth 4 layer)) col (1+ (nth 5 layer)))))
         (setq row (1+ end))))
     (nreverse regions)))
 
@@ -635,7 +687,7 @@ whole terminal can still answer a deliberate clear or Vim command."
            (not (equal (plist-get before :styles) (plist-get emacsvox-eat--outer-screen :styles))))
        (cl-every (lambda (key) (equal (plist-get old key) (plist-get new key)))
                  '(:generation :layout :size :cursor-offset :cursor-type :cursor-past-margin
-                   :display-beginning :text :styles :tmux-notice :tmux-control))))
+                   :display-beginning :text :styles :tmux-notice :screen-notice :mux-control))))
 
 (provide 'emacsvox-eat-layout)
 ;;; emacsvox-eat-layout.el ends here

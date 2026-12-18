@@ -472,8 +472,8 @@ Restoring part of a caption can split the highlighting into several runs."
 (defun emacsvox-eat--screen-caption (screen line &optional offset)
   "Identify a GNU Screen caption LINE at OFFSET or at the bottom of SCREEN.
 The default window number is padded.  Require a full inverse row so
-ordinary numbered text remains part of the application.  An empty
-region needs a neighbouring numbered caption as evidence."
+ordinary numbered text remains part of the application.  Empty regions
+need a neighbouring number or a previously verified split display."
   (when-let* ((line)
               ((string-match-p (rx string-start (* blank) (or digit "--")) line))
               ((= (string-width line) (car (plist-get screen :size))))
@@ -481,7 +481,8 @@ region needs a neighbouring numbered caption as evidence."
               ((emacsvox-eat--inverse-range-p screen start (+ start (length line)))))
     (if-let* ((number (emacsvox-eat--caption-window line)))
         (list 'screen number)
-      (when (or (string-match-p (rx string-start (* blank) "--" (+ blank) (+ digit) blank (not blank)) line)
+      (when (or (and (not offset) (not (plist-get screen :layout)) (plist-get screen :screen-empty-captions))
+                (string-match-p (rx string-start (* blank) "--" (+ blank) (+ digit) blank (not blank)) line)
                 (and (emacsvox-eat--empty-caption-p line) (emacsvox-eat--other-caption-p screen)))
         '(screen nil)))))
 

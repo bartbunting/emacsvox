@@ -257,8 +257,15 @@ An unresolved split must never widen the request to a whole terminal."
          (uncertain "Active area uncertain. Use row or frozen screen review"))
     (cond
      ((null screen) "No terminal screen snapshot is available")
-     ((plist-get screen :tmux-control)
-      (plist-get (plist-get screen :tmux-control) :text))
+     ((plist-get screen :mux-control)
+      (let ((control (plist-get screen :mux-control)))
+        (if-let* ((rows (plist-get control :rows))
+                  ((eq (plist-get control :tool) 'screen)))
+            (emacsvox-eat--bounded-review-output
+             (if (eq (plist-get control :kind) 'help)
+                 (cons "After control a" (mapcar #'emacsvox-eat--gnu-screen-binding-row rows))
+               rows))
+          (plist-get control :text))))
      ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-eat--vim-suspended
           (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
      ((and (not vim) (eq (plist-get activity :kind) 'mixer))
@@ -336,6 +343,10 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('tmux-request "tmux request sent, result unconfirmed")
     ('tmux-window-notice "tmux window notice selected for speech")
     ('screen-position "GNU Screen position selected for speech")
+    ('screen-question "GNU Screen question selected for speech")
+    ('screen-cancelled "GNU Screen cancellation selected for speech")
+    ('screen-control "GNU Screen control selected for speech")
+    ('screen-request "GNU Screen request sent, result unconfirmed")
     ((or 'collected-output 'screen-output) "Output selected for speech")
     ('continuity-unproven "Could not separate new output from existing text")
     ('window-changed "Window changed. Previous actions discarded")
@@ -351,7 +362,7 @@ Use fixed descriptions and visible window numbers.  Omit titles,
 session names and application text."
   (let* ((screen emacsvox-eat--screen-snapshot)
          (vim (eq emacsvox-eat-application-profile 'vim))
-         (control (plist-get screen :tmux-control))
+         (control (plist-get screen :mux-control))
          (alternate (plist-get screen :alternate-screen))
          (layout (plist-get screen :layout))
          (area (and (plist-get screen :size) (emacsvox-eat--application-area screen)))
@@ -359,14 +370,15 @@ session names and application text."
          (pending (plist-get emacsvox-eat--alternate-submission :pager-action))
          (pager (or (plist-get screen :pager) (plist-get pending :area)))
          (direct (or (plist-get pager :direct) (plist-get activity :direct)))
-         (locations (and area (not direct)
-                         (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen)))
+         (locations (or (and (eq (plist-get control :kind) 'blank) (plist-get control :origin))
+                        (and area (not direct)
+                             (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))))
          (place
           (cond
            ((null screen) "No retained screen")
            (direct "Direct EAT")
            (locations (mapconcat #'emacsvox-eat--location-description (reverse locations) " inside "))
-           (control "tmux controls")
+           (control (if (eq (plist-get control :tool) 'screen) "GNU Screen controls" "tmux controls"))
            ((eq (caar layout) 'multiplexer) "Multiplexer controls")
            ((eq (caar layout) 'uncertain) "Layout uncertain")
            ((eq (or (caar layout) (car (plist-get area :window))) 'tmux) "tmux")
@@ -378,6 +390,7 @@ session names and application text."
            (control (or (plist-get control :title) (plist-get control :heading)
                         (pcase (plist-get control :kind)
                           ('confirm "Question") ('numbers "Pane numbers") ('clock "Clock")
+                          ('blank "Empty region") ('notice "Message")
                           (_ "Control"))))
            (vim (if emacsvox-eat--vim-suspended "Waiting for editor evidence" "Editor"))
            ((eq (plist-get activity :kind) 'finder) "Finder")
@@ -467,6 +480,7 @@ interrupted before playback.  In frozen review use the captured decision."
      (cond
       ((or single (eq dividers 'zoomed))
        (concat (cond ((eq dividers 'zoomed) "Zoomed pane")
+                     ((equal id '(screen nil)) "One region, empty")
                      (tmux "One pane") (t "One region"))
                (when details (emacsvox-eat--layout-coordinates window row column)) "."))
       ((not regions) "Region boundaries uncertain.")
@@ -490,14 +504,24 @@ interrupted before playback.  In frozen review use the captured decision."
   "Describe visible windows in retained SCREEN with optional DETAILS.
 Only the selected path can expose a nested multiplexer."
   (let* ((size (plist-get screen :size))
+         (control (plist-get screen :mux-control))
          (direct (or (plist-get (plist-get screen :pager) :direct)
                      (plist-get (plist-get screen :activity) :direct)))
-         (view (and size (not direct) (not (plist-get screen :tmux-control))
+         (view (and size (not direct) (not control)
                     (emacsvox-eat--active-screen screen)))
          (locations (and view (emacsvox-eat--window-locations view screen 'layout))))
     (cond
      ((not size) "No terminal screen snapshot is available")
-     ((plist-get screen :tmux-control) "tmux controls cover the layout.")
+     ((eq (plist-get control :kind) 'blank)
+      (pcase-let* ((`(,id ,window ,bounds) (car (plist-get control :origin)))
+                   (area (list :window id :top (car window) :bottom (nth 2 window)))
+                   (regions (unless (equal bounds window)
+                              (emacsvox-eat--visible-regions screen area id window bounds))))
+        (emacsvox-eat--layout-window (list id window bounds nil nil regions) details 0 0)))
+     (control
+      (if (eq (plist-get control :tool) 'screen)
+          "GNU Screen controls cover the layout."
+        "tmux controls cover the layout."))
      (locations
       (let ((row 0) (column 0))
         (mapconcat
@@ -1167,6 +1191,10 @@ The command never captures mutable live terminal-buffer text."
          "No terminal screen snapshot is available" 'output-navigation)
         nil)
     (let* ((source (current-buffer))
+           (control (plist-get emacsvox-eat--screen-snapshot :mux-control))
+           (gnu (eq (plist-get control :tool) 'screen))
+           (page-start (when (and gnu (memq (plist-get control :kind) '(help license)))
+                         (car (nth 2 (car (plist-get control :origin))))))
            (snapshot
             (emacsvox-eat-review--copy-data
                  (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot)))
@@ -1205,8 +1233,10 @@ The command never captures mutable live terminal-buffer text."
                     navigation-delivery-key)
         (emacsvox-eat-review--render 'screen)
         (emacsvox-eat-review--goto-row
-         (or (plist-get snapshot :cursor-row) 0)))
-      (pop-to-buffer buffer)
+         (or page-start (plist-get snapshot :cursor-row) 0)))
+      ;; Splitting the EAT window resizes the terminal.  Screen can
+      ;; dismiss its help or chooser as soon as that happens.
+      (if gnu (pop-to-buffer-same-window buffer) (pop-to-buffer buffer))
       (emacsvox-eat--submit
        (concat
         "Frozen screen review opened. "

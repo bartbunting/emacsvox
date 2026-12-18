@@ -22,6 +22,7 @@
                   "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-presentation.el"
                   "integrations/emacsvox-eat-tmux.el"
+                  "integrations/emacsvox-eat-gnu-screen.el"
                   "integrations/emacsvox-eat-core.el"
                   "integrations/emacsvox-eat-vim.el"
                   "integrations/emacsvox-eat-input.el"
@@ -2915,6 +2916,314 @@ SECOND selects the bottom or right region.  Each region has five rows."
              (list :speech (if vertical "Window 2, build, left region" "Window 2, build, top region"))
              (string-replace "1 shell" "3 other" (string-replace "0 shell" "2 build" initial))
              '(:wait 100) '(:speech) '(:sent "\C-an"))))))
+
+(defun emacsvox-eat-test--gnu-caption (&optional caption)
+  "Draw CAPTION under a shell in a 60 by 6 Screen terminal."
+  (format "\e[5;1H\e[K\e[6;1H\e[7m%-60s\e[m\e[1;7H" (or caption "   0 shell")))
+
+(defun emacsvox-eat-test--gnu-message (message)
+  "Overlay MESSAGE on the old caption, including Screen's two-space gap."
+  (format "\e[6;1H\e[7m%s\e[m  \b\b" message))
+
+(ert-deftest emacsvox-eat-gnu-screen-questions ()
+  "Only a complete visible question invites an answer."
+  (dolist (spec '((?k "Really kill this window [y/n]" "Kill this window? y for yes, n for no.")
+                  (?\\ "Really quit and kill all your windows [y/n]"
+                       "Quit Screen and kill all windows? y for yes, n for no.")
+                  (?D "D" "Power detach can log you out. Capital D to continue, n to cancel.")))
+    (let ((bar (emacsvox-eat-test--gnu-caption)))
+      (emacsvox-eat-test--replay
+       60 6
+       (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+             '(:key ?\C-a) (list :key (car spec)) (concat "\e[5;1H\e[7m" (cadr spec) "\e[m")
+             '(:wait 100) (list :speech (nth 2 spec)) '(:icons ask-question)
+             (lambda () (should (equal (emacsvox-eat--active-review-text) (nth 2 spec))))
+             '(:key ?n) bar '(:wait 100) '(:speech "Cancelled") '(:icons n-answer)
+             (list :sent (string ?\C-a (car spec) ?n)))))))
+
+(ert-deftest emacsvox-eat-gnu-screen-title ()
+  "Read the prefilled title, edits, and the result from the new caption."
+  (emacsvox-eat-test--replay
+   60 6
+   (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption)) '(:wait 100) '(:speech)
+         '(:key ?\C-a) '(:key ?A) "\e[5;1H\e[7mSet window's title to: shell" '(:wait 100)
+         '(:speech "Window title, shell") '(:icons ask-question)
+         '(:key left) "\b" '(:wait 100) '(:speech ?l)
+         '(:key ?X) "Xl\b" '(:wait 100) '(:speech ?X)
+         '(:key ?\r) "\e[m" (emacsvox-eat-test--gnu-caption "   0 shelXl")
+         '(:wait 100) '(:speech "Window 0, shelXl") '(:icons select-object))))
+
+(ert-deftest emacsvox-eat-gnu-screen-notices ()
+  "Use the real message extent. Keep orientation until the caption returns."
+  (let ((bar (emacsvox-eat-test--gnu-caption "   0 private title")))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?r) (emacsvox-eat-test--gnu-message "-wrap")
+           '(:wait 100) '(:speech "Wrap off") '(:icons item)
+           '(:key ?\C-a) '(:key ?n) (emacsvox-eat-test--gnu-message "No other window.")
+           '(:wait 100) '(:speech "No other window.") '(:icons warn-user)
+           '(:key ?\C-a) '(:key ?p) (emacsvox-eat-test--gnu-message "No other window.")
+           '(:wait 100) '(:speech "No other window.") '(:icons warn-user)
+           '(:key ?\C-a) '(:key ?c) (emacsvox-eat-test--gnu-caption "   1 editor")
+           '(:wait 100) '(:speech "Window 1, editor") '(:icons open-object)
+           '(:key ?\C-a) '(:key ?N) (emacsvox-eat-test--gnu-message "This is window 1 (editor).")
+           '(:wait 100) '(:speech "Window 1, editor")
+           (emacsvox-eat-test--gnu-caption "   1 editor") '(:wait 100) '(:speech)))))
+
+(ert-deftest emacsvox-eat-gnu-screen-requests ()
+  "Report requests without promising a result or reading replaced text."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?l) '(:wait 110) '(:speech "Redisplay requested")
+           '(:key ?\C-a) '(:key ?\t) '(:wait 110) '(:speech "Only one region")
+           '(:key ?\C-a) '(:key ?\]) "\e[1;7Hprivate paste" '(:wait 110) '(:speech "Paste requested")
+           '(:key ?\C-a) '(:key ?m) (emacsvox-eat-test--gnu-message "private message")
+           '(:wait 110) '(:speech "Last message requested")
+           bar '(:wait 110) '(:speech)
+           '(:key ?\C-a) '(:key ?l) #'emacsvox-eat--interrupt-interaction '(:wait 110) '(:speech)
+           (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+           '(:key ?\C-a) '(:key ?l) '(:wait 110) '(:speech)))))
+
+(ert-deftest emacsvox-eat-gnu-screen-page-review ()
+  "Announce the page and keys.  Keep both forms of explicit review available."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list
+      (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+      '(:key ?\C-a) '(:key ??)
+      (concat "\e[H  Screen key bindings, page 1 of 2.\r\n  Command key:  ^A   Literal ^A:  a\r\n"
+              "  next   ^N sp n       copy     ^[\r\n[Press Space for next page; Return to end.]\r\n")
+      '(:wait 110)
+      '(:speech "Screen help, page 1 of 2. Space for next page, Return to close. Control e q b for bindings, control e q r to browse.")
+      '(:icons help)
+      #'emacsvox-eat-describe-layout '(:speech "GNU Screen controls cover the layout.")
+      '(:key down) '(:wait 100) '(:speech)
+      #'emacsvox-eat-speak-active-area '(:speech "After control a\nnext, control n or Space or n. copy, Escape")
+      (lambda ()
+        (let ((source (current-buffer)) (window (selected-window)))
+          (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+            (emacsvox-eat-review-screen)
+            (should (eq (selected-window) window))
+            (should (looking-at-p "  Screen key bindings"))
+            (should (string-search "Literal ^A" (buffer-string)))
+            (emacsvox-eat-review-quit)
+            (should (eq (current-buffer) source)))))
+      '(:key ?\s) "\e[H  Screen key bindings, page 2 of 2.\e[K\r\n\e[K\r\n:kB: focus prev\e[K"
+      "\r\n[Press Space or Return to end.]\e[K\r\n"
+      '(:wait 100) '(:speech "Screen help, page 2 of 2. Space or Return to close.") '(:icons scroll)
+      #'emacsvox-eat-speak-active-area '(:speech "After control a\nShift Tab, focus prev")
+      '(:key ?\r) (concat "\e[2J" bar) '(:wait 110) '(:speech "Screen help closed") '(:icons close-object)))))
+
+(ert-deftest emacsvox-eat-gnu-screen-choices ()
+  "Follow the selected window, nested question and final caption."
+  (cl-labels ((item (number name) (format "\e[7m%4d %-55s\e[m" number name)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption)) '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?\")
+           (concat (emacsvox-eat-test--gnu-caption "  --")
+                   (format "\e[H%-55sFlags" " Num Name") "\e[3;1H" (item 0 "shell")
+                   "\e[4;1H   1 build logs\e[3;1H")
+           '(:wait 100) '(:speech "Windows. Window 0, shell. Return to select.") '(:icons open-object)
+           '(:key down) (concat "\e[3;1H\e[K   0 shell\e[4;1H" (item 1 "build logs") "\r")
+           '(:wait 110) '(:speech "Window 1, build logs") '(:icons select-object)
+           '(:key ?K) "\e[5;1H\e[7mReally kill window 1 (build logs) [y/n]\e[m"
+           '(:wait 100) '(:speech "Kill window 1, build logs? y for yes, n for no.") '(:icons ask-question)
+           '(:key ?n) "\e[5;1H\e[K\e[4;1H" '(:wait 100)
+           '(:speech "Cancelled. Window 1, build logs") '(:icons n-answer)
+           '(:key ?/) "\e[5;1H\e[7mSearch: \e[m" '(:wait 110) '(:speech "Find window")
+           '(:key ?\C-g) "\e[5;1H\e[K\e[4;1H" '(:wait 100) '(:speech "Window 1, build logs")
+           '(:key ?\r) (concat "\e[2J" (emacsvox-eat-test--gnu-caption "   1 build logs"))
+           '(:wait 100) '(:speech "Window 1, build logs")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-copy ()
+  "Read cursor motion after the notice clears. Never quote copied or pasted text."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" bar "\e[Hfirst\r\nsecond\r\nwork$ ") '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?\[)
+           (emacsvox-eat-test--gnu-message "Copy mode - Column 7 Line 3(+1024) (60,5)")
+           '(:wait 110) '(:speech "Copy mode. Row 3, column 7") '(:icons open-object)
+           '(:key up) (concat bar "\e[2;7H") '(:wait 100) '(:speech "second")
+           '(:key left) "\b" '(:wait 100) '(:speech ?d)
+           '(:key ?/) "\e[5;1H\e[7m/\e[m" '(:wait 100) '(:speech "Search forward") '(:icons ask-question)
+           '(:key ?\r) (emacsvox-eat-test--gnu-message "Pattern not found") '(:wait 100)
+           '(:speech "Pattern not found") '(:icons warn-user)
+           '(:key ?\s) (emacsvox-eat-test--gnu-message "First mark set - Column 6 Line 2") '(:wait 110)
+           '(:speech "First mark set. Row 2, column 6") '(:icons mark-object)
+           '(:key up) (concat bar "\e[1;6H") '(:wait 100) '(:speech "first")
+           '(:key ?\r) (emacsvox-eat-test--gnu-message "Copied 7 characters into buffer") '(:wait 100)
+           '(:speech "Copied 7 characters") '(:icons save-object)
+           '(:key ?\C-a) '(:key ?\]) (concat bar "\e[3;7HPRIVATE") '(:wait 110) '(:speech "Paste requested")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-status-privacy ()
+  "Report results without a host, device or exchange path."
+  (emacsvox-eat-test--replay
+   60 6
+   (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption)) '(:wait 100) '(:speech)
+         '(:key ?\C-a) '(:key ?t) (emacsvox-eat-test--gnu-message "13:08:03 Jan  2 PRIVATE 1.0 2.0 3.0")
+         '(:wait 100) '(:speech "13:08:03") '(:icons time)
+         '(:key ?\C-a) '(:key ?>) (emacsvox-eat-test--gnu-message "Copybuffer written to \"PRIVATE\".")
+         '(:wait 110) '(:speech "Exchange file written")
+         '(:key ?\C-a) '(:key ?H) (emacsvox-eat-test--gnu-message "Appending to logfile \"PRIVATE\".")
+         '(:wait 110) '(:speech "Logging on")
+         '(:key ?\C-a) '(:key ?H) (emacsvox-eat-test--gnu-message "Logfile \"PRIVATE\" closed.")
+         '(:wait 110) '(:speech "Logging off")
+         '(:key ?\C-a) '(:key ?*) (emacsvox-eat-test--gnu-caption)
+         "\e[Hterm-type   size         user interface      window\r\n----------\r\n"
+         "\e[7m eat-trueco  60x6        PRIVATE@/dev/pts/5   0(editor)\e[m"
+         "\e[5;1H[Press Space to refresh; Return to end.]\e[3;1H"
+         '(:wait 100) '(:speech "Displays. Display 1, 60 columns, 6 rows. Space to refresh, Return to close.")
+         '(:key ?\r) (concat "\e[2J" (emacsvox-eat-test--gnu-caption))
+         '(:wait 100) '(:speech "Displays closed"))))
+
+(ert-deftest emacsvox-eat-gnu-screen-escape-and-lock-delay ()
+  "Wait for Escape decoding. Fold a quick lock round trip into one request."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key escape) '(:wait 300) '(:speech)
+           (emacsvox-eat-test--gnu-message "Copy mode - Column 7 Line 1(+1024) (60,5)")
+           '(:wait 110) '(:speech "Copy mode. Row 1, column 7")
+           '(:key ?q) (emacsvox-eat-test--gnu-message "Copy mode aborted")
+           '(:wait 110) '(:speech "Copy mode cancelled")
+           '(:key ?\C-a) bar '(:wait 120) '(:speech) '(:key ?x)
+           "\e[?1049l" '(:wait 10) (concat "\e[?1049h" bar)
+           '(:wait 100) '(:speech "Lock requested")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-blank-regions ()
+  "Follow empty regions after the last numbered window leaves the display."
+  (let* ((blank (concat "\e[2J\e[12;1H\e[7m" (format "%-41s" "  --") "\e[m\e[H"))
+         (two (concat blank "\e[6;1H\e[7m" (format "%-41s" "  --") "\e[m\e[H")))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" (string-replace "1 shell" "--     "
+                                               (emacsvox-eat-test--pane 'screen-h '("host$ ") "")))
+           '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?X) blank '(:wait 100) '(:speech "Region removed. Empty region")
+           #'emacsvox-eat-describe-layout '(:speech "GNU Screen. One region, empty.")
+           '(:key ?\C-a) '(:key ?S) two '(:wait 100) '(:speech "Split, top region")
+           #'emacsvox-eat-describe-layout
+           '(:speech "GNU Screen. 2 regions. Top region, empty, selected. Bottom region, empty.")
+           '(:key ?\C-a) '(:key ?\t) "\e[7;1H" '(:wait 100) '(:speech "Bottom region, empty")
+           '(:key ?\C-a) '(:key ?Q) blank '(:wait 100) '(:speech "One region. Empty region")
+           '(:key ?\C-a) '(:key ?X) '(:wait 120) '(:speech "Only one region")
+           '(:key ?\C-a) '(:key ?c) (string-replace "  --    " "  1 work" blank)
+           '(:wait 100) '(:speech "Window 1, work")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-split-in-one-column ()
+  "Follow a T-shaped split without including the full-height neighbour."
+  (let* ((start (concat "\e[?1049h\e[HPRIVATE\e[1;22Hwork$ "
+                        (mapconcat (lambda (i) (format "\e[%d;21H\e[7m \e[m" i)) (number-sequence 1 11) "")
+                        "\e[12;1H\e[7m" (format "%-21s%-20s" "   0 shell" "   1 build") "\e[m\e[1;28H"))
+         (cut (concat "\e[6;22H\e[7m" (format "%-20s" "   1 build")
+                      "\e[12;22H" (format "%-20s" "  --") "\e[m\e[1;28H")))
+    (emacsvox-eat-test--replay
+     41 12
+     (list start '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?S) cut '(:wait 100) '(:speech "Split, top right region")
+           (lambda ()
+             (let* ((locations (emacsvox-eat--window-locations
+                                emacsvox-eat--screen-snapshot emacsvox-eat--outer-screen 'layout))
+                    (regions (nth 5 (car locations))))
+               (should (equal (mapcar #'car regions) '((0 0 11 20) (0 21 5 41) (6 21 11 41))))
+               (should (equal (string-trim (emacsvox-eat--active-review-text)) "work$"))))
+           '(:key ?\C-a) '(:key ?\t) "\e[7;22H" '(:wait 110) '(:speech "Bottom right region, empty")
+           '(:key ?\C-a) '(:key ?c) (concat "\e[12;22H\e[7m" (format "%-20s" "   2 editor") "\e[m\e[7;22H")
+           '(:wait 100) '(:speech "Window 2, editor, bottom right region")))
+    ;; With the other column empty, only part of a row above the two
+    ;; empty captions still identifies the visible window.
+    (emacsvox-eat-test--replay
+     41 12
+     (list (string-replace "PRIVATE" "       " (string-replace "0 shell" "--     " start))
+           '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?S) cut '(:wait 100) '(:speech "Split, top right region")
+           '(:key ?\C-a) '(:key ?\t) "\e[7;22H" '(:wait 110) '(:speech "Bottom right region, empty")
+           '(:key ?\C-a) '(:key ?\t) "\e[H" '(:wait 110) '(:speech "Left region, empty")
+           '(:key ?\C-a) '(:key ?\t) "\e[1;28H" '(:wait 110) '(:speech "Window 1, build, top right region")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-hardstatus ()
+  "Follow a delayed status in the terminal title without reading unrelated titles."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?n) "\e]2;No other window.\e\\" '(:wait 110)
+           '(:speech "No other window.") '(:icons warn-user)
+           '(:key ?\C-a) '(:key ?9) '(:wait 840) '(:speech) "\e]2;0* shell\e\\"
+           '(:wait 110) '(:speech "Window 9 not selected. Current window 0, shell") '(:icons warn-user)
+           '(:key ?\C-a) '(:key ?\[) "\e]2;Copy mode - Column 7 Line 1(+100) (60,5)\e\\"
+           '(:wait 110) '(:speech "Copy mode. Row 1, column 7")
+           '(:key down) "\e[2;1Hsecond" '(:wait 110) '(:speech "second")
+           '(:key ?\s) '(:wait 750) '(:speech) "\e]2;First mark set - Column 7 Line 2\e\\"
+           '(:wait 110) '(:speech "First mark set. Row 2, column 7")
+           '(:key ?q) "\e]2;Copy mode aborted\e\\" '(:wait 120) '(:speech "Copy mode cancelled")
+           '(:key ?\C-a) '(:key ?c) '(:wait 790) '(:speech)
+           (emacsvox-eat-test--gnu-caption "   1 build") '(:wait 120) '(:speech "Window 1, build")
+           '(:key ?\C-a) '(:key ?f) "\e]2;This is window 5 (PRIVATE).\e\\" '(:wait 110)
+           '(:speech "Flow control requested") "\e]2;PRIVATE\e\\" '(:wait 120) '(:speech)
+           '(:key ?\C-a) '(:key ?H) "\e]2;Appending to logfile \"PRIVATE\".\e\\"
+           '(:wait 110) '(:speech "Logging on")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-narrow-region ()
+  "A width error is not a question. The display list can end in a plain dollar sign."
+  (emacsvox-eat-test--replay
+   47 8
+   (list (concat "\e[?1049h\e[H"
+                 (mapconcat (lambda (i) (format "\e[%d;24H\e[7m \e[m" i)) (number-sequence 1 7) "")
+                 "\e[8;1H\e[7m" (format "%-24s%-23s" "   0 shell" "  --") "\e[m\e[H")
+         '(:wait 100) '(:speech)
+         '(:key ?\C-a) '(:key ?k) "\e[8;1H\e[7mWidth 7 chars too small\e[m  \b\b"
+         '(:wait 100) '(:speech "Region too narrow by 7 columns") '(:icons warn-user)
+         '(:key ?\C-a) '(:key ?*)
+         (concat "\e[8;1H\e[7m" (format "%-24s%-23s" "   0 shell" "  --") "\e[m"
+                 "\e[Hterm-type   size      $\e[2;1H---------- ------- ---$"
+                 "\e[3;1H\e[7m eat-trueco  47x8     \e[m$\e[7;1H[Press Space to refres\e[3;1H")
+         '(:wait 100) '(:speech "Displays. Display 1, 47 columns, 8 rows. Space to refresh, Return to close."))))
+
+(ert-deftest emacsvox-eat-gnu-screen-question-evidence ()
+  "An incomplete or hidden row cannot invite a destructive answer."
+  (dolist (line '("\e[7mReally kill this window [y" "Really kill this window [y/n]"
+                  "\e[7;48;2;12;24;36;8mReally kill this window [y/n]" "\e[7mReally quit and kill all your windows [y/n]"))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption)) '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?k) (concat "\e[5;1H" line "\e[m")
+           '(:wait 110) '(:speech "Window confirmation requested") '(:icons)
+           '(:sent "\C-ak")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-edit-and-output ()
+  "Keep prompt speech and field echo independent in Screen."
+  (dolist (output '(nil t))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption)) '(:wait 100) '(:speech)
+           (lambda () (setq emacsvox-eat--alternate-screen-output output
+                            emacsvox-eat--alternate-screen-editing (not output)))
+           '(:key ?\C-a) '(:key ?A) "\e[5;1H\e[7mSet window's title to: notes" '(:wait 110)
+           (if output '(:speech "Window title, notes") '(:speech))
+           #'emacsvox-eat-speak-active-area '(:speech "Window title, notes")
+           '(:key left) "\b" '(:wait 110) (if output '(:speech) '(:speech ?s))
+           '(:key ?x) "xs\b" '(:wait 110) (if output '(:speech) '(:speech ?x))
+           '(:key ?\C-g) "\e[m" (emacsvox-eat-test--gnu-caption) '(:wait 100)
+           (if output '(:speech "Cancelled") '(:speech))))))
+
+(ert-deftest emacsvox-eat-gnu-screen-exit ()
+  "Keep detach and suspension speech free of command arguments."
+  (dolist (example '((?d "[detached from 101.PRIVATE]" "Screen detached")
+                     (?z "[1]+  Stopped  screen -S PRIVATE" "Screen suspended")))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption)) '(:wait 100) '(:speech)
+           '(:key ?\C-a) (list :key (car example))
+           (concat "\e[?1049l" (cadr example) "\r\nwork$ ") '(:wait 110)
+           (list :speech (nth 2 example)) '(:icons close-object)))))
 
 (ert-deftest emacsvox-eat-screen-empty-region ()
   "An empty Screen region has a position and cannot read its neighbour."

@@ -716,7 +716,7 @@ Check rendered wraps before a key can change the display."
 Return its serial, or nil when rendered feedback would be unsafe."
   (when (and (memq action emacsvox-eat--deletion-actions)
              (not (plist-get emacsvox-eat--screen-snapshot :activity))
-             (not (or emacsvox-eat--tmux-prefix (plist-get emacsvox-eat--screen-snapshot :tmux-control)))
+             (not (or emacsvox-eat--mux-prefix (plist-get emacsvox-eat--screen-snapshot :mux-control)))
              (not (eq emacsvox-eat-application-profile 'vim))
              (emacsvox-eat--raw-input-feedback-eligible-p))
     (when-let* ((screen (ignore-errors (emacsvox-eat--capture-view))))
@@ -1139,7 +1139,7 @@ padding and a known outer status row.  Require other rows to match."
             (plist-put emacsvox-eat--screen-snapshot :pager (car result))))
     (unless (plist-get emacsvox-eat--screen-snapshot :activity)
       (emacsvox-eat--cancel-activity-action))
-    (setq emacsvox-eat--tmux-request nil)
+    (setq emacsvox-eat--mux-request nil)
     (emacsvox-eat--output-input-boundary
      (eq action 'submit)
      (and (not action) (not direction) (not tab-p) (characterp event) (>= event 32)))
@@ -1153,7 +1153,7 @@ padding and a known outer status row.  Require other rows to match."
           (plist-get emacsvox-eat--paste-echo :start))
       (when (and (eq action 'submit) (> (or count 1) 0))
         (emacsvox-eat--interrupt-for-submit)))
-     ((plist-get emacsvox-eat--screen-snapshot :tmux-control)
+     ((plist-get emacsvox-eat--screen-snapshot :mux-control)
       (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit)))
      ((eq emacsvox-eat-application-profile 'vim)
       (when (and (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--vim-suspended)
@@ -1231,35 +1231,45 @@ padding and a known outer status row.  Require other rows to match."
 
 (autoload 'emacsvox-eat--vim-after-send "emacsvox-eat-vim")
 
-(defun emacsvox-eat--tmux-input-ready-p (count)
-  "Whether a single delivered tmux input of COUNT copies can be followed."
+(defun emacsvox-eat--mux-input-ready-p (count)
+  "Whether a single delivered multiplexer input of COUNT copies can be followed."
   (and (equal count 1)
        (or emacsvox-eat--alternate-screen-output emacsvox-eat--alternate-screen-editing)
        (not (or emacsvox-eat--interpretation-paused emacsvox-eat--secure-input-active-p
                 emacsvox-eat--paste-echo (eq emacsvox-eat--output-skip-row-p 'protected)))
        (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p)))
 
-(defun emacsvox-eat--tmux-await-result (origin)
-  "Settle a request from ORIGIN even when tmux sends no redraw.
+(defun emacsvox-eat--mux-await-result (origin)
+  "Settle a request from ORIGIN even when the multiplexer sends no redraw.
 Preserve any real screen change already waiting for feedback."
   (when (and emacsvox-eat-autospeak emacsvox-eat--alternate-screen-output origin
              (or (null emacsvox-eat--pending-screen-baseline)
-                 (plist-get emacsvox-eat--pending-screen-baseline :tmux-pending)))
+                 (plist-get emacsvox-eat--pending-screen-baseline :mux-pending)))
     (setq emacsvox-eat--pending-window-origin origin
           emacsvox-eat--pending-screen-baseline
-          (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :tmux-pending t)
+          (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :mux-pending t)
           emacsvox-eat--pending-screen-diff (list :unchanged t)
           emacsvox-eat--pending-automatic-p t
           emacsvox-eat--pending-follow-live-p t
           emacsvox-eat--quiescence-started-at (float-time))
     (emacsvox-eat--schedule-quiescence)))
 
-(defun emacsvox-eat--tmux-control-key (control event action count)
+(defun emacsvox-eat--mux-deadline (wait)
+  "Allow one final redraw after the optional Screen timer expires at WAIT."
+  (max (+ (float-time) emacsvox-eat--navigation-timeout) (+ (or wait 0) 0.2)))
+
+(defun emacsvox-eat--mux-control-key (control event action count)
   "Remember EVENT sent to CONTROL for a verified edit or navigation.
 ACTION identifies a deletion or submission of COUNT keys.  Never
 record a confirmation answer as field input."
-  (when (emacsvox-eat--tmux-input-ready-p count)
-    (let* ((label (emacsvox-eat--tmux-copy-label control event))
+  (when (emacsvox-eat--mux-input-ready-p count)
+    (let* ((tool (plist-get control :tool))
+           (wait (and (eq tool 'screen) (eq (plist-get control :kind) 'copy)
+                      (memq event '(?\s ?\r return ?q ?\C-g))
+                      (plist-get control :hold-until)))
+           (label (if (eq tool 'screen)
+                      (emacsvox-eat--gnu-screen-control-label control event)
+                    (emacsvox-eat--tmux-copy-label control event)))
            (field (and emacsvox-eat--alternate-screen-editing (plist-get control :field)))
            (operation
             (when field
@@ -1270,37 +1280,42 @@ record a confirmation answer as field input."
                ((and (not action) (characterp event) (>= event 32)
                      (emacsvox-eat--record-input event)) 'edit)))))
       (unless (and (eq operation 'edit) (not action)) (setq emacsvox-eat--recent-input nil))
-      (setq emacsvox-eat--tmux-request
-            (list :key event :control control :label label :operation operation :edit action :count count
-                  :partial nil :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))
-      (when label (emacsvox-eat--tmux-await-result (plist-get control :origin))))))
+      (setq emacsvox-eat--mux-request
+            (list :tool tool :key event :control control :label label :operation operation
+                  :edit action :count count :serial emacsvox-eat--update-serial :partial nil :wait-until wait
+                  :deadline (emacsvox-eat--mux-deadline wait)))
+      (when label (emacsvox-eat--mux-await-result (plist-get control :origin))))))
 
-(defun emacsvox-eat--tmux-pane-key (event count)
-  "Track one successfully delivered EVENT with COUNT copies in a tmux pane.
+(defun emacsvox-eat--mux-pane-key (event count)
+  "Track one successfully delivered EVENT with COUNT copies in a pane or region.
 Use the ordinary settling timer even when there is no redraw.  A new
 input, a change of focus or a real result supersedes the request."
-  (let ((prefix emacsvox-eat--tmux-prefix)
+  (let ((prefix emacsvox-eat--mux-prefix)
         (screen emacsvox-eat--screen-snapshot))
-    (setq emacsvox-eat--tmux-prefix nil)
-    (when-let* (((or prefix (eq event ?\C-b)))
-                ((emacsvox-eat--tmux-input-ready-p count))
-                (origin (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))
-                (location (car origin))
-                ((eq (caar location) 'tmux))
-                (identity (cons emacsvox-eat--generation (car location))))
+    (setq emacsvox-eat--mux-prefix nil)
+    (when-let* (((or prefix (memq event '(?\C-a ?\C-b))))
+                ((emacsvox-eat--mux-input-ready-p count))
+                (origin (or (plist-get (plist-get screen :mux-control) :origin)
+                            (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen)))
+                (tool (caaar origin))
+                (leader (pcase tool ('screen ?\C-a) ('tmux ?\C-b)))
+                (identity (cons emacsvox-eat--generation (caar origin))))
       (if (not prefix)
-          (setq emacsvox-eat--tmux-prefix identity)
+          (when (eq event leader) (setq emacsvox-eat--mux-prefix identity))
         (when-let* (((equal prefix identity))
-                    (binding (emacsvox-eat--tmux-binding event))
+                    (binding (if (eq tool 'screen) (emacsvox-eat--gnu-screen-binding event)
+                               (emacsvox-eat--tmux-binding event)))
                     (label (nth 2 binding))
                     (command (cadr binding)))
-          (setq emacsvox-eat--tmux-request
-                (list :key event :command command :label label :serial emacsvox-eat--update-serial
-                      :notice (and (plist-get screen :tmux-notice) t)
-                      :mark (when (eq command 'mark)
-                              (emacsvox-eat--tmux-mark (or emacsvox-eat--outer-screen screen)))
-                      :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))
-          (emacsvox-eat--tmux-await-result origin))))))
+          (let ((wait (and (eq tool 'screen) (emacsvox-eat--gnu-screen-wait-until screen command event))))
+            (setq emacsvox-eat--mux-request
+                  (list :tool tool :key event :command command :label label :origin origin
+                        :serial emacsvox-eat--update-serial :wait-until wait
+                        :notice (and (plist-get screen :tmux-notice) t)
+                        :mark (when (eq command 'mark)
+                                (emacsvox-eat--tmux-mark (or emacsvox-eat--outer-screen screen)))
+                        :deadline (emacsvox-eat--mux-deadline wait))))
+          (emacsvox-eat--mux-await-result origin))))))
 
 (defun emacsvox--advice-eat-self-input-around
     (original count &optional event)
@@ -1319,9 +1334,10 @@ text.  Only unambiguous deletion keys can give a cue on their own."
       (if completed
           (progn
             (emacsvox-eat--commit-deletion serial)
-            (if-let* ((control (plist-get emacsvox-eat--screen-snapshot :tmux-control)))
-                (emacsvox-eat--tmux-control-key control event action count)
-              (emacsvox-eat--tmux-pane-key event count))
+            (if-let* ((control (plist-get emacsvox-eat--screen-snapshot :mux-control))
+                      ((not (memq (plist-get control :kind) '(notice blank)))))
+                (emacsvox-eat--mux-control-key control event action count)
+              (emacsvox-eat--mux-pane-key event count))
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
         (emacsvox-eat--cancel-terminal-action)))
     result))
@@ -1768,8 +1784,8 @@ Leave an isolated character to the standard character reader."
 (defun emacsvox-eat--speak-field-change (old new)
   "Confirm an input echo between the active fields of OLD and NEW.
 The surrounding list and preview may have changed independently."
-  (let ((control (plist-get new :tmux-control)))
-    (when-let* ((action (if control (emacsvox-eat--tmux-current-request) emacsvox-eat--activity-action))
+  (let ((control (plist-get new :mux-control)))
+    (when-let* ((action (if control (emacsvox-eat--mux-current-request) emacsvox-eat--activity-action))
                 (operation (plist-get action :operation))
                 ((memq operation '(left right edit)))
                 ((< (float-time) (plist-get action :deadline)))

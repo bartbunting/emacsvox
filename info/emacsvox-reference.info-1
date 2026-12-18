@@ -556,6 +556,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-dialogue:: Read focused controls in EAT dialogues.
 * emacsvox-eat-finder:: Read the current EAT finder selection.
 * emacsvox-eat-focus:: EAT focus inference and navigation feedback.
+* emacsvox-eat-gnu-screen:: Follow GNU Screen controls in EAT.
 * emacsvox-eat-input:: EAT interactive input feedback.
 * emacsvox-eat-layout:: Locate the active EAT terminal pane.
 * emacsvox-eat-mixer:: Read the selected EAT mixer control.
