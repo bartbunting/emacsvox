@@ -63,7 +63,9 @@
             :resume-offset emacsvox-eat--finder-resume-offset
             :accepted-rows emacsvox-eat--finder-accepted-rows
             :explanations ((finder-choice . "Current match selected for speech")))
-    (mixer :label "Mixer" :reason mixer-control :result emacsvox-eat--mixer-result
+    (mixer :label "Mixer" :reason mixer-control
+           :observe emacsvox-eat--mixer-display :key emacsvox-eat--mixer-operation
+           :result emacsvox-eat--mixer-result :describe emacsvox-eat--mixer-describe
            :explanations ((mixer-control . "Control selected for speech")))
     (dialogue :label "Dialogue" :reason dialogue-control :result emacsvox-eat--dialogue-result
               :view-operations (accept cancel) :field-feedback t
@@ -199,8 +201,7 @@
              ('patch
               (cond ((memq event '(3 7)) 'cancel)
                     ((or (eq action 'submit) (and (characterp event) (>= event 32))) 'accept)))
-             ('dialogue (emacsvox-eat--dialogue-operation activity event action direction))
-             ('mixer (emacsvox-eat--mixer-operation event direction))))))
+             ('dialogue (emacsvox-eat--dialogue-operation activity event action direction))))))
     (if operation
         (emacsvox-eat--when-delivered #'emacsvox-eat--begin-activity-action
                                      activity operation action count)
@@ -334,7 +335,6 @@ continues to own its display when automatic feedback is disabled."
          (current (unless (or resumed (plist-get new :activity)
                               (emacsvox-eat--tracked-action))
                     (or (emacsvox-eat--reader-first :observe new area)
-                        (emacsvox-eat--mixer-display new area)
                         (emacsvox-eat--dialogue-display new area previous)
                         (and (not patch-limits) (or box (plist-get previous :obscured))
                              (emacsvox-eat--obscured-patch old new area box))

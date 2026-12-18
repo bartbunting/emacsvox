@@ -7,6 +7,7 @@
 (require 'ert)
 (require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-finder)
+(require 'emacsvox-eat-mixer)
 (require 'emacsvox-eat-question)
 (require 'emacsvox-eat-prompt)
 
@@ -106,6 +107,19 @@
     (should (equal (emacsvox-eat--alternate-prompt
                     (emacsvox-eat-reader-test--view '("host$ command" "other$ " "host$ ")))
                    "host$ "))))
+
+(ert-deftest emacsvox-eat-mixer-reader-needs-the-selected-value ()
+  "Adjusting the volume cannot claim a mute change or a different control."
+  (let* ((base '(:control "Master" :level "60 percent" :switch "unmuted"))
+         (up (emacsvox-eat--mixer-operation base 'up nil 'up))
+         (muted (plist-put (copy-sequence base) :switch "muted"))
+         (louder (plist-put (copy-sequence muted) :level "61 percent"))
+         (other (plist-put (copy-sequence louder) :control "Headphone")))
+    (should-not (emacsvox-eat--mixer-result base muted up))
+    (should-not (emacsvox-eat--mixer-result base other up))
+    (should (equal (emacsvox-eat--mixer-result base louder up) "61 percent"))
+    (should (equal (plist-get (emacsvox-eat--mixer-describe louder nil) :rows)
+                   '("Master, 61 percent, muted")))))
 
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here

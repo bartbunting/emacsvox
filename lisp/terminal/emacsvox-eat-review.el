@@ -296,8 +296,6 @@ An unresolved split must never widen the request to a whole terminal."
               (emacsvox-eat--bounded-review-output (plist-get description :rows))
               "Active area is blank")
         uncertain))
-     ((and (not vim) (eq (plist-get activity :kind) 'mixer))
-      (emacsvox-eat--bounded-review-output (list (emacsvox-eat--mixer-control-text activity))))
      ((and (not vim) (eq (plist-get activity :kind) 'patch))
       (emacsvox-eat--patch-description activity #'emacsvox-eat--bounded-review-output))
      ((and (not vim) (eq (plist-get activity :kind) 'dialogue))

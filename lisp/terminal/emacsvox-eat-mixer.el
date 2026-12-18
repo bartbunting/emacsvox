@@ -31,10 +31,10 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-layout)
+(require 'emacsvox-eat-screen)
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--mixer-operation (event direction)
+(defun emacsvox-eat--mixer-operation (_activity event _action direction)
   "Classify EVENT and DIRECTION without deciding whether it succeeded."
   (cond
    ((memq event '(escape 27 3 f10)) 'cancel)
@@ -165,6 +165,10 @@ control. Keep an incomplete redraw reserved for a later update."
                   (value (plist-get after key))
                   ((not (equal value (plist-get before key)))))
         (concat (upcase (substring value 0 1)) (substring value 1)))))))
+
+(defun emacsvox-eat--mixer-describe (activity _screen)
+  "Return the selected control in ACTIVITY without the moving meter."
+  (list :rows (list (emacsvox-eat--mixer-control-text activity))))
 
 (provide 'emacsvox-eat-mixer)
 ;;; emacsvox-eat-mixer.el ends here

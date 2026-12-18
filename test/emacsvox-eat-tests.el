@@ -5963,6 +5963,19 @@ Override the Item header with ITEM for a partial redraw."
         '(:wait 100)
         '(:speech "Test Mixer, Playback. Master, 60 percent, unmuted")))
 
+(ert-deftest emacsvox-eat-mixer-meter-before-volume ()
+  "A meter redraw alone cannot consume the key that changes the level."
+  (dolist (status '(nil "[0] 0:bash*" "0 shell"))
+    (emacsvox-eat-test--replay
+     56 (if status 13 12)
+     (append
+      (emacsvox-eat-test--mixer-start status)
+      (list '(:key up) (emacsvox-eat-test--mixer '(60 60 "OO") nil nil nil "meter")
+            '(:wait 120) '(:speech)
+            (emacsvox-eat-test--mixer '(61 61 "OO") nil nil nil "moving")
+            '(:wait 120) '(:speech "61 percent")
+            '(:wait 1000) '(:speech) '(:sent "\r\e[A"))))))
+
 (ert-deftest emacsvox-eat-mixer-value-selection-and-mute ()
   "Read only the selected slider, its final adjustment and real switch state."
   (dolist (status '(nil "[0] 0:bash*" "0 shell"))
