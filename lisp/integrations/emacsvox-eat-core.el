@@ -601,6 +601,7 @@ orientation cue until confirmation, cancellation or the original timeout."
          'presentation-selected
          (pcase (plist-get activity :kind)
            ('dialogue 'dialogue-control)
+           ('patch 'staging-question)
            ('mixer 'mixer-control)
            ('finder 'finder-choice)))
         (if (plist-get diff :alternate-screen-changed)
@@ -1501,8 +1502,8 @@ to return to Automatic.  Frozen review controls its source terminal."
 Automatic follows recognised tmux and GNU Screen windows.  On also
 permits other layouts and enables sending an empty Return at a confirmed
 line-mode shell prompt.  Other programs can imitate that prompt.
-Off suppresses alternate output.  Direct pagers and controls still use
-foreground speech at normal or verbose detail.
+Off suppresses alternate output.  Direct pages, controls and Git staging
+questions still use foreground speech at normal or verbose detail.
 Toggle based on the current layout, or enable with a positive prefix
 ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
 to return to Automatic.  Frozen review controls its source terminal."

@@ -38,6 +38,7 @@
 ;; - `emacsvox-eat-finder' identifies the query and current fzf choice.
 ;; - `emacsvox-eat-mixer' reads visible alsamixer controls.
 ;; - `emacsvox-eat-dialogue' reads focused whiptail and dialog controls.
+;; - `emacsvox-eat-patch' links Git staging questions to changed lines.
 ;; - `emacsvox-eat-presentation' owns status, metadata, bells, and output cues.
 ;; - `emacsvox-eat-core' owns observation, lifecycle, and presentation timing.
 ;; - `emacsvox-eat-input' owns input, deletion, navigation, and completion.

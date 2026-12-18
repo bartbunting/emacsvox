@@ -286,6 +286,7 @@ integrations/emacsvox-eat-finder.elc \
 integrations/emacsvox-eat-mixer.elc \
 integrations/emacsvox-eat-focus.elc \
 integrations/emacsvox-eat-dialogue.elc \
+integrations/emacsvox-eat-patch.elc \
 integrations/emacsvox-eat-activity.elc \
 integrations/emacsvox-eat-presentation.elc \
 integrations/emacsvox-eat-vim.elc \
@@ -515,8 +516,9 @@ integrations/emacsvox-eat-finder.elc: integrations/emacsvox-eat-output.elc
 integrations/emacsvox-eat-mixer.elc: integrations/emacsvox-eat-layout.elc
 integrations/emacsvox-eat-focus.elc: integrations/emacsvox-eat-output.elc
 integrations/emacsvox-eat-dialogue.elc: integrations/emacsvox-eat-focus.elc
+integrations/emacsvox-eat-patch.elc: integrations/emacsvox-eat-output.elc
 integrations/emacsvox-eat-activity.elc: integrations/emacsvox-eat-finder.elc integrations/emacsvox-eat-mixer.elc \
-integrations/emacsvox-eat-dialogue.elc
+integrations/emacsvox-eat-dialogue.elc integrations/emacsvox-eat-patch.elc
 integrations/emacsvox-eat-presentation.elc: integrations/emacsvox-eat-focus.elc
 integrations/emacsvox-eat-vim.elc: integrations/emacsvox-eat-presentation.elc
 integrations/emacsvox-eat-core.elc: integrations/emacsvox-eat-vim.elc integrations/emacsvox-eat-activity.elc \

@@ -18,6 +18,7 @@
                   "integrations/emacsvox-eat-mixer.el"
                   "integrations/emacsvox-eat-focus.el"
                   "integrations/emacsvox-eat-dialogue.el"
+                  "integrations/emacsvox-eat-patch.el"
                   "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-presentation.el"
                   "integrations/emacsvox-eat-core.el"
@@ -3184,6 +3185,164 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
             '(:wait 100) '(:speech)
             '(:key down) (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3)
             '(:wait 100) '(:speech "alpha") '(:sent "\r\e[A\e[B"))))))
+
+(defun emacsvox-eat-test--staging-question (number total)
+  "Render a Git question at hunk NUMBER of TOTAL."
+  (format "(%d/%d) Stage this hunk [y,n,q,a,d,k,K,j,J,g,/,e,p,P,?]? " number total))
+
+(defun emacsvox-eat-test--staging-start (&optional status)
+  "Open a Git staging question above optional STATUS in a 40 by 28 terminal."
+  (append
+   (if status
+       (list (concat "\e[?1049h\e[28;1H" (emacsvox-eat-test--status-row status)
+                     "\e[Hhost$ git add -p")
+             '(:wait 100) '(:speech))
+     (emacsvox-eat-test--shell-start "git add -p" nil))
+   (list '(:key ?\r)
+         (concat "\r\ndiff --git a/plan b/plan\r\n--- a/plan\r\n+++ b/plan\r\n"
+                 "@@ -1,2 +1,2 @@\r\n same\r\n-old\r\n+new\r\n"
+                 (emacsvox-eat-test--staging-question 1 2))
+         '(:wait 110) '(:speech "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?"))))
+
+(ert-deftest emacsvox-eat-patch-repeated-question ()
+  "Read each real change once and wait for the actual shell to return."
+  (dolist (status '(nil "[0] 0:bash*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 28
+     (append
+      (emacsvox-eat-test--staging-start status)
+      (list (lambda ()
+              (let ((why (emacsvox-eat--explain-view)))
+                (should (string-match-p "Git staging" why))
+                (should-not (string-match-p "plan\\|old\\|new" why))))
+            #'emacsvox-eat-speak-active-area
+            '(:speech "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?")
+            '(:key ?n) "n" '(:wait 120) '(:speech)
+            '(:key ?\r) "\r\n@@ -10 +10 @@ context\r\n-old\r\n" '(:wait 120) '(:speech)
+            (concat "+new\r\n" (emacsvox-eat-test--staging-question 2 2))
+            '(:wait 120) '(:speech "plan, hunk 2 of 2\nRemoved old\nAdded new\nStage this hunk?")
+            '(:key ?n)
+            (concat "n\r\n\r\ndiff --git a/next file b/next file\r\n--- a/next file\r\n"
+                    "+++ b/next file\t\r\n@@ -7 +7 @@\r\n-first\r\n+last\r\n"
+                    (emacsvox-eat-test--staging-question 1 1))
+            '(:wait 120) '(:speech "next file, hunk 1 of 1\nRemoved first\nAdded last\nStage this hunk?")
+            '(:key ?q) "q\r\n\r\nhost$ " '(:wait 120) '(:speech ready)
+            '(:sent "\rn\rnq"))))))
+
+(ert-deftest emacsvox-eat-patch-no-stale-answers ()
+  "A redraw alone cannot answer a question or repeat the last decision."
+  (dolist (interrupt '(stop timeout window))
+    (emacsvox-eat-test--replay
+     40 28
+     (append
+      (emacsvox-eat-test--staging-start "[0] 0:bash*")
+      (list '(:key ?n) "\e[28;1H[0] 0:git* \e[10;16H" '(:wait 120) '(:speech)
+            (pcase interrupt
+              ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command))))
+              ('timeout '(:wait 3200))
+              ('window "\e[28;1H[0] 1:bash*\e[10;16H"))
+            (concat "n\r\n@@ -20 +20 @@\r\n-stale\r\n+other\r\n"
+                    (emacsvox-eat-test--staging-question 2 2))
+            '(:wait 120) '(:speech) '(:sent "\rn"))))))
+
+(ert-deftest emacsvox-eat-patch-bounded-changes ()
+  "Keep the question audible after the ordinary output limit."
+  (emacsvox-eat-test--replay
+   80 22
+   (append
+    (emacsvox-eat-test--shell-start "git add --patch" nil)
+    (list '(:key ?\r)
+          (concat "\r\n--- a/file\r\n+++ b/file\r\n@@ -1 +1,9 @@\r\n-previous\r\n"
+                  "+a\r\n+b\r\n+c\r\n+d\r\n+e\r\n+f\r\n+g\r\n+h\r\n+i\r\n"
+                  (emacsvox-eat-test--staging-question 1 1))
+          '(:wait 110)
+          (list :speech (concat "file, hunk 1 of 1\nRemoved previous\nAdded a\nAdded b\nAdded c\n"
+                                "Added d\nAdded e\nAdded f\nAdded g\n2 additional lines not spoken\n"
+                                "Stage this hunk?"))
+          #'emacsvox-eat-speak-active-area
+          (list :speech (concat "file, hunk 1 of 1\nRemoved previous\nAdded a\nAdded b\nAdded c\n"
+                                "Added d\nAdded e\nAdded f\nAdded g\nAdded h\nAdded i\nStage this hunk?"))
+          '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-patch-margin ()
+  "Distinguish an exact fit from a continuation starting with a diff sign."
+  (let ((end (make-string 39 ?x)))
+    (dolist (tail '("" "end" "+suffix" " and text"))
+      (let ((old (concat end tail)))
+        (emacsvox-eat-test--replay
+         40 14
+         (append
+          (emacsvox-eat-test--shell-start "git add -p" nil)
+          (list '(:key ?\r)
+                (concat "\r\n--- a/file\r\n+++ b/file\r\n@@ -1 +1 @@\r\n-" old "\r\n+new\r\n"
+                        (emacsvox-eat-test--staging-question 1 1))
+                '(:wait 110)
+                (list :speech (concat "file, hunk 1 of 1\nRemoved " old "\nAdded new\nStage this hunk?"))
+                '(:sent "\r"))))))))
+
+(ert-deftest emacsvox-eat-patch-ambiguous-margin ()
+  "Flag uncertain line breaks when more than one full row might wrap."
+  (emacsvox-eat-test--replay
+   40 14
+   (append
+    (emacsvox-eat-test--shell-start "git add -p" nil)
+    (list '(:key ?\r)
+          (concat "\r\n--- a/file\r\n+++ b/file\r\n@@ -1 +1 @@\r\n-" (make-string 39 ?x)
+                  "+" (make-string 39 ?y) "\r\n+new\r\n"
+                  (emacsvox-eat-test--staging-question 1 1))
+          '(:wait 110)
+          '(:speech "file, hunk 1 of 1\nLine breaks uncertain. Review the screen\nStage this hunk?")
+          '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-patch-scrolled-header ()
+  "Recover the file only where the current output and the visible hunk overlap."
+  (emacsvox-eat-test--replay
+   80 6
+   (append
+    (emacsvox-eat-test--shell-start "git add -p" nil)
+    (list '(:key ?\r)
+          (concat "\r\ndiff --git a/log b/log\r\n--- a/log\r\n+++ b/log\r\n"
+                  "@@ -1,3 +1,3 @@\r\n context\r\n-line\r\n+text\r\n more\r\n"
+                  (emacsvox-eat-test--staging-question 1 1))
+          '(:wait 110) '(:speech "log, hunk 1 of 1\nRemoved line\nAdded text\nStage this hunk?")
+          '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-patch-evidence ()
+  "A diff without a staging question and an isolated question stay ordinary output."
+  (dolist (text (list "+++ b/path\r\n@@ -1 +1 @@\r\n-old\r\n+new"
+                      (emacsvox-eat-test--staging-question 1 1)
+                      (concat "@@ -1 +1 @@\r\n-old\r\n+new\r\nunrelated\r\n"
+                              (emacsvox-eat-test--staging-question 1 1))
+                      (concat "+++ b/path\r\n@@ -1 +1 @@\r\n-old\r\n+new\r\n"
+                              (emacsvox-eat-test--staging-question 2 1))))
+    (emacsvox-eat-test--replay
+     80 12
+     (list text '(:wait 120) (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+           '(:sent "")))))
+
+(ert-deftest emacsvox-eat-patch-late-question ()
+  "A partial change that misses its deadline cannot become a fresh launch."
+  (emacsvox-eat-test--replay
+   40 28
+   (append
+    (emacsvox-eat-test--staging-start "[0] 0:bash*")
+    (list '(:key ?n) "n\r\n@@ -20 +20 @@\r\n-stale\r\n+other\r\n"
+          '(:wait 3250) '(:speech)
+          (emacsvox-eat-test--staging-question 2 2) '(:wait 110) '(:speech)
+          '(:sent "\rn")))))
+
+(ert-deftest emacsvox-eat-patch-split-opening ()
+  "Hold a staging diff through a pause before Git draws the question."
+  (emacsvox-eat-test--replay
+   80 24
+   (append
+    (emacsvox-eat-test--shell-start "git add -p" nil)
+    (list '(:key ?\r) "\r\ndiff --git a/plan b/plan\r\n--- a/plan\r\n+++ b/plan\r\n"
+          '(:wait 120) '(:speech)
+          "@@ -1 +1 @@\r\n-old\r\n+new\r\n" '(:wait 120) '(:speech)
+          (emacsvox-eat-test--staging-question 1 1)
+          '(:wait 120) '(:speech "plan, hunk 1 of 1\nRemoved old\nAdded new\nStage this hunk?")
+          '(:sent "\r")))))
 
 (defun emacsvox-eat-test--dialogue (lines row column &optional hidden)
   "Frame LINES in a box with the cursor at ROW and COLUMN, possibly HIDDEN.
