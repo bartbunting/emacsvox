@@ -169,6 +169,15 @@ back through an unidentified boundary into the file or shell history."
                            (rx (any "$#%>❯") (* blank) (or "vi" "vim" "nvim") word-end)))))
         (emacsvox-eat--bounded-output (seq-subseq rows start bottom))))))
 
+(defun emacsvox-eat--vim-evidence (now)
+  "Report which parts of the interaction remain active at time NOW.
+A shell escape may briefly leave the alternate screen.  A continuation
+question can bring the editor back without a new launch."
+  (list :input (and emacsvox-eat--vim-keys t)
+        :unchanged (and emacsvox-eat--vim-keys (emacsvox-eat--vim-unchanged-input-p))
+        :resuming (emacsvox-eat--vim-resuming-p now)
+        :temporary (and emacsvox-eat--vim-shell-command-until (<= now emacsvox-eat--vim-shell-command-until))))
+
 (defun emacsvox-eat--vim-quit-command-p (state keys)
   "Whether KEYS submit a Vim quit from the command or editing screen in STATE."
   (let* ((prompt (plist-get state :prompt))

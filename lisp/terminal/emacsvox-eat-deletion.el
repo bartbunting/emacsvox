@@ -35,16 +35,12 @@
 
 (require 'emacsvox-eat-editing)
 (eval-when-compile (require 'cl-lib))
-(defvar emacsvox-eat-application-profile)
 
 (defvar-local emacsvox-eat--deletion-intent nil
   "Observed main-screen deletion awaiting its rendered terminal result.")
 
 (defvar-local emacsvox-eat--deletion-serial 0
   "Monotonic identity for terminal deletion transactions in this buffer.")
-
-(defconst emacsvox-eat--maximum-deletion-characters 32
-  "Maximum characters spoken from one observed deletion burst.")
 
 (defun emacsvox-eat--cancel-deletion ()
   "Cancel and forget the current observed terminal deletion."
@@ -106,7 +102,7 @@ Return its serial, or nil during a multiplexer PREFIX or unsafe input."
   (when (and (memq action emacsvox-eat--deletion-actions)
              (not (plist-get emacsvox-eat--screen-snapshot :activity))
              (not (or prefix (plist-get emacsvox-eat--screen-snapshot :mux-control)))
-             (not (eq emacsvox-eat-application-profile 'vim))
+             (eq emacsvox-eat-application-profile 'terminal)
              (emacsvox-eat--raw-input-feedback-eligible-p))
     (when-let* ((screen (ignore-errors (emacsvox-eat--capture-view))))
       (let* ((now (float-time))
@@ -253,50 +249,6 @@ padding and a known outer status row.  Require other rows to match."
                      ((not (emacsvox-eat--snapshot-range-concealed-p
                             old (+ row-start old-cursor) (+ row-start end)))))
            (substring before old-cursor end)))))))
-
-(defun emacsvox-eat--deleted-character-name (character)
-  "Return a nonempty spoken name for deleted CHARACTER."
-  (let ((name (and character (tts-char-to-speech character))))
-    (if (and name (not (string-empty-p (string-trim name))))
-        (string-trim name)
-      (char-to-string character))))
-
-(defun emacsvox-eat--deleted-text-content (text intent)
-  "Return bounded spoken deletion TEXT described by INTENT."
-  (let* ((length (length text))
-         (limit (min length emacsvox-eat--maximum-deletion-characters))
-         (additional (- length limit))
-         (count (or (plist-get intent :count) 1))
-         (action (plist-get intent :action))
-         (bounded
-          (if (eq action 'backspace)
-              (substring text (- length limit))
-            (substring text 0 limit)))
-         (content
-          (cond
-           ((and (> count 1) (memq action '(backspace delete)))
-            (let ((characters (string-to-list bounded)))
-              (when (eq action 'backspace)
-                (setq characters (nreverse characters)))
-              (mapconcat
-               (lambda (char)
-                 (if (emacsvox-is-alpha-p char)
-                     (char-to-string char)
-                   (emacsvox-eat--deleted-character-name char)))
-               characters " ")))
-           (t
-            (let ((sanitized
-                   (emacsvox-eat--sanitize-output-row bounded)))
-              (if (string-empty-p (string-trim sanitized))
-                  (mapconcat
-                   #'emacsvox-eat--deleted-character-name
-                   (string-to-list sanitized) " ")
-                sanitized))))))
-    (when (> additional 0)
-      (setq content
-            (format "%s, %d additional characters deleted"
-                    content additional)))
-    content))
 
 (defun emacsvox-eat--present-removed-text (text intent)
   "Present verified deletion of TEXT for INTENT using ordinary edit feedback."

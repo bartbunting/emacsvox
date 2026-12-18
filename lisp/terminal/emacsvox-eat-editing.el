@@ -43,7 +43,6 @@
 (declare-function eat-term-in-alternative-display-p "eat" (terminal))
 (defvar emacsvox-character-echo)
 (defvar emacsvox-word-echo)
-(defvar emacsvox-eat-application-profile)
 
 (defvar-local emacsvox-eat--recent-input nil
   "Generation, last key, deadline, digest of earlier keys, key count and

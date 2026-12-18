@@ -41,11 +41,22 @@
 (eval-when-compile (require 'cl-lib))
 
 (defvar emacsvox-eat-verbosity)
-(defvar emacsvox-eat-application-profile)
 
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
+(autoload 'emacsvox-eat--vim-evidence "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-shell-return-p "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-entry-prompt "emacsvox-eat-vim-display")
+(autoload 'emacsvox-eat--vim-visible-p "emacsvox-eat-vim-display")
+(autoload 'emacsvox-eat--vim-selected-rows "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-selection-row-text "emacsvox-eat-vim-display")
+(autoload 'emacsvox-eat--vim-reset "emacsvox-eat-editor")
+(autoload 'emacsvox-eat--vim-forget-input "emacsvox-eat-editor")
+(autoload 'emacsvox-eat--vim-record-key "emacsvox-eat-editor")
+(autoload 'emacsvox-eat--vim-settled "emacsvox-eat-editor")
+(autoload 'emacsvox-eat--present-editor-results "emacsvox-eat-editor")
+(autoload 'emacsvox-eat--editor-blank-row "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--vim-describe "emacsvox-eat-vim-display")
 (autoload 'emacsvox-eat--vim-display-p "emacsvox-eat-vim-display")
 (autoload 'emacsvox-eat--vim-cursor-line "emacsvox-eat-vim-display")
@@ -84,12 +95,29 @@
            :view-operations (open accept cancel)
            :explanations ((staging-question . "Staging question selected for speech")))
     (vim :profile t :name "Vim" :label "Editor"
-         :detect emacsvox-eat--vim-display-p :describe emacsvox-eat--vim-describe :cursor emacsvox-eat--vim-cursor-line))
+         :detect emacsvox-eat--vim-display-p :visible emacsvox-eat--vim-visible-p
+         :entry emacsvox-eat--vim-entry-prompt :return emacsvox-eat--vim-shell-return-p
+         :evidence emacsvox-eat--vim-evidence :motions (?h ?j ?k ?l ?w ?b ?e)
+         :interpret emacsvox-eat--vim-record-key :resolve emacsvox-eat--vim-settled :present emacsvox-eat--present-editor-results
+         :cancel emacsvox-eat--vim-forget-input :reset emacsvox-eat--vim-reset
+         :describe emacsvox-eat--vim-describe :cursor emacsvox-eat--vim-cursor-line :blank emacsvox-eat--editor-blank-row
+         :selection emacsvox-eat--vim-selected-rows :selection-row emacsvox-eat--vim-selection-row-text))
   "Ordered private readers.  A missing operation leaves that evidence unclaimed.")
 
 (defun emacsvox-eat--profile-reader (&optional profile)
   "Return operations for PROFILE, defaulting to the active input profile."
-  (cdr (assq (or profile emacsvox-eat-application-profile) emacsvox-eat--readers)))
+  (let ((kind (or profile emacsvox-eat-application-profile)))
+    (unless (eq kind 'terminal) (cdr (assq kind emacsvox-eat--readers)))))
+
+(defun emacsvox-eat--profile-call (operation &rest args)
+  "Call the active profile's OPERATION with ARGS if it supplies one."
+  (when-let* ((method (plist-get (emacsvox-eat--profile-reader) operation)))
+    (apply method args)))
+
+(defun emacsvox-eat--profile-evidence ()
+  "Return time-sensitive evidence about this profile's pending interaction."
+  (when-let* ((method (plist-get (emacsvox-eat--profile-reader) :evidence)))
+    (funcall method (float-time))))
 
 (defun emacsvox-eat--detect-profile (screen)
   "Find the first registered profile proved by SCREEN."
@@ -137,7 +165,7 @@
 
 (defun emacsvox-eat--reader-context (screen)
   "Return the active profile or retained activity on SCREEN for explicit review."
-  (or (and (not (eq emacsvox-eat-application-profile 'terminal))
+  (or (and (emacsvox-eat--profile-reader)
            (list :kind emacsvox-eat-application-profile))
       (emacsvox-eat--current-activity screen)
       (and (plist-get screen :size) (plist-get screen :alternate-screen)

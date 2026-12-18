@@ -35,32 +35,19 @@
 ;;; Code:
 
 (require 'emacsvox-eat-mux)
+(require 'emacsvox-eat-activity)
 (require 'emacsvox-eat-completion)
 (require 'emacsvox-eat-deletion)
 (eval-when-compile (require 'cl-lib))
 
-(autoload 'emacsvox-eat--vim-settled "emacsvox-eat-editor")
-(autoload 'emacsvox-eat--vim-unchanged-input-p "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-shell-return-p "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-reset "emacsvox-eat-editor")
-(autoload 'emacsvox-eat--vim-entry-prompt "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-forget-input "emacsvox-eat-editor")
-(autoload 'emacsvox-eat--vim-record-key "emacsvox-eat-editor")
-(autoload 'emacsvox-eat--vim-visible-p "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-resuming-p "emacsvox-eat-vim")
-(defvar emacsvox-eat--vim-keys nil)
-(defvar-local emacsvox-eat--vim-suspended nil
-  "Wait for fresh editor evidence after the active terminal window changes.")
-(autoload 'emacsvox-eat--vim-after-send "emacsvox-eat-editor")
+(defvar-local emacsvox-eat--profile-suspended nil
+  "Wait for fresh profile evidence after the active terminal window changes.")
 
 (defvar-local emacsvox-eat--mux-prefix nil
   "Generation and path through the window receiving a multiplexer prefix.")
 
 (defvar-local emacsvox-eat--mux-request nil
   "Most recent delivered action in a recognised multiplexer window.")
-
-(defvar-local emacsvox-eat-application-profile 'terminal
-  "Speech profile handling the current EAT input, either `terminal' or `vim'.")
 
 (defvar-local emacsvox-eat--profile-choice 'automatic
   "Follow the active display or temporarily use `terminal' or `vim'.")
@@ -72,8 +59,8 @@
   "Last pane geometry before zoom, without terminal text or window titles.")
 
 (defvar-local emacsvox-eat--profile-caller nil
-  "Shell fingerprints for this editor, or `unknown' without a caller.
-Keep this while Terminal overrides Vim.  Never keep the prompt or command.")
+  "Detected profile and any known fingerprints of its calling shell.
+Keep this through a Terminal override.  Omit the prompt and command.")
 
 (defvar-local emacsvox-eat--pending-profile-origin nil
   "Effective reader before the first profile change in this update burst.")
@@ -158,9 +145,9 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
               ((eq (plist-get prior :kind) 'notice)) ((plist-get prior :return-point))
               ((emacsvox-eat--mux-input-ready-p count))
               ((or (memq event '(up down left right C-left C-right))
-                   (if (eq emacsvox-eat-application-profile 'vim)
-                       (memq event '(?h ?j ?k ?l ?w ?b ?e))
-                     (memq event '(?\C-p ?\C-n))))))
+                   (memq event (if-let* ((profile (emacsvox-eat--profile-reader)))
+                                   (plist-get profile :motions)
+                                 '(?\C-p ?\C-n))))))
     (setq emacsvox-eat--mux-request
           (list :motion event :profile emacsvox-eat-application-profile
                 :tool (plist-get prior :tool) :parents (plist-get prior :parents)
@@ -173,13 +160,13 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
               ((eq (plist-get request :profile) emacsvox-eat-application-profile))
               ((emacsvox-eat--mux-input-ready-p 1))
               (old (emacsvox-eat--gnu-screen-resume prior before new outer))
-              ((or (not (eq emacsvox-eat-application-profile 'vim))
-                   (and (emacsvox-eat--vim-visible-p old) (emacsvox-eat--vim-visible-p new)))))
+              ((or (not (emacsvox-eat--profile-reader))
+                   (and (emacsvox-eat--profile-call :visible old) (emacsvox-eat--profile-call :visible new)))))
     (setq emacsvox-eat--mux-request nil)
-    (if (eq emacsvox-eat-application-profile 'vim)
+    (if (emacsvox-eat--profile-reader)
         (progn
-          (setq emacsvox-eat--vim-suspended nil)
-          (emacsvox-eat--vim-record-key event 1 old))
+          (setq emacsvox-eat--profile-suspended nil)
+          (emacsvox-eat--profile-call :interpret event 1 old))
       (emacsvox-eat--record-navigation-intent
        (emacsvox-eat--navigation-direction event) (emacsvox-eat--input-navigation-unit event 1) old))
     old))
@@ -246,9 +233,8 @@ Only observe the delivered input, never send a second key."
 
 (defun emacsvox-eat--accept-profile-key (event count screen)
   "Give a delivered EVENT with COUNT to the profile that owned SCREEN."
-  (when (and (eq emacsvox-eat-application-profile 'vim) (not emacsvox-eat--vim-suspended))
-    (emacsvox-eat--vim-record-key event count screen)
-    (emacsvox-eat--vim-after-send)))
+  (unless emacsvox-eat--profile-suspended
+    (emacsvox-eat--profile-call :interpret event count screen)))
 
 (defun emacsvox-eat--delivered-control-key (event action count)
   "Follow delivered EVENT and ACTION with COUNT through the visible levels.
@@ -352,7 +338,7 @@ The surrounding list and preview may have changed independently."
 
 (defun emacsvox-eat--cancel-terminal-action ()
   "Forget local input awaiting a result, preserving independent output."
-  (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
+  (emacsvox-eat--profile-call :cancel)
   (emacsvox-eat--interrupt-activity-action)
   (emacsvox-eat--cancel-submission)
   (emacsvox-eat--cancel-completion)
@@ -406,57 +392,62 @@ Keep titles intact.  Avoid repeating a title that already names the reader."
            (emacsvox-eat--detect-profile screen))
       'terminal))
 
+(defun emacsvox-eat--profile-returned-p (screen prompt &optional override)
+  "Check SCREEN and PROMPT for a return to the shell.
+During a Terminal OVERRIDE ask the reader that detected the launch."
+  (when-let* ((profile (if override (plist-get emacsvox-eat--profile-caller :profile)
+                         emacsvox-eat-application-profile))
+              (check (plist-get (emacsvox-eat--profile-reader profile) :return)))
+    (funcall check screen prompt (float-time) emacsvox-eat--profile-caller override)))
+
 (defun emacsvox-eat--follow-application (old new)
-  "Follow a newly visible editor or a return to the shell from OLD to NEW.
-A Terminal override still needs to observe when the application ends."
-  (cond
-   ((eq (emacsvox-eat--automatic-profile new) 'vim)
-    (unless emacsvox-eat--profile-caller
-      (setq emacsvox-eat--profile-caller
-            (if-let* (((eq (plist-get emacsvox-eat--activity-action :operation) 'launch))
-                      (launch (plist-get emacsvox-eat--activity-action :before))
-                      ((not (plist-get launch :direct)))
-                      (caller (plist-get launch :parent))
-                      ((emacsvox-eat--same-window-p (plist-get launch :area)
-                                                    (emacsvox-eat--application-area new))))
-                (list :row (plist-get caller :row) :fingerprint (plist-get caller :fingerprint)
-                      :prompt-hash (secure-hash 'sha256 (plist-get caller :prompt)))
-              'unknown)))
-    (when (eq emacsvox-eat--profile-choice 'automatic)
-      (emacsvox-eat--activate-profile 'vim)))
-   ((and (eq emacsvox-eat--profile-choice 'terminal)
-         (not (plist-get new :mux-control))
-         (emacsvox-eat--alternate-prompt new)
-         (or (plist-get new :activity-exit)
-             (and (plist-get old :activity) (not (plist-get new :activity)))
-             (and emacsvox-eat--profile-caller
-                  (emacsvox-eat--vim-shell-return-p new nil (float-time) emacsvox-eat--profile-caller 'override))))
-    (emacsvox-eat--leave-application))))
+  "Follow a newly visible profile or a return to the shell from OLD to NEW."
+  (let ((profile (emacsvox-eat--automatic-profile new)))
+    (cond
+     ((not (eq profile 'terminal))
+      (unless emacsvox-eat--profile-caller
+        (setq emacsvox-eat--profile-caller
+              (append
+               (list :profile profile)
+               (when-let* (((eq (plist-get emacsvox-eat--activity-action :operation) 'launch))
+                           (launch (plist-get emacsvox-eat--activity-action :before))
+                           ((not (plist-get launch :direct)))
+                           (caller (plist-get launch :parent))
+                           ((emacsvox-eat--same-window-p (plist-get launch :area) (emacsvox-eat--application-area new))))
+                 (list :row (plist-get caller :row) :fingerprint (plist-get caller :fingerprint)
+                       :prompt-hash (secure-hash 'sha256 (plist-get caller :prompt)))))))
+      (when (eq emacsvox-eat--profile-choice 'automatic) (emacsvox-eat--activate-profile profile)))
+     ((and (eq emacsvox-eat--profile-choice 'terminal)
+           (not (plist-get new :mux-control)) (emacsvox-eat--alternate-prompt new)
+           (or (plist-get new :activity-exit)
+               (and (plist-get old :activity) (not (plist-get new :activity)))
+               (emacsvox-eat--profile-returned-p new nil 'override)))
+      (emacsvox-eat--leave-application)))))
 
 (defun emacsvox-eat--activate-profile (profile)
   "Give PROFILE the next input without carrying keys between readers."
-  (unless (and (eq profile emacsvox-eat-application-profile) (not emacsvox-eat--vim-suspended))
-    (emacsvox-eat--vim-reset)
+  (unless (and (eq profile emacsvox-eat-application-profile) (not emacsvox-eat--profile-suspended))
+    (emacsvox-eat--profile-call :reset)
     ;; Recognising the editor completes the launch.  Interrupting it
     ;; instead would suppress the first announcement.
     (when (eq (plist-get emacsvox-eat--activity-action :operation) 'launch)
       (emacsvox-eat--cancel-activity-action))
     (emacsvox-eat--cancel-terminal-action)
     (emacsvox-eat--reset-feedback 'profile)
-    (setq emacsvox-eat--vim-suspended nil
+    (setq emacsvox-eat--profile-suspended nil
           emacsvox-eat-application-profile profile)))
 
 (defun emacsvox-eat--set-application-profile (choice)
-  "Apply CHOICE here and return a visible Vim prompt that needs an answer."
-  (when (and (eq emacsvox-eat-application-profile 'vim) (not emacsvox-eat--profile-caller))
-    (setq emacsvox-eat--profile-caller 'unknown))
+  "Apply CHOICE here and return a visible prompt that needs an answer."
+  (when (and (emacsvox-eat--profile-reader) (not emacsvox-eat--profile-caller))
+    (setq emacsvox-eat--profile-caller (list :profile emacsvox-eat-application-profile)))
   (unless (and (eq choice 'automatic) (eq emacsvox-eat--profile-choice 'automatic))
     (setq emacsvox-eat--profile-choice choice
           emacsvox-eat--pending-profile-origin nil)
     (emacsvox-eat--activate-profile
      (if (eq choice 'automatic) (emacsvox-eat--automatic-profile emacsvox-eat--screen-snapshot) choice)))
-  (when (and (eq emacsvox-eat-application-profile 'vim) (not emacsvox-eat--secure-input-active-p))
-    (when-let* ((prompt (emacsvox-eat--vim-entry-prompt emacsvox-eat--screen-snapshot)))
+  (when (and (emacsvox-eat--profile-reader) (not emacsvox-eat--secure-input-active-p))
+    (when-let* ((prompt (emacsvox-eat--profile-call :entry emacsvox-eat--screen-snapshot)))
       (emacsvox-eat--retain-status prompt))))
 
 (defun emacsvox-eat--leave-application ()
@@ -479,25 +470,25 @@ A Terminal override still needs to observe when the application ends."
   (cond
    ((and (not (plist-get new :mux-control)) (emacsvox-eat--observe-pane-change old before new outer))
     (emacsvox-eat--leave-application))
-   ((eq emacsvox-eat-application-profile 'vim)
-    (emacsvox-eat--vim-reset)
-    (setq emacsvox-eat--vim-suspended t))))
+   ((emacsvox-eat--profile-reader)
+    (emacsvox-eat--profile-call :reset)
+    (setq emacsvox-eat--profile-suspended t))))
 
 (defun emacsvox-eat--resume-profile (prior new outer)
   "Resume a suspended profile only when NEW and OUTER confirm its destination.
 A control in PRIOR could have covered the ruler.  A manual choice
 survives a zoom in its own pane."
-  (when (and emacsvox-eat--vim-suspended (not (plist-get new :mux-control))
+  (when (and emacsvox-eat--profile-suspended (not (plist-get new :mux-control))
              (or prior
-                 (and (eq emacsvox-eat--profile-choice 'vim) (emacsvox-eat--window-locations new outer))
-                 (emacsvox-eat--vim-visible-p new)))
-    (setq emacsvox-eat--vim-suspended nil)
+                 (and (eq emacsvox-eat--profile-choice emacsvox-eat-application-profile) (emacsvox-eat--window-locations new outer))
+                 (emacsvox-eat--profile-call :visible new)))
+    (setq emacsvox-eat--profile-suspended nil)
     t))
 
 (defun emacsvox-eat--remember-profile-change (previous origin)
   "Remember PREVIOUS for a change of reader or move from ORIGIN."
   (when (and (not (eq previous emacsvox-eat-application-profile))
-             (or (eq emacsvox-eat-application-profile 'vim) origin)
+             (or (emacsvox-eat--profile-reader) origin)
              (emacsvox-eat--automatic-eligible-p))
     (setq emacsvox-eat--pending-profile-origin previous)))
 
@@ -514,7 +505,7 @@ survives a zoom in its own pane."
   (when reset
     (setq emacsvox-eat-application-profile 'terminal
           emacsvox-eat--profile-choice 'automatic
-          emacsvox-eat--vim-suspended nil)))
+          emacsvox-eat--profile-suspended nil)))
 
 (provide 'emacsvox-eat-interaction)
 ;;; emacsvox-eat-interaction.el ends here

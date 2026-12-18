@@ -30,13 +30,12 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-deletion)
+(require 'emacsvox-eat-presentation)
 (require 'emacsvox-eat-vim)
 (require 'emacsvox-speak-presentation)
 (eval-when-compile (require 'cl-lib))
 (autoload 'emacsvox-speak--percentage-description "emacsvox-speak-status")
 (defvar emacsvox-eat-verbosity)
-(defvar emacsvox-eat-application-profile)
 
 (defun emacsvox-eat--editor-text (content)
   "Apply character names and indentation to marked fragments of CONTENT.
@@ -213,7 +212,8 @@ FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion."
      ((not emacsvox-eat--vim-keys) (emacsvox-eat--disarm 'emacsvox-eat--vim-expiry))
      ((not emacsvox-eat--vim-expiry)
       (emacsvox-eat--arm 'emacsvox-eat--vim-expiry (- emacsvox-eat--vim-deadline now) nil
-            #'emacsvox-eat--vim-expire (current-buffer))))))
+            #'emacsvox-eat--vim-expire (current-buffer)))))
+  (emacsvox-eat--vim-after-send))
 
 (defun emacsvox-eat--vim-quiet-response (buffer keys result)
   "Check whether delivered KEYS in BUFFER prove the proposed RESULT."
@@ -240,7 +240,7 @@ FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion."
   (let ((result (emacsvox-eat--vim-resolve baseline screen diff automatic
                               (float-time) emacsvox-eat--last-bell-at)))
     (unless emacsvox-eat--vim-keys (emacsvox-eat--cancel-editor-checks))
-    (emacsvox-eat--present-editor-results result screen diff)))
+    result))
 
 (provide 'emacsvox-eat-editor)
 ;;; emacsvox-eat-editor.el ends here

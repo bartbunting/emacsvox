@@ -38,7 +38,6 @@
 (require 'emacsvox-eat-focus)
 (eval-when-compile (require 'cl-lib))
 
-(defvar emacsvox-eat-application-profile)
 
 (defvar-local emacsvox-eat--last-screen-diff nil
   "Most recent quiesced screen diff retained for explicit review.")
@@ -201,7 +200,7 @@ status and focus.  Keep the reason for a change of pane or screen."
       (setq emacsvox-eat--last-likely-focus nil)))
   (emacsvox-eat--retain-metadata-change diff snapshot)
   (cond
-   ((eq emacsvox-eat-application-profile 'vim) nil)
+   ((not (eq emacsvox-eat-application-profile 'terminal)) nil)
    ((plist-get diff :prompt-status-changed)
     (setq emacsvox-eat--last-status-text
           (emacsvox-eat--prompt-status-text

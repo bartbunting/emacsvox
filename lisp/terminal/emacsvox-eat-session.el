@@ -67,6 +67,9 @@
 (defvar-local emacsvox-eat--alternate-screen-output 'automatic
   "Policy for alternate output, automatic, t to opt in, or nil to opt out.")
 
+(defvar-local emacsvox-eat-application-profile 'terminal
+  "Speech profile handling the current EAT input, either `terminal' or `vim'.")
+
 (defvar-local emacsvox-eat--interpretation-paused nil
   "Whether automatic screen and raw input feedback are paused for this process.")
 

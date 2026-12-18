@@ -58,7 +58,6 @@
 (eval-when-compile  (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-eat-scheduler)
-(defvar emacsvox-eat--vim-shell-command-until)
 (eval-when-compile (require 'eat "eat" 'no-error))
 (declare-function eat-term-display-cursor "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))
@@ -169,7 +168,7 @@ that late change to an unsolicited announcement.  Independent streaming
 output remains eligible."
   (emacsvox-eat--take-mux-request 'discard-prefix)
   (when (or emacsvox-eat--alternate-submission emacsvox-eat--activity-action
-            emacsvox-eat--vim-keys emacsvox-eat--completion-snapshot emacsvox-eat--deletion-intent
+            (plist-get (emacsvox-eat--profile-evidence) :input) emacsvox-eat--completion-snapshot emacsvox-eat--deletion-intent
             emacsvox-eat--pending-user-input-p emacsvox-eat--recent-input
             emacsvox-eat--recent-navigation-intent emacsvox-eat--pending-alternate-screen-transitions
             emacsvox-eat--pending-window-origin)
@@ -238,7 +237,7 @@ Other commands can interrupt speech internally while sending a key."
                  (or (not (equal (plist-get old :tmux-notice) (plist-get new :tmux-notice)))
                      (and emacsvox-eat--recent-input
                           (<= (float-time) (caddr emacsvox-eat--recent-input)))
-                     (and (eq emacsvox-eat-application-profile 'vim) emacsvox-eat--vim-keys)))
+                     (plist-get (emacsvox-eat--profile-evidence) :input)))
         (emacsvox-eat--cancel-terminal-action)
         (setq navigation nil)
         (when (and emacsvox-eat--alternate-screen-output
@@ -251,7 +250,7 @@ Other commands can interrupt speech internally while sending a key."
                  (plist-get new :alternate-screen)
                  (or (not (equal (plist-get old :layout) (plist-get new :layout)))
                      (and window-changed
-                          (or (eq emacsvox-eat-application-profile 'vim)
+                          (or (emacsvox-eat--profile-reader)
                               (emacsvox-eat--window-locations new outer)))))
         (when (and emacsvox-eat--alternate-screen-output
                    (or emacsvox-eat--pending-window-origin (not emacsvox-eat--interaction-interrupted))
@@ -288,14 +287,12 @@ Other commands can interrupt speech internally while sending a key."
       ;; An application can exit while its terminal is in the background.
       (when (and (plist-get old :alternate-screen)
                  (not (plist-get new :alternate-screen))
-                 (not (and (eq emacsvox-eat-application-profile 'vim)
-                           emacsvox-eat--vim-shell-command-until
-                           (<= (float-time) emacsvox-eat--vim-shell-command-until))))
+                 (not (plist-get (emacsvox-eat--profile-evidence) :temporary)))
         (emacsvox-eat--leave-application)
         (setq navigation nil))
-      (when (and (eq emacsvox-eat-application-profile 'vim)
+      (when (and (emacsvox-eat--profile-reader)
                  (not (and (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))))
-        (emacsvox-eat--vim-reset))
+        (emacsvox-eat--profile-call :reset))
       (emacsvox-eat--check-burst-eligibility)
       (setq new (emacsvox-eat--track-activity old new))
       ;; A temporary notice or a resize can hide a caption.  Cancel
@@ -333,7 +330,7 @@ Other commands can interrupt speech internally while sending a key."
             (emacsvox-eat--cancel-deletion)
             (emacsvox-eat--take-input-echo)))
         (emacsvox-eat--follow-application old new)
-        (when (eq emacsvox-eat-application-profile 'vim) (setq navigation nil)))
+        (when (emacsvox-eat--profile-reader) (setq navigation nil)))
       (emacsvox-eat--remember-profile-change profile-origin origin)
       (cl-incf emacsvox-eat--update-serial)
       (emacsvox-eat--publish-views new outer)
@@ -343,21 +340,18 @@ Other commands can interrupt speech internally while sending a key."
       ;; the transition.  A background terminal can change applications.
       (when (and old (not (eq (plist-get old :alternate-screen)
                               (plist-get new :alternate-screen))))
-        (when (and (eq emacsvox-eat-application-profile 'vim)
-                   (not (or (emacsvox-eat--vim-resuming-p (float-time))
-                            (and emacsvox-eat--vim-shell-command-until
-                                 (<= (float-time) emacsvox-eat--vim-shell-command-until)))))
-          (emacsvox-eat--vim-reset))
+        (when-let* ((evidence (emacsvox-eat--profile-evidence))
+                    ((not (or (plist-get evidence :resuming) (plist-get evidence :temporary)))))
+          (emacsvox-eat--profile-call :reset))
         (emacsvox-eat--record-transition new)
         (emacsvox-eat--cancel-completion 'reset)
         (emacsvox-eat--cancel-deletion)
         (setq navigation nil)
         (emacsvox-eat--reset-editing 'screen)
         (emacsvox-eat--reset-feedback 'screen))
-      (emacsvox-eat--aggregate-screen
-       (unless changed-origin old) new navigation
-       (and (eq emacsvox-eat-application-profile 'vim) emacsvox-eat--vim-keys)
-       (and (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-unchanged-input-p))))))
+      (let ((evidence (emacsvox-eat--profile-evidence)))
+        (emacsvox-eat--aggregate-screen (unless changed-origin old) new navigation
+                           (plist-get evidence :input) (plist-get evidence :unchanged))))))
 
 (defun emacsvox-eat--window-selection-changed (window)
   "Report unread terminal output when WINDOW selects this EAT buffer."
@@ -376,7 +370,7 @@ A process RESET also releases content-free records such as bell timing."
   (emacsvox-eat--release-origin)
   (emacsvox-eat--clear-prompt-state)
   (emacsvox-eat--forget-input-echo)
-  (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
+  (emacsvox-eat--profile-call :reset)
   (emacsvox-eat--kill-review-buffer)
   (emacsvox-eat--clear-background-monitor-state)
   (emacsvox-eat--cancel-quiescence)
@@ -664,7 +658,7 @@ preferences.  From frozen review control the source terminal."
       (emacsvox-eat--discard-automatic-feedback)
       (emacsvox-eat--cancel-quiescence)
       (emacsvox-eat--cancel-terminal-action)
-      (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
+      (emacsvox-eat--profile-call :reset)
       (setq paused (not emacsvox-eat--interpretation-paused)
             emacsvox-eat--interpretation-paused paused)
       (emacsvox-eat--forget-input-row)
@@ -819,7 +813,7 @@ The command also works from the terminal's frozen review buffer."
     ;; the live terminal where the key was pressed.
     (unless live
       (emacsvox-eat--discard-stale-focus)
-      (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
+      (emacsvox-eat--profile-call :reset)
       (emacsvox-eat--cancel-terminal-action))
     (unless (and live emacsvox-eat-autospeak (not emacsvox-eat--interpretation-paused))
       (emacsvox-eat--discard-automatic-feedback))))

@@ -100,6 +100,53 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
      (when icon
        (list (emacsvox-aural-compatibility-icon icon)))))))
 
+(defconst emacsvox-eat--maximum-deletion-characters 32
+  "Maximum characters spoken from one observed deletion burst.")
+
+(defun emacsvox-eat--deleted-character-name (character)
+  "Return a nonempty spoken name for deleted CHARACTER."
+  (let ((name (and character (tts-char-to-speech character))))
+    (if (and name (not (string-empty-p (string-trim name))))
+        (string-trim name)
+      (char-to-string character))))
+
+(defun emacsvox-eat--deleted-text-content (text intent)
+  "Return bounded spoken deletion TEXT described by INTENT."
+  (let* ((length (length text))
+         (limit (min length emacsvox-eat--maximum-deletion-characters))
+         (additional (- length limit))
+         (count (or (plist-get intent :count) 1))
+         (action (plist-get intent :action))
+         (bounded
+          (if (eq action 'backspace)
+              (substring text (- length limit))
+            (substring text 0 limit)))
+         (content
+          (cond
+           ((and (> count 1) (memq action '(backspace delete)))
+            (let ((characters (string-to-list bounded)))
+              (when (eq action 'backspace)
+                (setq characters (nreverse characters)))
+              (mapconcat
+               (lambda (char)
+                 (if (emacsvox-is-alpha-p char)
+                     (char-to-string char)
+                   (emacsvox-eat--deleted-character-name char)))
+               characters " ")))
+           (t
+            (let ((sanitized
+                   (emacsvox-eat--sanitize-output-row bounded)))
+              (if (string-empty-p (string-trim sanitized))
+                  (mapconcat
+                   #'emacsvox-eat--deleted-character-name
+                   (string-to-list sanitized) " ")
+                sanitized))))))
+    (when (> additional 0)
+      (setq content
+            (format "%s, %d additional characters deleted"
+                    content additional)))
+    content))
+
 (defun emacsvox-eat--speak-deleted-character (character)
   "Announce a verified deleted CHARACTER with ordinary Emacs edit feedback."
   (let ((emacsvox-aural-submission-module 'eat)

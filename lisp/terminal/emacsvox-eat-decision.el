@@ -254,6 +254,34 @@ Use PROFILE-ORIGIN for a reader change and compare DIFF with MUX-REQUEST."
     (setq diff (plist-put diff :deletion deletion)))
   diff)
 
+(defun emacsvox-eat--settle-profile (baseline snapshot diff prompt live entering)
+  "Apply the active profile to the DIFF from BASELINE to SNAPSHOT.
+PROMPT can confirm an exit.  LIVE permits speech.  ENTERING marks a
+new profile with no delivered key yet."
+  (let ((automatic (and live emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)))
+    (unless live (emacsvox-eat--profile-call :reset))
+    (emacsvox-eat--retain-screen-change diff snapshot)
+    (cond
+     (entering
+      (when (and automatic (not emacsvox-eat--interaction-interrupted))
+        (let ((question (emacsvox-eat--profile-call :entry snapshot))
+              (name (plist-get (emacsvox-eat--profile-reader) :name)))
+          (when question (emacsvox-eat--retain-status question))
+          (emacsvox-eat--diagnose-output 'presentation-selected 'editor)
+          (emacsvox-eat--submit (if question (concat name ". " question) name)
+                   (emacsvox-eat--facts 'command-interaction 'state-changed)
+                   'state-change (if question 'ask-short-question 'open-object)))))
+     ((or emacsvox-eat--profile-suspended emacsvox-eat--interaction-interrupted))
+     ((and live (emacsvox-eat--profile-returned-p snapshot prompt))
+      (emacsvox-eat--leave-application)
+      (when (or (plist-get diff :user-input) automatic)
+        (emacsvox-eat--submit "Terminal profile" (emacsvox-eat--facts 'command-interaction 'state-changed)
+                 'state-change))
+      (when (and prompt automatic) (emacsvox-eat--present-ready-prompt prompt)))
+     (t
+      (when-let* ((result (emacsvox-eat--profile-call :resolve baseline snapshot diff automatic)))
+        (emacsvox-eat--profile-call :present result snapshot diff))))))
+
 (defun emacsvox-eat--settle-update (burst)
   "Select a response to the completed BURST after releasing the scheduler.
 A process can exit with output still pending.  In that case rely on the
@@ -292,38 +320,13 @@ recorded live position instead of consulting the deleted cursor."
         (cond
          ((and live window-origin (not terminal-exiting-p) (not alternate-screen-transitions))
           (emacsvox-eat--settle-position window-origin profile-origin snapshot diff mux-request))
-         ((and live (eq profile-origin 'terminal) (eq emacsvox-eat-application-profile 'vim)
-               (not emacsvox-eat--vim-keys))
-          (emacsvox-eat--retain-screen-change diff snapshot)
-          (when (and emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p
-                     (not emacsvox-eat--interaction-interrupted))
-            (let ((question (emacsvox-eat--vim-entry-prompt snapshot)))
-              (when question (emacsvox-eat--retain-status question))
-              (emacsvox-eat--diagnose-output 'presentation-selected 'editor)
-              (emacsvox-eat--submit
-               (if question (concat "Vim. " question) "Vim")
-               (emacsvox-eat--facts 'command-interaction 'state-changed)
-               'state-change (if question 'ask-short-question 'open-object)))))
-         ((and (eq emacsvox-eat-application-profile 'vim)
-               (or profile-origin (null alternate-screen-transitions) (not (plist-get snapshot :alternate-screen))
-                   (emacsvox-eat--vim-resuming-p (float-time))))
-          (unless live (emacsvox-eat--vim-reset))
-          (emacsvox-eat--retain-screen-change diff snapshot)
-          (cond
-           ((or emacsvox-eat--vim-suspended emacsvox-eat--interaction-interrupted))
-           ((and live (emacsvox-eat--vim-shell-return-p snapshot prompt (float-time) emacsvox-eat--profile-caller))
-            (emacsvox-eat--leave-application)
-            (when (or user-input-p (and emacsvox-eat-autospeak
-                                        emacsvox-eat--automatic-feedback-allowed-p))
-              (emacsvox-eat--submit "Terminal profile"
-                                    (emacsvox-eat--facts 'command-interaction 'state-changed)
-                                    'state-change))
-            (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
-              (emacsvox-eat--present-ready-prompt prompt)))
-           (t
-            (emacsvox-eat--vim-settled
-             baseline snapshot diff
-             (and live emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)))))
+         ((and (emacsvox-eat--profile-reader)
+               (or profile-origin (null alternate-screen-transitions)
+                   (not (plist-get snapshot :alternate-screen))
+                   (plist-get (emacsvox-eat--profile-evidence) :resuming)))
+          (emacsvox-eat--settle-profile baseline snapshot diff prompt live
+                           (and live (eq profile-origin 'terminal)
+                                (not (plist-get (emacsvox-eat--profile-evidence) :input)))))
          (live (emacsvox-eat--settle-terminal snapshot diff prompt))
          (t
           (emacsvox-eat--retain-screen-change diff snapshot)

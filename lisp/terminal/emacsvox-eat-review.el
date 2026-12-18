@@ -69,10 +69,6 @@
 (defvar-local emacsvox-eat-review--selection nil
   "Visible Vim selection rows copied when opening this review.")
 
-(autoload 'emacsvox-eat--vim-selected-rows "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-selection-row-text "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--editor-blank-row "emacsvox-eat-editor")
-
 (defvar-local emacsvox-eat-review--metadata nil
   "Immutable sanitized terminal metadata change copied for this review buffer.")
 
@@ -165,15 +161,19 @@ This explicit command works regardless of autospeak or prompt preference."
     (emacsvox-eat--submit-review
      "No terminal status is retained" 'output-navigation)))
 
+(defun emacsvox-eat--profile-selection ()
+  "Capture the active reader's selection while its own context is current."
+  (when-let* ((emacsvox-eat--screen-snapshot) ((not emacsvox-eat--profile-suspended))
+              (rows (emacsvox-eat--profile-call :selection emacsvox-eat--screen-snapshot)))
+    (mapcar (or (plist-get (emacsvox-eat--profile-reader) :selection-row) #'identity) rows)))
+
 (defun emacsvox-eat-speak-vim-selection ()
   "Read the visible Vim selection in this EAT terminal or frozen review."
   (interactive)
   (let* ((rows (if (derived-mode-p 'emacsvox-eat-review-mode) emacsvox-eat-review--selection
                  (emacsvox-eat--ensure-review-context)
-                 (when (and (eq emacsvox-eat-application-profile 'vim) emacsvox-eat--screen-snapshot)
-                   (emacsvox-eat--vim-selected-rows emacsvox-eat--screen-snapshot))))
-         (text (and rows (emacsvox-eat--bounded-review-output
-                          (mapcar #'emacsvox-eat--vim-selection-row-text rows)))))
+                 (emacsvox-eat--profile-selection)))
+         (text (and rows (emacsvox-eat--bounded-review-output rows))))
     (emacsvox-eat--submit-review
      (if text (concat "Visible selection, " text) "No visible Vim selection") 'output-navigation)))
 
@@ -281,7 +281,7 @@ An unresolved split must never widen the request to a whole terminal."
                  (cons "After control a" (mapcar #'emacsvox-eat--gnu-screen-binding-row rows))
                rows))
           (plist-get control :text))))
-     ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-eat--vim-suspended
+     ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-eat--profile-suspended
           (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
      ((emacsvox-eat--tracked-action) uncertain)
      ((emacsvox-eat--reader-property activity :describe)
@@ -392,7 +392,7 @@ session names and application text."
                           ('confirm "Question") ('numbers "Pane numbers") ('clock "Clock")
                           ('blank "Empty region") ('notice "Message")
                           (_ "Control"))))
-           (profile (if emacsvox-eat--vim-suspended "Waiting for editor evidence" (plist-get profile :label)))
+           (profile (if emacsvox-eat--profile-suspended "Waiting for editor evidence" (plist-get profile :label)))
            ((emacsvox-eat--activity-label activity))
            ((plist-get screen :reply-question) "Question")
            ((and area (or (emacsvox-eat--alternate-prompt screen)
@@ -581,7 +581,7 @@ rows and columns.  In frozen review describe the captured screen."
              (text (emacsvox-eat--sanitize-output-row
                     (if reader (funcall reader snapshot) (nth row rows)))))
         (if (and reader (string-blank-p text))
-            (emacsvox-eat--editor-blank-row (format "Current terminal row %d of %d" (1+ row) (length rows)) t)
+            (emacsvox-eat--profile-call :blank (format "Current terminal row %d of %d" (1+ row) (length rows)) t)
           (emacsvox-eat--submit-review
            (if (string-empty-p (string-trim text))
                (format "Current terminal row %d of %d is blank" (1+ row) (length rows))
@@ -1212,8 +1212,7 @@ The command never captures mutable live terminal-buffer text."
            (status
             (emacsvox-eat-review--copy-data
              emacsvox-eat--last-status-text))
-           (selection (when (and (eq emacsvox-eat-application-profile 'vim) (not emacsvox-eat--vim-suspended))
-                        (emacsvox-eat--vim-selected-rows emacsvox-eat--screen-snapshot)))
+           (selection (emacsvox-eat--profile-selection))
            (metadata
             (emacsvox-eat-review--copy-data
              emacsvox-eat--last-metadata-change))
