@@ -57,17 +57,20 @@
 ;;;   Navigating through an outline:
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--line-object "emacsvox-speak")
 
-(defun emacsvox-outline--heading-facts ()
-  "Describe a visible heading using the mode's own level function."
+(defun emacsvox-outline--heading-facts (event &optional view)
+  "Describe a heading and EVENT using the mode's own level and optional VIEW."
   (save-excursion
     (save-match-data
       (beginning-of-line)
       (when (outline-on-heading-p)
         (let ((level (funcall outline-level))
-              (folded (and (outline-invisible-p (line-end-position))
-                           (eq (outline--cycle-state) 'hide-all))))
-          (append '(:role heading :events (focus-entered))
+              (folded (if view (eq view 'hide-all)
+                        (and (outline-invisible-p (line-end-position))
+                             (eq (outline--cycle-state) 'hide-all)))))
+          (append '(:role heading)
+                  (when event (list :events (list event)))
                   (when (and (integerp level) (> level 0)) (list :level level))
                   (if folded '(:states (folded) :visibility folded)
                     '(:visibility expanded))))))))
@@ -84,27 +87,33 @@ A large count can still reach a heading at the edge of the buffer."
      :occasion 'navigation :facts '(:events (operation-failed)))
     t))
 
+(defun emacsvox-outline--present-heading (module occasion facts icon &optional view)
+  "Read the heading with ICON and VIEW for MODULE, OCCASION and FACTS."
+  (let ((actions (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+    (if tts-quiet
+        (when actions
+          (emacsvox-aural-submit-actions
+           :module module :occasion occasion :facts facts
+           :compatibility-actions actions))
+      (emacsvox-aural-call-with-submission
+       #'emacsvox-speak--present-physical-line
+       :module module :occasion occasion :facts facts
+       :delivery-policy 'replaceable :interruption-policy 'lane
+       :arguments
+       (list nil actions (list 'outline-heading (line-beginning-position)) view)))))
+
 (defun emacsvox-outline--read-destination (origin)
   "Read the result of Outline movement from the line at ORIGIN."
   (let* ((start (line-beginning-position))
          (module (or emacsvox-aural-module 'outline))
          (facts (and (/= origin start)
                      (cond
-                      ((eq module 'outline) (emacsvox-outline--heading-facts))
+                      ((eq module 'outline) (emacsvox-outline--heading-facts 'focus-entered))
                       ((and (eq module 'org) (derived-mode-p 'org-mode)
                             (fboundp 'emacsvox-org-heading-facts))
                        (emacsvox-org-heading-facts 'focus-entered))))))
     (cond
-     (facts
-      (let ((actions (list (emacsvox-aural-compatibility-icon 'section))))
-        (if tts-quiet
-            (emacsvox-aural-submit-actions
-             :module module :occasion 'navigation :facts facts
-             :compatibility-actions actions)
-          (emacsvox-aural-call-with-submission
-           #'emacsvox-speak--present-physical-line
-           :module module :occasion 'navigation :facts facts
-           :arguments (list nil actions (list 'outline-heading start))))))
+     (facts (emacsvox-outline--present-heading module 'navigation facts 'section))
      ;; Markdown already includes the section cue in its heading plan.
      ((and (derived-mode-p 'markdown-mode)
            (fboundp 'emacsvox-markdown--heading-data)
@@ -176,20 +185,119 @@ A large count can still reach a heading at the edge of the buffer."
 
 ;;; Misc Commands:
 
-(cl-loop
- for target in
- '(outline-insert-heading outline-cycle-buffer outline-cycle)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after an interactive Outline visibility change."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox--advice-outline-insert-heading-after (&rest _)
+  "Read an interactively inserted Outline heading."
+  (when (ems-interactive-p 'outline-insert-heading)
+    (emacsvox-icon 'open-object)
+    (emacsvox-speak-line)))
+
+(advice-add
+ 'outline-insert-heading :after #'emacsvox--advice-outline-insert-heading-after
+ '((name . emacsvox)))
+
+(defun emacsvox-outline--submit-view (text facts &optional icon)
+  "Report the resulting view using TEXT, FACTS and an optional ICON."
+  (emacsvox-aural-submit
+   text :module (or emacsvox-aural-module 'outline)
+   :delivery-policy 'replaceable :interruption-policy 'lane
+   :occasion 'state-change :facts facts
+   :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+
+(defun emacsvox-outline--no-heading ()
+  "Explain why Outline could not change the view."
+  (emacsvox-outline--submit-view "No heading here" '(:events (operation-failed))))
+
+(defun emacsvox-outline--has-heading-p ()
+  "Check for a heading anywhere in the accessible part of the buffer."
+  (save-excursion
+    (save-match-data
+      (goto-char (point-min))
+      (or (outline-on-heading-p t) (outline-next-heading)))))
+
+(defun emacsvox--advice-outline-cycle-buffer-around (original &rest args)
+  "Describe the whole view selected by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'outline-cycle-buffer)) (apply original args)
+    (prog1 (let ((emacsvox-speak-messages nil)) (apply original args))
+      (if (not (emacsvox-outline--has-heading-p)) (emacsvox-outline--no-heading)
+        (let* ((level (car args))
+               (top (eq outline--cycle-buffer-state 'top-level))
+               (view (cond (level (format "Showing headings through level %d" level))
+                           (top "Top level headings")
+                           ((eq outline--cycle-buffer-state 'all-heading) "All headings")
+                           (t "All text"))))
+          (emacsvox-outline--submit-view
+           view '(:events (visibility-changed))
+           (if (or top level) 'close-object 'open-object)))))))
+
+;; A more specific integration such as Notmuch Tree can own the command.
+(advice-add
+ 'outline-cycle-buffer :around #'emacsvox--advice-outline-cycle-buffer-around
+ '((name . emacsvox) (depth . 10)))
+
+(defun emacsvox-outline--local-view ()
+  "Return the actual view of the heading at point.
+Org can fold the entire subtree without using Outline's overlays."
+  (if (and (derived-mode-p 'org-mode)
+           (fboundp 'emacsvox-org-heading-folded-p)
+           (emacsvox-org-heading-folded-p))
+      'hide-all
+    (outline--cycle-state)))
+
+(defun emacsvox-outline--cycle-heading (position)
+  "Find the visible heading for POSITION and record its view."
+  (save-excursion
+    (save-match-data
+      (when (integer-or-marker-p position) (goto-char position))
+      (condition-case nil
+          (progn
+            (outline-back-to-heading)
+            (cons (point) (emacsvox-outline--local-view)))
+        (outline-before-first-heading nil)))))
+
+(defun emacsvox-outline--present-cycle (heading)
+  "Read HEADING and the view reached there in a single submission."
+  (if (not heading) (emacsvox-outline--no-heading)
+    (save-excursion
+      (save-match-data
+        (goto-char (car heading))
+        (let* ((view (emacsvox-outline--local-view))
+               (changed (not (eq view (cdr heading))))
+               (event (and changed 'visibility-changed))
+               (module (or emacsvox-aural-module 'outline))
+               (facts (if (and (eq module 'org) (derived-mode-p 'org-mode)
+                               (fboundp 'emacsvox-org-heading-facts))
+                          (emacsvox-org-heading-facts event event)
+                        (emacsvox-outline--heading-facts event view)))
+               (icon (and changed (if (eq view 'hide-all) 'close-object 'open-object)))
+               (description (pcase view
+                              ('hide-all "Folded")
+                              ('headings-only "Child headings")
+                              ('show-all (if changed "All text" "No content")))))
+          (if-let* ((title (and (eq module 'markdown)
+                                (fboundp 'emacsvox-markdown--get-heading-info)
+                                (emacsvox-markdown--get-heading-info))))
+              (emacsvox-outline--submit-view
+               (emacsvox-speak--line-object
+                (concat title " " description) (list 'markdown-heading (point)))
+               facts)
+            (emacsvox-outline--present-heading
+             module 'state-change facts icon description)))))))
+
+(defun emacsvox--advice-outline-cycle-around (original &rest args)
+  "Read the heading changed by ORIGINAL with ARGS, preserving point."
+  (if (not (ems-interactive-p 'outline-cycle)) (apply original args)
+    (let* ((event (car args))
+           (pos (and (mouse-event-p event) (event-start event)))
+           (window (and pos (posn-window pos)))
+           (buffer (if (window-live-p window) (window-buffer window) (current-buffer)))
+           (heading (with-current-buffer buffer
+                      (emacsvox-outline--cycle-heading (and pos (posn-point pos))))))
+      (prog1 (let ((emacsvox-speak-messages nil)) (apply original args))
+        (with-current-buffer buffer (emacsvox-outline--present-cycle heading))))))
+
+(advice-add
+ 'outline-cycle :around #'emacsvox--advice-outline-cycle-around
+ '((name . emacsvox) (depth . 10)))
 
 ;;;   Hiding and showing subtrees
 

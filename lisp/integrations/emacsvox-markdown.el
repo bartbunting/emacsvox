@@ -55,6 +55,13 @@
 ;;;  Silence byte-compiler:
 
 (defvar markdown-mode-map)
+(defvar markdown-cycle-global-status)
+(defvar markdown-cycle-subtree-status)
+(declare-function markdown-on-heading-p "markdown-mode")
+(declare-function emacsvox-speak--line-object "emacsvox-speak")
+(declare-function outline--cycle-state "outline")
+(declare-function outline-next-heading "outline")
+(declare-function outline-on-heading-p "outline")
 (defvar markdown-regex-list)
 (defvar markdown-regex-link-reference)
 (defvar markdown-regex-reference-definition)
@@ -466,16 +473,27 @@ The same parser finds YAML metadata, which has no code fence."
      "\\(?:!\\)?\\[[^]\n]+\\]\\(?:([^)\n]+)\\|\\[[^]\n]*\\]\\)"
      (line-end-position) t)))
 
-(defun emacsvox-markdown--visibility ()
-  "Return folded or expanded for the current heading."
-  (when (emacsvox-markdown--heading-data)
-    (if
-        (and
-         (fboundp 'outline-invisible-p)
-         (< (line-end-position) (point-max))
-         (outline-invisible-p (1+ (line-end-position))))
-        'folded
-      'expanded)))
+(defun emacsvox-markdown--heading-start (heading)
+  "Return the start of HEADING from its title or its Setext underline."
+  (line-beginning-position (if (plist-get heading :underline) 0 1)))
+
+(defun emacsvox-markdown--heading-view (heading)
+  "Return the current Outline view of HEADING.
+Hiding body text can leave child headings visible."
+  (save-excursion
+    (save-match-data
+      (goto-char (emacsvox-markdown--heading-start heading))
+      (when (and (fboundp 'outline--cycle-state) (outline-on-heading-p))
+        (outline--cycle-state)))))
+
+(defun emacsvox-markdown--visibility (heading)
+  "Return folded only when all the content under HEADING is folded."
+  (if (and (fboundp 'outline-invisible-p)
+           (outline-invisible-p
+            (line-end-position (if (plist-get heading :underline) 0 1)))
+           (eq (emacsvox-markdown--heading-view heading) 'hide-all))
+      'folded
+    'expanded))
 
 (defun emacsvox-markdown-facts-at-point
     (&optional event navigation-kind)
@@ -508,10 +526,11 @@ when the distinction is relevant to compatibility presentation."
            ((emacsvox-markdown--at-link-p) 'markdown-link)
            (list-kind 'markdown-list-item)
            (t 'markdown-content)))
-         (visibility (and heading (emacsvox-markdown--visibility))))
+         (visibility (and heading (emacsvox-markdown--visibility heading))))
     (append
      (list :role role)
      (when event (list :events (list event)))
+     (when (eq visibility 'folded) '(:states (folded)))
      (when task (list :states (list task)))
      (when heading (list :level (plist-get heading :level)))
      (when visibility (list :visibility visibility))
@@ -1431,6 +1450,59 @@ The context command delegates to the same reference and footnote commands."
     (emacsvox-markdown--present-current-line
      (emacsvox-markdown-facts-at-point event 'structural) occasion)))
 
+(defun emacsvox-markdown--cycle-target (command)
+  "Return the heading or `document' for COMMAND, excluding table moves and edits."
+  (cond
+   ((eq command 'markdown-shifttab)
+    (unless (markdown-table-at-point-p) 'document))
+   ((eq command 'markdown-cycle)
+    (cond (current-prefix-arg 'document)
+          ((markdown-on-heading-p) (emacsvox-markdown--heading-data))))))
+
+(defun emacsvox-markdown--cycle-document ()
+  "Report the visible heading levels without reading an unrelated line."
+  ;; Markdown calls the all-headings view OVERVIEW and the top level CONTENTS.
+  (let* ((headings (save-excursion
+                     (save-match-data
+                       (goto-char (point-min))
+                       (or (outline-on-heading-p t) (outline-next-heading)))))
+         (view (cond ((not headings) "No heading here")
+                     ((eq markdown-cycle-global-status 2) "All headings")
+                     ((eq markdown-cycle-global-status 3) "Top level headings")
+                     (t "All text"))))
+    (emacsvox-aural-submit
+     view :module 'markdown :occasion 'state-change
+     :delivery-policy 'replaceable :interruption-policy 'lane
+     :facts (if headings '(:role markdown-content :events (visibility-changed))
+              '(:role markdown-content :events (operation-failed)))
+     :compatibility-actions
+     (when headings
+       (list (emacsvox-aural-compatibility-icon
+              (if (eq markdown-cycle-global-status 1) 'open-object 'close-object)))))))
+
+(defun emacsvox-markdown--cycle-view (target run)
+  "Perform RUN and report the resulting view of TARGET once."
+  (let ((before (unless (eq target 'document)
+                  (emacsvox-markdown--heading-view target))))
+    (prog1 (let ((emacsvox-speak-messages nil)) (funcall run))
+      (if (eq target 'document) (emacsvox-markdown--cycle-document)
+        (let* ((heading (emacsvox-markdown--heading-data))
+               (after (emacsvox-markdown--heading-view heading))
+               (changed (not (eq before after)))
+               (description (cond
+                             ((not markdown-cycle-subtree-status) "No content")
+                             ((eq after 'hide-all) "Folded")
+                             ((eq after 'headings-only) "Child headings")
+                             (t "All text"))))
+          (emacsvox-aural-submit
+           (emacsvox-speak--line-object
+            (concat (emacsvox-markdown--get-heading-info) " " description)
+            (list 'markdown-heading (emacsvox-markdown--heading-start heading)))
+           :module 'markdown :occasion 'state-change
+           :delivery-policy 'replaceable :interruption-policy 'lane
+           :facts (emacsvox-markdown-facts-at-point
+                   (and changed 'visibility-changed) 'structural)))))))
+
 (defun emacsvox-markdown--table-command (command operation run)
   "Call RUN for COMMAND, recording any actual table OPERATION.
 Tab can call the next cell command, which can insert a row.
@@ -1449,19 +1521,21 @@ Wait for the outer command to finish positioning point before speaking."
     (funcall run))
    ((not (ems-interactive-p command)) (funcall run))
    (t
-    (let ((emacsvox-markdown--table-operation (or operation 'pending))
-          (emacsvox-markdown--table-folds nil)
-          (tick (buffer-chars-modified-tick)))
-      (prog1 (funcall run)
-        (let ((result emacsvox-markdown--table-operation))
-          (cond
-           ((eq result 'pending) (emacsvox-markdown--present-command command))
-           ((eq result 'newline) (emacsvox-markdown--present-command 'markdown-enter-key))
-           ((eq result 'navigate)
-            (unless (emacsvox-markdown--present-table-result nil)
-              (emacsvox-markdown--present-command command)))
-           ((/= tick (buffer-chars-modified-tick))
-            (emacsvox-markdown--present-table-result result)))))))))
+    (if-let* ((target (emacsvox-markdown--cycle-target command)))
+        (emacsvox-markdown--cycle-view target run)
+      (let ((emacsvox-markdown--table-operation (or operation 'pending))
+            (emacsvox-markdown--table-folds nil)
+            (tick (buffer-chars-modified-tick)))
+        (prog1 (funcall run)
+          (let ((result emacsvox-markdown--table-operation))
+            (cond
+             ((eq result 'pending) (emacsvox-markdown--present-command command))
+             ((eq result 'newline) (emacsvox-markdown--present-command 'markdown-enter-key))
+             ((eq result 'navigate)
+              (unless (emacsvox-markdown--present-table-result nil)
+                (emacsvox-markdown--present-command command)))
+             ((/= tick (buffer-chars-modified-tick))
+              (emacsvox-markdown--present-table-result result))))))))))
 
 (cl-loop
  for (target operation) in

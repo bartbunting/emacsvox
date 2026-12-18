@@ -31,7 +31,7 @@
   "Movement commands that compare the starting line with the destination.")
 
 (defconst emacsvox-test--outline-after-targets
-  '(outline-insert-heading outline-cycle-buffer outline-cycle
+  '(outline-insert-heading
     outline-show-only-headings outline-hide-entry outline-show-entry
     outline-hide-body outline-show-all outline-hide-subtree
     outline-hide-leaves outline-show-subtree outline-hide-sublevels
@@ -64,7 +64,8 @@
 
 (ert-deftest emacsvox-outline-advice-is-directly-registered ()
   "Outline advice uses native advice directly."
-  (dolist (target emacsvox-test--outline-navigation-targets)
+  (dolist (target (append '(outline-cycle outline-cycle-buffer)
+                          emacsvox-test--outline-navigation-targets))
     (let ((function (intern (format "emacsvox--advice-%s-around" target))))
       (should (advice-member-p function target))))
   (dolist (target emacsvox-test--outline-after-targets)
@@ -78,19 +79,164 @@
     #'emacsvox--advice-outline-flag-region-around
     'outline-flag-region)))
 
-(ert-deftest emacsvox-outline-cycle-feedback-preserves-order ()
-  "Interactive visibility cycling cues before speaking its line."
-  (let ((ems--interactive-fn-name 'outline-cycle)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-outline-cycle-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) speak-line)))))
+(ert-deftest emacsvox-outline-cycle-reads-the-heading-and-result-together ()
+  "Cycling from body text should identify its heading and the resulting view."
+  (dolist (messages '(nil t))
+    (with-temp-buffer
+      (outline-mode)
+      (insert "Intro\n* Orchard\nApples\n** Market\nPears\n* Flowers\n")
+      (goto-char (point-min))
+      (search-forward "Apples")
+      (let ((emacsvox-speak-messages messages)
+            (emacsvox-last-message nil) (inhibit-message nil)
+            (last-nonmenu-event ?t)
+            (start (point)) id)
+        (dolist (case '((hide-all "Folded" "close-object" folded)
+                        (headings-only "Child headings" "open-object" expanded)
+                        (show-all "All text" "open-object" expanded)))
+          (pcase-let* ((`(,state ,description ,icon ,visibility) case)
+                       (`(,wire ,plans . ,_) (emacsvox-test--command-output 'outline-cycle)))
+            (should (= start (point)))
+            (should (eq state (outline--cycle-state)))
+            (should (< (string-match "^s\n" wire) (string-search icon wire)
+                       (string-search "Orchard" wire) (string-search description wire)))
+            (should-not (string-match-p "Apples\\|Market\\|Hide all\\|Only headings" wire))
+            (should (= 1 (length plans)))
+            (let* ((plan (car plans))
+                   (context (emacsvox-aural-concrete-plan-context plan))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+              (should (eq 'outline (plist-get context :module)))
+              (should (eq 'state-change (plist-get context :occasion)))
+              (should (memq 'visibility-changed (plist-get facts :events)))
+              (should (eq 'heading (plist-get facts :role)))
+              (should (= 1 (plist-get facts :level)))
+              (should (eq visibility (plist-get facts :visibility)))
+              (unless id (setq id (emacsvox-aural-concrete-plan-object-id plan)))
+              (should (equal id '(outline-heading 7)))
+              (should (equal id (emacsvox-aural-concrete-plan-object-id plan))))))))))
+
+(ert-deftest emacsvox-outline-cycle-keeps-protected-heading-text-out-of-feedback ()
+  "Read the view without uncovering private heading text."
+  (with-temp-buffer
+    (outline-mode)
+    (insert "* " (propertize "Orchard" 'secret t) "\nApples\n")
+    (goto-char (point-max))
+    (forward-line -1)
+    (let* ((last-nonmenu-event ?t)
+           (out (emacsvox-test--command-output 'outline-cycle)))
+      (should (string-search "Folded" (car out)))
+      (dolist (text (list (car out) (nth 2 out) (nth 3 out)))
+        (should-not (string-search "Orchard" text))))))
+
+(ert-deftest emacsvox-outline-cycle-buffer-reports-the-view-without-a-line ()
+  "Read the whole view even when the current line has disappeared."
+  (dolist (messages '(nil t))
+    (with-temp-buffer
+      (outline-mode)
+      (insert "Intro\n* Orchard\nApples\n** Market\nPears\n* Flowers\n")
+      (goto-char (point-min))
+      (search-forward "Apples")
+      (let ((emacsvox-speak-messages messages)
+            (emacsvox-last-message nil) (inhibit-message nil)
+            (start (point)))
+        (dolist (case '((nil "Top level headings" "close-object" t t)
+                        (nil "All headings" "open-object" t nil)
+                        (nil "All text" "open-object" nil nil)
+                        (2 "Showing headings through level 2" "close-object" t nil)
+                        ((4) "Showing headings through level 4" "close-object" t nil)))
+          (pcase-let* ((`(,prefix ,description ,icon ,body ,child) case)
+                       (`(,wire ,plans . ,_)
+                        (emacsvox-test--command-output 'outline-cycle-buffer prefix)))
+            (should (= (point) start))
+            (should (eq (and (invisible-p (1- (point))) t) body))
+            (should (eq (and (invisible-p (save-excursion (1- (search-forward "Market")))) t)
+                        child))
+            (should (< (string-match "^s\n" wire) (string-search icon wire)
+                       (string-search description wire)))
+            (should-not (string-match-p "Apples\\|Orchard\\|Market\\|ellipses" wire))
+            (should (= 1 (length plans)))
+            (let ((context (emacsvox-aural-concrete-plan-context (car plans))))
+              (should (eq (plist-get context :module) 'outline))
+              (should (eq (plist-get context :occasion) 'state-change)))
+            (should (memq 'visibility-changed
+                          (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                     :events)))))))))
+
+(ert-deftest emacsvox-outline-cycle-requires-a-heading ()
+  "No heading means no success cue or reading of the surrounding prose."
+  (dolist (command '(outline-cycle outline-cycle-buffer))
+    (dolist (doc '("" "Intro\n" "Intro\n* Tree\nApples\n"))
+      (unless (and (eq command 'outline-cycle-buffer) (string-search "Tree" doc))
+        (with-temp-buffer
+          (outline-mode)
+          (insert doc)
+          (goto-char (point-min))
+          (let* ((emacsvox-speak-messages t)
+                 (last-nonmenu-event ?t)
+                 (out (emacsvox-test--command-output command)))
+            (should (string-search "No heading here" (car out)))
+            (should-not (string-match-p "Intro\\|object\\|headings" (car out)))
+            (should (= 1 (length (cadr out))))
+            (should (memq 'operation-failed
+                          (plist-get (emacsvox-aural-concrete-plan-facts (caadr out))
+                                     :events)))))))))
+
+(ert-deftest emacsvox-outline-empty-heading-has-no-change-cue ()
+  "A heading directly followed by its sibling has nothing to fold."
+  (with-temp-buffer
+    (outline-mode)
+    (insert "* Only\n* Second\nApples\n")
+    (goto-char (point-min))
+    (let* ((last-nonmenu-event ?t)
+           (out (emacsvox-test--command-output 'outline-cycle))
+           (wire (car out)))
+      (should-not (invisible-p (line-end-position)))
+      (should (< (string-search "Only" wire) (string-search "No content" wire)))
+      (should-not (string-match-p "open-object\\|close-object\\|Second" wire))
+      (should-not (plist-get (emacsvox-aural-concrete-plan-facts (caadr out)) :events)))))
+
+(ert-deftest emacsvox-outline-cycle-in-org-follows-the-visible-subtree ()
+  "Some versions of Org keep the subtree folded on a second cycle."
+  (require 'org)
+  (require 'emacsvox)
+  (require 'emacsvox-org)
+  (with-temp-buffer
+    (org-mode)
+    (insert "* Orchard\nApples\n** Market\nPears\n")
+    (goto-char (point-min))
+    (let ((child (save-excursion (search-forward "Market") (1- (point))))
+          (last-nonmenu-event ?t) (emacsvox-speak-messages nil))
+      (emacsvox-test--command-output 'outline-cycle)
+      (should (invisible-p child))
+      (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output 'outline-cycle))
+                   (folded (invisible-p child))
+                   (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+        (should (= 1 (length plans)))
+        (should (string-search "Orchard" wire))
+        (should (string-search (if folded "Folded" "Child headings") wire))
+        (should (eq (plist-get facts :visibility) (if folded 'folded 'expanded)))
+        (should (eq (not folded) (not (null (string-search "open-object" wire)))))
+        (should (eq (not folded) (not (null (plist-get facts :events)))))))))
+
+(ert-deftest emacsvox-outline-cycle-reads-the-clicked-heading ()
+  "Clicking another heading leaves the cursor at its original location."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (outline-mode)
+      (insert "* Orchard\nApples\n* Garden\nPears\n")
+      (goto-char (point-min))
+      (search-forward "Pears")
+      (redisplay t)
+      (let* ((start (point))
+             (last-nonmenu-event (list 'mouse-2 (posn-at-point 5)))
+             (wire (car (emacsvox-test--command-output 'outline-cycle))))
+        (should (= start (point)))
+        (should (invisible-p 12))
+        (should (string-search "Orchard" wire))
+        (should (string-search "Folded" wire))
+        (should-not (string-match-p "Pears\\|Garden" wire))))))
 
 (ert-deftest emacsvox-outline-hide-sublevels-uses-explicit-levels ()
   "Use the supplied depth and keep the fold cue when messages are off."

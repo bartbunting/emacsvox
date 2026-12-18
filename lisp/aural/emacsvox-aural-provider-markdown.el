@@ -301,10 +301,18 @@
          :kind cue :cue large-movement))))
      (:id markdown-visibility-compatibility
       :match
-      (:module markdown :event visibility-changed :occasion state-change)
+      (:role heading :module markdown :event visibility-changed
+       :occasion state-change :visibility folded)
       :render
       (:before
-       ((:id markdown-visibility-cue :kind cue :cue large-movement))))
+       ((:id markdown-visibility-cue :kind cue :cue close-object))))
+     (:id markdown-heading-opened
+      :match
+      (:role heading :module markdown :event visibility-changed
+       :occasion state-change :visibility expanded)
+      :render
+      (:before
+       ((:id markdown-visibility-cue :kind cue :cue open-object))))
      (:id markdown-edit-compatibility
       :match (:module markdown :event object-changed :occasion edit)
       :render
