@@ -60,21 +60,6 @@
          (row-start (aref starts row)))
     (cons row (string-width (substring text row-start bounded)))))
 
-(defun emacsvox-eat--highlight-signature (style)
-  "Return a conservative selection-like signature for rendered STYLE."
-  (let* ((traits (plist-get style :traits))
-         (attributes
-          (plist-get (plist-get style :face) :attributes))
-         (foreground (alist-get :foreground attributes))
-         (background (alist-get :background attributes)))
-    (unless (memq 'concealed traits)
-      (cond
-       ((memq 'inverse-like traits)
-        (list :inverse-like t
-              :foreground foreground :background background))
-       ((and (memq 'background-color traits) background)
-        (list :background background))))))
-
 (defun emacsvox-eat--mux-copy-span (view row line)
   "Return the highlighted range at the copy cursor on ROW in VIEW.
 The cursor can be immediately after the selection.  Exclude padding

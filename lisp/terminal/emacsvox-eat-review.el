@@ -302,11 +302,6 @@ An unresolved split must never widen the request to a whole terminal."
       (emacsvox-eat--patch-description activity #'emacsvox-eat--bounded-review-output))
      ((and (not vim) (eq (plist-get activity :kind) 'dialogue))
       (emacsvox-eat--dialogue-result nil activity 'review))
-     ((and (not vim) (eq (plist-get activity :kind) 'finder))
-      (emacsvox-eat--bounded-review-output
-       (delq nil (list (unless (string-empty-p (plist-get activity :field))
-                         (concat "Filter " (plist-get activity :field)))
-                       (emacsvox-eat--finder-result nil activity 'open)))))
      ((and (not (or vim activity))
            (emacsvox-eat--review-question screen area)))
      (t
@@ -338,15 +333,8 @@ use row or frozen screen review.  In frozen review read the captured area."
 (defun emacsvox-eat--decision-description (reason)
   "Describe a fixed REASON without including terminal text."
   (pcase reason
-    ('pager-page "Page selected for speech")
-    ('pager-line "New line selected for speech")
+    ((app emacsvox-eat--reader-explanation (and explanation (pred stringp))) explanation)
     ('scroll "Scroll selected for speech")
-    ('page-incomplete "Page incomplete at the deadline")
-    ('scroll-unconfirmed "One-line scroll unconfirmed at the deadline")
-    ('finder-choice "Current match selected for speech")
-    ('staging-question "Staging question selected for speech")
-    ('dialogue-control "Dialogue control selected for speech")
-    ('mixer-control "Control selected for speech")
     ('editor "Editor feedback selected for speech")
     ('activity-unconfirmed "Change unconfirmed at the deadline")
     ('completion "Completion selected for speech")
@@ -444,7 +432,7 @@ session names and application text."
             "Review interrupted a pending change")
            ;; A failed opening can leave no application identity. Explain
            ;; the expired action before considering the fallback policy.
-           ((memq emacsvox-eat--last-decision '(page-incomplete scroll-unconfirmed activity-unconfirmed))
+           ((emacsvox-eat--expired-reason-p emacsvox-eat--last-decision)
             (emacsvox-eat--decision-description emacsvox-eat--last-decision))
            (control
             (if emacsvox-eat--alternate-screen-output

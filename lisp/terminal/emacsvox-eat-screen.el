@@ -440,6 +440,33 @@ The program title and clock can change without switching windows."
           (memq 'concealed (plist-get (caddr run) :traits))))
    (plist-get snapshot :styles)))
 
+(defun emacsvox-eat--column-index (row column)
+  "Return the character boundary at display COLUMN in ROW.
+Keep combining marks with their base.  Refuse cuts through a wide cell."
+  (if (not (string-match-p "[^[:ascii:]]" row))
+      (min column (length row))
+    (let ((i 0) (width 0))
+      (while (and (< i (length row))
+                  (or (< width column) (= (char-width (aref row i)) 0)))
+        (cl-incf width (char-width (aref row i)))
+        (cl-incf i))
+      (and (<= width column) i))))
+
+(defun emacsvox-eat--highlight-signature (style)
+  "Return a conservative selection-like signature for rendered STYLE."
+  (let* ((traits (plist-get style :traits))
+         (attributes
+          (plist-get (plist-get style :face) :attributes))
+         (foreground (alist-get :foreground attributes))
+         (background (alist-get :background attributes)))
+    (unless (memq 'concealed traits)
+      (cond
+       ((memq 'inverse-like traits)
+        (list :inverse-like t
+              :foreground foreground :background background))
+       ((and (memq 'background-color traits) background)
+        (list :background background))))))
+
 (defun emacsvox-eat--inverse-range-p (screen start end)
   "Whether adjacent inverse runs cover START through END exclusive in SCREEN.
 Restoring part of a caption can split the highlighting into several runs."

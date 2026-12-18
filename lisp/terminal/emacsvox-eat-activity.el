@@ -51,11 +51,26 @@
 (defconst emacsvox-eat--readers
   '((pager :selective t :launch emacsvox-eat--pager-open :track emacsvox-eat--pager-observe
            :interpret emacsvox-eat--pager-key :resolve emacsvox-eat--pager-resolve
-           :describe emacsvox-eat--pager-describe :recover emacsvox-eat--pager-recover)
-    (finder :label "Finder" :reason finder-choice :result emacsvox-eat--finder-result)
-    (mixer :label "Mixer" :reason mixer-control :result emacsvox-eat--mixer-result)
-    (dialogue :label "Dialogue" :reason dialogue-control :result emacsvox-eat--dialogue-result)
-    (patch :label "Git staging" :reason staging-question :result emacsvox-eat--patch-result))
+           :describe emacsvox-eat--pager-describe :recover emacsvox-eat--pager-recover
+           :expiry-reasons (page-incomplete scroll-unconfirmed)
+           :explanations ((pager-page . "Page selected for speech")
+                          (pager-line . "New line selected for speech")
+                          (page-incomplete . "Page incomplete at the deadline")
+                          (scroll-unconfirmed . "One-line scroll unconfirmed at the deadline")))
+    (finder :label "Finder" :reason finder-choice
+            :observe emacsvox-eat--finder-display :key emacsvox-eat--finder-key
+            :result emacsvox-eat--finder-result :describe emacsvox-eat--finder-describe
+            :resume-offset emacsvox-eat--finder-resume-offset
+            :accepted-rows emacsvox-eat--finder-accepted-rows
+            :explanations ((finder-choice . "Current match selected for speech")))
+    (mixer :label "Mixer" :reason mixer-control :result emacsvox-eat--mixer-result
+           :explanations ((mixer-control . "Control selected for speech")))
+    (dialogue :label "Dialogue" :reason dialogue-control :result emacsvox-eat--dialogue-result
+              :view-operations (accept cancel) :field-feedback t
+              :explanations ((dialogue-control . "Dialogue control selected for speech")))
+    (patch :label "Git staging" :reason staging-question :result emacsvox-eat--patch-result
+           :view-operations (open accept cancel)
+           :explanations ((staging-question . "Staging question selected for speech"))))
   "Ordered private readers.  A missing operation leaves that evidence unclaimed.")
 
 (defun emacsvox-eat--reader-property (context property)
@@ -84,6 +99,17 @@
   "Return the reader's short name for ACTIVITY."
   (or (plist-get activity :label) (emacsvox-eat--reader-property activity :label)))
 
+(defun emacsvox-eat--reader-explanation (reason)
+  "Return a reader's fixed explanation of REASON after the view has changed."
+  (seq-some (lambda (reader) (alist-get reason (plist-get (cdr reader) :explanations)))
+            emacsvox-eat--readers))
+
+(defun emacsvox-eat--expired-reason-p (reason)
+  "Whether REASON explains an action that expired, even after a fallback."
+  (or (eq reason 'activity-unconfirmed)
+      (seq-some (lambda (reader) (memq reason (plist-get (cdr reader) :expiry-reasons)))
+                emacsvox-eat--readers)))
+
 (defun emacsvox-eat--reader-context (screen)
   "Use the retained activity or recover one from SCREEN for explicit review."
   (or (emacsvox-eat--current-activity screen)
@@ -92,21 +118,13 @@
 
 (defun emacsvox-eat--begin-activity-action (activity operation &optional edit count)
   "Wait for OPERATION in ACTIVITY, optionally verifying EDIT of COUNT keys."
-  (let ((delay (pcase operation
-                  ('view emacsvox-eat--activity-view-timeout)
-                  ('open (if (eq (plist-get activity :kind) 'patch)
-                             emacsvox-eat--activity-view-timeout
-                           emacsvox-eat--navigation-timeout))
-                  ((or 'accept 'cancel)
-                   (if (memq (plist-get activity :kind) '(dialogue patch))
-                       emacsvox-eat--activity-view-timeout
-                     emacsvox-eat--navigation-timeout))
-                  ((or 'launch 'edit) emacsvox-eat--completion-timeout)
-                  (_ emacsvox-eat--navigation-timeout))))
-    (emacsvox-eat--schedule-activity
-     (list :before activity :operation operation :edit edit :count count
-           :expiry (unless (eq operation 'launch) 'activity-unconfirmed))
-     delay #'emacsvox-eat--activity-expired)))
+  (emacsvox-eat--start-reader-plan
+   (list :before activity :operation operation :edit edit :count count
+         :timeout (cond ((or (eq operation 'view)
+                             (memq operation (emacsvox-eat--reader-property activity :view-operations)))
+                         'view)
+                        ((memq operation '(launch edit)) 'completion))
+         :expiry (unless (eq operation 'launch) 'activity-unconfirmed))))
 
 (defun emacsvox-eat--activity-expired (action)
   "Retain the reason for expiring ACTION and finish a deferred entry."
@@ -175,18 +193,14 @@
 (defun emacsvox-eat--activity-key (activity event action direction count)
   "Classify COUNT copies of EVENT with ACTION and DIRECTION in ACTIVITY."
   (let ((operation
-         (pcase (plist-get activity :kind)
-           ('patch
-            (cond ((memq event '(3 7)) 'cancel)
-                  ((or (eq action 'submit) (and (characterp event) (>= event 32))) 'accept)))
-           ('dialogue (emacsvox-eat--dialogue-operation activity event action direction))
-           ('mixer (emacsvox-eat--mixer-operation event direction))
-           ('finder
-            (cond
-             ((eq action 'submit) 'accept)
-             ((memq event '(escape 27 3 7)) 'cancel)
-             ((or (memq direction '(up down)) (memq event '(14 16 prior next))) 'move)
-             ((or action (and (characterp event) (>= event 32))) 'edit))))))
+         (if-let* ((method (emacsvox-eat--reader-property activity :key)))
+             (funcall method activity event action direction)
+           (pcase (plist-get activity :kind)
+             ('patch
+              (cond ((memq event '(3 7)) 'cancel)
+                    ((or (eq action 'submit) (and (characterp event) (>= event 32))) 'accept)))
+             ('dialogue (emacsvox-eat--dialogue-operation activity event action direction))
+             ('mixer (emacsvox-eat--mixer-operation event direction))))))
     (if operation
         (emacsvox-eat--when-delivered #'emacsvox-eat--begin-activity-action
                                      activity operation action count)
@@ -253,10 +267,8 @@ be a cancellation for the first such redraw of ACTIVITY."
                    (when-let* (((eq operation 'cancel))
                                (prompt (plist-get (plist-get activity :parent) :prompt))
                                (cut (cond
-                                     ((and (eq (plist-get activity :kind) 'finder)
-                                           (plist-get activity :field)
-                                           (eql row (plist-get old :cursor-row)))
-                                      (emacsvox-eat--column-index prior (plist-get old :cursor-column)))
+                                     ((when-let* ((method (emacsvox-eat--reader-property activity :resume-offset)))
+                                        (funcall method activity old row)))
                                      ((and (string-match-p (rx string-start "└" (+ "─") "┘"
                                                               string-end) prior)
                                            (string-suffix-p "─┘" line)) 0))))
@@ -292,14 +304,10 @@ be a cancellation for the first such redraw of ACTIVITY."
              ((or (plist-get screen :shell-start) (plist-get activity :field-row)) nil)
              ((equal (secure-hash 'sha256 line) (plist-get parent :fingerprint))
               (emacsvox-eat--list-slice rows (1+ row) end))
-             ;; Screen without alternate buffer support can print the
-             ;; result beside the old query. Require the actual output.
-             ((and (eq operation 'accept) (plist-get activity :choice)
-                   (equal (string-trim-right (emacsvox-eat--application-tail (nth (1- end) rows)))
-                          (concat "> " (substring (plist-get activity :field) 0
-                                                  (plist-get activity :point))
-                                  (plist-get activity :choice))))
-              (list (plist-get activity :choice))))))
+             ((and (eq operation 'accept)
+                   (when-let* ((method (emacsvox-eat--reader-property activity :accepted-rows))
+                               (answer (nth (1- end) rows)))
+                     (funcall method activity (string-trim-right (emacsvox-eat--application-tail answer)))))))))
       (list :prompt prompt :output (and results (emacsvox-eat--bounded-output results))))))
 
 (defun emacsvox-eat--activity-box (old new activity operation)
@@ -349,7 +357,7 @@ continues to own its display when automatic feedback is disabled."
                    (emacsvox-eat--dialogue-remains old new box area 'question))))
          (current (unless (or resumed (plist-get new :activity)
                               (emacsvox-eat--tracked-action))
-                    (or (emacsvox-eat--finder-display new area)
+                    (or (emacsvox-eat--reader-first :observe new area)
                         (emacsvox-eat--mixer-display new area)
                         (emacsvox-eat--dialogue-display new area previous)
                         (and (not patch-limits) (or box (plist-get previous :obscured))

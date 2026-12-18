@@ -6,6 +6,7 @@
 
 (require 'ert)
 (require 'emacsvox-eat-pager)
+(require 'emacsvox-eat-finder)
 
 (defun emacsvox-eat-reader-test--view (rows &optional row column)
   "Return a display with ROWS and a cursor at ROW and COLUMN."
@@ -54,6 +55,29 @@
     (dolist (other '((:kind pager :area (:search t)) (:kind finder :area (:direct t))))
       (should-not (emacsvox-eat--pager-key (plist-put (copy-sequence screen) :activity other)
                                         ?\r 'submit nil 1)))))
+
+(defun emacsvox-eat-reader-test--finder (choice preview)
+  "Return the highlighted CHOICE and ignored PREVIEW as a plain display."
+  (let* ((rows (list "> a" " 2/3 ───────" (concat "> alpha     " preview) "> beta"))
+         (screen (emacsvox-eat-reader-test--view rows 0 3))
+         (start (+ 2 (emacsvox-eat--snapshot-row-start screen choice)))
+         (end (+ start (if (= choice 2) 5 4))))
+    (plist-put screen :styles (list '(0 2 (:traits (bold)))
+                                    (list start end '(:traits (inverse-like)))))
+    (emacsvox-eat--finder-display screen (emacsvox-eat--application-area screen t))))
+
+(ert-deftest emacsvox-eat-finder-reader-ignores-preview-redraws ()
+  "Neither automatic movement nor active review can expose a preview."
+  (let* ((before (emacsvox-eat-reader-test--finder 2 "preview"))
+         (paint (emacsvox-eat-reader-test--finder 2 "updated preview"))
+         (after (emacsvox-eat-reader-test--finder 3 "updated preview"))
+         (move (emacsvox-eat--finder-key before 'down nil 'down)))
+    (should-not (emacsvox-eat--finder-result before paint move))
+    (should (equal "beta" (emacsvox-eat--finder-result before after move)))
+    (should (equal (plist-get (emacsvox-eat--finder-describe after nil) :rows)
+                   '("Filter a" "beta, 2 matches")))
+    (should-not (emacsvox-eat--finder-accepted-rows after "> aalpha"))
+    (should (equal (emacsvox-eat--finder-accepted-rows after "> abeta") '("beta")))))
 
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here

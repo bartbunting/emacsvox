@@ -517,7 +517,7 @@ integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-
 terminal/emacsvox-eat-layout.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-pager.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-output.elc: terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-action.elc
-terminal/emacsvox-eat-finder.elc: terminal/emacsvox-eat-output.elc
+terminal/emacsvox-eat-finder.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-mixer.elc: terminal/emacsvox-eat-layout.elc
 terminal/emacsvox-eat-focus.elc: terminal/emacsvox-eat-output.elc
 terminal/emacsvox-eat-dialogue.elc: terminal/emacsvox-eat-focus.elc

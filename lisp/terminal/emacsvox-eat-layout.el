@@ -59,18 +59,6 @@
         ((length= key 1) (string-trim (tts-char-to-speech (aref key 0))))
         (t key)))
 
-(defun emacsvox-eat--column-index (row column)
-  "Return the character boundary at display COLUMN in ROW.
-Keep combining marks with their base.  Refuse cuts through a wide cell."
-  (if (not (string-match-p "[^[:ascii:]]" row))
-      (min column (length row))
-    (let ((i 0) (width 0))
-      (while (and (< i (length row))
-                  (or (< width column) (= (char-width (aref row i)) 0)))
-        (cl-incf width (char-width (aref row i)))
-        (cl-incf i))
-      (and (<= width column) i))))
-
 (defun emacsvox-eat--pane-screen (screen layer &optional purpose)
   "Extract the rows, styles and relative cursor in LAYER of SCREEN.
 Bounds are half open and measured in terminal cells.  Trailing padding

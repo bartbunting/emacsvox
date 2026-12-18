@@ -1888,7 +1888,7 @@ The surrounding list and preview may have changed independently."
            (equal (nth 3 input)
                   (seq-reduce #'emacsvox-eat--extend-input-digest (substring b left (1- right)) nil)))
       (let ((feedback (emacsvox-eat--typing-feedback (substring b 0 right) left)))
-        (when (or (plist-get action :control) (eq (plist-get after :kind) 'dialogue))
+        (when (or (plist-get action :control) (emacsvox-eat--reader-property after :field-feedback))
           (emacsvox-eat--cancel-activity-action)
           (when (or feedback emacsvox-character-echo)
             (emacsvox-eat--diagnose-output 'presentation-selected 'typing)))
@@ -1900,7 +1900,7 @@ The surrounding list and preview may have changed independently."
      ((and (> size 0) (memq edit emacsvox-eat--deletion-actions)
            (if (memq edit '(backspace backward-kill)) (= left (+ right size)) (= left right))
            (equal b (concat (substring a 0 right) (substring a (+ right size)))))
-      (when (or (plist-get action :control) (eq (plist-get after :kind) 'dialogue))
+      (when (or (plist-get action :control) (emacsvox-eat--reader-property after :field-feedback))
         (emacsvox-eat--cancel-activity-action)
         (emacsvox-eat--diagnose-output 'presentation-selected 'deletion))
       (emacsvox-eat--present-removed-text

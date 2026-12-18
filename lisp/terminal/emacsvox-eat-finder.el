@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-output)
+(require 'emacsvox-eat-screen)
 (eval-when-compile (require 'cl-lib))
 
 (defun emacsvox-eat--finder-choice (screen lines first width)
@@ -125,6 +125,34 @@ choice. A preview redraw cannot satisfy either action."
       (if choice
           (format "%s, %d %s" choice matches (if (= matches 1) "match" "matches"))
         "No matches")))))
+
+(defun emacsvox-eat--finder-key (_activity event action direction)
+  "Interpret EVENT with editing ACTION and DIRECTION in the finder."
+  (cond
+   ((eq action 'submit) 'accept)
+   ((memq event '(escape 27 3 7)) 'cancel)
+   ((or (memq direction '(up down)) (memq event '(14 16 prior next))) 'move)
+   ((or action (and (characterp event) (>= event 32))) 'edit)))
+
+(defun emacsvox-eat--finder-describe (activity _screen)
+  "Describe the filter and current choice in ACTIVITY, skipping the preview."
+  (let ((field (plist-get activity :field)))
+    (list :rows (delq nil (list (unless (string-empty-p field) (concat "Filter " field))
+                                (emacsvox-eat--finder-result nil activity 'open))))))
+
+(defun emacsvox-eat--finder-resume-offset (activity old row)
+  "Find where the shell can overwrite the query in ROW of OLD after ACTIVITY."
+  (when (and (plist-get activity :field) (eql row (plist-get old :cursor-row)))
+    (emacsvox-eat--column-index (nth row (plist-get old :rows)) (plist-get old :cursor-column))))
+
+(defun emacsvox-eat--finder-accepted-rows (activity line)
+  "Check LINE for the accepted choice next to the old query in ACTIVITY.
+GNU Screen can print the result there without an alternate buffer."
+  (when-let* ((choice (plist-get activity :choice))
+              (field (plist-get activity :field))
+              (point (plist-get activity :point))
+              ((equal line (concat "> " (substring field 0 point) choice))))
+    (list choice)))
 
 (provide 'emacsvox-eat-finder)
 ;;; emacsvox-eat-finder.el ends here
