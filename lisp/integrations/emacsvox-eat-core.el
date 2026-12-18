@@ -651,7 +651,7 @@ the terminal still existed instead of consulting its deleted cursor."
               (diff emacsvox-eat--pending-screen-diff)
               (snapshot emacsvox-eat--screen-snapshot)
               (window-origin emacsvox-eat--pending-window-origin)
-              (tmux-request emacsvox-eat--tmux-request)
+              (tmux-request (emacsvox-eat--tmux-current-request))
               (collected-output (emacsvox-eat--collected-output-text))
               (output-observed emacsvox-eat--output-observed-p)
               (navigation emacsvox-eat--pending-navigation-intent)
@@ -715,12 +715,13 @@ the terminal still existed instead of consulting its deleted cursor."
                             (emacsvox-eat--alternate-screen-output)
                             (change (emacsvox-eat--tmux-feedback
                                      window-origin snapshot emacsvox-eat--outer-screen
-                                     (and (plist-get baseline :tmux-cycle) (plist-get diff :unchanged))
-                                     tmux-request)))
+                                     (plist-get diff :unchanged) tmux-request)))
                   (emacsvox-eat--diagnose-output 'presentation-selected (car change))
-                  (emacsvox-eat--submit
-                   (cadr change) (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
-                   'navigation (nth 2 change) 'replaceable (emacsvox-eat--terminal-delivery-key 'focus))))
+                  (if (characterp (cadr change))
+                      (emacsvox-speak-this-char (cadr change))
+                    (emacsvox-eat--submit
+                     (cadr change) (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+                     'navigation (nth 2 change) 'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))))
                ((and (eq emacsvox-eat-application-profile 'vim)
                      (or (null alternate-screen-transitions) (not (plist-get snapshot :alternate-screen))
                          (emacsvox-eat--vim-resuming-p)))
@@ -826,7 +827,7 @@ the terminal still existed instead of consulting its deleted cursor."
 An application can still be drawing its first screen.  Do not promote
 that late change to an unsolicited announcement.  Independent streaming
 output remains eligible."
-  (setq emacsvox-eat--tmux-request nil)
+  (setq emacsvox-eat--tmux-request nil emacsvox-eat--tmux-prefix nil)
   (when (or emacsvox-eat--alternate-submission emacsvox-eat--activity-action
             emacsvox-eat--vim-keys emacsvox-eat--completion-snapshot emacsvox-eat--deletion-intent
             emacsvox-eat--pending-user-input-p emacsvox-eat--recent-input
@@ -864,6 +865,8 @@ Other commands can interrupt speech internally while sending a key."
     (when (and new (not (and (emacsvox-eat--inactive-refresh-p before old new)
                              (emacsvox-eat--automatic-eligible-p))))
       (when (and (or prior control) (not (equal prior control))
+                 (or (not (eq (plist-get prior :kind) (plist-get control :kind)))
+                     (emacsvox-eat--tmux-current-request))
                  (plist-get new :alternate-screen)
                  emacsvox-eat--alternate-screen-output
                  (not emacsvox-eat--interaction-interrupted)
@@ -881,7 +884,7 @@ Other commands can interrupt speech internally while sending a key."
         (when (and emacsvox-eat--alternate-screen-output
                    (not emacsvox-eat--interaction-interrupted)
                    (emacsvox-eat--automatic-eligible-p))
-          (setq origin (emacsvox-eat--window-locations old before))))
+          (setq origin (or origin (emacsvox-eat--window-locations old before)))))
       ;; Never compare the contents of two different panes.  A switch
       ;; away and back can fit inside a single settling interval.
       (when (and (plist-get old :alternate-screen)
@@ -1652,6 +1655,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
             emacsvox-eat--collected-output emacsvox-eat--unfinished-output)
     (emacsvox-eat--diagnose-output 'discarded 'automatic-feedback-boundary))
   (setq emacsvox-eat--pending-automatic-p nil
+        emacsvox-eat--tmux-prefix nil
         emacsvox-eat--tmux-request nil
         emacsvox-eat--pending-window-origin nil
         emacsvox-eat--pending-prompt nil
@@ -1747,7 +1751,8 @@ EAT exposes its line-mode state through the minor-mode variable."
               (emacsvox-eat--schedule-background-output-burst)))
         (let* ((emacsvox-show-point t)
                (cursor (eat-term-display-cursor eat-terminal)))
-          (if (plist-get emacsvox-eat--screen-snapshot :activity)
+          (if (or (plist-get emacsvox-eat--screen-snapshot :activity)
+                  (plist-get emacsvox-eat--screen-snapshot :tmux-control))
               (emacsvox-eat--speak-field-change old emacsvox-eat--screen-snapshot)
             (emacsvox-eat--speak-input-correlated-update cursor old)))))))
 

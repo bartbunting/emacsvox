@@ -40,7 +40,7 @@
   "Window identities and bounds before a move, without titles or contents.")
 
 (defvar-local emacsvox-eat--tmux-prefix nil
-  "Window identity and generation of a possible tmux pane cycle.")
+  "Window identity and generation when EAT delivered the tmux prefix.")
 
 (defun emacsvox-eat--column-index (row column)
   "Return the character boundary at display COLUMN in ROW.
@@ -310,26 +310,64 @@ A failed cut must never widen the text available to automatic feedback."
                         screen (if (eq layer 'multiplexer) layer 'uncertain))))))
     view))
 
-(defun emacsvox-eat--tmux-window-notice (previous screen)
-  "Identify a failed window change on the status row in PREVIOUS.
-Return the row, prior window identity and fixed notice from SCREEN.
-tmux hides the cursor and covers the bar briefly.  No key binding or
-window count can tell us whether the requested move succeeded."
-  (when-let* (((eq (plist-get screen :cursor-type) :invisible))
-              ((and (plist-get previous :alternate-screen) (plist-get screen :alternate-screen)))
+(defun emacsvox-eat--tmux-status-address (previous screen)
+  "Locate the status row of PREVIOUS on a compatible SCREEN.
+Keep its window identity through a series of notices and prompts."
+  (when-let* (((and (plist-get previous :alternate-screen) (plist-get screen :alternate-screen)))
               ((equal (plist-get previous :generation) (plist-get screen :generation)))
-              (size (plist-get screen :size))
-              ((equal (plist-get previous :size) size))
-              (area (emacsvox-eat--application-area previous))
-              (id (plist-get area :window))
-              ((and (eq (car id) 'tmux) (emacsvox-eat--identified-window-p id)))
-              (row (if (zerop (plist-get area :top)) (plist-get area :bottom) 0))
-              (line (nth row (plist-get screen :rows)))
-              ((= (string-width line) (car size)))
-              (text (car (member (string-trim-right line) '("No next window" "No previous window"))))
+              ((equal (plist-get previous :size) (plist-get screen :size))))
+    (or (plist-get previous :tmux-control)
+        (when-let* ((area (emacsvox-eat--application-area previous))
+                    (id (plist-get area :window))
+                    ((eq (car id) 'tmux)) ((emacsvox-eat--identified-window-p id)))
+          (list :row (if (zerop (plist-get area :top)) (plist-get area :bottom) 0)
+                :window id)))))
+
+(defun emacsvox-eat--tmux-status-line (screen row)
+  "Return a full-width, unconcealed status line of SCREEN at ROW."
+  (when-let* ((line (nth row (plist-get screen :rows)))
+              ((= (string-width line) (car (plist-get screen :size))))
               (start (emacsvox-eat--snapshot-row-start screen row))
               ((not (emacsvox-eat--snapshot-range-concealed-p screen start (+ start (length line))))))
-    (list row id text)))
+    line))
+
+(defun emacsvox-eat--tmux-notice-content (text id control)
+  "Recognise a complete tmux message in TEXT replacing window ID.
+CONTROL identifies a prompt that expects a particular reply.  Never
+read arbitrary text simply because it appeared in the status row."
+  (let (case-fold-search)
+    (cond
+     ((or (member text '("No next window" "No previous window" "No last window" "No last pane"
+                         "No buffer" "Can't find next session" "Can't find previous session"
+                         "Can't find last session" "No current client" "No marked pane"
+                         "Pane too small" "No space for new pane"))
+          (string-match-p (rx string-start "Can't find " (or "window" "pane") ": " (+ digit) string-end) text))
+      (list text 'warn-user))
+     ((and (eq control 'key)
+           (string-match-p (rx string-start (or "C-b " "Unknown key: ") (+ nonl) string-end) text))
+      (list (emacsvox-eat--sanitize-metadata-value text) (if (string-prefix-p "C-b " text) 'help 'warn-user)))
+     ((and (memq control '(command find-window move-window index rename-session rename-window))
+           (string-match-p (rx string-start (or "Unknown command:" "Syntax error" "Bad window index"
+                                               "Can't find window:" "Window not found:" "No windows matching"
+                                               "Duplicate session:" "Index in use:" "Ambiguous command:")) text))
+      (list (emacsvox-eat--sanitize-metadata-value text) 'warn-user))
+     ((and (string-match
+            (rx string-start "[" (group (+ (not (any "]")))) "] " (group (+ digit)) ":"
+                (group (+ nonl)) ", current pane " (group (+ digit)) " - (" (= 2 digit) ":" (= 2 digit)
+                (optional " " (= 2 digit) "-" (= 3 alpha) "-" (= 2 digit)) ")" string-end) text)
+           (equal (match-string 1 text) (cadr id)) (equal (match-string 2 text) (caddr id)))
+      (list (format "Window %s, %s, pane %s" (caddr id) (match-string 3 text) (match-string 4 text)) 'item)))))
+
+(defun emacsvox-eat--tmux-window-notice (previous screen)
+  "Return the row, window identity, message and cue for a known notice.
+tmux hides the cursor and covers the bar from PREVIOUS briefly."
+  (when-let* (((eq (plist-get screen :cursor-type) :invisible))
+              (address (emacsvox-eat--tmux-status-address previous screen))
+              (id (plist-get address :window)) (row (plist-get address :row))
+              (line (emacsvox-eat--tmux-status-line screen row))
+              (notice (emacsvox-eat--tmux-notice-content
+                       (string-trim-right line) id (plist-get address :kind))))
+    (append (list row id) notice)))
 
 (defun emacsvox-eat--capture-view (&optional retain direct previous)
   "Capture the active region, keeping the original on RETAIN for review.

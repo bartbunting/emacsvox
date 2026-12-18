@@ -333,6 +333,7 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('tmux-question "tmux question selected for speech")
     ('tmux-cancelled "tmux cancellation selected for speech")
     ('tmux-control "tmux control selected for speech")
+    ('tmux-request "tmux request sent, result unconfirmed")
     ('tmux-window-notice "tmux window notice selected for speech")
     ('screen-position "GNU Screen position selected for speech")
     ((or 'collected-output 'screen-output) "Output selected for speech")

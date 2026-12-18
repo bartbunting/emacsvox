@@ -3074,6 +3074,201 @@ SECOND selects the bottom or right region.  Each region has five rows."
                (_ '(:wait 10)))
              '(:wait 130) (if (eq case 'changed) '(:speech ?o) '(:speech)))))))
 
+(defun emacsvox-eat-test--tmux-field (text &optional column)
+  "Render a 41-column status prompt with TEXT and cursor at zero-based COLUMN."
+  (format "\e[6;1H\e[30;43m%-41s\e[m\e[6;%dH" text (1+ (or column (string-width text)))))
+
+(ert-deftest emacsvox-eat-tmux-prompt-fields ()
+  "Name each prompt and confirm cancellation without treating the pane as a reply."
+  (dolist (entry '((?: ":" "tmux command") (?, "(rename-window) my work" "Rename window, my work")
+                   (?$ "(rename-session) main" "Rename session, main") (?' "index " "Window index")
+                   (?. "(move-window) " "Move window") (?f "(find-window) " "Find window")
+                   (?/ "key " "Key help, press a key")))
+    (let ((bar "\e[6;1H[main] 0:my work*\e[K\e[1;7H"))
+      (emacsvox-eat-test--replay
+       41 6
+       (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+             '(:key ?\C-b) (list :key (car entry)) (emacsvox-eat-test--tmux-field (cadr entry))
+             '(:wait 110) (list :speech (nth 2 entry)) '(:icons ask-question)
+             '(:key ?\C-g) bar '(:wait 110) '(:speech "Cancelled") '(:icons close-object))))))
+
+(ert-deftest emacsvox-eat-tmux-edit-field-and-submit ()
+  "Echo only verified edits, announce the resulting name, and read a key lookup once."
+  (dolist (profile '(terminal vim))
+    (emacsvox-eat-test--replay
+     41 6
+     (list "\e[?1049h\e[6;1H[main] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
+           (lambda () (setq emacsvox-eat-application-profile profile))
+           '(:key ?\C-b) '(:key ?,) (emacsvox-eat-test--tmux-field "(rename-window) logs")
+           '(:wait 110) '(:speech "Rename window, logs")
+           '(:key ?x) (emacsvox-eat-test--tmux-field "(rename-window) logsx")
+           '(:wait 110) '(:speech ?x)
+           '(:key left) (emacsvox-eat-test--tmux-field "(rename-window) logsx" 20)
+           '(:wait 110) '(:speech ?x)
+           '(:key delete) (emacsvox-eat-test--tmux-field "(rename-window) logs")
+           '(:wait 110) '(:speech deletion ?x)
+           '(:key ?2) (emacsvox-eat-test--tmux-field "(rename-window) logs2")
+           '(:wait 110) '(:speech ?2)
+           '(:key ?\r) "\e[6;1H[main] 0:logs2*\e[K\e[1;7H" '(:wait 110) '(:speech "Window 0, logs2")
+           '(:key ?\C-b) '(:key ?/) (emacsvox-eat-test--tmux-field "key ")
+           '(:wait 110) '(:speech "Key help, press a key")
+           '(:key ?x) (concat "\e[?25l\e[6;1H" (format "%-41s" "C-b x    Kill the active pane") "\e[1;7H")
+           '(:wait 110) '(:speech "control b x, Kill the active pane")))))
+
+(ert-deftest emacsvox-eat-tmux-session-rename ()
+  "Name the existing session, read a burst once and confirm only a displayed new name."
+  (emacsvox-eat-test--replay
+   41 6
+   (list "\e[?1049h\e[6;1H[work] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
+         '(:key ?\C-b) '(:key ?$) (emacsvox-eat-test--tmux-field "(rename-session) work")
+         '(:wait 100) '(:speech "Rename session, work")
+         '(:key ?4) '(:key ?2) (emacsvox-eat-test--tmux-field "(rename-session) work42")
+         '(:wait 110) '(:speech "42")
+         '(:key ?\r) "\e[6;1H[work42] 0:logs*\e[K\e[1;7H"
+         '(:wait 110) '(:speech "Session work42, window 0")
+         '(:key ?\C-b) '(:key ?$) (emacsvox-eat-test--tmux-field "(rename-session) work42")
+         '(:wait 100) '(:speech "Rename session, work42")
+         '(:key ?5) (emacsvox-eat-test--tmux-field "(rename-session) work425")
+         '(:wait 100) '(:speech ?5)
+         '(:key ?\r) "\e[6;1H[work42] 0:logs*\e[K\e[1;7H"
+         '(:wait 100) '(:speech "Rename session requested"))))
+
+(ert-deftest emacsvox-eat-tmux-field-with-output-off ()
+  "Turning off alternate output still allows verified field editing."
+  (emacsvox-eat-test--replay
+   41 6
+   (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
+         (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+         '(:key ?\C-b) '(:key ?$) (emacsvox-eat-test--tmux-field "(rename-session) 0")
+         '(:wait 100) '(:speech) '(:icons)
+         '(:key ?x) (emacsvox-eat-test--tmux-field "(rename-session) 0x")
+         '(:wait 100) '(:speech ?x))))
+
+(ert-deftest emacsvox-eat-tmux-command-errors-and-echo-off ()
+  "With editing off keep the prompt and visible errors, without speaking typed text."
+  (emacsvox-eat-test--replay
+   41 6
+   (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
+         (lambda () (setq emacsvox-eat--alternate-screen-editing nil))
+         '(:key ?\C-b) '(:key ?:) (emacsvox-eat-test--tmux-field ":")
+         '(:wait 100) '(:speech "tmux command")
+         '(:key ?z) (emacsvox-eat-test--tmux-field ":z") '(:wait 100) '(:speech)
+         '(:key ?\r) (concat "\e[?25l\e[6;1H" (format "%-41s" "Unknown command: z") "\e[1;7H")
+         '(:wait 110) '(:speech "Unknown command: z") '(:icons ask-question warn-user))))
+
+(defun emacsvox-eat-test--tmux-heading (text marker &optional row)
+  "Render TEXT and the right-aligned tmux scroll MARKER at ROW of a 41-column pane."
+  (format "\e[%d;1H%s\e[30;43m%s\e[m" (or row 1)
+          (format (format "%%-%ds" (- 41 (length marker))) text) marker))
+
+(ert-deftest emacsvox-eat-tmux-help-lines ()
+  "Introduce help once.  Read the binding without a row label, clock or position."
+  (dolist (split '(nil t))
+    (let ((row (if split 7 1))
+          (bar (if split (emacsvox-eat-test--pane 'tmux-h '("work$ ") "PRIVATE" t)
+                 "\e[12;1H[0] 0:bash*\e[Hwork$ ")))
+      (emacsvox-eat-test--replay
+       41 12
+       (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+             '(:key ?\C-b) '(:key ??)
+             (concat (emacsvox-eat-test--tmux-heading "C-b Space  Next layout" "15:01 [6/0]" row)
+                     (format "\e[%d;1HC-b !    Break pane\e[K\e[%d;1H" (1+ row) row))
+             '(:wait 110) '(:speech "Key bindings. control b Space, Next layout") '(:icons help)
+             '(:key down) (format "\e[%d;1H" (1+ row)) '(:wait 110)
+             (list :speech (format "control b %s, Break pane" (string-trim (tts-char-to-speech ?!))))
+             '(:key up) (format "\e[%d;1H" row) '(:wait 100) '(:speech "control b Space, Next layout")
+             '(:key next)
+             (concat (emacsvox-eat-test--tmux-heading "C-b r    Refresh" "15:01 [1/0]" row)
+                     (format "\e[%d;1H" row))
+             '(:wait 110) '(:speech "control b r, Refresh")
+             '(:key ?q) (concat "\e[2J" bar) '(:wait 120) '(:speech "Key bindings closed"))))))
+
+(ert-deftest emacsvox-eat-tmux-copy-lines ()
+  "Follow copy mode through a scroll and ordinary cursor motion.  Ignore passive redraws."
+  (emacsvox-eat-test--replay
+   41 6
+   (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hfirst\r\nsecond\r\nwork$ " '(:wait 100) '(:speech)
+         '(:key ?\C-b) '(:key ?\[)
+         (concat (emacsvox-eat-test--tmux-heading "first" "[0/10]") "\e[3;7H")
+         '(:wait 110) '(:speech "Copy mode. work$")
+         '(:key up) "\e[2;7H" '(:wait 110) '(:speech "second")
+         '(:key up) "\e[1;6H" '(:wait 110) '(:speech "first")
+         '(:key left) "\e[1;5H" '(:wait 110) '(:speech ?t)
+         '(:key prior) (concat (emacsvox-eat-test--tmux-heading "older" "[3/10]") "\e[1;5H")
+         '(:wait 110) '(:speech "older")
+         (concat (emacsvox-eat-test--tmux-heading "older" "[3/11]") "\e[1;5H")
+         '(:wait 110) '(:speech)
+         '(:key ?q) "\e[Hfirst\e[K\e[3;7H" '(:wait 110) '(:speech "Copy mode closed"))))
+
+(ert-deftest emacsvox-eat-tmux-command-without-result ()
+  "A delivered default binding can be acknowledged without claiming success."
+  (dolist (profile '(terminal vim))
+    (emacsvox-eat-test--replay
+     41 6
+     (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
+           (lambda () (setq emacsvox-eat-application-profile profile))
+           '(:key ?\C-b) '(:wait 1200) '(:key ?r) '(:wait 120) '(:speech "Refresh requested")
+           '(:key ?\C-b) '(:key ?r) "\e[1;7H" '(:wait 120) '(:speech "Refresh requested")
+           '(:key ?\C-b) '(:key ?r) '(:key ?\C-b) '(:key ?E)
+           '(:wait 120) '(:speech "Even spacing requested") '(:icons)
+           '(:key ?\C-b) '(:key ?r) #'emacsvox-eat--interrupt-interaction '(:wait 120) '(:speech)
+           '(:key ?\C-b) '(:key ?\C-b) '(:key ?r) '(:wait 120) '(:speech)
+           '(:sent "\C-br\C-br\C-br\C-bE\C-br\C-b\C-br")))))
+
+(ert-deftest emacsvox-eat-tmux-command-focus-and-privacy ()
+  "Ignore ordinary typing, changed context, protected input and hidden command results."
+  (dolist (case '(other gnu unknown protected pause off focus stop input))
+    (ert-info ((format "%s" case))
+      (emacsvox-eat-test--replay
+       41 6
+       (list (concat "\e[?1049h\e[6;1H"
+                     (pcase case ('other "text") ('gnu (concat "\e[7m" (format "%-41s" "0 bash") "\e[m"))
+                            ('unknown "[0]") (_ "[0] 0:bash*")) "\e[Hwork$ ")
+             '(:wait 100) '(:speech) '(:key ?\C-b)
+             (lambda ()
+               (pcase case
+                 ('off (setq emacsvox-eat--alternate-screen-output nil))
+                 ('protected (setq emacsvox-eat--secure-input-active-p t))
+                 ('pause (setq emacsvox-eat--interpretation-paused t))
+                 ('stop (emacsvox-eat--interrupt-interaction))
+                 ('focus (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
+                           (emacsvox-eat--check-foreground)))))
+             '(:key ?r) (if (eq case 'input) '(:key ?a) '(:wait 1)) '(:wait 140) '(:speech))))))
+
+(ert-deftest emacsvox-eat-tmux-chained-notices ()
+  "Read only complete messages on the previous bar, including rapid failures."
+  (let ((notice (lambda (text) (concat "\e[?25l\e[6;1H" (format "%-41s" text) "\e[1;7H"))))
+    (emacsvox-eat-test--replay
+     41 6
+     (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?9) (funcall notice "Can't find window: 9")
+           '(:wait 110) '(:speech "Can't find window: 9")
+           '(:key ?\C-b) '(:key ?-) (funcall notice "No buffer")
+           '(:wait 110) '(:speech "No buffer") (funcall notice "No buffer") '(:wait 110) '(:speech)
+           '(:key ?\C-b) '(:key ?\;) (funcall notice "No last pane")
+           '(:wait 110) '(:speech "No last pane")
+           '(:key ?\C-b) '(:key ?L) (funcall notice "Can't find last session")
+           '(:wait 110) '(:speech "Can't find last session")
+           '(:icons warn-user warn-user warn-user warn-user)
+           "\e[?25h\e[6;1H[0] 0:logs*\e[K\e[1;7H" '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?i) (funcall notice "[0] 0:logs, current pane 2 - (15:30)")
+           '(:wait 110) '(:speech "Window 0, logs, pane 2")))))
+
+(ert-deftest emacsvox-eat-tmux-mark-and-layout ()
+  "Read verified mark changes and position without treating a resize as a split."
+  (emacsvox-eat-test--replay
+   41 12
+   (list (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-h '("work$ ") "PRIVATE" t))
+         '(:wait 100) '(:speech)
+         '(:key ?\C-b) '(:key ?m) "\e[12;1H[0] 0:bash*M\e[7;7H"
+         '(:wait 120) '(:speech "Pane marked") '(:icons mark-object)
+         '(:key ?\C-b) '(:key ?M) "\e[12;1H[0] 0:bash*\e[K\e[7;7H"
+         '(:wait 120) '(:speech "Pane mark cleared") '(:icons deselect-object)
+         '(:key ?\C-b) '(:key C-up) "\e[6;1H\e[K\e[5;1H"
+         (concat (make-string 41 ?─) "\e[6;7H")
+         '(:wait 120) '(:speech "Bottom pane, 6 rows, 41 columns") '(:icons window-resize)
+         '(:key ?\C-b) '(:key ?\s) '(:wait 120) '(:speech "Next layout requested"))))
+
 (ert-deftest emacsvox-eat-tmux-only-window ()
   "A temporary tmux notice leaves the same window and pane selected."
   (dolist (layout '(whole top tmux-h tmux-v))

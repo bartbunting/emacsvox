@@ -716,6 +716,7 @@ Check rendered wraps before a key can change the display."
 Return its serial, or nil when rendered feedback would be unsafe."
   (when (and (memq action emacsvox-eat--deletion-actions)
              (not (plist-get emacsvox-eat--screen-snapshot :activity))
+             (not (or emacsvox-eat--tmux-prefix (plist-get emacsvox-eat--screen-snapshot :tmux-control)))
              (not (eq emacsvox-eat-application-profile 'vim))
              (emacsvox-eat--raw-input-feedback-eligible-p))
     (when-let* ((screen (ignore-errors (emacsvox-eat--capture-view))))
@@ -1230,35 +1231,68 @@ padding and a known outer status row.  Require other rows to match."
 
 (autoload 'emacsvox-eat--vim-after-send "emacsvox-eat-vim")
 
+(defun emacsvox-eat--tmux-input-ready-p (count)
+  "Whether a single delivered tmux input of COUNT copies can be followed."
+  (and (equal count 1)
+       (or emacsvox-eat--alternate-screen-output emacsvox-eat--alternate-screen-editing)
+       (not (or emacsvox-eat--interpretation-paused emacsvox-eat--secure-input-active-p
+                emacsvox-eat--paste-echo (eq emacsvox-eat--output-skip-row-p 'protected)))
+       (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p)))
+
+(defun emacsvox-eat--tmux-control-key (control event action count)
+  "Remember EVENT sent to CONTROL for a verified edit or navigation.
+ACTION identifies a deletion or submission of COUNT keys.  Never
+record a confirmation answer as field input."
+  (when (emacsvox-eat--tmux-input-ready-p count)
+    (let* ((field (and emacsvox-eat--alternate-screen-editing (plist-get control :field)))
+           (operation
+            (when field
+              (cond
+               ((memq event '(left ?\C-b home ?\C-a)) 'left)
+               ((memq event '(right ?\C-f end ?\C-e)) 'right)
+               ((memq action emacsvox-eat--deletion-actions) 'edit)
+               ((and (not action) (characterp event) (>= event 32)
+                     (emacsvox-eat--record-input event)) 'edit)))))
+      (unless (and (eq operation 'edit) (not action)) (setq emacsvox-eat--recent-input nil))
+      (setq emacsvox-eat--tmux-request
+            (list :key event :control control :operation operation :edit action :count count
+                  :partial nil :deadline (+ (float-time) emacsvox-eat--navigation-timeout))))))
+
 (defun emacsvox-eat--tmux-pane-key (event count)
-  "Follow one successfully sent EVENT with COUNT copies in a lone pane.
-The default C-b o can leave every cell unchanged.  Only in that case
-request a reading of the existing layout after the normal settling delay.
-Actual moves always follow the rendered screen, regardless of binding."
+  "Track one successfully delivered EVENT with COUNT copies in a tmux pane.
+Use the ordinary settling timer even when there is no redraw.  A new
+input, a change of focus or a real result supersedes the request."
   (let ((prefix emacsvox-eat--tmux-prefix)
         (screen emacsvox-eat--screen-snapshot))
     (setq emacsvox-eat--tmux-prefix nil)
-    (when-let* (((or (and (not prefix) (eq event ?\C-b)) (and prefix (eq event ?o))))
-                ((equal count 1))
-                (emacsvox-eat--alternate-screen-output)
-                ((not (or emacsvox-eat--secure-input-active-p emacsvox-eat--paste-echo
-                          (eq emacsvox-eat--output-skip-row-p 'protected)
-                          (plist-get screen :tmux-notice))))
-                ((emacsvox-eat--automatic-eligible-p))
+    (when-let* (((or prefix (eq event ?\C-b)))
+                ((emacsvox-eat--tmux-input-ready-p count))
                 (origin (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))
                 (location (car origin))
-                ((equal (nth 3 location) '(0 . 0)))
+                ((eq (caar location) 'tmux))
                 (identity (cons emacsvox-eat--generation (car location))))
       (if (not prefix)
           (setq emacsvox-eat--tmux-prefix identity)
-        (when (and (equal prefix identity) (not emacsvox-eat--pending-screen-baseline))
-          (setq emacsvox-eat--pending-window-origin origin
-                emacsvox-eat--pending-screen-baseline (plist-put (copy-sequence screen) :tmux-cycle t)
-                emacsvox-eat--pending-screen-diff (list :unchanged t)
-                emacsvox-eat--pending-automatic-p t
-                emacsvox-eat--pending-follow-live-p t
-                emacsvox-eat--quiescence-started-at (float-time))
-          (emacsvox-eat--schedule-quiescence))))))
+        (when-let* (((equal prefix identity))
+                    (binding (emacsvox-eat--tmux-binding event))
+                    (label (nth 2 binding))
+                    (command (cadr binding)))
+          (setq emacsvox-eat--tmux-request
+                (list :key event :command command :label label :notice (plist-get screen :tmux-notice)
+                      :mark (when (eq command 'mark)
+                              (emacsvox-eat--tmux-mark (or emacsvox-eat--outer-screen screen)))
+                      :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))
+          (unless (or (not (and emacsvox-eat-autospeak emacsvox-eat--alternate-screen-output))
+                      (and (eq command 'cycle) (not (equal (nth 3 location) '(0 . 0))))
+                      (and emacsvox-eat--pending-screen-baseline
+                           (not (plist-get emacsvox-eat--pending-screen-baseline :tmux-pending))))
+            (setq emacsvox-eat--pending-window-origin origin
+                  emacsvox-eat--pending-screen-baseline (plist-put (copy-sequence screen) :tmux-pending t)
+                  emacsvox-eat--pending-screen-diff (list :unchanged t)
+                  emacsvox-eat--pending-automatic-p t
+                  emacsvox-eat--pending-follow-live-p t
+                  emacsvox-eat--quiescence-started-at (float-time))
+            (emacsvox-eat--schedule-quiescence)))))))
 
 (defun emacsvox--advice-eat-self-input-around
     (original count &optional event)
@@ -1278,9 +1312,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
           (progn
             (emacsvox-eat--commit-deletion serial)
             (if-let* ((control (plist-get emacsvox-eat--screen-snapshot :tmux-control)))
-                (when (and (equal count 1) (emacsvox-eat--automatic-eligible-p)
-                           emacsvox-eat--alternate-screen-output)
-                  (setq emacsvox-eat--tmux-request (list :key event :control control)))
+                (emacsvox-eat--tmux-control-key control event action count)
               (emacsvox-eat--tmux-pane-key event count))
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
         (emacsvox-eat--cancel-terminal-action)))
@@ -1728,21 +1760,27 @@ Leave an isolated character to the standard character reader."
 (defun emacsvox-eat--speak-field-change (old new)
   "Confirm an input echo between the active fields of OLD and NEW.
 The surrounding list and preview may have changed independently."
-  (when-let* ((action emacsvox-eat--activity-action)
-              (operation (plist-get action :operation))
-              ((memq operation '(left right edit)))
-              ((< (float-time) (plist-get action :deadline)))
-              (before (if emacsvox-eat--recent-input (plist-get action :before) (plist-get old :activity)))
-              (after (plist-get new :activity))
-              ((or (plist-get after :direct) (emacsvox-eat--alternate-editing-p)))
-              ((emacsvox-eat--foreground-p)) ((emacsvox-eat--following-live-p))
-              (a (plist-get before :field)) (b (plist-get after :field))
-              (left (plist-get before :point)) (right (plist-get after :point)))
-    (cond
-     ((memq operation '(left right))
-      (emacsvox-eat--speak-field-motion before after operation))
-     ((not (equal a b))
-      (emacsvox-eat--verify-field-edit action after a b left right)))))
+  (let ((control (plist-get new :tmux-control)))
+    (when-let* ((action (if control (emacsvox-eat--tmux-current-request) emacsvox-eat--activity-action))
+                (operation (plist-get action :operation))
+                ((memq operation '(left right edit)))
+                ((< (float-time) (plist-get action :deadline)))
+                (before (cond (control (plist-get action :control))
+                              (emacsvox-eat--recent-input (plist-get action :before))
+                              (t (plist-get old :activity))))
+                (after (or control (plist-get new :activity)))
+                ((if control
+                     (and emacsvox-eat--alternate-screen-editing
+                          (eq (plist-get before :kind) (plist-get after :kind)))
+                   (or (plist-get after :direct) (emacsvox-eat--alternate-editing-p))))
+                ((emacsvox-eat--foreground-p)) ((emacsvox-eat--following-live-p))
+                (a (plist-get before :field)) (b (plist-get after :field))
+                (left (plist-get before :point)) (right (plist-get after :point)))
+      (cond
+       ((memq operation '(left right))
+        (emacsvox-eat--speak-field-motion before after operation))
+       ((not (equal a b))
+        (emacsvox-eat--verify-field-edit action after a b left right))))))
 
 (defun emacsvox-eat--verify-field-edit (action after a b left right)
   "Check ACTION against field AFTER, from A at LEFT to B at RIGHT."
@@ -1751,14 +1789,14 @@ The surrounding list and preview may have changed independently."
          (size (- (length a) (length b)))
          (added (- right left)))
     (setq emacsvox-eat--recent-input nil)
-    (setf (plist-get emacsvox-eat--activity-action :partial) nil)
+    (setf (plist-get action :partial) nil)
     (cond
      ((and input (not edit) (< 0 added (nth 4 input)) (= added (- size))
            (equal a (concat (substring b 0 left) (substring b right))))
       ;; The rest of a burst can arrive after quiescence. Keep the
       ;; original fingerprint and deadline until the field agrees.
       (setq emacsvox-eat--recent-input input)
-      (setf (plist-get emacsvox-eat--activity-action :partial) t))
+      (setf (plist-get action :partial) t))
      ((and input (not edit) (> added 0) (= added (- size))
            (= (car input) emacsvox-eat--generation)
            (<= added emacsvox-eat--maximum-echo-keys) (= added (nth 4 input))
@@ -1767,7 +1805,7 @@ The surrounding list and preview may have changed independently."
            (equal (nth 3 input)
                   (seq-reduce #'emacsvox-eat--extend-input-digest (substring b left (1- right)) nil)))
       (let ((feedback (emacsvox-eat--typing-feedback (substring b 0 right) left)))
-        (when (eq (plist-get after :kind) 'dialogue)
+        (when (or (plist-get action :control) (eq (plist-get after :kind) 'dialogue))
           (emacsvox-eat--cancel-activity-action)
           (when (or feedback emacsvox-character-echo)
             (emacsvox-eat--diagnose-output 'presentation-selected 'typing)))
@@ -1779,7 +1817,7 @@ The surrounding list and preview may have changed independently."
      ((and (> size 0) (memq edit emacsvox-eat--deletion-actions)
            (if (memq edit '(backspace backward-kill)) (= left (+ right size)) (= left right))
            (equal b (concat (substring a 0 right) (substring a (+ right size)))))
-      (when (eq (plist-get after :kind) 'dialogue)
+      (when (or (plist-get action :control) (eq (plist-get after :kind) 'dialogue))
         (emacsvox-eat--cancel-activity-action)
         (emacsvox-eat--diagnose-output 'presentation-selected 'deletion))
       (emacsvox-eat--present-removed-text
