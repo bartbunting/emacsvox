@@ -58,7 +58,7 @@
 (eval-when-compile  (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-eat-screen)
-(require 'emacsvox-eat-output)
+(require 'emacsvox-eat-render)
 (require 'emacsvox-eat-activity)
 (declare-function emacsvox-eat--speak-field-change "emacsvox-eat-input" (old new))
 (require 'emacsvox-eat-focus)
@@ -502,6 +502,18 @@ orientation cue until confirmation, cancellation or the original timeout."
              (emacsvox-eat--automatic-eligible-p))
     (emacsvox-eat--present-alternate-screen-transitions '(t))))
 
+(defun emacsvox-eat--shell-question (snapshot)
+  "Commit the answer boundary in SNAPSHOT before describing the question."
+  (when-let* (((not (or emacsvox-eat--interaction-interrupted emacsvox-eat--secure-input-active-p
+                        emacsvox-eat--submitted-paste)))
+              (screen (emacsvox-eat--dialogue-shell-view snapshot))
+              (question (emacsvox-eat--alternate-question screen)))
+    ;; The shell can time out without another key. A clock refresh must
+    ;; not announce the question again.
+    (setq emacsvox-eat--screen-snapshot (plist-put (copy-sequence snapshot) :reply-question question))
+    (emacsvox-eat--expect-shell-reply emacsvox-eat--screen-snapshot)
+    (emacsvox-eat--question-text screen question)))
+
 (defun emacsvox-eat--screen-quiesced (diff snapshot)
   "Retain and present the selected terminal DIFF ending at SNAPSHOT."
   (prog1
@@ -561,11 +573,11 @@ orientation cue until confirmation, cancellation or the original timeout."
        ;; A question or status can include text drawn while away. Use only
        ;; the collected continuation until the program replaces that row.
        ((when-let* (((not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at)))
-                    (question (or (emacsvox-eat--question-menu-feedback diff snapshot)
+                    (question (or (emacsvox-eat--question-menu-feedback
+                                   diff snapshot (emacsvox-eat--earlier-rows snapshot))
                                   (and (not emacsvox-eat--interrupted-row)
                                        (or (emacsvox-eat--question-input-feedback diff snapshot)
-                                           (emacsvox-eat--alternate-question
-                                            (emacsvox-eat--dialogue-shell-view snapshot)))))))
+                                           (emacsvox-eat--shell-question snapshot))))))
           (emacsvox-eat--retain-screen-change diff snapshot)
           (when (and emacsvox-eat-autospeak
                      emacsvox-eat--automatic-feedback-allowed-p)
@@ -705,27 +717,14 @@ the terminal still existed instead of consulting its deleted cursor."
                  (= generation emacsvox-eat--generation)
                  (= serial emacsvox-eat--update-serial))
         (setq emacsvox-eat--quiescence-timer nil)
-        (emacsvox-eat--check-rendered-output)
-        (let* ((completed-output-lines emacsvox-eat--collected-output-lines)
-               ;; A question or prompt at the cursor keeps its explanation.
-               (latest (and (eq emacsvox-eat-running-output 'latest)
-                            (not (or emacsvox-eat--unfinished-output emacsvox-eat--pending-prompt))
-                            (emacsvox-eat--finish-output-row emacsvox-eat--latest-output-row)))
-               (prompt-output-p (not (null emacsvox-eat--prompt-ranges)))
-               (question (and emacsvox-eat--unfinished-output
-                              (not emacsvox-eat--interrupted-row)
-                              (emacsvox-eat--question-at-cursor emacsvox-eat--screen-snapshot)
-                              (car emacsvox-eat--unfinished-output)))
-               (_ (emacsvox-eat--collect-unfinished-output question))
-               (prompt emacsvox-eat--pending-prompt)
+        (let* ((rendered (emacsvox-eat--take-rendered-output emacsvox-eat--screen-snapshot))
+               (prompt (car rendered))
               (baseline emacsvox-eat--pending-screen-baseline)
               (diff emacsvox-eat--pending-screen-diff)
               (snapshot emacsvox-eat--screen-snapshot)
               (window-origin emacsvox-eat--pending-window-origin)
               (profile-origin emacsvox-eat--pending-profile-origin)
               (mux-request (emacsvox-eat--mux-current-request))
-              (collected-output (or latest (emacsvox-eat--collected-output-text question)))
-              (output-observed emacsvox-eat--output-observed-p)
               (navigation emacsvox-eat--pending-navigation-intent)
               (deletion emacsvox-eat--deletion-intent)
               (alternate-screen-transitions
@@ -734,8 +733,7 @@ the terminal still existed instead of consulting its deleted cursor."
                emacsvox-eat--pending-automatic-p)
               (followed-live-p emacsvox-eat--pending-follow-live-p)
               (user-input-p emacsvox-eat--pending-user-input-p))
-          (setq emacsvox-eat--pending-prompt nil
-                emacsvox-eat--pending-screen-baseline nil
+          (setq emacsvox-eat--pending-screen-baseline nil
                 emacsvox-eat--pending-screen-diff nil
                 emacsvox-eat--pending-alternate-screen-transitions nil
                 emacsvox-eat--pending-window-origin nil
@@ -746,19 +744,10 @@ the terminal still existed instead of consulting its deleted cursor."
                 emacsvox-eat--pending-user-input-p nil
                 emacsvox-eat--pending-navigation-intent nil
                 emacsvox-eat--quiescence-started-at nil)
-          (emacsvox-eat--clear-collected-output)
           (when (and diff (not emacsvox-eat--interpretation-paused)
                      (emacsvox-eat--foreground-p))
             (setq diff (plist-put diff :user-input (not (null user-input-p))))
-            (when prompt-output-p
-              (setq diff (plist-put diff :prompt-output t)))
-            (when (and output-observed (zerop completed-output-lines))
-              (setq diff (plist-put diff :unfinished-output-only t)))
-            (when output-observed
-              (setq diff (plist-put diff :output-observed t)))
-            (when collected-output
-              (setq diff (plist-put diff :collected-output collected-output))
-              (when latest (setq diff (plist-put diff :running-output t))))
+            (setq diff (append (cdr rendered) diff))
             (when alternate-screen-transitions
               (setq diff
                     (plist-put
@@ -774,11 +763,13 @@ the terminal still existed instead of consulting its deleted cursor."
               (setq diff (plist-put diff :mux-exit exit)))
             (when (and (emacsvox-eat--navigation-intent-current-p navigation)
                        (not (plist-get navigation :ambiguous)))
-              (when (and (emacsvox-eat--alternate-editing-p)
-                         (emacsvox-eat--status-refresh-p baseline snapshot 'allow-motion))
-                (setq diff (plist-put diff :status-refresh t)))
-              (when-let* ((start (emacsvox-eat--alternate-history-start baseline snapshot navigation)))
-                (setq diff (plist-put diff :history-start start)))
+              (when (emacsvox-eat--alternate-editing-p)
+                (setq diff (plist-put diff :alternate-editing t))
+                (when (emacsvox-eat--status-refresh-p baseline snapshot 'allow-motion)
+                  (setq diff (plist-put diff :status-refresh t)))
+                (when-let* (((not emacsvox-eat--alternate-multiline-input-p))
+                            (start (emacsvox-eat--alternate-history-start baseline snapshot navigation)))
+                  (setq diff (plist-put diff :history-start start))))
               (when-let* ((focus
                            (emacsvox-eat--likely-focus-change
                             baseline snapshot diff navigation)))
@@ -897,7 +888,7 @@ the terminal still existed instead of consulting its deleted cursor."
                   (or emacsvox-eat--quiescence-started-at (float-time)))))
          (deadline-delay
           (max 0.0 (- emacsvox-eat--quiescence-maximum-delay elapsed)))
-         (delay (or (and emacsvox-eat--alternate-submission
+         (delay (or (and emacsvox-eat--alternate-submission (emacsvox-eat--running-eligible-p)
                          (emacsvox-eat--running-delay
                           (emacsvox-eat--dialogue-shell-view emacsvox-eat--screen-snapshot)
                           deadline-delay))
@@ -1267,7 +1258,7 @@ location with the destination once the control releases the display."
         (setq emacsvox-eat--recent-navigation-intent nil))
       (when (eq emacsvox-eat-application-profile 'terminal)
         (setq new (emacsvox-eat--observe-activity old new (emacsvox-eat--automatic-eligible-p)))
-        (when-let* ((question (emacsvox-eat--continue-question old new)))
+        (when-let* ((question (emacsvox-eat--continue-question old new emacsvox-eat--alternate-submission)))
           (setq new (plist-put new :reply-question question)))
         (when (or (emacsvox-eat--capturing-activity new) (plist-get new :activity-exit))
           ;; Part-height applications draw in the main buffer. Never

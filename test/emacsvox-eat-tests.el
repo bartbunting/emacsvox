@@ -16,6 +16,9 @@
                   "terminal/emacsvox-eat-action.el"
                   "terminal/emacsvox-eat-pager.el"
                   "terminal/emacsvox-eat-output.el"
+                  "terminal/emacsvox-eat-question.el"
+                  "terminal/emacsvox-eat-shell.el"
+                  "terminal/emacsvox-eat-render.el"
                   "terminal/emacsvox-eat-finder.el"
                   "terminal/emacsvox-eat-mixer.el"
                   "terminal/emacsvox-eat-focus.el"
@@ -2479,6 +2482,21 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
              "Finished\r\nhost$ " '(:wait 200)
              (if status '(:speech "Finished" "host$ ") '(:speech "Finished\nhost$ "))
              '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-running-output-ninth-row-needs-prompt-evidence ()
+  "Only an identified ready prompt has a budget separate from eight rows."
+  (let ((rows "\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n")
+        (spoken "1\n2\n3\n4\n5\n6\n7\n8"))
+    (emacsvox-eat-test--running-shell
+     14 nil 'groups
+     (list (concat rows "host$ ") '(:wait 400)
+           (list :speech (concat spoken "\n1 additional line not spoken"))
+           '(:sent "\r")))
+    (dolist (status '(nil "[0] 0:shell*" "0 shell"))
+      (emacsvox-eat-test--running-shell
+       14 status 'groups
+       (list (concat rows (if status "host$ " "\e]51;e;B\e\\host$ \e]51;e;C\e\\"))
+             '(:wait 400) (list :speech spoken "host$ ") '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-running-output-keeps-a-question-after-long-output ()
   "Omitting lines or sampling a burst must not displace a waiting question."

@@ -32,12 +32,12 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-output)
+(require 'emacsvox-eat-shell)
 (eval-when-compile (require 'cl-lib))
 
 ;; Observation and presentation state is initialized and cleared by core.
+(defvar emacsvox-eat--alternate-screen-output)
 (defvar emacsvox-eat--update-serial)
-(declare-function emacsvox-eat--alternate-editing-p "emacsvox-eat-core" ())
 
 (defconst emacsvox-eat--maximum-focus-characters 240
   "Maximum characters retained for one inferred terminal focus object.")
@@ -307,7 +307,7 @@ DIFF and content-free NAVIGATION provide causal evidence."
 (defun emacsvox-eat--alternate-horizontal-p (navigation diff snapshot)
   "Whether NAVIGATION is a verified horizontal edit movement on SNAPSHOT.
 Ignore Tab, a selection change or a text redraw in DIFF."
-  (and (emacsvox-eat--alternate-editing-p)
+  (and (plist-get diff :alternate-editing)
        (or (memq (plist-get navigation :direction) '(left right))
            (eq (plist-get navigation :unit) 'word))
        (equal (plist-get navigation :cursor-row) (plist-get snapshot :cursor-row))
@@ -321,9 +321,7 @@ clock update or output in a neighbouring pane can accompany the recall."
   (when-let* (((memq (plist-get navigation :direction) '(up down)))
               ((memq (plist-get navigation :unit) '(arrow history)))
               ((and (plist-get old :alternate-screen) (plist-get new :alternate-screen)))
-              ((not (or (plist-get old :activity) (plist-get new :activity)
-                        emacsvox-eat--alternate-multiline-input-p)))
-              ((emacsvox-eat--alternate-editing-p))
+              ((not (or (plist-get old :activity) (plist-get new :activity))))
               ((equal (plist-get old :size) (plist-get new :size)))
               (row (plist-get new :cursor-row))
               ((equal row (plist-get old :cursor-row)))
@@ -440,20 +438,9 @@ Use WIDTH to join wrapped rows.  Require the navigation hint and one marker."
       (setq rows (cdr rows) row (1+ row)))
     menu))
 
-(defun emacsvox-eat--earlier-menu-row-p (snapshot row)
-  "Check whether ROW in SNAPSHOT started before foreground speech resumed."
-  (when-let* ((boundary emacsvox-eat--foreground-start)
-              (begin (plist-get snapshot :display-beginning))
-              ((< begin boundary)))
-    (save-restriction
-      (widen)
-      (save-excursion
-        (goto-char begin)
-        (forward-line row)
-        (< (point) boundary)))))
-
-(defun emacsvox-eat--question-menu-feedback (diff snapshot)
+(defun emacsvox-eat--question-menu-feedback (diff snapshot &optional earlier)
   "Return feedback for a menu change in DIFF and SNAPSHOT.
+EARLIER counts rows that began before foreground speech resumed.
 Return `earlier-menu' to suppress an entry whose selection was already
 visible before automatic speech resumed.  Arrows still read the new choice."
   (when (and (not (plist-get snapshot :alternate-screen))
@@ -475,8 +462,8 @@ visible before automatic speech resumed.  Arrows still read the new choice."
          ((not (equal (plist-get old :question) (plist-get menu :question)))
           (unless (plist-get diff :size-changed)
             (cond
-             ((emacsvox-eat--earlier-menu-row-p snapshot (plist-get menu :row)) 'earlier-menu)
-             ((emacsvox-eat--earlier-menu-row-p snapshot (plist-get menu :question-row)) choice)
+             ((< (plist-get menu :row) (or earlier 0)) 'earlier-menu)
+             ((< (plist-get menu :question-row) (or earlier 0)) choice)
              (t (concat (emacsvox-eat--bounded-focus-text (plist-get menu :question))
                         " " choice)))))
          ;; Expo may resize while redrawing. The same question and choices

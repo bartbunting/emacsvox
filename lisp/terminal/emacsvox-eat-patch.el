@@ -31,8 +31,12 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-output)
+(require 'emacsvox-eat-shell)
 (eval-when-compile (require 'cl-lib))
+
+(defvar emacsvox-eat--collected-output)
+(defvar emacsvox-eat--collected-output-lines)
+(defvar emacsvox-eat--collected-output-truncated-p)
 
 (defconst emacsvox-eat--patch-question-pattern
   (rx string-start "(" (group (+ digit)) "/" (group (+ digit)) ") Stage this hunk [y,n,q,"

@@ -7,6 +7,7 @@
 (require 'ert)
 (require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-finder)
+(require 'emacsvox-eat-question)
 
 (defun emacsvox-eat-reader-test--view (rows &optional row column)
   "Return a display with ROWS and a cursor at ROW and COLUMN."
@@ -78,6 +79,20 @@
                    '("Filter a" "beta, 2 matches")))
     (should-not (emacsvox-eat--finder-accepted-rows after "> aalpha"))
     (should (equal (emacsvox-eat--finder-accepted-rows after "> abeta") '("beta")))))
+
+(ert-deftest emacsvox-eat-question-reader-bounds-answer-and-explanation ()
+  "Separate a waiting question from progress and never include its answer."
+  (let* ((lines '("10% [####.]" "Reason" "Proceed? "))
+         (screen (emacsvox-eat-reader-test--view lines))
+         (end (emacsvox-eat--question-at-cursor screen))
+         (question (list :start 0 :row 2 :end end))
+         (answered (emacsvox-eat-reader-test--view
+                    '("10% [####.]" "Reason" "Proceed? private") 2 9)))
+    (should (equal (emacsvox-eat--question-text screen question) "Reason\nProceed?"))
+    (should-not (emacsvox-eat--question-at-cursor answered))
+    (should (equal (emacsvox-eat--question-text answered question) "Reason\nProceed?"))
+    (should (equal (emacsvox-eat--question-text answered question #'emacsvox-eat--bounded-output)
+                   "10% [####.]\nReason\nProceed?"))))
 
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here

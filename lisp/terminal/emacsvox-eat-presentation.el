@@ -32,6 +32,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-eat-render)
 (require 'emacsvox-eat-focus)
 (eval-when-compile (require 'cl-lib))
 (defvar eat-terminal)
@@ -430,25 +431,6 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
        'notification)
       (setq emacsvox-eat--unread-output-count 0
             emacsvox-eat--last-background-cue-at nil))))
-
-(defun emacsvox-eat--ordered-groups (text)
-  "Split TEXT into short transactions, keeping whole lines where possible."
-  (let ((start 0) (end 0) (count 0) groups)
-    (while (< start (length text))
-      (let* ((limit (min (length text) (+ start emacsvox-eat--maximum-output-characters)))
-             (next (or (string-match "\n" text end) (length text))))
-        (cond
-         ((and (> next limit) (> end start))
-          (push (substring text start (1- end)) groups)
-          (setq start end count 0))
-         ((> next limit)
-          (push (substring text start limit) groups)
-          (setq start limit end limit count 0))
-         ((or (= next (length text)) (>= (1+ count) emacsvox-eat--maximum-output-lines))
-          (push (substring text start next) groups)
-          (setq start (1+ next) end start count 0))
-         (t (setq end (1+ next) count (1+ count))))))
-    (nreverse groups)))
 
 (defun emacsvox-eat--present-command-output (content running)
   "Present ordinary CONTENT, throttling only sampled RUNNING updates."

@@ -31,6 +31,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-eat-render)
 (require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
@@ -43,7 +44,6 @@
 (defvar emacsvox-eat--alternate-screen-output)
 (defvar emacsvox-eat--alternate-screen-editing)
 (defvar emacsvox-eat-verbosity)
-(declare-function emacsvox-eat--diagnose-output "emacsvox-eat-output" (decision reason))
 (declare-function emacsvox-eat--unconfirmed-entry "emacsvox-eat-core" (action))
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
@@ -180,7 +180,7 @@
          (origin (plist-get action :origin))
          (launch (and (eq (plist-get action :operation) 'open)
                       (plist-get origin :alternate-screen) origin))
-         (reply (emacsvox-eat--alternate-reply screen launch)))
+         (reply (emacsvox-eat--alternate-reply screen launch (not (emacsvox-eat--running-eligible-p)))))
     (when (and launch reply) (emacsvox-eat--cancel-activity-action))
     reply))
 

@@ -35,7 +35,10 @@
 ;; - `emacsvox-eat-tmux' follows tmux controls above the active pane.
 ;; - `emacsvox-eat-gnu-screen' follows GNU Screen controls in the active region.
 ;; - `emacsvox-eat-focus' owns focus inference and navigation feedback.
-;; - `emacsvox-eat-output' owns prompt boundaries and output collection.
+;; - `emacsvox-eat-render' collects EAT output and marked prompts.
+;; - `emacsvox-eat-shell' follows visible shell replies within an active view.
+;; - `emacsvox-eat-question' identifies answer fields and their explanations.
+;; - `emacsvox-eat-output' applies shared speech limits and progress filtering.
 ;; - `emacsvox-eat-action' associates delivered input with one deadline.
 ;; - `emacsvox-eat-activity' coordinates actions across application redraws.
 ;; - `emacsvox-eat-pager' identifies documents, prompts and page changes.
