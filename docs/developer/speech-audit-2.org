@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =3203520bf= the branch differs from =2c27b7204= in
+integrations. At =36efbed4d= the branch differs from =2c27b7204= in
 109 Lisp files, including 61 integrations, and 102 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -4048,12 +4048,31 @@ refresh now check the file type and extension. Recursive scans keep
 line breaks in filenames. The shelf changes only after all the new
 books have been read. (=3203520bf=)
 
+** Counts and the Calibre result list
+
+A search claimed four additions for one new book, then three for none.
+Shelf commands now count actual additions or removals, even with
+message speech off. A repeat can say “No new books” or “No books
+removed”. The results still list every matching format. An empty
+search clears the old list. (=7fa7824bf=)
+
+Slash could land on the list title. Return at the end of a result
+line could fail. Slash now opens at the first result and reads it,
+or says “No Calibre results” without leaving the shelf. Return opens
+the selected directory from anywhere on its row. (=d5faca721=)
+
+The 83 graphical checks passed on Emacs 31 with source and byte-code.
+Emacs 30 passed 82 and skipped the native DOM reader comparison.
+Another 32 directory operations and 76 Calibre commands per run used
+temporary shelves and a real SQLite database.
+
 ** Calibre checks to finish
 
-A search reported four additions for one new book. A repeat reported
-three for none. Compare the counts with the saved shelf. Check slash
-after an empty search, reopening the list and Return at both ends of
-a result row. Use a disposable library.
+After switching the library in Customize, the next search still
+queried the old database. Return on an earlier result opened a
+similarly named directory in the new library. Check that default
+database selection follows the library, explicit paths still work
+and each result keeps its original location.
 
 ** Acting at the end of a shelf row
 
@@ -4898,12 +4917,29 @@ chunk and the exit arrive. With =20261128.1533= on Emacs 30 and 31,
 when both threads reliably stay together and one end marker follows
 all six messages. Tests also covered early and late errors.
 
+** Moving through Notmuch Tree and the flat list
+
+In the flat list, =n=, =p=, =N= and =P= moved silently. They now
+read the sender and subject with the message's status cues. Only
+threaded views describe the reply relationship. (=a653bab00=)
+
+The first row could sound like a new selection when the key did
+not move. Return on the end marker could be silent. Both views now
+distinguish an empty list and either boundary, even on repeated
+commands. A newly opened preview can still announce the current row.
+(=36efbed4d=)
+
+All 185 graphical checks passed on Emacs 30 and 31 and compiled
+Emacs 31. Another 263 commands per run compared destinations with
+plain movement before the fixes, including 96 boundary checks.
+The terminal run passed 180 and skipped five graphical cases.
+
 ** Notmuch checks to finish
 
-Tree can stay silent at a boundary and after opening another thread.
-Check the end marker, a blank final line, scrolling the message window
-and leaving split view. Notmuch can insert a citation after Message
-announces an empty body. Compare the reply with the finished draft.
+Check delayed thread and view changes, ordinary arrow keys in the
+flat list, scrolling the message window and leaving split view.
+Notmuch can insert a citation after Message announces an empty body.
+Compare the reply with the finished draft.
 
 * Shell and other Comint buffers
 
