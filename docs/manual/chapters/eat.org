@@ -425,7 +425,9 @@ In a split, you hear the number of panes or regions, their positions
 and which one is selected. You also hear visible window numbers and
 names. Each GNU Screen region can show a different window or be
 empty. If one multiplexer runs inside another, Emacsvox follows the
-selection into the inner layout. It omits the contents of each pane.
+selection into the inner layout. If a question covers the inner
+layout, you can still hear the enclosing pane or region. Press
+~C-e q b~ to check the question. Layout review omits pane contents.
 In an ordinary shell you hear “EAT main screen”.
 
 In semi-character mode, press ~C-u C-e q w~ to include rows and
@@ -849,6 +851,19 @@ and your position in a split. Names can contain private text. When
 a program changes the name on its own, Emacsvox stays quiet.
 To check your position without hearing names, press ~C-e q e~.
 
+When one program runs inside the other and both status lines are
+recognisable, Emacsvox names the program as you change windows or
+open an inner control. For example, with Screen inside a =tmux=
+pane, press ~C-a "~ to hear “Screen. Windows” and the current choice.
+As you move, you hear just the window number and name. Press ~C-e q w~
+to check which program is on the outside.
+
+The outer program receives its prefix first. To send a literal ~C-b~
+through =tmux=, press ~C-b C-b~. To send a literal ~C-a~ through
+Screen, press ~C-a a~. For example, when a second =tmux= session runs
+inside the first, ~C-b C-b w~ opens the inner window chooser. These
+examples assume the default prefixes.
+
 Emacsvox needs a recognisable status bar or caption and clear pane
 boundaries. For [[info:emacsvox#EAT Screen Review][layout review]], Emacsvox uses only what EAT displays.
 It cannot list hidden panes. In =tmux=, press ~C-b i~ to hear the
@@ -897,6 +912,8 @@ press ~C-e q r~ and then ~p~. Press ~q~ to return.
 #+cindex: tmux, questions and menus
 #+cindex: session and window names, tmux
 #+cindex: paste buffers, tmux
+#+cindex: incremental search, tmux copy mode
+#+kindex: C-b [ (tmux)
 #+kindex: C-b w (tmux)
 #+kindex: C-b s (tmux)
 #+kindex: C-b = (tmux)
@@ -918,6 +935,13 @@ and ~RET~ to select. You hear where input now goes. Press ~q~ to
 leave without selecting. Use ~C-b s~ to choose a session. You hear
 the destination session as well as the window, even when both
 sessions have a window 0.
+
+In a chooser, ~t~ tags or untags the current item. When the highlight
+advances, you hear the change first and then the item you reached.
+Use ~T~ to clear tags. A spoken count covers only visible tags.
+Press ~O~ to change the sort order or ~r~ to reverse it. You hear the
+order when the preview heading shows it. Press ~v~ to change the
+preview and listen for its size or whether it is visible.
 
 To rename a session, press ~C-b $~ (dollar). You hear “Rename session”
 and its existing name. For the window name, use ~C-b ,~ (comma).
@@ -943,10 +967,29 @@ one binding, press ~C-b /~ and then the key after the prefix. In
 semi-character mode, quote a modified arrow with ~C-q~ to send it to
 =tmux=. For example, ~C-b C-q C-Left~ requests a resize to the left.
 
-Use ~C-b [~ for copy mode. With the Emacs keys in =tmux=, ~C-SPC~
-starts a selection. Move to the other end and press ~C-w~ to copy
-and leave copy mode, or ~q~ to leave without copying. In semi-character
-mode, you can send ~C-SPC~ with ~C-q C-@~.
+Use ~C-b [~ (left bracket) to enter copy mode and browse earlier
+output. Up and Down read a line. Left and Right read the character
+you reach. The other keys depend on the copy-mode bindings in =tmux=.
+
+- With Emacs keys, move by word with ~M-b~ and ~M-f~. Press ~C-SPC~
+  to start a selection. In semi-character mode, send it with ~C-q C-@~.
+  Move to the other end and press ~C-w~ to copy and leave copy mode.
+  To search as you type, press ~C-r~ for “Search up” or ~C-s~ for
+  “Search down”. Type the text and repeat the key to find another
+  match. You hear the line when the highlight distinguishes it from
+  the other matches. If you hear only a search request, press ~RET~
+  to leave the search field and check the result.
+- With vi keys, use ~b~, ~w~ and ~e~ for words. Start a selection with
+  ~SPC~ or select a line with ~V~. Move and press ~RET~ to copy.
+  Use ~?~ to search backwards or ~/~ to search forwards. Type the
+  text and press ~RET~.
+
+When you finish a search with ~RET~, you hear the matching line and
+the match count when =tmux= displays it. Use ~n~ to repeat the search.
+
+As you extend a selection, a cue accompanies the line, word or
+character when Emacsvox can confirm the change in highlighting.
+Press ~q~ to leave copy mode without copying.
 “Copy requested” means EAT sent the key. The acknowledgement omits
 the copied text. You may also hear “Refresh requested” after ~C-b r~.
 In both cases, check the result before relying on it.
@@ -965,6 +1008,7 @@ recent buffer directly. Pasting can run commands in the shell.
 
 #+cindex: GNU Screen, questions and window list
 #+cindex: GNU Screen, help and copy mode
+#+cindex: incremental search, GNU Screen copy mode
 #+kindex: C-a " (GNU Screen)
 #+kindex: C-a A (GNU Screen)
 #+kindex: C-a k (GNU Screen)
@@ -977,7 +1021,8 @@ use Screen’s usual prefix, ~C-a~. Release it before the next key.
 
 Press ~C-a "~ (double quote) to choose a window. You hear its number
 and name. Press Up or Down to move, or ~/~ to search the list. Press
-~RET~ to select a window. To cancel a search or leave the list,
+~m~ to change the order. Listen for the window now highlighted, then
+press ~RET~ to select it. To cancel a search or leave the list,
 press ~C-q C-g~ in semi-character mode or ~C-g~ in character mode.
 Use ~C-a w~ for a quick list without opening the chooser.
 
@@ -1011,12 +1056,29 @@ On the last page, either key closes help. For the manual, use
 ~M-x man RET screen RET~ in semi-character mode or run =man screen=
 at the shell.
 
-Press ~C-a [~ (left bracket) to enter copy mode. Use Up and Down
-to hear the line you reach, Left and Right to hear a character,
-or ~/~ to search. Press ~SPC~ to set the first mark, move and press
-~SPC~ again to copy. Listen for the character count. Press ~q~ to
-leave without copying. ~C-a ]~ (right bracket) pastes Screen’s
-buffer into the program. Pasting can run commands in a shell.
+Press ~C-a [~ (left bracket) to enter copy mode. You can now browse
+output from earlier in this Screen window. Use Up and Down to hear a
+line, Left and Right for a character, or ~b~, ~w~ and ~e~ for a word.
+
+To find earlier output, press ~C-r~ and type part of a line. Screen
+searches backwards as you type. This is incremental search. Use ~C-s~
+to search forwards. Typing follows your echo settings. Press ~C-r~
+again for the previous match or ~C-s~ for the next one. You hear the
+matching line or a warning if the search fails.
+
+Press Escape to keep the match. After a short pause, you hear the
+line. To return to your starting position, press ~C-q C-g~ in
+semi-character mode or ~C-g~ in character mode. Both actions leave
+you in copy mode. If you prefer to enter the whole search first,
+press ~/~ to search forwards or ~?~ to search backwards, type the
+text and press ~RET~.
+
+Press ~SPC~ to set the first mark. Move to the other end and listen
+for a cue when the highlighting changes at the cursor. Press ~SPC~
+again to copy. You hear the character count when Screen reports it.
+The confirmation omits the copied text. Press ~q~ to leave without
+copying. ~C-a ]~ (right bracket) pastes Screen’s buffer into the
+program. Pasting can run commands in a shell.
 
 If you hear “Redisplay requested” after ~C-a l~ or a similar
 acknowledgement, EAT sent the keys and Emacsvox could not confirm

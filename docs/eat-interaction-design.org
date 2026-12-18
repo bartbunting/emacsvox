@@ -223,10 +223,20 @@ then describe where input goes when the chooser closes. This avoids
 announcing a zoom followed by a second move.
 
 Use the usual question, answer, warning, opening, movement and closing
-cues. Suppress repeated headings and incidental status changes. For
-paste buffers, exclude the summary that can encode several lines.
-Read one visible preview row only after deliberate movement and only
-when its heading identifies the selected buffer.
+cues. Suppress repeated headings and incidental status changes. A tag
+toggle can move the highlight. Check the tag on the original row,
+then name the new item. Count only visible tags. Read sort order and
+preview size from the displayed result. For paste buffers, exclude
+the summary that can encode several lines. Read one visible preview
+row only after deliberate movement and only when its heading identifies
+the selected buffer.
+
+During an incremental search, the terminal cursor belongs to the
+search field. Verify the original copy pane and scroll counter again.
+Compare highlights on visible occurrences of the query. Reuse a
+distinct match style only while the query stays the same. When the
+display leaves the match uncertain, acknowledge a repeat request and
+wait for the document cursor to return.
 
 Give a visible result priority over a request. Acknowledgements such
 as “Refresh requested” leave the outcome open. A delayed control may
@@ -238,7 +248,7 @@ on fresh input, interruption or a change of context. See the
 
 The [[file:../lisp/integrations/emacsvox-eat-gnu-screen.el][Screen reader]] shares delivered key tracking, interruption, field
 editing and the settling timer with tmux. A recognised outer window
-determines which prefix to follow. Keep its number and bounds through
+can contain another multiplexer. Keep its number and bounds through
 a covered caption. Discard a pending action when focus, generation or
 size changes. Neither reader sends a query or an answer.
 
@@ -252,13 +262,41 @@ and an unchanged location. Never use an old title as a new reply.
 Describe known results without reading log paths, device names or
 copied text. Give a request acknowledgement if the outcome is unclear.
 
+A message can take the cursor until the next application key. Keep
+the original cursor and a fingerprint of the visible rows above the
+bottom caption. Ignore final padding left by a cleared search field.
+A movement can dismiss the message and move the application cursor
+in one redraw. Check that the key is current and the rows still match.
+When the same window and bounds return, give the normal movement
+reader just the original region, even when the message covered a
+different region’s caption.
+
 In the window list, follow the highlighted number and name. A search
-or confirmation takes precedence until it closes. In copy mode,
-follow the cursor in the original region, even after the opening
-message disappears. In help, announce the page and the available
-keys. Leave the grid of bindings for active review. Open frozen review
-in the same Emacs window so a terminal resize cannot dismiss help.
+or confirmation takes precedence until it closes. In help, announce
+the page and the available keys. Leave the grid of bindings for active
+review. Open frozen review in the same Emacs window so a terminal
+resize cannot dismiss help.
+
+During incremental search in copy mode the terminal cursor stays on
+the match. Read the query from the highlighted field and the match
+from the cursor row. Allow time for Screen to distinguish Escape
+from the start of a key sequence.
 See the [[file:evidence/eat-screen-commands.org][Screen command checks]] for the bindings, evidence and limits.
+
+** Share copy-mode feedback
+
+Each program identifies its copy view and interprets its own movement,
+marking and search keys. Keep the cursor in the original pane or region
+after an opening message disappears. Give the [[file:../lisp/integrations/emacsvox-eat-focus.el][shared movement reader]]
+the visible line, column and unit to read. A forward word in Emacs
+ends after the word. A vi end motion lands on its final character.
+Use the standard character reader for a single character.
+
+Give a selection cue only after a selection action and a visible
+change at its endpoint. An existing search highlight or syntax colour
+is insufficient. Keep selected text out of automatic copy confirmations.
+Report a count when Screen supplies it. A key alone supports a request
+acknowledgement.
 
 ** Follow nested sessions
 
@@ -268,6 +306,21 @@ region, then let Vim find its active editor window. Each step can narrow
 the area available to the next. Switching the outer pane invalidates
 all pending actions inside it. On return, recheck the inner layout before
 using any earlier context.
+
+Follow a prefix from the outside in. The first visible program that
+uses it gets the next key. A forwarded prefix continues below that
+program. For a confirmed inner control, keep the enclosing window
+identities and rectangles. Validate them on the previous and current
+display, then give the same program reader local coordinates. A failed
+check ends the request. Never retry it against the whole terminal.
+
+An outer command can leave an inner control unchanged or cover a
+prompt. Keep only the information needed to recognise the covered
+prompt and check the newly visible field or question before resuming.
+Keep the redacted full display available for explicit review.
+Identify the program on entering an inner control and on a numbered
+window change. The reader marks a numbered destination independently
+of the presentation text. Leave the name out of routine navigation.
 
 Start with the display EAT renders. If the evidence is ambiguous, withhold
 automatic speech that could include neighbouring text. Preserve verified

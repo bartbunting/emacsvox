@@ -57,7 +57,16 @@ window or ~C-a A~ to edit its name. Hear the question on ~C-a k~
 and press ~n~ to cancel. ~C-a ?~ announces the help page and its
 keys. Press ~C-e q b~ to read the bindings or ~C-e q r~ to browse
 by row. Press ~q~ to leave review, then ~SPC~ for the next page
-or ~RET~ to close help. ~C-a [~ follows movement in copy mode.
+or ~RET~ to close help.
+
+Browse earlier output with ~C-b [~ in =tmux= or ~C-a [~ in Screen.
+Hear the line, word or character you reach and a cue for a visible
+selection change. In Screen or with Emacs copy keys in =tmux=, use
+~C-r~ to search backwards as you type. Repeat it for an earlier match.
+
+When one program runs inside the other, you hear its name on entering
+an inner control or changing numbered windows. In a =tmux= chooser,
+listen for changes to tags, sort order and previews.
 
 At a recognised shell prompt in either program, Up and Down read the
 recalled command or restored draft when it fits on the same row.

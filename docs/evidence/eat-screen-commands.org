@@ -104,11 +104,31 @@ the page in the same window. After leaving review, Space advanced the
 original page. In copy mode, the checks covered row and character
 movement, search, marking, cancellation and a completed copy.
 
+Another 84 copy-mode checks covered word movement, selection cues,
+appending, searching as you type and accepting a match with Escape.
+In the window and display lists, 36 checks followed changes of order,
+movement and cancellation. See the [[file:eat-tmux-commands.org::*Copy mode, choosers and nested sessions][nested session checks]] for the
+same reader running inside tmux and around it.
+
 With Vim 9.1 in the bottom region and the Vim profile selected,
 ~j~ and ~k~ read the expected file lines before and after the kill
 question, help, window list and title field. The checks cancelled
 the question and edits. Quitting Vim restored the Terminal profile
 and left the file unchanged in both EAT input modes.
+
+A message such as “Copy mode cancelled” could hold the cursor until
+the next key. In a single region, 38 checks in both input modes
+covered immediate movement in Vim and history recall in Bash. The
+first movement spoke even when the caption returned in the same
+redraw. Replays checked a different region, a changed window, changed
+application rows, a delayed response and an interruption. Each
+invalidated the move.
+
+Another 56 checks covered the same return to Bash in the top, bottom,
+left and right regions. The search example below passed 28 checks
+across the two input modes. Screen waits briefly after Escape for more
+keys. Clearing the search field can leave a full row of spaces. Neither
+should prevent the next movement from speaking.
 
 A three-region split left a full-height neighbour beside two stacked
 regions. Focus moved through both empty regions and back to the numbered
@@ -120,10 +140,9 @@ sign at the end of the highlighted row.
 The [[file:../../test/emacsvox-eat-tests.el][regression tests]] replay delayed updates, concealed and partial
 prompts, interruptions, independent editing and output choices,
 copy mode and layout changes. The inventory covers the prefix list.
-It leaves custom bindings, translated prompts, nested control keys,
-every command within a mode and authentication in a real lock program
-outside the tested scope. A missing caption, an incomplete redraw or
-a custom layout can prevent recognition.
+It leaves some keys inside modes, custom bindings, translated prompts
+and authentication in a real lock program untested. A missing caption,
+an incomplete redraw or a custom layout can prevent recognition.
 
 * Listening checks
 
@@ -148,9 +167,17 @@ screen -ln -m -S "eat-audit-$$" -t shell
 5. Press ~C-a ?~. Check ~C-e q b~ for the bindings and ~C-e q r~
    for row review. Press ~n~, ~p~ and ~q~. If another page is
    available, press Space, listen for the page and press ~RET~.
-6. Press ~C-a S~, ~C-a TAB~ and ~C-a c~, pausing after each.
+6. Run ~printf 'first test\nsecond test\n'~. Press ~C-a [~, then
+   ~C-r~. Type =test=, press ~C-r~ again and listen for the previous
+   match. Press Escape and wait for the line. Press ~SPC~,
+   move by word and character and check the selection cue. Press ~q~
+   to cancel. Press Up straight away to hear the command, then Down
+   to clear the line.
+7. Press ~C-a S~, ~C-a TAB~ and ~C-a c~, pausing after each.
    Check the layout with ~C-e q w~. Press ~C-a TAB~ to go back.
-   Check ~C-a [~, Up and Down. Press ~q~ to leave copy mode.
-7. Repeat in character mode with ~C-g~ to cancel a field. Leave
+   Check ~C-a [~, Up and Down. Press ~q~ to leave copy mode, then
+   Up to recall a command in this region. Check that you hear only
+   this shell’s command. Press Down to clear the line.
+8. Repeat in character mode with ~C-g~ to cancel a field. Leave
    each practice shell with =exit= when finished. Detaching alone
    leaves the session running.

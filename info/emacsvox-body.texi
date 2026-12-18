@@ -10394,7 +10394,9 @@ In a split@comma{} you hear the number of panes or regions@comma{} their positio
 and which one is selected. You also hear visible window numbers and
 names. Each GNU Screen region can show a different window or be
 empty. If one multiplexer runs inside another@comma{} Emacsvox follows the
-selection into the inner layout. It omits the contents of each pane.
+selection into the inner layout. If a question covers the inner
+layout@comma{} you can still hear the enclosing pane or region. Press
+@kbd{C-e q b} to check the question. Layout review omits pane contents.
 In an ordinary shell you hear “EAT main screen”.
 
 In semi-character mode@comma{} press @kbd{C-u C-e q w} to include rows and
@@ -10814,6 +10816,19 @@ and your position in a split. Names can contain private text. When
 a program changes the name on its own@comma{} Emacsvox stays quiet.
 To check your position without hearing names@comma{} press @kbd{C-e q e}.
 
+When one program runs inside the other and both status lines are
+recognisable@comma{} Emacsvox names the program as you change windows or
+open an inner control. For example@comma{} with Screen inside a @code{tmux}
+pane@comma{} press @kbd{C-a "} to hear “Screen. Windows” and the current choice.
+As you move@comma{} you hear just the window number and name. Press @kbd{C-e q w}
+to check which program is on the outside.
+
+The outer program receives its prefix first. To send a literal @kbd{C-b}
+through @code{tmux}@comma{} press @kbd{C-b C-b}. To send a literal @kbd{C-a} through
+Screen@comma{} press @kbd{C-a a}. For example@comma{} when a second @code{tmux} session runs
+inside the first@comma{} @kbd{C-b C-b w} opens the inner window chooser. These
+examples assume the default prefixes.
+
 Emacsvox needs a recognisable status bar or caption and clear pane
 boundaries. For @ref{EAT Screen Review,layout review,,emacsvox,}@comma{} Emacsvox uses only what EAT displays.
 It cannot list hidden panes. In @code{tmux}@comma{} press @kbd{C-b i} to hear the
@@ -10865,6 +10880,8 @@ press @kbd{C-e q r} and then @kbd{p}. Press @kbd{q} to return.
 @cindex tmux, questions and menus
 @cindex session and window names, tmux
 @cindex paste buffers, tmux
+@cindex incremental search, tmux copy mode
+@kindex C-b [ (tmux)
 @kindex C-b w (tmux)
 @kindex C-b s (tmux)
 @kindex C-b = (tmux)
@@ -10886,6 +10903,13 @@ and @kbd{@key{RET}} to select. You hear where input now goes. Press @kbd{q} to
 leave without selecting. Use @kbd{C-b s} to choose a session. You hear
 the destination session as well as the window@comma{} even when both
 sessions have a window 0.
+
+In a chooser@comma{} @kbd{t} tags or untags the current item. When the highlight
+advances@comma{} you hear the change first and then the item you reached.
+Use @kbd{T} to clear tags. A spoken count covers only visible tags.
+Press @kbd{O} to change the sort order or @kbd{r} to reverse it. You hear the
+order when the preview heading shows it. Press @kbd{v} to change the
+preview and listen for its size or whether it is visible.
 
 To rename a session@comma{} press @kbd{C-b $} (dollar). You hear “Rename session”
 and its existing name. For the window name@comma{} use @kbd{C-b @comma{}} (comma).
@@ -10911,10 +10935,33 @@ one binding@comma{} press @kbd{C-b /} and then the key after the prefix. In
 semi-character mode@comma{} quote a modified arrow with @kbd{C-q} to send it to
 @code{tmux}. For example@comma{} @kbd{C-b C-q C-Left} requests a resize to the left.
 
-Use @kbd{C-b [} for copy mode. With the Emacs keys in @code{tmux}@comma{} @kbd{C-@key{SPC}}
-starts a selection. Move to the other end and press @kbd{C-w} to copy
-and leave copy mode@comma{} or @kbd{q} to leave without copying. In semi-character
-mode@comma{} you can send @kbd{C-@key{SPC}} with @kbd{C-q C-@@}.
+Use @kbd{C-b [} (left bracket) to enter copy mode and browse earlier
+output. Up and Down read a line. Left and Right read the character
+you reach. The other keys depend on the copy-mode bindings in @code{tmux}.
+
+@itemize
+@item
+With Emacs keys@comma{} move by word with @kbd{M-b} and @kbd{M-f}. Press @kbd{C-@key{SPC}}
+to start a selection. In semi-character mode@comma{} send it with @kbd{C-q C-@@}.
+Move to the other end and press @kbd{C-w} to copy and leave copy mode.
+To search as you type@comma{} press @kbd{C-r} for “Search up” or @kbd{C-s} for
+“Search down”. Type the text and repeat the key to find another
+match. You hear the line when the highlight distinguishes it from
+the other matches. If you hear only a search request@comma{} press @kbd{@key{RET}}
+to leave the search field and check the result.
+@item
+With vi keys@comma{} use @kbd{b}@comma{} @kbd{w} and @kbd{e} for words. Start a selection with
+@kbd{@key{SPC}} or select a line with @kbd{V}. Move and press @kbd{@key{RET}} to copy.
+Use @kbd{?} to search backwards or @kbd{/} to search forwards. Type the
+text and press @kbd{@key{RET}}.
+@end itemize
+
+When you finish a search with @kbd{@key{RET}}@comma{} you hear the matching line and
+the match count when @code{tmux} displays it. Use @kbd{n} to repeat the search.
+
+As you extend a selection@comma{} a cue accompanies the line@comma{} word or
+character when Emacsvox can confirm the change in highlighting.
+Press @kbd{q} to leave copy mode without copying.
 “Copy requested” means EAT sent the key. The acknowledgement omits
 the copied text. You may also hear “Refresh requested” after @kbd{C-b r}.
 In both cases@comma{} check the result before relying on it.
@@ -10930,6 +10977,7 @@ recent buffer directly. Pasting can run commands in the shell.
 
 @cindex GNU Screen, questions and window list
 @cindex GNU Screen, help and copy mode
+@cindex incremental search, GNU Screen copy mode
 @kindex C-a " (GNU Screen)
 @kindex C-a A (GNU Screen)
 @kindex C-a k (GNU Screen)
@@ -10942,7 +10990,8 @@ use Screen’s usual prefix@comma{} @kbd{C-a}. Release it before the next key.
 
 Press @kbd{C-a "} (double quote) to choose a window. You hear its number
 and name. Press Up or Down to move@comma{} or @kbd{/} to search the list. Press
-@kbd{@key{RET}} to select a window. To cancel a search or leave the list@comma{}
+@kbd{m} to change the order. Listen for the window now highlighted@comma{} then
+press @kbd{@key{RET}} to select it. To cancel a search or leave the list@comma{}
 press @kbd{C-q C-g} in semi-character mode or @kbd{C-g} in character mode.
 Use @kbd{C-a w} for a quick list without opening the chooser.
 
@@ -10980,12 +11029,29 @@ On the last page@comma{} either key closes help. For the manual@comma{} use
 @kbd{M-x man @key{RET} screen @key{RET}} in semi-character mode or run @code{man screen}
 at the shell.
 
-Press @kbd{C-a [} (left bracket) to enter copy mode. Use Up and Down
-to hear the line you reach@comma{} Left and Right to hear a character@comma{}
-or @kbd{/} to search. Press @kbd{@key{SPC}} to set the first mark@comma{} move and press
-@kbd{@key{SPC}} again to copy. Listen for the character count. Press @kbd{q} to
-leave without copying. @kbd{C-a ]} (right bracket) pastes Screen’s
-buffer into the program. Pasting can run commands in a shell.
+Press @kbd{C-a [} (left bracket) to enter copy mode. You can now browse
+output from earlier in this Screen window. Use Up and Down to hear a
+line@comma{} Left and Right for a character@comma{} or @kbd{b}@comma{} @kbd{w} and @kbd{e} for a word.
+
+To find earlier output@comma{} press @kbd{C-r} and type part of a line. Screen
+searches backwards as you type. This is incremental search. Use @kbd{C-s}
+to search forwards. Typing follows your echo settings. Press @kbd{C-r}
+again for the previous match or @kbd{C-s} for the next one. You hear the
+matching line or a warning if the search fails.
+
+Press Escape to keep the match. After a short pause@comma{} you hear the
+line. To return to your starting position@comma{} press @kbd{C-q C-g} in
+semi-character mode or @kbd{C-g} in character mode. Both actions leave
+you in copy mode. If you prefer to enter the whole search first@comma{}
+press @kbd{/} to search forwards or @kbd{?} to search backwards@comma{} type the
+text and press @kbd{@key{RET}}.
+
+Press @kbd{@key{SPC}} to set the first mark. Move to the other end and listen
+for a cue when the highlighting changes at the cursor. Press @kbd{@key{SPC}}
+again to copy. You hear the character count when Screen reports it.
+The confirmation omits the copied text. Press @kbd{q} to leave without
+copying. @kbd{C-a ]} (right bracket) pastes Screen’s buffer into the
+program. Pasting can run commands in a shell.
 
 If you hear “Redisplay requested” after @kbd{C-a l} or a similar
 acknowledgement@comma{} EAT sent the keys and Emacsvox could not confirm

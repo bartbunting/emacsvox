@@ -43,6 +43,37 @@ For 33 sample utterances the Emacsvox and Omnivox logs matched through
 admission, synthesis, mixing and completed playback on the null device.
 These checks leave volume, pacing and the audibility of cues for listening.
 
+* Copy mode, choosers and nested sessions
+
+The compiled reader passed 104 checks in copy mode with the Emacs and
+vi key tables. These covered line, word and character movement, marks,
+changes in selection, search and leaving copy mode. A further 68 checks
+followed incremental search with the cursor in the search field. These
+included a split with the status bar above it. The reader could name a
+distinct current match. On a change of direction the display sometimes
+supported only a request until the next move or Return.
+
+Another 62 checks covered chooser tags, preview visibility and size,
+sort order, a question about tagged items, pane marks and zoom in
+menus. The tests cancelled the kill question.
+
+With GNU Screen 4.09.01 and tmux inside one another in both orders,
+130 checks covered questions, fields, copy mode, help, choosers,
+splits and numbered windows in both EAT input modes. The tests repeated
+65 checks in semi-character mode with the tmux bar above the panes.
+In two nested tmux sessions 24 checks followed the forwarded prefix.
+An outer command could interrupt an inner control without sending
+an extra key or repeating an old field.
+
+With the Vim profile, 72 checks in the two nesting orders followed
+movement before and after cancellation, help and copy mode. The
+[[file:eat-screen-commands.org::*Further checks and limits][GNU Screen checks]] also covered a message that temporarily held the
+cursor. In a separate nested run, 19 speech submissions matched the
+Omnivox log through completed playback on the null device. The short
+search and selection example below passed 26 checks across the two
+input modes. The match count includes occurrences in the echoed
+shell command.
+
 * Default keys by task
 
 Each key below follows ~C-b~. When tmux or the terminal package changes,
@@ -85,10 +116,9 @@ display unchanged or be handled by Emacs before reaching tmux.
 The [[file:../../test/emacsvox-eat-tests.el][EAT regression tests]] replay terminal updates and delivered keys.
 They check the spoken result, cues, interruption, concealed text,
 stale previews and unchanged or delayed displays. The inventory covers
-the default prefix table. It does not establish coverage of every key
-inside a mode, custom bindings, nested controls, translated prompts
-or arbitrary status bar formats. Small panes and partial redraws can
-prevent recognition.
+the default prefix table. It leaves some keys inside modes, custom
+bindings, translated prompts and arbitrary status formats untested.
+Small panes, hidden bars and partial redraws can prevent recognition.
 
 * Listening checks
 
@@ -108,8 +138,10 @@ tmux -L "eat-audit-$$" -f /dev/null new-session -s practice -n shell
    number and the answer keys. Repeat the question with ~C-e q b~.
    Press lowercase ~n~. Check the window question on ~C-b &~ the same way.
 3. Press ~C-b w~, Right and Down. Listen for the window, its expansion
-   and the pane. Press ~q~. Check ~C-b s~ and leave with ~q~. Listen
-   for incidental zoom announcements or speech from the covered pane.
+   and the pane. Press ~t~ and check the tag change and the item now
+   highlighted. Clear tags with ~T~ and leave with ~q~. Check ~C-b s~
+   and leave with ~q~. Listen for incidental zoom announcements or
+   speech from the covered pane.
 4. Use ~C-b ?~ and the arrows. Check punctuation, one binding per move
    and the absence of a repeated row label. Press ~q~. Press ~C-b r~
    and listen for “Refresh requested”.
@@ -126,8 +158,17 @@ tmux -L "eat-audit-$$" -f /dev/null new-session -s practice -n shell
    Press ~C-b =~. Expect the name alone on entry. Move between the
    buffers. Listen for the matching first line only. Press ~q~ to leave
    without pasting. Compare ~C-b #~ and leave with ~q~.
-7. Run ~tmux set-option status-position top~. Repeat in character mode,
-   using ~C-g~ to dismiss editable prompts. Compare ~C-e q w~ with
+7. Run ~printf 'first test\nsecond test\n'~. With Emacs copy keys,
+   press ~C-b [~, ~C-r~, type =test= and press ~C-r~ again. Listen for
+   a match or a search request. Press ~RET~ to check the result. Use
+   ~C-q C-@~ to start a selection. Move by character and line. Listen
+   for the selection cue, then press ~q~ to leave without copying.
+8. In a pane, start a disposable GNU Screen session with a numbered
+   caption as in the [[file:eat-screen-commands.org::*Listening checks][Screen listening checks]]. Press ~C-a c~ and ~C-a "~.
+   Listen for “Screen” on entry and just the window number and name
+   on each move. Leave the list and exit both Screen shells.
+9. Run ~tmux set-option status-position top~. Repeat in character mode,
+   using ~C-g~ to cancel and ~C-SPC~ to mark. Compare ~C-e q w~ with
    the layout before and after the chooser. Exit the disposable shells
    when finished.
 
