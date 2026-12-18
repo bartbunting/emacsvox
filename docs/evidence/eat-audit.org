@@ -865,6 +865,12 @@ in semi-character mode with automatic speech on.
 12. Try the [[file:eat-screen-commands.org::*Listening checks][GNU Screen listening checks]] with a numbered caption.
     Check empty regions, window selection, questions and the return
     from frozen review to the same help page.
+13. Compare [[file:../manual/chapters/eat.org::*Read output and follow progress][running output]] in ordinary EAT and in a split in each
+    multiplexer. Run =echo first && sleep 3 && echo last=. Listen
+    for “first” during the pause and the prompt once at the end.
+    Compare ~C-e S r~ choices with =seq 1 12 && sleep 3= in a pane
+    tall enough to show all twelve lines. Check that progress bars
+    stay quiet and a question after long output remains audible.
 
 * Evidence still needed
 
@@ -1107,6 +1113,40 @@ a version number. The runs checked the loaded files separately.
   and a second paste in separate trials. In both input modes and with
   both packages, speech requests included the reply and the next
   normal directory completion without any pasted rows.
+
+** Running commands
+
+The main screen could stop following output when a progress bar
+occupied the last row. In a multiplexer, waiting for the shell prompt
+could lose the entire reply when the command scrolled away.
+
+Graphical checks used the progress display from =libapt-pkg= with
+synthetic package names. No package operation ran. In ordinary EAT,
+tmux and GNU Screen, the first updates reached speech while the
+command was still running. Checks covered an empty answer and an
+explicit yes, both character modes, splits, scrolling and all three
+running output choices. A separate rapid sequence delivered 45 lines
+in order in a ten-row area in each multiplexer.
+
+Two EAT builds each passed 1,620 variations of a progress display.
+The first 391 split the first bar and two messages at every boundary,
+both in one burst and with a pause between the bar and the messages.
+Another 787 split a complete two-package run into two parts. The
+remaining 442 divided the same run into smaller chunks. These checks
+covered the cursor moving up into a reserved blank row before the
+first message, partial overwrites and a bar cleared before redisplay.
+Unrelated redraws stayed quiet, including when followed by fresh
+output. Literal punctuation remained audible.
+
+Sixteen graphical runs with no delay between updates delivered all
+eight expected lines in ordinary EAT. Without shell integration the
+prompt counted as a ninth line in the same burst. Short groups
+announced the omission. Identified prompts have separate feedback.
+
+In a 210-column, 58-row tmux test, all twelve speech requests from
+the question through the returning prompt reached synthesis and
+completed on the Omnivox null output with eSpeak. The check
+used no physical audio device. Listening remains open.
 
 ** SSH and interactive questions
 

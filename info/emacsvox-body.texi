@@ -6589,9 +6589,10 @@ Choosing Shell/comint from another buffer explains the required context and
 leaves its controls unavailable.
 
 EAT changes also belong to the captured terminal@comma{} including when opened from
-frozen review. Its @kbd{w} saves the speech@comma{} monitoring@comma{} prompt and verbosity
-defaults. Terminals with local overrides keep them. Background monitoring is
-independent of foreground speech and never reads background content. Follow
+frozen review. Press @kbd{w} to save defaults for foreground speech@comma{} monitoring@comma{}
+prompt feedback@comma{} verbosity and running output. Terminals with local
+overrides keep them. Background monitoring works independently of
+foreground speech and never reads background content. Follow
 @ref{EAT Feedback Preferences,Adjust and save terminal feedback,,emacsvox,} for the controls and their conditions.
 
 @item
@@ -10115,14 +10116,50 @@ different choice or press @kbd{C-e q s} to read the screen for context.
 
 @subsection Read output and follow progress
 
-On the main screen@comma{} Emacsvox collects a burst of output before speaking. Complete
-new output lines are spoken once@comma{} with automatic limits of eight lines and
-1@comma{}000 characters. Continued input rows and empty terminal placeholders are
-omitted without hiding output or rereading earlier rows. Output remains
-eligible even if it scrolls beyond the screen@comma{} including repeated identical
-lines; increasing scrollback is unnecessary for this feedback.
+@kindex C-e S r (EAT)
+@vindex emacsvox-eat-running-output
 
-For progress rows@comma{} speech omits runs of three or more horizontal box-drawing
+With foreground speech on at normal or verbose detail@comma{} you hear new
+lines as a command runs. Try @code{echo first && sleep 3 && echo last}.
+You should hear “first” during the pause and “last” before the prompt.
+The same setting applies in ordinary EAT and in recognised @code{tmux} and
+GNU Screen windows with @ref{EAT Full-screen Applications,alternate-screen output,,emacsvox,} enabled.
+
+Press @kbd{C-e S r} to choose Running output for this terminal.
+
+@itemize
+@item
+Press @kbd{1} for Short groups@comma{} the default. You hear up to eight lines
+and 1@comma{}000 characters from each burst@comma{} with a notice for omitted output.
+@item
+Press @kbd{2} for Latest line. You hear the newest completed line at
+most once every second and a half. This keeps old updates from
+queuing up when output is fast.
+@item
+Press @kbd{3} for All lines in order. Emacsvox queues the lines it can
+follow. Speech may fall behind. To keep a flood of output manageable@comma{}
+Emacsvox collects up to 256 lines and 32@comma{}000 characters per burst
+and reports omissions.
+@end itemize
+
+These choices set @code{emacsvox-eat-running-output}. Press @kbd{w} in the EAT
+menu to @ref{EAT Feedback Preferences,save your defaults,,emacsvox,}. Questions and identified shell prompts
+keep their own feedback.
+
+On the main screen@comma{} Emacsvox joins wrapped output and can follow
+repeated lines even after they scroll off screen. You need no extra
+scrollback. Input continuations and empty placeholders stay quiet.
+You can hear a request for input before the program prints a newline.
+In a multiplexer@comma{} Emacsvox needs enough of the previous display to
+recognise the next group of lines.
+
+Automatic speech skips redrawn percentage bars. You can still hear
+messages such as “Unpacking” and “Setting up” while a bar changes.
+If the same row asks a question@comma{} you hear it. You can inspect the
+original rows with @ref{EAT Screen Review,screen review,,emacsvox,}. Text status updates that replace
+each other on one row are rate limited.
+
+When reading a row@comma{} speech omits runs of three or more horizontal box-drawing
 strokes separated from surrounding text by spaces@comma{} while retaining figures
 and labels. A row containing only a horizontal rule@comma{} with optional box
 corners@comma{} uses the separator cue even at @code{all} punctuation. This applies to
@@ -10132,13 +10169,9 @@ usual presentation. The buffer text remains intact@comma{} so you can inspect
 individual characters. Adjust the separator sound through
 @ref{Sounds And Space,Line and boundary cues,,emacsvox,}.
 
-Wrapped output is joined and oversized bursts announce how much was omitted.
-Fresh text without a newline also speaks@comma{} keeping password requests and
-confirmation questions accessible. Carriage-return progress and status
-rewrites use rate-limited@comma{} replaceable speech. Unchanged repaints and
-resize-only updates remain silent. Bells@comma{} input-mode changes@comma{} entry to or
-exit from an application screen@comma{} and process exit have their own cues or
-announcements. Before pasting sensitive text@comma{} check
+Unchanged repaints and resize-only updates remain silent. Bells@comma{}
+input-mode changes and application-screen changes have their own cues.
+You also hear when the process exits. Before pasting sensitive text@comma{} check
 @ref{EAT Passwords And Privacy,what Emacsvox reads aloud,,emacsvox,}.
 
 @subsection Recognise and inspect prompts
@@ -10163,9 +10196,10 @@ Split and multiline prompts are collected until ready. Redisplay and typing
 do not repeat them. If several prompts arrive in one burst@comma{} feedback describes
 the final ready prompt.
 
-Without shell integration@comma{} main-screen prompts and questions normally
-count as output. Even with Silent selected@comma{} you can hear the prompt
-when you press @kbd{@key{RET}} on an empty line. After @code{clear}@comma{} if the same
+Without shell integration@comma{} a main-screen prompt normally counts as
+output. Short groups can omit it if it follows eight lines in the
+same burst. Even with Silent selected@comma{} you can hear the prompt when
+you press @kbd{@key{RET}} on an empty line. After @code{clear}@comma{} if the same
 prompt returns at the top of the cleared screen@comma{} Emacsvox gives
 your chosen prompt feedback once. Inside @code{tmux} or GNU Screen@comma{} this
 preference takes effect with
@@ -10510,6 +10544,9 @@ multiplexer. Automatic prompt feedback needs foreground speech.
 @item
 @kbd{d} chooses terse@comma{} normal@comma{} or verbose feedback.
 @item
+@kbd{r} chooses @ref{EAT Automatic Feedback,running output,,emacsvox,} in short groups@comma{} as occasional updates
+from the latest line or with all observed lines in order.
+@item
 @kbd{a} opens the same application profile choices as @kbd{C-e q a}.
 @item
 @kbd{t} chooses when to follow typing@comma{} movement@comma{} deletion@comma{} shell history
@@ -10532,11 +10569,12 @@ Press @kbd{c} for @ref{Sounds And Space,Line and boundary cues,,emacsvox,}@comma
 Vim word that are off screen. These settings apply across Emacsvox.
 Press @kbd{q} to return to the EAT menu.
 
-Use @kbd{w} to save the speech@comma{} monitoring@comma{} prompt and verbosity defaults
-through Customize. Terminals with local overrides keep them. Others
-inherit the new defaults. Save defaults leaves out the application
-profile and both alternate-screen choices. @kbd{A} opens advanced EAT
-settings and @kbd{q} there returns to the focused menu.
+Use @kbd{w} to save defaults for foreground speech@comma{} monitoring@comma{} prompt
+feedback@comma{} verbosity and running output through Customize. Terminals
+with local overrides keep them. Others inherit the new defaults.
+Save defaults leaves out the application profile and both
+alternate-screen choices. @kbd{A} opens advanced EAT settings and @kbd{q}
+there returns to the focused menu.
 
 In the EAT menu@comma{} @kbd{q} returns to the originating menu entry. If you
 opened it with @kbd{C-e S}@comma{} @kbd{q} closes the menu and announces the restored
@@ -10859,10 +10897,12 @@ of the shell@comma{} you hear it once. Use @kbd{C-e S p} to change
 @ref{EAT Automatic Feedback,prompt feedback,,emacsvox,} throughout this terminal.
 @end enumerate
 
-When the same single-line prompt returns and the command row is still
-visible@comma{} Emacsvox reads the intervening output@comma{} up to eight rows and
-1@comma{}000 characters. Terse feedback leaves the result for review. A matching
-prompt suggests the shell is ready for input. For automatic reports of
+After a single-line command or an answer to a question@comma{} Emacsvox
+follows @ref{EAT Automatic Feedback,running output,,emacsvox,} in the active pane. You hear completed lines
+while the program works@comma{} even as the original command scrolls away.
+When the same prompt returns@comma{} you hear the remaining output followed
+by your chosen prompt feedback. Terse leaves routine lines for review.
+A matching prompt suggests the shell is ready for input. For reports of
 success or failure@comma{} see
 @ref{EAT Shell Integration,shell integration and command status,,emacsvox,}.
 
@@ -10879,10 +10919,10 @@ exceeds the output limit. If the program asks again@comma{} you hear the new
 request without the preceding answer. For passwords@comma{} use
 @ref{EAT Passwords And Privacy,protected input,,emacsvox,}.
 
-Wait for the reply before typing again. More input or a change in
-width discards a pending reply. A change in height can leave it intact
-when the command and all earlier rows stay in place. A changed prompt@comma{}
-a wrapped command or one that scrolls out of view can prevent a reading.
+Typing again@comma{} leaving the pane or changing its width ends the pending
+reply. A height change can preserve a reply when the command and all
+earlier rows stay in place. A wrapped command@comma{} a changed prompt or a
+redraw that replaces the entire pane at once can prevent a reading.
 Emacsvox skips replies to multiline pastes and drafts when the echo
 could be mistaken for output.
 

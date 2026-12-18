@@ -131,9 +131,10 @@ slower redraw.
   prompt feedback once. After =clear= erases the command, a confirmed
   return to the same prompt needs just that feedback. A repeated question
   must never sound like a ready shell.
-- *Running output.* On the main screen, keep reading new lines, including
-  identical lines. Read questions promptly even without a newline. Waiting
-  for shell readiness would hide them. Replace stale progress reports.
+- *Running output.* Read completed lines in short groups while the
+  program works. Offer occasional updates from the newest line or
+  ordered delivery for longer output. Keep questions audible and skip
+  redraws of graphical progress bars in all three modes.
 - *Document reading.* Opening a pager or advancing a page reads the visible
   document once, excluding the pager prompt, confirmed filler and any
   multiplexer status lines. At the navigation prompt, Enter or Down
@@ -552,17 +553,50 @@ Reserve that view until it settles. Use the list width to exclude a
 preview even if it contains another query or a plausible match. Keep
 partial-height displays out of ordinary output collection.
 
-* Follow a question through several answers
+* Follow command output and interactive questions
+
+** Commands that keep printing
+
+Use one running output choice in ordinary EAT, tmux and GNU Screen.
+Keep the terminal's foreground, verbosity and alternate-screen policies
+in force. The collector establishes which lines are new. Presentation
+decides how much to read and whether to replace a pending update.
+
+On the main screen, keep the rendered text markers. A single percentage
+bar below the cursor can occupy the last row while new lines scroll
+above it. A carriage return can erase a bar before a completed line
+arrives. Require the same start position to survive the replacement.
+Track the untouched cells of an overwritten bar with markers. When
+several updates arrive together, a change of style can separate a
+message from leftover fill. Confirm the right edge with a visible
+bar or with two aligned rows where the fill advances. This can
+identify a bar that disappeared before redisplay. Discard an
+unconfirmed redraw and keep the full rows for review.
+
+In a recognised multiplexer, start at the submitted shell command or
+answer. Compare completed rows in the active area. An unchanged suffix
+of the previous rows can identify the start of new output after a
+scroll. Keep only the latest screen and the calling prompt for this
+comparison. If the display changes too far to establish continuity,
+stop following the reply. Never infer speech from an arbitrary repaint.
+If a short job has already cleared its meter, the same returning
+prompt can confirm a scroll one row above the bottom. The history
+and pane checks still apply.
+
+Use the existing settling timer. Finish a group before a small pane
+fills, and allow an unfinished first explanation time to introduce a
+question. A matching shell prompt closes the reply and is presented
+once after any remaining lines. Keep these rules independent of program
+names and package-manager messages.
 
 ** Questions in shell output
 
 The main screen already reads unfinished output. Inside a multiplexer,
-match the submitted row in the same pane and check for an unanswered
-field at the visible cursor. A question can end the wait for speech
-before the shell returns. A recognised application, menu or dialogue
-keeps control of its own display.
+match the command, answer or last confirmed group in the same pane and
+check for an unanswered field at the visible cursor. A recognised
+application, menu or dialogue keeps control of its own display.
 
-Read the explanation and question together. Give the question room
+Read any unspoken explanation with the question. Give the question room
 even when the explanation is long. Keep the original prompt and field
 bounds while the question remains visible. Start the next reply below
 the answer, whether the program asks again, times out or returns to the

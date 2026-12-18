@@ -21,6 +21,12 @@ after =clear= and after command output in tmux or GNU Screen. Press
 ~C-e S p~ to choose a ready cue, the prompt text or silence. Saved
 choices still apply.
 
+By default, you hear new lines in short groups while a command runs
+in EAT, including inside recognised tmux and GNU Screen windows.
+Redrawn progress bars stay quiet. Press ~C-e S r~ to choose occasional
+updates from the latest line or all observed lines in order instead.
+Press ~w~ in the EAT menu to save your choice.
+
 Editing and output follow recognised tmux and GNU Screen windows
 automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
 Only explicit On for output enables the empty Return workaround in

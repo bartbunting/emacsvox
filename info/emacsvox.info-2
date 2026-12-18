@@ -902,10 +902,11 @@ complete workflows.
      controls unavailable.
 
      EAT changes also belong to the captured terminal, including when
-     opened from frozen review.  Its ‘w’ saves the speech, monitoring,
-     prompt and verbosity defaults.  Terminals with local overrides keep
-     them.  Background monitoring is independent of foreground speech
-     and never reads background content.  Follow *note Adjust and save
+     opened from frozen review.  Press ‘w’ to save defaults for
+     foreground speech, monitoring, prompt feedback, verbosity and
+     running output.  Terminals with local overrides keep them.
+     Background monitoring works independently of foreground speech and
+     never reads background content.  Follow *note Adjust and save
      terminal feedback: (emacsvox)EAT Feedback Preferences. for the
      controls and their conditions.
 
@@ -4501,15 +4502,45 @@ choice or press ‘C-e q s’ to read the screen for context.
 12.2.1 Read output and follow progress
 --------------------------------------
 
-On the main screen, Emacsvox collects a burst of output before speaking.
-Complete new output lines are spoken once, with automatic limits of
-eight lines and 1,000 characters.  Continued input rows and empty
-terminal placeholders are omitted without hiding output or rereading
-earlier rows.  Output remains eligible even if it scrolls beyond the
-screen, including repeated identical lines; increasing scrollback is
-unnecessary for this feedback.
+With foreground speech on at normal or verbose detail, you hear new
+lines as a command runs.  Try ‘echo first && sleep 3 && echo last’.  You
+should hear “first” during the pause and “last” before the prompt.  The
+same setting applies in ordinary EAT and in recognised ‘tmux’ and GNU
+Screen windows with *note alternate-screen output: (emacsvox)EAT
+Full-screen Applications. enabled.
 
-   For progress rows, speech omits runs of three or more horizontal
+   Press ‘C-e S r’ to choose Running output for this terminal.
+
+   • Press ‘1’ for Short groups, the default.  You hear up to eight
+     lines and 1,000 characters from each burst, with a notice for
+     omitted output.
+   • Press ‘2’ for Latest line.  You hear the newest completed line at
+     most once every second and a half.  This keeps old updates from
+     queuing up when output is fast.
+   • Press ‘3’ for All lines in order.  Emacsvox queues the lines it can
+     follow.  Speech may fall behind.  To keep a flood of output
+     manageable, Emacsvox collects up to 256 lines and 32,000 characters
+     per burst and reports omissions.
+
+   These choices set ‘emacsvox-eat-running-output’.  Press ‘w’ in the
+EAT menu to *note save your defaults: (emacsvox)EAT Feedback
+Preferences.  Questions and identified shell prompts keep their own
+feedback.
+
+   On the main screen, Emacsvox joins wrapped output and can follow
+repeated lines even after they scroll off screen.  You need no extra
+scrollback.  Input continuations and empty placeholders stay quiet.  You
+can hear a request for input before the program prints a newline.  In a
+multiplexer, Emacsvox needs enough of the previous display to recognise
+the next group of lines.
+
+   Automatic speech skips redrawn percentage bars.  You can still hear
+messages such as “Unpacking” and “Setting up” while a bar changes.  If
+the same row asks a question, you hear it.  You can inspect the original
+rows with *note screen review: (emacsvox)EAT Screen Review.  Text status
+updates that replace each other on one row are rate limited.
+
+   When reading a row, speech omits runs of three or more horizontal
 box-drawing strokes separated from surrounding text by spaces, while
 retaining figures and labels.  A row containing only a horizontal rule,
 with optional box corners, uses the separator cue even at ‘all’
@@ -4520,15 +4551,11 @@ buffer text remains intact, so you can inspect individual characters.
 Adjust the separator sound through *note Line and boundary cues:
 (emacsvox)Sounds And Space.
 
-   Wrapped output is joined and oversized bursts announce how much was
-omitted.  Fresh text without a newline also speaks, keeping password
-requests and confirmation questions accessible.  Carriage-return
-progress and status rewrites use rate-limited, replaceable speech.
-Unchanged repaints and resize-only updates remain silent.  Bells,
-input-mode changes, entry to or exit from an application screen, and
-process exit have their own cues or announcements.  Before pasting
-sensitive text, check *note what Emacsvox reads aloud: (emacsvox)EAT
-Passwords And Privacy.
+   Unchanged repaints and resize-only updates remain silent.  Bells,
+input-mode changes and application-screen changes have their own cues.
+You also hear when the process exits.  Before pasting sensitive text,
+check *note what Emacsvox reads aloud: (emacsvox)EAT Passwords And
+Privacy.
 
 12.2.2 Recognise and inspect prompts
 ------------------------------------
@@ -4548,13 +4575,14 @@ choice for future terminals, see *note saving terminal settings:
 typing do not repeat them.  If several prompts arrive in one burst,
 feedback describes the final ready prompt.
 
-   Without shell integration, main-screen prompts and questions normally
-count as output.  Even with Silent selected, you can hear the prompt
-when you press ‘<RET>’ on an empty line.  After ‘clear’, if the same
-prompt returns at the top of the cleared screen, Emacsvox gives your
-chosen prompt feedback once.  Inside ‘tmux’ or GNU Screen, this
-preference takes effect with *note output on alternate screens:
-(emacsvox)EAT Full-screen Applications.
+   Without shell integration, a main-screen prompt normally counts as
+output.  Short groups can omit it if it follows eight lines in the same
+burst.  Even with Silent selected, you can hear the prompt when you
+press ‘<RET>’ on an empty line.  After ‘clear’, if the same prompt
+returns at the top of the cleared screen, Emacsvox gives your chosen
+prompt feedback once.  Inside ‘tmux’ or GNU Screen, this preference
+takes effect with *note output on alternate screens: (emacsvox)EAT
+Full-screen Applications.
 
    After a simple login such as ‘ssh host’, Emacsvox can recognise a
 different prompt while the local command is still visible.  In a remote
@@ -4873,6 +4901,9 @@ opens the integration chooser, and ‘C-e H /’ finds individual controls.
      inside a multiplexer.  Automatic prompt feedback needs foreground
      speech.
    • ‘d’ chooses terse, normal, or verbose feedback.
+   • ‘r’ chooses *note running output: (emacsvox)EAT Automatic Feedback.
+     in short groups, as occasional updates from the latest line or with
+     all observed lines in order.
    • ‘a’ opens the same application profile choices as ‘C-e q a’.
    • ‘t’ chooses when to follow typing, movement, deletion, shell
      history and inline completion on alternate screens.
@@ -4894,11 +4925,12 @@ Space., including the cues for parts of a Vim word that are off screen.
 These settings apply across Emacsvox.  Press ‘q’ to return to the EAT
 menu.
 
-   Use ‘w’ to save the speech, monitoring, prompt and verbosity defaults
-through Customize.  Terminals with local overrides keep them.  Others
-inherit the new defaults.  Save defaults leaves out the application
-profile and both alternate-screen choices.  ‘A’ opens advanced EAT
-settings and ‘q’ there returns to the focused menu.
+   Use ‘w’ to save defaults for foreground speech, monitoring, prompt
+feedback, verbosity and running output through Customize.  Terminals
+with local overrides keep them.  Others inherit the new defaults.  Save
+defaults leaves out the application profile and both alternate-screen
+choices.  ‘A’ opens advanced EAT settings and ‘q’ there returns to the
+focused menu.
 
    In the EAT menu, ‘q’ returns to the originating menu entry.  If you
 opened it with ‘C-e S’, ‘q’ closes the menu and announces the restored
@@ -5193,12 +5225,14 @@ and which pane is active.
      *note prompt feedback: (emacsvox)EAT Automatic Feedback. throughout
      this terminal.
 
-   When the same single-line prompt returns and the command row is still
-visible, Emacsvox reads the intervening output, up to eight rows and
-1,000 characters.  Terse feedback leaves the result for review.  A
-matching prompt suggests the shell is ready for input.  For automatic
-reports of success or failure, see *note shell integration and command
-status: (emacsvox)EAT Shell Integration.
+   After a single-line command or an answer to a question, Emacsvox
+follows *note running output: (emacsvox)EAT Automatic Feedback. in the
+active pane.  You hear completed lines while the program works, even as
+the original command scrolls away.  When the same prompt returns, you
+hear the remaining output followed by your chosen prompt feedback.
+Terse leaves routine lines for review.  A matching prompt suggests the
+shell is ready for input.  For reports of success or failure, see *note
+shell integration and command status: (emacsvox)EAT Shell Integration.
 
    If a program stops to ask a question, you can hear it before the
 shell returns.  For example, when SSH asks whether you recognise a host
@@ -5214,10 +5248,10 @@ exceeds the output limit.  If the program asks again, you hear the new
 request without the preceding answer.  For passwords, use *note
 protected input: (emacsvox)EAT Passwords And Privacy.
 
-   Wait for the reply before typing again.  More input or a change in
-width discards a pending reply.  A change in height can leave it intact
-when the command and all earlier rows stay in place.  A changed prompt,
-a wrapped command or one that scrolls out of view can prevent a reading.
+   Typing again, leaving the pane or changing its width ends the pending
+reply.  A height change can preserve a reply when the command and all
+earlier rows stay in place.  A wrapped command, a changed prompt or a
+redraw that replaces the entire pane at once can prevent a reading.
 Emacsvox skips replies to multiline pastes and drafts when the echo
 could be mistaken for output.
 
@@ -5614,56 +5648,3 @@ what you can hear and review.
 terminfo on the remote host can break cursor addressing and screen
 layout.  If the terminal display itself is wrong, consult the *note Eat
 User Manual: (eat)Top.
-
-
-File: emacsvox.info,  Node: Vim in EAT,  Next: EAT In Eshell,  Prev: EAT Full-screen Applications,  Up: EAT Terminal Access
-
-12.10 Vim in EAT
-================
-
-Start EAT with ‘M-x eat <RET>’.  Use its default semi-character mode or
-switch to character mode.  At the shell prompt, run ‘vim’ without a
-filename to open an unnamed buffer for practice.
-
-   With foreground speech on, you hear “Vim” when Emacsvox recognises
-the editor.  It looks for Vim's line and column indicator, called the
-ruler, near the right edge of the active area.  It can also recognise a
-swap-file question before the ruler appears.
-
-   Press ‘C-e q a’ to check which profile is in use.  The menu opens on
-your current choice.  Browse with the arrows and press ‘<RET>’ to apply
-a choice, or ‘q’ to cancel.  You can also press a number.
-
-   • ‘1’ chooses Terminal for shell and application feedback.
-   • ‘2’ chooses Vim.  Use this if a custom display hides the ruler and
-     you don't hear Vim movements.
-   • ‘3’ restores Automatic immediately.
-
-   A manual choice lasts until you leave this pane or Emacsvox
-recognises that the application has ended.  When you come back,
-Automatic checks the display again.  If you use a custom Vim display,
-you may need to select Vim again.
-
-   Vim starts in Normal mode, where letters are commands.  Press ‘i’ to
-enter Insert mode.  Type ‘one’, press ‘<RET>’ and type ‘two’.  Emacsvox
-echoes the text according to your typing settings.  Press Escape to
-return to Normal mode.  With Vim's usual mode display, you hear both
-mode changes.  Press ‘k’ to hear ‘one’ and ‘j’ to hear ‘two’.  When you
-finish practising, type ‘:q!’ and press ‘<RET>’ to discard the practice
-text and return to the shell.
-
-   When you open an existing file with a swap-file warning, Emacsvox
-reads the available choices even if you select the profile after the
-warning appears.  Press the letter for your choice.  If you press ‘R’ to
-recover and Vim finds several swap files, you hear their numbers, names
-and visible details such as the date and whether a copy was modified.
-Press Space if Vim pauses the listing for another page.  At the number
-prompt, type the number of the copy you want and press ‘<RET>’, or type
-‘0 <RET>’ to cancel recovery.  Use ‘C-e q t’ to hear the prompt again.
-
-* Menu:
-
-* Move around a file: Vim navigation.  Hear the character, word, line or window you reach.
-* Edit text and review selections: Vim editing and selection.  Hear insertions, deletions and the extent or text of a selection.
-* Search and read command results: Vim search and command results.  Follow matches and substitutions, and repeat a command result or prompt.
-* Use Vim over SSH, in tmux or in GNU Screen: Vim over SSH or inside tmux.  Follow the active pane, recover a missing line and return to shell feedback.

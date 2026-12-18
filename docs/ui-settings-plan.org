@@ -60,6 +60,8 @@ line-mode prompt after explicit opt-in. Compare the first page, match, dialogue
 control or Git question directly and in a split. Check field editing
 separately from output in [[file:evidence/eat-tmux-commands.org::*Listening checks][tmux prompts and choosers]] and
 [[file:evidence/eat-screen-commands.org::*Listening checks][GNU Screen prompts, lists and help]].
+Compare the three [[file:manual/chapters/eat.org::*Read output and follow progress][running output choices]] on ~C-e S r~ in ordinary EAT
+and in a split. Check timing, progress bars and the final prompt.
 Check [[file:manual/chapters/eat.org::*Vim in EAT][Automatic, Terminal and Vim]] with ~C-e q a~. Listen for the reader
 change between a shell and Vim and check that leaving the pane releases
 a manual choice. Try active review, explanations and pause in the
