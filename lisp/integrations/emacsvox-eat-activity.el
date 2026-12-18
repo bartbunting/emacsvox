@@ -56,6 +56,14 @@
     (cancel-timer timer))
   (setq emacsvox-eat--activity-action nil))
 
+(defun emacsvox-eat--interrupt-activity-action ()
+  "Prevent an interrupted redraw from starting a new announcement.
+A resize or window change can erase all evidence of the previous
+application before its answer arrives. Resume with the next key."
+  (when emacsvox-eat--activity-action
+    (setq emacsvox-eat--interaction-interrupted t)
+    (emacsvox-eat--cancel-activity-action)))
+
 (defun emacsvox-eat--expire-activity-action (buffer action)
   "Release ACTION if it still belongs to BUFFER."
   (when (buffer-live-p buffer)
@@ -237,7 +245,7 @@ continues to own its display when automatic feedback is disabled."
   ;; The calling row and cursor offsets are relative to the previous
   ;; size. No action, including a pending return, can outlive a resize.
   (when (and emacsvox-eat--activity-action (not (equal (plist-get old :size) (plist-get new :size))))
-    (emacsvox-eat--cancel-activity-action))
+    (emacsvox-eat--interrupt-activity-action))
   (let* ((prior (plist-get old :activity))
          (operation (plist-get emacsvox-eat--activity-action :operation))
          (entry (plist-get emacsvox-eat--activity-action :entry))
@@ -291,7 +299,8 @@ continues to own its display when automatic feedback is disabled."
         (emacsvox-eat--cancel-submission)
         (unless same
           (emacsvox-eat--cancel-activity-action)
-          (when (and eligible (not prior) (not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
+          (when (and eligible (not emacsvox-eat--interaction-interrupted) (not prior)
+                     (not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
                      (emacsvox-eat--activity-output-p activity))
             (emacsvox-eat--begin-activity-action activity 'open)
             (when entry (setf (plist-get emacsvox-eat--activity-action :entry) t))))

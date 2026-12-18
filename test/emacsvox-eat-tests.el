@@ -3568,6 +3568,31 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
              (:key ?\r) "\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq\r")))
           (_ '((:key ?q) "q\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq")))))))))
 
+(ert-deftest emacsvox-eat-patch-interrupted-after-dialogue ()
+  "A late change must not sound like a new application after an interruption."
+  (dolist (boundary '(resize window stop))
+    (ert-info ((format "Boundary %s" boundary))
+      (emacsvox-eat-test--replay
+       80 18
+       (append
+        (emacsvox-eat-test--staging-over-box 38 "same")
+        (list '(:speech "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?")
+              '(:key ?n)
+              (pcase boundary
+                ('resize (lambda () (emacsvox-eat-test--alternate-resize 19 40)
+                                   (emacsvox-eat-test--alternate-resize 18 80)))
+                ('window "\e[18;1H[0] 1:bash*\e[10;56H")
+                ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))))
+              (concat "n\r\n@@ -10 +10 @@\r\n-first\r\n+last\r\n"
+                      (emacsvox-eat-test--staging-question 2 2))
+              '(:wait 120) '(:speech)
+              '(:key ?n)
+              (concat "\e[2J\e[18;1H[0] " (if (eq boundary 'window) "1" "0") ":git* \e[H"
+                      "--- a/next\r\n+++ b/next\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n"
+                      (emacsvox-eat-test--staging-question 1 1))
+              '(:wait 120) '(:speech "next, hunk 1 of 1\nRemoved a\nAdded b\nStage this hunk?")
+              '(:sent "\r\r\rnn")))))))
+
 (ert-deftest emacsvox-eat-patch-over-uncertain-box ()
   "Do not combine a hunk with a partially overwritten dialogue."
   (emacsvox-eat-test--replay

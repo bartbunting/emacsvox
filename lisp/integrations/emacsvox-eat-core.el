@@ -792,7 +792,7 @@ the terminal still existed instead of consulting its deleted cursor."
 (defun emacsvox-eat--cancel-terminal-action ()
   "Forget local input awaiting a result, preserving independent output."
   (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
-  (emacsvox-eat--cancel-activity-action)
+  (emacsvox-eat--interrupt-activity-action)
   (emacsvox-eat--cancel-submission)
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
@@ -931,9 +931,7 @@ Other commands can interrupt speech internally while sending a key."
           (setq navigation nil)
         (setq emacsvox-eat--recent-navigation-intent nil))
       (when (eq emacsvox-eat-application-profile 'terminal)
-        (setq new (emacsvox-eat--observe-activity
-                   old new (and (not emacsvox-eat--interaction-interrupted)
-                                (emacsvox-eat--automatic-eligible-p))))
+        (setq new (emacsvox-eat--observe-activity old new (emacsvox-eat--automatic-eligible-p)))
         (when (or (plist-get new :activity) (plist-get new :activity-exit))
           ;; Part-height applications draw in the main buffer. Never
           ;; treat a preview, list or query redraw as shell output.
@@ -1590,7 +1588,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
   (setq emacsvox-eat--pending-automatic-p nil
         emacsvox-eat--pending-prompt nil
         emacsvox-eat--prompt-eligible-p nil)
-  (emacsvox-eat--cancel-activity-action)
+  (emacsvox-eat--interrupt-activity-action)
   (emacsvox-eat--clear-output-frontier 'keep-paste)
   (when emacsvox-eat--terminal-id
     (dolist (owner (list tts-speaker-process tts-notify-process))
