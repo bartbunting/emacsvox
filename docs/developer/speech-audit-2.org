@@ -35,11 +35,12 @@ Continue on the local =fix/speech-audit-2= branch. Use
 and the latest commits. Read =AGENTS.md= and run =make check-emacs=.
 Run =make bytecode-check= before a fresh profile.
 Use fresh, isolated Emacs processes for tests. Leave running sessions,
-personal settings and unrelated changes alone. EAT has a separate audit.
+personal settings and unrelated changes alone. EAT, VTerm and Term
+share a separate terminal audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =bcda99d87= the branch differs from =2c27b7204= in
+integrations. At =2f030d0c2= the branch differs from =2c27b7204= in
 109 Lisp files, including 61 integrations, and 102 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -94,9 +95,8 @@ spelling abbreviation require Emacs 31. The [[*Voice Workbench and settings retu
 has a fix below. Make the manual and installer fixtures available
 to the test profile.
 
-1. Continue the [[*History and input checks to finish][Shell history and input checks]]. Revisit
-   [[*Markdown checks to finish][Markdown link destinations]], the
-   [[*Flyspell checks to finish][spelling chooser]] and [[*Notmuch checks to finish][Notmuch]].
+1. Check [[*Flyspell checks to finish][spelling in code and mail]], then revisit Org and Markdown.
+   Include [[*Notmuch checks to finish][Notmuch]] and [[*History and input checks to finish][Shell]] in the listening checks.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
@@ -3038,11 +3038,16 @@ cases per run, including physical Tab and Shift Tab. Separate batch
 checks covered 168 variations in table shape and values on both
 versions.
 
-** Markdown checks to finish
+** Local links with a section name
 
-Check anchors in local links. Plain Markdown Mode can ignore the
-fragment when it opens a file. Confirm any change to link handling
-separately.
+Markdown Mode drops a section such as =#reads= when it opens a
+local file. You now hear “Section link not followed” after the
+destination name, or on its own if you stayed in the same buffer.
+A custom handler that moves within the document gives the movement
+sound and the destination line. Point and window selection matched
+plain Markdown Mode in 18 cases on each Emacs version. All 116
+graphical Markdown tests passed on both versions and with compiled
+Emacs 31. (=7939989d3=)
 
 * Search and replacement
 
@@ -3431,6 +3436,11 @@ A space after a protected phrase could reveal the phrase in a buffer
 name, even before you heard its header. Speech, Recent Feedback and
 diagnostics now keep the protection at word boundaries. A match inside
 a longer word stays readable.  (=f5cc9f6e4=)
+
+An explicit protection mark on a title also covers the same phrase
+before a file extension. For example, if the header protects “Oranges”,
+quitting Help keeps the name private in “Oranges.md” while leaving the
+extension audible. Ordinary file names have no such mark. (=2f7647322=)
 
 ** The first line in a protected buffer
 
@@ -4991,11 +5001,24 @@ per run with their speech plans. A rule muted the subject only
 in the unthreaded list. Listen for interruption when switching
 threads quickly and closing or scrolling the preview.
 
+** Polling in Search
+
+=G= interrupted speech twice with the progress messages before a
+refresh. With message speech on, “Polling mail” now joins the queue
+once. The refresh still uses its own completion setting. A speech
+failure leaves mail retrieval and its errors intact. (=2f030d0c2=)
+
+All 192 graphical Notmuch tests passed on both Emacs versions and
+with compiled Emacs 31. Each run also covered 42 search cases using
+a temporary mail database with one or two speech connections. Checks
+included overlapping searches, arrivals before and after a refresh,
+a closed search and a failed search. Counts stayed with their source.
+
 ** Notmuch checks to finish
 
-See [[*Opening a draft][Opening a draft]] for replies. Check concurrent searches and
-the timing of incoming mail. Listen for the change from the opening
-sound to the attribution in a reply.
+Listen for the timing of overlapping counts and row speech on one
+connection. Check the opening sound and attribution in a reply.
+See [[*Opening a draft][Opening a draft]].
 
 * Shell and other Comint buffers
 
@@ -5136,11 +5159,26 @@ could omit the last chunk. All three commands include the output
 received so far. Tests covered 109 Eshell commands per run, including
 a clear followed by further output. (=36173b575=)
 
+** Recognising prompts and output
+
+After a prompt change, Bash could leave the old prompt at the end
+of the new one. Clearing with a prefix copied and erased the beginning
+of the new prompt. An explicit prompt change now invalidates the old
+match. Clearing keeps an uncertain final line intact. (=dcd26d4ea=)
+
+Comint treats an unfinished line as a possible prompt. When Bash
+printed “Pine” and then “apple”, the first part used the prompt
+voice. The temporary highlight could persist on later review.
+Confirmed output now drops that highlight while retaining its
+other voices. Prompts keep their voice. Tests covered 64 slow Bash
+cases and 90 graphical Shell and Comint checks on Emacs 30 and 31
+and compiled Emacs 31. (=c59587270=)
+
 ** History and input checks to finish
 
 Bash can send identical bytes for output followed by a familiar
 prompt and an indirect change to a longer prompt with the same
-ending. Check custom prompts and slow output. Listen for interruption,
+ending. Try dynamic prompts and shell hooks. Listen for interruption,
 the returned draft and the timing of the exit cue.
 
 ** Prompt after a command
