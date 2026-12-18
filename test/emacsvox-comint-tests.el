@@ -1443,6 +1443,76 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
       (should (= calls 1))
       (should-not events))))
 
+(ert-deftest emacsvox-comint-draft-retains-explicit-speech-properties ()
+  "Recall another command and return to a draft with protected or voiced text."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (kind '(secret overlay multiline mute voice regexp search))
+      (ert-info ((format "%s, %s" mode kind))
+        (emacsvox-test--with-comint-output
+         mode "Result\nTest $ "
+         (lambda ()
+           (let ((comint-input-ring (make-ring 2))
+                 (comint-use-prompt-regexp (eq kind 'regexp))
+                 (emacsvox-speak-messages nil)
+                 (voice-lock-mode t)
+                 (last-command nil))
+             (ring-insert comint-input-ring "echo Public")
+             (insert (if (eq kind 'multiline) "\nNext " " "))
+             (let ((start (point)))
+               (insert "Blue")
+               (pcase kind
+                 ('overlay (overlay-put (make-overlay start (point)) 'secret ?*))
+                 ('voice (put-text-property start (point) 'personality 'voice-animate))
+                 ('mute (put-text-property start (point) 'personality 'inaudible))
+                 (_ (put-text-property start (point) 'secret ?*)))
+               (let ((before (buffer-substring-no-properties (point-min) (point-max))))
+                 (if (eq kind 'search)
+                     (progn (comint-goto-input 0) (comint-goto-input nil))
+                   (emacsvox-test--command-output (key-binding (kbd "M-p")))
+                   (should (string-suffix-p "echo Public" (buffer-string)))
+                   (pcase-let ((`(,wire ,_ ,history ,log)
+                                (emacsvox-test--command-output (key-binding (kbd "M-n")))))
+                     (unless (eq kind 'voice)
+                       (should-not (string-search "Blue" wire)))
+                     (unless (memq kind '(mute voice))
+                       (dolist (record (list history log))
+                         (should-not (string-search "Blue" record))))))
+                 (should (equal before (buffer-substring-no-properties (point-min) (point-max)))))
+               (pcase-let ((`(,wire ,_ ,history ,log)
+                            (emacsvox-test--command-output #'emacsvox-speak-line)))
+                 (pcase kind
+                   ('voice
+                    (should (eq 'voice-animate (get-text-property start 'personality)))
+                    (should (string-search "Blue" wire)))
+                   ('mute (should-not (string-search "Blue" wire)))
+                   (_ (dolist (record (list wire history log))
+                        (should-not (string-search "Blue" record)))
+                      (should (string-search "hidden password" wire)))))
+               (insert-and-inherit "More")
+               (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))
+               (should-not (get-text-property (1- (point)) 'personality))))))))))
+
+(ert-deftest emacsvox-comint-draft-keeps-the-readers-text-and-leaves-overlays-behind ()
+  "A temporary voice or a different draft must not mark restored text."
+  (dolist (custom '(nil t))
+    (emacsvox-test--with-comint-output
+     'comint-mode nil
+     (lambda ()
+       (let* ((comint-input-ring (make-ring 2))
+              (comint-get-old-input
+               (if custom (lambda () "Other text") comint-get-old-input))
+              (overlay (make-overlay (- (point-max) 4) (point-max))))
+         (if custom
+             (overlay-put overlay 'secret ?*)
+           (overlay-put overlay 'personality 'voice-animate))
+         (ring-insert comint-input-ring "Public")
+         (emacsvox-test--command-output (key-binding (kbd "M-p")))
+         (delete-overlay overlay)
+         (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "M-n"))))))
+           (should (string-search (if custom "Other text" "Draft text") wire))
+           (should-not (get-text-property (1- (point)) 'personality))
+           (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))))))))
+
 (ert-deftest emacsvox-comint-history-fetch-needs-an-earlier-choice ()
   "Never describe the current draft as a successful recall."
   (emacsvox-test--with-comint-output

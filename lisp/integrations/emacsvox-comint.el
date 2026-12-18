@@ -44,6 +44,9 @@
 (require 'comint)
 (require 'shell)
 
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice"
+                  (start end properties &optional object))
+
 (defvar emacsvox-speak--passage-icon)
 
 (define-key comint-mode-map (kbd "C-o") #'switch-to-completions)
@@ -1075,6 +1078,47 @@ scrolling, completion metadata, and window configuration."
  'comint-dynamic-list-completions :around
  #'emacsvox--advice-comint-dynamic-list-completions-around
  '((name . emacsvox)))
+
+(defun emacsvox-comint--read-draft (reader)
+  "Keep explicit masks and voices on the draft returned by READER.
+Comint and Shell normally return plain text.  A custom reader can
+supply different text, so check the source before copying properties."
+  (let* ((start (save-match-data (comint-line-beginning-position)))
+         (text (funcall reader))
+         (end (+ start (length text)))
+         (pos start) copy)
+    (when (and (stringp text) (<= (point-min) start end (point-max))
+               (equal text (buffer-substring-no-properties start end)))
+      (while (< pos end)
+        (let* ((next (next-char-property-change pos end))
+               (mask (emacsvox--kill-protection-at pos))
+               (voice (emacsvox--correction-voice pos next))
+               (from (- pos start)) (to (- next start)))
+          (when (memq mask '(t hidden))
+            (unless copy (setq copy (copy-sequence text)))
+            (put-text-property from to 'emacsvox-aural--password-source mask copy)
+            (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) copy))
+          (when voice
+            (unless copy (setq copy (copy-sequence text)))
+            (put-text-property from to 'personality voice copy)
+            (emacsvox--overlay-nonsticky from to '(personality) copy))
+          (setq pos next))))
+    (or copy text)))
+
+(defun emacsvox-comint--save-draft (original &rest args)
+  "Call ORIGINAL with ARGS, preserving speech marks on unfinished input."
+  (let* ((reader comint-get-old-input)
+         (comint-get-old-input
+          (lambda ()
+            (let ((comint-get-old-input reader))
+              (emacsvox-comint--read-draft reader)))))
+    (apply original args)))
+
+;; History navigation and history Isearch each save the unfinished
+;; input.  Leave Comint's command submission and history file alone.
+(dolist (command '(comint-previous-matching-input comint-goto-input))
+  (advice-add command :around #'emacsvox-comint--save-draft
+              '((name . emacsvox-comint-draft))))
 
 (defun emacsvox-comint--call-silencing-history-position
     (original arguments)
