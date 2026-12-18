@@ -210,34 +210,55 @@ Only a confirmed return from OPERATION in ACTIVITY can establish limits."
           (cl-loop for y from (car bounds) to (cdr bounds)
                    collect (string-match "[^ ]" (nth y (plist-get old :rows)))))))
 
-(defun emacsvox-eat--dialogue-remains (old new activity operation area)
-  "Locate a dialogue left below a returning shell in AREA.
-Some terminals restore the cursor without clearing the old box. After
-OPERATION in ACTIVITY, keep the column limits only while the suffixes
-agree in OLD and NEW."
-  (when-let* (((plist-get new :alternate-screen))
-              (box (or (plist-get old :dialogue-remains)
-                       (emacsvox-eat--dialogue-limits old new activity operation)))
+(defun emacsvox-eat--dialogue-row-limit (old new limit width)
+  "Check the old drawing from LIMIT onwards in NEW against OLD.
+A question can replace a whole row up to WIDTH.  Only release that
+row if the last visible cell of the old frame has gone too."
+  (cond
+   ((or (equal old new)
+        (when-let* ((i (emacsvox-eat--column-index old limit))
+                    (j (emacsvox-eat--column-index new limit)))
+          (equal (substring old i) (substring new j))))
+    limit)
+   (width
+    (let* ((edge (string-trim-right old))
+           (x (1- (string-width edge)))
+           (i (and (>= x 0) (emacsvox-eat--column-index new x))))
+      (when (and i (or (= i (length new))
+                       (/= (aref new i) (aref edge (1- (length edge))))))
+        width)))))
+
+(defun emacsvox-eat--dialogue-remains (old new box area &optional question)
+  "Verify the remaining rows of BOX in AREA against OLD and NEW.
+A candidate QUESTION can extend through the old frame to the cursor.
+Check the remaining suffix there as well.  Shell replies require the
+whole box to stay in place."
+  (when-let* ((box)
               ((equal (plist-get old :size) (plist-get new :size)))
               ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old) area))
               (row (plist-get new :cursor-row))
               ((or (not (plist-get old :dialogue-remains)) (<= (plist-get old :cursor-row) row)))
-              ((< row (+ (car box) (1- (length (cdr box)))))))
-    (when (cl-loop for limit in (cdr box) for y from (car box)
-                   for a = (nth y (plist-get old :rows))
-                   for b = (nth y (plist-get new :rows))
-                   always (and limit a b
-                               (or (/= row y) (<= (plist-get new :cursor-column) limit))
-                               (or (equal a b)
-                                   (when-let* ((i (emacsvox-eat--column-index a limit))
-                                               (j (emacsvox-eat--column-index b limit)))
-                                     (equal (substring a i) (substring b j))))))
-      box)))
+              ((or question (< row (+ (car box) (1- (length (cdr box))))))))
+    (let ((column (plist-get new :cursor-column))
+          (width (and question (car (plist-get new :size))))
+          limits)
+      (catch 'uncertain
+        (cl-loop for limit in (cdr box) for y from (car box)
+                 for a = (nth y (plist-get old :rows))
+                 for b = (nth y (plist-get new :rows))
+                 do (unless (and limit a b) (throw 'uncertain nil))
+                 (when (and (= row y) (> column limit))
+                   (unless question (throw 'uncertain nil))
+                   (setq limit column))
+                 (if-let* ((cut (emacsvox-eat--dialogue-row-limit a b limit width)))
+                     (push cut limits)
+                   (throw 'uncertain nil)))
+        (cons (car box) (nreverse limits))))))
 
-(defun emacsvox-eat--dialogue-shell-view (screen)
-  "Discard verified old box cells and padding only for shell reply speech.
+(defun emacsvox-eat--dialogue-shell-view (screen &optional bounds)
+  "Exclude verified old box cells from a reply or question at BOUNDS.
 Keep SCREEN intact for review and all decisions about sending input."
-  (if-let* ((box (plist-get screen :dialogue-remains)))
+  (if-let* ((box (or bounds (plist-get screen :dialogue-remains))))
       (let ((limits (cdr box))
             (row (plist-get screen :cursor-row))
             (column (plist-get screen :cursor-column)))

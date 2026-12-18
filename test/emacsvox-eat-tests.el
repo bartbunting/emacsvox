@@ -3521,6 +3521,71 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
               '(:wait 110) (if change '(:speech) '(:speech ready))
               '(:sent "\r\r\r\r")))))))
 
+(defun emacsvox-eat-test--staging-over-box (left context)
+  "Draw a change with CONTEXT over part of a previous box at LEFT."
+  (let* ((indent (make-string left ?\s))
+         (caption "\e[18;1H[0] 0:bash*")
+         (box (emacsvox-eat-test--dialogue
+               '(" Old question" "" "  Old item" "" "    <Yes>  <No>") 6 7))
+         (box (concat "\e[7;1H" indent
+                      (string-replace "\r\n" (concat "\r\n" indent)
+                                      (string-replace "\e[6;7H" (format "\e[12;%dH" (+ left 7))
+                                                      (substring box 3))))))
+    (list (concat "\e[?1049h" caption "\e[Hhost$ choose") '(:wait 100) '(:speech)
+          '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
+          '(:speech "Trip\nOld question\nYes button")
+          '(:key ?\r) "\e[2;1Hhost$ " '(:wait 110) '(:speech ready)
+          "git add -p" '(:wait 110) '(:speech)
+          '(:key ?\r)
+          (concat "\r\ndiff --git a/plan b/plan\r\n--- a/plan\r\n+++ b/plan\r\n"
+                  "@@ -1,2 +1,2 @@\r\n " context "\r\n-old\r\n+new\r\n"
+                  (emacsvox-eat-test--staging-question 1 2))
+          '(:wait 110))))
+
+(ert-deftest emacsvox-eat-patch-after-dialogue ()
+  "Old box labels must not become part of a change or hide Git's question."
+  (let ((first "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?"))
+    (dolist (finish '(immediate early late covered))
+      (emacsvox-eat-test--replay
+       80 18
+       (append
+        (if (eq finish 'covered)
+            (emacsvox-eat-test--staging-over-box 21 (make-string 51 ?s))
+          (emacsvox-eat-test--staging-over-box 38 "same"))
+        (list (list :speech first)
+              (lambda () (should (string-match-p "Old question" (emacsvox-eat-test--screen-text))))
+              #'emacsvox-eat-speak-active-area (list :speech first))
+        (pcase finish
+          ('late
+           (list '(:key ?n) "n" '(:wait 110) '(:speech)
+                 '(:key ?\r) (concat "\r\n@@ -10 +10 @@\r\n-first\r\n+last\r\n"
+                                     (emacsvox-eat-test--staging-question 2 2))
+                 '(:wait 110) '(:speech "plan, hunk 2 of 2\nRemoved first\nAdded last\nStage this hunk?")
+                 '(:key ?q) "q\r\nhost$ " '(:wait 110) '(:speech ready)
+                 '(:sent "\r\r\rn\rq")))
+          ('early
+           '((:key ?q) "q" (:wait 110) (:speech)
+             (:key ?\r) "\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq\r")))
+          (_ '((:key ?q) "q\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq")))))))))
+
+(ert-deftest emacsvox-eat-patch-over-uncertain-box ()
+  "Do not combine a hunk with a partially overwritten dialogue."
+  (emacsvox-eat-test--replay
+   80 18
+   (append
+    (emacsvox-eat-test--staging-over-box 21 (make-string 27 ?s))
+    (list '(:speech) "\e[18;1H[0] 0:git* \e[10;56H" '(:wait 120) '(:speech)
+          (lambda ()
+            (should (string-prefix-p "Active area uncertain" (emacsvox-eat--active-review-text))))
+          '(:key ?n) "n" '(:wait 110) '(:speech)
+          (lambda ()
+            (should (string-prefix-p "Active area uncertain" (emacsvox-eat--active-review-text))))
+          '(:key ?\r)
+          (concat "\e[2J\e[18;1H[0] 0:git* \e[H--- a/plan\r\n+++ b/plan\r\n"
+                  "@@ -10 +10 @@\r\n-first\r\n+last\r\n" (emacsvox-eat-test--staging-question 2 2))
+          '(:wait 120) '(:speech "plan, hunk 2 of 2\nRemoved first\nAdded last\nStage this hunk?")
+          '(:sent "\r\r\rn\r")))))
+
 (ert-deftest emacsvox-eat-dialogue-automatic-and-manual ()
   "Recognising a dialogue does not turn on automatic feedback."
   (dolist (off '(output terse foreground))

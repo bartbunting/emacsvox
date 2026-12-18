@@ -181,7 +181,7 @@ be a cancellation for the first such redraw of ACTIVITY."
 (defun emacsvox-eat--activity-return (activity screen operation)
   "Confirm the calling shell's result in SCREEN after OPERATION in ACTIVITY."
   (when-let* ((parent (plist-get activity :parent))
-              (prompt (emacsvox-eat--alternate-prompt screen))
+              (prompt (emacsvox-eat--alternate-prompt (emacsvox-eat--dialogue-shell-view screen)))
               ((equal prompt (plist-get parent :prompt)))
               (rows (plist-get screen :rows))
               (row (plist-get parent :row))
@@ -211,6 +211,25 @@ be a cancellation for the first such redraw of ACTIVITY."
               (list (plist-get activity :choice))))))
       (list :prompt prompt :output (and results (emacsvox-eat--bounded-output results))))))
 
+(defun emacsvox-eat--activity-box (old new activity operation)
+  "Get the prior dialogue bounds for OPERATION in ACTIVITY from OLD and NEW.
+Git can echo a single answer and draw the next question or prompt
+in one update.  Include that cell before verifying the old drawing."
+  (when (plist-get new :alternate-screen)
+    (let ((box (plist-get old :dialogue-remains)))
+      (cond
+       ((not box) (emacsvox-eat--dialogue-limits old new activity operation))
+       ((and (eq operation 'accept) (eq (plist-get activity :kind) 'patch)
+             (not (or (plist-get activity :incomplete) (plist-get activity :answered)))
+             (< (plist-get old :cursor-row) (plist-get new :cursor-row)))
+        (let* ((i (1+ (- (plist-get old :cursor-row) (car box))))
+               (limit (and (> i 0) (nth i box))))
+          (when (and limit (= limit (plist-get old :cursor-column)))
+            (setq box (copy-sequence box))
+            (setf (nth i box) (1+ limit)))
+          box))
+       (t box)))))
+
 (defun emacsvox-eat--observe-activity (old new eligible)
   "Return NEW with the recognised activity after OLD.
 ELIGIBLE permits starting an opening announcement. The application
@@ -228,22 +247,35 @@ continues to own its display when automatic feedback is disabled."
                         (equal (plist-get old :size) (plist-get new :size)) prior))
          (resumed (and (or prior (plist-get old :shell-start))
                        (emacsvox-eat--resumed-field old new prior operation)))
+         (box (emacsvox-eat--activity-box old new prior operation))
+         (remains (emacsvox-eat--dialogue-remains old new box area))
+         ;; Git can overwrite part of an earlier box on the question row.
+         ;; Allow the wider reading only with an actual staging display.
+         (patch-limits
+          (or remains
+              (and (plist-get old :dialogue-remains)
+                   (or (eq operation 'launch) (eq (plist-get previous :kind) 'patch))
+                   (emacsvox-eat--dialogue-remains old new box area 'question))))
          (current (unless (or resumed (plist-get new :pager)
                               (plist-get emacsvox-eat--alternate-submission :pager-action))
                     (or (emacsvox-eat--finder-display new area)
                         (emacsvox-eat--mixer-display new area)
                         (emacsvox-eat--dialogue-display new area previous)
-                        (emacsvox-eat--patch-display
-                         new area (and (eq (plist-get previous :kind) 'patch)
-                                       (eq (plist-get old :alternate-screen) (plist-get new :alternate-screen))
-                                       previous)
-                         (and (eq operation 'launch) (plist-get origin :parent)) operation))))
+                        (and (not patch-limits) (or box (plist-get previous :obscured))
+                             (emacsvox-eat--obscured-patch old new area box))
+                        (when (or (not box) patch-limits)
+                          (emacsvox-eat--patch-display
+                           (emacsvox-eat--dialogue-shell-view new patch-limits) area
+                           (and (eq (plist-get previous :kind) 'patch)
+                                (eq (plist-get old :alternate-screen) (plist-get new :alternate-screen))
+                                previous)
+                           (and (eq operation 'launch) (plist-get origin :parent)) operation)))))
          (continuing (and prior current (eq (plist-get prior :kind) (plist-get current :kind))))
          (same (and continuing previous)))
     (when resumed (setq new (plist-put new :shell-start resumed)))
-    (when-let* (((not current))
-                (box (emacsvox-eat--dialogue-remains old new prior operation area)))
-      (setq new (plist-put new :dialogue-remains box)))
+    (when-let* ((limits (cond ((not current) remains)
+                              ((eq (plist-get current :kind) 'patch) patch-limits))))
+      (setq new (plist-put new :dialogue-remains limits)))
     (cond
      (current
       (let* ((caller (cond (same prior)

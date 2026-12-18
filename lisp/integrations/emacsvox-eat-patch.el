@@ -79,6 +79,15 @@ away. Join the two sources only at their expected overlap."
         (append (seq-take collected missing) shown)
       shown)))
 
+(defun emacsvox-eat--obscured-patch (old new area box)
+  "Keep a staging question in AREA uncertain while BOX obscures its diff.
+A status refresh or an echoed answer leaves the same affected rows
+above the question in OLD and NEW."
+  (when-let* ((question (emacsvox-eat--patch-question new area))
+              ((or box (equal (emacsvox-eat--patch-rows old area question)
+                              (emacsvox-eat--patch-rows new area question)))))
+    '(:kind patch :incomplete t :obscured t)))
+
 (defun emacsvox-eat--patch-file (rows index previous question)
   "Identify the file just above INDEX in ROWS.
 A subsequent QUESTION can omit the file header. Reuse PREVIOUS
