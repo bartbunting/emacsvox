@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =5420ee382= the branch differs from =2c27b7204= in
+integrations. At =27eb5e6ad= the branch differs from =2c27b7204= in
 109 Lisp files, including 60 integrations, and 101 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -94,8 +94,8 @@ spelling abbreviation require Emacs 31. The [[*Voice Workbench and settings retu
 has a fix below. Make the manual and installer fixtures available
 to the test profile.
 
-1. Continue the [[*Markdown checks to finish][Markdown table checks]] and the
-   [[*History and input checks to finish][Shell history and input checks]]. Revisit the
+1. Continue the [[*History and input checks to finish][Shell history and input checks]]. Revisit
+   [[*Markdown checks to finish][Markdown link destinations]], the
    [[*Flyspell checks to finish][spelling chooser]] and [[*Notmuch checks to finish][Notmuch]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
@@ -2974,18 +2974,71 @@ Prose after a table has no cell coordinates. All 136 graphical
 Markdown and table tests passed on both versions and compiled
 Emacs 31. (=5420ee382=)
 
+** Editing Markdown tables
+
+Tab, Backtab and Return read the destination cell with its configured
+titles and empty value. A new row at the end used to sound like a
+move. Moving, adding and deleting rows and columns now describe the
+edit once, with the destination cell or “Table separator”. The
+=:markdown-table-action= field lets a rule change the words or sound
+for one operation. An ordinary newline at a row boundary stays an
+ordinary edit. Checks included physical Tab and Shift Tab events in
+a graphical frame. (=4684a7878=)
+
+Alignment and column swaps rebuilt rows from plain text. A protected
+or muted word could then be read aloud. Emacsvox restores explicit
+speech marks to the same values and leaves unchanged overlays alone.
+If the edit removes a fold, only the announcement for that key skips
+the previously folded words. Later review follows the document.
+Checks compared 240 edits with protected and voiced text and 264
+edits with folds on each Emacs version, including Undo.
+(=f758911cb=, =c68a9f3fc=)
+
+** Markdown column boundaries and transposition
+
+The reader counted an extra column after two backslashes before
+a pipe. Alignment split a wiki link when support was enabled only in
+the document. The reader and alignment now respect those boundaries.
+Changing wiki link support invalidates the earlier column positions.
+With wiki links off, the pipe still separates cells. (=86a08618f=)
+
+An alignment could delete the last digit in a row with no closing
+pipe. Emacsvox checks the parser's result with a closing pipe and
+accepts just the missing final character. Transposing could lose extra
+values, split inline code, duplicate a heading or include a separator
+as data. For an interactive transpose, Emacsvox prepares irregular
+rows for Markdown and keeps speech marks with each value. A failed
+transpose restores the original text and point. (=c762005d5=,
+=07d2a8407=)
+
+After a Markdown Mode upgrade, retest with Emacsvox disabled.
+In GFM mode use a table with no outer pipes, a heading of
+=Fruit | Colour | Count=, a separator of =---|---|---= and rows
+=Pear | Green | 3= and =Apple | Red | 22=. Run Tab, alignment and
+transpose separately. Check both numbers, one copy of the heading
+and no separator text in the transposed data. Repeat with one more
+value than the heading has and a literal pipe inside inline code.
+Retire each workaround when the editor preserves those values.
+
+Direct alignment and transpose identify the change and destination
+once. The actions =align= and =transpose= have their own rule values.
+An alignment inside Tab leaves the result to Tab. (=fe77ca791=)
+
+Outside a table, =M-x markdown-table-align= could overwrite the
+next line, including the header of a real table. The direct command
+now reports “Not at a table”. Calls from other Markdown commands
+still run. After an upgrade, try direct alignment in plain Markdown
+Mode without Emacsvox, in the middle of a word on the line before
+a table. Check that the entire document and point stay intact.
+(=27eb5e6ad=)
+
+All 157 graphical Markdown and table tests passed on Emacs 30
+and 31 and compiled Emacs 31. The final checks covered 223 command
+cases per run, including physical Tab and Shift Tab. Separate batch
+checks covered 168 variations in table shape and values on both
+versions.
+
 ** Markdown checks to finish
-
-Tab can realign an uneven row. Alignment and column swaps can
-remove explicit masks or voices. Check unchanged cells, repeated
-values, Undo and later review on both Emacs versions. Decide how
-to read a fold removed by alignment.
-
-Check the destination cell for Tab, Backtab and Return with
-title and empty cell settings. Distinguish a move from a new
-or deleted row or column, including automatic insertion. Check
-the change cue and customisation, cell role, position and part
-read. Keep whole row review separate.
 
 Check anchors in local links. Plain Markdown Mode can ignore the
 fragment when it opens a file. Confirm any change to link handling
