@@ -1621,6 +1621,77 @@
         (when (string-suffix-p "Sample" source)
           (should (string-search "Sample" wire)))))))
 
+(ert-deftest emacsvox-markdown-task-insert-announces-the-new-checkbox ()
+  "Read the item once for a new box, including one added from a continuation."
+  (dolist (text '("Apples" "1. Apples" "- Apples\n  continuation" "```md\n- Apples\n```"))
+    (dolist (direct '(nil t))
+      (with-temp-buffer
+        (insert text "\n")
+        (markdown-mode)
+        (font-lock-ensure)
+        (search-backward (if (string-search "continuation" text) "continuation" "Apples"))
+        (let* ((line (line-number-at-pos))
+               (command (if direct 'markdown-insert-gfm-checkbox (key-binding (kbd "C-c C-d"))))
+               (emacsvox-markdown-reading-mode (not direct))
+               (out (emacsvox-markdown-test--command command))
+               (wire (car out)))
+          (should (string-search "[ ] Apples" (buffer-string)))
+          (should (= line (line-number-at-pos)))
+          (should (string-search "Checkbox added" wire))
+          (should (= 2 (length (split-string wire "Apples"))))
+          (should (= 2 (length (split-string wire "/button\\."))))
+          (should-not (string-match-p "continuation\\|mark-object" wire))
+          (let ((facts (emacsvox-aural-concrete-plan-facts (caadr out))))
+            (should (eq 'markdown-task (plist-get facts :role)))
+            (should (eq 'unchecked (plist-get facts :markdown-task-state)))
+            (should (memq 'object-changed (plist-get facts :events)))))))))
+
+(ert-deftest emacsvox-markdown-task-insert-keeps-item-voices-and-masks ()
+  "Do not read a muted or protected word when adding a box."
+  (with-temp-buffer
+    (insert "- Public PrivateWord Muted After\n")
+    (markdown-mode)
+    (emacsvox-markdown-test--mark-label)
+    (let ((out (emacsvox-markdown-test--command 'markdown-insert-gfm-checkbox)))
+      (should (string-search "Checkbox added" (car out)))
+      (should-not (string-search "Muted" (car out)))
+      (emacsvox-markdown-test--check-mask out))))
+
+(ert-deftest emacsvox-markdown-task-insert-keeps-the-confirmation-outside-the-mask ()
+  "Inserting at the start of an overlay can extend it over the new box."
+  (with-temp-buffer
+    (insert "- PrivateWord\n")
+    (markdown-mode)
+    (font-lock-ensure)
+    (emacsvox-markdown-test--protect "PrivateWord" 'overlay)
+    (goto-char 3)
+    (pcase-let ((`(,wire ,_ ,history ,log)
+                 (emacsvox-markdown-test--command (key-binding (kbd "C-c C-d")))))
+      (should (string-search "Checkbox added" wire))
+      (should (= 2 (length (split-string wire "hidden password"))))
+      (dolist (text (list wire history log))
+        (should-not (string-search "PrivateWord" text))))))
+
+(ert-deftest emacsvox-markdown-task-insert-only-announces-a-change ()
+  "No confirmation on an existing box or a heading, or from Lisp."
+  (dolist (text '("- [ ] Pears" "# Pears"))
+    (with-temp-buffer
+      (insert text)
+      (markdown-mode)
+      (font-lock-ensure)
+      (backward-char)
+      (should (string-empty-p (car (emacsvox-markdown-test--command
+                                    'markdown-insert-gfm-checkbox))))
+      (should (equal (buffer-string) text))))
+  (with-temp-buffer
+    (insert "- Pears")
+    (markdown-mode)
+    (font-lock-ensure)
+    (backward-char)
+    (cl-letf (((symbol-function 'tts-speak) (lambda (&rest _) (ert-fail "Spoke from Lisp"))))
+      (should (eq t (markdown-insert-gfm-checkbox)))
+      (should-not (markdown-insert-gfm-checkbox)))))
+
 (ert-deftest emacsvox-markdown-task-toggle-announces-the-edited-item ()
   "The button and both shortcuts report the actual change once."
   (dolist (case '(("- [x] Sample" unchecked)

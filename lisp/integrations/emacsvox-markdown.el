@@ -1193,26 +1193,44 @@ The context command delegates to the same reference and footnote commands."
           occasion)))))
  (push (list target :after advice-function) emacsvox-markdown--advice))
 
-(defun emacsvox-markdown--present-task-change (start)
-  "Read the changed checkbox and item at START, even from a continuation."
+(defun emacsvox-markdown--present-task-change (start &optional added)
+  "Read the changed checkbox and item at START, even from a continuation.
+ADDED distinguishes a new checkbox from a change to an existing one."
   (save-excursion
     (save-match-data
       (goto-char start)
       (when (and (looking-at markdown-regex-list) (match-beginning 4))
         (let* ((box (1+ (match-beginning 4)))
                (body (match-end 4))
-               (facts (emacsvox-markdown--prose-facts 'state-changed nil))
+               (event (if added 'object-changed 'state-changed))
+               (facts (emacsvox-markdown--prose-facts event nil))
                (state (plist-get facts :markdown-task-state))
-               (label (capitalize (symbol-name state)))
-               (source (emacsvox-aural-source-substring box (1+ box)))
+               (label (if added "Checkbox added" (capitalize (symbol-name state))))
                (item (emacsvox-aural-source-substring body (line-end-position))))
-          (set-text-properties 0 (length label) (text-properties-at 0 source) label)
-          (remove-text-properties 0 (length label) '(auditory-icon nil) label)
+          ;; A new box can fall inside the item's mask.  Only a spoken
+          ;; checkbox state represents the character inside the box.
+          (unless added
+            (let ((source (emacsvox-aural-source-substring box (1+ box))))
+              (set-text-properties 0 (length label) (text-properties-at 0 source) label)
+              (remove-text-properties 0 (length label) '(auditory-icon nil) label)))
           (when (and emacsvox-markdown-reading-mode (not (emacsvox-markdown--code-at-point)))
             (setq item (emacsvox-markdown--table-plain-text
                         (emacsvox-aural--describe-passwords item))))
           (emacsvox-markdown--submit-text
            (string-trim-right (concat label " " item)) facts 'state-change nil '(button)))))))
+
+(defun emacsvox--advice-markdown-insert-gfm-checkbox-return (added)
+  "Announce a checkbox only when Markdown reports that it was ADDED."
+  (when (and added (or (ems-interactive-p 'markdown-insert-gfm-checkbox)
+                       (ems-interactive-p 'markdown-do)))
+    (save-match-data
+      (emacsvox-markdown--present-task-change
+       (or (car (markdown-cur-list-item-bounds)) (line-beginning-position)) t)))
+  added)
+
+(push '(markdown-insert-gfm-checkbox
+        :filter-return emacsvox--advice-markdown-insert-gfm-checkbox-return)
+      emacsvox-markdown--advice)
 
 (defun emacsvox--advice-markdown-toggle-gfm-checkbox-around (original &rest arguments)
   "Report the result of ORIGINAL with ARGUMENTS for interactive checkbox edits."
