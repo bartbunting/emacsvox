@@ -146,7 +146,7 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
     emacsvox-comint--pending-output))
 
 (defvar-local emacsvox-comint--last-prompt nil
-  "Most recently recognized command prompt, without text properties.")
+  "Recognized prompt or explicit Shell prompt to match in new output.")
 
 (defvar-local emacsvox-comint--read-next-prompt nil
   "Non-nil after interactive Shell input until output or the next prompt.")
@@ -1237,8 +1237,37 @@ supply different text, so check the source before copying properties."
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
+(defun emacsvox-comint--check-prompt-change ()
+  "Stop matching the old prompt after a Shell prompt assignment.
+A quoted PS1 can separate a new prompt from output on the same line.
+Only match a literal suffix that fits the buffer's prompt pattern.
+Otherwise learn the next recognized prompt."
+  (when (and (derived-mode-p 'shell-mode)
+             (marker-position comint-last-input-start)
+             (marker-position comint-last-input-end))
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (widen)
+          (narrow-to-region comint-last-input-start comint-last-input-end)
+          (goto-char (point-min))
+          (let ((case-fold-search nil))
+            (when (looking-at
+                   (rx (* blank) (opt "export" (+ blank))
+                       (group (or "PS1" "PROMPT_COMMAND") (opt "+") "=")))
+              (goto-char (match-end 0))
+              (setq emacsvox-comint--last-prompt
+                    (and (equal (match-string 1) "PS1=")
+                         (looking-at (rx (group (any "'\""))
+                                         (group (* (not (any "'\"\\\n"))))
+                                         (backref 1) (* blank) (or eol ";")))
+                         (let ((prompt (match-string-no-properties 2)))
+                           (and (emacsvox-comint--full-prompt-match-p prompt)
+                                prompt)))))))))))
+
 (defun emacsvox--advice-comint-send-input-after (&rest _)
   "Flush speech and cue an interactively submitted Comint input."
+  (emacsvox-comint--check-prompt-change)
   (setq emacsvox-comint--prompt-awaiting-padding nil
         emacsvox-comint--read-next-prompt nil)
   (when (ems-interactive-p 'comint-send-input)
