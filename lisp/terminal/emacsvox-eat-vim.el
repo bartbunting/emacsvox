@@ -798,10 +798,6 @@ STATUS supplies an already parsed ruler when available."
   "Present verified removed TEXT using the ordinary character or text feedback."
   (list 'deletion (if (length= text 1) (aref text 0)
                     (string-trim-right (emacsvox-eat--deleted-text-content text '(:action delete))))))
-(defvar emacsvox-eat--last-status-text)
-(defvar emacsvox-eat--last-likely-focus)
-(defvar emacsvox-eat--last-focus-presentation-identity)
-(defvar emacsvox-eat--update-serial)
 
 (defun emacsvox-eat--vim-blank-row (&optional location inspection)
   "Present the configured empty-line cue, optionally speaking LOCATION.
@@ -1914,7 +1910,7 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
                         (`(,(pred (equal mode)) ,(pred (equal position)) ,anchor) anchor))
                     position)))))))
     (when announcement
-      (setq emacsvox-eat--last-status-text announcement)
+      (emacsvox-eat--retain-status announcement)
       (when (and (or automatic keys) (not row-mode) (not (and wrapped-search feedback)))
         (when-let* ((automatic) ((not (eq emacsvox-eat-verbosity 'terse)))
                     (reply (emacsvox-eat--vim-shell-output screen (plist-get to :continue-row) command)))
@@ -1945,10 +1941,8 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
                            :column-start (or (car (plist-get after :window)) 0) :confidence 'medium
                            :generation (plist-get screen :generation) :screen-serial emacsvox-eat--update-serial
                            :identity identity)))
-         (setq emacsvox-eat--last-likely-focus focus)
-         (setf (plist-get diff :likely-focus) focus)
-         (when (or row-mode (not (equal identity emacsvox-eat--last-focus-presentation-identity)))
-           (setq emacsvox-eat--last-focus-presentation-identity identity)
+         (emacsvox-eat--retain-focus diff focus)
+         (when (emacsvox-eat--claim-focus identity row-mode)
            (if (string-blank-p (plist-get after :line)) (emacsvox-eat--vim-blank-row row-mode)
              (emacsvox-eat--vim-say (if row-mode (concat row-mode ". " text) text) 'navigation)))))
       ('copy (emacsvox-eat--vim-say (nth 1 feedback) 'edit 'mark-object))

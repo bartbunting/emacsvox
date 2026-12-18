@@ -34,6 +34,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-eat-feedback)
 (require 'emacsvox-preamble)
 (require 'emacsvox-eat-capture)
 (require 'emacsvox-eat-action)
@@ -104,8 +105,8 @@ Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
 (defvar-local emacsvox-eat--latest-output-row nil
   "Last complete line in the pending burst when sampling running output.")
 
-(defvar-local emacsvox-eat--last-running-update nil
-  "Time of the last sampled line for this command.")
+(defvar-local emacsvox-eat--output-series 0
+  "Identity of output collected continuously since the last input boundary.")
 
 (defvar-local emacsvox-eat--unfinished-output nil
   "Cached unfinished output: bounded redacted text, truncation flag, end marker.")
@@ -115,9 +116,6 @@ Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
 
 (defvar-local emacsvox-eat--output-continuity-lost-p nil
   "Non-nil when the pending burst can no longer be collected as appended output.")
-
-(defvar-local emacsvox-eat--last-decision nil
-  "Fixed reason for the latest EAT speech decision, without terminal text.")
 
 (defvar-local emacsvox-eat--submitted-menu nil
   "Question marker, expected rendered answer and deadline for a submitted menu.")
@@ -171,7 +169,7 @@ Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
 With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--forget-progress-tail)
-  (setq emacsvox-eat--last-running-update nil)
+  (cl-incf emacsvox-eat--output-series)
   (when (markerp emacsvox-eat--output-frontier)
     (set-marker emacsvox-eat--output-frontier nil))
   (when emacsvox-eat--foreground-start
@@ -243,8 +241,7 @@ A SUBMIT can arrive before the terminal echoes a preceding paste.
 INSERT means more input may extend the last pasted row."
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--cancel-submission)
-  (setq emacsvox-eat--last-decision nil
-        emacsvox-eat--last-running-update nil)
+  (cl-incf emacsvox-eat--output-series)
   (emacsvox-eat--forget-progress-tail)
   (emacsvox-eat--clear-unfinished-output)
   ;; Another key can arrive before the program finishes echoing protected
@@ -718,18 +715,6 @@ An unfinished row or a marked prompt keeps its explanation in Latest mode."
                   (when observed '(:output-observed t))
                   (when text (list :collected-output text))
                   (when latest '(:running-output t))))))
-
-(defun emacsvox-eat--diagnose-output (decision reason)
-  "Record content-free output DECISION and REASON when diagnostics are enabled.
-These adapter decisions establish neither successful transport nor playback."
-  ;; Collection can be ineligible on every alternate-screen refresh.
-  ;; Preserve the last meaningful result across those routine checks.
-  (unless (memq reason '(collection-ineligible no-ordinary-output))
-    (setq emacsvox-eat--last-decision reason))
-  (emacsvox-aural-diagnostic-log-event
-   'eat-output-decision :decision decision :reason reason
-   :terminal-id emacsvox-eat--terminal-id
-   :generation emacsvox-eat--generation :update-serial emacsvox-eat--update-serial))
 
 (defun emacsvox-eat--output-wrap-p (newline width)
   "Return non-nil when the rendered row at NEWLINE wrapped at WIDTH.

@@ -35,17 +35,12 @@
 (require 'emacsvox-eat-render)
 (require 'emacsvox-eat-focus)
 (eval-when-compile (require 'cl-lib))
-(defvar eat-terminal)
 
-;; Core owns settings, lifecycle identities and foreground eligibility.
+;; The entry point supplies user preferences.
 (defvar emacsvox-eat-prompt-feedback)
 (defvar emacsvox-eat-verbosity)
 (defvar emacsvox-eat-running-output)
 (defvar emacsvox-eat-monitor-background-output)
-(defvar emacsvox-eat--recent-input)
-(declare-function emacsvox-eat--cancel-deletion "emacsvox-eat-input" ())
-(declare-function eat-term-parameter "eat" (terminal parameter))
-
 (defconst emacsvox-eat--status-minimum-interval 1.5
   "Minimum seconds between automatic in-progress terminal status updates.")
 
@@ -58,20 +53,11 @@
 (defconst emacsvox-eat--background-cue-minimum-interval 5.0
   "Minimum seconds between cues for one monitored background terminal.")
 
-(defvar-local emacsvox-eat--last-status-text nil
-  "Latest conservatively classified terminal status or progress row.")
-
 (defvar-local emacsvox-eat--last-status-spoken-at 0.0
   "Time at which automatic EAT status speech was most recently submitted.")
 
-(defvar-local emacsvox-eat--last-bell-at nil
-  "Time at which EAT most recently delivered a terminal bell.")
-
 (defvar-local emacsvox-eat--last-bell-spoken-at nil
   "Time at which Emacsvox most recently announced an EAT terminal bell.")
-
-(defvar-local emacsvox-eat--last-metadata-change nil
-  "Latest bounded title or working-directory change retained for review.")
 
 (defvar-local emacsvox-eat--last-metadata-spoken-at nil
   "Time at which EAT metadata was most recently announced automatically.")
@@ -82,7 +68,11 @@
 (defvar-local emacsvox-eat--last-background-cue-at nil
   "Time at which monitored background output most recently played a cue.")
 
-(defvar emacsvox-eat--last-focus-presentation-identity)
+(defvar-local emacsvox-eat--last-focus-presentation-identity nil
+  "Identity of the most recently spoken terminal focus object.")
+
+(defvar-local emacsvox-eat--last-running-update nil
+  "Output series and time of its last sampled line.")
 
 (defun emacsvox-eat--facts (role event &optional operation properties)
   "Return terminal command-interaction facts for ROLE and EVENT.
@@ -145,14 +135,41 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
      (emacsvox-eat--terminal-delivery-key 'main-navigation))
     t))
 
+(defun emacsvox-eat--reset-feedback (boundary)
+  "Release review and presentation state invalidated by BOUNDARY."
+  (emacsvox-eat--forget-feedback boundary)
+  (setq emacsvox-eat--last-focus-presentation-identity nil)
+  (when (memq boundary '(screen protected process))
+    (setq emacsvox-eat--last-status-spoken-at 0.0))
+  (when (memq boundary '(protected process))
+    (setq emacsvox-eat--last-metadata-spoken-at nil
+          emacsvox-eat--last-running-update nil))
+  (when (eq boundary 'process) (setq emacsvox-eat--last-bell-spoken-at nil)))
+
+(defun emacsvox-eat--discard-stale-focus ()
+  "Allow a new announcement when the old focus is no longer present."
+  (when (emacsvox-eat--retire-stale-focus)
+    (setq emacsvox-eat--last-focus-presentation-identity nil)))
+
+(defun emacsvox-eat--retain-screen-change (diff snapshot)
+  "Retain DIFF at SNAPSHOT and release the previous focus if it changed."
+  (emacsvox-eat--remember-screen-change diff snapshot)
+  (unless (equal (plist-get emacsvox-eat--last-likely-focus :identity)
+                 emacsvox-eat--last-focus-presentation-identity)
+    (setq emacsvox-eat--last-focus-presentation-identity nil)))
+
+(defun emacsvox-eat--claim-focus (identity &optional repeat)
+  "Accept IDENTITY for speech if it changed or REPEAT is requested."
+  (when (or repeat (not (equal identity emacsvox-eat--last-focus-presentation-identity)))
+    (setq emacsvox-eat--last-focus-presentation-identity identity)
+    t))
+
 (defun emacsvox-eat--present-likely-focus (focus)
   "Present non-repeated FOCUS as replaceable terminal navigation."
   (let ((identity (plist-get focus :identity)))
     (when (and (emacsvox-eat--automatic-focus-p focus)
                identity
-               (not
-                (equal identity
-                       emacsvox-eat--last-focus-presentation-identity)))
+               (emacsvox-eat--claim-focus identity))
       (emacsvox-eat--diagnose-output 'presentation-selected 'focus)
       (emacsvox-eat--submit
        (format
@@ -164,7 +181,6 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
         'command-output 'focus-entered 'output-navigation)
        'navigation nil 'replaceable
        (emacsvox-eat--terminal-delivery-key 'focus))
-      (setq emacsvox-eat--last-focus-presentation-identity identity)
       t)))
 
 (defun emacsvox-eat--present-reader-results (results entering)
@@ -202,67 +218,6 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
         :facts facts :module 'eat :occasion 'continuous :lane 'main
         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'item)))))))
 
-(defun emacsvox-eat--status-text-p (text)
-  "Return non-nil when terminal TEXT has conservative status syntax."
-  (let ((case-fold-search t))
-    (or
-     (string-match-p
-      (concat
-       "[0-9]+\\(?:\\.[0-9]+\\)?%"
-       "\\|\\_<\\(?:progress\\|loading\\|downloading"
-       "\\|uploading\\|processing\\|complete\\|completed"
-       "\\|done\\|failed\\|error\\)\\_>")
-      text)
-     (string-match-p "\\`[[:space:]]*--.+--[[:space:]]*\\'" text))))
-
-(defun emacsvox-eat--status-row (diff snapshot)
-  "Return a conservative automatic main-screen status from DIFF at SNAPSHOT."
-  (when (and (plist-get diff :text-changed)
-             (not (plist-get diff :user-input))
-             (not (plist-get diff :size-changed))
-             (not (plist-get diff :alternate-screen-changed))
-             (not (plist-get snapshot :alternate-screen)))
-    (when-let* ((change (plist-get diff :row-change))
-                (cursor-row (plist-get snapshot :cursor-row))
-                (old-rows (plist-get change :old-rows))
-                (new-rows (plist-get change :new-rows))
-                ((= (length old-rows) 1))
-                ((= (length new-rows) 1))
-                ((= (plist-get change :start) cursor-row))
-                (row (car new-rows))
-                ((emacsvox-eat--status-text-p row)))
-      row)))
-
-(defun emacsvox-eat--application-status-row (diff snapshot)
-  "Return a styled bottom-row application status retained for review.
-Unlike `emacsvox-eat--status-row', this never authorizes automatic speech."
-  (when (and (plist-get diff :text-changed)
-             (not (plist-get diff :size-changed))
-             (not (plist-get diff :alternate-screen-changed))
-             (plist-get snapshot :alternate-screen))
-    (when-let* ((change (plist-get diff :row-change))
-                (old-rows (plist-get change :old-rows))
-                (new-rows (plist-get change :new-rows))
-                ((= (length old-rows) 1))
-                ((= (length new-rows) 1))
-                (row-index (plist-get change :start))
-                ((= row-index (1- (length (plist-get snapshot :rows)))))
-                ((not (equal row-index (plist-get snapshot :cursor-row))))
-                (row (car new-rows))
-                ((emacsvox-eat--status-text-p row))
-                ((seq-some
-                  (lambda (region)
-                    (<= (plist-get region :row-start)
-                        row-index
-                        (plist-get region :row-end)))
-                  (emacsvox-eat--highlight-regions snapshot))))
-      row)))
-
-(defun emacsvox-eat--retained-status-row (diff snapshot)
-  "Return a conservative status from DIFF at SNAPSHOT for explicit review."
-  (or (emacsvox-eat--status-row diff snapshot)
-      (emacsvox-eat--application-status-row diff snapshot)))
-
 (defun emacsvox-eat--final-status-p (text)
   "Return non-nil when status TEXT describes completion or failure."
   (let ((case-fold-search t))
@@ -277,7 +232,7 @@ Unlike `emacsvox-eat--status-row', this never authorizes automatic speech."
 (defun emacsvox-eat--present-status (text)
   "Retain and, when due, present terminal status TEXT."
   (let ((now (float-time)))
-    (setq emacsvox-eat--last-status-text text)
+    (emacsvox-eat--retain-status text)
     (when (and (not (emacsvox-eat--progress-bar-p text))
                (or (emacsvox-eat--final-status-p text)
                    (>= (- now emacsvox-eat--last-status-spoken-at)
@@ -289,13 +244,6 @@ Unlike `emacsvox-eat--status-row', this never authorizes automatic speech."
          (emacsvox-eat--facts 'command-output 'command-output-received)
          'continuous nil 'replaceable
          (emacsvox-eat--terminal-delivery-key 'status))))))
-
-(defun emacsvox-eat--prompt-status-text (status)
-  "Return a content-free description of EAT prompt STATUS."
-  (pcase status
-    ('running "Shell command running")
-    ('success "Shell command succeeded")
-    ('failure "Shell command failed")))
 
 (defun emacsvox-eat--present-prompt-status (diff)
   "Present the conservative automatic shell prompt status represented by DIFF.
@@ -319,18 +267,6 @@ terminal verbosity after observed command activity."
          (emacsvox-eat--facts 'command-interaction 'operation-completed)
          'state-change 'task-done))))))
 
-(defun emacsvox-eat--metadata-change (diff snapshot)
-  "Return bounded changed terminal metadata from DIFF and SNAPSHOT."
-  (when (or (plist-get diff :title-changed)
-            (plist-get diff :cwd-changed))
-    (list
-     :generation (plist-get snapshot :generation)
-     :observed-at (float-time)
-     :title-changed (not (null (plist-get diff :title-changed)))
-     :title (plist-get snapshot :title)
-     :cwd-changed (not (null (plist-get diff :cwd-changed)))
-     :cwd (plist-get snapshot :cwd))))
-
 (defun emacsvox-eat--metadata-lines (diff snapshot)
   "Return human descriptions of metadata changed in DIFF at SNAPSHOT."
   (let (lines)
@@ -349,11 +285,6 @@ terminal verbosity after observed command activity."
          "Working directory unavailable")
        lines))
     (nreverse lines)))
-
-(defun emacsvox-eat--retain-metadata-change (diff snapshot)
-  "Retain bounded terminal metadata changed in DIFF at SNAPSHOT."
-  (when-let* ((change (emacsvox-eat--metadata-change diff snapshot)))
-    (setq emacsvox-eat--last-metadata-change change)))
 
 (defun emacsvox-eat--present-metadata-change (diff snapshot)
   "Present verbose terminal metadata changed in DIFF at SNAPSHOT when due."
@@ -390,6 +321,15 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
      'state-change
      (if entered-p 'open-object 'close-object))))
 
+(defun emacsvox-eat--acknowledge-background-output ()
+  "Release the unread count and the previous background cue."
+  (setq emacsvox-eat--unread-output-count 0
+        emacsvox-eat--last-background-cue-at nil))
+
+(defun emacsvox-eat--count-background-burst ()
+  "Count one unread burst, retaining no terminal content."
+  (setq emacsvox-eat--unread-output-count (min most-positive-fixnum (1+ emacsvox-eat--unread-output-count))))
+
 (defun emacsvox-eat--cue-background-output ()
   "Play a bounded content-free cue for monitored background output."
   (let ((now (float-time)))
@@ -415,8 +355,7 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
          (format "%d unread terminal output bursts" count))
        (emacsvox-eat--facts 'command-interaction 'object-changed)
        'notification)
-      (setq emacsvox-eat--unread-output-count 0
-            emacsvox-eat--last-background-cue-at nil))))
+      (emacsvox-eat--acknowledge-background-output))))
 
 (defun emacsvox-eat--present-command-output (content running)
   "Present ordinary CONTENT, throttling only sampled RUNNING updates."
@@ -424,10 +363,10 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
     (cond
      ((and running (eq emacsvox-eat-running-output 'latest))
       (let ((now (float-time)))
-        (if (and emacsvox-eat--last-running-update
-                 (< (- now emacsvox-eat--last-running-update) emacsvox-eat--status-minimum-interval))
+        (if (and (eql (car emacsvox-eat--last-running-update) emacsvox-eat--output-series)
+                 (< (- now (cdr emacsvox-eat--last-running-update)) emacsvox-eat--status-minimum-interval))
             (emacsvox-eat--diagnose-output 'retained 'running-output-throttled)
-          (setq emacsvox-eat--last-running-update now)
+          (setq emacsvox-eat--last-running-update (cons emacsvox-eat--output-series now))
           (emacsvox-eat--submit content facts 'continuous nil 'replaceable
                                  (emacsvox-eat--terminal-delivery-key 'running-output)))))
      ((eq emacsvox-eat-running-output 'all)
@@ -441,52 +380,18 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
   (when-let* ((content (emacsvox-eat--command-output rows t)))
     (emacsvox-eat--present-command-output content t)))
 
-(defun emacsvox-eat--observe-bell (terminal)
-  "Record and, when appropriate, announce a bell from TERMINAL.
-The terminal's original bell callback has already run."
-  (when-let* ((buffer
-               (ignore-errors
-                 (eat-term-parameter terminal 'emacsvox-eat-buffer)))
-              ((buffer-live-p buffer)))
-    (with-current-buffer buffer
-      (when (eq terminal eat-terminal)
-        (let ((now (float-time)))
-          (setq emacsvox-eat--last-bell-at now
-                ;; A bell is its own input response; do not also speak the
-                ;; adjacent prompt character through legacy echo feedback.
-                emacsvox-eat--recent-input nil)
-          ;; A bell can be the terminal's complete response to deletion at an
-          ;; input boundary.  Do not add a later ambiguous-deletion cue.
-          (emacsvox-eat--cancel-deletion)
-          (when (and (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--interpretation-paused)
-                     (emacsvox-eat--selected-buffer-p)
-                     (emacsvox-eat--following-live-p)
-                     (or (null emacsvox-eat--last-bell-spoken-at)
-                         (>= (- now emacsvox-eat--last-bell-spoken-at)
-                             emacsvox-eat--bell-minimum-interval)))
-            (setq emacsvox-eat--last-bell-spoken-at now)
-            ;; EAT's original callback already provides the configured bell.
-            ;; Keep the semantic event available for optional spoken labels,
-            ;; without adding default speech or a second compatibility cue.
-            (emacsvox-aural-submit-actions
-             :facts
-             (emacsvox-eat--facts 'command-interaction 'command-terminal-bell)
-             :module 'eat :occasion 'notification)))))))
-
-(defun emacsvox-eat--ring-bell (terminal)
-  "Preserve TERMINAL's original bell callback, then notify Emacsvox safely."
-  (let ((original
-         (ignore-errors
-           (eat-term-parameter
-            terminal 'emacsvox-eat-original-ring-bell-function))))
-    (prog1
-        (when (and (functionp original)
-                   (not (eq original #'emacsvox-eat--ring-bell)))
-          (funcall original terminal))
-      ;; Accessibility feedback must never break terminal escape processing.
-      (condition-case nil
-          (emacsvox-eat--observe-bell terminal)
-        (error nil)))))
+(defun emacsvox-eat--present-bell (now)
+  "Offer the terminal bell observed at NOW for optional spoken labels.
+EAT's original callback already provides the configured bell."
+  (when (and (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--interpretation-paused)
+             (emacsvox-eat--selected-buffer-p)
+             (emacsvox-eat--following-live-p)
+             (or (null emacsvox-eat--last-bell-spoken-at)
+                 (>= (- now emacsvox-eat--last-bell-spoken-at) emacsvox-eat--bell-minimum-interval)))
+    (setq emacsvox-eat--last-bell-spoken-at now)
+    (emacsvox-aural-submit-actions
+     :facts (emacsvox-eat--facts 'command-interaction 'command-terminal-bell)
+     :module 'eat :occasion 'notification)))
 
 (provide 'emacsvox-eat-presentation)
 ;;; emacsvox-eat-presentation.el ends here

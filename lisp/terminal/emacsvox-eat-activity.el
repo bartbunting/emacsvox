@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-render)
+(require 'emacsvox-eat-presentation)
 (require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
@@ -40,7 +41,8 @@
 (eval-when-compile (require 'cl-lib))
 
 (defvar emacsvox-eat-verbosity)
-(declare-function emacsvox-eat--unconfirmed-entry "emacsvox-eat-core" (action))
+(defvar emacsvox-eat-application-profile)
+
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
@@ -131,6 +133,15 @@
                          'view)
                         ((memq operation '(launch edit)) 'completion))
          :expiry (unless (eq operation 'launch) 'activity-unconfirmed))))
+
+(defun emacsvox-eat--unconfirmed-entry (action)
+  "Announce the screen once if ACTION expires before a confirmed result."
+  (when (and (plist-get action :entry)
+             (eq emacsvox-eat-application-profile 'terminal)
+             (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--interaction-interrupted)
+             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+             (emacsvox-eat--automatic-eligible-p))
+    (emacsvox-eat--present-alternate-screen-transitions '(t))))
 
 (defun emacsvox-eat--activity-expired (action)
   "Retain the reason for expiring ACTION and finish a deferred entry."
