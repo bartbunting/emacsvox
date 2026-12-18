@@ -34,6 +34,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-preamble)
 (require 'emacsvox-eat-capture)
 (require 'emacsvox-eat-action)
 (require 'emacsvox-eat-shell)

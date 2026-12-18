@@ -104,7 +104,7 @@ If COMMAND is given, require it between the prompt and the cursor.
 SENDING means the caller may send input based on the result.
 Require an unobstructed row.  A divider or text beyond the cursor
 could belong to another pane."
-  (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
+  (when-let* (((emacsvox-eat--visible-cursor-p screen))
               ((not (plist-get screen :cursor-past-margin)))
               (row (plist-get screen :cursor-row))
               (input (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows))))
@@ -128,7 +128,7 @@ could belong to another pane."
 (defun emacsvox-eat--shell-input-start (screen)
   "Return the character offset after the shell prompt in SCREEN's cursor row.
 Unlike a submitted command the cursor can be in the middle of the row."
-  (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
+  (when-let* (((emacsvox-eat--visible-cursor-p screen))
               ((not (plist-get screen :activity)))
               ((not (plist-get screen :activity-exit)))
               (row (plist-get screen :cursor-row))

@@ -666,7 +666,7 @@ identifies a delivered key."
               ((eq (plist-get raw :alternate-screen) (plist-get before :alternate-screen)))
               ((equal (plist-get raw :generation) (plist-get before :generation)))
               ((equal (plist-get raw :size) (plist-get before :size)))
-              ((not (eq (plist-get raw :cursor-type) :invisible)))
+              ((emacsvox-eat--visible-cursor-p raw))
               (origin (or (plist-get request :origin) (plist-get prior :origin)))
               ((eq (caaar origin) 'screen))
               (control (emacsvox-eat--gnu-screen-control raw new before origin prior request now)))

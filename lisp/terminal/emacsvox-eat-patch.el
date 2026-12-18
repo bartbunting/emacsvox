@@ -44,7 +44,7 @@
   (when-let* ((rows (plist-get screen :rows))
               (y (plist-get screen :cursor-row))
               ((<= (plist-get area :top) y (1- (plist-get area :bottom))))
-              ((not (eq (plist-get screen :cursor-type) :invisible)))
+              ((emacsvox-eat--visible-cursor-p screen))
               (width (car (plist-get screen :size)))
               (line (nth y rows))
               (column (if (plist-get screen :cursor-past-margin) width (plist-get screen :cursor-column)))

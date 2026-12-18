@@ -42,6 +42,7 @@
 (defvar-local emacsvox-eat--mux-request nil
   "Most recent delivered action in a recognised multiplexer window.")
 
+(declare-function tts-char-to-speech "tts-speak" (char))
 (declare-function ems-canonicalize-key-description "emacsvox-advice-help" (desc))
 
 (defun emacsvox-eat--mux-current-request ()
@@ -53,7 +54,8 @@
 (defun emacsvox-eat--mux-key-name (key)
   "Name a printed KEY with the ordinary Emacsvox key reader."
   (cond ((fboundp 'ems-canonicalize-key-description) (ems-canonicalize-key-description key))
-        ((length= key 1) (string-trim (tts-char-to-speech (aref key 0))))
+        ((and (length= key 1) (fboundp 'tts-char-to-speech))
+         (string-trim (tts-char-to-speech (aref key 0))))
         (t key)))
 
 (defun emacsvox-eat--pane-screen (screen layer &optional purpose)

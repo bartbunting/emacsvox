@@ -116,6 +116,26 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
     (propertize
      " " 'display (list '(margin left-margin) indicator))))
 
+(ert-deftest emacsvox-eat-readers-without-terminal-or-speech ()
+  "Run the display examples in an isolated Emacs without any adapter."
+  (let* ((lisp (file-name-directory (locate-library "emacsvox-preamble")))
+         (process-environment (copy-sequence process-environment)))
+    (setenv "EMACSLOADPATH" nil)
+    (with-temp-buffer
+      (let ((status
+             (call-process
+              (expand-file-name invocation-name invocation-directory) nil t nil
+              "-Q" "--batch" "-L" (expand-file-name "terminal" lisp)
+              "--eval" "(setq load-prefer-newer t)"
+              "-l" (expand-file-name "../test/emacsvox-eat-reader-tests.el" lisp)
+              "--eval"
+              (prin1-to-string
+               '(dolist (feature '(eat emacsvox-eat emacsvox-eat-capture emacsvox-eat-presentation
+                                       emacsvox-preamble emacsvox-aural-schemes tts-speak))
+                  (when (featurep feature) (error "Display readers loaded %s" feature))))
+              "-f" "ert-run-tests-batch-and-exit")))
+        (unless (eq status 0) (ert-fail (buffer-string)))))))
+
 (ert-deftest emacsvox-eat-observers-compiled-before-eat-installation ()
   "A build without optional EAT must still attach to a later terminal."
   (let* ((directory (make-temp-file "eat-compile-" t))

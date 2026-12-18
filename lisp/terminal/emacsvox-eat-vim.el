@@ -511,7 +511,7 @@ one.  A mode label or a line of example text can appear in any document."
          (width (car (plist-get screen :size)))
          (line (nth bottom (plist-get screen :rows))))
     (and cursor line (<= (plist-get area :top) cursor bottom)
-         (not (eq (plist-get screen :cursor-type) :invisible))
+         (emacsvox-eat--visible-cursor-p screen)
          (or (and (< cursor bottom)
                   (or (and (emacsvox-eat--vim-read-ruler line)
                            (emacsvox-eat--vim-ruler-position-p line (match-beginning 0) width))

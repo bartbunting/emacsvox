@@ -38,6 +38,7 @@
 (eval-when-compile (require 'cl-lib))
 
 ;; Observation and presentation state is initialized and cleared by core.
+(declare-function tts-char-to-speech "tts-speak" (char))
 (defvar emacsvox-eat--alternate-screen-output)
 (defvar emacsvox-eat--update-serial)
 
@@ -595,7 +596,7 @@ resulting rendered input or history row without its observed prompt prefix."
                  (and (plist-get snapshot :alternate-screen) (eq character ?\n)))
              "End of terminal row")
             (character
-             (or (tts-char-to-speech character)
+             (or (and (fboundp 'tts-char-to-speech) (tts-char-to-speech character))
                  (char-to-string character)))))))
       ((or 'up 'down)
        (when-let* ((rows (plist-get snapshot :rows))

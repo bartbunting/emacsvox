@@ -53,7 +53,7 @@
 (defun emacsvox-eat--pager-document (screen area)
   "Return the document when the cursor is on the prompt row of AREA in SCREEN."
   (when-let* (((plist-get screen :alternate-screen))
-              ((not (eq (plist-get screen :cursor-type) :invisible)))
+              ((emacsvox-eat--visible-cursor-p screen))
               (rows (plist-get screen :rows))
               (row (plist-get screen :cursor-row))
               ((and (= (length rows) (cdr (plist-get screen :size)))

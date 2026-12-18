@@ -186,7 +186,7 @@ copy-mode search retains the view to return to when it closes."
 (defun emacsvox-eat--tmux-status-control (screen row prior request)
   "Find a prompt replacing ROW of SCREEN in response to PRIOR or REQUEST."
   (when-let* (((eq row (plist-get screen :cursor-row)))
-              ((not (eq (plist-get screen :cursor-type) :invisible)))
+              ((emacsvox-eat--visible-cursor-p screen))
               (line (emacsvox-eat--tmux-status-line screen row))
               (text (string-trim-right line)))
     (or (emacsvox-eat--tmux-confirmation text)
@@ -297,7 +297,7 @@ key in REQUEST, even if leaving copy mode makes no visible change."
   "Identify a tmux scroll VIEW reached from PRIOR or by REQUEST.
 Use OUTER to verify the active pane.  The default help list is also recognisable
 when speech resumes after the list was opened."
-  (when-let* (((not (eq (plist-get view :cursor-type) :invisible)))
+  (when-let* (((emacsvox-eat--visible-cursor-p view))
               (rows (plist-get view :rows))
               (y (plist-get view :cursor-row))
               (top (if (plist-get view :layout) 0 (plist-get (emacsvox-eat--application-area view) :top)))

@@ -185,5 +185,17 @@
     (should (eq (plist-get views :active) (plist-get result :active)))
     (should-not (plist-get (plist-get result :active) :mux-control))))
 
+(ert-deftest emacsvox-eat-reader-unknown-cursor-does-not-confirm-a-control ()
+  "A row and column alone cannot confirm a visible prompt or a hidden chooser."
+  (let* ((question (format "%-40s" "kill-pane 0? (y/n)"))
+         (raw (emacsvox-eat-reader-test--view (list "host$ " "" question) 2 18)))
+    (should (emacsvox-eat--tmux-status-control raw 2 nil nil))
+    (dolist (state '(nil :unknown))
+      (let ((view (plist-put (copy-sequence raw) :cursor-type state)))
+        (should-not (emacsvox-eat--tmux-status-control view 2 nil nil))
+        (should-not (emacsvox-eat--tmux-list view nil '(:command windows)))
+        (should-not (emacsvox-eat--alternate-prompt
+                     (plist-put (emacsvox-eat-reader-test--view '("host$ ")) :cursor-type state)))))))
+
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here

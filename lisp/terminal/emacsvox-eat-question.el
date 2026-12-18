@@ -44,7 +44,7 @@ Keep a word break in the last cell.  Longer runs can be pane padding."
   "Return the end of an unanswered question on the cursor row of SCREEN.
 Require a space for the answer after a question, field label or choice.
 Ignore padding beyond the cursor, but never read an answer there."
-  (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
+  (when-let* (((emacsvox-eat--visible-cursor-p screen))
               (width (car (plist-get screen :size)))
               (row (plist-get screen :cursor-row))
               (rows (plist-get screen :rows))

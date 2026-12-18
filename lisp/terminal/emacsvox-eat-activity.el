@@ -237,7 +237,7 @@ Check the exact prefix in OLD, the known calling prompt and the cursor
 in NEW. Retain the offset while typing at this prompt. OPERATION must
 be a cancellation for the first such redraw of ACTIVITY."
   (when-let* ((row (plist-get new :cursor-row))
-              ((not (eq (plist-get new :cursor-type) :invisible)))
+              ((emacsvox-eat--visible-cursor-p new))
               ((equal (plist-get old :size) (plist-get new :size)))
               (prior (nth row (plist-get old :rows)))
               (line (nth row (plist-get new :rows)))

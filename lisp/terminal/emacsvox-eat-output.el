@@ -83,17 +83,24 @@ Keep plain percentages, completion messages and questions audible."
       (if (or (< character 32) (= character 127)) ?\s character))
     (string-to-list (substring-no-properties row)))))
 
-(unless (gethash 'eat-separator-content emacsvox-aural-module-fragment-registry)
-  (emacsvox-aural-register-module-fragment
-   'eat
-   '(:schema-version 1
-     :id eat-separator-content
-     :summary "Keep terminal separator placeholders silent"
-     :rules
-     ((:id eat-separator-silent-content
-       :match (:module eat :line-condition separator)
-       :render (:content (:speak nil)))))
-   :source "emacsvox-eat-output"))
+(defvar emacsvox-aural-module-fragment-registry)
+(defvar emacsvox-aural-source-transform-function)
+(declare-function emacsvox-aural-register-module-fragment "emacsvox-aural-schemes"
+                  (module data &rest options))
+
+;; Data-only readers need row limits without starting a speech session.
+(with-eval-after-load 'emacsvox-aural-schemes
+  (unless (gethash 'eat-separator-content emacsvox-aural-module-fragment-registry)
+    (emacsvox-aural-register-module-fragment
+     'eat
+     '(:schema-version 1
+       :id eat-separator-content
+       :summary "Keep terminal separator placeholders silent"
+       :rules
+       ((:id eat-separator-silent-content
+         :match (:module eat :line-condition separator)
+         :render (:content (:speak nil)))))
+     :source "emacsvox-eat-output")))
 
 (defun emacsvox-eat--separator-row-p (row)
   "Return non-nil for a horizontal Unicode rule or box edge in ROW.

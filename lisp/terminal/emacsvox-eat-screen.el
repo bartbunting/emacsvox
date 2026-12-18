@@ -31,10 +31,18 @@
 
 ;;; Code:
 
-(require 'emacsvox-preamble)
+(require 'seq)
+(require 'subr-x)
 (eval-when-compile (require 'cl-lib))
+
 (defconst emacsvox-eat--maximum-metadata-characters 256
   "Maximum characters retained from one terminal metadata value.")
+
+(defun emacsvox-eat--visible-cursor-p (view)
+  "Whether VIEW reports a visible cursor.
+Adapters without visibility information use nil or `:unknown'.  Such
+a cursor confirms neither a visible input field nor a hidden menu."
+  (not (memq (plist-get view :cursor-type) '(nil :unknown :invisible))))
 
 (defun emacsvox-eat--split-screen-rows (text)
   "Split terminal TEXT into rows while preserving empty rows."

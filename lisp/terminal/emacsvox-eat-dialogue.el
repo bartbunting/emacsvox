@@ -192,7 +192,7 @@ Exclude the field from the title, the list and the shell result."
               (emacsvox-eat--dialogue-field line column heading))
              ((and (not start) (< row buttons) (not (string-blank-p line)))
               (cond
-               ((or field-row (not (eq (plist-get screen :cursor-type) :invisible))
+               ((or field-row (emacsvox-eat--visible-cursor-p screen)
                     (string-match-p (rx (>= 2 "_") (* blank) string-end) line))
                 (emacsvox-eat--dialogue-field line column heading))
                ((emacsvox-eat--dialogue-list-row-p line column)
