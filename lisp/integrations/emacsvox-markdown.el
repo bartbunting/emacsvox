@@ -214,6 +214,9 @@ For LINE reading, identify a Setext underline without repeating its title."
 
 (defun emacsvox-markdown--submit-text (text facts occasion &optional context icons)
   "Submit TEXT under FACTS and OCCASION with optional line CONTEXT and ICONS."
+  (when (and (eq (plist-get facts :role) 'heading)
+             (memq occasion '(navigation inspection)))
+    (setq text (emacsvox-markdown--identify-heading text)))
   ;; An inline icon starts a new presentation object.  Only the first
   ;; object enters the line, but the entire task retains its state.
   (when (and (eq (plist-get facts :role) 'markdown-task)
@@ -476,6 +479,13 @@ The same parser finds YAML metadata, which has no code fence."
 (defun emacsvox-markdown--heading-start (heading)
   "Return the start of HEADING from its title or its Setext underline."
   (line-beginning-position (if (plist-get heading :underline) 0 1)))
+
+(defun emacsvox-markdown--identify-heading (text &optional heading)
+  "Identify the title and underline of HEADING as one object in TEXT."
+  (emacsvox-speak--line-object
+   text (list 'markdown-heading
+              (emacsvox-markdown--heading-start
+               (or heading (emacsvox-markdown--heading-data))))))
 
 (defun emacsvox-markdown--heading-view (heading)
   "Return the current Outline view of HEADING.
@@ -1484,6 +1494,10 @@ The context command delegates to the same reference and footnote commands."
   "Perform RUN and report the resulting view of TARGET once."
   (let ((before (unless (eq target 'document)
                   (emacsvox-markdown--heading-view target))))
+    ;; From a Setext underline, Markdown Mode can search backward
+    ;; past its own title and fold an earlier section.
+    (when (and (consp target) (plist-get target :underline))
+      (goto-char (emacsvox-markdown--heading-start target)))
     (prog1 (let ((emacsvox-speak-messages nil)) (funcall run))
       (if (eq target 'document) (emacsvox-markdown--cycle-document)
         (let* ((heading (emacsvox-markdown--heading-data))
@@ -1495,9 +1509,8 @@ The context command delegates to the same reference and footnote commands."
                              ((eq after 'headings-only) "Child headings")
                              (t "All text"))))
           (emacsvox-aural-submit
-           (emacsvox-speak--line-object
-            (concat (emacsvox-markdown--get-heading-info) " " description)
-            (list 'markdown-heading (emacsvox-markdown--heading-start heading)))
+           (emacsvox-markdown--identify-heading
+            (concat (emacsvox-markdown--get-heading-info) " " description) heading)
            :module 'markdown :occasion 'state-change
            :delivery-policy 'replaceable :interruption-policy 'lane
            :facts (emacsvox-markdown-facts-at-point
