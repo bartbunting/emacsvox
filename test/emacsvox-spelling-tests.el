@@ -61,7 +61,8 @@
       (dolist (case '((voice-smoothen t "smoothen")
                       (voice-smoothen nil "default")
                       (voice-animate t "animate")
-                      (inaudible t nil)))
+                      (inaudible t nil)
+                      (inaudible nil nil)))
         (pcase-let ((`(,mapped ,emacsvox-flyspell-use-voice ,expected) case))
           (puthash 'flyspell-incorrect mapped voice-setup-local-map)
           (dolist (text (list (emacsvox-aural-source-substring 1 (point-max))
@@ -70,6 +71,27 @@
                                mapped emacsvox-flyspell-use-voice
                                (substring-no-properties text)))
               (should (equal (emacsvox-spelling-test--word-voice text) expected)))))))))
+
+(ert-deftest emacsvox-spelling-voices-follow-the-flag-and-restore-emphasis ()
+  "A spelling voice applies while the flag and voice setting are both active."
+  (emacsvox-test--with-transport-scheme
+    (dolist (property '(face personality))
+      (with-temp-buffer
+        (insert "Some mispeled text.")
+        (setq-local flyspell-mode t)
+        (setq-local voice-setup-local-map (make-hash-table :test #'eq))
+        (puthash 'bold 'voice-animate voice-setup-local-map)
+        (puthash 'flyspell-incorrect 'voice-smoothen voice-setup-local-map)
+        (put-text-property 6 14 property (if (eq property 'face) 'bold 'voice-animate))
+        (make-flyspell-overlay 6 14 'flyspell-incorrect 'highlight)
+        (dolist (emacsvox-flyspell-use-voice '(t nil t))
+          (should (equal (emacsvox-spelling-test--word-voice
+                          (emacsvox-aural-source-substring 1 (point-max)))
+                         (if emacsvox-flyspell-use-voice "smoothen" "animate"))))
+        (flyspell-unhighlight-at 8)
+        (should (equal (emacsvox-spelling-test--word-voice
+                        (emacsvox-aural-source-substring 1 (point-max)))
+                       "animate"))))))
 
 (ert-deftest emacsvox-spelling-highlight-keeps-source-silence ()
   "Spelling overlays must respect a muted personality or source face."
