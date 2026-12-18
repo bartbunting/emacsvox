@@ -37,6 +37,7 @@
 ;; - `emacsvox-eat-focus' owns focus inference and navigation feedback.
 ;; - `emacsvox-eat-output' owns prompt boundaries and output collection.
 ;; - `emacsvox-eat-activity' coordinates actions across application redraws.
+;; - `emacsvox-eat-pager' identifies documents, prompts and page changes.
 ;; - `emacsvox-eat-finder' identifies the query and current fzf choice.
 ;; - `emacsvox-eat-mixer' reads visible alsamixer controls.
 ;; - `emacsvox-eat-dialogue' reads focused whiptail and dialog controls.

@@ -623,6 +623,77 @@ With ALLOW-MOTION, the cursor can move within the application."
          (and (plist-get area :window)
               (not (emacsvox-eat--same-window-p area (emacsvox-eat--application-area new)))))))
 
+(defun emacsvox-eat--row-prefix-table (rows)
+  "Return the KMP prefix table for the row sequence ROWS."
+  (let* ((sequence (vconcat rows))
+         (table (make-vector (length sequence) 0))
+         (index 1)
+         matched)
+    (while (< index (length sequence))
+      (setq matched (aref table (1- index)))
+      (while (and (> matched 0)
+                  (not (equal (aref sequence index)
+                              (aref sequence matched))))
+        (setq matched (aref table (1- matched))))
+      (when (equal (aref sequence index) (aref sequence matched))
+        (setq matched (1+ matched)))
+      (aset table index matched)
+      (setq index (1+ index)))
+    table))
+
+(defun emacsvox-eat--suffix-prefix-row-overlap (old-rows new-rows)
+  "Return how many leading NEW-ROWS are an unchanged suffix of OLD-ROWS."
+  (let* ((old (vconcat old-rows))
+         (new (vconcat new-rows))
+         (new-length (length new))
+         (table (emacsvox-eat--row-prefix-table new-rows))
+         (matched 0)
+         (index 0))
+    (while (and (> new-length 0) (< index (length old)))
+      (while (and (> matched 0)
+                  (or (= matched new-length)
+                      (not (equal (aref old index) (aref new matched)))))
+        (setq matched (aref table (1- matched))))
+      (when (and (< matched new-length)
+                 (equal (aref old index) (aref new matched)))
+        (setq matched (1+ matched)))
+      (setq index (1+ index)))
+    matched))
+
+(defun emacsvox-eat--document-rows (area rows)
+  "Return ROWS within AREA above its navigation prompt."
+  (emacsvox-eat--list-slice rows (plist-get area :top) (1- (plist-get area :bottom))))
+
+(defun emacsvox-eat--exposed-row (old new direction)
+  "Return the single row exposed from OLD to NEW in DIRECTION.
+Both lists cover the same document area, excluding the prompt.
+Require two distinct nonblank rows in common to rule out repeated
+padding and reject shifts that could go either way."
+  (when-let* ((earlier (if (eq direction 'down) old new))
+              (later (if (eq direction 'down) new old))
+              (shared (cdr earlier))
+              ((equal shared (butlast later)))
+              ((not (equal (cdr later) (butlast earlier))))
+              (first (seq-find (lambda (row) (not (string-blank-p row))) shared))
+              ((seq-some (lambda (row) (and (not (string-blank-p row))
+                                            (not (equal first row))))
+                         shared)))
+    (if (eq direction 'down) (car (last later)) (car earlier))))
+
+(defun emacsvox-eat--last-cell-may-clip-p (area)
+  "Whether the layout of AREA can hide the final cell of a full row."
+  (or (eq (car (plist-get area :window)) 'screen)
+      (assq 'screen (plist-get area :layout))))
+
+(defun emacsvox-eat--active-title-p (screen area title)
+  "Whether the status row in SCREEN identifies TITLE as active in AREA."
+  (when-let* ((window (plist-get area :window))
+              ((and (eq (car window) 'tmux) (nth 2 window)))
+              (status (emacsvox-eat--area-status-row screen area)))
+    (string-match-p (rx blank (literal (nth 2 window)) ":" (literal title)
+                        "*" (or blank string-end))
+                    status)))
+
 (defun emacsvox-eat--sequence-change (old new)
   "Return the smallest changed span between OLD and NEW sequences.
 The returned start and end offsets are zero-based and end-exclusive."

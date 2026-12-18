@@ -13,6 +13,7 @@
   ;; otherwise select stale internal byte-code during source test runs.
   (dolist (file '("terminal/emacsvox-eat-screen.el"
                   "terminal/emacsvox-eat-layout.el"
+                  "terminal/emacsvox-eat-pager.el"
                   "terminal/emacsvox-eat-output.el"
                   "terminal/emacsvox-eat-finder.el"
                   "terminal/emacsvox-eat-mixer.el"
@@ -34,6 +35,7 @@
              file)
            lisp-directory)
           nil nil t)))
+(require 'emacsvox-eat-reader-tests)
 (require 'emacsvox-aural-provider-workflows)
 
 (defun emacsvox-eat-test--screen (text &optional width generation)

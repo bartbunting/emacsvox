@@ -34,7 +34,7 @@ outer window. The original redacted display remains available for
 review. A clock update leaves the action pending. A confirmed change
 of window cancels it.
 
-The [[file:../lisp/terminal/emacsvox-eat-output.el][pager]] uses the same document rows for opening a file, changing
+The [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]] uses the same document rows for opening a file, changing
 pages and scrolling by one line. It compares the result with the
 display at the key press, even when the prompt disappears between
 updates. Enter and Down both request one line at the navigation
@@ -78,7 +78,7 @@ in succession inside tmux. Opening a pager directly can switch screens.
 The screen alone cannot identify what you are doing.
 
 In the original prototype, [[file:../lisp/terminal/emacsvox-eat-input.el][input handling]] looked for a direct =less= command.
-[[file:../lisp/terminal/emacsvox-eat-output.el][Page recognition]] checked the command again and expected a status bar when
+[[file:../lisp/terminal/emacsvox-eat-pager.el][Page recognition]] checked the command again and expected a status bar when
 the previous display was already alternate. [[file:../lisp/terminal/emacsvox-eat-focus.el][Arrow handling]] independently
 expected the pager prompt on the last terminal row. [[file:../lisp/terminal/emacsvox-eat-core.el][Core]] remembered the
 pager and arranged for the first page to follow the screen announcement.

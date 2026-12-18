@@ -59,6 +59,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-eat-screen)
 (require 'emacsvox-eat-output)
+(require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-activity)
 (declare-function emacsvox-eat--speak-field-change "emacsvox-eat-input" (old new))
 (require 'emacsvox-eat-focus)
@@ -887,7 +888,8 @@ the terminal still existed instead of consulting its deleted cursor."
                           diff (plist-put diff :activity-output (plist-get reply :output)))))
                 (when (and emacsvox-eat--automatic-feedback-allowed-p emacsvox-eat-autospeak)
                   (if-let* ((result (emacsvox-eat--pager-result
-                                     emacsvox-eat--alternate-submission snapshot)))
+                                     (plist-get emacsvox-eat--alternate-submission :pager-action)
+                                     emacsvox-eat--alternate-submission snapshot (float-time))))
                       (progn
                         (emacsvox-eat--cancel-submission)
                         (setq snapshot (plist-put snapshot :pager (car result))
@@ -1261,12 +1263,13 @@ location with the destination once the control releases the display."
                 emacsvox-eat--pending-alternate-screen-transitions nil
                 emacsvox-eat--pending-user-input-p nil)))
       (when (or (plist-get old :pager) (plist-get old :pager-resize))
-        (if-let* ((area (emacsvox-eat--continuing-pager old new)))
+        (if-let* ((area (emacsvox-eat--continuing-pager
+                         old new (plist-get emacsvox-eat--alternate-submission :pager-action))))
             (progn
               (setq new (plist-put new :pager area))
               ;; A notice answers this key without moving the document.
               (when (plist-get area :notice) (emacsvox-eat--cancel-submission)))
-          (setq new (emacsvox-eat--resize-pager old new))))
+          (setq new (emacsvox-eat--resize-pager old new (float-time) emacsvox-eat--navigation-timeout))))
       ;; A temporary notice or a resize can hide a caption.  Cancel
       ;; outstanding actions without losing the pager's recovery state.
       (when (and window-changed

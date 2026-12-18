@@ -385,7 +385,7 @@ reaches this advice."
     (let* ((screen (emacsvox-eat--dialogue-shell-view emacsvox-eat--screen-snapshot))
            (alternate (plist-get screen :alternate-screen))
            (command "clear")
-           (file (emacsvox-eat--less-filename screen))
+           (file (emacsvox-eat--less-filename (emacsvox-eat--alternate-shell-input screen)))
            (prompt
             (if (bound-and-true-p eat--line-mode)
                 (let ((start (eat-term-end eat-terminal)))
@@ -1134,11 +1134,11 @@ padding and a known outer status row.  Require other rows to match."
     ;; A page can be visible before its speech timer fires. Preserve
     ;; its confirmed bounds when this key supersedes the announcement.
     (when-let* ((alternate-screen-p)
-                ((plist-get emacsvox-eat--alternate-submission :pager-action))
+                (pending (plist-get emacsvox-eat--alternate-submission :pager-action))
                 ((not (plist-get emacsvox-eat--screen-snapshot :pager)))
                 ((emacsvox-eat--automatic-eligible-p))
                 (result (emacsvox-eat--pager-result
-                         emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot)))
+                         pending emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot (float-time))))
       (setq emacsvox-eat--screen-snapshot
             (plist-put emacsvox-eat--screen-snapshot :pager (car result))))
     (unless (plist-get emacsvox-eat--screen-snapshot :activity)
