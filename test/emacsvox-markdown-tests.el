@@ -692,7 +692,8 @@
   (dolist
       (id
        '(markdown-content markdown-list-item markdown-task markdown-link
-         markdown-code-block markdown-table-row markdown-footnote
+         markdown-code-block markdown-table-row markdown-table-cell markdown-footnote
+         markdown-table-presentation markdown-table-row-number markdown-table-column-number
          markdown-separator markdown-language markdown-code-part markdown-list-kind
          markdown-task-state markdown-navigation-kind
          markdown-reading-mode-state checked unchecked

@@ -76,6 +76,31 @@
      :occasions
      (navigation continuous state-change edit inspection notification)
      :phases (before content after))
+    (markdown-table-cell
+     :kind role
+     :summary "The selected cell in a Markdown table"
+     :owner markdown
+     :occasions (navigation edit state-change inspection)
+     :phases (before content after))
+    (markdown-table-row-number
+     :kind attribute
+     :summary "The logical row, counting from one and skipping separators"
+     :owner markdown
+     :roles (markdown-table-cell markdown-table-row)
+     :value-type integer)
+    (markdown-table-column-number
+     :kind attribute
+     :summary "The logical column of the selected cell, counting from one"
+     :owner markdown
+     :roles (markdown-table-cell markdown-table-row)
+     :value-type integer)
+    (markdown-table-presentation
+     :kind attribute
+     :summary "Which part of the Markdown table the command describes"
+     :owner markdown
+     :roles (markdown-table-cell markdown-table-row)
+     :value-type symbol
+     :allowed-values (cell row column context dimensions))
     (markdown-footnote
      :kind role
      :summary "A Markdown footnote definition or reference"
@@ -123,7 +148,7 @@
      :owner markdown
      :roles
      (heading markdown-content markdown-list-item markdown-task markdown-link
-              markdown-code-block markdown-table-row markdown-footnote
+              markdown-code-block markdown-table-row markdown-table-cell markdown-footnote
               markdown-separator)
      :value-type symbol
      :allowed-values (line structural))

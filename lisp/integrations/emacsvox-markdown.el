@@ -1484,13 +1484,27 @@ literal; cell values are never truncated to their displayed width."
      region t #'emacsvox-markdown--table-plain-text
      #'emacsvox-markdown--table-separator-p)))
 
-(defun emacsvox-markdown--table-submit (text occasion _presentation icon)
-  "Submit reader TEXT with Markdown semantics under OCCASION and ICON."
+(defun emacsvox-markdown--table-facts (cell presentation event)
+  "Describe the selected CELL, kind of PRESENTATION and EVENT.
+Keep whole row readings distinct from reading the cell at point.
+Leaving the table has no destination coordinates."
+  (append
+   (list :role (cond ((not cell) 'markdown-content)
+                     ((eq presentation 'row) 'markdown-table-row)
+                     (t 'markdown-table-cell))
+         :events (list event) :markdown-navigation-kind 'structural)
+   (when cell
+     (list :markdown-table-presentation presentation
+           :markdown-table-row-number (1+ (plist-get cell :row-index))
+           :markdown-table-column-number (1+ (plist-get cell :column-index))))))
+
+(defun emacsvox-markdown--table-submit (text occasion presentation icon)
+  "Submit reader TEXT for PRESENTATION under Markdown OCCASION with ICON."
   (emacsvox-table-reader--submit-source
    text 'markdown
-   (list :role 'markdown-table-row
-         :events (list (if (eq occasion 'state-change) 'state-changed 'focus-entered))
-         :markdown-navigation-kind 'structural)
+   (emacsvox-markdown--table-facts
+    emacsvox-table-reader--presentation-cell presentation
+    (if (eq occasion 'state-change) 'state-changed 'focus-entered))
    occasion icon))
 
 (setf (alist-get 'markdown-mode emacsvox-table-reader--adapters)
