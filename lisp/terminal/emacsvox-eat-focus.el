@@ -32,7 +32,9 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-shell)
+(require 'emacsvox-eat-prompt)
+(require 'emacsvox-eat-output)
+(require 'emacsvox-eat-layout)
 (eval-when-compile (require 'cl-lib))
 
 ;; Observation and presentation state is initialized and cleared by core.

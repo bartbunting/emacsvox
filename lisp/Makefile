@@ -285,6 +285,7 @@ terminal/emacsvox-eat-action.elc \
 terminal/emacsvox-eat-pager.elc \
 terminal/emacsvox-eat-output.elc \
 terminal/emacsvox-eat-question.elc \
+terminal/emacsvox-eat-prompt.elc \
 terminal/emacsvox-eat-shell.elc \
 terminal/emacsvox-eat-render.elc \
 terminal/emacsvox-eat-finder.elc \
@@ -521,13 +522,14 @@ terminal/emacsvox-eat-layout.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-pager.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-output.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-question.elc: terminal/emacsvox-eat-output.elc
-terminal/emacsvox-eat-shell.elc: terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-question.elc
+terminal/emacsvox-eat-prompt.elc: terminal/emacsvox-eat-screen.elc
+terminal/emacsvox-eat-shell.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-question.elc
 terminal/emacsvox-eat-render.elc: terminal/emacsvox-eat-action.elc terminal/emacsvox-eat-shell.elc
 terminal/emacsvox-eat-finder.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-mixer.elc: terminal/emacsvox-eat-layout.elc
-terminal/emacsvox-eat-focus.elc: terminal/emacsvox-eat-shell.elc
-terminal/emacsvox-eat-dialogue.elc: terminal/emacsvox-eat-focus.elc
-terminal/emacsvox-eat-patch.elc: terminal/emacsvox-eat-shell.elc
+terminal/emacsvox-eat-focus.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-output.elc terminal/emacsvox-eat-layout.elc
+terminal/emacsvox-eat-dialogue.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-output.elc
+terminal/emacsvox-eat-patch.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-output.elc
 terminal/emacsvox-eat-activity.elc: terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-finder.elc terminal/emacsvox-eat-mixer.elc \
 terminal/emacsvox-eat-dialogue.elc terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-pager.elc
 terminal/emacsvox-eat-presentation.elc: terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-focus.elc

@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-layout)
+(require 'emacsvox-eat-prompt)
 (require 'emacsvox-eat-question)
 (eval-when-compile (require 'cl-lib))
 
@@ -48,130 +49,6 @@
 (defun emacsvox-eat--cancel-submission ()
   "Release the pending shell reply."
   (setq emacsvox-eat--alternate-submission nil))
-
-(defun emacsvox-eat--alternate-login-prompt-p (prompt)
-  "Whether PROMPT includes a login name, host and absolute or home directory."
-  (string-match-p (rx string-start (+ (not (any blank "@"))) "@"
-                      (+ (not (any blank ":"))) ":" (or "/" "~"))
-                  prompt))
-
-(defconst emacsvox-eat--shell-history-prefix
-  (rx string-start
-      (optional (not (any digit blank "$#%>❯")) (* (not (any blank "$#%>❯"))))
-      (any "$#%❯") (+ blank))
-  "Start of a simple shell command, excluding percentages and continuations.")
-
-(defun emacsvox-eat--ssh-prompt-p (prompt history)
-  "Check for a change to PROMPT after a visible SSH login in HISTORY.
-Only the nearest different shell can introduce the new prompt.  Ignore
-commands with a remote program or shell operators after the destination."
-  (when (string-match-p (concat emacsvox-eat--shell-history-prefix (rx string-end)) prompt)
-    (when-let* ((line (seq-find
-                       (lambda (row)
-                         (and (not (string-prefix-p prompt row))
-                              (string-match-p emacsvox-eat--shell-history-prefix row)))
-                       (reverse history))))
-      (let ((case-fold-search nil))
-        (string-match-p
-         (concat emacsvox-eat--shell-history-prefix
-                 (rx "ssh" (+ blank)
-                     (* "-" (or (+ (any "46AaqtTXxY"))
-                                (seq (any "ilp") (* blank) (+ (any alnum "_.@~/-"))))
-                        (+ blank))
-                     (any alnum "_") (* (any alnum "_.@-")) (* blank) string-end))
-         line)))))
-
-(defun emacsvox-eat--alternate-prompt-consistent-p (prompt history &optional sending)
-  "Check PROMPT against the earliest visible command in HISTORY.
-Repeated answers must not outweigh evidence of a different shell.
-A visible SSH login can explain a new prompt for speech only.  When
-SENDING input, keep the original check against the entire history."
-  (and (not (equal (string-trim prompt) ">"))
-       (or (emacsvox-eat--alternate-login-prompt-p prompt)
-           (let ((first (seq-find
-                         (lambda (line)
-                           (or (string-prefix-p prompt line)
-                               (string-match-p emacsvox-eat--shell-history-prefix line)))
-                         history)))
-             (or (not first) (string-prefix-p prompt first)
-                 (and (not sending) (emacsvox-eat--ssh-prompt-p prompt history)))))))
-
-(defun emacsvox-eat--application-tail (line &optional column)
-  "Strip stale right-hand preview padding from a confirmed return LINE.
-Preserve spaces up to the shell cursor COLUMN when it is known."
-  (if (string-match (rx (* blank) (or (seq "╰" (+ "─") "╯") (seq (+ "─") "┘"))
-                        (* blank) string-end)
-                    line)
-      (let ((cut (match-beginning 0)))
-        (substring line 0 (max cut (or (and column (emacsvox-eat--column-index line column)) 0))))
-    line))
-
-(defun emacsvox-eat--shell-line (screen line)
-  "Return LINE as used by the shell in SCREEN after a confirmed handover."
-  (if (and line (plist-get screen :shell-start))
-      (emacsvox-eat--application-tail line (plist-get screen :cursor-column))
-    line))
-
-(defun emacsvox-eat--alternate-prompt (screen &optional command sending)
-  "Return a shell-like prompt ending at the visible cursor in SCREEN.
-If COMMAND is given, require it between the prompt and the cursor.
-SENDING means the caller may send input based on the result.
-Require an unobstructed row.  A divider or text beyond the cursor
-could belong to another pane."
-  (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
-              ((not (plist-get screen :cursor-past-margin)))
-              (row (plist-get screen :cursor-row))
-              (input (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows))))
-              (cursor (plist-get screen :cursor-column))
-              ((or (not command)
-                   (and (= cursor (string-width input))
-                        (string-suffix-p command input))))
-              (line (if command (string-remove-suffix command input) input))
-              (column (if command (- cursor (string-width command)) cursor))
-              ((not (string-match-p "[│┃║|]" line)))
-              (prefix (string-trim-right line))
-              ((string-match-p (rx (any "$#%>❯") string-end) prefix))
-              ((<= (string-width prefix) column (string-width line)))
-              (start (or (car (plist-get screen :shell-start)) 0))
-              ((< start (length prefix)))
-              (prompt (substring line start (+ (length prefix) (- column (string-width prefix))))))
-    (when (emacsvox-eat--alternate-prompt-consistent-p
-           prompt (seq-take (plist-get screen :rows) row) sending)
-      prompt)))
-
-(defun emacsvox-eat--shell-input-start (screen)
-  "Return the character offset after the shell prompt in SCREEN's cursor row.
-Unlike a submitted command the cursor can be in the middle of the row."
-  (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
-              ((not (plist-get screen :activity)))
-              ((not (plist-get screen :activity-exit)))
-              (row (plist-get screen :cursor-row))
-              (line (nth row (plist-get screen :rows)))
-              (column (plist-get screen :cursor-column))
-              (start (or (car (plist-get screen :shell-start)) 0))
-              ((string-match (rx (any "$#%>❯") blank) line start))
-              (end (match-end 0))
-              ((>= column (string-width (substring line 0 end))))
-              (prompt (substring line start end)))
-    (and (not (string-match-p "[│┃║|]" prompt))
-         (emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take (plist-get screen :rows) row))
-         end)))
-
-(defun emacsvox-eat--shell-editing-row-p (screen)
-  "Whether the cursor in SCREEN is editing a recognisable shell field."
-  (not (null (emacsvox-eat--shell-input-start screen))))
-
-(defun emacsvox-eat--alternate-shell-input (screen)
-  "Return visible single-line input after a recognised prompt in SCREEN."
-  (when-let* ((row (plist-get screen :cursor-row))
-              (line (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows))))
-              ((string-match (rx (any "$#%>❯") (+ blank)
-                                 (group (+ nonl)) string-end)
-                             line (car (plist-get screen :shell-start))))
-              (input (match-string 1 line))
-              ((not (string-match-p "[│┃║|]" input)))
-              ((emacsvox-eat--alternate-prompt screen input)))
-    input))
 
 (defun emacsvox-eat--scroll-position-p (before after area end)
   "Whether END is at the scrolling edge of AREA in AFTER.

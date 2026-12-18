@@ -8,6 +8,7 @@
 (require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-question)
+(require 'emacsvox-eat-prompt)
 
 (defun emacsvox-eat-reader-test--view (rows &optional row column)
   "Return a display with ROWS and a cursor at ROW and COLUMN."
@@ -93,6 +94,18 @@
     (should (equal (emacsvox-eat--question-text answered question) "Reason\nProceed?"))
     (should (equal (emacsvox-eat--question-text answered question #'emacsvox-eat--bounded-output)
                    "10% [####.]\nReason\nProceed?"))))
+
+(ert-deftest emacsvox-eat-prompt-reader-keeps-a-caller-without-the-command ()
+  "A reply must keep the original prompt even if output looks like a shell."
+  (let* ((view (emacsvox-eat-reader-test--view '("host$ command --argument")))
+         (caller (emacsvox-eat--calling-shell view)))
+    (should (equal (plist-get caller :prompt) "host$ "))
+    (should-not (string-match-p "argument" (prin1-to-string caller)))
+    (should-not (emacsvox-eat--alternate-prompt
+                 (emacsvox-eat-reader-test--view '("host$ command" "other$ "))))
+    (should (equal (emacsvox-eat--alternate-prompt
+                    (emacsvox-eat-reader-test--view '("host$ command" "other$ " "host$ ")))
+                   "host$ "))))
 
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here

@@ -31,7 +31,8 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-shell)
+(require 'emacsvox-eat-prompt)
+(require 'emacsvox-eat-output)
 (eval-when-compile (require 'cl-lib))
 
 (defvar emacsvox-eat--collected-output)

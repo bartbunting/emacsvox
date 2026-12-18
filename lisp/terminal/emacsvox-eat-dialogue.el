@@ -33,7 +33,8 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-focus)
+(require 'emacsvox-eat-prompt)
+(require 'emacsvox-eat-output)
 (eval-when-compile (require 'cl-lib))
 
 (defun emacsvox-eat--dialogue-frame (screen area)

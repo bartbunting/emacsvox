@@ -17,6 +17,7 @@
                   "terminal/emacsvox-eat-pager.el"
                   "terminal/emacsvox-eat-output.el"
                   "terminal/emacsvox-eat-question.el"
+                  "terminal/emacsvox-eat-prompt.el"
                   "terminal/emacsvox-eat-shell.el"
                   "terminal/emacsvox-eat-render.el"
                   "terminal/emacsvox-eat-finder.el"

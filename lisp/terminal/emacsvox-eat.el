@@ -36,6 +36,7 @@
 ;; - `emacsvox-eat-gnu-screen' follows GNU Screen controls in the active region.
 ;; - `emacsvox-eat-focus' owns focus inference and navigation feedback.
 ;; - `emacsvox-eat-render' collects EAT output and marked prompts.
+;; - `emacsvox-eat-prompt' identifies visible prompts and returning callers.
 ;; - `emacsvox-eat-shell' follows visible shell replies within an active view.
 ;; - `emacsvox-eat-question' identifies answer fields and their explanations.
 ;; - `emacsvox-eat-output' applies shared speech limits and progress filtering.
