@@ -124,31 +124,38 @@
 
 ;;;   Hiding and showing subtrees
 
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
+
+(defun emacsvox-outline--announce-visibility (text icon)
+  "Keep ICON with the Outline status TEXT when messages are spoken."
+  (emacsvox-speak--echo-result
+   (or emacsvox-aural-module 'outline) text nil 'state-change icon))
+
 (cl-loop
  for (target icon announcement) in
  '((outline-show-only-headings
-    close-object "Hid the body directly following this heading")
+    close-object "Showing all headings with body text hidden")
    (outline-hide-entry
     close-object "Hid the body directly following this heading")
    (outline-show-entry
     open-object "Exposed body directly following current heading")
    (outline-hide-body
-    close-object "Hid all of the buffer except for header lines")
+    close-object "Body text hidden under all headings")
    (outline-show-all
     open-object "Exposed all text in the buffer")
    (outline-hide-subtree
     close-object "Hid everything at deeper levels from current heading")
    (outline-hide-leaves
-    close-object "Hid all of the body at deeper levels")
+    close-object "Body text hidden in this subtree")
    (outline-show-subtree
     open-object
     "Exposed everything after current heading at deeper levels")
    (outline-hide-other
     close-object
-    "Hid everything except current body and parent headings")
+    "Showing this entry, parent headings and top-level headings")
    (outline-show-branches
     open-object
-    "Exposed all subheadings while leaving their bodies hidden")
+    "Showing all subheadings in this subtree")
    (outline-show-children
     open-object "Exposed subheadings below current level"))
  for function = (intern (format "emacsvox--advice-%s-after" target))
@@ -158,16 +165,15 @@
      (defun ,function (&rest _)
        "Cue and announce an interactive Outline visibility change."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon ',icon)
-         (message ,announcement)))
+         (emacsvox-outline--announce-visibility ,announcement ',icon)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-outline-hide-sublevels-after (levels &rest _)
   "Cue and announce hiding all but the top LEVELS."
   (when (ems-interactive-p 'outline-hide-sublevels)
-    (emacsvox-icon 'close-object)
-    (message "Hid everything except the top  %s levels" levels)))
+    (emacsvox-outline--announce-visibility
+     (format "Showing headings through level %d" levels) 'close-object)))
 
 (advice-add
  'outline-hide-sublevels :after

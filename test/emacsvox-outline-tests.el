@@ -101,22 +101,17 @@
       '((icon open-object) speak-line)))))
 
 (ert-deftest emacsvox-outline-hide-sublevels-uses-explicit-levels ()
-  "The hide-sublevels announcement reports its native LEVELS argument."
-  (let ((ems--interactive-fn-name 'outline-hide-sublevels)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push (cons 'message
-                             (cons format-string arguments))
-                       events))))
-      (emacsvox--advice-outline-hide-sublevels-after 4))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object)
-        (message "Hid everything except the top  %s levels" 4))))))
+  "Use the supplied depth and keep the fold cue when messages are off."
+  (with-temp-buffer
+    (outline-mode)
+    (insert "* Tree\n** Pear\n*** Fruit\n**** Leaves\n")
+    (goto-char (point-min))
+    (let* ((emacsvox-speak-messages nil)
+           (wire (car (emacsvox-test--command-output 'outline-hide-sublevels 3))))
+      (should (string-search "close-object" wire))
+      (should-not (string-search "Showing" wire))
+      (should-not (invisible-p (1- (search-forward "Fruit"))))
+      (should (invisible-p (1- (search-forward "Leaves")))))))
 
 (ert-deftest emacsvox-outline-flag-region-calls-original-once ()
   "Flagging mirrors invisibility and preserves the original result."
@@ -282,6 +277,48 @@
           (should-not (string-search "section" wire))
           (should-not (string-search "Petals" wire))
           (should (looking-at-p "\\* Flowers")))))))
+
+(ert-deftest emacsvox-outline-visibility-reports-the-affected-headings ()
+  "Check the actual folds, queued sound and echo-area description."
+  (skip-unless (display-graphic-p))
+  (dolist (case '((outline-show-only-headings nil "Showing all headings" ("Market" "Flowers")
+                                             ("Apples" "Lettuce" "Petals"))
+                  (outline-hide-body nil "Body text hidden" ("Market" "Flowers")
+                                     ("Apples" "Lettuce" "Petals"))
+                  (outline-hide-other nil "top-level headings" ("Market" "Flowers" "Lettuce")
+                                      ("Apples" "Petals"))
+                  (outline-hide-sublevels 1 "through level 1" ("Orchard" "Flowers")
+                                          ("Apples" "Market" "Lettuce" "Petals"))
+                  (outline-hide-leaves nil "in this subtree" ("Market" "Petals")
+                                       ("Apples" "Lettuce"))
+                  (outline-show-branches nil "all subheadings" ("Market" "Lettuce") nil)))
+    (ert-info ((format "%s" (car case)))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (outline-mode)
+          (insert "Intro\n* Orchard\nApples\n** Market\nLettuce\n* Flowers\nPetals\n")
+          (goto-char (point-min))
+          (forward-line (if (eq (car case) 'outline-hide-other) 3 1))
+          (when (eq (car case) 'outline-show-only-headings) (outline-hide-subtree))
+          (let* ((emacsvox-speak-messages t)
+                 (inhibit-message nil) (emacsvox-last-message nil)
+                 (out (emacsvox-test--command-output (car case) (cadr case)))
+                 (wire (car out))
+                 (icon (if (eq (car case) 'outline-show-branches) "open-object" "close-object")))
+            (dolist (word (cons "Intro" (nth 3 case)))
+              (goto-char (point-min))
+              (should-not (invisible-p (1- (search-forward word)))))
+            (dolist (word (nth 4 case))
+              (goto-char (point-min))
+              (should (invisible-p (1- (search-forward word)))))
+            (should (string-search (nth 2 case) wire))
+            (should (< (string-match "^s\n" wire) (string-search icon wire)
+                       (string-search (nth 2 case) wire)))
+            (should (= 1 (length (cadr out))))
+            (let ((context (emacsvox-aural-concrete-plan-context (caadr out))))
+              (should (eq (plist-get context :module) 'outline))
+              (should (eq (plist-get context :occasion) 'state-change)))))))))
 
 (provide 'emacsvox-outline-tests)
 ;;; emacsvox-outline-tests.el ends here
