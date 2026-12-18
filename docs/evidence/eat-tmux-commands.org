@@ -5,7 +5,7 @@
 * What was checked
 
 The [[file:../manual/chapters/eat.org::*Use tmux prompts, choosers and help][EAT guide]] describes the keys. The [[file:../eat-interaction-design.org::*Follow tmux controls while they own input][interaction design]] explains how
-a control takes over from the application in a pane. The [[file:../../lisp/integrations/emacsvox-eat-tmux.el][reader]] uses
+a control takes over from the application in a pane. The [[file:../../lisp/terminal/emacsvox-eat-tmux.el][reader]] uses
 the rendered terminal. It has no connection to the tmux server.
 
 A fresh graphical Emacs 31.0.90 on Linux ran the compiled integration

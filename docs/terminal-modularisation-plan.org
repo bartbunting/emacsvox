@@ -21,7 +21,7 @@ The [[*Migration order][migration order]] gives a stopping point after each step
 * Where the responsibilities overlap today
 
 At =3df0d7ed3= the 17 EAT libraries contain 15,437 lines. The
-[[file:../lisp/integrations/emacsvox-eat.el][entry library]] already separates installation from most behaviour.
+[[file:../lisp/terminal/emacsvox-eat.el][entry library]] already separates installation from most behaviour.
 The screen and layout helpers, and readers such as the finder and
 mixer, give us useful starting points. The hardest changes involve
 several files making decisions about the same interaction.

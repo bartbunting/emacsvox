@@ -279,23 +279,23 @@ integrations/emacsvox-dictionary.elc \
 integrations/emacsvox-diff-mode.elc \
 integrations/emacsvox-dired.elc \
 integrations/emacsvox-dumb-jump.elc \
-integrations/emacsvox-eat-screen.elc \
-integrations/emacsvox-eat-layout.elc \
-integrations/emacsvox-eat-output.elc \
-integrations/emacsvox-eat-finder.elc \
-integrations/emacsvox-eat-mixer.elc \
-integrations/emacsvox-eat-focus.elc \
-integrations/emacsvox-eat-dialogue.elc \
-integrations/emacsvox-eat-patch.elc \
-integrations/emacsvox-eat-activity.elc \
-integrations/emacsvox-eat-presentation.elc \
-integrations/emacsvox-eat-tmux.elc \
-integrations/emacsvox-eat-gnu-screen.elc \
-integrations/emacsvox-eat-vim.elc \
-integrations/emacsvox-eat-core.elc \
-integrations/emacsvox-eat-input.elc \
-integrations/emacsvox-eat-review.elc \
-integrations/emacsvox-eat.elc \
+terminal/emacsvox-eat-screen.elc \
+terminal/emacsvox-eat-layout.elc \
+terminal/emacsvox-eat-output.elc \
+terminal/emacsvox-eat-finder.elc \
+terminal/emacsvox-eat-mixer.elc \
+terminal/emacsvox-eat-focus.elc \
+terminal/emacsvox-eat-dialogue.elc \
+terminal/emacsvox-eat-patch.elc \
+terminal/emacsvox-eat-activity.elc \
+terminal/emacsvox-eat-presentation.elc \
+terminal/emacsvox-eat-tmux.elc \
+terminal/emacsvox-eat-gnu-screen.elc \
+terminal/emacsvox-eat-vim.elc \
+terminal/emacsvox-eat-core.elc \
+terminal/emacsvox-eat-input.elc \
+terminal/emacsvox-eat-review.elc \
+terminal/emacsvox-eat.elc \
 integrations/emacsvox-embark.elc \
 integrations/emacsvox-ebuku.elc \
 integrations/emacsvox-ediff.elc \
@@ -512,27 +512,27 @@ integrations/emacsvox-agent-shell-interaction.elc integrations/emacsvox-agent-sh
 integrations/emacsvox-agent-shell-tables.elc integrations/emacsvox-agent-shell-navigation.elc
 integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
-integrations/emacsvox-eat-layout.elc: integrations/emacsvox-eat-screen.elc
-integrations/emacsvox-eat-output.elc: integrations/emacsvox-eat-layout.elc
-integrations/emacsvox-eat-finder.elc: integrations/emacsvox-eat-output.elc
-integrations/emacsvox-eat-mixer.elc: integrations/emacsvox-eat-layout.elc
-integrations/emacsvox-eat-focus.elc: integrations/emacsvox-eat-output.elc
-integrations/emacsvox-eat-dialogue.elc: integrations/emacsvox-eat-focus.elc
-integrations/emacsvox-eat-patch.elc: integrations/emacsvox-eat-output.elc
-integrations/emacsvox-eat-activity.elc: integrations/emacsvox-eat-finder.elc integrations/emacsvox-eat-mixer.elc \
-integrations/emacsvox-eat-dialogue.elc integrations/emacsvox-eat-patch.elc
-integrations/emacsvox-eat-presentation.elc: integrations/emacsvox-eat-focus.elc
-integrations/emacsvox-eat-tmux.elc: integrations/emacsvox-eat-presentation.elc integrations/emacsvox-eat-layout.elc
-integrations/emacsvox-eat-gnu-screen.elc: integrations/emacsvox-eat-presentation.elc integrations/emacsvox-eat-layout.elc
-integrations/emacsvox-eat-vim.elc: integrations/emacsvox-eat-presentation.elc
-integrations/emacsvox-eat-core.elc: integrations/emacsvox-eat-vim.elc integrations/emacsvox-eat-activity.elc integrations/emacsvox-eat-tmux.elc \
-integrations/emacsvox-eat-gnu-screen.elc \
-integrations/emacsvox-eat-screen.elc integrations/emacsvox-eat-output.elc \
-integrations/emacsvox-eat-focus.elc integrations/emacsvox-eat-presentation.elc
-integrations/emacsvox-eat-input.elc: integrations/emacsvox-eat-core.elc
-integrations/emacsvox-eat-review.elc: integrations/emacsvox-eat-core.elc integrations/emacsvox-eat-input.elc
-integrations/emacsvox-eat.elc: \
-integrations/emacsvox-eat-core.elc integrations/emacsvox-eat-input.elc integrations/emacsvox-eat-review.elc
+terminal/emacsvox-eat-layout.elc: terminal/emacsvox-eat-screen.elc
+terminal/emacsvox-eat-output.elc: terminal/emacsvox-eat-layout.elc
+terminal/emacsvox-eat-finder.elc: terminal/emacsvox-eat-output.elc
+terminal/emacsvox-eat-mixer.elc: terminal/emacsvox-eat-layout.elc
+terminal/emacsvox-eat-focus.elc: terminal/emacsvox-eat-output.elc
+terminal/emacsvox-eat-dialogue.elc: terminal/emacsvox-eat-focus.elc
+terminal/emacsvox-eat-patch.elc: terminal/emacsvox-eat-output.elc
+terminal/emacsvox-eat-activity.elc: terminal/emacsvox-eat-finder.elc terminal/emacsvox-eat-mixer.elc \
+terminal/emacsvox-eat-dialogue.elc terminal/emacsvox-eat-patch.elc
+terminal/emacsvox-eat-presentation.elc: terminal/emacsvox-eat-focus.elc
+terminal/emacsvox-eat-tmux.elc: terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-layout.elc
+terminal/emacsvox-eat-gnu-screen.elc: terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-layout.elc
+terminal/emacsvox-eat-vim.elc: terminal/emacsvox-eat-presentation.elc
+terminal/emacsvox-eat-core.elc: terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat-activity.elc terminal/emacsvox-eat-tmux.elc \
+terminal/emacsvox-eat-gnu-screen.elc \
+terminal/emacsvox-eat-screen.elc terminal/emacsvox-eat-output.elc \
+terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-presentation.elc
+terminal/emacsvox-eat-input.elc: terminal/emacsvox-eat-core.elc
+terminal/emacsvox-eat-review.elc: terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-input.elc
+terminal/emacsvox-eat.elc: \
+terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-review.elc
 
 aural/emacsvox-aural-spatial.elc: aural/emacsvox-aural.elc
 aural/emacsvox-aural-rules.elc: aural/emacsvox-aural.elc aural/emacsvox-aural-spatial.elc

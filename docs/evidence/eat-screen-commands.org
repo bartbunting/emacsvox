@@ -5,7 +5,7 @@
 * What was checked
 
 The [[file:../manual/chapters/eat.org::*Use GNU Screen prompts, lists and help][EAT guide]] gives the everyday keys. The [[file:../eat-interaction-design.org::*Follow controls in a GNU Screen region][interaction design]] explains
-when the [[file:../../lisp/integrations/emacsvox-eat-gnu-screen.el][Screen reader]] follows a question, field, list or page in place
+when the [[file:../../lisp/terminal/emacsvox-eat-gnu-screen.el][Screen reader]] follows a question, field, list or page in place
 of the application in a region.
 
 GNU Screen 4.09.01 ran inside EAT 0.9.4 in a fresh graphical Emacs

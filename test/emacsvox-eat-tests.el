@@ -11,23 +11,23 @@
         (file-name-directory (or load-file-name buffer-file-name)))))
   ;; Load every implementation explicitly.  Requiring the facade alone could
   ;; otherwise select stale internal byte-code during source test runs.
-  (dolist (file '("integrations/emacsvox-eat-screen.el"
-                  "integrations/emacsvox-eat-layout.el"
-                  "integrations/emacsvox-eat-output.el"
-                  "integrations/emacsvox-eat-finder.el"
-                  "integrations/emacsvox-eat-mixer.el"
-                  "integrations/emacsvox-eat-focus.el"
-                  "integrations/emacsvox-eat-dialogue.el"
-                  "integrations/emacsvox-eat-patch.el"
-                  "integrations/emacsvox-eat-activity.el"
-                  "integrations/emacsvox-eat-presentation.el"
-                  "integrations/emacsvox-eat-tmux.el"
-                  "integrations/emacsvox-eat-gnu-screen.el"
-                  "integrations/emacsvox-eat-core.el"
-                  "integrations/emacsvox-eat-vim.el"
-                  "integrations/emacsvox-eat-input.el"
-                  "integrations/emacsvox-eat-review.el"
-                  "integrations/emacsvox-eat.el"))
+  (dolist (file '("terminal/emacsvox-eat-screen.el"
+                  "terminal/emacsvox-eat-layout.el"
+                  "terminal/emacsvox-eat-output.el"
+                  "terminal/emacsvox-eat-finder.el"
+                  "terminal/emacsvox-eat-mixer.el"
+                  "terminal/emacsvox-eat-focus.el"
+                  "terminal/emacsvox-eat-dialogue.el"
+                  "terminal/emacsvox-eat-patch.el"
+                  "terminal/emacsvox-eat-activity.el"
+                  "terminal/emacsvox-eat-presentation.el"
+                  "terminal/emacsvox-eat-tmux.el"
+                  "terminal/emacsvox-eat-gnu-screen.el"
+                  "terminal/emacsvox-eat-core.el"
+                  "terminal/emacsvox-eat-vim.el"
+                  "terminal/emacsvox-eat-input.el"
+                  "terminal/emacsvox-eat-review.el"
+                  "terminal/emacsvox-eat.el"))
     (load (expand-file-name
            (if (equal (getenv "EMACSVOX_EAT_TEST_LOAD") "compiled")
                (concat file "c")
@@ -115,7 +115,7 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          (process-environment (copy-sequence process-environment)))
     (unwind-protect
         (with-temp-buffer
-          (copy-file (expand-file-name "integrations/emacsvox-eat-core.el" lisp) source)
+          (copy-file (expand-file-name "terminal/emacsvox-eat-core.el" lisp) source)
           (setenv "EMACSLOADPATH" nil)
           (let ((status
                  (call-process

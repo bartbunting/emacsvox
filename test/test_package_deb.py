@@ -102,6 +102,12 @@ class DebianPackageTests(unittest.TestCase):
             (unless (string-match-p "/lisp/integrations/"
                                     (locate-library (symbol-name feature)))
               (error "Packaged pilot library escaped the nested source tree: %s" feature)))
+          (require 'emacsvox-eat)
+          (unless (and (string-match-p "/lisp/terminal/emacsvox-eat-core.el$"
+                                       (symbol-file 'emacsvox-eat--observe-screen))
+                       (not (featurep 'eat))
+                       (not (featurep 'emacsvox-eat-vim)))
+            (error "Packaged terminal integration failed to load independently"))
           (require 'eww) (require 'emacsvox-eww)
           (require 'emacsvox-ocr)
           (unless (file-executable-p emacsvox-ocr-engine)

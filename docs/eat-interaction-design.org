@@ -29,12 +29,12 @@ of terminal state and a separate move to =lisp/terminal/=.
 
 ** First experiment
 
-The [[file:../lisp/integrations/emacsvox-eat-screen.el][screen observer]] describes the application rows and any recognised
+The [[file:../lisp/terminal/emacsvox-eat-screen.el][screen observer]] describes the application rows and any recognised
 outer window. The original redacted display remains available for
 review. A clock update leaves the action pending. A confirmed change
 of window cancels it.
 
-The [[file:../lisp/integrations/emacsvox-eat-output.el][pager]] uses the same document rows for opening a file, changing
+The [[file:../lisp/terminal/emacsvox-eat-output.el][pager]] uses the same document rows for opening a file, changing
 pages and scrolling by one line. It compares the result with the
 display at the key press, even when the prompt disappears between
 updates. Enter and Down both request one line at the navigation
@@ -77,10 +77,10 @@ A shell, a pager and an editor can all occupy the same alternate screen
 in succession inside tmux. Opening a pager directly can switch screens.
 The screen alone cannot identify what you are doing.
 
-In the original prototype, [[file:../lisp/integrations/emacsvox-eat-input.el][input handling]] looked for a direct =less= command.
-[[file:../lisp/integrations/emacsvox-eat-output.el][Page recognition]] checked the command again and expected a status bar when
-the previous display was already alternate. [[file:../lisp/integrations/emacsvox-eat-focus.el][Arrow handling]] independently
-expected the pager prompt on the last terminal row. [[file:../lisp/integrations/emacsvox-eat-core.el][Core]] remembered the
+In the original prototype, [[file:../lisp/terminal/emacsvox-eat-input.el][input handling]] looked for a direct =less= command.
+[[file:../lisp/terminal/emacsvox-eat-output.el][Page recognition]] checked the command again and expected a status bar when
+the previous display was already alternate. [[file:../lisp/terminal/emacsvox-eat-focus.el][Arrow handling]] independently
+expected the pager prompt on the last terminal row. [[file:../lisp/terminal/emacsvox-eat-core.el][Core]] remembered the
 pager and arranged for the first page to follow the screen announcement.
 
 Three synthetic replays used the same four document rows in semi-character
@@ -155,7 +155,7 @@ slower redraw.
 
 ** Give applications one view of the active area
 
-The [[file:../lisp/integrations/emacsvox-eat-layout.el][layout code]] works from the redacted screen. It keeps the complete
+The [[file:../lisp/terminal/emacsvox-eat-layout.el][layout code]] works from the redacted screen. It keeps the complete
 display for explicit review and identifies the part receiving input.
 
 - *Ordinary EAT.* Start with the visible terminal display. Preserve the
@@ -213,7 +213,7 @@ with the application that owns the keys.
 
 ** Follow tmux controls while they own input
 
-The [[file:../lisp/integrations/emacsvox-eat-tmux.el][tmux reader]] uses the displayed result and the last key EAT sent.
+The [[file:../lisp/terminal/emacsvox-eat-tmux.el][tmux reader]] uses the displayed result and the last key EAT sent.
 It never connects to a tmux server. The default prefix and a delivered
 key can identify an expected interaction. A complete question can also
 identify itself in the row occupied by a numbered status bar. Require
@@ -252,7 +252,7 @@ on fresh input, interruption or a change of context. See the
 
 ** Follow controls in a GNU Screen region
 
-The [[file:../lisp/integrations/emacsvox-eat-gnu-screen.el][Screen reader]] shares delivered key tracking, interruption, field
+The [[file:../lisp/terminal/emacsvox-eat-gnu-screen.el][Screen reader]] shares delivered key tracking, interruption, field
 editing and the settling timer with tmux. A recognised outer window
 can contain another multiplexer. Keep its number and bounds through
 a covered caption. Discard a pending action when focus, generation or
@@ -293,7 +293,7 @@ See the [[file:evidence/eat-screen-commands.org][Screen command checks]] for the
 
 Each program identifies its copy view and interprets its own movement,
 marking and search keys. Keep the cursor in the original pane or region
-after an opening message disappears. Give the [[file:../lisp/integrations/emacsvox-eat-focus.el][shared movement reader]]
+after an opening message disappears. Give the [[file:../lisp/terminal/emacsvox-eat-focus.el][shared movement reader]]
 the visible line, column and unit to read. A forward word in Emacs
 ends after the word. A vi end motion lands on its final character.
 Use the standard character reader for a single character.
@@ -393,11 +393,11 @@ recognise a complete result and what ends the interaction. Turning a page
 completes one action. The pager remains active for the next. Keep the
 interface private while testing these choices.
 
-The [[file:../lisp/integrations/emacsvox-eat-activity.el][activity code]] associates a delivered key with a previous view and
-a deadline. It checks the calling shell on return. The [[file:../lisp/integrations/emacsvox-eat-finder.el][finder]],
-[[file:../lisp/integrations/emacsvox-eat-mixer.el][mixer]], [[file:../lisp/integrations/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/integrations/emacsvox-eat-patch.el][Git staging]] readers recognise the current display
+The [[file:../lisp/terminal/emacsvox-eat-activity.el][activity code]] associates a delivered key with a previous view and
+a deadline. It checks the calling shell on return. The [[file:../lisp/terminal/emacsvox-eat-finder.el][finder]],
+[[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]] readers recognise the current display
 and describe confirmed changes.
-The [[file:../lisp/integrations/emacsvox-eat-core.el][observer]] handles settling, interruption and presentation. Shell replies
+The [[file:../lisp/terminal/emacsvox-eat-core.el][observer]] handles settling, interruption and presentation. Shell replies
 and pages share the existing submission path. Vim keeps its command
 history and mode checks.
 
@@ -652,7 +652,7 @@ application again.
 
 * Vim as a test of the design
 
-Keep [[file:../lisp/integrations/emacsvox-eat-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][Vim profile]]. A single screen comparison
+Keep [[file:../lisp/terminal/emacsvox-eat-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][Vim profile]]. A single screen comparison
 cannot reconstruct a command such as =3dd=. Vim tracks keys, mode evidence,
 selection anchors, partial replies and timeouts.
 
@@ -759,7 +759,7 @@ it ran. Never infer a shell result from the expiry of a timer.
 
 * Adjustable controls in an audio mixer
 
-The [[file:../lisp/integrations/emacsvox-eat-mixer.el][mixer recogniser]] matches the English item header, the bracketed
+The [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer recogniser]] matches the English item header, the bracketed
 control name and the value or switch in its column. It can wait for
 the label and slider to agree across updates.
 

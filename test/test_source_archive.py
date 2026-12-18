@@ -56,6 +56,10 @@ class SourceArchiveTests(unittest.TestCase):
             self.assertEqual((root / "lisp/integrations/archive-fixture.el").read_text(),
                              "; nested archive fixture\n")
             self.assertTrue((root / "etc/lisp-directories").is_file())
+            for source in (ROOT / "lisp/terminal").glob("emacsvox-eat*.el"):
+                self.assertEqual((root / "lisp/terminal" / source.name).read_bytes(),
+                                 source.read_bytes())
+                self.assertFalse((root / "lisp/integrations" / source.name).exists())
             tools = subprocess.check_output(["git", "ls-files", "utils/"], cwd=ROOT, text=True)
             for name in tools.splitlines():
                 self.assertTrue((root / name).is_file(), name)
