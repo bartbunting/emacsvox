@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-input)
+(require 'emacsvox-eat-core)
 (defvar emacsvox-eat-review-map)
 (declare-function emacsvox-settings-integrations--eat-choose
                   "emacsvox-settings-integrations" (kind &optional context))
@@ -77,14 +77,6 @@
 (defvar-local emacsvox-eat-review--navigation-delivery-key nil
   "Replacement key used to interrupt stale frozen-row announcements.")
 
-(defun emacsvox-eat--kill-review-buffer ()
-  "Kill and forget the current EAT terminal's content-bearing review buffer."
-  (when (buffer-live-p emacsvox-eat--review-buffer)
-    (let ((review emacsvox-eat--review-buffer))
-      (setq emacsvox-eat--review-buffer nil)
-      (kill-buffer review)))
-  (setq emacsvox-eat--review-buffer nil))
-
 (defun emacsvox-eat-review--forget-source ()
   "Clear the source terminal's reference when this review buffer is killed."
   (let ((source emacsvox-eat-review--source-buffer)
@@ -92,8 +84,7 @@
     (setq emacsvox-eat-review--source-buffer nil)
     (when (buffer-live-p source)
       (with-current-buffer source
-        (when (eq emacsvox-eat--review-buffer review)
-          (setq emacsvox-eat--review-buffer nil))))))
+        (emacsvox-eat--kill-review-buffer review)))))
 
 (defun emacsvox-eat-review--copy-data (value)
   "Return a deep mutable-container and string copy of data-only VALUE."
@@ -1225,12 +1216,7 @@ The command never captures mutable live terminal-buffer text."
              emacsvox-eat--last-metadata-change))
            (navigation-delivery-key
             (emacsvox-eat--terminal-delivery-key 'review-navigation))
-           (buffer
-            (if (buffer-live-p emacsvox-eat--review-buffer)
-                emacsvox-eat--review-buffer
-              (generate-new-buffer
-               (format "*EAT Review: %s*" (buffer-name source))))))
-      (setq emacsvox-eat--review-buffer buffer)
+           (buffer (emacsvox-eat--review-buffer-for-source)))
       (with-current-buffer buffer
         (emacsvox-eat-review-mode)
         (setq-local emacsvox-eat-review--source-buffer source

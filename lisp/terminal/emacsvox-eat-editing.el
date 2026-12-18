@@ -36,6 +36,11 @@
 (require 'emacsvox-eat-activity)
 (eval-when-compile (require 'cl-lib))
 
+(defvar eat-terminal)
+(declare-function eat-term-live-p "eat" (object))
+(declare-function eat-term-end "eat" (terminal))
+(declare-function eat-term-display-cursor "eat" (terminal))
+(declare-function eat-term-in-alternative-display-p "eat" (terminal))
 (defvar emacsvox-character-echo)
 (defvar emacsvox-word-echo)
 (defvar emacsvox-eat-application-profile)

@@ -554,7 +554,7 @@ terminal/emacsvox-eat-mux.elc: terminal/emacsvox-eat-tmux.elc terminal/emacsvox-
 terminal/emacsvox-eat-vim.elc: terminal/emacsvox-eat-deletion.elc
 terminal/emacsvox-eat-core.elc: terminal/emacsvox-eat-interaction.elc terminal/emacsvox-eat-vim.elc
 terminal/emacsvox-eat-input.elc: terminal/emacsvox-eat-core.elc
-terminal/emacsvox-eat-review.elc: terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-input.elc
+terminal/emacsvox-eat-review.elc: terminal/emacsvox-eat-core.elc
 terminal/emacsvox-eat.elc: \
 terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-review.elc
 

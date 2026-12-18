@@ -42,6 +42,7 @@
 (eval-when-compile (require 'cl-lib))
 (defvar eat-terminal)
 
+(defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat-running-output)
 (declare-function eat-term-beginning "eat" (terminal))
 (declare-function eat-term-display-beginning "eat" (terminal))

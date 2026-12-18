@@ -396,5 +396,22 @@ OUTER is nil when the application occupies the full captured display."
   "Return the current active view without replacing retained review data."
   (plist-get (emacsvox-eat--layout-views (emacsvox-eat--capture-screen)) :active))
 
+(defvar-local emacsvox-eat--review-buffer nil
+  "Read-only buffer holding this terminal's explicitly frozen screen review.")
+
+(defun emacsvox-eat--review-buffer-for-source ()
+  "Find or create the frozen review belonging to this terminal."
+  (unless (buffer-live-p emacsvox-eat--review-buffer)
+    (setq emacsvox-eat--review-buffer (generate-new-buffer (format "*EAT Review: %s*" (buffer-name)))))
+  emacsvox-eat--review-buffer)
+
+(defun emacsvox-eat--kill-review-buffer (&optional closing)
+  "Release and kill this terminal's review when its display is discarded.
+If CLOSING is already being killed, detach just that review."
+  (when (or (not closing) (eq closing emacsvox-eat--review-buffer))
+    (let ((review emacsvox-eat--review-buffer))
+      (setq emacsvox-eat--review-buffer nil)
+      (when (and (not closing) (buffer-live-p review)) (kill-buffer review)))))
+
 (provide 'emacsvox-eat-capture)
 ;;; emacsvox-eat-capture.el ends here

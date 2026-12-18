@@ -35,6 +35,7 @@
 
 (require 'emacsvox-eat-editing)
 (eval-when-compile (require 'cl-lib))
+(defvar emacsvox-eat-application-profile)
 
 (defvar-local emacsvox-eat--deletion-intent nil
   "Observed main-screen deletion awaiting its rendered terminal result.")

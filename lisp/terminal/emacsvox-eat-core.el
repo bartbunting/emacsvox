@@ -67,14 +67,13 @@
 (require 'emacsvox-eat-presentation)
 (require 'emacsvox-eat-mux)
 (require 'emacsvox-eat-interaction)
+(defvar emacsvox-eat--vim-shell-command-until)
 (eval-when-compile (require 'eat "eat" 'no-error))
 (declare-function eat-term-display-cursor "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))
 (declare-function eat-term-live-p "eat" (object))
 (declare-function eat-term-parameter "eat" (terminal parameter))
 (declare-function eat-term-set-parameter "eat" (terminal parameter value))
-(declare-function emacsvox-eat--kill-review-buffer
-                  "emacsvox-eat-review" ())
 ;;;  Customization:
 
 (defgroup emacsvox-eat nil
@@ -201,9 +200,6 @@ when the terminal is selected again."
 
 (defvar-local emacsvox-eat--background-output-pending-p nil
   "Non-nil when a monitored background text change awaits quiescence.")
-
-(defvar-local emacsvox-eat--review-buffer nil
-  "Read-only buffer holding this terminal's explicitly frozen screen review.")
 
 (defconst emacsvox-eat--quiescence-delay 0.06
   "Seconds of quiet that finish one EAT screen update burst.")

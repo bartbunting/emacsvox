@@ -52,7 +52,6 @@
 (autoload 'emacsvox-eat--vim-display-p "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-resuming-p "emacsvox-eat-vim")
 (defvar emacsvox-eat--vim-keys nil)
-(defvar emacsvox-eat--vim-shell-command-until)
 (defvar-local emacsvox-eat--vim-suspended nil
   "Wait for fresh editor evidence after the active terminal window changes.")
 (autoload 'emacsvox-eat--vim-after-send "emacsvox-eat-vim")
