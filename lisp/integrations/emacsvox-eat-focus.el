@@ -115,7 +115,7 @@ be identified by the blank before it or after it."
      ((eq unit 'character) (aref line target))
      (t
       (let ((pattern (if (memq unit '(space-word before-space-word after-space-word)) (rx (+ (not blank)))
-                       (rx (or (+ (or word "_")) (+ (not (or word "_" blank)))))))
+                       (rx (or (+ (any word "_")) (+ (not (any word "_" blank)))))))
             (start 0) result)
         (while (and (<= start target) (string-match pattern line start))
           (setq start (match-end 0))
