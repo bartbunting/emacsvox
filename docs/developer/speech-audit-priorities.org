@@ -1,5 +1,5 @@
 #+title: Remaining work in the second speech audit
-#+date: 2026-12-17
+#+date: 2026-12-18
 #+startup: overview
 
 * How to use this list
@@ -59,16 +59,16 @@ Recheck changes in =notmuch-show=, =notmuch=.
 Also check =notmuch-events=, =notmuch-operations=, =notmuch-search=,
 =aural-provider-notmuch=.
 
-** Shell, terminal and assistant output
+** Shell and assistant output
 
-Exercise Eshell, terminal buffers and Comint, especially the prompt
+Exercise Eshell and Comint, especially the prompt
 after empty input, silent commands and output arriving in pieces.
 Check assistant text as it streams, focus changes, action prompts and
 table review. Coordinate changes to Agent Shell with other work.
 
 Recheck changes in =comint=, =agent-shell-motion=, =agent-shell=.
 
-Also check =eshell=, =eterm=, =vterm=, =agent-shell-events=,
+Also check =eshell=, =agent-shell-events=,
 =agent-shell-frames=, =agent-shell-interaction=,
 =agent-shell-navigation=, =agent-shell-presentation=,
 =agent-shell-render=, =agent-shell-tables=, =gptel=, =ellama=.
@@ -379,14 +379,15 @@ Check =2048=, =chess=, =gomoku=, =mines=, =solitaire=, =sudoku=,
 
 * Separate work
 
-** EAT
+** Terminal integrations
 
-The [[file:../evidence/eat-audit.org][terminal audit]] covers EAT.
-Keep its edits separate. Recheck shared behaviour after integration.
+The [[file:../evidence/eat-audit.org][EAT audit]] and the work on Term and VTerm run separately.
+Keep changes to these integrations separate from Shell, Comint
+and Eshell. Recheck shared behaviour after integration.
 
 Separate files include =eat-core=, =eat-focus=, =eat-input=,
 =eat-output=, =eat-presentation=, =eat-review=, =eat-screen=,
-=eat-vim=, =eat=.
+=eat-vim=, =eat=, =eterm=, =vterm=.
 
 * 6. Final verification and listening
 

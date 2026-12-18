@@ -40,8 +40,8 @@ share a separate terminal audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =2f030d0c2= the branch differs from =2c27b7204= in
-109 Lisp files, including 61 integrations, and 102 test files.
+integrations. At =e77a2957d= the branch differs from =2c27b7204= in
+110 Lisp files, including 62 integrations, and 103 Lisp test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -95,7 +95,8 @@ spelling abbreviation require Emacs 31. The [[*Voice Workbench and settings retu
 has a fix below. Make the manual and installer fixtures available
 to the test profile.
 
-1. Check [[*Flyspell checks to finish][spelling in code and mail]], then revisit Org and Markdown.
+1. Continue with Orgalist, Org menus and Markdown. Revisit
+   [[*Flashcard checks to finish][flashcards]] and [[*Flyspell checks to finish][spelling in code and mail]].
    Include [[*Notmuch checks to finish][Notmuch]] and [[*History and input checks to finish][Shell]] in the listening checks.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
@@ -2736,6 +2737,67 @@ point before measuring the page. The 25 mixed graphical cases
 passed on both Emacs versions and compiled Emacs 31. All six
 preview and held key cases also passed with Org 9.8.13.
 (=aef88a462=)
+
+** Flashcard titles and answers
+
+An Org heading used as a question carried a heading role into a
+learning event. Presentation failed before Org SRS installed its
+confirmation. The number keys could then rate an unseen answer.
+The card now supplies the role for its own speech, leaving the
+heading intact in the document. The question phase blocks an
+early rating even if speech fails. (=d505944b4=)
+
+The first reveal could say only “Answer” when a card used named
+Front and Back sections. The review hook ran before Org SRS
+unfolded the answer. Reading now follows the confirmation hooks
+that show the card. (=77bb1f329=)
+
+** Flashcard review and scheduling
+
+After quitting, suspending or finishing a review, the repeat command
+could present an unrelated heading as the question or answer. It now
+loses the old item and restores the previous speech module on exit.
+(=297c3998b=)
+
+Postponing changed the date but left the card active. Org SRS
+advances only on an interactive call. The speech wrapper now
+preserves that call and limits the confirmation to its continuation.
+A rejected undo or redo can no longer announce success on a later
+review. (=523161982=)
+
+Creating a card echoed parts of the scheduling drawer. Rating one
+read “space” from a private table. Internal log edits now leave
+speech to the review command. The next ordinary table move still
+reads its cell. (=7d595b67f=)
+
+Moving into a subheading changed what ~C-c C-l~ treated as the
+question. After widening, it could read answers from other cards.
+Review tracks the original entry and restores point and narrowing
+after reading it. (=e77a2957d=)
+
+Emacs 30 and 31 passed 19 graphical tests with Org SRS
+20260628.1143 and FSRS 20261128.443. Compiled Emacs 31 passed
+the same tests. Command checks included eleven card layouts,
+both message settings, all four ratings, creation, postponement,
+undo, refusal, exit and widening. Explicit secret marks on text
+and overlays stayed masked in questions, hints and answers.
+
+** Flashcard checks to finish
+
+- With message speech on, the reveal hint can interrupt the
+  question. Decide when to include it. Repeating ~C-c C-c~
+  after reveal can raise an assertion in Org SRS.
+- Move into the Front section before revealing the Back. Org SRS
+  can unfold the wrong section. Speech now uses the right entry
+  but can give just “Answer” while the Back stays folded.
+- Review a line with a study blank. The display gives a hint but
+  line, region and word reading can give away the answer. Decide
+  how explicit source inspection should behave during review.
+- Check the operation event on a final rating, postponement,
+  suspension or undo. The session completion event can replace it.
+- Creating blanks in an Org table announces the last field visited
+  internally. Check the edited cells and choose confirmation for
+  a batch change.
 
 * Markdown
 
@@ -5418,7 +5480,21 @@ The combined spelling suite passed all 79 graphical tests on
 Emacs 31, including compiled code. Emacs 30 passed 78 and skipped
 the abbreviation test. Eight checks require a frame.
 
+** Spelling in code and mail
+
+With Hunspell and the Australian English dictionary, both Emacs
+versions checked comments, strings, subjects and draft prose.
+The tested identifiers, quoted mail, addresses and signatures
+stayed unflagged. Checks included Lisp, Python, Mail, Message and
+Notmuch drafts, typing and movement in both directions.
+
 ** Flyspell checks to finish
+
+A duplicate can carry its own spelling face. Line review uses the
+configured cue, but character movement skips that face. Checking
+an adjacent repeated word can also skip the cue. Decide whether
+to include these flags in movement and typing feedback. Keep
+Flyspell’s exceptions for legitimate repetitions.
 
 Listen for timing on repeated =C-.=, the return to the original
 spelling, the prompt and the voice after leaving a menu. Try ordinary
