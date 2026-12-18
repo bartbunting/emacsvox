@@ -332,6 +332,16 @@ waits for a correction key, but its visual prompt remains available."
     (setq emacsvox-ispell--outcome 'exited)
     "Exited spell-checking"))
 
+(defun emacsvox-ispell--resume-refusal (result)
+  "Keep the buffer title's speech protection in Ispell's refusal RESULT."
+  (if-let* ((buffer (marker-buffer ispell-region-end))
+            ((not (eq buffer (current-buffer))))
+            (name (buffer-name buffer))
+            ((string-suffix-p name result)))
+      (concat (substring result 0 (- (length name)))
+              (emacsvox-aural--feedback-buffer-name buffer))
+    result))
+
 (defun emacsvox--ispell-call-with-completion-feedback
     (target original arguments)
   "Run ORIGINAL with ARGUMENTS and report only interactive TARGET's result."
@@ -362,8 +372,10 @@ waits for a correction key, but its visual prompt remains available."
                       (emacsvox-ispell--call target original arguments))))
         (cond
          ;; Resume returns a message on refusal and a region result otherwise.
-         ((and word (nth 2 arguments) (stringp result))
-          (setq emacsvox-ispell--outcome 'failed text result))
+         ((and (or (eq target 'ispell-continue) (and word (nth 2 arguments)))
+               (stringp result))
+          (setq emacsvox-ispell--outcome 'failed
+                text (emacsvox-ispell--resume-refusal result)))
          ((memq emacsvox-ispell--outcome '(exited suspended))
           (setq text (emacsvox-ispell--end-text source)))
          ((consp emacsvox-ispell--choice)
@@ -385,6 +397,24 @@ waits for a correction key, but its visual prompt remains available."
 (advice-add
  'ispell-comments-and-strings :around
  #'emacsvox--advice-ispell-comments-and-strings-around
+ '((name . emacsvox)))
+
+(defun emacsvox--advice-ispell-comment-or-string-at-point-around (original)
+  "Report the result of ORIGINAL when checking one comment or string."
+  (emacsvox--ispell-call-with-completion-feedback
+   'ispell-comment-or-string-at-point original nil))
+
+(advice-add
+ 'ispell-comment-or-string-at-point :around
+ #'emacsvox--advice-ispell-comment-or-string-at-point-around
+ '((name . emacsvox)))
+
+(defun emacsvox--advice-ispell-continue-around (original)
+  "Report whether ORIGINAL refused, completed or stopped a resumed check."
+  (emacsvox--ispell-call-with-completion-feedback 'ispell-continue original nil))
+
+(advice-add
+ 'ispell-continue :around #'emacsvox--advice-ispell-continue-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-ispell-help-before (&rest _)

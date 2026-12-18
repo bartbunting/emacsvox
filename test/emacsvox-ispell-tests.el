@@ -20,6 +20,8 @@
 (defconst emacsvox-test--ispell-target-arglists
   '((ispell-command-loop (miss guess word start end))
     (ispell-comments-and-strings (&optional start end))
+    (ispell-comment-or-string-at-point nil)
+    (ispell-continue nil)
     (ispell-help nil)
     (ispell-buffer nil)
     (ispell-region (reg-start reg-end &optional recheckp shift))
@@ -35,6 +37,9 @@
 (defconst emacsvox-test--ispell-session-advice
   '((ispell-comments-and-strings
      :around emacsvox--advice-ispell-comments-and-strings-around)
+    (ispell-comment-or-string-at-point
+     :around emacsvox--advice-ispell-comment-or-string-at-point-around)
+    (ispell-continue :around emacsvox--advice-ispell-continue-around)
     (ispell-buffer :around emacsvox--advice-ispell-buffer-around)
     (ispell-region :around emacsvox--advice-ispell-region-around))
   "Directly migrated Ispell session advice.")
@@ -375,6 +380,9 @@
       (`(,target ,advice ,arguments)
        '((ispell-region emacsvox--advice-ispell-region-around (1 9 t 2))
          (ispell-word emacsvox--advice-ispell-word-around (t nil nil t))
+         (ispell-comment-or-string-at-point
+          emacsvox--advice-ispell-comment-or-string-at-point-around nil)
+         (ispell-continue emacsvox--advice-ispell-continue-around nil)
          (ispell-comments-and-strings emacsvox--advice-ispell-comments-and-strings-around
                                       (3 12))))
     (dolist (invoke '(t nil))
@@ -409,10 +417,14 @@ If supplied, call CHECK in the source buffer after the command."
          (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
          (emacsvox-use-icons t) (emacsvox-speak-messages nil)
          (ispell-program-name "hunspell") (ispell-dictionary "en_AU")
-         (ispell-process nil) (ispell-region-end (make-marker)) (ispell-quit nil)
+         (ispell-process nil) (ispell-quit nil)
+         (ispell-region-end (if (eq kind 'elsewhere)
+                                (copy-marker (point-max))
+                              (make-marker)))
          (ispell-save-corrections-as-abbrevs nil) (text-mode-hook nil)
          (ispell-quietly (eq kind 'quiet))
-         (current-prefix-arg (and (eq kind 'resume) '(4)))
+         (current-prefix-arg (and (eq command 'ispell-word)
+                                  (memq kind '(elsewhere resume)) '(4)))
          (send (symbol-function 'process-send-string))
          (queue (symbol-function 'tts--protocol-queue-text))
          packets speech plans outcomes)
@@ -420,7 +432,8 @@ If supplied, call CHECK in the source buffer after the command."
         (save-window-excursion
           (with-temp-buffer
             (switch-to-buffer (current-buffer))
-            (if (eq command 'ispell-comments-and-strings)
+            (if (memq command '(ispell-comments-and-strings
+                                ispell-comment-or-string-at-point))
                 (progn (emacs-lisp-mode) (insert ";; Some mispeled text.\n"))
               (text-mode)
               (insert (if (equal keys "") "Some xylophone text." "Some mispeled text.")))
@@ -430,6 +443,8 @@ If supplied, call CHECK in the source buffer after the command."
             (when (eq kind 'muted)
               (put-text-property 6 15 'personality 'inaudible))
             (goto-char 8)
+            (when (and (eq command 'ispell-continue) (not (equal keys "")))
+              (set-marker ispell-region-end (point-max)))
             (when (eq command 'ispell-region)
               (goto-char 1)
               (push-mark (point-max) t t)
@@ -524,7 +539,8 @@ If supplied, call CHECK in the source buffer after the command."
 
 (ert-deftest emacsvox-ispell-stop-is-not-completion ()
   "Exercise exit and suspension through all interactive entry points."
-  (dolist (command '(ispell-word ispell-buffer ispell-region ispell-comments-and-strings))
+  (dolist (command '(ispell-word ispell-buffer ispell-region ispell-comments-and-strings
+                     ispell-comment-or-string-at-point ispell-continue))
     (dolist (key '("X" "x" "C-g"))
       (ert-info ((format "%S %s" command key))
         (pcase-let ((`(,speech ,packets ,events ,can-resume ,outcomes)
@@ -544,12 +560,40 @@ If supplied, call CHECK in the source buffer after the command."
             (should (equal outcomes '(exited)))))))))
 
 (ert-deftest emacsvox-ispell-no-session-is-not-completion ()
-  "A prefix with no suspended work gives the real refusal without success."
-  (pcase-let ((`(,speech ,packets ,events ,_ ,_)
-               (emacsvox-test--ispell-result 'ispell-word "" 'resume)))
-    (should (string-search "No session to continue" speech))
-    (should-not (string-search "/task-done." packets))
-    (should (memq 'operation-failed events))))
+  "Both resume commands explain the refusal without a success sound."
+  (dolist (command '(ispell-word ispell-continue))
+    (pcase-let ((`(,speech ,packets ,events ,_ ,_)
+                 (emacsvox-test--ispell-result command "" 'resume)))
+      (should (string-search "No session to continue" speech))
+      (should-not (string-search "/task-done." packets))
+      (should (equal events '(operation-failed))))))
+
+(ert-deftest emacsvox-ispell-resume-respects-the-source-title ()
+  "Say which buffer to return to and respect marked words in its name."
+  (with-temp-buffer
+    (rename-buffer "SyntheticHidden Project" t)
+    (setq-local header-line-format (propertize "SyntheticHidden" 'secret t))
+    (insert "Some mispeled text.")
+    (dolist (command '(ispell-word ispell-continue))
+      (pcase-let ((`(,speech ,packets ,events ,end ,_)
+                   (emacsvox-test--ispell-result command "" 'elsewhere)))
+        (should (string-search "Must continue ispell from buffer" speech))
+        (should (string-search "Project" speech))
+        (should-not (string-search "SyntheticHidden" speech))
+        (should-not (string-search "SyntheticHidden" packets))
+        (should (= end (point-max)))
+        (should (equal events '(operation-failed)))))))
+
+(ert-deftest emacsvox-ispell-finishes-an-individual-comment-or-resumed-check ()
+  "A completed check has one completion cue, including on a correction."
+  (dolist (command '(ispell-comment-or-string-at-point ispell-continue))
+    (pcase-let ((`(,_ ,packets ,events ,end ,_)
+                 (emacsvox-test--ispell-result
+                  command "0" nil
+                  (lambda () (should (string-search "misspelled" (buffer-string)))))))
+      (should-not end)
+      (should (string-search "/task-done." packets))
+      (should (equal events '(operation-completed spelling-error-located))))))
 
 (ert-deftest emacsvox-ispell-word-advice-is-directly-registered ()
   "Ispell word advice uses native advice directly."
