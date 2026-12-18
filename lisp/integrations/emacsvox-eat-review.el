@@ -257,6 +257,8 @@ An unresolved split must never widen the request to a whole terminal."
          (uncertain "Active area uncertain. Use row or frozen screen review"))
     (cond
      ((null screen) "No terminal screen snapshot is available")
+     ((plist-get screen :tmux-control)
+      (plist-get (plist-get screen :tmux-control) :text))
      ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-eat--vim-suspended
           (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
      ((and (not vim) (eq (plist-get activity :kind) 'mixer))
@@ -328,6 +330,9 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('status "Status selected for speech")
     ('screen-transition "Screen change selected for speech")
     ('tmux-position "tmux position selected for speech")
+    ('tmux-question "tmux question selected for speech")
+    ('tmux-cancelled "tmux cancellation selected for speech")
+    ('tmux-control "tmux control selected for speech")
     ('tmux-window-notice "tmux window notice selected for speech")
     ('screen-position "GNU Screen position selected for speech")
     ((or 'collected-output 'screen-output) "Output selected for speech")
@@ -359,6 +364,7 @@ session names and application text."
            ((null screen) "No retained screen")
            (direct "Direct EAT")
            (locations (mapconcat #'emacsvox-eat--location-description (reverse locations) " inside "))
+           ((plist-get screen :tmux-control) "tmux controls")
            ((eq (caar layout) 'multiplexer) "Multiplexer controls")
            ((eq (caar layout) 'uncertain) "Layout uncertain")
            ((eq (or (caar layout) (car (plist-get area :window))) 'tmux) "tmux")
@@ -367,6 +373,7 @@ session names and application text."
            (t "Main screen")))
          (kind
           (cond
+           ((eq (plist-get (plist-get screen :tmux-control) :kind) 'confirm) "Question")
            (vim (if emacsvox-eat--vim-suspended "Waiting for editor evidence" "Editor"))
            ((eq (plist-get activity :kind) 'finder) "Finder")
            ((eq (plist-get activity :kind) 'patch) "Git staging")
@@ -382,7 +389,8 @@ session names and application text."
          (why
           (cond
            (emacsvox-eat--interpretation-paused "Terminal speech is paused")
-           ((memq (caar layout) '(uncertain multiplexer)) "Active area unavailable")
+           ((and (not (plist-get screen :tmux-control)) (memq (caar layout) '(uncertain multiplexer)))
+            "Active area unavailable")
            ;; Input and requested navigation can speak independently of
            ;; foreground output, verbosity and the alternate output choice.
            ((memq emacsvox-eat--last-decision
@@ -399,6 +407,10 @@ session names and application text."
            ;; the expired action before considering the fallback policy.
            ((memq emacsvox-eat--last-decision '(page-incomplete scroll-unconfirmed activity-unconfirmed))
             (emacsvox-eat--decision-description emacsvox-eat--last-decision))
+           ((plist-get screen :tmux-control)
+            (if emacsvox-eat--alternate-screen-output
+                (emacsvox-eat--decision-description emacsvox-eat--last-decision)
+              "Alternate output is off"))
            ((and alternate (not vim) (not direct)
                  (not (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output area)))
             (if (eq emacsvox-eat--alternate-screen-output 'automatic)
@@ -475,10 +487,12 @@ Only the selected path can expose a nested multiplexer."
   (let* ((size (plist-get screen :size))
          (direct (or (plist-get (plist-get screen :pager) :direct)
                      (plist-get (plist-get screen :activity) :direct)))
-         (view (and size (not direct) (emacsvox-eat--active-screen screen)))
+         (view (and size (not direct) (not (plist-get screen :tmux-control))
+                    (emacsvox-eat--active-screen screen)))
          (locations (and view (emacsvox-eat--window-locations view screen 'layout))))
     (cond
      ((not size) "No terminal screen snapshot is available")
+     ((plist-get screen :tmux-control) "tmux controls cover the layout.")
      (locations
       (let ((row 0) (column 0))
         (mapconcat

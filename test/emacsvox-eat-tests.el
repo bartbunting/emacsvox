@@ -21,6 +21,7 @@
                   "integrations/emacsvox-eat-patch.el"
                   "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-presentation.el"
+                  "integrations/emacsvox-eat-tmux.el"
                   "integrations/emacsvox-eat-core.el"
                   "integrations/emacsvox-eat-vim.el"
                   "integrations/emacsvox-eat-input.el"
@@ -2007,7 +2008,7 @@ Each string is a separately settled reply.  Other steps act in the terminal."
 (defun emacsvox-eat-test--replay (width height steps)
   "Replay synthetic terminal STEPS on a WIDTH by HEIGHT display.
 Strings are chunks sent by the application.  Advance the clock explicitly
-in milliseconds.  Check speech and input since the last corresponding
+in milliseconds.  Check speech, icons and input since the last corresponding
 expectation.  Functions can change the environment between updates."
   (save-window-excursion
     (with-temp-buffer
@@ -2021,7 +2022,7 @@ expectation.  Functions can change the environment between updates."
             (schedule (symbol-function 'run-at-time))
             (cancel (symbol-function 'cancel-timer))
             (now (float-time))
-            timers speech input)
+            timers speech icons input)
         (eat-term-set-parameter eat-terminal 'input-function
                                 (lambda (_ bytes) (push bytes input)))
         (cl-letf (((symbol-function 'float-time)
@@ -2047,6 +2048,8 @@ expectation.  Functions can change the environment between updates."
                   ((symbol-function 'emacsvox-aural-submit)
                    (lambda (text &rest args)
                      (when (eq (plist-get args :module) 'eat)
+                       (dolist (action (plist-get args :compatibility-actions))
+                         (push (emacsvox-aural-compatibility-action-value action) icons))
                        (push text speech))))
                   ((symbol-function 'emacsvox-aural-submit-actions)
                    (lambda (&rest args)
@@ -2078,6 +2081,9 @@ expectation.  Functions can change the environment between updates."
                     (`(:speech . ,expected)
                      (should (equal (reverse speech) expected))
                      (setq speech nil))
+                    (`(:icons . ,expected)
+                     (should (equal (reverse icons) expected))
+                     (setq icons nil))
                     (`(:sent ,expected)
                      (should (equal (apply #'concat (reverse input)) expected))
                      (setq input nil))
@@ -2960,6 +2966,73 @@ SECOND selects the bottom or right region.  Each region has five rows."
              (should (string-match-p "tmux window 0, top left pane" description))
              (should (string-match-p "tmux position" description))))
          '(:sent "\C-b\"\C-bo\C-bo"))))
+
+(defun emacsvox-eat-test--tmux-question (question &optional row)
+  "Put QUESTION on a coloured 41-column tmux status ROW and move the cursor."
+  (format "\e[%d;1H\e[30;43m%-41s\e[m\e[%d;%dH" (or row 6) question
+          (or row 6) (+ (string-width question) 2)))
+
+(ert-deftest emacsvox-eat-tmux-confirm-and-cancel ()
+  "Read a question once, support review and never supply its answer."
+  (dolist (profile '(terminal vim))
+    (dolist (top '(nil t))
+      (let* ((bar (if top "\e[H[0] 0:build logs*\e[K\e[2;7H"
+                    "\e[6;1H[0] 0:build logs*\e[K\e[1;7H"))
+             (prompt (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)" (if top 1 6))))
+        (emacsvox-eat-test--replay
+         41 6
+         (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
+               (lambda () (setq emacsvox-eat-application-profile profile))
+               '(:key ?\C-b) '(:key ?x) prompt
+               '(:wait 100) '(:speech "Kill pane 0? Lowercase y for yes, n for no.")
+               prompt '(:wait 100) '(:speech) '(:icons ask-short-question)
+               #'emacsvox-eat-speak-active-area '(:speech "Kill pane 0? Lowercase y for yes, n for no.")
+               '(:sent "\C-bx") '(:key ?n) bar '(:wait 100) '(:speech "Cancelled")
+               '(:icons n-answer)
+               '(:key ?\C-b) '(:key ?&) (emacsvox-eat-test--tmux-question
+                                          "kill-window build logs? (y/n)" (if top 1 6))
+               '(:wait 100) '(:speech "Kill window build logs? Lowercase y for yes, n for no.")
+               '(:icons ask-short-question)
+               '(:sent "n\C-b&")))))))
+
+(ert-deftest emacsvox-eat-tmux-confirm-split ()
+  "The question replaces the whole bar even when the cursor leaves a split."
+  (let ((split (emacsvox-eat-test--pane 'tmux-h '("host$ ") "PRIVATE" t)))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" split) '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 1? (y/n)" 12)
+           '(:wait 100) '(:speech "Kill pane 1? Lowercase y for yes, n for no.")
+           '(:key ?y) "\e[2J\e[12;1H[0] 0:bash*\e[Hhost$ "
+           '(:wait 100) '(:speech "Pane closed. One pane, bash")
+           '(:icons ask-short-question y-answer) '(:sent "\C-bxy")))))
+
+(ert-deftest emacsvox-eat-tmux-confirm-evidence ()
+  "Never read a hidden, partial or unrelated question.  Honour speech controls."
+  (dolist (case '(other hidden partial wrong-row hidden-cursor off pause stop focus))
+    (ert-info ((format "%s" case))
+      (emacsvox-eat-test--replay
+       41 6
+       (list (concat "\e[?1049h\e[6;1H" (if (eq case 'other) "plain" "[0] 0:code*") "\e[Hwork$ ")
+             '(:wait 100) '(:speech)
+             (lambda ()
+               (pcase case
+                 ('off (setq emacsvox-eat--alternate-screen-output nil))
+                 ('pause (setq emacsvox-eat--interpretation-paused t))))
+             '(:key ?\C-b) '(:key ?x)
+             (concat (when (eq case 'hidden-cursor) "\e[?25l")
+                     (emacsvox-eat-test--tmux-question
+                      (pcase case ('partial "kill-pane 0? (y/")
+                             ('hidden "kill-window \e[8msecret\e[28m? (y/n)")
+                             (_ "kill-pane 0? (y/n)"))
+                      (if (eq case 'wrong-row) 4 6)))
+             (pcase case
+               ('stop #'emacsvox-eat--interrupt-interaction)
+               ('focus (lambda ()
+                         (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
+                           (emacsvox-eat--check-foreground))))
+               (_ '(:wait 10)))
+             '(:wait 140) '(:speech) '(:icons) '(:sent "\C-bx"))))))
 
 (ert-deftest emacsvox-eat-tmux-single-pane ()
   "Only the default cycle key can request feedback without a redraw."

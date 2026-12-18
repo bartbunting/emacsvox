@@ -1138,6 +1138,7 @@ padding and a known outer status row.  Require other rows to match."
             (plist-put emacsvox-eat--screen-snapshot :pager (car result))))
     (unless (plist-get emacsvox-eat--screen-snapshot :activity)
       (emacsvox-eat--cancel-activity-action))
+    (setq emacsvox-eat--tmux-request nil)
     (emacsvox-eat--output-input-boundary
      (eq action 'submit)
      (and (not action) (not direction) (not tab-p) (characterp event) (>= event 32)))
@@ -1151,6 +1152,8 @@ padding and a known outer status row.  Require other rows to match."
           (plist-get emacsvox-eat--paste-echo :start))
       (when (and (eq action 'submit) (> (or count 1) 0))
         (emacsvox-eat--interrupt-for-submit)))
+     ((plist-get emacsvox-eat--screen-snapshot :tmux-control)
+      (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit)))
      ((eq emacsvox-eat-application-profile 'vim)
       (when (and (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--vim-suspended)
                  (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
@@ -1274,7 +1277,11 @@ text.  Only unambiguous deletion keys can give a cue on their own."
       (if completed
           (progn
             (emacsvox-eat--commit-deletion serial)
-            (emacsvox-eat--tmux-pane-key event count)
+            (if-let* ((control (plist-get emacsvox-eat--screen-snapshot :tmux-control)))
+                (when (and (equal count 1) (emacsvox-eat--automatic-eligible-p)
+                           emacsvox-eat--alternate-screen-output)
+                  (setq emacsvox-eat--tmux-request (list :key event :control control)))
+              (emacsvox-eat--tmux-pane-key event count))
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
         (emacsvox-eat--cancel-terminal-action)))
     result))

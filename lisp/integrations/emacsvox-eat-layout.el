@@ -599,7 +599,7 @@ whole terminal can still answer a deliberate clear or Vim command."
            (not (equal (plist-get before :styles) (plist-get emacsvox-eat--outer-screen :styles))))
        (cl-every (lambda (key) (equal (plist-get old key) (plist-get new key)))
                  '(:generation :layout :size :cursor-offset :cursor-type :cursor-past-margin
-                   :display-beginning :text :styles :tmux-notice))))
+                   :display-beginning :text :styles :tmux-notice :tmux-control))))
 
 (provide 'emacsvox-eat-layout)
 ;;; emacsvox-eat-layout.el ends here
