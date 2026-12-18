@@ -5969,9 +5969,12 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
               '(:wait 110) (if change '(:speech) '(:speech "host$ "))
               '(:sent "\r\r\r\r")))))))
 
-(defun emacsvox-eat-test--staging-over-box (left context)
-  "Draw a change with CONTEXT over part of a previous box at LEFT."
+(defun emacsvox-eat-test--staging-over-box (left context &optional row delayed)
+  "Draw a change with CONTEXT over a previous box at LEFT.
+ROW is the terminal row where the shell returns after dismissing the box.
+With DELAYED, send the index separately before the file headers."
   (let* ((indent (make-string left ?\s))
+         (prologue "\r\ndiff --git a/plan b/plan\r\n")
          (caption "\e[18;1H[0] 0:bash*")
          (box (emacsvox-eat-test--dialogue
                '(" Old question" "" "  Old item" "" "    <Yes>  <No>") 6 7))
@@ -5979,16 +5982,20 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
                       (string-replace "\r\n" (concat "\r\n" indent)
                                       (string-replace "\e[6;7H" (format "\e[12;%dH" (+ left 7))
                                                       (substring box 3))))))
-    (list (concat "\e[?1049h" caption "\e[Hhost$ choose") '(:wait 100) '(:speech)
-          '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
-          '(:speech "Trip\nOld question\nYes button")
-          '(:key ?\r) "\e[2;1Hhost$ " '(:wait 110) '(:speech "host$ ")
-          "git add -p" '(:wait 110) '(:speech)
-          '(:key ?\r)
-          (concat "\r\ndiff --git a/plan b/plan\r\n--- a/plan\r\n+++ b/plan\r\n"
-                  "@@ -1,2 +1,2 @@\r\n " context "\r\n-old\r\n+new\r\n"
-                  (emacsvox-eat-test--staging-question 1 2))
-          '(:wait 110))))
+    (append
+     (list (concat "\e[?1049h" caption "\e[Hhost$ choose") '(:wait 100) '(:speech)
+           '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
+           '(:speech "Trip\nOld question\nYes button")
+           '(:key ?\r) (format "\e[%d;1Hhost$ " (or row 2)) '(:wait 110) '(:speech "host$ ")
+           "git add -p" '(:wait 110) '(:speech)
+           '(:key ?\r))
+     (when delayed
+       (list prologue '(:wait 120) '(:speech)
+             "index 0123456..89abcde 100644\r\n" '(:wait 120) '(:speech)))
+     (list (concat (unless delayed prologue) "--- a/plan\r\n+++ b/plan\r\n"
+                   "@@ -1,2 +1,2 @@\r\n " context "\r\n-old\r\n+new\r\n"
+                   (emacsvox-eat-test--staging-question 1 2))
+           '(:wait 110)))))
 
 (ert-deftest emacsvox-eat-patch-after-dialogue ()
   "Old box labels must not become part of a change or hide Git's question."
@@ -6015,6 +6022,19 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
            '((:key ?q) "q" (:wait 110) (:speech)
              (:key ?\r) "\r\n\r\nhost$ " (:wait 110) (:speech "host$ ") (:sent "\r\r\rq\r")))
           (_ '((:key ?q) "q\r\n\r\nhost$ " (:wait 110) (:speech "host$ ") (:sent "\r\r\rq")))))))))
+
+(ert-deftest emacsvox-eat-patch-beside-dismissed-dialogue ()
+  "Ignore the old box when the shell returns to its left, including the title row."
+  (dolist (row '(7 8 9))
+    (let ((expected "plan, hunk 1 of 2\nRemoved old\nAdded new\nStage this hunk?"))
+      (emacsvox-eat-test--replay
+       80 18
+       (append (emacsvox-eat-test--staging-over-box 21 "same" row (< row 9))
+               (list (list :speech expected)
+                     (lambda ()
+                       (should (string-match-p "<Yes>  <No>" (emacsvox-eat-test--screen-text))))
+                     #'emacsvox-eat-speak-active-area (list :speech expected)
+                     '(:sent "\r\r\r")))))))
 
 (ert-deftest emacsvox-eat-patch-cleared-box ()
   "A complete repaint can move the question above its former row."

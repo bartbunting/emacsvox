@@ -210,6 +210,24 @@ calling shell returns."
         (list :kind 'patch :incomplete t :file (plist-get previous :file)
               :number (plist-get previous :number) :total (plist-get previous :total)))))
 
+(defun emacsvox-eat--patch-body-limits (old new area box parent)
+  "Verify the visible change in AREA after Git overwrites part of BOX.
+Only a confirmed launch at PARENT can put the diff and index lines
+outside the spoken change.  Keep the earlier bounds on those rows.
+Compare every row from the file headers onward in OLD and NEW."
+  (or (emacsvox-eat--covered-rows old new box area 'question)
+      (when-let* ((box) (parent)
+                  (rows (plist-get (emacsvox-eat--uncovered-view new box) :rows))
+                  ((emacsvox-eat--patch-launch-p rows parent))
+                  (index (+ (plist-get parent :row) 2))
+                  (start (if (string-prefix-p "index " (or (nth index rows) ""))
+                             (1+ index) index))
+                  ((> start (car box)))
+                  (offset (1+ (- start (car box))))
+                  (tail (emacsvox-eat--covered-rows
+                         old new (cons start (nthcdr offset box)) area 'question)))
+        (append (seq-take box offset) (cdr tail)))))
+
 (defun emacsvox-eat--patch-observe (new area evidence)
   "Check NEW in AREA for staging, using previous view and row EVIDENCE."
   (let* ((old (plist-get evidence :old))
@@ -222,7 +240,9 @@ calling shell returns."
          (limits (or (plist-get evidence :remains)
                      (and (plist-get old :covered-rows)
                           (or (eq operation 'launch) prior)
-                          (emacsvox-eat--covered-rows old new box area 'question)))))
+                          (emacsvox-eat--patch-body-limits
+                           old new area box (or (plist-get evidence :parent)
+                                                (plist-get prior :parent)))))))
     (if (and box (not limits))
         (emacsvox-eat--obscured-patch old new area box)
       (or (and (not limits) (plist-get prior :obscured)

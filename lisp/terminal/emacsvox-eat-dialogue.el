@@ -203,17 +203,19 @@ Exclude the field from the title, the list and the shell result."
               (or control (unless button '(:incomplete t)))))))
 
 (defun emacsvox-eat--dialogue-limits (old new activity operation)
-  "Find the first occupied cell on each OLD box row below the prompt in NEW.
-Only a confirmed return from OPERATION in ACTIVITY can establish limits."
+  "Find OLD box cells beside or below the returning shell in NEW.
+After OPERATION in ACTIVITY, check the calling prompt up to the first
+occupied cell.  The shared coverage check must still verify every suffix."
   (when-let* (((not (plist-get old :covered-rows)))
               ((memq operation '(accept cancel)))
               (bounds (plist-get activity :box))
-              ((< (plist-get new :cursor-row) (car bounds)))
+              ((< (plist-get new :cursor-row) (cdr bounds)))
               (prompt (plist-get (plist-get activity :parent) :prompt))
-              ((equal prompt (emacsvox-eat--alternate-prompt new))))
-    (cons (car bounds)
-          (cl-loop for y from (car bounds) to (cdr bounds)
-                   collect (string-match "[^ ]" (nth y (plist-get old :rows)))))))
+              (limits (cons (car bounds)
+                            (cl-loop for y from (car bounds) to (cdr bounds)
+                                     collect (string-match "[^ ]" (nth y (plist-get old :rows)))))))
+    (when (equal prompt (emacsvox-eat--alternate-prompt (emacsvox-eat--uncovered-view new limits)))
+      limits)))
 
 (defun emacsvox-eat--dialogue-operation (activity event action direction)
   "Classify EVENT with ACTION and DIRECTION in dialogue ACTIVITY."
