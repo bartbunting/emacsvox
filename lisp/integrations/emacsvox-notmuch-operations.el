@@ -389,14 +389,19 @@ nor its status cues describe the result of a group operation."
 
 (defun emacsvox-notmuch--direct-tag-state-around
     (target original arguments)
-  "Report actual tag changes made by direct TARGET.
+  "Report a direct or menu tag operation using the arguments passed to TARGET.
 Call ORIGINAL once with ARGUMENTS and preserve its result."
-  (if (not (eq ems--interactive-fn-name target))
-      (apply original arguments)
-    (let ((snapshot (emacsvox-notmuch--capture-tag-snapshot target arguments)))
-      (prog1 (apply original arguments)
-        (when (and (ems-interactive-p target) snapshot)
-          (emacsvox-notmuch--tag-result-feedback snapshot))))))
+  ;; The menu calls the mode's tag function after choosing an action.
+  ;; Only then are the operations and the targeted region known.
+  (let ((owner ems--interactive-fn-name))
+    (if (or (eq owner target)
+            (and (eq owner 'notmuch-tag-jump)
+                 (memq target '(notmuch-search-tag notmuch-show-tag))))
+        (let ((snapshot (emacsvox-notmuch--capture-tag-snapshot target arguments)))
+          (prog1 (apply original arguments)
+            (when (and (ems-interactive-p owner) snapshot)
+              (emacsvox-notmuch--tag-result-feedback snapshot))))
+      (apply original arguments))))
 
 (defun emacsvox-notmuch--tag-state-around (target original arguments)
   "Report structured tag changes made by TARGET.
@@ -416,12 +421,6 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
             ('notmuch-show-mode
              (emacsvox-notmuch--show-tag-feedback changes))))))
     result))
-
-(defun emacsvox--advice-notmuch-tag-jump-around
-    (original &rest arguments)
-  "Report the tag operation selected from Notmuch's tag menu."
-  (emacsvox-notmuch--tag-state-around
-   'notmuch-tag-jump original arguments))
 
 (defun emacsvox--advice-notmuch-show-mark-read-around
     (original &rest arguments)

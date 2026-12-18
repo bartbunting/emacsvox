@@ -4595,30 +4595,101 @@ Return the beginning of the inserted row."
           (mark-object before)
           (mail-has-attachment before)))))))
 
-(ert-deftest emacsvox-notmuch-tag-menu-reports-structured-difference ()
-  "The common tag menu reports changes made by its nested tag command."
+(ert-deftest emacsvox-notmuch-tag-menu-uses-active-region ()
+  "The chosen action can affect two threads while point is on the third."
   (with-temp-buffer
-    (setq major-mode 'notmuch-show-mode)
-    (let ((ems--interactive-fn-name 'notmuch-tag-jump)
-          (tag-states
-           '(("inbox" "unread")
-             ("flagged" "unread")))
-          (calls 0)
-          feedback)
-      (cl-letf
-          (((symbol-function 'emacsvox-notmuch--current-tags)
-            (lambda () (pop tag-states)))
-           ((symbol-function 'emacsvox-notmuch--show-tag-feedback)
-            (lambda (changes) (setq feedback changes))))
-        (should
-         (eq
-          (emacsvox--advice-notmuch-tag-jump-around
-           (lambda (&rest _)
-             (cl-incf calls)
-             'tagged))
-          'tagged)))
-      (should (= calls 1))
-      (should (equal feedback '("+flagged" "-inbox"))))))
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t)
+          (transient-mark-mode t)
+          (notmuch-tagging-keys '(("a" ("-inbox") "Archive")))
+          start events queries)
+      (dolist (id '("one" "two" "three"))
+        (let ((entry (copy-tree emacsvox-notmuch-test--search-result)))
+          (setf (plist-get entry :thread) id
+                (plist-get entry :query) (list (concat "thread:" id) nil))
+          (setq start (emacsvox-notmuch-test--insert-rendered-search-result entry))))
+      (goto-char start)
+      (set-mark (point-min))
+      (cl-letf (((symbol-function 'notmuch-jump)
+                 (lambda (choices _prompt)
+                   (funcall (nth 2 (assoc "a" choices)))))
+                ((symbol-function 'notmuch-tag)
+                 (lambda (query _changes &rest _) (push query queries)))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (emacsvox-test--notmuch-submission-recorder
+                  (lambda (event) (push event events)))))
+        (call-interactively (key-binding "k"))
+        (should (= (length queries) 1))
+        (should (string-match-p "thread:two" (car queries)))
+        (should-not (string-match-p "thread:three" (car queries)))
+        (should (equal (nreverse events)
+                       '((icon task-done) (speak "Removed inbox. 2 threads targeted"))))))))
+
+(ert-deftest emacsvox-notmuch-tag-menu-search ()
+  "A menu choice can affect messages without changing a thread's tag union."
+  (dolist (count '(1 3))
+    (with-temp-buffer
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t)
+            (notmuch-tagging-keys '(("f" ("+flagged") "Flag")))
+            (entry (copy-tree emacsvox-notmuch-test--search-result))
+            backend events)
+        (setf (plist-get entry :thread) "one"
+              (plist-get entry :total) count
+              (plist-get entry :matched) count
+              (plist-get entry :query) '("thread:one" nil))
+        (emacsvox-notmuch-test--insert-rendered-search-result entry)
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'notmuch-jump)
+                   (lambda (choices _prompt)
+                     (funcall (nth 2 (assoc "f" choices)))))
+                  ((symbol-function 'notmuch-tag)
+                   (lambda (_query changes &rest _) (push changes backend)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (call-interactively (key-binding "k"))
+          (should (equal backend '(("+flagged"))))
+          (should (equal events
+                         (if (= count 1)
+                             '((speak "Tags unchanged"))
+                           '((speak "Tag changes applied"))))))))))
+
+(ert-deftest emacsvox-notmuch-tag-menu-show ()
+  "Check a real menu action, a repeat, reverse tagging and no choice."
+  (with-temp-buffer
+    (notmuch-show-mode)
+    (let ((notmuch-tagging-keys '(("t" ("+work") "Work")))
+          (emacsvox-notmuch-show-message-fields '(subject))
+          (emacsvox-notmuch-show-status-icons nil)
+          (choice "t")
+          events backend)
+      (emacsvox-notmuch-test--insert-quote-mail
+       "Apricot" '((:id 1 :content-type "text/plain" :content "Text")))
+      (goto-char (point-min))
+      (cl-letf (((symbol-function 'notmuch-jump)
+                 (lambda (choices _prompt)
+                   (when choice (funcall (nth 2 (assoc choice choices))))))
+                ((symbol-function 'notmuch-tag)
+                 (lambda (_query changes &rest _) (push changes backend)))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (emacsvox-test--notmuch-submission-recorder
+                  (lambda (event) (push event events)))))
+        (call-interactively (key-binding "k"))
+        (should (equal (nreverse events)
+                       '((icon task-done) (speak "Added work\nApricot"))))
+        (setq events nil)
+        (call-interactively (key-binding "k"))
+        (should (equal events '((speak "Tags unchanged"))))
+        (setq events nil)
+        (let ((current-prefix-arg '(4)))
+          (call-interactively (key-binding "k")))
+        (should (equal (nreverse events)
+                       '((icon task-done) (speak "Removed work\nApricot"))))
+        (setq choice nil events nil)
+        (call-interactively (key-binding "k"))
+        (should-not events)
+        (should (equal backend '(("-work") ("+work") ("+work"))))))))
 
 (ert-deftest emacsvox-notmuch-automatic-mark-read-remains-silent ()
   "Programmatic mark-seen activity does not produce action feedback."

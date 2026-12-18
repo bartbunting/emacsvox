@@ -1819,11 +1819,6 @@ use the save result instead of the requested ACTION."
    notmuch-show-tag-all))
 
 (push
- '(notmuch-tag-jump
-   :around emacsvox--advice-notmuch-tag-jump-around)
- emacsvox-notmuch--advice)
-
-(push
  '(notmuch-show-mark-read
    :around emacsvox--advice-notmuch-show-mark-read-around)
  emacsvox-notmuch--advice)
