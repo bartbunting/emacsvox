@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -237,6 +238,50 @@
     (should (equal (emacsvox-aural--feedback-copy
                     (emacsvox-aural-source-substring (point-min) (point-max)))
                    "* Title\nBody  Last\n* Next"))))
+
+(ert-deftest emacsvox-outline-section-sound-follows-the-stop ()
+  "The passage should carry its cue through interruption and bounded reading."
+  (dolist (limit '(1 40000))
+    (dolist (entry '((emacsvox-outline-speak-next-heading 0 "Flowers" "section")
+                     (emacsvox-outline-speak-previous-heading 2 "Orchard" "section")
+                     (emacsvox-outline-speak-forward-heading 0 "Flowers" "section")
+                     (emacsvox-outline-speak-backward-heading 2 "Orchard" "section")
+                     (emacsvox-outline-speak-this-heading 0 "Orchard" "select-object")))
+      (ert-info ((format "%S, limit %d" (car entry) limit))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (outline-mode)
+            (insert "* Orchard\nApples\n* Flowers\nPetals\n")
+            (goto-char (point-min))
+            (forward-line (nth 1 entry))
+            (let* ((ems--large-text-size limit)
+                   (out (emacsvox-test--command-output (car entry)))
+                   (wire (car out))
+                   (cue (string-search (nth 3 entry) wire)))
+              (should (< (string-match "^s\n" wire) cue (string-search (nth 2 entry) wire)))
+              (should-not (string-search (nth 3 entry) wire (1+ cue)))
+              (should (eq (not (null (string-search "scroll" wire))) (= limit 1)))
+              (should (looking-at-p (concat "\\* " (nth 2 entry)))))))))))
+
+(ert-deftest emacsvox-outline-section-failed-or-declined ()
+  "A failed move or declined reading must not play the successful section cue."
+  (with-temp-buffer
+    (outline-mode)
+    (insert "* Orchard\nApples\n* Flowers\nPetals\n")
+    (goto-char (point-min))
+    (let ((out (emacsvox-test--command-output
+                (lambda () (interactive)
+                  (should-error (call-interactively #'emacsvox-outline-speak-backward-heading))))))
+      (should-not (string-search "section" (car out))))
+    (let ((emacsvox-outline-dont-query-before-speaking nil) asked)
+      (cl-letf (((symbol-function 'y-or-n-p)
+                 (lambda (question) (setq asked question) nil)))
+        (let ((wire (car (emacsvox-test--command-output 'emacsvox-outline-speak-next-heading))))
+          (should (string-search "Flowers" asked))
+          (should-not (string-search "section" wire))
+          (should-not (string-search "Petals" wire))
+          (should (looking-at-p "\\* Flowers")))))))
 
 (provide 'emacsvox-outline-tests)
 ;;; emacsvox-outline-tests.el ends here

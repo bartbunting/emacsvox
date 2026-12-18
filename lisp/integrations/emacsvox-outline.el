@@ -179,8 +179,11 @@
 (defvar emacsvox-outline-dont-query-before-speaking t
   "Option to control prompts when speaking  outline sections.")
 
-(defun emacsvox-outline--speak-section (subtree)
-  "Speak from point to the next visible heading, or through the current SUBTREE."
+(defvar emacsvox-speak--passage-icon)
+
+(defun emacsvox-outline--speak-section (subtree cue)
+  "Read from point to the next visible heading, or through SUBTREE.
+Include CUE with the passage once the reading is confirmed."
   (let ((start (point))
         (end (save-excursion
                (if subtree (outline-end-of-subtree) (outline-next-visible-heading 1))
@@ -188,47 +191,43 @@
     (when (or emacsvox-outline-dont-query-before-speaking
               (y-or-n-p (format "Speak %s lines from section %s? "
                                 (count-lines start end) (ems--this-line))))
-      (emacsvox-speak-region start end))))
+      (let ((emacsvox-speak--passage-icon cue))
+        (emacsvox-speak-region start end)))))
 
 (defun emacsvox-outline-speak-heading (what direction)
   "Move with WHAT in DIRECTION and speak the section at the destination."
   (funcall what direction)
   (emacsvox-outline--speak-section
-   (memq what '(outline-forward-same-level outline-backward-same-level))))
+   (memq what '(outline-forward-same-level outline-backward-same-level)) 'section))
 
 (defun emacsvox-outline-speak-next-heading ()
   "Analogous to outline-next-visible-heading,
 except that the outline section is  spoken"
   (interactive)
-  (emacsvox-icon 'section)
   (emacsvox-outline-speak-heading 'outline-next-visible-heading 1))
 
 (defun emacsvox-outline-speak-previous-heading ()
   "Analogous to outline-previous-visible-heading,
 except that the outline section is  spoken"
   (interactive)
-  (emacsvox-icon 'section)
   (emacsvox-outline-speak-heading 'outline-next-visible-heading -1))
 
 (defun emacsvox-outline-speak-forward-heading ()
   "Analogous to outline-forward-same-level,
 except that the outline section is  spoken"
   (interactive)
-  (emacsvox-icon 'section)
   (emacsvox-outline-speak-heading 'outline-forward-same-level 1))
 
 (defun emacsvox-outline-speak-backward-heading ()
   "Analogous to outline-backward-same-level
 except that the outline section is  spoken"
   (interactive)
-  (emacsvox-icon 'section)
   (emacsvox-outline-speak-heading 'outline-backward-same-level 1))
 
 (defun emacsvox-outline-speak-this-heading ()
   "Speak current outline section starting from point"
   (interactive)
-  (emacsvox-icon 'select-object)
-  (emacsvox-outline--speak-section nil))
+  (emacsvox-outline--speak-section nil 'select-object))
 
 ;;;  bind these in outline mode
 
