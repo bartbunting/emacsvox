@@ -63,7 +63,7 @@
    :hint nil :pre emacsvox-hydra-pre
    :post emacsvox-muggle-org-navigation--finish :color red :columns 3)
   "Org heading navigation"
-  ("?" (emacsvox-hydra-self-help "emacsvox-muggles-org-nav") "help")
+  ("?" (emacsvox-hydra--binding-help "emacsvox-muggles-org-nav") "help")
   ("SPC" emacsvox-outline-speak-this-heading "speak section")
   ("n" emacsvox-outline-speak-next-heading "next section")
   ("p" emacsvox-outline-speak-previous-heading "previous section")

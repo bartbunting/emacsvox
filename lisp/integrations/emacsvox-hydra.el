@@ -82,6 +82,31 @@
   "Speak hint for specified Hydra."
   (message (eval (symbol-value (intern (format "%s/hint" name))))))
 
+(autoload 'ems-canonicalize-key-description "emacsvox-advice-help")
+(declare-function hydra-fontify-head "hydra")
+
+(defun emacsvox-hydra--binding-help (name)
+  "Read the keys and actions of menu NAME on each explicit request.
+Use the menu's own bindings and key faces even when the visual
+hint is abbreviated or message speech is off."
+  (let* ((heads (symbol-value (intern (concat name "/heads"))))
+         (params (symbol-value (intern (concat name "/params"))))
+         (text (mapconcat
+                (lambda (head)
+                  (let ((key (copy-sequence (ems-canonicalize-key-description (car head))))
+                        (label (hydra-fontify-head head params)))
+                    (when (> (length label) 0)
+                      (set-text-properties 0 (length key) (text-properties-at 0 label) key))
+                    (concat key " " (nth 2 head))))
+                heads ". ")))
+    (let ((emacsvox-speak-messages nil))
+      (emacsvox-hydra-self-help name))
+    (emacsvox-aural-submit
+     (propertize text emacsvox-aural-object-property (list 'hydra-help name))
+     :module 'hydra :occasion 'inspection
+     :facts '(:role field :field-kind key-binding)
+     :interruption-policy (if tts-stop-immediately 'lane 'none))))
+
 ;;; lv-message:
 
 (defvar emacsvox-hydra--lv-cache nil
