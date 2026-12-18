@@ -3142,22 +3142,34 @@ such as @kbd{k} into your document.
 
 @cindex windows, working through speech
 @cindex buffer versus window
+@kindex C-x o
+@kindex C-x 2
+@kindex C-x 3
 
-A buffer contains your work; a window is a view of a buffer. Emacs calls its
-outer application window a @emph{frame}. A frame can contain several Emacs windows@comma{}
-but only one is selected for ordinary commands. You can work with those views
-by name and spoken context without needing to picture their arrangement.
+A buffer contains your work. A window is a view of a buffer. Emacs calls
+its outer application window a @emph{frame}. A frame can contain several Emacs
+windows. The selected window is where your next edit will go.
 
 Switching buffers with @kbd{C-x b} changes the selected window's contents.
-Selecting another window with @kbd{C-x o} moves to that view instead. The final
-character is lowercase o@comma{} for "other"@comma{} not the digit zero. Emacsvox announces
-the selected buffer and mode; @kbd{C-e m} repeats that context and @kbd{C-e l} checks
-the current line. @kbd{C-e C-w} describes the window arrangement.
+Press @kbd{C-x o} to select another window. Use lowercase o for “other”.
+When the frame is split@comma{} you hear the selected window's position first@comma{}
+then the usual buffer and mode information or the application's header.
+Press @kbd{C-e m} to check the buffer and mode@comma{} @kbd{C-e l} to hear the current
+line or @kbd{C-e C-w} to hear the window arrangement.
 
-Two windows can show the same buffer at different positions. They are not
-independent document copies: edits in either change the same text@comma{} and the
-buffer has one mark. For two independent documents@comma{} select different buffers.
-The GNU Emacs Manual's @ref{Windows,Multiple windows,,emacs,} section explains this model in detail.
+Try this in a frame with one document window. Press @kbd{C-x 2} to split it
+into two views@comma{} one above the other. With the usual Emacs settings you
+hear “Split@comma{} top window”. Press @kbd{C-x o} to hear “Bottom window”@comma{} then
+press it again to return to the top. Use @kbd{C-x 1} to keep just that view.
+For side-by-side views@comma{} press @kbd{C-x 3}. You normally hear “Split@comma{} left
+window”. The announcement always identifies the selected view.
+
+Two windows can show the same buffer at different positions. Edits in
+either view change the same text@comma{} and the buffer has one mark. If several
+views share a position description@comma{} you also hear the window's place in
+the current layout@comma{} such as “Centre window 2 of 4”. This number can change
+when you rearrange the windows. For two independent documents@comma{} select
+different buffers. See @ref{Windows,Multiple windows,,emacs,} in the GNU Emacs Manual.
 
 @menu
 * Keep a reference and a draft in separate windows: Reference And Draft Windows.  Consult a reference, copy a passage and return to the intended draft.

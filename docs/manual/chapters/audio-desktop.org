@@ -91,22 +91,34 @@ such as ~k~ into your document.
 
 #+cindex: windows, working through speech
 #+cindex: buffer versus window
+#+kindex: C-x o
+#+kindex: C-x 2
+#+kindex: C-x 3
 
-A buffer contains your work; a window is a view of a buffer. Emacs calls its
-outer application window a /frame/. A frame can contain several Emacs windows,
-but only one is selected for ordinary commands. You can work with those views
-by name and spoken context without needing to picture their arrangement.
+A buffer contains your work. A window is a view of a buffer. Emacs calls
+its outer application window a /frame/. A frame can contain several Emacs
+windows. The selected window is where your next edit will go.
 
 Switching buffers with ~C-x b~ changes the selected window's contents.
-Selecting another window with ~C-x o~ moves to that view instead. The final
-character is lowercase o, for "other", not the digit zero. Emacsvox announces
-the selected buffer and mode; ~C-e m~ repeats that context and ~C-e l~ checks
-the current line. ~C-e C-w~ describes the window arrangement.
+Press ~C-x o~ to select another window. Use lowercase o for “other”.
+When the frame is split, you hear the selected window's position first,
+then the usual buffer and mode information or the application's header.
+Press ~C-e m~ to check the buffer and mode, ~C-e l~ to hear the current
+line or ~C-e C-w~ to hear the window arrangement.
 
-Two windows can show the same buffer at different positions. They are not
-independent document copies: edits in either change the same text, and the
-buffer has one mark. For two independent documents, select different buffers.
-The GNU Emacs Manual's [[info:emacs#Windows][Multiple windows]] section explains this model in detail.
+Try this in a frame with one document window. Press ~C-x 2~ to split it
+into two views, one above the other. With the usual Emacs settings you
+hear “Split, top window”. Press ~C-x o~ to hear “Bottom window”, then
+press it again to return to the top. Use ~C-x 1~ to keep just that view.
+For side-by-side views, press ~C-x 3~. You normally hear “Split, left
+window”. The announcement always identifies the selected view.
+
+Two windows can show the same buffer at different positions. Edits in
+either view change the same text, and the buffer has one mark. If several
+views share a position description, you also hear the window's place in
+the current layout, such as “Centre window 2 of 4”. This number can change
+when you rearrange the windows. For two independent documents, select
+different buffers. See [[info:emacs#Windows][Multiple windows]] in the GNU Emacs Manual.
 
 *** Keep a reference and a draft in separate windows
 :PROPERTIES:

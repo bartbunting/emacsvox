@@ -548,7 +548,7 @@ Return non-nil when an announcement was delivered."
                  (emacsvox-agent-shell--format-brief-header state))
                 (occasion (or emacsvox-aural-submission-occasion 'inspection)))
       (emacsvox-agent-shell--submit-text-feedback
-       speech
+       (emacsvox-speak--with-window-position speech)
        (emacsvox-agent-shell--presentation-facts
         'agent-session
         (pcase occasion

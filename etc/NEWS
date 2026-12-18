@@ -8,6 +8,12 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.11.0][NEWS for Emacsvox 2026.11.0]].
 
+** Hear which Emacs window is selected
+
+Press ~C-x o~ to hear the selected window's position before its usual
+buffer information. After ~C-x 2~ or ~C-x 3~ you hear where typing
+will continue, even when both windows show the same buffer.
+
 ** Follow a shell and full-screen applications in EAT
 
 Emacsvox now reads recognised shell prompts by default, including

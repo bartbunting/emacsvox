@@ -198,15 +198,15 @@ Protected windows can remain, and a window parameter can veto the command."
         (if (one-window-p 'nomini)
             (message "Deleted all other windows")
           (message "Deleted %d window%s" deleted (if (= deleted 1) "" "s"))))
-      (emacsvox-speak--destination (and (> deleted 0) 'window-resize))
+      (if (> deleted 0)
+          (emacsvox-speak--window-destination 'window-resize)
+        (emacsvox-speak--destination nil))
       result)))
 
 (defun emacsvox--advice-split-window-vertically-after (&rest _)
   "Announce an interactive vertical window split."
   (when (ems-interactive-p 'split-window-vertically)
-    (message "Split window vertically, current window has %s lines "
-             (window-height))
-    (emacsvox-speak-mode-line)))
+    (emacsvox-speak--window-destination 'window-resize t)))
 
 (defun emacsvox--advice-delete-window-around (original &rest arguments)
   "Play the close cue only if ORIGINAL with ARGUMENTS removed the window."
@@ -214,16 +214,14 @@ Protected windows can remain, and a window parameter can veto the command."
                       (or (car arguments) (selected-window))))
          (result (apply original arguments)))
     (when window
-      (emacsvox-speak--destination (unless (window-live-p window) 'close-object)))
+      (if (window-live-p window) (emacsvox-speak--destination nil)
+        (emacsvox-speak--window-destination 'close-object)))
     result))
 
 (defun emacsvox--advice-split-window-horizontally-after (&rest _)
   "Announce an interactive horizontal window split."
   (when (ems-interactive-p 'split-window-horizontally)
-    (message
-     "Split window horizontally current window has %s columns "
-     (window-width))
-    (emacsvox-speak-mode-line)))
+    (emacsvox-speak--window-destination 'window-resize t)))
 
 (defun emacsvox-speak-announce-server-buffer ()
   "Announce opening of an emacsclient buffer."

@@ -182,7 +182,7 @@
     scroll-up scroll-down scroll-up-command scroll-down-command
     scroll-up-line scroll-down-line
     quit-window
-    other-frame other-window
+    other-frame other-window other-window-backward find-file-other-window
     next-window-any-frame previous-window-any-frame
     switch-to-prev-buffer switch-to-next-buffer
     switch-to-buffer switch-to-buffer-other-window bury-buffer
@@ -1157,26 +1157,89 @@
       (nreverse events)
       '((icon window-resize) speak-mode-line)))))
 
-(ert-deftest emacsvox-core-specific-split-advice-replaces-generic-feedback ()
-  "Vertical split feedback matches the later original Emacspeak definition."
-  (let ((ems--interactive-fn-name 'split-window-vertically)
-        events)
-    (cl-letf (((symbol-function 'window-height) (lambda (&rest _) 12))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (apply #'format format-string arguments)
-                  events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-split-window-vertically-after))
-    (should
-     (equal
-      (nreverse events)
-      '("Split window vertically, current window has 12 lines "
-        speak-mode-line)))))
+(ert-deftest emacsvox-speak-windows-position-follows-the-selected-view ()
+  "Identify each view of the same buffer in one destination announcement."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local mode-line-format "Draft" header-line-format nil)
+      (let ((split-window-keep-point t) speech)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'sox-gen-cmd) #'ignore)
+                  ((symbol-function 'tts-speak)
+                   (lambda (text &rest _)
+                     (push (list text emacsvox-aural-submission-occasion) speech))))
+          (cl-labels ((check (command expected occasion &optional prefix)
+                        (setq speech nil)
+                        (let ((current-prefix-arg prefix))
+                          (call-interactively command))
+                        (should (equal (list (list expected occasion)) speech))))
+            (check 'other-window "draft" 'navigation)
+            (check 'split-window-below "Split, top window draft" 'state-change)
+            (check 'other-window "Bottom window draft" 'navigation)
+            (check 'split-window-right "Split, bottom left window draft" 'state-change 25)
+            (check 'other-window "Bottom right window draft" 'navigation)
+            (check 'other-window "Top window draft" 'navigation)
+            (check 'other-window "Bottom right window draft" 'navigation -1)
+            (check 'delete-window "Top window draft" 'state-change)
+            (check 'delete-other-windows "draft" 'state-change)
+            (check 'split-window-horizontally "Split, left window draft" 'state-change)
+            (check 'other-window "Right window draft" 'navigation)
+            (check 'split-window-vertically "Split, top right window draft" 'state-change)
+            (setq speech nil)
+            (other-window 1)
+            (split-window-below)
+            (should-not speech)))))))
+
+(ert-deftest emacsvox-speak-windows-position-distinguishes-inner-views ()
+  "Number equally placed views in a stable order, even when going back."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local mode-line-format "Draft" header-line-format nil)
+      (let ((split-window-keep-point t) speech)
+        (let ((right (split-window-right)))
+          (split-window-right)
+          (with-selected-window right (split-window-right)))
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'sox-gen-cmd) #'ignore)
+                  ((symbol-function 'tts-speak) (lambda (text &rest _) (push text speech))))
+          (call-interactively #'other-window)
+          (call-interactively #'other-window)
+          (if (fboundp 'other-window-backward)
+              (call-interactively #'other-window-backward)
+            (let ((current-prefix-arg -1)) (call-interactively #'other-window)))
+          (should (equal (nreverse speech) '("Centre window 2 of 4 draft"
+                                             "Centre window 3 of 4 draft"
+                                             "Centre window 2 of 4 draft"))))))))
+
+(ert-deftest emacsvox-speak-windows-position-precedes-protected-destination ()
+  "Keep the buffer identity, header protection and normal mode-line status."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (rename-buffer "Window draft" t)
+      (switch-to-buffer (current-buffer))
+      (setq-local header-line-format nil)
+      (let ((name (buffer-name)) speech)
+        (split-window-right)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'sox-gen-cmd) #'ignore)
+                  ((symbol-function 'tts-speak) (lambda (text &rest _) (push text speech))))
+          (call-interactively #'other-window)
+          (should (= 1 (length speech)))
+          (should (string-prefix-p (concat "Right window " name) (pop speech)))
+          (setq-local header-line-format (concat "Review " (propertize "Private" 'secret t)))
+          (call-interactively #'other-window)
+          (should (equal speech (list (concat "Left window " name " Review hidden password"))))
+          (setq speech nil)
+          (funcall-interactively #'switch-to-buffer (current-buffer))
+          (should (equal speech (list (concat name " Review hidden password")))))))))
 
 (ert-deftest emacsvox-core-window-deletion-follows-the-actual-layout ()
   "Keep protected windows and announce only the windows actually deleted."

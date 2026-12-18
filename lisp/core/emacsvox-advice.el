@@ -1270,19 +1270,32 @@ to ORIGINAL unchanged."
   (emacsvox-speak--destination 'close-object 'all))
 
 (emacsvox-advice--define-interactive-after-advice
-    (delete-windows-on delete-other-frames delete-completion-window
-                       split-window-below split-window-right)
+    (delete-windows-on delete-other-frames delete-completion-window)
     "Announce a change to the window configuration."
   (emacsvox-speak--destination 'window-resize))
 
 (emacsvox-advice--define-interactive-after-advice
-    (other-frame other-window
-                 next-window-any-frame previous-window-any-frame
-                 switch-to-prev-buffer switch-to-next-buffer
-                 switch-to-buffer switch-to-buffer-other-window bury-buffer
-                 next-buffer previous-buffer
+    (split-window-below split-window-right)
+    "Announce the selected view after splitting the window."
+  (emacsvox-speak--window-destination 'window-resize t))
+
+;; Advice on `other-window-backward' waits for its definition on Emacs 30.
+(emacsvox-advice--define-interactive-after-advice
+    (other-window other-window-backward next-window-any-frame
+                  previous-window-any-frame switch-to-buffer-other-window)
+    "Announce the selected window before its buffer status."
+  (emacsvox-speak--window-destination 'select-object))
+
+(emacsvox-advice--define-interactive-after-advice
+    (find-file-other-window)
+    "Identify the window selected for the file."
+  (emacsvox-speak--window-destination 'open-object))
+
+(emacsvox-advice--define-interactive-after-advice
+    (other-frame switch-to-prev-buffer switch-to-next-buffer
+                 switch-to-buffer bury-buffer next-buffer previous-buffer
                  switch-to-buffer-other-frame)
-    "Announce a change of selected buffer, window, or frame."
+    "Announce a change of selected buffer or frame."
   (emacsvox-speak--destination 'select-object))
 
 (advice-add

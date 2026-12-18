@@ -1994,6 +1994,24 @@ Return speech events plus the target character.  DIRECTION is `forward' or
         '((icon item)
           (speak "Codex agent, emacsvox-support, busy.")))))))
 
+(ert-deftest emacsvox-agent-shell-header-preserves-window-position ()
+  "A graphical agent header includes the same position as an ordinary header."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq major-mode 'agent-shell-mode header-line-format "  ")
+      (select-window (split-window-right))
+      (let (speech)
+        (cl-letf (((symbol-function 'emacsvox-agent-shell--header-state)
+                   (lambda (&optional _buffer) '(:agent "Codex agent" :project "Review")))
+                  ((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'emacsvox-agent-shell--submit-text-feedback)
+                   (lambda (text &rest _) (push text speech))))
+          (emacsvox-speak--window-destination 'select-object)
+          (should (equal speech '("Right window Codex agent, Review."))))))))
+
 (ert-deftest emacsvox-agent-shell-text-header-keeps-emacsvox-path ()
   "A textual agent header should not be replaced by semantic fallback speech."
   (with-temp-buffer

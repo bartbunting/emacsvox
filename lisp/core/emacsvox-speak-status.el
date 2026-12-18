@@ -379,6 +379,15 @@ name, or just the title or author as a separate field."
 (defvar emacsvox-speak--prepared-destination nil
   "Destination text prepared before the first sound is recorded.")
 
+(defvar emacsvox-speak--window-context nil
+  "Position to include in the status spoken by a window command.")
+
+(defun emacsvox-speak--with-window-position (text)
+  "Prefix TEXT with the selected window's position during window navigation."
+  (if emacsvox-speak--window-context
+      (emacsvox-speak--join-status-fields emacsvox-speak--window-context text)
+    text))
+
 (defconst emacsvox-speak--header-separator "[[:space:]|:–—]"
   "Boundary between the buffer name and other header fields.")
 
@@ -469,6 +478,16 @@ the sound before the server starts it.  A nil ICON reviews unchanged status."
         (when icon (emacsvox-icon icon))
         (emacsvox-speak-mode-line)))))
 
+(defun emacsvox-speak--window-destination (icon &optional split)
+  "Announce the selected window and its usual status with ICON.
+After a SPLIT, identify the window where typing will continue."
+  (let ((emacsvox-speak--window-context
+         (when-let* ((position (emacsvox-speak--window-position)))
+           (propertize (if split (concat "Split, " position)
+                         (concat (upcase (substring position 0 1)) (substring position 1)))
+                       'personality 'voice-annotate))))
+    (emacsvox-speak--destination icon)))
+
 (defun emacsvox-speak-mode-line (&optional buffer-info)
   "Speak the mode-line.
 Speaks header-line if that is set when called non-interactively.
@@ -522,8 +541,9 @@ Interactive prefix arg speaks buffer info."
           ;; Literal text needs no redisplay.  In batch Emacs,
           ;; `format-mode-line' returns an empty string even for a literal.
           (tts-speak
-           (emacsvox-speak--status-field mode-line-format
-                                         (not (string-search "%" mode-line-format)))))
+           (emacsvox-speak--with-window-position
+            (emacsvox-speak--status-field mode-line-format
+                                          (not (string-search "%" mode-line-format))))))
          (t                             ;process modeline
           (unless (zerop (length global-info))
             (put-text-property
@@ -539,6 +559,7 @@ Interactive prefix arg speaks buffer info."
            'all
            (tts-speak
             (emacsvox-speak--join-status-fields
+             emacsvox-speak--window-context
              autospeak
              dir-info
              (propertize (emacsvox-aural--feedback-buffer-name) 'personality
@@ -856,7 +877,7 @@ When you check an empty header, report the buffer name and time."
                                 (emacsvox-speak--destination-header header))))
           (when (cdr (window-list)) (emacsvox--sox-multiwindow))
           (if emacsvox-speak--destination-started
-              (tts-speak destination)
+              (tts-speak (emacsvox-speak--with-window-position destination))
             (emacsvox-speak--notify-header
              (if (and (called-interactively-p 'any)
                       (string-blank-p (emacsvox-aural--feedback-copy header)))

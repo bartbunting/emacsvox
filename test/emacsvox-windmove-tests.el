@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'windmove)
 
 (let ((module
        (expand-file-name
@@ -42,6 +43,24 @@
      (equal
       (nreverse events)
       '((icon select-object) speak-mode-line)))))
+
+(ert-deftest emacsvox-windmove-announces-the-selected-window-once ()
+  "Identify the destination even when movement wraps to the opposite edge."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local mode-line-format "Draft" header-line-format nil)
+      (split-window-right)
+      (let ((windmove-wrap-around t) speech)
+        (cl-letf (((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'emacsvox-icon) #'ignore)
+                  ((symbol-function 'sox-gen-cmd) #'ignore)
+                  ((symbol-function 'tts-speak) (lambda (text &rest _) (push text speech))))
+          (call-interactively #'windmove-right)
+          (call-interactively #'windmove-right)
+          (windmove-right)
+          (should (equal (nreverse speech) '("Right window draft" "Left window draft"))))))))
 
 (provide 'emacsvox-windmove-tests)
 ;;; emacsvox-windmove-tests.el ends here

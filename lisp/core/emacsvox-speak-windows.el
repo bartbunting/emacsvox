@@ -47,6 +47,31 @@
                   (buffer))
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 
+(defun emacsvox-speak--window-position ()
+  "Name the selected view within the frame, ignoring the minibuffer.
+Use the actual edges even for uneven splits.  If several inner windows
+share a position, distinguish them in the frame's normal window order."
+  (unless (or (window-minibuffer-p) (one-window-p 'nomini))
+    (pcase-let ((`(,left ,top ,right ,bottom) (window-edges (frame-root-window))))
+      (cl-labels
+          ((position-name (window)
+             (pcase-let ((`(,x ,y ,r ,b) (window-edges window)))
+               (string-join
+                (delq nil (list (cond ((and (= y top) (= b bottom)) nil)
+                                      ((= y top) "top") ((= b bottom) "bottom") (t "middle"))
+                                (cond ((and (= x left) (= r right)) nil)
+                                      ((= x left) "left") ((= r right) "right") (t "centre"))
+                                "window"))
+                " "))))
+        (let* ((windows (window-list nil 'nomini (frame-first-window)))
+               (name (position-name (selected-window))))
+          (if (seq-some (lambda (w) (and (not (eq w (selected-window)))
+                                         (equal name (position-name w))))
+                        windows)
+              (format "%s %d of %d" name (1+ (cl-position (selected-window) windows))
+                      (length windows))
+            name))))))
+
 (defun emacsvox--sox-multiwindow ()
   "Cue the selected window's position in a split frame."
   ;; The root excludes the minibuffer and includes the space taken by

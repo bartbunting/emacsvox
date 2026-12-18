@@ -49,8 +49,7 @@
      (defun ,function (&rest _)
        "Cue and speak the window selected by an interactive windmove command."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'select-object)
-         (emacsvox-speak-mode-line)))
+         (emacsvox-speak--window-destination 'select-object)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
