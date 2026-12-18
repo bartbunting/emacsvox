@@ -406,7 +406,7 @@ a page still being drawn. The live display can change as you read.
 - C-e q t :: Repeat the last retained status, including a Vim message or prompt.
 - C-e q p :: Speak the last identified shell prompt.
 - C-e q i :: Speak the retained, sanitised title or working-directory change.
-- C-e q a :: Choose the application speech profile for this terminal.
+- C-e q a :: Check the active speech profile or choose Automatic, Terminal or Vim.
 - C-e q v :: Cycle terse, normal, and verbose automatic feedback for this terminal.
 - C-e q m :: Toggle content-free background monitoring for this terminal.
 - C-e q z :: Pause or resume automatic terminal interpretation.
@@ -540,7 +540,7 @@ the integration chooser, and ~C-e H /~ finds individual controls.
   recognised prompts after =clear= and matching prompts inside a
   multiplexer. Automatic prompt feedback needs foreground speech.
 - ~d~ chooses terse, normal, or verbose feedback.
-- ~a~ chooses the application profile for this terminal session.
+- ~a~ opens the same application profile choices as ~C-e q a~.
 - ~t~ chooses when to follow typing, movement, deletion, shell history
   and inline completion on alternate screens.
 - ~o~ controls automatic output on alternate screens, including
@@ -764,12 +764,14 @@ it as described under [[info:emacsvox#EAT Passwords And Privacy][Passwords and s
 #+cindex: alternate screen, EAT
 
 A shell, pager and editor can use the same alternate screen in turn.
-The default Terminal profile follows movement, changes in selection
-and the results described below. Use semi-character or character mode
-so the program receives your keys. For pages, selected controls and
-Git staging questions, leave foreground speech on and choose normal
-or verbose detail.
-[[*Vim in EAT][Vim]] has its own profile for commands and editing.
+Each EAT process starts with Automatic selected under ~C-e q a~.
+Emacsvox uses the Terminal profile for shells, pages, lists and controls.
+When it recognises [[*Vim in EAT][Vim]] in the active area, it switches to the Vim
+profile for commands and editing.
+
+Use semi-character or character mode so the program receives your keys.
+For pages, selected controls and Git staging questions, leave foreground
+speech on and choose normal or verbose detail.
 
 *** Hear a shell inside tmux or GNU Screen
 :PROPERTIES:
@@ -1368,7 +1370,7 @@ terminal display itself is wrong, consult the [[info:eat#Top][Eat User Manual]].
 ** Vim in EAT
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Vim in EAT
-:DESCRIPTION: Choose the Vim speech profile and try an edit in an unnamed buffer.
+:DESCRIPTION: Hear Vim start, check the active profile and try an edit in an unnamed buffer.
 :END:
 
 #+cindex: Vim in a terminal
@@ -1379,9 +1381,24 @@ Start EAT with ~M-x eat RET~. Use its default semi-character mode or
 switch to character mode. At the shell prompt, run =vim= without a
 filename to open an unnamed buffer for practice.
 
-Once Vim opens, press ~C-e q a~. Emacsvox reads the selected application
-profile. Use the arrows to find Vim and press ~RET~ to apply it, or ~q~
-to cancel. The choice applies to this EAT buffer.
+With foreground speech on, you hear “Vim” when Emacsvox recognises
+the editor. It looks for Vim's line and column indicator, called the
+ruler, near the right edge of the active area. It can also recognise
+a swap-file question before the ruler appears.
+
+Press ~C-e q a~ to check which profile is in use. The menu opens on
+your current choice. Browse with the arrows and press ~RET~ to apply
+a choice, or ~q~ to cancel. You can also press a number.
+
+- ~1~ chooses Terminal for shell and application feedback.
+- ~2~ chooses Vim. Use this if a custom display hides the ruler and
+  you don't hear Vim movements.
+- ~3~ restores Automatic immediately.
+
+A manual choice lasts until you leave this pane or Emacsvox recognises
+that the application has ended. When you come back, Automatic checks
+the display again. If you use a custom Vim display, you may need to
+select Vim again.
 
 Vim starts in Normal mode, where letters are commands. Press ~i~ to enter
 Insert mode. Type =one=, press ~RET~ and type =two=. Emacsvox echoes the
@@ -1575,22 +1592,28 @@ when Vim refuses to quit.
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Vim over SSH or inside tmux
 :ALT_TITLE: Use Vim over SSH, in tmux or in GNU Screen
-:DESCRIPTION: Select the profile locally, recover a missing line and return to shell feedback.
+:DESCRIPTION: Follow the active pane, recover a missing line and return to shell feedback.
 :END:
 
 #+cindex: Vim over SSH
 
-When Vim runs on a remote host, in a =tmux= pane or in a GNU Screen
-region, choose the Vim profile in the local EAT buffer with ~C-e q a~.
-The choice stays with this terminal. Emacsvox follows the keys you
-send and the screen EAT receives. Stock Vim on the remote host needs
-no extra software. If several letters arrive in one update over SSH,
-you can hear them together.
+Automatic works from the keys you send and the screen EAT receives.
+Stock Vim on a remote host needs no extra software. If several letters
+arrive in one update over SSH, you can hear them together.
 
-Use ~C-e q b~ to read the visible text of the active Vim window. When
-you change panes, Emacsvox discards unfinished commands and waits for
-fresh editor evidence. If you reach a shell, choose Terminal with
-~C-e q a~. When you return to Vim, you can select Vim again.
+Try running Vim in the bottom pane of a =tmux= window named =work=.
+Leave a shell in the top pane. With foreground speech and alternate
+output enabled, press ~C-b o~. You hear “Top pane, work, Shell”.
+Up now recalls a shell command. Press ~C-b o~ again. You hear
+“Bottom pane, work, Vim”. In Normal mode, ~j~ reads the next line.
+Use ~C-e q b~ to read the visible text of the active Vim window.
+
+The same rule applies to numbered windows and GNU Screen regions.
+Emacsvox adds “Vim” or “Shell” only when the profile changes and the
+window name hasn't already told you. A window name alone cannot
+identify the program. Zooming a pane or cancelling a window chooser
+keeps the current choice. When you move to another pane, Emacsvox
+discards unfinished commands from the pane you left.
 
 If a search reaches a match but only part of the line has appeared,
 press ~C-l~ in Normal mode to ask Vim to redraw and hear the current line.
@@ -1612,8 +1635,8 @@ and leaving its alternate screen restores the Terminal profile, as does
 resetting or exiting the terminal. Over SSH or inside a multiplexer,
 ~:q~ can restore the shell on the same screen. When Emacsvox recognises
 the returning prompt, you hear “Terminal profile”. If Vim feedback
-stays active at an unfamiliar shell prompt, press ~C-e q a~ and choose
-Terminal.
+stays active at an unfamiliar shell prompt, press ~C-e q a 1~.
+Press ~C-e q a 3~ to resume automatic recognition.
 
 ** EAT In Eshell
 :PROPERTIES:

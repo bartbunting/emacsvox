@@ -10003,7 +10003,7 @@ The menu keys apply only while the menu is open.
 * Enter passwords and protect sensitive content: EAT Passwords And Privacy.  Use protected password input and understand retained terminal data.
 * Control terminal access to the clipboard: EAT Clipboard Trust.  Review OSC 52 trust and the two terminal selection-control options.
 * Inspect full-screen applications and diagnose silence: EAT Full-screen Applications.  Use retained review and distinguish terminal rendering from speech.
-* Vim in EAT::                   Choose the Vim speech profile and try an edit in an unnamed buffer.
+* Vim in EAT::                   Hear Vim start, check the active profile and try an edit in an unnamed buffer.
 * Use EAT in Eshell: EAT In Eshell.  Understand embedded terminals and visual-command window return.
 @end menu
 
@@ -10371,7 +10371,7 @@ Speak the last identified shell prompt.
 @item C-e q i
 Speak the retained@comma{} sanitised title or working-directory change.
 @item C-e q a
-Choose the application speech profile for this terminal.
+Check the active speech profile or choose Automatic@comma{} Terminal or Vim.
 @item C-e q v
 Cycle terse@comma{} normal@comma{} and verbose automatic feedback for this terminal.
 @item C-e q m
@@ -10510,7 +10510,7 @@ multiplexer. Automatic prompt feedback needs foreground speech.
 @item
 @kbd{d} chooses terse@comma{} normal@comma{} or verbose feedback.
 @item
-@kbd{a} chooses the application profile for this terminal session.
+@kbd{a} opens the same application profile choices as @kbd{C-e q a}.
 @item
 @kbd{t} chooses when to follow typing@comma{} movement@comma{} deletion@comma{} shell history
 and inline completion on alternate screens.
@@ -10718,12 +10718,14 @@ it as described under @ref{EAT Passwords And Privacy,Passwords and sensitive con
 @cindex alternate screen, EAT
 
 A shell@comma{} pager and editor can use the same alternate screen in turn.
-The default Terminal profile follows movement@comma{} changes in selection
-and the results described below. Use semi-character or character mode
-so the program receives your keys. For pages@comma{} selected controls and
-Git staging questions@comma{} leave foreground speech on and choose normal
-or verbose detail.
-@ref{Vim in EAT, , Vim} has its own profile for commands and editing.
+Each EAT process starts with Automatic selected under @kbd{C-e q a}.
+Emacsvox uses the Terminal profile for shells@comma{} pages@comma{} lists and controls.
+When it recognises @ref{Vim in EAT, , Vim} in the active area@comma{} it switches to the Vim
+profile for commands and editing.
+
+Use semi-character or character mode so the program receives your keys.
+For pages@comma{} selected controls and Git staging questions@comma{} leave foreground
+speech on and choose normal or verbose detail.
 
 @subsection Hear a shell inside tmux or GNU Screen
 
@@ -11349,9 +11351,29 @@ Start EAT with @kbd{M-x eat @key{RET}}. Use its default semi-character mode or
 switch to character mode. At the shell prompt@comma{} run @code{vim} without a
 filename to open an unnamed buffer for practice.
 
-Once Vim opens@comma{} press @kbd{C-e q a}. Emacsvox reads the selected application
-profile. Use the arrows to find Vim and press @kbd{@key{RET}} to apply it@comma{} or @kbd{q}
-to cancel. The choice applies to this EAT buffer.
+With foreground speech on@comma{} you hear “Vim” when Emacsvox recognises
+the editor. It looks for Vim's line and column indicator@comma{} called the
+ruler@comma{} near the right edge of the active area. It can also recognise
+a swap-file question before the ruler appears.
+
+Press @kbd{C-e q a} to check which profile is in use. The menu opens on
+your current choice. Browse with the arrows and press @kbd{@key{RET}} to apply
+a choice@comma{} or @kbd{q} to cancel. You can also press a number.
+
+@itemize
+@item
+@kbd{1} chooses Terminal for shell and application feedback.
+@item
+@kbd{2} chooses Vim. Use this if a custom display hides the ruler and
+you don't hear Vim movements.
+@item
+@kbd{3} restores Automatic immediately.
+@end itemize
+
+A manual choice lasts until you leave this pane or Emacsvox recognises
+that the application has ended. When you come back@comma{} Automatic checks
+the display again. If you use a custom Vim display@comma{} you may need to
+select Vim again.
 
 Vim starts in Normal mode@comma{} where letters are commands. Press @kbd{i} to enter
 Insert mode. Type @code{one}@comma{} press @kbd{@key{RET}} and type @code{two}. Emacsvox echoes the
@@ -11373,7 +11395,7 @@ to cancel recovery. Use @kbd{C-e q t} to hear the prompt again.
 * Move around a file: Vim navigation.  Hear the character, word, line or window you reach.
 * Edit text and review selections: Vim editing and selection.  Hear insertions, deletions and the extent or text of a selection.
 * Search and read command results: Vim search and command results.  Follow matches and substitutions, and repeat a command result or prompt.
-* Use Vim over SSH@comma{} in tmux or in GNU Screen: Vim over SSH or inside tmux.  Select the profile locally, recover a missing line and return to shell feedback.
+* Use Vim over SSH@comma{} in tmux or in GNU Screen: Vim over SSH or inside tmux.  Follow the active pane, recover a missing line and return to shell feedback.
 @end menu
 
 @node Vim navigation
@@ -11541,17 +11563,23 @@ when Vim refuses to quit.
 
 @cindex Vim over SSH
 
-When Vim runs on a remote host@comma{} in a @code{tmux} pane or in a GNU Screen
-region@comma{} choose the Vim profile in the local EAT buffer with @kbd{C-e q a}.
-The choice stays with this terminal. Emacsvox follows the keys you
-send and the screen EAT receives. Stock Vim on the remote host needs
-no extra software. If several letters arrive in one update over SSH@comma{}
-you can hear them together.
+Automatic works from the keys you send and the screen EAT receives.
+Stock Vim on a remote host needs no extra software. If several letters
+arrive in one update over SSH@comma{} you can hear them together.
 
-Use @kbd{C-e q b} to read the visible text of the active Vim window. When
-you change panes@comma{} Emacsvox discards unfinished commands and waits for
-fresh editor evidence. If you reach a shell@comma{} choose Terminal with
-@kbd{C-e q a}. When you return to Vim@comma{} you can select Vim again.
+Try running Vim in the bottom pane of a @code{tmux} window named @code{work}.
+Leave a shell in the top pane. With foreground speech and alternate
+output enabled@comma{} press @kbd{C-b o}. You hear “Top pane@comma{} work@comma{} Shell”.
+Up now recalls a shell command. Press @kbd{C-b o} again. You hear
+“Bottom pane@comma{} work@comma{} Vim”. In Normal mode@comma{} @kbd{j} reads the next line.
+Use @kbd{C-e q b} to read the visible text of the active Vim window.
+
+The same rule applies to numbered windows and GNU Screen regions.
+Emacsvox adds “Vim” or “Shell” only when the profile changes and the
+window name hasn't already told you. A window name alone cannot
+identify the program. Zooming a pane or cancelling a window chooser
+keeps the current choice. When you move to another pane@comma{} Emacsvox
+discards unfinished commands from the pane you left.
 
 If a search reaches a match but only part of the line has appeared@comma{}
 press @kbd{C-l} in Normal mode to ask Vim to redraw and hear the current line.
@@ -11573,8 +11601,8 @@ and leaving its alternate screen restores the Terminal profile@comma{} as does
 resetting or exiting the terminal. Over SSH or inside a multiplexer@comma{}
 @kbd{:q} can restore the shell on the same screen. When Emacsvox recognises
 the returning prompt@comma{} you hear “Terminal profile”. If Vim feedback
-stays active at an unfamiliar shell prompt@comma{} press @kbd{C-e q a} and choose
-Terminal.
+stays active at an unfamiliar shell prompt@comma{} press @kbd{C-e q a 1}.
+Press @kbd{C-e q a 3} to resume automatic recognition.
 
 @node EAT In Eshell
 @section EAT In Eshell

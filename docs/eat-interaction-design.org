@@ -8,7 +8,8 @@ The goal is equivalent speech in ordinary EAT, tmux and GNU Screen.
 The Terminal profile follows shells, =less=, =fzf=, =alsamixer=,
 dialogue controls and Git staging questions. Each uses the active
 area in a recognised window, including split and nested layouts.
-Selecting Vim is still explicit. Editing and output have independent
+Automatic follows Vim and the shell as the active area changes.
+Editing and output have independent
 [[*When to reconsider the two switches][automatic settings and overrides]].
 
 Down in a pager should read the line that came into view. Down in Vim
@@ -408,9 +409,10 @@ window chooser looking like a zoomed pane.
 
 ** Keep three lifetimes separate
 
-1. Each EAT buffer has a profile, editing and output choices and a
-   temporary pause. Restarting resets them. The profile limits how keys may be
-   interpreted. Emacs owns local draft edits. Discard provisional evidence
+1. Each EAT process starts with Automatic for the application profile,
+   editing and output. It also has a temporary pause. The active profile
+   determines how to interpret keys. Emacs owns local draft edits.
+   Discard provisional evidence
    if sending fails. Input that reaches a multiplexer may still be a
    command for the multiplexer itself.
 2. The current activity lasts while its screen, active area and supporting
@@ -612,11 +614,30 @@ application again.
 
 * Vim as a test of the design
 
-Keep [[file:../lisp/integrations/emacsvox-eat-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][explicit Vim profile]]. A single
-screen comparison cannot reconstruct a command such as =3dd=. Vim already
-tracks keys, mode evidence, selection anchors, partial replies and timeouts.
-Preserve this behaviour while the Terminal profile changes. Share a helper
-only when both profiles can use it without weakening either set of checks.
+Keep [[file:../lisp/integrations/emacsvox-eat-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][Vim profile]]. A single screen comparison
+cannot reconstruct a command such as =3dd=. Vim tracks keys, mode evidence,
+selection anchors, partial replies and timeouts.
+
+** Choose the reader for the active area
+
+Keep the choice under ~C-e q a~ separate from the reader handling the
+next key. Automatic starts with Terminal. The layout reader identifies
+the active pane and distinguishes a move from a resize or zoom. The
+observer gives application readers the visible, redacted area and keeps
+multiplexer questions and choosers in control while they cover it.
+
+Vim recognises its ruler at the right edge of a command row or a
+highlighted editor status line. A swap-file question can identify Vim
+earlier. A window title, an isolated mode label and a generic pager
+prompt are insufficient. After recognition, keep Vim through command
+entry, messages and temporary loss of the ruler. This lets the same
+reader follow local and remote displays without querying a process,
+running a command on the host or sending a probe key.
+
+A manual choice overrides recognition in the current application and
+pane. A confirmed exit or move releases the choice, even with speech
+muted. A menu opened before the change cannot set the new reader.
+Keep the existing speech preferences and pause state independent.
 
 ** Interpret the key in its current context
 
@@ -659,11 +680,14 @@ it ran. Never infer a shell result from the expiry of a timer.
   Read it before the continuation prompt. When the boundary is unclear,
   keep the prompt and omit the uncertain text. On Return, read the
   restored editor line without announcing another application screen.
-- Switching windows in either multiplexer can hide a running Vim. Drop
-  pending keys and selection evidence on a confirmed switch. Keep the
-  explicit profile choice local to the EAT buffer. Wait for new editor
-  evidence before interpreting commands again. Use ~C-e q a~ to choose
-  Terminal at a shell or to reselect Vim in an unfamiliar view.
+- Switching panes or windows can hide a running Vim. Drop pending keys
+  and selection evidence on a confirmed switch. Check the destination
+  afresh, even if both panes contain editors. A switch from a zoomed pane
+  can also restore the split. Compare the two unzoomed positions.
+- Give the usual position and title first. Add “Vim” or “Shell” to
+  the same announcement when the reader changes and the destination
+  is clear. Avoid repeating a title that already names the reader.
+  Movement between two Vim panes needs only the position and title.
 
 * Other cases that should constrain the design
 
@@ -863,8 +887,10 @@ leave the page available for review without restarting speech.
 4. Keep Vim regression tests running throughout. Repeat Normal and
    Insert =j=, command completion, paged recovery, split movement,
    delayed search, silent yank, shell escape and failed and successful
-   quits. Check the profile and speech order with the Terminal choices
-   on Automatic, On and Off.
+   quits. Test a shell and Vim in different panes, then two editors.
+   Check the first key in each destination, a manual override, zoom,
+   pane closure and a cancelled question. Repeat with the editing and
+   output choices on Automatic, On and Off.
 5. Compare both dialogue layouts. Change a checkbox, move to a button
    and return from a field whose answer would otherwise be read aloud.
    With Git, try two identical changes in separate hunks, a file change,

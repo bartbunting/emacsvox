@@ -60,7 +60,9 @@ line-mode prompt after explicit opt-in. Compare the first page, match, dialogue
 control or Git question directly and in a split. Check field editing
 separately from output in [[file:evidence/eat-tmux-commands.org::*Listening checks][tmux prompts and choosers]] and
 [[file:evidence/eat-screen-commands.org::*Listening checks][GNU Screen prompts, lists and help]].
-Then try active review, explanations and pause in the
+Check [[file:manual/chapters/eat.org::*Vim in EAT][Automatic, Terminal and Vim]] with ~C-e q a~. Listen for the reader
+change between a shell and Vim and check that leaving the pane releases
+a manual choice. Try active review, explanations and pause in the
 [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
 
 ** Review the later voice-menu organisation and tutorial

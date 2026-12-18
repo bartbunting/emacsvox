@@ -847,9 +847,12 @@ in semi-character mode with automatic speech on.
    and the return to the shell. Compare ~C-e q b~, ~C-e q e~ and
    ~C-e q z~ with the full display in frozen review.
 8. After an SSH login, try Tab on a partial directory name, cancel
-   the line and run =clear=. Select Vim with ~C-e q a~ after opening
-   a practice file. Compare movement, completion, ~:!echo hello~ and
-   failed and successful quits across a pane switch and over SSH.
+   the line and run =clear=. Open a practice file in Vim. Check that
+   ~C-e q a~ reports Automatic using Vim. Compare movement, completion,
+   ~:!echo hello~ and failed and successful quits across a pane switch
+   and over SSH. Listen for the change of reader after the position and
+   title, then try the first shell history or editor movement. Choose
+   Terminal manually, leave the pane and check Automatic on return.
 9. In line mode, try a bracketed paste with harmless text on a build
    that supports it. Check for one draft confirmation. Inspect the
    unsent text, then erase it.
