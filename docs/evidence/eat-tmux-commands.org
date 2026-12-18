@@ -1,0 +1,160 @@
+#+title: Checking tmux speech in EAT
+#+date: 2026-12-18
+#+startup: overview
+
+* What was checked
+
+The [[file:../manual/chapters/eat.org::*Use tmux prompts, choosers and help][EAT guide]] describes the keys. The [[file:../eat-interaction-design.org::*Follow tmux controls while they own input][interaction design]] explains how
+a control takes over from the application in a pane. The [[file:../../lisp/integrations/emacsvox-eat-tmux.el][reader]] uses
+the rendered terminal. It has no connection to the tmux server.
+
+A fresh graphical Emacs 31.0.90 on Linux ran the compiled integration
+with EAT 0.9.4, a private home directory, synthetic Bash prompts and an
+isolated tmux 3.6 server. The inventory came from the default bindings
+in ~tmux list-keys -T prefix~. Each of the 87 keys produced one
+feedback request in each of semi-character and character mode. In this
+sequence 67 responses described visible results, including errors and
+unchanged positions. The other 20 acknowledged requests. For example,
+the server had no paste buffers at the start and a pane could already
+fill the available height. A separate run supplied two multiline buffers.
+
+The checks used actual keyboard input. In semi-character mode, 75 keys
+went directly to the terminal. Quoting the 12 modified arrows with
+~C-q~ let them reach tmux. Character mode delivered all 87 directly.
+The tests used the ordinary status bar below the panes. A separate
+47-step sequence exercised a bar above a split, including a move to a
+different session and a return to the bottom pane.
+
+With Vim 9.1 in the bottom pane and the Vim profile selected, ~j~ and
+~k~ read the correct file lines before and after the pane confirmation,
+key list, window chooser and session rename prompt. Cancelling a
+control left the practice file unchanged. Quitting Vim restored the
+Terminal profile.
+
+The first chooser check with EAT loaded from source sampled speech
+after 380 ms. Twice the display was ready and explicit review could
+read it, but the test had yet to observe automatic speech. Waiting for
+the result let all 52 guide steps complete. In twelve timed openings
+per build, the test observed the first submission after 317–440 ms
+with EAT source and 80–125 ms with the installed byte-code. These times
+include rendering and the settling delay on the test machine.
+
+For 33 sample utterances the Emacsvox and Omnivox logs matched through
+admission, synthesis, mixing and completed playback on the null device.
+These checks leave volume, pacing and the audibility of cues for listening.
+
+* Default keys by task
+
+Each key below follows ~C-b~. When tmux or the terminal package changes,
+compare these groups with the prefix table from a disposable server.
+Inspect what EAT actually sends in each mode. A key can leave the
+display unchanged or be handled by Emacs before reaching tmux.
+
+- *Windows, 17.* ~c~, ~!~, ~n~, ~p~, ~l~, ~M-n~, ~M-p~ and ~0~ through
+  ~9~. Check the number, visible name, pane or zoom and any error on the
+  status bar. A later automatic title change stays quiet.
+- *Panes, 11.* Double quote, percent, ~o~, semicolon, the four arrows,
+  ~z~, ~q~ and ~i~. Compare a single pane, two splits and zoom. A
+  number comes from a visible overlay or message. A position comes
+  from the layout.
+- *Sessions and clients, 5.* Left and right parentheses, ~L~, ~d~
+  and ~C-z~. Check for a session change or a visible return to the
+  shell. A detached session may still be running.
+- *Fields and questions, 9.* Colon, dollar, comma, apostrophe, period,
+  ~f~, slash, ~x~ and ampersand. Check the initial value, field edits,
+  a command error and cancellation. A confirmation takes priority over
+  the application underneath it.
+- *Scrolling views, 5.* Question mark, tilde, left bracket, Page Up
+  and number sign. Read the key binding or row without the scroll
+  indicator. Restrict buffer listings to names and sizes.
+- *Choosers and menus, 7.* ~w~, ~s~, equals, ~C~, ~D~, less-than and
+  greater-than. Check expansion, selection, questions about tagged
+  items and the destination on return. Listen for warnings on Kill
+  and Respawn before pressing any other key.
+- *Layout and marks, 15.* Space, ~M-1~ through ~M-7~, ~E~, ~m~, ~M~,
+  braces, ~C-o~ and ~M-o~. Check changed dimensions, pane positions
+  and the mark in the active window field.
+- *Resize and pan, 13.* Control, Meta or Shift with each of the four
+  arrows, plus Delete. Check the new size where visible. Panning and
+  resizing can have no visible effect.
+- *Paste and delete, 2.* Right bracket and minus. Check for a request or
+  a visible error. Leave the buffer contents out of the acknowledgement.
+- *Other requests, 3.* ~r~, ~C-b~ and ~t~. Confirm a refresh request,
+  sending a prefix and a legible clock face.
+
+The [[file:../../test/emacsvox-eat-tests.el][EAT regression tests]] replay terminal updates and delivered keys.
+They check the spoken result, cues, interruption, concealed text,
+stale previews and unchanged or delayed displays. The inventory covers
+the default prefix table. It does not establish coverage of every key
+inside a mode, custom bindings, nested controls, translated prompts
+or arbitrary status bar formats. Small panes and partial redraws can
+prevent recognition.
+
+* Listening checks
+
+Use a disposable shell in semi-character mode with foreground speech
+on and editing and output on Automatic. Keep private text out of test
+buffers. Start a separate server from outside tmux.
+
+#+begin_src sh
+tmux -L "eat-audit-$$" -f /dev/null new-session -s practice -n shell
+#+end_src
+
+1. Press ~C-b $~ and listen for “Rename session, practice”. Cancel with
+   ~C-q C-g~. Use ~C-b ,~ to check the window name and cancel again.
+   Repeat with output off to check that field edits still follow the
+   editing choice. Restore Automatic before continuing.
+2. Press ~C-b "~ and wait. Press ~C-b x~ and listen for the pane
+   number and the answer keys. Repeat the question with ~C-e q b~.
+   Press lowercase ~n~. Check the window question on ~C-b &~ the same way.
+3. Press ~C-b w~, Right and Down. Listen for the window, its expansion
+   and the pane. Press ~q~. Check ~C-b s~ and leave with ~q~. Listen
+   for incidental zoom announcements or speech from the covered pane.
+4. Use ~C-b ?~ and the arrows. Check punctuation, one binding per move
+   and the absence of a repeated row label. Press ~q~. Press ~C-b r~
+   and listen for “Refresh requested”.
+5. Open the window menu with ~C-b <~. Kill can have focus immediately.
+   Leave with ~q~. Check ~C-b >~ the same way. Avoid pressing Return
+   or the Kill and Respawn keys in either menu.
+6. Run the following commands inside the disposable session.
+
+   #+begin_src sh
+   tmux set-buffer -b first "$(printf 'Apple\nSecond line')"
+   tmux set-buffer -b next "$(printf 'Orange\nLast line')"
+   #+end_src
+
+   Press ~C-b =~. Expect the name alone on entry. Move between the
+   buffers. Listen for the matching first line only. Press ~q~ to leave
+   without pasting. Compare ~C-b #~ and leave with ~q~.
+7. Run ~tmux set-option status-position top~. Repeat in character mode,
+   using ~C-g~ to dismiss editable prompts. Compare ~C-e q w~ with
+   the layout before and after the chooser. Exit the disposable shells
+   when finished.
+
+* Reusing the reader in other terminals
+
+Two temporary adapters supplied rendered rows, styles, dimensions,
+cursor coordinates, alternate-screen state and known input events to
+the same compiled tmux reader with EAT unloaded. Both used private
+graphical Emacs processes and the same 33 steps. These checks compared
+the resulting text and intended cue. They bypassed each integration's
+key bindings, scheduling and speech delivery.
+
+- *Vterm.* All 33 results matched, including a split, both rename
+  fields, confirmations, help, the window and paste buffer choosers,
+  menus, copy mode, zoom and numbered windows. The test built a temporary
+  copy of Vterm 20260914.1641 against system libvterm 0.3.3. It used
+  the rendered cursor and observed the alternate-screen transition
+  in the process output for this specific application.
+- *Emacs Term.* The [[file:../../lisp/integrations/emacsvox-eterm.el][Eterm integration]] uses Emacs Term. The test used
+  its home marker, process mark and alternate sub-buffer. Twenty results
+  matched. The other 13 involved menus and choosers. With =eterm-color=
+  the cursor still appeared visible. Opening a chooser could look like
+  zoom and closing a menu could look like a split.
+
+The display interpretation can be shared. Before enabling another
+terminal, check reliable screen boundaries, missing cursor information,
+wide and concealed cells, successful key delivery, focus, scrollback
+and prompt privacy. Test with its existing speech enabled to detect
+duplicates. Keep the reader independent of how each terminal supplies
+these observations.

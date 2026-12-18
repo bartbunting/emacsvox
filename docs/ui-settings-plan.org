@@ -58,8 +58,9 @@ with output on. Compare ~C-e q w~ before and after zooming a tmux
 pane and check coordinates in frozen review. Check Enter on an empty
 line-mode prompt after explicit opt-in. Compare the first page, match, dialogue
 control or Git question directly and in a split. Check field editing
-separately from output, then try active review, explanations and pause
-in the [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
+separately from output, including the [[file:evidence/eat-tmux-commands.org::*Listening checks][tmux prompts and choosers]].
+Then try active review, explanations and pause in the
+[[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
 
 ** Review the later voice-menu organisation and tutorial
 

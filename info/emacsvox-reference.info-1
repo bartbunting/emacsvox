@@ -564,6 +564,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-presentation:: EAT status and output presentation.
 * emacsvox-eat-review:: Frozen EAT screen review.
 * emacsvox-eat-screen:: EAT screen snapshots and differences.
+* emacsvox-eat-tmux:: Follow tmux controls in EAT.
 * emacsvox-eat-vim:: Speak Vim's rendered EAT display.
 * emacsvox-ebuku:: Speech-enable EBUKU.
 * emacsvox-ediff:: Speech enable  ediff.

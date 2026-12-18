@@ -39,6 +39,19 @@ the visible layout and selection. A prefix argument adds rows and
 columns. Window names can contain private text. Press ~C-e q e~
 to check your position without the name.
 
+In =tmux=, ~C-b $~ reads the current session name for editing and
+~C-b ,~ reads the window name. Hear the confirmation on ~C-b x~ or
+~C-b &~. Use ~C-e q b~ to repeat it and lowercase ~n~ to cancel.
+In the menus on ~C-b <~ and ~C-b >~, listen for the warning on Kill
+and Respawn. These can act immediately. Press ~q~ to leave.
+
+Press ~C-b w~ to choose a window or pane, ~C-b s~ for sessions or
+~C-b =~ for paste buffers. Moving to another paste buffer can read
+its first visible preview line. Press ~RET~ to paste or ~q~ to leave.
+Use ~C-b ?~ to browse key bindings one line at a time. When a command
+leaves no visible result, you may hear “Refresh requested” or a
+similar acknowledgement.
+
 At a recognised shell prompt in either program, Up and Down read the
 recalled command or restored draft when it fits on the same row.
 This uses the editing choice, even with output off.

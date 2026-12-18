@@ -203,9 +203,34 @@ prompt, row and rest of the active area stay in place. Read just the
 new input or report an empty field. Keep pager and editor navigation
 with the application that owns the keys.
 
-When the multiplexer opens a command prompt or window chooser, suspend
-interpretation of keys by the application underneath. Check the
-destination afresh when the chooser closes.
+** Follow tmux controls while they own input
+
+The [[file:../lisp/integrations/emacsvox-eat-tmux.el][tmux reader]] uses the displayed result and the last key EAT sent.
+It never connects to a tmux server. The default prefix and a delivered
+key can identify an expected interaction. A complete question can also
+identify itself in the row occupied by a numbered status bar. Require
+the same terminal generation and size when following a covered bar.
+
+Suspend the underlying application while a recognised control owns
+input. Let a question or editable field take precedence over a chooser.
+Otherwise use the highlighted item in a chooser or a bordered menu,
+the visible pane numbers or clock, or the row in a scrolling view.
+Help and copy mode belong to the active pane. A chooser can temporarily
+fill a split window. Preserve the original layout through that change,
+then describe where input goes when the chooser closes. This avoids
+announcing a zoom followed by a second move.
+
+Use the usual question, answer, warning, opening, movement and closing
+cues. Suppress repeated headings and incidental status changes. For
+paste buffers, exclude the summary that can encode several lines.
+Read one visible preview row only after deliberate movement and only
+when its heading identifies the selected buffer.
+
+Give a visible result priority over a request. Acknowledgements such
+as “Refresh requested” leave the outcome open. A delayed control may
+still arrive before the original deadline. Discard the expectation
+on fresh input, interruption or a change of context. See the
+[[file:evidence/eat-tmux-commands.org][tmux command checks]] for the default key groups and remaining limits.
 
 ** Follow nested sessions
 
@@ -294,8 +319,11 @@ it from a shell prompt or ordinary output. Replay a partial redraw,
 an unrelated update, a complete action and a return to the caller.
 Reuse input delivery, the active view and standard speech operations.
 Avoid checking for an executable throughout the observer. Keep EAT
-accessors at the point of observation so interpretations can eventually
-be tried with another terminal such as vterm.
+accessors at the point of observation. The [[file:evidence/eat-tmux-commands.org::*Reusing the reader in other terminals][Vterm and Term comparison]]
+used the same reader with different screen captures. A terminal needs
+to distinguish unavailable information from a negative answer. For
+example, a terminal that cannot report cursor visibility can leave a
+window chooser looking like a zoomed pane.
 
 ** Keep three lifetimes separate
 

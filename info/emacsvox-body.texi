@@ -10263,6 +10263,9 @@ redraw rows while EAT keeps the main screen for your return. You may
 hear the announcement when you start @code{tmux}. A program inside @code{tmux}
 can use the same screen without another announcement. “Terminal
 application screen exited” tells you the main screen is back.
+When Emacsvox recognises the return to the shell after @kbd{C-b d}@comma{}
+you hear “tmux detached”. The programs in that session can still
+be running.
 
 When you start @code{less}@comma{} @code{fzf}@comma{} @code{whiptail}@comma{} @code{dialog} or @code{alsamixer}
 directly@comma{} the first page@comma{} match or control can tell you where you are.
@@ -10381,7 +10384,8 @@ Use @kbd{C-e q b} when you want to hear one part of a busy display. If
 Emacsvox cannot identify the area@comma{} it suggests row or frozen review.
 @kbd{C-e q s} includes other panes and status bars. Both commands read up
 to 40 rows or 4@comma{}000 characters. For Git staging@comma{} @kbd{C-e q b} limits the
-changed lines so that you still hear the question.
+changed lines so that you still hear the question. In a recognised
+@code{tmux} menu or prompt@comma{} it repeats the current choice or question.
 
 Use @kbd{C-e M-t} to hear the windows in the current Emacs frame.
 For the layout inside one EAT terminal@comma{} press @kbd{C-e q w}.
@@ -10631,6 +10635,9 @@ With @kbd{M-y}@comma{} the kill-ring chooser can read entries as you browse. Aft
 you choose@comma{} you hear “Pasted selected kill-ring input”. In character
 mode@comma{} these keyboard shortcuts go to the terminal program.
 
+The @ref{EAT Full-screen Applications,tmux paste buffer chooser,,emacsvox,} on @kbd{C-b =} has its own list. Moving
+between entries can read a line of private text.
+
 EAT’s mouse paste commands announce the source without reading the
 text. If your terminal sends Emacs an xterm paste event in semi-character
 or character mode@comma{} you hear “Pasted clipboard input”.
@@ -10787,13 +10794,16 @@ If you hear “Bottom region@comma{} empty”@comma{} press @kbd{C-a c} to creat
 there. Press @kbd{C-e q w} to hear both window names and your position.
 
 When you change numbered windows@comma{} you hear the number@comma{} visible name
-and your position in a split. Names can contain private text. A
-program can change the name while you work. A rename alone stays
-quiet. To check your position without hearing names@comma{} press @kbd{C-e q e}.
+and your position in a split. Names can contain private text. When
+a program changes the name on its own@comma{} Emacsvox stays quiet.
+To check your position without hearing names@comma{} press @kbd{C-e q e}.
 
 Emacsvox needs a recognisable status bar or caption and clear pane
 boundaries. For @ref{EAT Screen Review,layout review,,emacsvox,}@comma{} Emacsvox uses only what EAT displays.
-It cannot list hidden panes or look up a pane's internal number.
+It cannot list hidden panes. In @code{tmux}@comma{} press @kbd{C-b i} to hear the
+current window and pane numbers. Press @kbd{C-b q} to display the pane
+numbers briefly. When Emacsvox can read the whole set@comma{} you hear each
+number with its position in the split and which pane is active.
 
 Try these steps at a shell prompt in either @code{tmux} or GNU Screen.
 
@@ -10834,13 +10844,80 @@ Before repeating a command@comma{} press @kbd{C-e q l} to check for a question
 or @kbd{C-e q b} to hear the active area. To check the row above the prompt@comma{}
 press @kbd{C-e q r} and then @kbd{p}. Press @kbd{q} to return.
 
+@subsection Use tmux prompts@comma{} choosers and help
+
+@cindex tmux, questions and menus
+@cindex session and window names, tmux
+@cindex paste buffers, tmux
+@kindex C-b w (tmux)
+@kindex C-b s (tmux)
+@kindex C-b = (tmux)
+@kindex C-b ? (tmux)
+@kindex C-b $ (tmux)
+@kindex C-b x (tmux)
+
+Start in semi-character or character mode with foreground speech on
+and a visible @code{tmux} status bar. Use Automatic or On for output.
+These examples use the default @code{tmux} prefix@comma{} @kbd{C-b}. Press @kbd{C-e q b}
+to repeat the current question@comma{} field or choice. If @kbd{C-e q w} says
+“tmux controls cover the layout”@comma{} leave the control before checking
+the pane positions again.
+
+To find a window@comma{} press @kbd{C-b w}. You might hear “Windows. Window 0@comma{}
+bash@comma{} collapsed”. Press Right to expand the window@comma{} then Down to
+hear a pane. Use Up and Down to browse@comma{} Left to collapse a branch@comma{}
+and @kbd{@key{RET}} to select. You hear where input now goes. Press @kbd{q} to
+leave without selecting. Use @kbd{C-b s} to choose a session. You hear
+the destination session as well as the window@comma{} even when both
+sessions have a window 0.
+
+To rename a session@comma{} press @kbd{C-b $} (dollar). You hear “Rename session”
+and its existing name. For the window name@comma{} use @kbd{C-b @comma{}} (comma).
+Edit the field and press @kbd{@key{RET}} to submit. To cancel@comma{} press @kbd{C-q C-g}
+in semi-character mode or @kbd{C-g} in character mode. The same
+editing and output choices apply to the command prompt on @kbd{C-b :}.
+
+With @kbd{C-b x}@comma{} @code{tmux} asks whether to close the current pane. Listen
+for its number. With @kbd{C-b &}@comma{} it asks about the whole window by
+name. Press lowercase @kbd{n} to cancel. Lowercase @kbd{y} can end the
+programs running in the pane or window. If you miss the question@comma{}
+repeat it with @kbd{C-e q b} before answering.
+
+@strong{Take care in the window and pane menus.} With the default bindings
+in @code{tmux} 3.6@comma{} @kbd{C-b <} can open the window menu on Kill. @kbd{C-b >}
+opens the pane menu. Kill and Respawn in these menus can take effect
+immediately. Emacsvox warns you as you move onto either item. Press
+@kbd{q} to leave the menu safely.
+
+Press @kbd{C-b ?} to hear the first key binding. Up and Down read the key
+and its description on each line. Press @kbd{q} to leave help. To check
+one binding@comma{} press @kbd{C-b /} and then the key after the prefix. In
+semi-character mode@comma{} quote a modified arrow with @kbd{C-q} to send it to
+@code{tmux}. For example@comma{} @kbd{C-b C-q C-Left} requests a resize to the left.
+
+Use @kbd{C-b [} for copy mode. With the Emacs keys in @code{tmux}@comma{} @kbd{C-@key{SPC}}
+starts a selection. Move to the other end and press @kbd{C-w} to copy
+and leave copy mode@comma{} or @kbd{q} to leave without copying. In semi-character
+mode@comma{} you can send @kbd{C-@key{SPC}} with @kbd{C-q C-@@}.
+“Copy requested” means EAT sent the key. The acknowledgement omits
+the copied text. You may also hear “Refresh requested” after @kbd{C-b r}.
+In both cases@comma{} check the result before relying on it.
+
+Paste buffers belong to @code{tmux} and can contain private text. Use
+@kbd{C-b #} to check names and sizes. With @kbd{C-b =} (equals)@comma{} you first
+hear the selected buffer name. Moving to another buffer also reads
+the first visible preview line when it matches that name. Use @kbd{q}
+to leave. Pressing @kbd{@key{RET}} pastes the choice. @kbd{C-b ]} pastes the most
+recent buffer directly. Pasting can run commands in the shell.
+
 @subsection Choose editing and output independently
 
 Each EAT process starts with Automatic for both choices. Use @kbd{C-e S t}
-for shell editing@comma{} finder queries and edits in dialogue fields. Use
-@kbd{C-e S o} for shell replies@comma{} pages@comma{} controls and Git staging questions.
-With foreground speech on@comma{} Automatic and On also announce changes of
-pane@comma{} region or window at any verbosity in both application profiles.
+for shell editing@comma{} finder queries@comma{} dialogue fields and edits in
+@code{tmux} prompts. Use @kbd{C-e S o} for shell replies@comma{} pages@comma{} controls@comma{}
+questions and the initial reading of a @code{tmux} prompt. With foreground
+speech on@comma{} Automatic and On also announce changes of pane@comma{} region or
+window at any verbosity in both application profiles.
 In either list press a number@comma{} then @kbd{q} to close the menu.
 
 @itemize

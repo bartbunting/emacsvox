@@ -14,6 +14,82 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Vim search and command results,  Next: Vim over SSH or inside tmux,  Prev: Vim editing and selection,  Up: Vim in EAT
+
+12.10.3 Search and read command results
+---------------------------------------
+
+In Normal mode, press ‘/’ to search forwards or ‘?’ to search backwards.
+Type your search and press ‘<RET>’.  To search for the word under the
+cursor, press ‘*’ or ‘#’.  These searches and the repeat keys ‘n’ and
+‘N’ read the line containing the match.  When the search wraps, you hear
+Vim's wrap notice and the destination line together.  If EAT initially
+shows only the file line number, Emacsvox speaks that number.  You hear
+the text if it arrives at the same position within three seconds.
+
+   For a substitution with confirmation, such as ‘:%s/one/two/gc’,
+listen for the replacement, match position and available answers.  Press
+‘y’ to replace the current match or ‘n’ to skip it.  You hear the next
+match even if it is on the same line.  ‘a’ accepts the remaining matches
+and ‘q’ stops.  A count-only substitution reports the number of matches
+Vim displays.
+
+   At a Vim command prompt such as ‘:edit’, press ‘<TAB>’ to hear the
+completed path.  Submit a command with ‘<RET>’.  To save a named file,
+for example, type ‘:w’ and press ‘<RET>’.  With ‘:ls’, ‘:marks’ or
+‘:registers’, you hear the visible entries before the continuation
+prompt.  An option query such as ‘:set number?’ reads its displayed
+value.
+
+   To open Vim's own help on movement, type ‘:help motion’ and press
+‘<RET>’.  Emacsvox reads the help file, position and current line as Vim
+displays them.  With ‘:cnext’ or ‘:cprevious’, listen for the quickfix
+entry number, position and diagnostic.  Use ‘C-e q t’ to repeat the last
+retained result, including a save confirmation, a failed search, or the
+error and prompt when Vim refuses to quit.
+
+
+File: emacsvox.info,  Node: Vim over SSH or inside tmux,  Prev: Vim search and command results,  Up: Vim in EAT
+
+12.10.4 Use Vim over SSH or inside tmux
+---------------------------------------
+
+When Vim runs on a remote host, in a ‘tmux’ pane or in a GNU Screen
+region, choose the Vim profile in the local EAT buffer with ‘C-e q a’.
+The choice stays with this terminal.  Emacsvox follows the keys you send
+and the screen EAT receives.  Stock Vim on the remote host needs no
+extra software.  If several letters arrive in one update over SSH, you
+can hear them together.
+
+   Use ‘C-e q b’ to read the visible text of the active Vim window.
+When you change panes, Emacsvox discards unfinished commands and waits
+for fresh editor evidence.  If you reach a shell, choose Terminal with
+‘C-e q a’.  When you return to Vim, you can select Vim again.
+
+   If a search reaches a match but only part of the line has appeared,
+press ‘C-l’ in Normal mode to ask Vim to redraw and hear the current
+line.  To read the row EAT already has, press ‘C-e q l’.  An ambiguous
+redraw, a motion that stops at a boundary or a reply arriving more than
+three seconds after your last key can stay quiet.
+
+   To run a shell command from Vim, try ‘:!echo hello’ and press
+‘<RET>’.  When Emacsvox can separate the reply from the file and shell
+history, you hear the reply before Vim's continuation prompt.  Press
+‘<RET>’ to return to the editor and hear the restored line.
+
+   Starting Vim through a script can hide the command that identifies
+the original shell.  If you hear only the continuation prompt, use ‘C-e
+q r’ to inspect the reply before pressing ‘<RET>’.
+
+   A failed quit or closing one split can leave Vim active.  Quitting
+Vim and leaving its alternate screen restores the Terminal profile, as
+does resetting or exiting the terminal.  Over SSH or inside a
+multiplexer, ‘:q’ can restore the shell on the same screen.  When
+Emacsvox recognises the returning prompt, you hear “Terminal profile”.
+If Vim feedback stays active at an unfamiliar shell prompt, press ‘C-e q
+a’ and choose Terminal.
+
+
 File: emacsvox.info,  Node: EAT In Eshell,  Prev: Vim in EAT,  Up: EAT Terminal Access
 
 12.11 EAT In Eshell
@@ -4875,7 +4951,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
                                                               (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 274)
+                                                              (line 334)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -4897,7 +4973,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
 * audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 274)
+                                                              (line 334)
 * auditory icon, meaning:                Presentation Resource Terms.
                                                               (line   6)
 * Aural Doctor:                          Presentation Troubleshooting.
@@ -4933,7 +5009,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * character speech rate:                 Reading Scope And Punctuation.
                                                               (line  43)
 * checklists, EAT:                       EAT Full-screen Applications.
-                                                              (line 220)
+                                                              (line 280)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -4984,7 +5060,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * diagrams, following a flowchart:       Browsing Structure.  (line  53)
 * dialog, EAT:                           EAT Full-screen Applications.
-                                                              (line 220)
+                                                              (line 280)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -5049,13 +5125,13 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * frames, choosing a speech workstation: Selecting And Checking Omnivox.
                                                               (line 178)
-* frozen EAT review:                     EAT Screen Review.   (line  80)
+* frozen EAT review:                     EAT Screen Review.   (line  81)
 * fuzzy finder, EAT:                     EAT Full-screen Applications.
-                                                              (line 200)
+                                                              (line 260)
 * fzf, EAT:                              EAT Full-screen Applications.
-                                                              (line 200)
+                                                              (line 260)
 * git add -p, EAT:                       EAT Full-screen Applications.
-                                                              (line 252)
+                                                              (line 312)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * GNU Screen, EAT:                       EAT Full-screen Applications.
@@ -5089,7 +5165,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * kill, meaning:                         Editing Terms.       (line   6)
 * learning Emacsvox:                     Guided Tutorial.     (line   6)
 * less, EAT:                             EAT Full-screen Applications.
-                                                              (line 168)
+                                                              (line 228)
 * line echo:                             Controlling Echo.    (line   6)
 * line mode, Term:                       Term Input Modes.    (line   6)
 * lost speech:                           Finding Reading Tasks.
@@ -5168,7 +5244,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * PaddleOCR:                             Desktop Applications.
                                                               (line  45)
 * pagers, EAT:                           EAT Full-screen Applications.
-                                                              (line 168)
+                                                              (line 228)
 * palette inheritance:                   Voices And Routing.  (line   6)
 * palette, meaning:                      Presentation Resource Terms.
                                                               (line   6)
@@ -5182,6 +5258,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * paste an older copy:                   Finding Editing Tasks.
                                                               (line   6)
+* paste buffers, tmux:                   EAT Full-screen Applications.
+                                                              (line 120)
 * paste something I copied earlier:      Finding Editing Tasks.
                                                               (line   6)
 * paste, meaning:                        Editing Terms.       (line   6)
@@ -5299,6 +5377,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * select text:                           Finding Editing Tasks.
                                                               (line   6)
 * selection, meaning:                    Editing Terms.       (line   6)
+* session and window names, tmux:        EAT Full-screen Applications.
+                                                              (line 120)
 * settings, lost after restart:          Settings Lost After Restart.
                                                               (line   6)
 * settings, survive restart:             Finding Settings Tasks.
@@ -5335,7 +5415,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  65)
 * SSH, EAT:                              EAT Input Modes.     (line   6)
 * staging changes, EAT:                  EAT Full-screen Applications.
-                                                              (line 252)
+                                                              (line 312)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -5382,6 +5462,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * tmux, EAT:                             EAT Full-screen Applications.
                                                               (line  17)
+* tmux, questions and menus:             EAT Full-screen Applications.
+                                                              (line 120)
 * tone envelope, ADSR:                   Reading Scope And Punctuation.
                                                               (line 461)
 * tone presets:                          Reading Scope And Punctuation.
@@ -5455,7 +5537,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * which voice setting to change:         Choosing A Presentation Change.
                                                               (line   6)
 * whiptail, EAT:                         EAT Full-screen Applications.
-                                                              (line 220)
+                                                              (line 280)
 * why did it paste a filename:           Finding Problem Tasks.
                                                               (line   6)
 * widgets, Notmuch Hello:                Notmuch Hello And Searches.

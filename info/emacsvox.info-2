@@ -4651,7 +4651,9 @@ EAT to its alternate screen.  This separate display lets a program
 redraw rows while EAT keeps the main screen for your return.  You may
 hear the announcement when you start ‘tmux’.  A program inside ‘tmux’
 can use the same screen without another announcement.  “Terminal
-application screen exited” tells you the main screen is back.
+application screen exited” tells you the main screen is back.  When
+Emacsvox recognises the return to the shell after ‘C-b d’, you hear
+“tmux detached”.  The programs in that session can still be running.
 
    When you start ‘less’, ‘fzf’, ‘whiptail’, ‘dialog’ or ‘alsamixer’
 directly, the first page, match or control can tell you where you are.
@@ -4751,7 +4753,8 @@ drawn.  The live display can change as you read.
 Emacsvox cannot identify the area, it suggests row or frozen review.
 ‘C-e q s’ includes other panes and status bars.  Both commands read up
 to 40 rows or 4,000 characters.  For Git staging, ‘C-e q b’ limits the
-changed lines so that you still hear the question.
+changed lines so that you still hear the question.  In a recognised
+‘tmux’ menu or prompt, it repeats the current choice or question.
 
    Use ‘C-e M-t’ to hear the windows in the current Emacs frame.  For
 the layout inside one EAT terminal, press ‘C-e q w’.  In a split, you
@@ -4990,6 +4993,10 @@ comes first.  This happens even if the terminal hides your input.  Use
 After you choose, you hear “Pasted selected kill-ring input”.  In
 character mode, these keyboard shortcuts go to the terminal program.
 
+   The *note tmux paste buffer chooser: (emacsvox)EAT Full-screen
+Applications. on ‘C-b =’ has its own list.  Moving between entries can
+read a line of private text.
+
    EAT’s mouse paste commands announce the source without reading the
 text.  If your terminal sends Emacs an xterm paste event in
 semi-character or character mode, you hear “Pasted clipboard input”.
@@ -5128,14 +5135,17 @@ hear “Bottom region, empty”, press ‘C-a c’ to create a window there.
 Press ‘C-e q w’ to hear both window names and your position.
 
    When you change numbered windows, you hear the number, visible name
-and your position in a split.  Names can contain private text.  A
-program can change the name while you work.  A rename alone stays quiet.
-To check your position without hearing names, press ‘C-e q e’.
+and your position in a split.  Names can contain private text.  When a
+program changes the name on its own, Emacsvox stays quiet.  To check
+your position without hearing names, press ‘C-e q e’.
 
    Emacsvox needs a recognisable status bar or caption and clear pane
 boundaries.  For *note layout review: (emacsvox)EAT Screen Review.,
-Emacsvox uses only what EAT displays.  It cannot list hidden panes or
-look up a pane's internal number.
+Emacsvox uses only what EAT displays.  It cannot list hidden panes.  In
+‘tmux’, press ‘C-b i’ to hear the current window and pane numbers.
+Press ‘C-b q’ to display the pane numbers briefly.  When Emacsvox can
+read the whole set, you hear each number with its position in the split
+and which pane is active.
 
    Try these steps at a shell prompt in either ‘tmux’ or GNU Screen.
 
@@ -5172,15 +5182,72 @@ could be mistaken for output.
 or ‘C-e q b’ to hear the active area.  To check the row above the
 prompt, press ‘C-e q r’ and then ‘p’.  Press ‘q’ to return.
 
-12.9.2 Choose editing and output independently
+12.9.2 Use tmux prompts, choosers and help
+------------------------------------------
+
+Start in semi-character or character mode with foreground speech on and
+a visible ‘tmux’ status bar.  Use Automatic or On for output.  These
+examples use the default ‘tmux’ prefix, ‘C-b’.  Press ‘C-e q b’ to
+repeat the current question, field or choice.  If ‘C-e q w’ says “tmux
+controls cover the layout”, leave the control before checking the pane
+positions again.
+
+   To find a window, press ‘C-b w’.  You might hear “Windows.  Window 0,
+bash, collapsed”.  Press Right to expand the window, then Down to hear a
+pane.  Use Up and Down to browse, Left to collapse a branch, and ‘<RET>’
+to select.  You hear where input now goes.  Press ‘q’ to leave without
+selecting.  Use ‘C-b s’ to choose a session.  You hear the destination
+session as well as the window, even when both sessions have a window 0.
+
+   To rename a session, press ‘C-b $’ (dollar).  You hear “Rename
+session” and its existing name.  For the window name, use ‘C-b ,’
+(comma).  Edit the field and press ‘<RET>’ to submit.  To cancel, press
+‘C-q C-g’ in semi-character mode or ‘C-g’ in character mode.  The same
+editing and output choices apply to the command prompt on ‘C-b :’.
+
+   With ‘C-b x’, ‘tmux’ asks whether to close the current pane.  Listen
+for its number.  With ‘C-b &’, it asks about the whole window by name.
+Press lowercase ‘n’ to cancel.  Lowercase ‘y’ can end the programs
+running in the pane or window.  If you miss the question, repeat it with
+‘C-e q b’ before answering.
+
+   *Take care in the window and pane menus.*  With the default bindings
+in ‘tmux’ 3.6, ‘C-b <’ can open the window menu on Kill.  ‘C-b >’ opens
+the pane menu.  Kill and Respawn in these menus can take effect
+immediately.  Emacsvox warns you as you move onto either item.  Press
+‘q’ to leave the menu safely.
+
+   Press ‘C-b ?’ to hear the first key binding.  Up and Down read the
+key and its description on each line.  Press ‘q’ to leave help.  To
+check one binding, press ‘C-b /’ and then the key after the prefix.  In
+semi-character mode, quote a modified arrow with ‘C-q’ to send it to
+‘tmux’.  For example, ‘C-b C-q C-Left’ requests a resize to the left.
+
+   Use ‘C-b [’ for copy mode.  With the Emacs keys in ‘tmux’, ‘C-<SPC>’
+starts a selection.  Move to the other end and press ‘C-w’ to copy and
+leave copy mode, or ‘q’ to leave without copying.  In semi-character
+mode, you can send ‘C-<SPC>’ with ‘C-q C-@’.  “Copy requested” means EAT
+sent the key.  The acknowledgement omits the copied text.  You may also
+hear “Refresh requested” after ‘C-b r’.  In both cases, check the result
+before relying on it.
+
+   Paste buffers belong to ‘tmux’ and can contain private text.  Use
+‘C-b #’ to check names and sizes.  With ‘C-b =’ (equals), you first hear
+the selected buffer name.  Moving to another buffer also reads the first
+visible preview line when it matches that name.  Use ‘q’ to leave.
+Pressing ‘<RET>’ pastes the choice.  ‘C-b ]’ pastes the most recent
+buffer directly.  Pasting can run commands in the shell.
+
+12.9.3 Choose editing and output independently
 ----------------------------------------------
 
 Each EAT process starts with Automatic for both choices.  Use ‘C-e S t’
-for shell editing, finder queries and edits in dialogue fields.  Use
-‘C-e S o’ for shell replies, pages, controls and Git staging questions.
-With foreground speech on, Automatic and On also announce changes of
-pane, region or window at any verbosity in both application profiles.
-In either list press a number, then ‘q’ to close the menu.
+for shell editing, finder queries, dialogue fields and edits in ‘tmux’
+prompts.  Use ‘C-e S o’ for shell replies, pages, controls, questions
+and the initial reading of a ‘tmux’ prompt.  With foreground speech on,
+Automatic and On also announce changes of pane, region or window at any
+verbosity in both application profiles.  In either list press a number,
+then ‘q’ to close the menu.
 
    • ‘1’ selects Automatic.  Emacsvox follows recognised ‘tmux’ and GNU
      Screen windows.  A hidden or customised status bar can prevent
@@ -5203,7 +5270,7 @@ command sets On or Off from the current layout.  A positive prefix
 selects On and a zero or negative prefix selects Off.  Use the menu to
 restore Automatic.
 
-12.9.3 Send an empty line in line mode
+12.9.4 Send an empty line in line mode
 --------------------------------------
 
 A status bar can leave the cursor in read-only text.  Automatic leaves
@@ -5223,7 +5290,7 @@ check that there is no draft, press ‘M->’ to move to the end of the
 buffer and then press ‘<RET>’.  To work directly with the shell, switch
 to semi-character mode with ‘C-c C-j’ when the draft is empty.
 
-12.9.4 Read a file with less
+12.9.5 Read a file with less
 ----------------------------
 
 From the shell, open a text file longer than the screen, for example
@@ -5255,7 +5322,7 @@ to inspect the screen.
 for the prompt to return before pressing the next key.  If the first
 rows of the page still match, Emacsvox can resume following it.
 
-12.9.5 Filter a list with fzf
+12.9.6 Filter a list with fzf
 -----------------------------
 
 The fuzzy finder ‘fzf’ narrows a list as you type.  If it is installed,
@@ -5275,7 +5342,7 @@ move stays out of selection speech.  Use frozen review to read it.  Full
 and part-height lists need a recognisable query, count and selection.
 Custom prompts, colours or layouts can prevent recognition.
 
-12.9.6 Choose an item in whiptail or dialog
+12.9.7 Choose an item in whiptail or dialog
 -------------------------------------------
 
 Installers often ask you to choose from a list or confirm a change.  You
@@ -5307,7 +5374,7 @@ value that the program prints.
 to follow.  On Emacs 31 with EAT 0.9.4, if ‘dialog’ stops drawing the
 box, try putting ‘NCURSES_NO_UTF8_ACS=1’ before the command.
 
-12.9.7 Review a change before staging it in Git
+12.9.8 Review a change before staging it in Git
 -----------------------------------------------
 
 Run ‘git add -p’ in a practice repository with unstaged edits to a
@@ -5329,7 +5396,7 @@ question repeats.  Press ‘q <RET>’ to skip the rest.  If you use Git’s
 single-key setting, omit ‘<RET>’.  Only choose ‘y’ when you want to
 stage the change.  Emacsvox leaves every answer to you.
 
-12.9.8 Check a control in alsamixer
+12.9.9 Check a control in alsamixer
 -----------------------------------
 
 Changing or muting the device carrying speech can silence your feedback.
@@ -5349,8 +5416,8 @@ extra commands to the device.  Other controls and changing meters stay
 quiet.  On Emacs 31 with EAT 0.9.4, if the display breaks while drawing
 the border, try ‘NCURSES_NO_UTF8_ACS=1 alsamixer’.
 
-12.9.9 Review a full-screen application
----------------------------------------
+12.9.10 Review a full-screen application
+----------------------------------------
 
 Commands such as ‘man’ and ‘git log’ can open a pager or print their
 results at the shell.  When Emacsvox cannot identify the pager, try Up
@@ -5574,79 +5641,3 @@ register when Vim displays it and the end of recording when you press
 describes the visible result.  If it has observed a Normal-mode action
 and the replay leaves the screen unchanged, you hear that the replay was
 requested.
-
-
-File: emacsvox.info,  Node: Vim search and command results,  Next: Vim over SSH or inside tmux,  Prev: Vim editing and selection,  Up: Vim in EAT
-
-12.10.3 Search and read command results
----------------------------------------
-
-In Normal mode, press ‘/’ to search forwards or ‘?’ to search backwards.
-Type your search and press ‘<RET>’.  To search for the word under the
-cursor, press ‘*’ or ‘#’.  These searches and the repeat keys ‘n’ and
-‘N’ read the line containing the match.  When the search wraps, you hear
-Vim's wrap notice and the destination line together.  If EAT initially
-shows only the file line number, Emacsvox speaks that number.  You hear
-the text if it arrives at the same position within three seconds.
-
-   For a substitution with confirmation, such as ‘:%s/one/two/gc’,
-listen for the replacement, match position and available answers.  Press
-‘y’ to replace the current match or ‘n’ to skip it.  You hear the next
-match even if it is on the same line.  ‘a’ accepts the remaining matches
-and ‘q’ stops.  A count-only substitution reports the number of matches
-Vim displays.
-
-   At a Vim command prompt such as ‘:edit’, press ‘<TAB>’ to hear the
-completed path.  Submit a command with ‘<RET>’.  To save a named file,
-for example, type ‘:w’ and press ‘<RET>’.  With ‘:ls’, ‘:marks’ or
-‘:registers’, you hear the visible entries before the continuation
-prompt.  An option query such as ‘:set number?’ reads its displayed
-value.
-
-   To open Vim's own help on movement, type ‘:help motion’ and press
-‘<RET>’.  Emacsvox reads the help file, position and current line as Vim
-displays them.  With ‘:cnext’ or ‘:cprevious’, listen for the quickfix
-entry number, position and diagnostic.  Use ‘C-e q t’ to repeat the last
-retained result, including a save confirmation, a failed search, or the
-error and prompt when Vim refuses to quit.
-
-
-File: emacsvox.info,  Node: Vim over SSH or inside tmux,  Prev: Vim search and command results,  Up: Vim in EAT
-
-12.10.4 Use Vim over SSH or inside tmux
----------------------------------------
-
-When Vim runs on a remote host, in a ‘tmux’ pane or in a GNU Screen
-region, choose the Vim profile in the local EAT buffer with ‘C-e q a’.
-The choice stays with this terminal.  Emacsvox follows the keys you send
-and the screen EAT receives.  Stock Vim on the remote host needs no
-extra software.  If several letters arrive in one update over SSH, you
-can hear them together.
-
-   Use ‘C-e q b’ to read the visible text of the active Vim window.
-When you change panes, Emacsvox discards unfinished commands and waits
-for fresh editor evidence.  If you reach a shell, choose Terminal with
-‘C-e q a’.  When you return to Vim, you can select Vim again.
-
-   If a search reaches a match but only part of the line has appeared,
-press ‘C-l’ in Normal mode to ask Vim to redraw and hear the current
-line.  To read the row EAT already has, press ‘C-e q l’.  An ambiguous
-redraw, a motion that stops at a boundary or a reply arriving more than
-three seconds after your last key can stay quiet.
-
-   To run a shell command from Vim, try ‘:!echo hello’ and press
-‘<RET>’.  When Emacsvox can separate the reply from the file and shell
-history, you hear the reply before Vim's continuation prompt.  Press
-‘<RET>’ to return to the editor and hear the restored line.
-
-   Starting Vim through a script can hide the command that identifies
-the original shell.  If you hear only the continuation prompt, use ‘C-e
-q r’ to inspect the reply before pressing ‘<RET>’.
-
-   A failed quit or closing one split can leave Vim active.  Quitting
-Vim and leaving its alternate screen restores the Terminal profile, as
-does resetting or exiting the terminal.  Over SSH or inside a
-multiplexer, ‘:q’ can restore the shell on the same screen.  When
-Emacsvox recognises the returning prompt, you hear “Terminal profile”.
-If Vim feedback stays active at an unfamiliar shell prompt, press ‘C-e q
-a’ and choose Terminal.

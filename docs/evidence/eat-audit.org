@@ -856,6 +856,9 @@ in semi-character mode with automatic speech on.
 10. Try the [[file:../manual/chapters/eat.org::*Choose an item in whiptail or dialog][checklist]] and [[file:../manual/chapters/eat.org::*Review a change before staging it in Git][Git staging]] exercises. Listen for which
     item changed, which button has focus and where one hunk ends and
     the next begins. Check the result with ~C-e q b~ before answering.
+11. Use a separate disposable session for the [[file:eat-tmux-commands.org::*Listening checks][tmux listening checks]].
+    Check questions, chooser navigation, paste previews and the return
+    to a split window with both status bar positions.
 
 * Evidence still needed
 

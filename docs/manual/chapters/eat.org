@@ -304,6 +304,9 @@ redraw rows while EAT keeps the main screen for your return. You may
 hear the announcement when you start =tmux=. A program inside =tmux=
 can use the same screen without another announcement. “Terminal
 application screen exited” tells you the main screen is back.
+When Emacsvox recognises the return to the shell after ~C-b d~,
+you hear “tmux detached”. The programs in that session can still
+be running.
 
 When you start =less=, =fzf=, =whiptail=, =dialog= or =alsamixer=
 directly, the first page, match or control can tell you where you are.
@@ -412,7 +415,8 @@ Use ~C-e q b~ when you want to hear one part of a busy display. If
 Emacsvox cannot identify the area, it suggests row or frozen review.
 ~C-e q s~ includes other panes and status bars. Both commands read up
 to 40 rows or 4,000 characters. For Git staging, ~C-e q b~ limits the
-changed lines so that you still hear the question.
+changed lines so that you still hear the question. In a recognised
+=tmux= menu or prompt, it repeats the current choice or question.
 
 Use ~C-e M-t~ to hear the windows in the current Emacs frame.
 For the layout inside one EAT terminal, press ~C-e q w~.
@@ -669,6 +673,9 @@ With ~M-y~, the kill-ring chooser can read entries as you browse. After
 you choose, you hear “Pasted selected kill-ring input”. In character
 mode, these keyboard shortcuts go to the terminal program.
 
+The [[info:emacsvox#EAT Full-screen Applications][tmux paste buffer chooser]] on ~C-b =~ has its own list. Moving
+between entries can read a line of private text.
+
 EAT’s mouse paste commands announce the source without reading the
 text. If your terminal sends Emacs an xterm paste event in semi-character
 or character mode, you hear “Pasted clipboard input”.
@@ -828,13 +835,16 @@ If you hear “Bottom region, empty”, press ~C-a c~ to create a window
 there. Press ~C-e q w~ to hear both window names and your position.
 
 When you change numbered windows, you hear the number, visible name
-and your position in a split. Names can contain private text. A
-program can change the name while you work. A rename alone stays
-quiet. To check your position without hearing names, press ~C-e q e~.
+and your position in a split. Names can contain private text. When
+a program changes the name on its own, Emacsvox stays quiet.
+To check your position without hearing names, press ~C-e q e~.
 
 Emacsvox needs a recognisable status bar or caption and clear pane
 boundaries. For [[info:emacsvox#EAT Screen Review][layout review]], Emacsvox uses only what EAT displays.
-It cannot list hidden panes or look up a pane's internal number.
+It cannot list hidden panes. In =tmux=, press ~C-b i~ to hear the
+current window and pane numbers. Press ~C-b q~ to display the pane
+numbers briefly. When Emacsvox can read the whole set, you hear each
+number with its position in the split and which pane is active.
 
 Try these steps at a shell prompt in either =tmux= or GNU Screen.
 
@@ -869,16 +879,86 @@ Before repeating a command, press ~C-e q l~ to check for a question
 or ~C-e q b~ to hear the active area. To check the row above the prompt,
 press ~C-e q r~ and then ~p~. Press ~q~ to return.
 
+*** Use tmux prompts, choosers and help
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: tmux, questions and menus
+#+cindex: session and window names, tmux
+#+cindex: paste buffers, tmux
+#+kindex: C-b w (tmux)
+#+kindex: C-b s (tmux)
+#+kindex: C-b = (tmux)
+#+kindex: C-b ? (tmux)
+#+kindex: C-b $ (tmux)
+#+kindex: C-b x (tmux)
+
+Start in semi-character or character mode with foreground speech on
+and a visible =tmux= status bar. Use Automatic or On for output.
+These examples use the default =tmux= prefix, ~C-b~. Press ~C-e q b~
+to repeat the current question, field or choice. If ~C-e q w~ says
+“tmux controls cover the layout”, leave the control before checking
+the pane positions again.
+
+To find a window, press ~C-b w~. You might hear “Windows. Window 0,
+bash, collapsed”. Press Right to expand the window, then Down to
+hear a pane. Use Up and Down to browse, Left to collapse a branch,
+and ~RET~ to select. You hear where input now goes. Press ~q~ to
+leave without selecting. Use ~C-b s~ to choose a session. You hear
+the destination session as well as the window, even when both
+sessions have a window 0.
+
+To rename a session, press ~C-b $~ (dollar). You hear “Rename session”
+and its existing name. For the window name, use ~C-b ,~ (comma).
+Edit the field and press ~RET~ to submit. To cancel, press ~C-q C-g~
+in semi-character mode or ~C-g~ in character mode. The same
+editing and output choices apply to the command prompt on ~C-b :~.
+
+With ~C-b x~, =tmux= asks whether to close the current pane. Listen
+for its number. With ~C-b &~, it asks about the whole window by
+name. Press lowercase ~n~ to cancel. Lowercase ~y~ can end the
+programs running in the pane or window. If you miss the question,
+repeat it with ~C-e q b~ before answering.
+
+*Take care in the window and pane menus.* With the default bindings
+in =tmux= 3.6, ~C-b <~ can open the window menu on Kill. ~C-b >~
+opens the pane menu. Kill and Respawn in these menus can take effect
+immediately. Emacsvox warns you as you move onto either item. Press
+~q~ to leave the menu safely.
+
+Press ~C-b ?~ to hear the first key binding. Up and Down read the key
+and its description on each line. Press ~q~ to leave help. To check
+one binding, press ~C-b /~ and then the key after the prefix. In
+semi-character mode, quote a modified arrow with ~C-q~ to send it to
+=tmux=. For example, ~C-b C-q C-Left~ requests a resize to the left.
+
+Use ~C-b [~ for copy mode. With the Emacs keys in =tmux=, ~C-SPC~
+starts a selection. Move to the other end and press ~C-w~ to copy
+and leave copy mode, or ~q~ to leave without copying. In semi-character
+mode, you can send ~C-SPC~ with ~C-q C-@~.
+“Copy requested” means EAT sent the key. The acknowledgement omits
+the copied text. You may also hear “Refresh requested” after ~C-b r~.
+In both cases, check the result before relying on it.
+
+Paste buffers belong to =tmux= and can contain private text. Use
+~C-b #~ to check names and sizes. With ~C-b =~ (equals), you first
+hear the selected buffer name. Moving to another buffer also reads
+the first visible preview line when it matches that name. Use ~q~
+to leave. Pressing ~RET~ pastes the choice. ~C-b ]~ pastes the most
+recent buffer directly. Pasting can run commands in the shell.
+
 *** Choose editing and output independently
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
 
 Each EAT process starts with Automatic for both choices. Use ~C-e S t~
-for shell editing, finder queries and edits in dialogue fields. Use
-~C-e S o~ for shell replies, pages, controls and Git staging questions.
-With foreground speech on, Automatic and On also announce changes of
-pane, region or window at any verbosity in both application profiles.
+for shell editing, finder queries, dialogue fields and edits in
+=tmux= prompts. Use ~C-e S o~ for shell replies, pages, controls,
+questions and the initial reading of a =tmux= prompt. With foreground
+speech on, Automatic and On also announce changes of pane, region or
+window at any verbosity in both application profiles.
 In either list press a number, then ~q~ to close the menu.
 
 - ~1~ selects Automatic. Emacsvox follows recognised =tmux= and GNU
