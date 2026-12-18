@@ -47,8 +47,6 @@
 (declare-function emacsvox--overlay-nonsticky "emacsvox-advice"
                   (start end properties &optional object))
 
-(defvar emacsvox-speak--passage-icon)
-
 (define-key comint-mode-map (kbd "C-o") #'switch-to-completions)
 
 ;; Shell output is not a Lisp structure.  Keep these arrows from jumping
@@ -644,17 +642,45 @@ replace pending progress output."
 
 ;;;  Advice comint:
 
+(defun emacsvox-comint--clear-output (original args start end)
+  "Use ORIGINAL and ARGS to clear the result from START to END.
+Comint reinserts the prompt through its output filter.  Keep that and
+the flush notice out of automatic speech."
+  (let ((emacsvox-comint-autospeak nil)
+        (inhibit-read-only t)
+        (partial (not (eq (char-before end) ?\n))))
+    (if (and (not partial) (= start comint-last-input-end))
+        (apply original args)
+      ;; Comint copies whole lines, including a previous flush notice.
+      ;; Give it the prompt on a line of its own and perform the copy once.
+      (when (car args) (copy-region-as-kill start end))
+      (atomic-change-group
+        (when partial (delete-region start end))
+        (funcall original nil)))))
+
 (defun emacsvox--advice-comint-delete-output-around (original &rest args)
   "Call ORIGINAL with ARGS and confirm one interactive transcript change."
-  (if (not (ems-interactive-p 'comint-delete-output))
+  ;; Never copy or delete a clipped range in place of the whole result.
+  ;; Leave Comint in charge when the narrowing hides a boundary.
+  (if (not (and (ems-interactive-p 'comint-delete-output)
+                (when-let* ((process (get-buffer-process (current-buffer))))
+                  (or (not (buffer-narrowed-p))
+                      (not (marker-position comint-last-input-end))
+                      (<= (point-min) comint-last-input-end
+                          (process-mark process) (point-max))))))
       (apply original args)
-    ;; Comint passes its replacement message and the old prompt through
-    ;; the output filter.  Neither came from the subprocess.
-    (prog1 (let ((emacsvox-comint-autospeak nil)) (apply original args))
-      (emacsvox-comint--present-line-feedback
-       (emacsvox-comint-facts
-        'command-interaction 'object-changed 'delete-output)
-       'state-change 'delete-object 'before))))
+    (if-let* ((range (emacsvox-comint--output-range t)))
+        (prog1 (emacsvox-comint--clear-output original args (car range) (cdr range))
+          (setq emacsvox--output-flush-start (copy-marker comint-last-input-end))
+          (emacsvox-comint--submit
+           "Output cleared"
+           (emacsvox-comint-facts 'command-interaction 'object-changed 'delete-output)
+           'state-change 'delete-object))
+      (emacsvox-comint--submit
+       "No output"
+       (emacsvox-comint-facts 'command-interaction 'operation-failed 'delete-output)
+       'state-change)
+      nil)))
 
 (advice-add
  'comint-delete-output :around
@@ -884,8 +910,24 @@ replace pending progress output."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox-comint--output-end (start)
-  "Find the last output boundary at or after START, excluding a known prompt."
+(defun emacsvox-comint--repeated-prompt-p (prompt)
+  "Check that PROMPT also preceded the command whose output will be cleared.
+A changed shell prompt can still end with the old prompt."
+  (when-let* ((input (marker-position comint-last-input-start))
+              (begin (- input (length prompt)))
+              ((>= begin (point-min))))
+    (and (equal prompt (buffer-substring-no-properties begin input))
+         (not (and (derived-mode-p 'shell-mode)
+                   (save-match-data
+                     (save-excursion
+                       (goto-char input)
+                       (re-search-forward
+                        "\\_<\\(?:PS1\\|PROMPT_COMMAND\\)\\+?="
+                        comint-last-input-end t))))))))
+
+(defun emacsvox-comint--output-end (start &optional clearing)
+  "Find the last output boundary at or after START, excluding a known prompt.
+When CLEARING, keep an uncertain final line as Comint does."
   (when-let* ((marker (if-let* ((process (get-buffer-process (current-buffer))))
                           (process-mark process)
                         (cdr comint-last-prompt)))
@@ -901,13 +943,21 @@ replace pending progress output."
         (let* ((tail (max start (point)))
                (split (emacsvox-comint--split-final-prompt
                        (buffer-substring-no-properties tail end))))
-          (if split (+ tail (length (car split))) end))))))
+          (cond
+           ((and split (or (not clearing) (string-empty-p (car split))
+                           (emacsvox-comint--repeated-prompt-p (cdr split))))
+            (+ tail (length (car split))))
+           (clearing tail)
+           (t end)))))))
 
-(defun emacsvox-comint--output-range ()
-  "Return the accessible bounds of the latest result, or nil if empty."
+(defun emacsvox-comint--output-range (&optional clearing)
+  "Return accessible result bounds for review or CLEARING, or nil if empty."
   (when-let* ((input-end (marker-position comint-last-input-end))
-              (output-end (emacsvox-comint--output-end input-end))
-              (start (max input-end (point-min)))
+              (output-end (emacsvox-comint--output-end input-end clearing))
+              (start (max (point-min)
+                          (save-restriction
+                            (widen)
+                            (emacsvox--command-output-start input-end output-end))))
               (end (min output-end (point-max)))
               ((< start end)))
     (cons start end)))
@@ -918,12 +968,11 @@ replace pending progress output."
   ;; can be on the command itself.
   (when (ems-interactive-p 'comint-show-output)
     (if-let* ((range (emacsvox-comint--output-range)))
-        (let ((emacsvox-show-point t)
-              (emacsvox-speak--passage-icon 'large-movement))
+        (let ((emacsvox-show-point t))
           (emacsvox-comint--call-with-aural-presentation
            (emacsvox-comint-facts
             'command-output 'focus-entered 'output-navigation)
-           'navigation #'emacsvox-speak-region (car range) (cdr range)))
+           'navigation #'emacsvox--review-command-output (car range) (cdr range)))
       (emacsvox-comint--submit
        "No output"
        (emacsvox-comint-facts 'command-interaction 'operation-failed 'output-navigation)
