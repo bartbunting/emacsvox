@@ -10381,9 +10381,11 @@ changed lines so that you still hear the question.
 To investigate a silent action@comma{} press @kbd{C-e q e} before sending another
 key to the terminal. After @code{clear} you can check which prompt feedback
 Emacsvox chose. After @kbd{@key{TAB}} you might hear that alternate editing is
-off or that Automatic needs a recognised window. The explanation
-leaves out terminal text. A result selected for speech can still be
-interrupted before you hear it.
+off or that Automatic needs a recognised window. When Emacsvox
+recognises a window@comma{} you hear its number and your position in a
+split. The explanation omits window names and application text.
+A result selected for speech can still be interrupted before you
+hear it.
 
 @subsection Frozen Screen Review
 
@@ -10483,11 +10485,11 @@ multiplexer. Automatic prompt feedback needs foreground speech.
 @item
 @kbd{a} chooses the application profile for this terminal session.
 @item
-@kbd{t} chooses when to follow typing@comma{} horizontal movement@comma{} deletion and
-inline completion on alternate screens.
+@kbd{t} chooses when to follow typing@comma{} movement@comma{} deletion@comma{} shell history
+and inline completion on alternate screens.
 @item
 @kbd{o} controls automatic output on alternate screens@comma{} including
-announcements when you move between @code{tmux} panes or windows.
+announcements when you move between panes@comma{} regions or windows.
 See @ref{EAT Full-screen Applications,full-screen applications,,emacsvox,} for the difference between
 Automatic and On@comma{} including the effect on empty input in line mode.
 @end itemize
@@ -10724,17 +10726,31 @@ You hear “Split@comma{} bottom pane”. For side-by-side panes@comma{} use @kb
 Press @kbd{C-b o} to move to the next pane. In a top and bottom split@comma{}
 you hear “Top pane”. Press it again to hear “Bottom pane”.
 @item
-If you have several windows@comma{} use @kbd{C-b n} or @kbd{C-b p} for the next
-or previous window. You hear its number and@comma{} if it is split@comma{} the
-active pane's position@comma{} for example “Window 0@comma{} top pane”.
+Press @kbd{C-b c} to create a window. Use @kbd{C-b n} or @kbd{C-b p} for the
+next or previous window. Returning to a split window@comma{} you might
+hear “Window 0@comma{} bash@comma{} top pane”.
 @end enumerate
 
-The announcement leaves out the title@comma{} prompt and pane contents.
-Press @kbd{C-e q b} to read the active pane. Emacsvox needs a recognisable
-numbered @code{tmux} status bar and clear pane boundaries. If a move stays
-silent@comma{} press @kbd{C-e q e} to check the layout and speech settings.
 To read the @code{tmux} manual in Emacs@comma{} use @kbd{M-x man @key{RET} tmux @key{RET}} in
 semi-character mode. You can also run @code{man tmux} at the shell.
+
+In GNU Screen@comma{} press @kbd{C-a c} to create a window. Use @kbd{C-a n} and
+@kbd{C-a p} for the next and previous windows. To show the number and
+name even when only one region is visible@comma{} press @kbd{C-a :}@comma{} type
+@code{caption always} and press @kbd{@key{RET}}. To keep the caption for future
+sessions@comma{} put @code{caption always} on a line in @code{~/.screenrc}. The caption
+uses one row per region@comma{} including when you use Screen outside EAT@.
+Press @kbd{C-a @key{TAB}} to move between regions. If a region has no window@comma{}
+you might hear “Bottom region@comma{} empty”.
+
+When you change numbered windows@comma{} you hear the number@comma{} the visible
+name and your position in a split. Names can contain private text.
+A program can change the name while you work. A rename alone stays
+quiet. Moving within the same window gives just the position.
+
+Emacsvox needs a recognisable status bar or caption and clear pane
+boundaries. Press @kbd{C-e q e} to check the window number@comma{} your position
+and the speech settings. Press @kbd{C-e q b} to read the active area.
 
 Try these steps at a shell prompt in either @code{tmux} or GNU Screen.
 
@@ -10746,6 +10762,11 @@ deletion of “hello”. Press @kbd{C-c C-c} to cancel the unfinished line.
 @item
 Type @code{echo hello} again and press @kbd{@key{RET}}. With the default settings@comma{}
 you hear “hello” followed by the shell prompt.
+@item
+Press Up to recall the command. You hear “echo hello”. Press Down
+to return to the empty prompt. You hear “Empty terminal input”.
+If you had started a draft@comma{} you hear the text the shell restores.
+Emacsvox needs the same prompt and the recalled command on one row.
 @item
 Type @code{clear} and press @kbd{@key{RET}}. When the same prompt returns at the top
 of the shell@comma{} you hear it once. Use @kbd{C-e S p} to change
@@ -10775,8 +10796,8 @@ press @kbd{C-e q r} and then @kbd{p}. Press @kbd{q} to return.
 Each EAT process starts with Automatic for both choices. Use @kbd{C-e S t}
 for shell editing@comma{} finder queries and edits in dialogue fields. Use
 @kbd{C-e S o} for shell replies@comma{} pages@comma{} controls and Git staging questions.
-With foreground speech on@comma{} Automatic and On also announce @code{tmux} pane
-and window changes at any verbosity in both application profiles.
+With foreground speech on@comma{} Automatic and On also announce changes of
+pane@comma{} region or window at any verbosity in both application profiles.
 In either list press a number@comma{} then @kbd{q} to close the menu.
 
 @itemize

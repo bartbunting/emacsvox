@@ -9967,7 +9967,8 @@ The command also works from the terminal’s frozen review buffer.
 @format
 Override automatic alternate-screen editing for this EAT process.
 Automatic follows recognised tmux and GNU Screen shells, finder fields
-and visible dialogue fields.
+and visible dialogue fields.  At a shell prompt, Up and Down read the
+recalled command when it fits on the same row.
 On also permits verified edits in other alternate screens.  Off suppresses
 this editing feedback.  Output and the Vim profile remain independent.
 Toggle based on the current layout, or enable with a positive prefix
@@ -9987,8 +9988,9 @@ Override automatic alternate-screen output for this EAT process.
 Automatic follows recognised tmux and GNU Screen windows.  On also
 permits other layouts and enables sending an empty Return at a confirmed
 line-mode shell prompt.  Other programs can imitate that prompt.
-With foreground speech enabled, Automatic and On announce recognised
-tmux pane and window changes in both the Terminal and Vim profiles.
+With foreground speech enabled, Automatic and On announce position
+changes in either profile.  Switching numbered tmux or GNU Screen
+windows includes the visible window name, which can contain private text.
 Off suppresses alternate output.  Direct pages, controls and Git staging
 questions still use foreground speech at normal or verbose detail.
 Toggle based on the current layout, or enable with a positive prefix
@@ -10206,7 +10208,8 @@ Load `emacsvox-eat' rather than requiring this module directly.
 
 @format
 Explain this EAT profile, active layout, interaction and last decision.
-Read no terminal text.  A result selected for speech can still be
+Include recognised window numbers and positions.  Omit window names
+and application text.  A result selected for speech can still be
 interrupted before playback.  In frozen review use the captured decision.
 @end format
 @end deffn

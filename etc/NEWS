@@ -29,8 +29,14 @@ and selected controls in =alsamixer=. Choose Vim with ~C-e q a~.
 
 In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
 to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach.
-When you change windows, you hear the window number and the active
-pane's position if the window is split.
+Change windows with ~C-b n~ or ~C-b p~ in =tmux=, or ~C-a n~ or
+~C-a p~ in GNU Screen with a numbered caption. You hear the number,
+visible name and your position in a split. Window names can contain
+private text. Press ~C-e q e~ to check your position without the name.
+
+At a recognised shell prompt in either program, Up and Down read the
+recalled command or restored draft when it fits on the same row.
+This uses the editing choice, even with output off.
 
 After a simple SSH login, completion and prompt feedback can follow
 the remote shell while the local prompt is still visible. Hear the

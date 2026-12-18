@@ -272,8 +272,10 @@ A nil group denotes a focused menu with buffer-only controls.")
 (defun emacsvox-settings-integrations--eat-editing ()
   "Choose typing, deletion, movement and Tab feedback in the Terminal profile.
 Automatic follows shells, finder queries and visible dialogue fields
-in recognised tmux and GNU Screen windows.  On also permits verified
-edits in other layouts.  Direct applications and output are independent.
+in recognised tmux and GNU Screen windows.  At a shell prompt, Up and
+Down read the recalled command when it fits on the same row.  On also
+permits verified edits in other layouts.  Direct applications and
+output are independent.
 Each process starts on Automatic.  Save defaults leaves this choice out."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'editing))
@@ -282,8 +284,9 @@ Each process starts on Automatic.  Save defaults leaves this choice out."
 Automatic follows recognised tmux and GNU Screen windows in the
 Terminal profile.  On also permits other layouts and an empty Return
 in line mode at a recognised prompt.  Apps can imitate a shell.
-With foreground speech on, both choices announce recognised tmux
-pane and window changes in either profile.
+With foreground speech on, both choices announce tmux pane and GNU
+Screen region changes in either profile.  Switching windows includes
+the number and visible name, which can contain private text.
 Direct applications, including whiptail and dialog, still use foreground
 speech at normal or verbose detail.  Each process starts on Automatic.
 Save defaults omits this choice."

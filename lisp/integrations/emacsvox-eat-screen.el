@@ -399,22 +399,37 @@ Only public EAT terminal accessors and rendered buffer properties are used."
        :title (emacsvox-eat--sanitize-metadata-value title)
        :cwd (emacsvox-eat--sanitize-metadata-value default-directory)))))
 
+(defun emacsvox-eat--tmux-current-field (line)
+  "Return session, number and title bounds of the active window in LINE.
+The title can contain spaces.  Require a single active flag and take
+the last numbered field before it, excluding flags and other windows."
+  (when-let* ((line)
+              ((string-match (rx string-start "[" (group (+ (not (any "]")))) "]") line))
+              (session (match-string 1 line))
+              (start (match-end 0))
+              (flag (rx "*" (* (any "!#~MZ-")) (or blank string-end)))
+              ((string-match flag line start))
+              (end (match-beginning 0))
+              ((not (string-match-p flag line (match-end 0)))))
+    (let (number)
+      (while (and (string-match (rx blank (group (+ digit)) ":") line start)
+                  (<= (match-end 0) end))
+        (setq number (match-string 1 line) start (match-end 0)))
+      (when number (list session number start end)))))
+
 (defun emacsvox-eat--tmux-window (line)
   "Identify the session and active window on a default tmux status LINE.
 The program title and clock can change without switching windows."
   (when line
-    (cond
-     ((string-match (rx string-start "[" (group (+ (not (any "]")))) "]"
-                        (*? anything) blank (group (+ digit)) ":" (+ (not blank)) "*")
-                    line)
-      (list 'tmux (match-string 1 line) (match-string 2 line)))
-     ;; On narrow displays the default clock can displace every window
-     ;; number. Do not infer a window or program name from the clock.
-     ((string-match (rx string-start "[" (group (+ (not (any "]")))) "]" blank
-                        (* anything) (= 2 digit) ":" (= 2 digit) blank
-                        (= 2 digit) "-" (= 3 alpha) "-" (= 2 digit) (* blank) string-end)
-                    line)
-      (list 'tmux (match-string 1 line) nil)))))
+    (if-let* ((field (emacsvox-eat--tmux-current-field line)))
+        (list 'tmux (car field) (cadr field))
+      ;; On narrow displays the default clock can displace every window
+      ;; number. Do not infer a window or program name from the clock.
+      (when (string-match (rx string-start "[" (group (+ (not (any "]")))) "]" blank
+                              (* anything) (= 2 digit) ":" (= 2 digit) blank
+                              (= 2 digit) "-" (= 3 alpha) "-" (= 2 digit) (* blank) string-end)
+                          line)
+        (list 'tmux (match-string 1 line) nil)))))
 
 (defun emacsvox-eat--snapshot-range-concealed-p (snapshot start end)
   "Return non-nil when SNAPSHOT range START through END is concealed."
@@ -441,16 +456,34 @@ Restoring part of a caption can split the highlighting into several runs."
                      caption)
        (match-string 1 caption)))
 
+(defun emacsvox-eat--empty-caption-p (caption)
+  "Whether CAPTION shows the marker for an empty GNU Screen region."
+  (string-match-p (rx string-start (* blank) "--" (* blank) string-end) caption))
+
+(defun emacsvox-eat--other-caption-p (screen)
+  "Check for a numbered, full-width inverse caption elsewhere in SCREEN."
+  (cl-loop for line in (plist-get screen :rows)
+           with start = 0
+           thereis (and (emacsvox-eat--caption-window line)
+                        (= (string-width line) (car (plist-get screen :size)))
+                        (emacsvox-eat--inverse-range-p screen start (+ start (length line))))
+           do (cl-incf start (1+ (length line)))))
+
 (defun emacsvox-eat--screen-caption (screen line &optional offset)
   "Identify a GNU Screen caption LINE at OFFSET or at the bottom of SCREEN.
 The default window number is padded.  Require a full inverse row so
-ordinary numbered text remains part of the application."
+ordinary numbered text remains part of the application.  An empty
+region needs a neighbouring numbered caption as evidence."
   (when-let* ((line)
-              (number (emacsvox-eat--caption-window line))
+              ((string-match-p (rx string-start (* blank) (or digit "--")) line))
               ((= (string-width line) (car (plist-get screen :size))))
               (start (or offset (- (length (plist-get screen :text)) (length line))))
               ((emacsvox-eat--inverse-range-p screen start (+ start (length line)))))
-    (list 'screen number)))
+    (if-let* ((number (emacsvox-eat--caption-window line)))
+        (list 'screen number)
+      (when (or (string-match-p (rx string-start (* blank) "--" (+ blank) (+ digit) blank (not blank)) line)
+                (and (emacsvox-eat--empty-caption-p line) (emacsvox-eat--other-caption-p screen)))
+        '(screen nil)))))
 
 (defun emacsvox-eat--application-area (screen &optional direct)
   "Locate the application rows in SCREEN, with an exclusive bottom.
@@ -500,8 +533,10 @@ bell.  The cursor follows the message.  All rows above it must match OLD."
        (plist-get screen :rows)))
 
 (defun emacsvox-eat--shared-caption-p (caption)
-  "Return non-nil for a CAPTION with multiple numbered Screen titles."
-  (string-match-p (rx (not blank) (+ blank) (+ digit) blank (not blank)) caption))
+  "Return non-nil for a CAPTION shared by several Screen regions."
+  (string-match-p (rx (not blank) (+ blank)
+                      (or (seq (+ digit) blank (not blank)) (seq "--" (* blank) string-end)))
+                  caption))
 
 (defun emacsvox-eat--divided-area-p (screen area rows)
   "Check for multiple panes in ROWS starting at the top of AREA in SCREEN.

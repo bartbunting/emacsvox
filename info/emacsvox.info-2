@@ -4753,9 +4753,10 @@ changed lines so that you still hear the question.
    To investigate a silent action, press ‘C-e q e’ before sending
 another key to the terminal.  After ‘clear’ you can check which prompt
 feedback Emacsvox chose.  After ‘<TAB>’ you might hear that alternate
-editing is off or that Automatic needs a recognised window.  The
-explanation leaves out terminal text.  A result selected for speech can
-still be interrupted before you hear it.
+editing is off or that Automatic needs a recognised window.  When
+Emacsvox recognises a window, you hear its number and your position in a
+split.  The explanation omits window names and application text.  A
+result selected for speech can still be interrupted before you hear it.
 
 12.4.1 Frozen Screen Review
 ---------------------------
@@ -4846,10 +4847,10 @@ opens the integration chooser, and ‘C-e H /’ finds individual controls.
      speech.
    • ‘d’ chooses terse, normal, or verbose feedback.
    • ‘a’ chooses the application profile for this terminal session.
-   • ‘t’ chooses when to follow typing, horizontal movement, deletion
-     and inline completion on alternate screens.
+   • ‘t’ chooses when to follow typing, movement, deletion, shell
+     history and inline completion on alternate screens.
    • ‘o’ controls automatic output on alternate screens, including
-     announcements when you move between ‘tmux’ panes or windows.  See
+     announcements when you move between panes, regions or windows.  See
      *note full-screen applications: (emacsvox)EAT Full-screen
      Applications. for the difference between Automatic and On,
      including the effect on empty input in line mode.
@@ -5072,16 +5073,30 @@ Press ‘C-b’, release it, then press the next key.
      (percent) instead.  You hear “Split, right pane”.
   2. Press ‘C-b o’ to move to the next pane.  In a top and bottom split,
      you hear “Top pane”.  Press it again to hear “Bottom pane”.
-  3. If you have several windows, use ‘C-b n’ or ‘C-b p’ for the next or
-     previous window.  You hear its number and, if it is split, the
-     active pane's position, for example “Window 0, top pane”.
+  3. Press ‘C-b c’ to create a window.  Use ‘C-b n’ or ‘C-b p’ for the
+     next or previous window.  Returning to a split window, you might
+     hear “Window 0, bash, top pane”.
 
-   The announcement leaves out the title, prompt and pane contents.
-Press ‘C-e q b’ to read the active pane.  Emacsvox needs a recognisable
-numbered ‘tmux’ status bar and clear pane boundaries.  If a move stays
-silent, press ‘C-e q e’ to check the layout and speech settings.  To
-read the ‘tmux’ manual in Emacs, use ‘M-x man <RET> tmux <RET>’ in
+   To read the ‘tmux’ manual in Emacs, use ‘M-x man <RET> tmux <RET>’ in
 semi-character mode.  You can also run ‘man tmux’ at the shell.
+
+   In GNU Screen, press ‘C-a c’ to create a window.  Use ‘C-a n’ and
+‘C-a p’ for the next and previous windows.  To show the number and name
+even when only one region is visible, press ‘C-a :’, type ‘caption
+always’ and press ‘<RET>’.  To keep the caption for future sessions, put
+‘caption always’ on a line in ‘~/.screenrc’.  The caption uses one row
+per region, including when you use Screen outside EAT.  Press ‘C-a
+<TAB>’ to move between regions.  If a region has no window, you might
+hear “Bottom region, empty”.
+
+   When you change numbered windows, you hear the number, the visible
+name and your position in a split.  Names can contain private text.  A
+program can change the name while you work.  A rename alone stays quiet.
+Moving within the same window gives just the position.
+
+   Emacsvox needs a recognisable status bar or caption and clear pane
+boundaries.  Press ‘C-e q e’ to check the window number, your position
+and the speech settings.  Press ‘C-e q b’ to read the active area.
 
    Try these steps at a shell prompt in either ‘tmux’ or GNU Screen.
 
@@ -5091,7 +5106,11 @@ semi-character mode.  You can also run ‘man tmux’ at the shell.
      line.
   2. Type ‘echo hello’ again and press ‘<RET>’.  With the default
      settings, you hear “hello” followed by the shell prompt.
-  3. Type ‘clear’ and press ‘<RET>’.  When the same prompt returns at
+  3. Press Up to recall the command.  You hear “echo hello”.  Press Down
+     to return to the empty prompt.  You hear “Empty terminal input”.
+     If you had started a draft, you hear the text the shell restores.
+     Emacsvox needs the same prompt and the recalled command on one row.
+  4. Type ‘clear’ and press ‘<RET>’.  When the same prompt returns at
      the top of the shell, you hear it once.  Use ‘C-e S p’ to change
      *note prompt feedback: (emacsvox)EAT Automatic Feedback. throughout
      this terminal.
@@ -5120,9 +5139,9 @@ prompt, press ‘C-e q r’ and then ‘p’.  Press ‘q’ to return.
 Each EAT process starts with Automatic for both choices.  Use ‘C-e S t’
 for shell editing, finder queries and edits in dialogue fields.  Use
 ‘C-e S o’ for shell replies, pages, controls and Git staging questions.
-With foreground speech on, Automatic and On also announce ‘tmux’ pane
-and window changes at any verbosity in both application profiles.  In
-either list press a number, then ‘q’ to close the menu.
+With foreground speech on, Automatic and On also announce changes of
+pane, region or window at any verbosity in both application profiles.
+In either list press a number, then ‘q’ to close the menu.
 
    • ‘1’ selects Automatic.  Emacsvox follows recognised ‘tmux’ and GNU
      Screen windows.  A hidden or customised status bar can prevent
@@ -5636,48 +5655,3 @@ environment has its own input and review keys.
 * Understand Term's automatic speech: Term Speech Feedback.  Control automatic feedback and inspect silent output.
 * Reviewing The Term Screen::
 * Help and recovery in Term: Term Help And Recovery.  Recover speech and send commands to the intended application.
-
-
-File: emacsvox.info,  Node: Starting Term,  Next: Term Input Modes,  Up: Running Terminal Based Applications
-
-13.1 Starting Term
-==================
-
-Run ‘M-x term <RET>’.  At ‘Run program:’, accept the proposed shell or
-enter another executable and press ‘<RET>’.  When ‘term’ or ‘ansi-term’
-starts, Emacsvox makes the selected Term window fill the frame.  The
-buffers previously shown in other windows stay open.
-
-   Term emulates the terminal, the child program handles input and
-completion, and Emacsvox presents the rendered buffer.  See *note Term
-Mode: (emacs)Term Mode. in _The GNU Emacs Manual_ for the emulator and
-*note emacsvox-eterm: (emacsvox-reference)emacsvox-eterm. in the
-_Emacsvox Reference Manual_ for the complete integration reference.
-
-
-File: emacsvox.info,  Node: Term Input Modes,  Next: Term Speech Feedback,  Prev: Starting Term,  Up: Running Terminal Based Applications
-
-13.2 Character And Line Input Modes
-===================================
-
-Term starts in character mode.  The input mode determines which keys
-reach the program running in the terminal.
-
-Character mode
-     Term sends most keys straight to the program.  This suits
-     full-screen applications and programs that act on single keys.  To
-     ask Emacs for mode Help, press ‘C-c C-h m’.  To run an Emacs
-     command, use ‘C-c M-x’.  Press ‘C-c C-j’ to enter line mode.
-Line mode
-     Edit the pending line with ordinary Emacs commands.  Press ‘<RET>’
-     to send it to the program.  You can use ‘C-h m’ for mode Help and
-     ‘C-e H’ for Emacsvox settings.  Press ‘C-c C-k’ to return to
-     character mode.
-
-   When you switch, Emacsvox says “Terminal line mode” or “Terminal
-character mode”.  In either mode, ‘C-t’ starts a review command.  In
-character mode, press ‘C-t C-t’ to send a literal ‘C-t’ to the program.
-
-   To close a settings menu or leave dedicated review, press ‘q’ while
-that interface is active.  Once you return to the terminal, the program
-has its own commands for quitting.

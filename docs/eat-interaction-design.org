@@ -171,12 +171,24 @@ layers. A recognised outer status line can remain in the view. Use
 Vim's own splits and status lines belong inside these bounds.
 
 A confirmed switch ends the old interaction even if both windows show
-identical prompts. A clock refresh leaves it alone. In a numbered tmux
-window, announce the destination once the cursor and dividers settle.
-Give the pane position and add the window number when it changes.
-Announce a split when a new divider cuts the previous pane. Moving a
-divider or restoring a zoomed pane can change the bounds without a
-split. Leave titles and pane contents for explicit review.
+identical prompts. Compare window numbers and bounds from the outside
+in. Announce the first level that changed once the cursor and dividers
+settle. Within a window, give the pane or region position. Announce a
+tmux split when a new divider cuts the previous pane. Moving a divider
+or restoring a zoomed pane can change the bounds without a split.
+
+On a numbered window change, give the number, visible name and position
+in a split. Read the name only from the active tmux field or the focused
+Screen caption. Omit missing or concealed names. A title or clock change
+alone stays quiet. Keep titles out of the pending location and the
+speech explanation. Identify an empty Screen region only alongside a
+numbered caption. Leave pane contents for explicit review.
+
+At a recognised shell prompt, Up and Down can replace the input with
+a history entry or restore a draft. Follow this as an edit when the
+prompt, row and rest of the active area stay in place. Read just the
+new input or report an empty field. Keep pager and editor navigation
+with the application that owns the keys.
 
 When the multiplexer opens a command prompt or window chooser, suspend
 interpretation of keys by the application underneath. Check the
@@ -209,9 +221,9 @@ Keep the stronger history check for sending an empty Return. The
 1. Compare ordinary EAT with one tmux pane and one GNU Screen region
    of the same usable size. Vary the visibility and position of status
    lines and captions. With equivalent feedback enabled, compare typing,
-   deletion, =cd sr= followed by Tab, command output, the prompt after
-   =clear=, paging and Vim movement. Expect the same content, cues and
-   order. Record any extra screen announcements separately.
+   deletion, history recall, =cd sr= followed by Tab, command output,
+   the prompt after =clear=, paging and Vim movement. Expect the same
+   content, cues and order. Record extra screen announcements separately.
 2. Repeat with horizontal and vertical splits in both multiplexers. Let
    the inactive application produce output during a completion or page
    turn. Its text must stay quiet without delaying the active result.
@@ -227,7 +239,7 @@ Automatic is the starting choice for both editing and output in each
 process. Require a recognised window number in the current status line,
 caption or enclosing layout. A clock alone cannot enable either. Editing
 also needs a shell field, finder query or visible dialogue field.
-Output covers tmux position announcements, shell replies, pages,
+Output covers pane, region and window announcements, shell replies, pages,
 control results and Git staging questions. On permits other layouts
 subject to the same checks on the result. Off suppresses that category
 in the multiplexer. Direct application results and Vim editing remain

@@ -413,9 +413,11 @@ changed lines so that you still hear the question.
 To investigate a silent action, press ~C-e q e~ before sending another
 key to the terminal. After =clear= you can check which prompt feedback
 Emacsvox chose. After ~TAB~ you might hear that alternate editing is
-off or that Automatic needs a recognised window. The explanation
-leaves out terminal text. A result selected for speech can still be
-interrupted before you hear it.
+off or that Automatic needs a recognised window. When Emacsvox
+recognises a window, you hear its number and your position in a
+split. The explanation omits window names and application text.
+A result selected for speech can still be interrupted before you
+hear it.
 
 *** Frozen Screen Review
 :PROPERTIES:
@@ -513,10 +515,10 @@ the integration chooser, and ~C-e H /~ finds individual controls.
   multiplexer. Automatic prompt feedback needs foreground speech.
 - ~d~ chooses terse, normal, or verbose feedback.
 - ~a~ chooses the application profile for this terminal session.
-- ~t~ chooses when to follow typing, horizontal movement, deletion and
-  inline completion on alternate screens.
+- ~t~ chooses when to follow typing, movement, deletion, shell history
+  and inline completion on alternate screens.
 - ~o~ controls automatic output on alternate screens, including
-  announcements when you move between =tmux= panes or windows.
+  announcements when you move between panes, regions or windows.
   See [[info:emacsvox#EAT Full-screen Applications][full-screen applications]] for the difference between
   Automatic and On, including the effect on empty input in line mode.
 
@@ -770,16 +772,30 @@ Press ~C-b~, release it, then press the next key.
    (percent) instead. You hear “Split, right pane”.
 2. Press ~C-b o~ to move to the next pane. In a top and bottom split,
    you hear “Top pane”. Press it again to hear “Bottom pane”.
-3. If you have several windows, use ~C-b n~ or ~C-b p~ for the next
-   or previous window. You hear its number and, if it is split, the
-   active pane's position, for example “Window 0, top pane”.
+3. Press ~C-b c~ to create a window. Use ~C-b n~ or ~C-b p~ for the
+   next or previous window. Returning to a split window, you might
+   hear “Window 0, bash, top pane”.
 
-The announcement leaves out the title, prompt and pane contents.
-Press ~C-e q b~ to read the active pane. Emacsvox needs a recognisable
-numbered =tmux= status bar and clear pane boundaries. If a move stays
-silent, press ~C-e q e~ to check the layout and speech settings.
 To read the =tmux= manual in Emacs, use ~M-x man RET tmux RET~ in
 semi-character mode. You can also run =man tmux= at the shell.
+
+In GNU Screen, press ~C-a c~ to create a window. Use ~C-a n~ and
+~C-a p~ for the next and previous windows. To show the number and
+name even when only one region is visible, press ~C-a :~, type
+=caption always= and press ~RET~. To keep the caption for future
+sessions, put =caption always= on a line in =~/.screenrc=. The caption
+uses one row per region, including when you use Screen outside EAT.
+Press ~C-a TAB~ to move between regions. If a region has no window,
+you might hear “Bottom region, empty”.
+
+When you change numbered windows, you hear the number, the visible
+name and your position in a split. Names can contain private text.
+A program can change the name while you work. A rename alone stays
+quiet. Moving within the same window gives just the position.
+
+Emacsvox needs a recognisable status bar or caption and clear pane
+boundaries. Press ~C-e q e~ to check the window number, your position
+and the speech settings. Press ~C-e q b~ to read the active area.
 
 Try these steps at a shell prompt in either =tmux= or GNU Screen.
 
@@ -788,7 +804,11 @@ Try these steps at a shell prompt in either =tmux= or GNU Screen.
    deletion of “hello”. Press ~C-c C-c~ to cancel the unfinished line.
 2. Type =echo hello= again and press ~RET~. With the default settings,
    you hear “hello” followed by the shell prompt.
-3. Type =clear= and press ~RET~. When the same prompt returns at the top
+3. Press Up to recall the command. You hear “echo hello”. Press Down
+   to return to the empty prompt. You hear “Empty terminal input”.
+   If you had started a draft, you hear the text the shell restores.
+   Emacsvox needs the same prompt and the recalled command on one row.
+4. Type =clear= and press ~RET~. When the same prompt returns at the top
    of the shell, you hear it once. Use ~C-e S p~ to change
    [[info:emacsvox#EAT Automatic Feedback][prompt feedback]] throughout this terminal.
 
@@ -818,8 +838,8 @@ press ~C-e q r~ and then ~p~. Press ~q~ to return.
 Each EAT process starts with Automatic for both choices. Use ~C-e S t~
 for shell editing, finder queries and edits in dialogue fields. Use
 ~C-e S o~ for shell replies, pages, controls and Git staging questions.
-With foreground speech on, Automatic and On also announce =tmux= pane
-and window changes at any verbosity in both application profiles.
+With foreground speech on, Automatic and On also announce changes of
+pane, region or window at any verbosity in both application profiles.
 In either list press a number, then ~q~ to close the menu.
 
 - ~1~ selects Automatic. Emacsvox follows recognised =tmux= and GNU

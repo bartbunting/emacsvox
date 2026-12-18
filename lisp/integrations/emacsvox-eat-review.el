@@ -328,6 +328,7 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('status "Status selected for speech")
     ('screen-transition "Screen change selected for speech")
     ('tmux-position "tmux position selected for speech")
+    ('screen-position "GNU Screen position selected for speech")
     ((or 'collected-output 'screen-output) "Output selected for speech")
     ('continuity-unproven "Could not separate new output from existing text")
     ('window-changed "Window changed. Previous actions discarded")
@@ -339,8 +340,8 @@ use row or frozen screen review.  In frozen review read the captured area."
 
 (defun emacsvox-eat--explain-view ()
   "Describe the retained profile, layout, activity and speech decision.
-Use only fixed descriptions.  Neither a session name nor the contents
-of a terminal field belong in a decision explanation."
+Use fixed descriptions and visible window numbers.  Omit titles,
+session names and application text."
   (let* ((screen emacsvox-eat--screen-snapshot)
          (vim (eq emacsvox-eat-application-profile 'vim))
          (alternate (plist-get screen :alternate-screen))
@@ -350,18 +351,17 @@ of a terminal field belong in a decision explanation."
          (pending (plist-get emacsvox-eat--alternate-submission :pager-action))
          (pager (or (plist-get screen :pager) (plist-get pending :area)))
          (direct (or (plist-get pager :direct) (plist-get activity :direct)))
-         (layers (append (mapcar #'car layout)
-                         (when-let* ((window (plist-get area :window))) (list (car window)))))
+         (locations (and area (not direct)
+                         (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen)))
          (place
           (cond
            ((null screen) "No retained screen")
            (direct "Direct EAT")
-           (layers (mapconcat (lambda (layer)
-                                (pcase layer
-                                  ('tmux "tmux") ('screen "GNU Screen")
-                                  ('multiplexer "Multiplexer controls")
-                                  (_ "Layout uncertain")))
-                              (reverse layers) " inside "))
+           (locations (mapconcat #'emacsvox-eat--location-description (reverse locations) " inside "))
+           ((eq (caar layout) 'multiplexer) "Multiplexer controls")
+           ((eq (caar layout) 'uncertain) "Layout uncertain")
+           ((eq (or (caar layout) (car (plist-get area :window))) 'tmux) "tmux")
+           ((eq (or (caar layout) (car (plist-get area :window))) 'screen) "GNU Screen")
            (alternate "Unidentified alternate screen")
            (t "Main screen")))
          (kind
@@ -403,7 +403,8 @@ of a terminal field belong in a decision explanation."
             (if (eq emacsvox-eat--alternate-screen-output 'automatic)
                 "Automatic output needs a recognised window" "Alternate output is off"))
            ((and (eq emacsvox-eat-verbosity 'terse) (not vim)
-                 (not (memq emacsvox-eat--last-decision '(prompt-cue prompt-text prompt-silent tmux-position))))
+                 (not (memq emacsvox-eat--last-decision
+                            '(prompt-cue prompt-text prompt-silent tmux-position screen-position))))
             "Terse output")
            ((plist-get activity :incomplete) "Incomplete display held for review")
            (t (emacsvox-eat--decision-description emacsvox-eat--last-decision)))))
@@ -411,7 +412,8 @@ of a terminal field belong in a decision explanation."
 
 (defun emacsvox-eat-explain-speech ()
   "Explain this EAT profile, active layout, interaction and last decision.
-Read no terminal text.  A result selected for speech can still be
+Include recognised window numbers and positions.  Omit window names
+and application text.  A result selected for speech can still be
 interrupted before playback.  In frozen review use the captured decision."
   (interactive)
   (emacsvox-eat--submit-review
