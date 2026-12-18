@@ -5190,12 +5190,26 @@ and which pane is active.
      *note prompt feedback: (emacsvox)EAT Automatic Feedback. throughout
      this terminal.
 
-   Emacsvox waits for the same single-line prompt to return.  When it
-can still identify the command row, it reads the intervening output, up
-to eight rows and 1,000 characters.  Terse feedback leaves the result
-for review.  A matching prompt suggests the shell is ready for input.
-For automatic reports of success or failure, see *note shell integration
-and command status: (emacsvox)EAT Shell Integration.
+   When the same single-line prompt returns and the command row is still
+visible, Emacsvox reads the intervening output, up to eight rows and
+1,000 characters.  Terse feedback leaves the result for review.  A
+matching prompt suggests the shell is ready for input.  For automatic
+reports of success or failure, see *note shell integration and command
+status: (emacsvox)EAT Shell Integration.
+
+   If a program stops to ask a question, you can hear it before the
+shell returns.  For example, when SSH asks whether you recognise a host
+key, you hear the warning, fingerprint and question together.  Press
+‘C-e q b’ to hear them again before you answer.  Emacsvox never answers
+for you.
+
+   Keep foreground speech and alternate-screen output on for automatic
+questions.  Even with prompt feedback set to Silent, Emacsvox can
+recognise a question mark, a colon or a yes/no choice followed by a
+space at the cursor.  You hear the question even if a long explanation
+exceeds the output limit.  If the program asks again, you hear the new
+request without the preceding answer.  For passwords, use *note
+protected input: (emacsvox)EAT Passwords And Privacy.
 
    Wait for the reply before typing again.  More input or a change in
 width discards a pending reply.  A change in height can leave it intact

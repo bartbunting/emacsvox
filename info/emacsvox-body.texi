@@ -10857,12 +10857,25 @@ of the shell@comma{} you hear it once. Use @kbd{C-e S p} to change
 @ref{EAT Automatic Feedback,prompt feedback,,emacsvox,} throughout this terminal.
 @end enumerate
 
-Emacsvox waits for the same single-line prompt to return. When it can
-still identify the command row@comma{} it reads the intervening output@comma{} up to
-eight rows and 1@comma{}000 characters. Terse feedback leaves the result for
-review. A matching prompt suggests the shell is ready for input. For
-automatic reports of success or failure@comma{} see
+When the same single-line prompt returns and the command row is still
+visible@comma{} Emacsvox reads the intervening output@comma{} up to eight rows and
+1@comma{}000 characters. Terse feedback leaves the result for review. A matching
+prompt suggests the shell is ready for input. For automatic reports of
+success or failure@comma{} see
 @ref{EAT Shell Integration,shell integration and command status,,emacsvox,}.
+
+If a program stops to ask a question@comma{} you can hear it before the shell
+returns. For example@comma{} when SSH asks whether you recognise a host key@comma{}
+you hear the warning@comma{} fingerprint and question together. Press @kbd{C-e q b}
+to hear them again before you answer. Emacsvox never answers for you.
+
+Keep foreground speech and alternate-screen output on for automatic
+questions. Even with prompt feedback set to Silent@comma{} Emacsvox can
+recognise a question mark@comma{} a colon or a yes/no choice followed by a
+space at the cursor. You hear the question even if a long explanation
+exceeds the output limit. If the program asks again@comma{} you hear the new
+request without the preceding answer. For passwords@comma{} use
+@ref{EAT Passwords And Privacy,protected input,,emacsvox,}.
 
 Wait for the reply before typing again. More input or a change in
 width discards a pending reply. A change in height can leave it intact

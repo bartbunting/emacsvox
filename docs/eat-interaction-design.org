@@ -552,6 +552,25 @@ partial-height displays out of ordinary output collection.
 
 * Follow a question through several answers
 
+** Questions in shell output
+
+The main screen already reads unfinished output. Inside a multiplexer,
+match the submitted row in the same pane and check for an unanswered
+field at the visible cursor. A question can end the wait for speech
+before the shell returns. A recognised application, menu or dialogue
+keeps control of its own display.
+
+Read the explanation and question together. Give the question room
+even when the explanation is long. Keep the original prompt and field
+bounds while the question remains visible. Start the next reply below
+the answer, whether the program asks again, times out or returns to the
+shell. For explicit review, a visible command can identify the start
+of a warning missed while away. That inference cannot send input or
+trigger automatic speech.
+
+An SSH host-key warning exercises this shared behaviour. The program
+name and the wording of the warning play no part in detecting a question.
+
 ** Dialogue controls
 
 In [[https://manpages.debian.org/bookworm/whiptail/whiptail.1.en.html][whiptail]] a hidden cursor can move through the list. In
