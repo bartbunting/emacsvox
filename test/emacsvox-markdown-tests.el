@@ -1889,6 +1889,64 @@
                        150 'overlay)
                  'dispatch))))))))))
 
+(ert-deftest emacsvox-markdown-table-pipe-boundaries ()
+  "A literal pipe in one value cannot change the next value's title."
+  (dolist (case '(("a\\|b" nil 3) ("a\\\\|b" nil 3) ("`a|b`" nil 3)
+                  ("[[Page|Label]]" t 3) ("[[Page|Label]]" nil 4)
+                  ("a|b" t 4)))
+    (pcase-let ((`(,value ,wiki ,column) case))
+      (with-temp-buffer
+        (insert "| Name | Link | Count |\n|---|---|---|\n| Pear | " value " | 72 |\n")
+        (gfm-mode)
+        (setq-local markdown-enable-wiki-links wiki)
+        (font-lock-ensure)
+        (goto-char (point-min))
+        (search-forward "72")
+        (let* ((emacsvox-table-reader-mode-preferences nil)
+               (emacsvox-table-reader-titles '(column))
+               (result (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell))
+               (wire (car result))
+               (facts (emacsvox-aural-concrete-plan-facts (car (nth 1 result)))))
+          (should (string-search "72" wire))
+          (should (= column (plist-get facts :markdown-table-column-number)))
+          (if (= column 3)
+              (should (string-search "Count" wire))
+            (should-not (string-search "Count" wire))))))))
+
+(ert-deftest emacsvox-markdown-table-pipe-toggle ()
+  "Reading follows later changes to the document's wiki link setting."
+  (with-temp-buffer
+    (insert "| Name | Link | Count |\n|---|---|---|\n| Pear | [[Page|Label]] | 72 |\n")
+    (gfm-mode)
+    (setq-local markdown-enable-wiki-links nil)
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (search-forward "72")
+    (dolist (enabled '(nil t nil))
+      (markdown-toggle-wiki-links (if enabled 1 -1))
+      (let* ((result (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell))
+             (facts (emacsvox-aural-concrete-plan-facts (car (nth 1 result)))))
+        (should (= (if enabled 3 4) (plist-get facts :markdown-table-column-number)))))))
+
+(ert-deftest emacsvox-markdown-table-pipe-alignment ()
+  "Respect a local wiki link setting during Tab and later cell review."
+  (with-temp-buffer
+    (insert "| Name | Link | Count |\n|---|---|---|\n| Pear | [[Page|Label]] | 72 |\n")
+    (gfm-mode)
+    (setq-local markdown-enable-wiki-links t markdown-table-align-p t)
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (search-forward "Pear")
+    (let ((emacsvox-table-reader-mode-preferences nil)
+          (emacsvox-table-reader-titles '(column)))
+      (let ((wire (car (emacsvox-markdown-test--command (key-binding (kbd "TAB"))))))
+        (should (looking-at-p (regexp-quote "[[Page|Label]]")))
+        (should (string-search "Label" wire))
+        (should (string-search "Link" wire)))
+      (search-forward "72")
+      (should (string-search "Count" (car (emacsvox-markdown-test--command
+                                           #'emacsvox-table-reader-speak-cell)))))))
+
 (ert-deftest emacsvox-markdown-table-short-last-cell ()
   "Alignment keeps each one-character last value without a closing pipe."
   (dolist (key '("TAB" markdown-table-align))

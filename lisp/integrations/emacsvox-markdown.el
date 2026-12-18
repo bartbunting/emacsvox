@@ -60,6 +60,7 @@
 (defvar markdown-regex-reference-definition)
 (defvar markdown-regex-gfm-code-block-open)
 (defvar markdown-regex-tilde-fence-begin)
+(declare-function thing-at-point-looking-at "thingatpt")
 (declare-function markdown-code-block-at-point-p "markdown-mode")
 (declare-function markdown-cur-list-item-bounds "markdown-mode")
 (declare-function markdown-get-enclosing-fenced-block-construct "markdown-mode")
@@ -72,6 +73,8 @@
 (declare-function markdown--unhex-url-string "markdown-mode")
 (declare-function markdown-wiki-link-p "markdown-mode")
 (defvar markdown-wiki-link-alias-first)
+(defvar markdown-enable-wiki-links)
+(defvar markdown-regex-wiki-link)
 
 ;;;  Customization:
 
@@ -983,6 +986,14 @@ Leave highlighting, folding and button actions to the destination."
                            (overlay-get overlay 'invisible))))
                 (overlays-in start end))))
 
+(defun emacsvox-markdown--literal-pipe-p ()
+  "Does Markdown treat the pipe at point as part of the current value?"
+  (or (eq (char-before) ?\\)
+      (and (bound-and-true-p markdown-enable-wiki-links)
+           (save-match-data
+             (and (thing-at-point-looking-at markdown-regex-wiki-link)
+                  (< (match-beginning 1) (point) (match-end 1)))))))
+
 (defun emacsvox-markdown--table-value-spans ()
   "Return the raw cells on this line without their alignment padding."
   (mapcar
@@ -993,7 +1004,8 @@ Leave highlighting, folding and button actions to the destination."
        (goto-char (cdr span))
        (skip-chars-backward " \t" start)
        (cons start (point))))
-   (emacsvox-table-reader--pipe-spans (line-beginning-position) (line-end-position) t)))
+   (emacsvox-table-reader--pipe-spans
+    (line-beginning-position) (line-end-position) #'emacsvox-markdown--literal-pipe-p)))
 
 (defun emacsvox-markdown--marked-cells (start end swap)
   "Record affected cells between START and END before Markdown rewrites them.
@@ -1064,18 +1076,29 @@ Markdown rebuilds uneven rows and swapped cells from plain strings."
           (save-match-data (emacsvox-markdown--restore-cells start cells)))))))
 
 (defun emacsvox--advice-markdown--table-line-to-columns-around (original line)
-  "Keep a single final character dropped by ORIGINAL when aligning LINE.
+  "Keep wiki links and short final values intact when ORIGINAL parses LINE.
 Some Markdown versions compare a buffer position with a string length.
 Accept the result with an explicit closing pipe only if the parser
 adds exactly the missing value and leaves every other cell alone."
-  (let ((cells (funcall original line)))
-    (if (and emacsvox-markdown--keeping-table-properties
-             (string-match-p "|[ \t]*[^| \t\n]\\'" line))
-        (let ((closed (save-match-data (funcall original (concat line " |")))))
-          (if (equal closed (append cells (list (substring-no-properties line -1))))
-              closed
-            cells))
-      cells)))
+  (cond
+   ((not emacsvox-markdown--keeping-table-properties) (funcall original line))
+   ;; Markdown parses each line in a temporary buffer, losing local
+   ;; wiki link support.  Use the same spans as the table reader.
+   ((and (string-search "[[" line) (string-search "]]" line))
+    (let ((wiki (bound-and-true-p markdown-enable-wiki-links)))
+      (with-temp-buffer
+        (insert line)
+        (let ((markdown-enable-wiki-links wiki))
+          (mapcar (lambda (span) (buffer-substring-no-properties (car span) (cdr span)))
+                  (emacsvox-markdown--table-value-spans))))))
+   (t
+    (let ((cells (funcall original line)))
+      (if (string-match-p "|[ \t]*[^| \t\n]\\'" line)
+          (let ((closed (save-match-data (funcall original (concat line " |")))))
+            (if (equal closed (append cells (list (substring-no-properties line -1))))
+                closed
+              cells))
+        cells)))))
 
 (push '(markdown--table-line-to-columns :around
         emacsvox--advice-markdown--table-line-to-columns-around)
@@ -1557,7 +1580,8 @@ ADDED distinguishes a new checkbox from a change to an existing one."
          (and (not (looking-at-p "    \\|\t"))
               (search-forward "|" (line-end-position) t)
               (let ((spans (emacsvox-table-reader--pipe-spans
-                            (line-beginning-position) (line-end-position) t)))
+                            (line-beginning-position) (line-end-position)
+                            #'emacsvox-markdown--literal-pipe-p)))
                 (or (> (length spans) 1)
                     (save-excursion
                       (back-to-indentation) (eq (char-after) ?|))))))))
@@ -1673,10 +1697,12 @@ literal; cell values are never truncated to their displayed width."
 
 (defun emacsvox-markdown--table-snapshot ()
   "Return a fresh logical Markdown table cell at point."
-  (when-let* ((region (emacsvox-markdown--table-region)))
-    (emacsvox-table-reader--source-cell
-     region t #'emacsvox-markdown--table-plain-text
-     #'emacsvox-markdown--table-separator-p)))
+  (when-let* ((region (emacsvox-markdown--table-region))
+              (cell (emacsvox-table-reader--source-cell
+                     region #'emacsvox-markdown--literal-pipe-p
+                     #'emacsvox-markdown--table-plain-text
+                     #'emacsvox-markdown--table-separator-p)))
+    (plist-put cell :source-option 'markdown-enable-wiki-links)))
 
 (defun emacsvox-markdown--table-facts (cell presentation event)
   "Describe the selected CELL, kind of PRESENTATION and EVENT.

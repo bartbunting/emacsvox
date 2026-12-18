@@ -614,9 +614,11 @@ Rendered adapters retain their own mapping and are never cached here.")
   "Release source table data after an edit."
   (setq emacsvox-table-reader--source-cache nil))
 
-(defun emacsvox-table-reader--source-key (parser)
-  "Return the current source revision and implementation key for PARSER."
+(defun emacsvox-table-reader--source-key (parser cell)
+  "Include the setting that affects CELL boundaries in the PARSER cache key."
   (list (buffer-modified-tick) (point-min) (point-max) major-mode
+        (when-let* ((option (plist-get cell :source-option)))
+          (and (boundp option) (symbol-value option)))
         (indirect-function parser)
         (symbol-function 'emacsvox-table-reader--source-cell)))
 
@@ -628,14 +630,14 @@ Rendered adapters retain their own mapping and are never cached here.")
          (region (plist-get cached :region)))
     (if (and region (<= (car region) (point)) (< (point) (cdr region))
              (equal (car emacsvox-table-reader--source-cache)
-                    (emacsvox-table-reader--source-key parser)))
+                    (emacsvox-table-reader--source-key parser cached)))
         (emacsvox-table-reader--source-cell-at-point cached)
       (setq emacsvox-table-reader--source-cache nil)
       (let ((cell (funcall parser)))
         (when (plist-get cell :source-lines)
           ;; Capture after parsing: syntax/fontification may change properties.
           (setq emacsvox-table-reader--source-cache
-                (cons (emacsvox-table-reader--source-key parser) cell))
+                (cons (emacsvox-table-reader--source-key parser cell) cell))
           (add-hook 'after-change-functions
                     #'emacsvox-table-reader--forget-source-cache nil t))
         cell))))
@@ -1051,8 +1053,9 @@ Markdown markup-stripping speech remain independent."
 
 (defun emacsvox-table-reader--pipe-spans (begin end &optional markdown)
   "Return absolute cell spans between BEGIN and END on one source line.
-With MARKDOWN, preserve escaped pipes and matched inline code spans.  Outer
-pipes are optional; no phantom cell is added after a closing outer pipe."
+With MARKDOWN, preserve escaped pipes and matched inline code spans.
+A function as MARKDOWN can recognise other literal pipes at point.
+An optional closing pipe does not add a cell."
   (save-excursion
     (goto-char begin)
     (skip-chars-forward " \t" end)
@@ -1074,7 +1077,8 @@ pipes are optional; no phantom cell is added after a closing outer pipe."
               (when (= width (- (match-end 0) (match-beginning 0)))
                 (setq close (point))))
             (goto-char (or close after))))
-         ((eq (char-after) ?|)
+         ((and (eq (char-after) ?|)
+               (not (and (functionp markdown) (funcall markdown))))
           (push (cons start (point)) spans)
           (push (point) pipes)
           (setq start (1+ (point)))
