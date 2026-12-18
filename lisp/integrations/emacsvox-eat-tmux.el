@@ -40,6 +40,7 @@
   "Most recent delivered action in a recognised tmux window.")
 
 (defvar emacsvox-eat--navigation-timeout)
+(defvar emacsvox-eat--update-serial)
 (declare-function ems-canonicalize-key-description "emacsvox-advice-help" (desc))
 
 (defconst emacsvox-eat--tmux-bindings
@@ -76,7 +77,7 @@
     (?L session "Last session") (?d detach "Detach") (?\C-z suspend "Suspend")
     (?- delete-buffer "Delete buffer") (?\] paste "Paste")
     (?r refresh "Refresh") (delete reset-pan "Reset panning")
-    (?\C-b send-prefix))
+    (?\C-b send-prefix "Send prefix"))
   "Default tmux prefix bindings other than digits.
 Each entry gives a delivered event, an interaction and an optional
 request label.  A binding alone never proves a change took place.")
@@ -119,6 +120,9 @@ request label.  A binding alone never proves a change took place.")
     (move-window "(move-window) " "Move window")
     (find-window "(find-window) " "Find window")
     (key "key " "Key help, press a key")
+    (search "(search) " "Search")
+    (filter "(filter) " "Filter")
+    (order "(order) " "Sort order")
     (search-down "(search down) " "Search down")
     (search-up "(search up) " "Search up")
     (goto "(goto line) " "Go to line")
@@ -128,12 +132,30 @@ request label.  A binding alone never proves a change took place.")
     (jump-to-backward "(jump to backward) " "Jump to previous character"))
   "Visible prompts and their spoken headings on the tmux status line.")
 
+(defun emacsvox-eat--tmux-chooser-field (line prior)
+  "Match a dynamic prompt in LINE to the chooser in PRIOR."
+  (pcase (or (plist-get prior :parent) (plist-get prior :kind))
+    ('options
+     (when (string-match (rx string-start "(" (group (+ (any alnum "_@-"))) ") ") line)
+       (let ((name (match-string 1 line)) (prefix (match-string 0 line)))
+         (when (or (string-prefix-p (concat name ":") (plist-get prior :text))
+                   (equal (concat "Edit " name) (plist-get prior :heading)))
+           (list 'option-edit prefix (concat "Edit " name))))))
+    ((or 'windows 'sessions)
+     (cond
+      ((string-prefix-p "(current) " line) '(current "(current) " "Command for current item"))
+      ((string-match (rx string-start "(" (group (+ digit)) " tagged) ") line)
+       (let ((n (match-string 1 line)))
+         (list 'tagged (match-string 0 line)
+               (concat "Command for " n " tagged " (if (equal n "1") "item" "items")))))))))
+
 (defun emacsvox-eat--tmux-field (line column prior request)
   "Read the field before and after COLUMN in LINE for PRIOR and REQUEST.
 Short labels need the corresponding key or an existing field.  A
 copy-mode search retains the view to return to when it closes."
-  (when-let* ((spec (seq-find (lambda (item) (string-prefix-p (cadr item) line))
-                              emacsvox-eat--tmux-fields))
+  (when-let* ((spec (or (emacsvox-eat--tmux-chooser-field line prior)
+                        (seq-find (lambda (item) (string-prefix-p (cadr item) line))
+                                  emacsvox-eat--tmux-fields)))
               (kind (car spec)) (prefix (cadr spec)) (title (nth 2 spec))
               (index (emacsvox-eat--column-index line column))
               ((<= (length prefix) index))
@@ -146,12 +168,30 @@ copy-mode search retains the view to return to when it closes."
             :parent (unless (eq kind parent) parent)
             :text (if (string-empty-p field) title (concat title ", " field))))))
 
+(defun emacsvox-eat--tmux-list-question (text prior)
+  "Read a complete question in TEXT from the chooser in PRIOR."
+  (let ((parent (or (plist-get prior :parent) (plist-get prior :kind))))
+    (when (pcase parent
+            ((or 'sessions 'windows)
+             (string-match-p (rx string-start "Kill " (or (seq (+ digit) " tagged")
+                                                           (seq (or "pane" "window" "session")
+                                                                " " (+ nonl))) "?" string-end) text))
+            ('options
+             (string-match-p (rx string-start (or (seq "Reset " (+ nonl) " to default")
+                                                  (seq (or "Unset " "Unbind ") (+ nonl)))
+                                 "?" string-end) text))
+            ('clients (string-match-p (rx string-start "Detach client " (+ nonl) "?" string-end) text)))
+      (list :kind 'confirm :parent parent
+            :text (concat text " Lowercase y for yes, n for no.")))))
+
 (defun emacsvox-eat--tmux-status-control (screen row prior request)
   "Find a prompt replacing ROW of SCREEN in response to PRIOR or REQUEST."
   (when-let* (((eq row (plist-get screen :cursor-row)))
               ((not (eq (plist-get screen :cursor-type) :invisible)))
-              (line (emacsvox-eat--tmux-status-line screen row)))
-    (or (emacsvox-eat--tmux-confirmation (string-trim-right line))
+              (line (emacsvox-eat--tmux-status-line screen row))
+              (text (string-trim-right line)))
+    (or (emacsvox-eat--tmux-confirmation text)
+        (emacsvox-eat--tmux-list-question text prior)
         (emacsvox-eat--tmux-field line (plist-get screen :cursor-column) prior request))))
 
 (defun emacsvox-eat--tmux-pane-count (location)
@@ -178,6 +218,16 @@ copy-mode search retains the view to return to when it closes."
   '((bindings . "Key bindings") (copy . "Copy mode")
     (messages . "Messages") (list-buffers . "Paste buffers"))
   "tmux views with a scroll indicator in the first row of the active pane.")
+
+(defun emacsvox-eat--tmux-copy-label (control key)
+  "Name a default Emacs copy-mode KEY sent to a recognised CONTROL.
+The selection can be empty and copying is not visible on the screen."
+  (when (assq (plist-get control :kind) emacsvox-eat--tmux-scroll-views)
+    (pcase key
+      ((or 0 ?\C-\s) "Start selection")
+      (?\C-g "Clear selection")
+      ((or ?\C-w ?\M-w) "Copy")
+      (?\C-k "Copy to end of line"))))
 
 (defun emacsvox-eat--tmux-scroll-marker (view row)
   "Locate the styled tmux scroll counter at the right edge of ROW in VIEW.
@@ -214,13 +264,15 @@ when speech resumes after the list was opened."
               (line (if (= y top) (car marker) (nth y rows)))
               (text (emacsvox-eat--sanitize-output-row (string-trim-right line))))
     (list :kind kind :title title :line y :column (plist-get view :cursor-column)
-          :position (cdr marker) :content text
+          :position (cdr marker) :content (unless (eq kind 'list-buffers) text)
           :text (cond ((string-blank-p text) "Blank")
                       ((eq kind 'bindings) (or (emacsvox-eat--tmux-binding-line text) text))
                       ((and (eq kind 'list-buffers)
                             (string-match (rx string-start (group (+ (not (any ":"))))
                                               ": " (group (+ digit)) " byte" (optional "s") ":") text))
-                       (format "%s, %s bytes" (match-string 1 text) (match-string 2 text)))
+                       (let ((name (match-string 1 text)) (size (match-string 2 text)))
+                         (format "%s, %s %s" name size (if (equal size "1") "byte" "bytes"))))
+                      ((eq kind 'list-buffers) "Buffer details unavailable")
                       (t (emacsvox-eat--bounded-output (list text)))))))
 
 (defun emacsvox-eat--tmux-scroll-result (control prior key)
@@ -232,14 +284,256 @@ when speech resumes after the list was opened."
      ((not (eq kind (plist-get prior :kind)))
       (list 'tmux-control (if (eq kind 'messages) title (concat title ". " text))
             (if (eq kind 'bindings) 'help 'open-object)))
+     ;; Clearing a selection can move the cursor off the right margin.
+     ;; Let the command acknowledgement take precedence over that move.
+     ((emacsvox-eat--tmux-copy-label prior key) nil)
      ((or (not (equal (plist-get prior :line) (plist-get control :line)))
           (not (equal (plist-get prior :position) (plist-get control :position)))
           (not (equal (plist-get prior :text) text)))
       (list 'tmux-control text (and (memq key '(prior next)) 'scroll)))
-     ((not (equal (plist-get prior :column) (plist-get control :column)))
+     ((and (plist-get control :content)
+           (not (equal (plist-get prior :column) (plist-get control :column))))
       (let* ((line (plist-get control :content))
              (index (emacsvox-eat--column-index line (plist-get control :column))))
         (list 'tmux-control (if (and index (< index (length line))) (aref line index) "End of line")))))))
+
+(defconst emacsvox-eat--tmux-lists
+  '((windows . "Windows") (sessions . "Sessions") (clients . "Clients")
+    (options . "Options") (buffers . "Paste buffers")
+    (window-menu . "Window menu") (pane-menu . "Pane menu"))
+  "tmux lists that put a hidden cursor on the highlighted item.")
+
+(defun emacsvox-eat--tmux-highlighted-item (screen menu)
+  "Read the highlighted item at the hidden cursor in SCREEN.
+For a popup MENU cut at both borders, excluding the pane outside it."
+  (when-let* (((eq (plist-get screen :cursor-type) :invisible))
+              (y (plist-get screen :cursor-row))
+              (line (nth y (plist-get screen :rows)))
+              (x (emacsvox-eat--column-index line (plist-get screen :cursor-column)))
+              (start (emacsvox-eat--snapshot-row-start screen y))
+              (run (cl-find-if (lambda (r) (and (<= (car r) (+ start x) (1- (cadr r)))
+                                                (emacsvox-eat--highlight-signature (nth 2 r))))
+                               (plist-get screen :styles)))
+              (a (if menu (1- (- (car run) start)) 0))
+              (b (if menu (- (cadr run) start) (length line)))
+              ((or (and (not menu) (zerop x))
+                   (and menu (<= 0 a) (< b (length line))
+                        (= (aref line a) ?│) (= (aref line b) ?│))))
+              ((not (emacsvox-eat--snapshot-range-concealed-p screen (+ start a) (+ start b)))))
+    (emacsvox-eat--sanitize-output-row (string-trim (substring line (if menu (1+ a) a) b)))))
+
+(defun emacsvox-eat--tmux-menu-item (kind line)
+  "Name the label and key of a popup item on LINE for KIND.
+The standard Kill and Respawn entries run without a second prompt."
+  (when (string-match (rx string-start (group (+ nonl)) (+ blank)
+                          "(" (group (+ (not (any ")")))) ")" string-end) line)
+    (let* ((label (string-trim-right (match-string 1 line)))
+           (key (emacsvox-eat--tmux-key-name (match-string 2 line)))
+           (warning (member label '("Kill" "Respawn")))
+           (target (if (eq kind 'pane-menu) " pane" " window")))
+      (list :text (concat label (when warning target) ", " key (when warning ". No confirmation"))
+            :item label :warning (and warning t)))))
+
+(defun emacsvox-eat--tmux-tree-item (kind item)
+  "Name a window, pane, session or option ITEM in a chooser of KIND."
+  (let* ((branch (string-match (rx string-start (* (any "│ ")) (any "└├") "─> " (* blank)) item))
+         (label (if branch (substring item (match-end 0)) item))
+         (state (cond ((string-prefix-p "+ " label) "collapsed")
+                      ((string-prefix-p "- " label) "expanded")))
+         (name (if state (substring label 2) label))
+         (tagged (when (string-match (rx string-start (+ (not (any ":"))) (group "*") ": ") name)
+                   (setq name (replace-match "" t t name 1))
+                   "tagged")))
+    (cond
+     ((eq kind 'options) (string-join (delq nil (list name state tagged)) ", "))
+     ((and (not branch) (string-match (rx string-start (group (+ nonl)) ": " (group (+ digit))
+                                          " windows" (optional " (attached)") string-end) name))
+      (let ((session (match-string 1 name)) (n (match-string 2 name)))
+        (string-join (delq nil (list (concat "Session " session)
+                                     (concat n (if (equal n "1") " window" " windows"))
+                                     (when (string-suffix-p " (attached)" name) "attached") state tagged)) ", ")))
+     ((and branch (string-match (rx string-start (group (+ digit)) ": " (group (+ nonl)) string-end) name))
+      (let* ((number (match-string 1 name)) (title (match-string 2 name))
+             (flags (rx (any "*-") (* (any "!#~MZ-")) string-end))
+             (active (and (not state) (string-suffix-p "*" title))))
+        (string-join (delq nil (list (concat (if state "Window " "Pane ") number)
+                                     (replace-regexp-in-string flags "" title)
+                                     (if active "active" state) tagged)) ", "))))))
+
+(defun emacsvox-eat--tmux-chooser-item (kind line)
+  "Describe one numbered chooser LINE of KIND without the preview."
+  (when (string-match (rx string-start "(" (+ (not (any ")"))) ")" (+ blank) (group (+ nonl))) line)
+    (let ((item (match-string 1 line)))
+      (pcase kind
+        ('buffers
+         ;; The summary after the time may include escaped newlines.
+         ;; Never use it as a spoken sample of the buffer.
+         (when (string-match (rx ": " (= 2 digit) ":" (= 2 digit) ":") item)
+           (let* ((label (substring item 0 (match-beginning 0)))
+                  (tag (string-suffix-p "*" label))
+                  (name (string-remove-suffix "*" label)))
+             (list :name name :text (concat "Buffer " name (when tag ", tagged"))))))
+        ('clients
+         (when (string-match (rx string-start (group (+ nonl)) ": " (= 2 digit) ":" (= 2 digit)
+                                 ": session " (group (+ nonl))) item)
+           (let ((client (match-string 1 item)) (session (match-string 2 item)))
+             (list :text (concat "Client " (string-remove-suffix "*" client) ", session " session
+                                 (when (string-suffix-p "*" client) ", tagged"))))))
+        (_ (when-let* ((text (emacsvox-eat--tmux-tree-item kind item))) (list :text text)))))))
+
+(defun emacsvox-eat--tmux-list (raw prior request)
+  "Recognise the selected item in RAW for a new REQUEST or continuing PRIOR list."
+  (when-let* ((kind (or (plist-get request :command) (plist-get prior :parent) (plist-get prior :kind)))
+              (title (alist-get kind emacsvox-eat--tmux-lists)))
+    (let* ((menu (memq kind '(window-menu pane-menu)))
+           (line (emacsvox-eat--tmux-highlighted-item raw menu)))
+      (when-let* ((line) (item (if menu (emacsvox-eat--tmux-menu-item kind line)
+                                 (emacsvox-eat--tmux-chooser-item kind line))))
+        (append (list :kind kind :title title :line (plist-get raw :cursor-row)) item)))))
+
+(defun emacsvox-eat--tmux-preview-line (raw control)
+  "Read one visible preview line when RAW identifies CONTROL's buffer by name."
+  (when-let* ((name (plist-get control :name))
+              (prefix (concat "┌ " name " (sort: "))
+              (rows (plist-get raw :rows))
+              (heading (cl-position-if (lambda (line) (and (string-prefix-p prefix line)
+                                                           (string-suffix-p "┐" line)))
+                                       rows :start (1+ (plist-get control :line))))
+              (line (emacsvox-eat--tmux-status-line raw (1+ heading)))
+              ((string-prefix-p "│ " line)) ((string-suffix-p " │" line))
+              (text (string-trim-right (substring line 2 -2))))
+    (if (string-blank-p text) "Blank" (emacsvox-eat--bounded-output (list text)))))
+
+(defun emacsvox-eat--tmux-list-result (control prior key outer)
+  "Announce entry or movement from PRIOR to CONTROL after KEY in OUTER."
+  (let* ((kind (plist-get control :kind))
+         (entry (not (eq kind (plist-get prior :kind))))
+         (preview (and (not entry) (eq kind 'buffers)
+                       (memq key '(up down prior next home end ?\C-p ?\C-n ?j ?k ?n ?N ?\t tab))
+                       (not (equal (plist-get control :name) (plist-get prior :name)))
+                       (emacsvox-eat--tmux-preview-line outer control))))
+    (list 'tmux-control
+          (concat (when entry (concat (plist-get control :title) ". "))
+                  (plist-get control :text) (when preview (concat ". " preview)))
+          (cond ((plist-get control :warning) 'warn-user) (entry 'open-object) (t 'item)))))
+
+(defconst emacsvox-eat--tmux-digits
+  '((31 17 17 17 31) (1 1 1 1 1) (31 1 31 16 31) (31 1 31 1 31) (17 17 31 1 1)
+    (31 16 31 1 31) (31 16 31 17 31) (31 1 1 1 1) (31 17 31 17 31) (31 17 31 1 31))
+  "Five rows of five bits per digit in the large tmux number display.
+Set bits are coloured spaces, with the leftmost cell in the high bit.")
+
+(defun emacsvox-eat--tmux-block-row (screen starts cells y x width)
+  "Read WIDTH background blocks at Y, X in SCREEN as a bit mask.
+Use row STARTS and style CELLS to reject concealed or ambiguous text."
+  (when-let* ((line (nth y (plist-get screen :rows)))
+              (left (emacsvox-eat--column-index line x))
+              (right (emacsvox-eat--column-index line (+ x width)))
+              ;; EAT omits trailing unstyled spaces.  A digit such as
+              ;; 2 can leave just its leftmost cell on the fourth row.
+              (padding (max 0 (- (+ x width) (string-width line))))
+              ((= (+ (- right left) padding) width))
+              (offset (aref starts y)))
+    (let ((mask 0))
+      (cl-loop for index from left below right
+               for style = (aref cells (+ offset index))
+               for traits = (plist-get style :traits)
+               if (memq 'concealed traits) return nil
+               else do (setq mask (+ (ash mask 1)
+                                     (if (and (eq (aref line index) ?\s) (memq 'background-color traits))
+                                         1 0)))
+               finally return (ash mask padding)))))
+
+(defun emacsvox-eat--tmux-block-digits (screen starts cells y x count)
+  "Read COUNT complete large digits at Y, X using SCREEN, STARTS and CELLS."
+  (catch 'incomplete
+    (let (digits)
+      (dotimes (i count)
+        (let* ((left (+ x (* i 6)))
+               (rows (cl-loop for r from y below (+ y 5)
+                              collect (emacsvox-eat--tmux-block-row screen starts cells r left 5)))
+               (digit (cl-position rows emacsvox-eat--tmux-digits :test #'equal)))
+          (unless digit (throw 'incomplete nil))
+          (push (+ ?0 digit) digits)))
+      (apply #'string (nreverse digits)))))
+
+(defun emacsvox-eat--tmux-pane-number (screen starts cells bounds)
+  "Read a centred pane number in BOUNDS using SCREEN, STARTS and CELLS.
+Try complete numbers before shorter ones.  Pane indices are independent
+of the visible reading order and can start above zero."
+  (pcase-let ((`(,top ,left ,bottom ,right) bounds))
+    (when (>= (- bottom top) 5)
+      (cl-loop with y = (+ top (/ (- bottom top) 2) -2)
+               with centre = (+ left (/ (- right left) 2))
+               for n downfrom (min 10 (/ (- right left) 6)) to 1
+               thereis (emacsvox-eat--tmux-block-digits screen starts cells y (- centre (* n 3)) n)))))
+
+(defun emacsvox-eat--tmux-numbers (screen location)
+  "Describe the numbers painted on SCREEN over the panes of LOCATION."
+  (when-let* ((bounds (nth 2 location))
+              (regions (or (nth 5 location) (and (equal (nth 1 location) bounds) (list (list bounds)))))
+              (starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
+              (cells (emacsvox-eat--style-cells screen)))
+    (catch 'incomplete
+      (let (numbers labels active)
+        (dolist (region regions)
+          (let ((number (emacsvox-eat--tmux-pane-number screen starts cells (car region))))
+            (when (or (not number) (member number numbers)) (throw 'incomplete nil))
+            (push number numbers)
+            (when (equal bounds (car region)) (setq active number))
+            (push (if (not (cadr region)) (concat "Pane " number)
+                    (concat number ", " (cadr region) (when (equal bounds (car region)) ", active")))
+                  labels)))
+        (list :indices numbers :active active
+              :text (if (length= labels 1) (car labels)
+                      (concat "Pane numbers. " (string-join (nreverse labels) ". "))))))))
+
+(defun emacsvox-eat--tmux-clock (screen bounds)
+  "Read an unambiguous time from the clock face in BOUNDS of SCREEN."
+  (pcase-let* ((`(,top ,left ,bottom ,right) bounds)
+               (width (- right left)) (height (- bottom top))
+               (centre (+ top (/ height 2))))
+    (if (and (>= width 30) (>= height 6))
+        (when-let* ((y (+ top (/ (- height 6) 2))) (x (+ left (/ (- width 30) 2)))
+                    (starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
+                    (cells (emacsvox-eat--style-cells screen))
+                    (hour (emacsvox-eat--tmux-block-digits screen starts cells y x 2))
+                    (minute (emacsvox-eat--tmux-block-digits screen starts cells y (+ x 18) 2))
+                    ((< (string-to-number hour) 24)) ((< (string-to-number minute) 60)))
+          (concat hour ":" minute))
+      (when-let* ((line (nth centre (plist-get screen :rows)))
+                  (a (emacsvox-eat--column-index line left))
+                  (b (emacsvox-eat--column-index line right))
+                  (text (string-trim (substring line a b)))
+                  ((string-match-p (rx string-start (= 2 digit) ":" (= 2 digit)
+                                       (optional " " (or "AM" "PM")) string-end) text)))
+        text))))
+
+(defun emacsvox-eat--tmux-overlay (raw old before prior request)
+  "Follow a temporary number or clock overlay covering RAW.
+Use the geometry from OLD and BEFORE, never the overlay cursor.  Only
+a delivered REQUEST or an existing overlay in PRIOR can identify one."
+  (when-let* ((kind (or (plist-get request :command) (plist-get prior :kind)))
+              ((memq kind '(numbers clock))) ((eq (plist-get raw :cursor-type) :invisible))
+              (location (or (plist-get prior :geometry)
+                            (car (emacsvox-eat--window-locations old before (eq kind 'numbers))))))
+    (let* ((numbers (eq kind 'numbers))
+           (result (if numbers (emacsvox-eat--tmux-numbers raw location)
+                     (emacsvox-eat--tmux-clock raw (nth 2 location)))))
+      (when (or result (not prior))
+        ;; Retain bounds and region labels without the window title.
+        (unless prior (setf (nth 4 location) nil))
+        (append (list :kind kind :geometry location :unconfirmed (not result))
+                (cond ((not result) (list :text (if numbers "Pane numbers requested" "Clock requested")))
+                      (numbers result) (t (list :text (concat "Clock, " result)))))))))
+
+(defun emacsvox-eat--tmux-opening-hint (request id)
+  "Keep the expected display for REQUEST in window ID until its deadline.
+A remote terminal can paint this after the request acknowledgement."
+  (let ((kind (plist-get request :command)))
+    (when (or (assq kind emacsvox-eat--tmux-fields) (assq kind emacsvox-eat--tmux-lists)
+              (assq kind emacsvox-eat--tmux-scroll-views) (memq kind '(numbers clock)))
+      (list :command kind :window id :deadline (plist-get request :deadline)))))
 
 (defun emacsvox-eat--tmux-view (old before new)
   "Give a tmux control precedence over the apparent pane in NEW.
@@ -256,9 +550,12 @@ numbered tmux window can establish the position of its status row."
                            ;; only while its numbered bar is still visible.
                            (emacsvox-eat--tmux-status-address raw raw)))
               (id (plist-get address :window)) (row (plist-get address :row))
+              ((or (not (plist-get request :window)) (equal id (plist-get request :window))))
               (control (or (emacsvox-eat--tmux-status-control raw row prior request)
                            (and (equal id (plist-get (emacsvox-eat--application-area raw) :window))
-                                (emacsvox-eat--tmux-scroll-view new prior request))))
+                                (or (emacsvox-eat--tmux-overlay raw old before prior request)
+                                    (emacsvox-eat--tmux-list raw prior request)
+                                    (emacsvox-eat--tmux-scroll-view new prior request)))))
               (origin (or (plist-get prior :origin) (emacsvox-eat--window-locations old before)
                           (emacsvox-eat--window-locations new raw))))
         (let ((panes (if prior (plist-get prior :panes)
@@ -290,6 +587,50 @@ numbered tmux window can establish the position of its status row."
        (t (list 'tmux-request (if (eq kind 'command) "tmux command sent"
                                (concat (plist-get prior :heading) " requested"))))))))
 
+(defun emacsvox-eat--tmux-pane-closed (prior origin location icon)
+  "Describe one pane disappearing since PRIOR at ORIGIN, with LOCATION and ICON."
+  (when-let* (((equal (caar origin) (car location)))
+              (count (emacsvox-eat--tmux-pane-count location))
+              ((equal (plist-get prior :panes) (1+ count))))
+    (let ((region (if (= count 1) "One pane"
+                    (emacsvox-eat--region-name (nth 1 location) (nth 2 location) 'tmux))))
+      (list 'tmux-position (concat "Pane closed. " region
+                                   (when-let* ((name (nth 4 location))) (concat ", " name)))
+            icon))))
+
+(defun emacsvox-eat--tmux-number-result (prior key origin view outer)
+  "Orient the listener when KEY dismissed PRIOR without changing panes.
+Report only the position confirmed by VIEW in OUTER relative to ORIGIN."
+  (when-let* (((integerp key)) ((<= ?0 key ?9))
+              (after (emacsvox-eat--window-locations view outer t))
+              (location (car after))
+              ((equal (seq-take (car origin) 3) (seq-take location 3))))
+    (let* ((indices (plist-get prior :indices))
+           (index (char-to-string key))
+           (missing (and indices (not (member index indices))))
+           (position (unless (equal (nth 1 location) (nth 2 location))
+                       (emacsvox-eat--region-name (nth 1 location) (nth 2 location) 'tmux))))
+      (list 'tmux-position
+            (string-join
+             (delq nil (list (cond (missing (concat "Pane " index " not displayed"))
+                                   ((equal index (plist-get prior :active)) (concat "Pane " index))
+                                   (t (concat "Pane " index " requested")))
+                             position (nth 4 location))) ", ")
+            (if missing 'warn-user 'select-object)))))
+
+(defun emacsvox-eat--tmux-destination (location session)
+  "Name the active window at LOCATION, including its SESSION when needed."
+  (pcase-let ((`((tmux ,name ,number) ,window ,bounds ,dividers ,title ,regions) location))
+    (list 'tmux-position
+          (string-join
+           (delq nil (list (when session (concat "Session " name))
+                           (concat (if session "window " "Window ") number) title
+                           (cond ((eq dividers 'zoomed) "zoomed")
+                                 ((not (equal window bounds))
+                                  (or (cadr (assoc bounds regions))
+                                      (emacsvox-eat--region-name window bounds 'tmux)))))) ", ")
+          'select-object)))
+
 (defun emacsvox-eat--tmux-control-result (control prior key origin view outer)
   "Report CONTROL or the verified return from PRIOR after KEY.
 Compare ORIGIN with the destination VIEW within OUTER before naming
@@ -297,6 +638,12 @@ the result of a destructive command."
   (cond
    ((eq (plist-get control :kind) 'confirm)
     (list 'tmux-question (plist-get control :text) 'ask-short-question))
+   ((plist-get control :unconfirmed) (list 'tmux-request (plist-get control :text)))
+   ((memq (plist-get control :kind) '(numbers clock))
+    (list 'tmux-control (plist-get control :text) (if (eq (plist-get control :kind) 'clock) 'time 'item)))
+   ((eq (plist-get prior :kind) 'clock) (list 'tmux-control "Clock closed" 'close-object))
+   ((eq (plist-get prior :kind) 'numbers)
+    (emacsvox-eat--tmux-number-result prior key origin view outer))
    ((plist-get control :field)
     (cond
      ((not (eq (plist-get control :kind) (plist-get prior :kind)))
@@ -304,9 +651,33 @@ the result of a destructive command."
      ((memq key '(up down ?\C-p ?\C-n ?\t tab))
       (list 'tmux-control (plist-get control :field) 'item))))
    ((and control (eq (plist-get control :kind) (plist-get prior :parent)))
-    (if (memq key '(?\C-g ?\e escape ?\C-c))
-        (list 'tmux-cancelled "Cancelled" 'close-object)
+    (if (or (memq key '(?\C-g ?\e escape ?\C-c))
+            (and (eq (plist-get prior :kind) 'confirm) (memq key '(?n ?N))))
+        (list 'tmux-cancelled "Cancelled" (if (memq key '(?n ?N)) 'n-answer 'close-object))
       (list 'tmux-control (plist-get control :text) 'item)))
+   ((assq (plist-get control :kind) emacsvox-eat--tmux-lists)
+    (emacsvox-eat--tmux-list-result control prior key outer))
+   ((assq (plist-get prior :kind) emacsvox-eat--tmux-lists)
+    (let* ((after (emacsvox-eat--window-locations view outer t))
+           (destination (car after))
+           (change (emacsvox-eat--window-change origin after))
+           (session-change (not (equal (cadar destination) (cadr (caar origin))))))
+      (cond
+       ((and (memq (plist-get prior :kind) '(windows sessions))
+             (eq (caar destination) 'tmux) (equal (cadar origin) (cadr destination))
+             (or session-change (memq key '(?\r ?\n return)) (and (integerp key) (<= ?0 key ?9))))
+        (emacsvox-eat--tmux-destination
+         destination (or session-change (eq (plist-get prior :kind) 'sessions))))
+       ((and (eq (plist-get prior :kind) 'pane-menu)
+             (or (eq key ?X) (and (memq key '(?\r ?\n return)) (equal (plist-get prior :item) "Kill")))
+             (emacsvox-eat--tmux-pane-closed prior origin (car after) 'close-object)))
+       (change (list (car change) (cdr change) 'select-object))
+       ((and after (memq key '(?q ?\e escape ?\C-g ?\C-c)))
+        (list 'tmux-control (concat (plist-get prior :title) " closed") 'close-object))
+       ((and after (eq (plist-get prior :kind) 'buffers)
+             (or (memq key '(?\r ?\n return ?p ?P)) (and (integerp key) (<= ?0 key ?9))))
+        (list 'tmux-request "Paste requested"))
+       (after (list 'tmux-control (concat (plist-get prior :title) " closed") 'close-object)))))
    ((assq (plist-get control :kind) emacsvox-eat--tmux-scroll-views)
     (emacsvox-eat--tmux-scroll-result control prior key))
    ((and (assq (plist-get prior :kind) emacsvox-eat--tmux-scroll-views)
@@ -317,20 +688,13 @@ the result of a destructive command."
     (let* ((after (emacsvox-eat--window-locations view outer t))
            (location (car after))
            (change (emacsvox-eat--window-change origin after))
-           (count (emacsvox-eat--tmux-pane-count location))
            (icon (pcase key (?y 'y-answer) ((or ?n ?N) 'n-answer) (_ 'close-object))))
       (cond
        ((not (eq (caar location) 'tmux)) nil)
        ((memq key '(?n ?N ?\e escape ?\C-g))
         (list 'tmux-cancelled "Cancelled" icon))
-       ((and (eq key ?y) (equal (caar origin) (car location))
-             (equal (plist-get prior :target) "pane")
-             count (equal (plist-get prior :panes) (1+ count)))
-        (let ((region (if (= count 1) "One pane"
-                        (emacsvox-eat--region-name (nth 1 location) (nth 2 location) 'tmux))))
-          (list 'tmux-position (concat "Pane closed. " region
-                                       (when-let* ((name (nth 4 location))) (concat ", " name)))
-                icon)))
+       ((and (eq key ?y) (equal (plist-get prior :target) "pane")
+             (emacsvox-eat--tmux-pane-closed prior origin location icon)))
        (change (list (car change) (cdr change) icon))
        (t (list 'tmux-control "Confirmation closed" icon)))))))
 
@@ -353,10 +717,7 @@ the result of a destructive command."
       (cond
        ((not (equal (caar origin) (car location)))
         (when (eq command 'session)
-          (list 'tmux-position
-                (string-join (delq nil (list (concat "Session " (cadr (car location)))
-                                             (concat "window " (caddar location)) (nth 4 location))) ", ")
-                'select-object)))
+          (emacsvox-eat--tmux-destination location t)))
        ((eq command 'mark)
         (let ((before (plist-get request :mark))
               (after (emacsvox-eat--tmux-mark (or outer view))))
@@ -371,6 +732,36 @@ the result of a destructive command."
                       (emacsvox-eat--tmux-dimensions location))
               (if (memq command '(resize layout)) 'window-resize 'select-object)))))))
 
+(defun emacsvox-eat--tmux-exit (screen request)
+  "Describe a shell return in SCREEN after a delivered tmux REQUEST.
+Use only the last visible result, allowing a wrapped job command.
+Never include job arguments, earlier shell output or the paste buffer."
+  (let ((command (plist-get request :command))
+        (kind (plist-get (plist-get request :control) :kind)))
+    (when (or (memq command '(detach suspend))
+              (memq kind '(confirm pane-menu window-menu sessions clients windows)))
+      (let* ((rows (plist-get screen :rows))
+             (cursor (plist-get screen :cursor-row))
+             (y (max 0 (if (string-prefix-p "[" (or (nth cursor rows) "")) cursor (1- cursor))))
+             (width (car (plist-get screen :size)))
+             (line (string-trim-right (or (nth y rows) ""))))
+        (cond
+         ((equal line "[exited]")
+          (list "tmux exited" (if (and (eq kind 'confirm) (eq (plist-get request :key) ?y))
+                                  'y-answer 'close-object)))
+         ((string-match-p (rx string-start "[detached" (optional " (from session " (+ nonl) ")")
+                              "]" string-end) line)
+          (list "tmux detached" 'close-object))
+         ((eq command 'suspend)
+          (while (and (> y 0) (< (- cursor y) 4)
+                      (= (string-width (nth (1- y) rows)) width))
+            (setq line (concat (nth (cl-decf y) rows) line)))
+          (if (string-match-p (rx string-start "[" (+ digit) "]" (optional (any "+-")) (+ blank)
+                                  (or "Stopped" "Suspended") (+ blank) "tmux" (or blank string-end)) line)
+              (list "tmux suspended" 'close-object)
+            (list "Suspend requested")))
+         ((eq command 'detach) (list "Detach requested")))))))
+
 (defun emacsvox-eat--tmux-feedback (origin view outer unchanged request)
   "Describe the settled VIEW in OUTER relative to ORIGIN.
 Prefer the rendered effect to an acknowledgement of REQUEST.  Only
@@ -380,21 +771,23 @@ an UNCHANGED screen can justify a single-pane reply."
          (key (plist-get request :key))
          (command (plist-get request :command))
          (notice (plist-get view :tmux-notice)))
-    (or (and notice (list 'tmux-window-notice
-                          (or (and (eq (nth 3 notice) 'help) (emacsvox-eat--tmux-binding-line (nth 2 notice)))
-                              (nth 2 notice))
-                          (nth 3 notice)))
+    (or (and notice (not (equal (plist-get request :serial) emacsvox-eat--update-serial))
+             (list 'tmux-window-notice
+                   (or (and (eq (nth 3 notice) 'help) (emacsvox-eat--tmux-binding-line (nth 2 notice)))
+                       (nth 2 notice))
+                   (nth 3 notice)))
         (emacsvox-eat--tmux-control-result control prior key origin view outer)
         (emacsvox-eat--tmux-command-result request origin view outer)
         (when-let* ((change (emacsvox-eat--window-feedback
                              origin view outer (and unchanged (eq command 'cycle)))))
           (list (car change) (cdr change)
                 (when (eq (car change) 'tmux-position)
-                  (if (eq command 'split) 'open-object 'select-object))))
-        (when (and command (not (eq command 'cycle))
-                   (or unchanged (plist-get request :notice)
+                  (pcase command ('split 'open-object) ('zoom 'window-resize) (_ 'select-object)))))
+        (when (and (plist-get request :label)
+                   (or prior unchanged (plist-get request :notice)
                        (memq command '(mark refresh paste delete-buffer pan rotate swap layout resize reset-pan)))
-                   (equal (caar origin) (caar (emacsvox-eat--window-locations view outer))))
+                   (equal (caar origin) (or (plist-get control :window)
+                                            (caar (emacsvox-eat--window-locations view outer)))))
           (list 'tmux-request (concat (plist-get request :label) " requested"))))))
 
 (provide 'emacsvox-eat-tmux)

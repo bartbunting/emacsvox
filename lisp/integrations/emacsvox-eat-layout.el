@@ -619,14 +619,12 @@ can result from moving an existing divider."
 (defun emacsvox-eat--window-feedback (origin view outer cycle)
   "Describe a settled move from ORIGIN into VIEW within OUTER.
 CYCLE requests the single-pane response only for an unchanged display."
-  (if-let* ((notice (plist-get view :tmux-notice)))
-      (cons 'tmux-window-notice (nth 2 notice))
-    (let* ((destination (emacsvox-eat--window-locations view outer t))
-           (window (car destination)))
-      (or (emacsvox-eat--window-change origin destination)
-          (when (and cycle window (equal (caar origin) (car window))
-                     (equal (nth 3 window) '(0 . 0)))
-            (cons 'tmux-position (string-join (delq nil (list "Only one pane" (nth 4 window))) ", ")))))))
+  (let* ((destination (emacsvox-eat--window-locations view outer t))
+         (window (car destination)))
+    (or (emacsvox-eat--window-change origin destination)
+        (when (and cycle window (equal (caar origin) (car window))
+                   (equal (nth 3 window) '(0 . 0)))
+          (cons 'tmux-position (string-join (delq nil (list "Only one pane" (nth 4 window))) ", "))))))
 
 (defun emacsvox-eat--inactive-refresh-p (before old new)
   "Whether only the surroundings changed from BEFORE while OLD became NEW.

@@ -351,6 +351,7 @@ Use fixed descriptions and visible window numbers.  Omit titles,
 session names and application text."
   (let* ((screen emacsvox-eat--screen-snapshot)
          (vim (eq emacsvox-eat-application-profile 'vim))
+         (control (plist-get screen :tmux-control))
          (alternate (plist-get screen :alternate-screen))
          (layout (plist-get screen :layout))
          (area (and (plist-get screen :size) (emacsvox-eat--application-area screen)))
@@ -365,7 +366,7 @@ session names and application text."
            ((null screen) "No retained screen")
            (direct "Direct EAT")
            (locations (mapconcat #'emacsvox-eat--location-description (reverse locations) " inside "))
-           ((plist-get screen :tmux-control) "tmux controls")
+           (control "tmux controls")
            ((eq (caar layout) 'multiplexer) "Multiplexer controls")
            ((eq (caar layout) 'uncertain) "Layout uncertain")
            ((eq (or (caar layout) (car (plist-get area :window))) 'tmux) "tmux")
@@ -374,7 +375,10 @@ session names and application text."
            (t "Main screen")))
          (kind
           (cond
-           ((eq (plist-get (plist-get screen :tmux-control) :kind) 'confirm) "Question")
+           (control (or (plist-get control :title) (plist-get control :heading)
+                        (pcase (plist-get control :kind)
+                          ('confirm "Question") ('numbers "Pane numbers") ('clock "Clock")
+                          (_ "Control"))))
            (vim (if emacsvox-eat--vim-suspended "Waiting for editor evidence" "Editor"))
            ((eq (plist-get activity :kind) 'finder) "Finder")
            ((eq (plist-get activity :kind) 'patch) "Git staging")
@@ -390,7 +394,7 @@ session names and application text."
          (why
           (cond
            (emacsvox-eat--interpretation-paused "Terminal speech is paused")
-           ((and (not (plist-get screen :tmux-control)) (memq (caar layout) '(uncertain multiplexer)))
+           ((and (not control) (memq (caar layout) '(uncertain multiplexer)))
             "Active area unavailable")
            ;; Input and requested navigation can speak independently of
            ;; foreground output, verbosity and the alternate output choice.
@@ -408,7 +412,7 @@ session names and application text."
            ;; the expired action before considering the fallback policy.
            ((memq emacsvox-eat--last-decision '(page-incomplete scroll-unconfirmed activity-unconfirmed))
             (emacsvox-eat--decision-description emacsvox-eat--last-decision))
-           ((plist-get screen :tmux-control)
+           (control
             (if emacsvox-eat--alternate-screen-output
                 (emacsvox-eat--decision-description emacsvox-eat--last-decision)
               "Alternate output is off"))

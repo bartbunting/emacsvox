@@ -489,7 +489,11 @@ orientation cue until confirmation, cancellation or the original timeout."
                      emacsvox-eat--automatic-feedback-allowed-p
                      (not (emacsvox-eat--prefer-opening-result-p states diff snapshot)))
             (emacsvox-eat--diagnose-output 'presentation-selected 'screen-transition)
-            (emacsvox-eat--present-alternate-screen-transitions states))
+            (if-let* ((exit (plist-get diff :tmux-exit)))
+                (emacsvox-eat--submit
+                 (car exit) (emacsvox-eat--facts 'command-interaction 'operation-completed)
+                 'state-change (cadr exit))
+              (emacsvox-eat--present-alternate-screen-transitions states)))
           t))
        ((or (plist-get snapshot :activity) (plist-get snapshot :activity-exit)
             (plist-get diff :less-page) (plist-get diff :page-incomplete))
@@ -690,6 +694,10 @@ the terminal still existed instead of consulting its deleted cursor."
                     (plist-put
                      diff :alternate-screen-transitions
                      alternate-screen-transitions)))
+            (when-let* ((tmux-request) (emacsvox-eat--alternate-screen-output)
+                        ((equal alternate-screen-transitions '(nil)))
+                        (exit (emacsvox-eat--tmux-exit snapshot tmux-request)))
+              (setq diff (plist-put diff :tmux-exit exit)))
             (when (and (emacsvox-eat--navigation-intent-current-p navigation)
                        (not (plist-get navigation :ambiguous)))
               (when (and (emacsvox-eat--alternate-editing-p)
@@ -717,6 +725,9 @@ the terminal still existed instead of consulting its deleted cursor."
                                      window-origin snapshot emacsvox-eat--outer-screen
                                      (plist-get diff :unchanged) tmux-request)))
                   (emacsvox-eat--diagnose-output 'presentation-selected (car change))
+                  (when (eq (car change) 'tmux-request)
+                    (setq emacsvox-eat--tmux-request
+                          (emacsvox-eat--tmux-opening-hint tmux-request (caar window-origin))))
                   (if (characterp (cadr change))
                       (emacsvox-speak-this-char (cadr change))
                     (emacsvox-eat--submit

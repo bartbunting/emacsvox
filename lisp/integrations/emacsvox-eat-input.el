@@ -1239,12 +1239,28 @@ padding and a known outer status row.  Require other rows to match."
                 emacsvox-eat--paste-echo (eq emacsvox-eat--output-skip-row-p 'protected)))
        (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p)))
 
+(defun emacsvox-eat--tmux-await-result (origin)
+  "Settle a request from ORIGIN even when tmux sends no redraw.
+Preserve any real screen change already waiting for feedback."
+  (when (and emacsvox-eat-autospeak emacsvox-eat--alternate-screen-output origin
+             (or (null emacsvox-eat--pending-screen-baseline)
+                 (plist-get emacsvox-eat--pending-screen-baseline :tmux-pending)))
+    (setq emacsvox-eat--pending-window-origin origin
+          emacsvox-eat--pending-screen-baseline
+          (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :tmux-pending t)
+          emacsvox-eat--pending-screen-diff (list :unchanged t)
+          emacsvox-eat--pending-automatic-p t
+          emacsvox-eat--pending-follow-live-p t
+          emacsvox-eat--quiescence-started-at (float-time))
+    (emacsvox-eat--schedule-quiescence)))
+
 (defun emacsvox-eat--tmux-control-key (control event action count)
   "Remember EVENT sent to CONTROL for a verified edit or navigation.
 ACTION identifies a deletion or submission of COUNT keys.  Never
 record a confirmation answer as field input."
   (when (emacsvox-eat--tmux-input-ready-p count)
-    (let* ((field (and emacsvox-eat--alternate-screen-editing (plist-get control :field)))
+    (let* ((label (emacsvox-eat--tmux-copy-label control event))
+           (field (and emacsvox-eat--alternate-screen-editing (plist-get control :field)))
            (operation
             (when field
               (cond
@@ -1255,8 +1271,9 @@ record a confirmation answer as field input."
                      (emacsvox-eat--record-input event)) 'edit)))))
       (unless (and (eq operation 'edit) (not action)) (setq emacsvox-eat--recent-input nil))
       (setq emacsvox-eat--tmux-request
-            (list :key event :control control :operation operation :edit action :count count
-                  :partial nil :deadline (+ (float-time) emacsvox-eat--navigation-timeout))))))
+            (list :key event :control control :label label :operation operation :edit action :count count
+                  :partial nil :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))
+      (when label (emacsvox-eat--tmux-await-result (plist-get control :origin))))))
 
 (defun emacsvox-eat--tmux-pane-key (event count)
   "Track one successfully delivered EVENT with COUNT copies in a tmux pane.
@@ -1278,21 +1295,12 @@ input, a change of focus or a real result supersedes the request."
                     (label (nth 2 binding))
                     (command (cadr binding)))
           (setq emacsvox-eat--tmux-request
-                (list :key event :command command :label label :notice (plist-get screen :tmux-notice)
+                (list :key event :command command :label label :serial emacsvox-eat--update-serial
+                      :notice (and (plist-get screen :tmux-notice) t)
                       :mark (when (eq command 'mark)
                               (emacsvox-eat--tmux-mark (or emacsvox-eat--outer-screen screen)))
                       :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))
-          (unless (or (not (and emacsvox-eat-autospeak emacsvox-eat--alternate-screen-output))
-                      (and (eq command 'cycle) (not (equal (nth 3 location) '(0 . 0))))
-                      (and emacsvox-eat--pending-screen-baseline
-                           (not (plist-get emacsvox-eat--pending-screen-baseline :tmux-pending))))
-            (setq emacsvox-eat--pending-window-origin origin
-                  emacsvox-eat--pending-screen-baseline (plist-put (copy-sequence screen) :tmux-pending t)
-                  emacsvox-eat--pending-screen-diff (list :unchanged t)
-                  emacsvox-eat--pending-automatic-p t
-                  emacsvox-eat--pending-follow-live-p t
-                  emacsvox-eat--quiescence-started-at (float-time))
-            (emacsvox-eat--schedule-quiescence)))))))
+          (emacsvox-eat--tmux-await-result origin))))))
 
 (defun emacsvox--advice-eat-self-input-around
     (original count &optional event)
