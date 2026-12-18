@@ -1420,8 +1420,7 @@ Fetch if needed, or if refresh is T."
   :type 'directory
   :group 'emacsvox-epub)
 
-(defconst   emacsvox-epub-sqlite
-  (eval-when-compile (executable-find "sqlite3"))
+(defconst emacsvox-epub-sqlite (executable-find "sqlite3")
   "Path to sqlite3.")
 
 (defvar emacsvox-epub-calibre-db
@@ -1447,57 +1446,61 @@ Argument  `where' is a simple SQL where clause."
    where
    (when limit (format "limit %s" limit))))
 
+(defun emacsvox-epub--calibre-pattern (pattern)
+  "Quote apostrophes in PATTERN, retaining the usual LIKE wildcards."
+  (replace-regexp-in-string "'" "''" (downcase pattern) t t))
+
 (defun emacsvox-epub-calibre-query (pattern)
   "Return  search query matching `pattern'.
 Searches for matches in both  Title and Author."
   (emacsvox-epub-calibre-build-query
    (format
     "lower(b.author_sort) LIKE '%%%s%%' OR lower(b.title) LIKE '%%%s%%' "
-    (downcase pattern) (downcase pattern))))
+    (emacsvox-epub--calibre-pattern pattern)
+    (emacsvox-epub--calibre-pattern pattern))))
 
 (defun emacsvox-epub-calibre-title-query (pattern)
   "Return title search query matching `pattern'."
   (emacsvox-epub-calibre-build-query
    (format "lower(b.title) like '%%%s%%' "
-           (downcase pattern))))
+           (emacsvox-epub--calibre-pattern pattern))))
 
 (defun emacsvox-epub-calibre-author-query (pattern)
   "Return author search query matching `pattern'."
   (emacsvox-epub-calibre-build-query
    (format "lower(b.author_sort) like '%%%s%%' "
-           (downcase pattern))))
+           (emacsvox-epub--calibre-pattern pattern))))
 
 (defun emacsvox-epub-calibre-get-results (query)
   "Execute query against Calibre DB, and return parsed results."
-  
-  (let ((fields nil)
-        (result nil)
-        (calibre (get-buffer-create " *Calibre Results *")))
-    (with-current-buffer  calibre
-      (erase-buffer)
-      (setq buffer-undo-list  t)
-      (shell-command
-       (format
-        "%s -list -separator '@@' %s \"%s\" 2>/dev/null"
-        emacsvox-epub-sqlite emacsvox-epub-calibre-db query)
-       calibre)
-      (goto-char (point-min))
-      (while (not (eobp))
-        (setq fields
-              (split-string
-               (buffer-substring-no-properties
-                (line-beginning-position)  (line-end-position))
-               "@@"))
-        (when (= (length fields) 4)
-          (push
-           (make-emacsvox-epub-calibre-record
-            :title (cl-first fields)
-            :author (cl-second fields)
-            :path (cl-third fields)
-            :format (cl-fourth fields))
-           result))
-        (forward-line 1)))
-    result))
+  (let ((sqlite (or (and emacsvox-epub-sqlite
+                         (file-executable-p emacsvox-epub-sqlite)
+                         emacsvox-epub-sqlite)
+                    (executable-find "sqlite3")))
+        (database (expand-file-name emacsvox-epub-calibre-db))
+        (coding-system-for-read 'utf-8-unix)
+        (coding-system-for-write 'utf-8-unix)
+        results)
+    (unless sqlite (user-error "SQLite is unavailable"))
+    (with-temp-buffer
+      ;; Keep the library path and query separate.  SQLite normally
+      ;; creates a new database if the requested file does not exist.
+      (unless (and (file-regular-p database)
+                   (file-readable-p database)
+                   (equal 0 (call-process sqlite nil '(t nil) nil
+                                          "-batch" "-readonly" "-noheader" "-ascii"
+                                          database query)))
+        (user-error "Cannot read Calibre database"))
+      ;; SQLite's ASCII mode uses record and unit separators.  Titles
+      ;; can contain newlines and the literal text @@.
+      (dolist (row (split-string (buffer-string) "\036" t))
+        (pcase (split-string row "\037" nil)
+          (`(,title ,author ,path ,format)
+           (push (make-emacsvox-epub-calibre-record
+                  :title title :author author :path path :format format)
+                 results))
+          (_ (user-error "Cannot read Calibre database")))))
+    results))
 
 ;;;  Add  to bookshelf using calibre search:
 

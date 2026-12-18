@@ -191,6 +191,66 @@
               (should (equal (gethash key saved) metadata)))))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-epub-calibre-search-keeps-names-and-database-paths ()
+  "Search a disposable Calibre library with real SQLite and ordinary punctuation."
+  (skip-unless (executable-find "sqlite3"))
+  (ert-with-temp-directory directory
+    (let* ((emacsvox-epub-calibre-db (expand-file-name "My Library.db" directory))
+           (title "Jane's @@ sign\non sale")
+           (author "O'Brien")
+           (path "Jane/My Book (1)")
+           (sql (concat
+                 "CREATE TABLE books(id INTEGER, title TEXT, author_sort TEXT, path TEXT);"
+                 "CREATE TABLE data(book INTEGER, format TEXT);"
+                 "INSERT INTO books VALUES (1,'Jane''s @@ sign\non sale',"
+                 "'O''Brien','Jane/My Book (1)');"
+                 "INSERT INTO data VALUES (1,'EPUB'), (1,'PDF');")))
+      (should (equal 0 (call-process "sqlite3" nil nil nil emacsvox-epub-calibre-db sql)))
+      (dolist (query (list (emacsvox-epub-calibre-query "@@")
+                           (emacsvox-epub-calibre-query "O'Brien")
+                           (emacsvox-epub-calibre-title-query "Jane's")
+                           (emacsvox-epub-calibre-author-query "o'brien")))
+        (let ((results (emacsvox-epub-calibre-get-results query)))
+          (should-not (file-exists-p (expand-file-name "My" directory)))
+          (should (equal '("EPUB" "PDF")
+                         (sort (mapcar #'emacsvox-epub-calibre-record-format results)
+                               #'string<)))
+          (dolist (result results)
+            (should (equal title (emacsvox-epub-calibre-record-title result)))
+            (should (equal author (emacsvox-epub-calibre-record-author result)))
+            (should (equal path (emacsvox-epub-calibre-record-path result))))))
+      (should-not (emacsvox-epub-calibre-get-results
+                   (emacsvox-epub-calibre-author-query "Jane's"))))))
+
+(ert-deftest emacsvox-epub-calibre-search-reports-unavailable-sqlite ()
+  "An unavailable search program is distinct from no matches."
+  (let ((exec-path nil) (emacsvox-epub-sqlite nil)
+        (emacsvox-epub-calibre-db (expand-file-name "unused" temporary-file-directory)))
+    (should (equal "SQLite is unavailable"
+                   (error-message-string
+                    (should-error (emacsvox-epub-calibre-get-results
+                                   (emacsvox-epub-calibre-query "Ada"))
+                                  :type 'user-error))))))
+
+(ert-deftest emacsvox-epub-calibre-search-keeps-a-missing-database-missing ()
+  "An absent or invalid database gives a distinct error and preserves results."
+  (skip-unless (executable-find "sqlite3"))
+  (ert-with-temp-directory directory
+    (let ((emacsvox-epub-calibre-db (expand-file-name "missing.db" directory))
+          (emacsvox-epub-calibre-results '(previous)))
+      (with-temp-buffer
+        (setq major-mode 'emacsvox-epub-mode)
+        (dolist (invalid '(nil t))
+          (when invalid
+            (with-temp-file emacsvox-epub-calibre-db (insert "Not a database")))
+          (should (equal "Cannot read Calibre database"
+                         (error-message-string
+                          (should-error (funcall-interactively
+                                         #'emacsvox-epub-bookshelf-calibre-search "Jane")
+                                        :type 'user-error))))
+          (should (eq invalid (file-exists-p emacsvox-epub-calibre-db)))
+          (should (equal '(previous) emacsvox-epub-calibre-results)))))))
+
 (ert-deftest emacsvox-epub-bookshelf-cues-belong-to-the-command ()
   "Internal refreshes leave the opening and deletion cues uninterrupted."
   (require 'emacsvox-test-speech)
