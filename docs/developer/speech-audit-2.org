@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =d3df18971= the branch differs from =2c27b7204= in
+integrations. At =3203520bf= the branch differs from =2c27b7204= in
 109 Lisp files, including 61 integrations, and 102 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -81,7 +81,7 @@ Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-The 109 graphical Shell, Comint and Eshell checks passed on Emacs
+The 111 graphical Shell, Comint and Eshell checks passed on Emacs
 30 and 31 and compiled Emacs 31. Two required a graphical frame.
 The command probes compared edits, positions and speech in Bash
 and Eshell, including 120 history and 160 split-line cases on
@@ -4033,13 +4033,27 @@ and shelves with and without a header. Emacs 31 passed all 73 reading
 checks with source and byte-code. Emacs 30 passed 72. The comparison
 with the native DOM text reader requires Emacs 31.
 
+** Calibre library and shelf scans
+
+A space in the Calibre library path could create a second, empty
+database. The reader now opens the configured file read-only and
+distinguishes missing SQLite, an unreadable database and an empty
+search. A failure keeps the last good results. Tests used SQLite
+3.46.1 with apostrophes, newlines and =@@= in metadata. (=1325d4ca9=)
+
+A shelf scan could import a backup, skip =Book.EPUB= or try to read
+a directory as a book. A damaged book could leave earlier additions
+in memory even though the shelf still looked empty. Add, remove and
+refresh now check the file type and extension. Recursive scans keep
+line breaks in filenames. The shelf changes only after all the new
+books have been read. (=3203520bf=)
+
 ** Calibre checks to finish
 
-With SQLite 3.46.1 a search reported four additions for one new
-book. A repeat reported three for none. A space in the library path
-could create a database with a shorter name. Test an apostrophe in an
-author, a title containing =@@=, absent databases, empty searches and
-Return at both ends of the first result. Use a disposable library.
+A search reported four additions for one new book. A repeat reported
+three for none. Compare the counts with the saved shelf. Check slash
+after an empty search, reopening the list and Return at both ends of
+a result row. Use a disposable library.
 
 ** Acting at the end of a shelf row
 
@@ -4856,24 +4870,40 @@ mail database, with one and two speech connections. They covered
 switching windows and frames, returning, killing the search buffer,
 empty searches, failures and all four completion settings.
 
-** Notmuch checks to finish
+** A delayed search in Recent Feedback
 
-Recent Feedback can identify a delayed count with the buffer you
-switched to. An actual search buffer name can include the query.
-Check the source labels in Recent Feedback and diagnostics separately
-from spoken content.
+A delayed count or failure could name a buffer you switched to.
+The source is now the search buffer. Its name can include a query
+in Recent Feedback and optional diagnostics. The spoken notice
+omits the query. Tests also checked masking of protected names.
+All 182 graphical tests and 81 delayed cases passed on both versions
+and compiled Emacs 31. With separate speech connections, the count
+can reach its connection before the selected row. Listen for overlap.
+(=fe4cf4390=)
+
+** Processing a Notmuch Tree result in order
+
+If another result arrived during the first preview, the next thread
+could appear before the first thread's replies. An early process exit
+could put the end marker above the replies and hang Emacs. The tree
+now handles further results and the final marker in order after the
+current thread. The ordinary process sentinel still collects errors.
+(=8251f1e81=)
+
+Recheck after upgrading Notmuch. Run plain Notmuch in a separate
+Emacs with a timeout. Insert two threads of three messages in two
+chunks. Wait in =notmuch-tree-show-message-in= while the second
+chunk and the exit arrive. With =20261128.1533= on Emacs 30 and 31,
+25 milliseconds could reproduce the early exit. Retire the workaround
+when both threads reliably stay together and one end marker follows
+all six messages. Tests also covered early and late errors.
+
+** Notmuch checks to finish
 
 Tree can stay silent at a boundary and after opening another thread.
 Check the end marker, a blank final line, scrolling the message window
 and leaving split view. Notmuch can insert a citation after Message
 announces an empty body. Compare the reply with the finished draft.
-
-Plain Notmuch =20261128.1533= can hang when the process exits during
-the first split view. In a disposable three-message thread on Emacs 30
-and 31, waiting 25 milliseconds in =notmuch-tree-show-message-in=
-let the sentinel kill the parse buffer and insert the end marker
-before the replies. A longer wait reproduced the hang. Use a timeout
-in a separate process when checking this after upgrades.
 
 * Shell and other Comint buffers
 
@@ -5001,18 +5031,25 @@ the split. A read-only buffer could get the same confirmation.
 Speech now follows the completed edit and reads the line you
 just finished. (=5730ec3cd=)
 
+** Partial Shell output
+
+When narrowing hides part of the result or prompt, clearing could
+move output into a draft or put the notice after the prompt. Now
+you hear “Widen to clear output” and keep the buffer and kill ring
+intact. Review still reads the accessible text. Tests covered 227
+Bash cases on each version and compiled Emacs 31. (=cbc02a9d4=)
+
+While an Eshell command was running, review, marking and clearing
+could omit the last chunk. All three commands include the output
+received so far. Tests covered 109 Eshell commands per run, including
+a clear followed by further output. (=36173b575=)
+
 ** History and input checks to finish
 
-Widen before clearing Shell output. When narrowing hides part of the
-prompt or result, plain Comint can move output into your draft. This
-happened on Emacs 30 and 31. Decide how to handle a clipped range.
-Bash can send identical bytes for output and an indirect change to
-a longer prompt ending with the previous prompt.
-
-While an Eshell command is running, the prompt module can put the
-end of the result before the latest output chunk. Check whether to
-include that chunk for review, marking and clearing. Listen separately
-for interruption, the returned draft and the timing of the exit cue.
+Bash can send identical bytes for output followed by a familiar
+prompt and an indirect change to a longer prompt with the same
+ending. Check custom prompts and slow output. Listen for interruption,
+the returned draft and the timing of the exit cue.
 
 ** Prompt after a command
 
