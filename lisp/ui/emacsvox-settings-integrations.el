@@ -231,7 +231,7 @@ A nil group denotes a focused menu with buffer-only controls.")
 
 (defconst emacsvox-settings-integrations--eat-options
   '(emacsvox-eat-autospeak emacsvox-eat-monitor-background-output
-    emacsvox-eat-prompt-feedback emacsvox-eat-verbosity)
+    emacsvox-eat-prompt-feedback emacsvox-eat-verbosity emacsvox-eat-running-output)
   "Terminal options saved only by the EAT menu's explicit Save action.")
 (defun emacsvox-settings-integrations--eat-source ()
   "Return the terminal owned by the captured EAT buffer or frozen review."
@@ -253,6 +253,7 @@ A nil group denotes a focused menu with buffer-only controls.")
               (pcase value
                 ('t "on") ('nil "off") ('earcon "ready cue")
                 ('text "read prompt")
+                ('groups "short groups") ('latest "latest line") ('all "all lines in order")
                 ((and 'automatic (guard (eq variable 'emacsvox-eat--profile-choice)))
                  (concat "Automatic, using " (emacsvox-settings-integrations--eat-reader source)))
                 (_ value))))))
@@ -318,6 +319,11 @@ Save defaults omits this choice."
     (prompt emacsvox-eat-prompt-feedback "Prompt feedback"
             emacsvox-settings-integrations--eat-prompt
             (earcon "Ready cue") (text "Read prompt") (silent "Silent"))
+    (running emacsvox-eat-running-output "Running output"
+             emacsvox-settings-integrations--eat-running
+             (groups "Short groups, read up to eight new lines at a time")
+             (latest "Latest line, give occasional updates without a backlog")
+             (all "All lines in order, speech can fall behind"))
     (detail emacsvox-eat-verbosity "Automatic feedback detail"
             emacsvox-settings-integrations--eat-detail
             (terse "Terse: retain routine output for review")
@@ -371,6 +377,15 @@ Save defaults omits this choice."
   "Choose how much automatic terminal output to hear."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'detail))
+(defun emacsvox-settings-integrations--eat-running ()
+  "Choose how to read new lines while a command runs in this terminal.
+Use foreground speech at normal or verbose detail.  Recognised tmux
+and GNU Screen windows also need alternate-screen output.  Progress
+bars stay quiet.  Even All lines has a safety limit on large bursts.
+Prompts and questions keep their own feedback.  Save defaults includes
+this choice."
+  (interactive)
+  (emacsvox-settings-integrations--eat-choose 'running))
 (defun emacsvox-settings-integrations--eat-prompt ()
   "Choose a cue, text or silence for ready prompts in this terminal.
 With foreground speech on, this applies to shell integration and
@@ -430,14 +445,16 @@ confirmed prompt returns, including after clear."
                    :scope (emacsvox-aural-menu--context)))
 
 (defun emacsvox-settings-integrations--eat-save ()
-  "Save these four terminal values as defaults through Customize."
+  "Save foreground speech, monitoring, prompts, detail and running output.
+Terminals with local overrides keep them.  This leaves the application
+profile and both alternate-screen choices unchanged."
   (interactive)
   (let* ((source (emacsvox-settings-integrations--eat-source))
          (values (mapcar (lambda (option) (cons option (buffer-local-value option source)))
                          emacsvox-settings-integrations--eat-options)))
     (dolist (entry values) (customize-save-variable (car entry) (cdr entry))))
   (emacsvox-transient--submit-text
-   "Saved four EAT defaults; terminals without local overrides inherit them"
+   "Saved five EAT defaults. Terminals without local overrides inherit them"
    (emacsvox-transient--menu-facts 'eat-defaults 'command-menu-value-changed)
    'state-change 'save-object))
 (defun emacsvox-settings-integrations--eat-custom ()
@@ -471,6 +488,10 @@ confirmed prompt returns, including after clear."
                     'emacsvox-eat-verbosity "Automatic feedback detail"))
     emacsvox-settings-integrations--eat-detail
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
+   ("r" (lambda () (emacsvox-settings-integrations--eat-label
+                    'emacsvox-eat-running-output "Running output"))
+    emacsvox-settings-integrations--eat-running
+    :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("a" (lambda () (emacsvox-settings-integrations--eat-label
                     'emacsvox-eat--profile-choice "Application profile"))
     emacsvox-settings-integrations--eat-profile
@@ -486,7 +507,7 @@ confirmed prompt returns, including after clear."
   ["Defaults and advanced settings"
    ("c" "Line and boundary cues, including Vim words (global)" emacsvox-aural-menu-line-cues
     :transient transient--do-stack)
-   ("w" "Save speech, monitoring, prompt and detail defaults" emacsvox-settings-integrations--eat-save
+   ("w" "Save speech, monitoring, prompt, detail and running output defaults" emacsvox-settings-integrations--eat-save
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
    ("A" "Advanced EAT settings (Customize)" emacsvox-settings-integrations--eat-custom
     :transient transient--do-suspend)]

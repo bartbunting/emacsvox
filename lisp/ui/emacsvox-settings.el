@@ -95,6 +95,7 @@
     ("EAT background cues and unread count" emacsvox-settings-integrations emacsvox-settings-integrations--eat "b")
     ("EAT prompt feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "p")
     ("EAT automatic feedback detail" emacsvox-settings-integrations emacsvox-settings-integrations--eat "d")
+    ("EAT running output" emacsvox-settings-integrations emacsvox-settings-integrations--eat "r")
     ("EAT application profile" emacsvox-settings-integrations emacsvox-settings-integrations--eat "a")
     ("EAT editing on alternate screens (tmux)" emacsvox-settings-integrations emacsvox-settings-integrations--eat "t")
     ("EAT output on alternate screens" emacsvox-settings-integrations emacsvox-settings-integrations--eat "o")
@@ -209,6 +210,7 @@
   '(("Capitalisation indication and camel case" "Capitalization indication and camel case")
     ("Agent processing start and finish cues" "Agent processing lifecycle cues")
     ("EAT application profile" "EAT Vim profile" "EAT Terminal profile" "EAT automatic profile")
+    ("EAT running output" "terminal progress" "short groups" "latest line" "all lines in order")
     ("EAT editing on alternate screens (tmux)" "GNU Screen editing" "tmux editing" "dialogue field editing")
     ("EAT output on alternate screens" "terminal panes" "pane changes" "window changes"
      "GNU Screen output" "less pages"

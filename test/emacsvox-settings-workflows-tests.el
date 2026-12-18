@@ -1242,6 +1242,18 @@
         (should (string-match-p "Automatic feedback detail: verbose" (car spoken)))
         (execute-kbd-macro (kbd "d 1 d 2"))
         (should (eq (buffer-local-value 'emacsvox-eat-verbosity source) 'normal))
+        (execute-kbd-macro (kbd "r"))
+        (should (string-match-p "Short groups.*selected" (car spoken)))
+        (execute-kbd-macro (kbd "<down>"))
+        (should (string-match-p "Latest line" (car spoken)))
+        (should (eq (buffer-local-value 'emacsvox-eat-running-output source) 'groups))
+        (execute-kbd-macro (kbd "RET"))
+        (should (equal (car spoken) "Running output: latest line"))
+        (should (eq (buffer-local-value 'emacsvox-eat-running-output source) 'latest))
+        (execute-kbd-macro (kbd "r 3"))
+        (should (eq (buffer-local-value 'emacsvox-eat-running-output source) 'all))
+        (execute-kbd-macro (kbd "r 1"))
+        (should (eq (buffer-local-value 'emacsvox-eat-running-output source) 'groups))
         (execute-kbd-macro (kbd "t"))
         (should (string-match-p "Automatic.*selected" (car spoken)))
         (execute-kbd-macro (kbd "<down>"))
@@ -1299,14 +1311,14 @@
                                   emacsvox-aural-submission-interruption-policy)
                             submissions))
                     nil)))
-         (dolist (key '("s" "b" "p 2" "d 3" "t 2" "o 2"))
+         (dolist (key '("s" "b" "p 2" "d 3" "r 2" "t 2" "o 2"))
            (setq submissions nil)
            (execute-kbd-macro (kbd key))
            (should (= (length submissions) 1))
            (should (equal (cdar submissions) '(main replaceable speaker lane)))))))))
 
 (ert-deftest emacsvox-settings-integrations-eat-save-is-explicit ()
-  "Only Save persists the terminal's four choices, retaining other local overrides."
+  "Only Save persists the terminal's defaults, retaining other local overrides."
   (skip-unless (require 'eat nil t))
   (require 'emacsvox-eat)
   (emacsvox-test--with-settings
@@ -1321,25 +1333,27 @@
               (setq-local emacsvox-eat-autospeak nil
                           emacsvox-eat-monitor-background-output t
                           emacsvox-eat-prompt-feedback 'earcon
-                          emacsvox-eat-verbosity 'verbose))
+                          emacsvox-eat-verbosity 'verbose
+                          emacsvox-eat-running-output 'latest))
             (with-current-buffer other
               (eat-mode)
               (setq-local emacsvox-eat-autospeak t
                           emacsvox-eat-monitor-background-output nil
                           emacsvox-eat-prompt-feedback 'silent
-                          emacsvox-eat-verbosity 'terse))
+                          emacsvox-eat-verbosity 'terse
+                          emacsvox-eat-running-output 'all))
             (execute-kbd-macro (kbd "j a E A T SPC t e r m i n a l s RET"))
             (should (eq (oref transient--prefix command) 'emacsvox-settings-integrations--eat))
             (should-not (file-exists-p custom-file))
             (execute-kbd-macro (kbd "w"))
-            (should (equal (mapcar #'default-value options) '(nil t earcon verbose)))
+            (should (equal (mapcar #'default-value options) '(nil t earcon verbose latest)))
             (should (equal (mapcar (lambda (option) (buffer-local-value option other)) options)
-                           '(t nil silent terse)))
+                           '(t nil silent terse all)))
             (should (file-exists-p custom-file))
             ;; Reload the saved defaults after replacing them, as on startup.
             (dolist (entry defaults) (set-default (car entry) (cdr entry)))
             (load custom-file nil t)
-            (should (equal (mapcar #'default-value options) '(nil t earcon verbose)))
+            (should (equal (mapcar #'default-value options) '(nil t earcon verbose latest)))
             (execute-kbd-macro (kbd "q"))
             (with-selected-window transient--window
               (should (equal (oref (button-get (button-at (point)) 'button-data) key) "a"))))
@@ -1362,7 +1376,9 @@
             (with-current-buffer source
               (emacsvox-eat-review-mode)
               (setq-local emacsvox-eat-review--source-buffer terminal))
-            (execute-kbd-macro (kbd "j c s p 2 t 2 o 2"))
+            (execute-kbd-macro (kbd "j c s p 2 t 2 o 2 r 3"))
+            (should (eq (buffer-local-value 'emacsvox-eat-running-output terminal) 'all))
+            (should-not (local-variable-p 'emacsvox-eat-running-output source))
             (should (eq (buffer-local-value 'emacsvox-eat--alternate-screen-output terminal) t))
             (should-not (local-variable-p 'emacsvox-eat--alternate-screen-output source))
             (should (eq (buffer-local-value 'emacsvox-eat--alternate-screen-editing terminal) t))
@@ -1445,6 +1461,19 @@
                       'emacsvox-settings-integrations--eat-output)))
         (should (eq (buffer-local-value 'emacsvox-eat--alternate-screen-editing source) 'automatic))
         (should (eq (buffer-local-value 'emacsvox-eat--alternate-screen-output source) 'automatic))))))
+
+(ert-deftest emacsvox-settings-integrations-eat-running-search ()
+  "Find running output by effect and cancel without changing the terminal."
+  (skip-unless (require 'eat nil t))
+  (require 'emacsvox-eat)
+  (emacsvox-test--with-settings
+    (with-current-buffer source (eat-mode))
+    (execute-kbd-macro (vconcat (kbd "/") "terminal progress" (kbd "RET")))
+    (should (eq (emacsvox-test--menu-focused-command)
+                'emacsvox-settings-integrations--eat-running))
+    (execute-kbd-macro (kbd "RET <down> q"))
+    (should (eq (buffer-local-value 'emacsvox-eat-running-output source) 'groups))
+    (should-not (file-exists-p custom-file))))
 
 (ert-deftest emacsvox-settings-integrations-eat-output-search ()
   "Finding output feedback focuses the switch without enabling or saving it."
