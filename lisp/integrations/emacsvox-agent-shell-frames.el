@@ -38,6 +38,10 @@
 (declare-function tts-stop "tts-speak" (&optional all))
 (declare-function tts-notify-process "tts-speak" ())
 (declare-function emacsvox-agent-shell--viewport-session-buffer "emacsvox-agent-shell-presentation" (buffer))
+(declare-function emacsvox-agent-shell--session-in-window-p "emacsvox-agent-shell-presentation" (shell-buffer window))
+(declare-function emacsvox-agent-shell--session-focused-p "emacsvox-agent-shell-presentation" (&optional buffer))
+(declare-function emacsvox-agent-shell--limit-automatic-content
+                  "emacsvox-agent-shell-presentation" (text facts &optional inspection-hint))
 
 (defvar-local emacsvox-agent-shell--speech-subscribers nil)
 (defvar emacsvox-agent-shell--speech-audience nil)
@@ -55,11 +59,22 @@ A non-nil return means the transport owns playback. A nil TEXT resolves KEY.")
                                              (or buffer (current-buffer)))
            when (frame-live-p frame) collect (cons frame (emacsvox-frame-speech-endpoint frame))))
 
+(defun emacsvox-agent-shell--focused-first (audience source)
+  "Prefer frames showing SOURCE when subscribers share a speech destination."
+  (if (not (cdr audience)) audience
+    (cl-loop for entry in audience
+             for frame = (car entry)
+             when (and (frame-live-p frame)
+                       (emacsvox-agent-shell--session-in-window-p source (frame-selected-window frame)))
+             collect entry into focused
+             else collect entry into others
+             finally return (append focused others))))
+
 (defun emacsvox-agent-shell--each-destination (audience deliver &optional eligible)
   "Call DELIVER once per speech destination with an eligible frame in AUDIENCE.
 When supplied, ELIGIBLE runs in each frame with the source buffer current."
   (let ((source (current-buffer)) (emacsvox-agent-shell--speech-audience nil) seen)
-    (dolist (entry audience)
+    (dolist (entry (emacsvox-agent-shell--focused-first audience source))
       (let ((frame (car entry)) (endpoint (cdr entry)))
         (when (and (frame-live-p frame) (buffer-live-p source)
                    (eq endpoint (emacsvox-frame-speech-endpoint frame)))
@@ -126,13 +141,16 @@ When supplied, ELIGIBLE runs in each frame with the source buffer current."
       (funcall original facts occasion icon text policy)
     (emacsvox-agent-shell--each-destination emacsvox-agent-shell--speech-audience
      (lambda (frame)
-       (let* ((urgent (and emacsvox-agent-shell--permission-key (eq policy 'urgent)
+       (let* ((text (if (functionp text) (funcall text (emacsvox-agent-shell--session-focused-p)) text))
+              (urgent (and emacsvox-agent-shell--permission-key (eq policy 'urgent)
                            (memq 'agent-permission-requested (plist-get facts :events))))
               (notify (and urgent (tts-notify-process)))
               (distinct (and notify (not (eq notify tts-speaker-process)))))
-         (unless (and urgent (run-hook-with-args-until-success
-                              'emacsvox-agent-shell-frame-permission-functions
-                              frame emacsvox-agent-shell--permission-key text))
+         (unless (and urgent emacsvox-agent-shell-frame-permission-functions
+                      (run-hook-with-args-until-success
+                       'emacsvox-agent-shell-frame-permission-functions
+                       frame emacsvox-agent-shell--permission-key
+                       (emacsvox-agent-shell--limit-automatic-content text facts)))
            (let ((emacsvox-agent-shell--notification-focus distinct))
              (funcall original facts occasion icon text policy))
            (when distinct
@@ -209,7 +227,9 @@ When supplied, ELIGIBLE runs in each frame with the source buffer current."
    (t (funcall original buffer))))
 
 (defun emacsvox-agent-shell--frame-steering (original &rest args)
-  (when (equal (map-elt (plist-get args :request) :method) "_session/steering")
+  "Keep steering and rename callbacks on the frame that issued the request."
+  (when (member (map-elt (plist-get args :request) :method)
+                '("_session/steering" "session/set_title"))
     (let ((origin (or (emacsvox-frame-speech--origin) 'desktop)))
       (setq args (copy-sequence args))
       (dolist (key '(:on-success :on-failure))

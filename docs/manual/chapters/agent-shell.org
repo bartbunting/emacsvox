@@ -112,13 +112,17 @@ You can add a quotation, source context, dropped files or shell command
 output to a live draft while the agent works, even while browsing with
 /Explicit/ activation. These actions leave the draft unsent and keep you
 in your current mode. If the agent is busy and there is no live prompt,
-Agent Shell offers its queue editor. To interrupt the request, press
-~C-c C-c~. Agent Shell's usual confirmation setting applies.
+Agent Shell offers its queue editor. To stop the turn from the prompt,
+see [[*Recover from interruption or failure][Recover from interruption or failure]].
 
 To work in a separate editor, run ~M-x agent-shell-prompt-compose RET~.
 It transfers your draft to the viewport prompt editor, which always
-opens ready for typing. To continue a bulleted or numbered list, press
-~RET~ there or ~C-j~ in an editable inline prompt. You hear the new
+opens ready for typing. If you then start another draft in the idle
+shell, sending from the viewport leaves both drafts in place. Send
+or clear the inline draft before trying again in the viewport.
+
+To continue a bulleted or numbered list, press ~RET~ in the viewport
+editor or ~C-j~ in an editable inline prompt. You hear the new
 bullet or number and its indentation. Use ~TAB~ and ~S-TAB~ to change
 the indentation. Continuing an empty item ends the list. When you
 browse a protected draft, ~TAB~ and ~S-TAB~ still navigate.
@@ -142,19 +146,26 @@ routes, including queueing when the provider does not support steering.
 “Steering sent” confirms dispatch; the agent's acceptance or refusal follows
 separately.
 
-When you use ~M-x agent-shell-prompt-steer~, Emacsvox confirms whether the
-agent accepted the steer, declined it, or started a separate turn.  A separate
-turn is announced as still in progress; it is not reported as complete until
-Agent Shell supplies a completion boundary.  Server-pushed turns, when
-supported by the provider, follow the same completed-response speech policy.
+Use ~M-x agent-shell-prompt-steer~ to give the agent a separate instruction
+while it works. Emacsvox tells you whether the agent accepted the steer,
+declined it or started a separate turn. A separate turn stays in progress
+until Agent Shell reports completion. The same rule applies to turns the
+server starts.
 
 *** Work with queued prompts
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
 
-You can redirect the most recently queued
-prompt into the running turn. Leave the live prompt empty and press ~M-RET~
+Use ~M-x agent-shell-prompt-queue~ to give the agent an instruction for
+the next turn. When the agent is idle, both this command and
+~M-x agent-shell-prompt-steer~ try to start a turn immediately. If you
+have an inline draft, Emacsvox leaves it in place and stops the send.
+Send or clear the draft, then try the separate instruction again. This
+also applies if a steer needs a new turn after the agent finishes work.
+
+To redirect the most recently queued prompt into the running turn,
+leave the live prompt empty and press ~M-RET~
 (=agent-shell-submit-override=). With the default queue and steering routes,
 Agent Shell asks before steering that prompt; earlier prompts stay queued.
 Declining leaves the queue unchanged, and a failed send restores the prompt.
@@ -165,15 +176,19 @@ This works while browsing with Explicit input activation and keeps you in
 browse mode. An unsent draft still requires entering edit mode before sending;
 ~M-RET~ does not redirect queued input when the live prompt contains a draft.
 
-Queued prompts announce when they start and how many remain. Recent Agent Shell
-versions merge queued prompts into one turn by default; Emacsvox announces how
-many prompts started together. Set =agent-shell-prompt-queue-merge= to nil to
-send them one turn at a time. After cancellation, Agent Shell asks whether to
-continue with the queue. If you decline, or a failed turn leaves prompts waiting,
-the queue announcement gives its count and the command
-~M-x agent-shell-prompt-queue-resume~. Queue-start feedback
-follows the session's speech level; paused-queue warnings follow
-=emacsvox-agent-shell-signal-processing=.
+When queued prompts start, you hear how many started together and how
+many remain. Agent Shell merges waiting prompts by default. Set
+=agent-shell-prompt-queue-merge= to nil to send them one turn at a time.
+With a persistent prompt, you can keep a draft while the queue runs.
+Without one, a draft pauses the queue. Send or clear the draft before
+resuming.
+
+After cancellation, Agent Shell asks whether to continue with the queue.
+If you decline, or a failed turn leaves prompts waiting, you hear how many
+remain. Use ~M-x agent-shell-prompt-queue-resume~ to continue. The session's
+speech level controls start announcements. The option
+=emacsvox-agent-shell-signal-processing= controls pause warnings after
+cancellation or failure.
 Agent Shell also asks before killing a shell or exiting Emacs when queued
 prompts would be lost. Declining that question keeps the prompts available.
 
@@ -187,10 +202,11 @@ confirmed values.  Background setting announcements identify the session.
 When grouped choices share a name, confirmation includes the group shown by
 Agent Shell's completion menu.
 
-When you switch to a shell buffer, the brief announcement identifies the
-agent and project, followed by a short version of the session title when
-available. If Emacs numbered the original shell buffer, you also hear its
-session number, even after the buffer takes the conversation's title.
+Use ~M-x agent-shell-switch-buffer~ to choose an open session by name.
+When you visit a session, you hear the agent and project, followed by a
+short version of the title when available. If Emacs numbered the original
+shell buffer, you also hear its session number, even after the buffer
+takes the conversation's title.
 
 Use ~M-x emacsvox-agent-shell-speak-header~ for the full session header and title.
 If the agent reports its sign-in state, the header tells you whether you are
@@ -224,8 +240,12 @@ marks and ~t~ reverses them. Each reports the total marked.
 
 Check the marks before pressing ~k~. Agent Shell asks to close all marked
 shells, or just the shell at point if none are marked. Emacsvox reports
-how many closed. From 1.0.8, ~R~ renames the single marked session or,
-with no marks, the session at point. The agent must support renaming.
+how many closed.
+
+From 1.0.8, ~R~ renames the single marked session or, with no marks,
+the session at point. You can also run ~M-x agent-shell-rename-session~
+in the shell or viewport. The agent must support renaming. Once it
+responds, you hear the accepted title or the reason the rename failed.
 
 ** Answer an agent's question
 :PROPERTIES:
@@ -270,11 +290,15 @@ you reach the link. Links in the question text open with ~RET~. Inline
 previews display their contents as source text.
 
 Choose /Submit/ to send the answers. If a required answer is missing,
-you hear what to complete. From Agent Shell 1.0.6, answering a form or
-permission request moves point to the latest remaining request, or to
-the end if none remain. Choosing /Decline/ on a form also interrupts
-the turn in these versions. ~C-c C-c~ interrupts the running request,
-including any pending form.
+you hear what to complete. From Agent Shell 1.0.6, submitting a form or
+granting permission moves point to the latest remaining request, or to
+the end if none remain. When you land on another request, you hear its
+question or operation and the control at point. Check that control
+before pressing ~RET~ again.
+
+On 1.0.6 and later, choosing /Decline/ stops the turn and cancels other
+pending requests. On 1.0.4 and 1.0.5, it declines only the current form.
+Use ~C-c C-c~ to interrupt the running request, including any pending form.
 Use ~M-x agent-shell-elicitation-jump-to-latest-form~ to reach the latest form.
 The next-field and previous-field commands are also available through ~M-x~.
 
@@ -292,10 +316,12 @@ question.
 :DESCRIPTION: Choose session feedback, background disclosure, and automatic limits.
 :END:
 
-The focused session defaults to =response=: completed answers and routine
-completion feedback are presented, while thought, plan, and tool chatter is
-suppressed.  An unfocused session defaults to =notify=: its notification
-names the session but does not disclose response or tool content.
+The focused session defaults to =response=. You hear completed answers
+and completion feedback. Routine thoughts, plans and tool activity stay
+quiet. In the background, the default =notify= announces completion
+using the original session name, including its number. This keeps the
+response, tool output and any title taken from your first prompt out of
+the completion announcement.
 
 #+attr_texinfo: :indic code :compact t
 - full ::
@@ -335,7 +361,9 @@ Both frames now receive new replies according to their own focus. With the
 defaults, a frame showing the conversation reads the answer and a frame
 showing another buffer announces completion. Both receive permission
 requests. Answer once in either frame to clear the request for both.
-Typing, navigation and steering feedback follow the frame where you acted.
+If two subscribed frames share a speaker, you hear a single announcement.
+A frame with the conversation selected takes precedence. Typing,
+navigation and steering feedback follow the frame where you acted.
 Use ~M-x emacsvox-agent-shell-unsubscribe-frame~ in the conversation to
 stop following it from that frame. Closing the frame also ends its subscription.
 
@@ -405,9 +433,11 @@ use the notification lane, leaving navigation speech independent.
 By default, Emacsvox reads up to 2,000 characters in an automatic
 announcement, including responses, tool output, errors and permissions.
 The option =emacsvox-agent-shell-automatic-content-max-characters=
-sets this limit. If Emacsvox shortens an announcement, you hear how
-many characters and lines it omitted and where to read the rest.
-The text in the buffer stays intact.
+sets this limit. A shortened announcement normally tells you how many
+characters and lines were omitted and where to read the rest. If a
+question or permission request cannot fit with that notice, you hear
+a short reminder to review it. The reminder can exceed a very small
+limit and omits the provider's text. The buffer keeps the full request.
 
 Agent Shell itself shortens individual tool output lines longer than
 32,768 characters. It keeps the beginning and end and shows how many
@@ -421,24 +451,30 @@ middle of the line is unavailable even in the buffer.
 :DESCRIPTION: Find and decide a permission request without confusing routine speech.
 :END:
 
-Permission requests are separate from routine speech levels because they can
-block the agent and require a decision.  With
-=emacsvox-agent-shell-speak-permissions= enabled, a request interrupts the
-appropriate speech stream, identifies the session and requested operation, and
-announces its choices.  Provider-controlled descriptions and choice labels are
-bounded, but the actual permission controls remain in Agent Shell.
+With =emacsvox-agent-shell-speak-permissions= enabled, a permission
+request interrupts speech even at =quiet=. In the focused session you
+hear the operation and choices. For example, if two requests both say
+“Bash”, Emacsvox reads the command when the provider supplies it.
+You may also hear a file path or web address. Long descriptions and
+choice labels are shortened. Check the full operation before deciding.
 
-If the provider supplies new operation details after asking permission,
-Emacsvox announces the changed description or input.  Identical updates and
-routine output do not repeat the warning.  The permission controls remain the
-place to inspect and decide the request.
+In the background you hear which session needs permission. Operation
+details and choice labels stay private. If the provider changes the
+operation, you hear the change in the focused session or a reminder
+to review it in the background. Identical updates stay quiet.
 
-If the request belongs to another session, switch to the named buffer.  Use
-~M-x agent-shell-jump-to-latest-permission-button-row~ to find its latest
-permission row, or use Agent Shell's ~TAB~ and ~S-TAB~ item navigation.
-Move among the buttons and press ~RET~, or use a direct choice key displayed
-by Agent Shell.  Choice keys are supplied by Agent Shell and the provider, so
-the visible permission row is authoritative.
+Switch to the named shell and run
+~M-x agent-shell-jump-to-latest-permission-button-row~. You hear the
+operation and the first control, or “No pending permission.” Use ~TAB~
+and ~S-TAB~ to move between controls. Press ~RET~ to activate the
+selected button. You can also use the choice keys Agent Shell displays
+for approval. Listen for another pending request before pressing ~RET~
+again.
+
+On /Reject/, ~RET~ sends the rejection. Even if the button shows
+~C-c C-c~, that key cancels the request without recording a rejection
+or asking for confirmation. Both actions stop the turn and cancel
+other pending requests.
 
 Error blocks remain exceptional feedback rather than routine transcript
 chatter.  Lifecycle error announcements follow
@@ -868,11 +904,16 @@ borders.  Wrapped cell contents remain complete.
 :DESCRIPTION: Interrupt work, inspect the previous response, and recover the session.
 :END:
 
-If a request is taking the wrong path, press ~C-c C-c~ and confirm the
-Agent Shell interrupt.  A failed or interrupted partial response is not cached
-as complete.  Press ~C-c r~ for the preceding completed response, or
-~C-c R~ for its overview.  Read the error block in the transcript for the
-provider's details and edit the live prompt before resubmitting.
+To stop a running turn from the prompt, press ~C-c C-c~ and confirm
+if asked. If you decline, work continues. “Interrupt requested” means
+Agent Shell sent the cancellation. The turn's outcome follows separately.
+On a permission button, [[*Respond to urgent permissions][cancellation skips confirmation]].
+
+Press ~C-c r~ for the last completed answer or ~C-c R~ for its overview.
+A partial reply from an interrupted or failed turn stays out of both
+readings, even if the next turn finishes with only a tool call. Read the
+error block in the transcript for the provider's details and edit the
+live prompt before resubmitting.
 
 If Agent Shell cannot start or restore a session, the transcript becomes
 read-only. Processing feedback announces the reason and the recovery command.

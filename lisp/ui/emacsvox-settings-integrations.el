@@ -946,8 +946,9 @@ Numeric controls accept positive integers or none.")
   (emacsvox-settings-integrations--edit 'emacsvox-settings-integrations--agent-processing))
 
 (defun emacsvox-settings-integrations--agent-automatic-limit ()
-  "Set the automatic speech limit; Shift arrows change it by 100 characters.
-Limit automatic speech length; explicit response inspection stays complete.
+  "Limit automatic speech. Shift arrows change the limit by 100 characters.
+Explicit response inspection stays complete. A short request cue can
+exceed a very small limit so you can find a pending decision.
 Enter a positive character count or none for complete automatic content.
 Provider-controlled permission fields and tool labels remain concise." (interactive)
   (emacsvox-settings-integrations--edit 'emacsvox-settings-integrations--agent-automatic-limit))

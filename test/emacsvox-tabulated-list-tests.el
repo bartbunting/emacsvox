@@ -196,7 +196,10 @@
         (should (= origin (point))))
       (emacsvox-tabulated-list-previous-row)
       (emacsvox-tabulated-list-previous-row)
-      (should (equal (caar spoken) "Engineer")))))
+      (should (equal (caar spoken) "Engineer"))
+      (goto-char (point-max))
+      (emacsvox-tabulated-list-previous-row)
+      (should (equal (caar spoken) "Carol")))))
 
 (ert-deftest emacsvox-tabulated-list-reader-complete-values-and-blank ()
   "Read logical values, including truncated labels and empty final columns."

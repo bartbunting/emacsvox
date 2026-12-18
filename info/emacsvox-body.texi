@@ -9238,13 +9238,17 @@ You can add a quotation@comma{} source context@comma{} dropped files or shell co
 output to a live draft while the agent works@comma{} even while browsing with
 @emph{Explicit} activation. These actions leave the draft unsent and keep you
 in your current mode. If the agent is busy and there is no live prompt@comma{}
-Agent Shell offers its queue editor. To interrupt the request@comma{} press
-@kbd{C-c C-c}. Agent Shell's usual confirmation setting applies.
+Agent Shell offers its queue editor. To stop the turn from the prompt@comma{}
+see @ref{Agent Shell Recovery, , Recover from interruption or failure}.
 
 To work in a separate editor@comma{} run @kbd{M-x agent-shell-prompt-compose @key{RET}}.
 It transfers your draft to the viewport prompt editor@comma{} which always
-opens ready for typing. To continue a bulleted or numbered list@comma{} press
-@kbd{@key{RET}} there or @kbd{C-j} in an editable inline prompt. You hear the new
+opens ready for typing. If you then start another draft in the idle
+shell@comma{} sending from the viewport leaves both drafts in place. Send
+or clear the inline draft before trying again in the viewport.
+
+To continue a bulleted or numbered list@comma{} press @kbd{@key{RET}} in the viewport
+editor or @kbd{C-j} in an editable inline prompt. You hear the new
 bullet or number and its indentation. Use @kbd{@key{TAB}} and @kbd{S-@key{TAB}} to change
 the indentation. Continuing an empty item ends the list. When you
 browse a protected draft@comma{} @kbd{@key{TAB}} and @kbd{S-@key{TAB}} still navigate.
@@ -9265,16 +9269,23 @@ routes@comma{} including queueing when the provider does not support steering.
 “Steering sent” confirms dispatch; the agent's acceptance or refusal follows
 separately.
 
-When you use @kbd{M-x agent-shell-prompt-steer}@comma{} Emacsvox confirms whether the
-agent accepted the steer@comma{} declined it@comma{} or started a separate turn.  A separate
-turn is announced as still in progress; it is not reported as complete until
-Agent Shell supplies a completion boundary.  Server-pushed turns@comma{} when
-supported by the provider@comma{} follow the same completed-response speech policy.
+Use @kbd{M-x agent-shell-prompt-steer} to give the agent a separate instruction
+while it works. Emacsvox tells you whether the agent accepted the steer@comma{}
+declined it or started a separate turn. A separate turn stays in progress
+until Agent Shell reports completion. The same rule applies to turns the
+server starts.
 
 @subsection Work with queued prompts
 
-You can redirect the most recently queued
-prompt into the running turn. Leave the live prompt empty and press @kbd{M-@key{RET}}
+Use @kbd{M-x agent-shell-prompt-queue} to give the agent an instruction for
+the next turn. When the agent is idle@comma{} both this command and
+@kbd{M-x agent-shell-prompt-steer} try to start a turn immediately. If you
+have an inline draft@comma{} Emacsvox leaves it in place and stops the send.
+Send or clear the draft@comma{} then try the separate instruction again. This
+also applies if a steer needs a new turn after the agent finishes work.
+
+To redirect the most recently queued prompt into the running turn@comma{}
+leave the live prompt empty and press @kbd{M-@key{RET}}
 (@code{agent-shell-submit-override}). With the default queue and steering routes@comma{}
 Agent Shell asks before steering that prompt; earlier prompts stay queued.
 Declining leaves the queue unchanged@comma{} and a failed send restores the prompt.
@@ -9285,15 +9296,19 @@ This works while browsing with Explicit input activation and keeps you in
 browse mode. An unsent draft still requires entering edit mode before sending;
 @kbd{M-@key{RET}} does not redirect queued input when the live prompt contains a draft.
 
-Queued prompts announce when they start and how many remain. Recent Agent Shell
-versions merge queued prompts into one turn by default; Emacsvox announces how
-many prompts started together. Set @code{agent-shell-prompt-queue-merge} to nil to
-send them one turn at a time. After cancellation@comma{} Agent Shell asks whether to
-continue with the queue. If you decline@comma{} or a failed turn leaves prompts waiting@comma{}
-the queue announcement gives its count and the command
-@kbd{M-x agent-shell-prompt-queue-resume}. Queue-start feedback
-follows the session's speech level; paused-queue warnings follow
-@code{emacsvox-agent-shell-signal-processing}.
+When queued prompts start@comma{} you hear how many started together and how
+many remain. Agent Shell merges waiting prompts by default. Set
+@code{agent-shell-prompt-queue-merge} to nil to send them one turn at a time.
+With a persistent prompt@comma{} you can keep a draft while the queue runs.
+Without one@comma{} a draft pauses the queue. Send or clear the draft before
+resuming.
+
+After cancellation@comma{} Agent Shell asks whether to continue with the queue.
+If you decline@comma{} or a failed turn leaves prompts waiting@comma{} you hear how many
+remain. Use @kbd{M-x agent-shell-prompt-queue-resume} to continue. The session's
+speech level controls start announcements. The option
+@code{emacsvox-agent-shell-signal-processing} controls pause warnings after
+cancellation or failure.
 Agent Shell also asks before killing a shell or exiting Emacs when queued
 prompts would be lost. Declining that question keeps the prompts available.
 
@@ -9304,10 +9319,11 @@ confirmed values.  Background setting announcements identify the session.
 When grouped choices share a name@comma{} confirmation includes the group shown by
 Agent Shell's completion menu.
 
-When you switch to a shell buffer@comma{} the brief announcement identifies the
-agent and project@comma{} followed by a short version of the session title when
-available. If Emacs numbered the original shell buffer@comma{} you also hear its
-session number@comma{} even after the buffer takes the conversation's title.
+Use @kbd{M-x agent-shell-switch-buffer} to choose an open session by name.
+When you visit a session@comma{} you hear the agent and project@comma{} followed by a
+short version of the title when available. If Emacs numbered the original
+shell buffer@comma{} you also hear its session number@comma{} even after the buffer
+takes the conversation's title.
 
 Use @kbd{M-x emacsvox-agent-shell-speak-header} for the full session header and title.
 If the agent reports its sign-in state@comma{} the header tells you whether you are
@@ -9338,8 +9354,12 @@ marks and @kbd{t} reverses them. Each reports the total marked.
 
 Check the marks before pressing @kbd{k}. Agent Shell asks to close all marked
 shells@comma{} or just the shell at point if none are marked. Emacsvox reports
-how many closed. From 1.0.8@comma{} @kbd{R} renames the single marked session or@comma{}
-with no marks@comma{} the session at point. The agent must support renaming.
+how many closed.
+
+From 1.0.8@comma{} @kbd{R} renames the single marked session or@comma{} with no marks@comma{}
+the session at point. You can also run @kbd{M-x agent-shell-rename-session}
+in the shell or viewport. The agent must support renaming. Once it
+responds@comma{} you hear the accepted title or the reason the rename failed.
 
 @node Answering Agent Questions
 @section Answer an agent's question
@@ -9380,11 +9400,15 @@ you reach the link. Links in the question text open with @kbd{@key{RET}}. Inline
 previews display their contents as source text.
 
 Choose @emph{Submit} to send the answers. If a required answer is missing@comma{}
-you hear what to complete. From Agent Shell 1.0.6@comma{} answering a form or
-permission request moves point to the latest remaining request@comma{} or to
-the end if none remain. Choosing @emph{Decline} on a form also interrupts
-the turn in these versions. @kbd{C-c C-c} interrupts the running request@comma{}
-including any pending form.
+you hear what to complete. From Agent Shell 1.0.6@comma{} submitting a form or
+granting permission moves point to the latest remaining request@comma{} or to
+the end if none remain. When you land on another request@comma{} you hear its
+question or operation and the control at point. Check that control
+before pressing @kbd{@key{RET}} again.
+
+On 1.0.6 and later@comma{} choosing @emph{Decline} stops the turn and cancels other
+pending requests. On 1.0.4 and 1.0.5@comma{} it declines only the current form.
+Use @kbd{C-c C-c} to interrupt the running request@comma{} including any pending form.
 Use @kbd{M-x agent-shell-elicitation-jump-to-latest-form} to reach the latest form.
 The next-field and previous-field commands are also available through @kbd{M-x}.
 
@@ -9398,10 +9422,12 @@ question.
 @node Agent Shell Speech And Privacy
 @section Choose automatic speech and privacy
 
-The focused session defaults to @code{response}: completed answers and routine
-completion feedback are presented@comma{} while thought@comma{} plan@comma{} and tool chatter is
-suppressed.  An unfocused session defaults to @code{notify}: its notification
-names the session but does not disclose response or tool content.
+The focused session defaults to @code{response}. You hear completed answers
+and completion feedback. Routine thoughts@comma{} plans and tool activity stay
+quiet. In the background@comma{} the default @code{notify} announces completion
+using the original session name@comma{} including its number. This keeps the
+response@comma{} tool output and any title taken from your first prompt out of
+the completion announcement.
 
 @table @code
 @item full
@@ -9437,7 +9463,9 @@ Both frames now receive new replies according to their own focus. With the
 defaults@comma{} a frame showing the conversation reads the answer and a frame
 showing another buffer announces completion. Both receive permission
 requests. Answer once in either frame to clear the request for both.
-Typing@comma{} navigation and steering feedback follow the frame where you acted.
+If two subscribed frames share a speaker@comma{} you hear a single announcement.
+A frame with the conversation selected takes precedence. Typing@comma{}
+navigation and steering feedback follow the frame where you acted.
 Use @kbd{M-x emacsvox-agent-shell-unsubscribe-frame} in the conversation to
 stop following it from that frame. Closing the frame also ends its subscription.
 
@@ -9501,9 +9529,11 @@ use the notification lane@comma{} leaving navigation speech independent.
 By default@comma{} Emacsvox reads up to 2@comma{}000 characters in an automatic
 announcement@comma{} including responses@comma{} tool output@comma{} errors and permissions.
 The option @code{emacsvox-agent-shell-automatic-content-max-characters}
-sets this limit. If Emacsvox shortens an announcement@comma{} you hear how
-many characters and lines it omitted and where to read the rest.
-The text in the buffer stays intact.
+sets this limit. A shortened announcement normally tells you how many
+characters and lines were omitted and where to read the rest. If a
+question or permission request cannot fit with that notice@comma{} you hear
+a short reminder to review it. The reminder can exceed a very small
+limit and omits the provider's text. The buffer keeps the full request.
 
 Agent Shell itself shortens individual tool output lines longer than
 32@comma{}768 characters. It keeps the beginning and end and shows how many
@@ -9513,24 +9543,30 @@ middle of the line is unavailable even in the buffer.
 @node Agent Shell Permissions
 @section Respond to urgent permissions
 
-Permission requests are separate from routine speech levels because they can
-block the agent and require a decision.  With
-@code{emacsvox-agent-shell-speak-permissions} enabled@comma{} a request interrupts the
-appropriate speech stream@comma{} identifies the session and requested operation@comma{} and
-announces its choices.  Provider-controlled descriptions and choice labels are
-bounded@comma{} but the actual permission controls remain in Agent Shell.
+With @code{emacsvox-agent-shell-speak-permissions} enabled@comma{} a permission
+request interrupts speech even at @code{quiet}. In the focused session you
+hear the operation and choices. For example@comma{} if two requests both say
+“Bash”@comma{} Emacsvox reads the command when the provider supplies it.
+You may also hear a file path or web address. Long descriptions and
+choice labels are shortened. Check the full operation before deciding.
 
-If the provider supplies new operation details after asking permission@comma{}
-Emacsvox announces the changed description or input.  Identical updates and
-routine output do not repeat the warning.  The permission controls remain the
-place to inspect and decide the request.
+In the background you hear which session needs permission. Operation
+details and choice labels stay private. If the provider changes the
+operation@comma{} you hear the change in the focused session or a reminder
+to review it in the background. Identical updates stay quiet.
 
-If the request belongs to another session@comma{} switch to the named buffer.  Use
-@kbd{M-x agent-shell-jump-to-latest-permission-button-row} to find its latest
-permission row@comma{} or use Agent Shell's @kbd{@key{TAB}} and @kbd{S-@key{TAB}} item navigation.
-Move among the buttons and press @kbd{@key{RET}}@comma{} or use a direct choice key displayed
-by Agent Shell.  Choice keys are supplied by Agent Shell and the provider@comma{} so
-the visible permission row is authoritative.
+Switch to the named shell and run
+@kbd{M-x agent-shell-jump-to-latest-permission-button-row}. You hear the
+operation and the first control@comma{} or “No pending permission.” Use @kbd{@key{TAB}}
+and @kbd{S-@key{TAB}} to move between controls. Press @kbd{@key{RET}} to activate the
+selected button. You can also use the choice keys Agent Shell displays
+for approval. Listen for another pending request before pressing @kbd{@key{RET}}
+again.
+
+On @emph{Reject}@comma{} @kbd{@key{RET}} sends the rejection. Even if the button shows
+@kbd{C-c C-c}@comma{} that key cancels the request without recording a rejection
+or asking for confirmation. Both actions stop the turn and cancel
+other pending requests.
 
 Error blocks remain exceptional feedback rather than routine transcript
 chatter.  Lifecycle error announcements follow
@@ -9897,11 +9933,16 @@ borders.  Wrapped cell contents remain complete.
 @node Agent Shell Recovery
 @section Recover from interruption or failure
 
-If a request is taking the wrong path@comma{} press @kbd{C-c C-c} and confirm the
-Agent Shell interrupt.  A failed or interrupted partial response is not cached
-as complete.  Press @kbd{C-c r} for the preceding completed response@comma{} or
-@kbd{C-c R} for its overview.  Read the error block in the transcript for the
-provider's details and edit the live prompt before resubmitting.
+To stop a running turn from the prompt@comma{} press @kbd{C-c C-c} and confirm
+if asked. If you decline@comma{} work continues. “Interrupt requested” means
+Agent Shell sent the cancellation. The turn's outcome follows separately.
+On a permission button@comma{} @ref{Agent Shell Permissions, , cancellation skips confirmation}.
+
+Press @kbd{C-c r} for the last completed answer or @kbd{C-c R} for its overview.
+A partial reply from an interrupted or failed turn stays out of both
+readings@comma{} even if the next turn finishes with only a tool call. Read the
+error block in the transcript for the provider's details and edit the
+live prompt before resubmitting.
 
 If Agent Shell cannot start or restore a session@comma{} the transcript becomes
 read-only. Processing feedback announces the reason and the recovery command.

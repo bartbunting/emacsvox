@@ -1,0 +1,298 @@
+#+TITLE: Agent Shell speech and interaction review
+#+DATE: 2026-12-18
+
+* Outcome
+
+Emacsvox now protects an inline draft when you send a separate prompt.
+Background completion leaves out titles derived from prompts. Permission
+feedback identifies the operation in the focused session, and you hear
+which control becomes active after a decision. The changes preserve the
+existing shortcuts and dependency pin.
+
+The eleven findings below describe the behaviour at Emacsvox =afe402c8c=
+and the corresponding fixes. See the [[file:../manual/chapters/agent-shell.org][Agent Shell guide]] for instructions
+and [[*Verification after the fixes][Verification after the fixes]] for the results.
+
+* High priority
+
+** Idle queue and steer commands can send an unsent draft
+
+In a ready, idle shell, leave two lines of input, =first line= and
+=second line=. Return to Explicit browse mode. Invoke
+~M-x agent-shell-prompt-queue~ or ~M-x agent-shell-prompt-steer~
+and enter =new instruction= in the minibuffer. The original outgoing
+=session/prompt= contained both lines, with the second ending in
+=second linenew instruction=. The live draft disappeared. The same
+thing happened while editing and with Emacsvox disabled on 1.0.4 through
+1.0.8. The probe intercepted the request before transmission.
+
+Both idle branches in Agent Shell's =agent-shell-prompt-queue.el= use
+=agent-shell--insert-to-shell-buffer=. It appends the new text and calls
+=shell-maker-submit= directly. This bypasses the Emacsvox
+[[file:../../lisp/integrations/emacsvox-agent-shell-motion.el::(defun emacsvox-agent-shell--input-submit-around][inline submit guard]]. Ordinary =agent-shell-submit= correctly refused to
+send the draft from browse mode. Processing a queued prompt after a
+busy turn has its own draft preservation path.
+
+Emacsvox checks the destination before a separate instruction can join
+the draft, even when the draft contains only indentation. This covers
+both commands, a delayed steering fallback and the viewport send commands.
+On conflict the draft stays editable or protected as before. A viewport
+draft stays open.
+
+With the persistent prompt enabled, starting a queued instruction keeps
+the exact draft and editing position. A local cancellation or rejection
+restores the queue. Once Agent Shell reports submission, a later failure
+cannot put that instruction back in the queue. Without a persistent
+prompt, a draft pauses the queue.
+
+** A background completion can read part of the first prompt
+
+Use the default buffer naming function. Send a first prompt, switch
+away and complete the turn before the provider replaces the title.
+With background speech set to =notify=, the notification included the
+synthetic prompt “Draft private sample report” in the session name.
+The response body stayed private. Setting =quiet= suppressed this routine
+completion. It does not disable urgent permission requests.
+
+Agent Shell's =agent-shell--send-command= seeds the session title from
+the first prompt. =agent-shell-buffer-name-with-title= can include up
+to 50 characters from its first line. The Emacsvox
+[[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--session-label][session label]] uses the buffer name. This reproduced across all five
+versions. A session name can therefore contain prompt text even when
+the provider never supplies a title.
+
+Background notifications now use the original session name. The number
+distinguishes otherwise identical shells in the same project. Explicit
+inspection still includes the title.
+
+** Different operations can sound identical when asking permission
+
+Send two permission requests titled =Bash= with the same Allow and
+Reject options. Give them different commands, =echo alpha= and
+=echo beta=, in =rawInput.command=. Agent Shell displays the commands.
+Both initial announcements identified only Bash and the same two
+choices. Neither announcement said which command was up for approval.
+
+The [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--permission-announcement][initial announcement]] used only the title. The
+[[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--observe-permission-details][detail observer]] handles later changes. Some providers send the
+operation only in the initial request.
+
+Focused requests now include a bounded command, file target or URL when
+available. The permission's own input takes precedence over an earlier
+command or location saved for the same tool. A new or revised diff prompts
+a warning even if the file name stays the same. Repeating the operation
+unchanged stays quiet. Unrecognised input prompts inspection.
+
+Background alerts omit provider titles, arguments and choice labels,
+including when the provider embeds a command in the title alone.
+
+** Focus can move to a new Allow button without identifying the operation
+
+With general message speech off, leave a permission pending, open a
+question and submit its answers. On 1.0.6 through 1.0.8 the only
+integration feedback was “Answers sent.” Point was now on Allow for
+the earlier permission. A second Return can approve it. The reverse
+order moved from Allow to a form with only the grant confirmation.
+Two permission requests also exposed this problem on the pin.
+
+With two forms asking about different files, the next field and choice
+were spoken without the question that identified the file. ~C-c q~
+did identify the pending question when invoked explicitly.
+
+After a [[file:../../lisp/integrations/emacsvox-agent-shell-interaction.el::(defun emacsvox-agent-shell--question-action-around][form submission]] or [[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--permission-response-after][approval]], Emacsvox checks where point landed.
+The confirmation and the next request's identity and control play in
+order. Tab can interrupt them. Older releases can leave point outside
+any pending control, in which case only the confirmation is spoken.
+
+** Reject and Decline hints omit consequences
+
+With two pending permissions, use ~TAB~ to reach Reject. The
+[[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--permission-button-feedback][button feedback]] offered Return or ~C-c C-c~. On all five versions,
+Return selected the rejection option and cancelled the other request.
+~C-c C-c~ cancelled both requests without recording a selected
+rejection or asking for confirmation. Both paths sent =session/cancel=.
+The shortcut printed by Agent Shell differs in effect from activating
+the button.
+
+With two pending questions, the [[file:../../lisp/integrations/emacsvox-agent-shell-interaction.el::(defun emacsvox-agent-shell--question-presentation][Decline hint]] described only the
+current question. On 1.0.6 through 1.0.8, Return also cancelled the
+other question and sent =session/cancel=. On 1.0.4 and 1.0.5, the
+other question remained pending.
+
+The Reject hint now distinguishes Return from cancellation and warns
+that both stop the turn. The Decline hint describes the effect for the
+loaded version. Tests check the outgoing selection, the cancellation
+and the status of the other request.
+
+** Declining an interrupt still produces “Agent interrupted”
+
+Enable =agent-shell-confirm-interrupt=. At the shell prompt, press
+~C-c C-c~ and answer no. Repeat and answer yes. Both answers produced
+the same confirmation on all five releases. Only yes sent
+=session/cancel=. This test used the ordinary shell binding away from
+permission buttons.
+
+The [[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--agent-shell-interrupt-after][interrupt advice]] now confirms dispatch with “Interrupt requested.”
+Declining the prompt or signalling a send error produces no confirmation.
+The eventual turn outcome is announced separately.
+
+** A tool-only turn can promote a cancelled reply to completed history
+
+1. Finish a turn with the answer “Complete sentence.”
+2. Stream “Incomplete draft” and cancel the turn. Both ~C-c r~ and
+   ~C-c R~ still identify the first answer correctly.
+3. Complete a turn containing one completed tool call and no agent text.
+   Both commands described “Incomplete draft” as the completed answer.
+4. Complete a new text answer. Both commands recover.
+
+This reproduced on 1.0.4 through 1.0.8. When a completed turn had no
+answer, [[file:../../lisp/integrations/emacsvox-agent-shell-events.el::(defun emacsvox-agent-shell--finish-response-turn][turn completion]] fell back to the
+[[file:../../lisp/integrations/emacsvox-agent-shell-navigation.el::(defun emacsvox-agent-shell--rendered-latest-agent-answer][latest rendered answer]] across the transcript. The most recent text
+can belong to a cancelled turn.
+
+Both reading commands now keep the last verified answer until a completed
+turn supplies a new one. If the first turn was cancelled and the next
+one produced only a tool call, neither command reports an answer.
+
+* Other speech and navigation gaps
+
+** A shared speaker can miss the focused reply
+
+In two graphical frames, subscribe both to a shell and select that
+shell in just one frame. Use the default focused =response= and
+background =notify= levels. With the same speech destination, subscribing
+the background frame last produced only a completion notification.
+Reversing the order produced the answer and completion cue. Separate
+destinations gave the correct answer to one frame and notification to
+the other in both orders. This reproduced on 1.0.7 and 1.0.8.
+
+The [[file:../../lisp/integrations/emacsvox-agent-shell-frames.el::(defun emacsvox-agent-shell--each-destination][frame dispatcher]] now considers frames with the session selected
+first. Both subscription orders give one reading on a shared speaker.
+Separate destinations retain independent speech and privacy settings.
+
+** Small automatic limits can make an urgent request unintelligible
+
+The [[file:../../lisp/ui/emacsvox-settings-integrations.el::(defun emacsvox-settings-integrations--edit][settings editor]] allows the automatic character limit to reach 1.
+At that value, both a permission request and a question produced a
+single space. At 50, both produced just a fragment of the shortening
+notice. The default of 2,000 worked for both samples.
+
+When the notice would crowd out the request, the [[file:../../lisp/integrations/emacsvox-agent-shell-presentation.el::(defun emacsvox-agent-shell--bounded-text-with-notice][shortening function]]
+now keeps a local reminder to inspect it. This cue can exceed a very
+small limit. It contains no provider input.
+
+** Marking the last shell loses the name column
+
+In ~M-x agent-shell-list-buffers~ with two shells, move down to the
+last Name cell. Press ~m~, Up, then ~.~. The mark confirmation named
+the correct session. Point advanced to an empty line, then Up landed in
+Location. Both Up and ~.~ read the directory. This reproduced in
+graphical Emacs on 1.0.7 and 1.0.8.
+
+The [[file:../../lisp/integrations/emacsvox-tabulated-list.el::(defun emacsvox-tabulated-list--column-at-point][column lookup]] now treats the empty line as column zero. Up and ~.~
+identify the last session. Real empty final cells still belong to the
+last column in other tabulated lists.
+
+** Rename and session switching lack dedicated confirmation
+
+On 1.0.8, mark the first of two sessions and leave point on the
+second. Press ~R~ and supply a title. A successful =session/set_title=
+callback changed the first session. With general message speech off,
+there was no Agent Shell confirmation. Pressing ~.~ described the
+second session. The rename callback now identifies the affected session
+and reports the accepted title or failure. An expired callback stays quiet.
+
+The separate ~M-x agent-shell-switch-buffer~ picker reached the
+selected shell without the [[file:../../lisp/integrations/emacsvox-agent-shell.el::(defun emacsvox-agent-shell--agent-shell-other-buffer-after][brief session announcement]] used for
+~agent-shell-other-buffer~ and list visits. The picker now identifies
+the selected session once. Cancelling produces no session announcement.
+
+* Baseline coverage and limits
+
+Fresh Emacs 31.0.90 processes loaded the test libraries from the
+selected package directories. The installed package was 1.0.7
+(=90a4ad7=), the checkout was 1.0.8 (=439f061=), and the CI pin was
+1.0.5 (=59d2cd7=). The other versions came from upstream tags.
+The pin used Shell Maker 0.98.3. The other runs used 0.98.5.
+ACP was 0.21.1. The existing live session used a different Emacsvox
+worktree and was left unchanged.
+
+The batch counts below are per run and matched for source and compiled
+Emacsvox. Each batch run skipped 19 graphical cases. All 19 passed on
+private Xvfb displays with compiled Emacsvox. The graphical totals
+include additional interaction tests available for each release.
+
+| Agent Shell | Batch passed | Graphical passed |
+|-------------+--------------+------------------|
+| 1.0.4       |          409 |               21 |
+| 1.0.5       |          409 |               21 |
+| 1.0.6       |          411 |               22 |
+| 1.0.7       |          412 |               23 |
+| 1.0.8       |          412 |               23 |
+
+Seven additional graphical settings tests passed on both 1.0.7 and
+1.0.8. The broader integration runs on the pin passed 961 batch and
+32 graphical tests. Those suites overlap with the counts above.
+
+- Existing tests exercised typing and wrapped input, quick prompts,
+  viewport editing, busy routing, queue recovery, steering, streaming,
+  server-initiated turns, restored sessions, tool output, folded text,
+  question previews and speech settings.
+- Extra keyboard checks in both shell and viewport followed headings,
+  links and source blocks into a table. They verified row and column
+  movement, spoken context, copied cell and row values, table exit and
+  subsequent heading movement. Tree navigation and a two-file diff
+  also gave the expected context.
+- The buffer list identified the marked session, reported counts on
+  refresh and retained the mark when a close was vetoed. The explicit
+  question jump identified the newest pending question.
+
+* Verification after the fixes
+
+Fresh Emacs 31.0.90 processes checked the loaded libraries and ran the
+Agent Shell and tabulated list tests against all five versions. The
+source and compiled runs passed the same tests. Each skipped 21 cases
+that need a display. All 21 passed on private Xvfb displays, along with
+seven Agent Shell settings tests and additional keyboard checks.
+
+| Agent Shell | Source passed | Compiled passed | Graphical passed |
+|-------------+---------------+-----------------+------------------|
+| 1.0.4       |           445 |             445 |               47 |
+| 1.0.5       |           445 |             445 |               47 |
+| 1.0.6       |           447 |             447 |               49 |
+| 1.0.7       |           448 |             448 |               50 |
+| 1.0.8       |           448 |             448 |               50 |
+
+Separate replays checked outgoing prompts, draft text and cursor position
+after cancellation, rejection and a failure after submission. They also
+checked both response readers, viewport controls with overlapping
+requests and the operation spoken when a permission supersedes an
+earlier command. The probes used synthetic Agent Client Protocol events
+and intercepted outgoing requests before transmission.
+
+A broader test exposed a cleanup problem in the permission fixture.
+Its temporary buffer skipped the kill hook and left speech advice active
+for later tests. The fixture now runs the normal cleanup hooks. It checks
+that closing the conversation restores the frame's subscriptions and
+removes the speech advice when the last subscription ends.
+
+With the CI pin, Emacs 30.2 and 31.1 each passed 982 batch tests and
+33 graphical tests with source and compiled Agent Shell support.
+On 31.0.90, both batch runs and the graphical source run passed. One
+compiled run timed out waiting for EAT to speak “Web” after pressing
+Down in its terminal menu. All Agent Shell cases passed in that run.
+Three fresh reruns passed all 33 tests. All three Emacs versions passed
+307 graphical menu tests and matched all 27 speech traces.
+
+The full unit run on Emacs 31.0.90 passed 5,313 tests, with no failures
+and 509 skips. Magit needed a local socket. The launcher tests needed
+a writable state directory and WSL interop. All 27 skips for Agent Shell,
+its settings and tabulated lists passed separately in graphical Emacs.
+The suites overlap.
+
+Three frame tests used Omnivox 1.19.2 with eSpeak and silent output.
+They checked local and remote speech processes, recovery and shared
+Agent Shell events. The Agent Shell probes used no live provider and
+ran no proposed commands. A listening pass should check whether you can
+identify the operation before acting, recognise the next request after
+Return and hear the focused reply when two frames share a speaker.

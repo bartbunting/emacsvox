@@ -198,7 +198,8 @@ action."
   "Automatic speech level for an unfocused agent-shell session.
 The available levels have the same meaning as
 `emacsvox-agent-shell-foreground-speech-level'.  Background completion uses
-Emacsvox's notification stream and includes the session buffer name."
+Emacsvox's notification stream and identifies the session by its base
+name so the first prompt stays out of the notification."
   :type '(choice (const :tag "Full detail" full)
                  (const :tag "Responses" response)
                  (const :tag "Notifications" notify)
@@ -210,7 +211,9 @@ Emacsvox's notification stream and includes the session buffer name."
 
 Long responses, tool output, errors, permissions, and other unsolicited
 content are shortened before Aural compiles them.  The spoken preview includes
-exact omitted character and line counts plus an appropriate inspection hint.
+omitted character and line counts plus an appropriate inspection hint.
+If a blocking request cannot fit with its notice, a short local cue
+replaces provider content and can exceed a very small limit.
 This limit does not apply to explicit inspection commands such as
 `emacsvox-agent-shell-speak-last-response'.  Set this to nil, or to a
 non-positive value, to allow complete automatic response and output bodies;
@@ -631,6 +634,7 @@ Provide an auditory icon if possible."
 (defun emacsvox-agent-shell--agent-shell-other-buffer-after (&rest _)
   "Announce buffer switch."
   (when (or (ems-interactive-p 'agent-shell-other-buffer)
+            (ems-interactive-p 'agent-shell-switch-buffer)
             (ems-interactive-p 'agent-shell-buffer-list-visit))
     (emacsvox-agent-shell--submit-text-feedback
      (emacsvox-agent-shell--brief-session-speech)
@@ -638,11 +642,12 @@ Provide an auditory icon if possible."
       'agent-session 'agent-session-opened)
      'navigation 'select-object)))
 
-(defun emacsvox-agent-shell--agent-shell-interrupt-after (&rest _)
-  "Confirm interruption."
-  (when (ems-interactive-p 'agent-shell-interrupt)
+(defun emacsvox-agent-shell--agent-shell-interrupt-after (&rest args)
+  "Confirm dispatch when the interactive interrupt sends a cancel in ARGS."
+  (when (and (equal (map-elt (plist-get args :notification) :method) "session/cancel")
+             (ems-interactive-p 'agent-shell-interrupt))
     (emacsvox-agent-shell--submit-text-feedback
-     "Agent interrupted"
+     "Interrupt requested."
      (emacsvox-agent-shell--presentation-facts
       'agent-session 'agent-session-interrupted)
      'state-change 'close-object)))
@@ -705,15 +710,32 @@ Provide an auditory icon if possible."
                 end)))
     (nreverse positions)))
 
-(defun emacsvox-agent-shell--permission-button-feedback ()
-  "Speak the focused permission choice, position, and activation key."
+(defun emacsvox-agent-shell--permission-at-point ()
+  "Return the pending tool ID and tool for the rendered permission row."
+  (when-let* ((state (get-text-property (point) 'agent-shell-ui-state))
+              (qualified (map-elt state :qualified-id))
+              ((string-match "-permission-\\(.+\\)\\'" qualified))
+              (id (match-string 1 qualified))
+              (shell (emacsvox-agent-shell--session-buffer))
+              (tool (map-nested-elt (buffer-local-value 'agent-shell--state shell)
+                                    (list :tool-calls id)))
+              ((map-elt tool :permission-request-id)))
+    (cons id tool)))
+
+(defun emacsvox-agent-shell--permission-button-feedback (&optional entry-occasion)
+  "Speak the focused choice and its effect.
+For ENTRY-OCCASION, identify the operation too.  A state change queues
+behind its confirmation while an explicit jump interrupts old speech."
   (when-let* ((text (emacsvox-agent-shell--permission-button-text-at-point))
               (positions
                (emacsvox-agent-shell--permission-button-positions-on-line))
               (offset (cl-position (point) positions :test #'=)))
-    (let ((label text)
-          key)
-      (when (string-match "\\`\\(.*\\) (\\([^()]+\\))\\'" text)
+    (let* ((permission (emacsvox-agent-shell--permission-at-point))
+           (action (seq-find (lambda (item) (equal (map-elt item :label) text))
+                             (map-elt (cdr permission) :permission-actions)))
+           (label (or (map-elt action :option) text))
+           (key (map-elt action :char)))
+      (when (and (not action) (string-match "\\`\\(.*\\) (\\([^()]+\\))\\'" text))
         (setq label (string-trim (match-string 1 text))
               key (match-string 2 text)))
       ;; Keep the cursor sensor's echo-area hint, but speak the choice once.
@@ -721,16 +743,39 @@ Provide an auditory icon if possible."
        (concat "\\`Press RET" (if key (concat " or " (regexp-quote key)) "")
                " to " (regexp-quote label) "\\'"))
       (emacsvox-agent-shell--submit-text-feedback
-       (format "%s, choice %d of %d. Press Return%s."
-               label
-               (1+ offset)
-               (length positions)
-               (if key (format " or %s" key) ""))
+       (concat
+        (when (and entry-occasion permission)
+          (concat "Permission request. "
+                  (emacsvox-agent-shell--permission-operation (cdr permission) (car permission))
+                  ". "))
+        (format "%s, choice %d of %d. " label (1+ offset) (length positions))
+        (cond
+         ((equal key "C-c C-c")
+          "Press Return to reject. C-c C-c cancels instead. Both stop the turn and cancel other requests.")
+         ((equal (map-elt action :kind) "reject_once")
+          (format "Press Return%s to reject and stop the turn." (if key (concat " or " key) "")))
+         (t (format "Press Return%s." (if key (concat " or " key) "")))))
        (emacsvox-agent-shell--presentation-facts
         'permission-request 'focus-entered '(selected)
         (list :completion-index offset))
-       'navigation 'item)
+       (or entry-occasion 'navigation) 'item)
       t)))
+
+(defun emacsvox-agent-shell--permission-response-after (&rest args)
+  "Describe the next pending control after an approval in ARGS.
+Agent Shell emits the response event before moving point. Rejection
+and cancellation can remove all remaining controls during interruption."
+  (when-let* (emacsvox-agent-shell-speak-permissions
+              (option (plist-get args :option-id))
+              (state (plist-get args :state))
+              (shell (map-elt state :buffer))
+              ((emacsvox-agent-shell--session-in-window-p shell (selected-window)))
+              (actions (map-nested-elt state (list :tool-calls (plist-get args :tool-call-id)
+                                                   :permission-actions)))
+              (action (seq-find (lambda (item) (equal (map-elt item :option-id) option)) actions))
+              ((member (map-elt action :kind) '("allow_once" "allow_always"))))
+    (with-current-buffer (window-buffer (selected-window))
+      (emacsvox-agent-shell--pending-control-feedback))))
 
 (defun emacsvox-agent-shell--table-sequential-edge-p (direction)
   "Return non-nil at the table edge in sequential DIRECTION."
@@ -1020,11 +1065,11 @@ Return non-nil when point represents one of those semantic items."
     (result &rest _)
   "Announce jump to permission."
   (prog1 result
-    (when (and
-           (ems-interactive-p
-            'agent-shell-jump-to-latest-permission-button-row)
-           result)
-      (emacsvox-agent-shell--permission-button-feedback))))
+    (when (ems-interactive-p 'agent-shell-jump-to-latest-permission-button-row)
+      (if result
+          (emacsvox-agent-shell--permission-button-feedback 'navigation)
+        (emacsvox-agent-shell--submit-text-feedback
+         "No pending permission." '(:role permission-request) 'navigation)))))
 
 (defun emacsvox-agent-shell--next-permission-button-after
     (result &rest _)
@@ -1397,6 +1442,7 @@ Return non-nil when point represents one of those semantic items."
     (agent-shell-markdown-copy-table-cell-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
     (agent-shell-markdown-copy-blockquote-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
     (agent-shell-submit :around emacsvox-agent-shell--input-submit-around)
+    (agent-shell--insert-to-shell-buffer :before emacsvox-agent-shell--guard-separate-prompt)
     (agent-shell-submit-override :around emacsvox-agent-shell--input-submit-override-around)
     (agent-shell-elicitation--make-text :around emacsvox-agent-shell--question-render-around)
     (agent-shell-elicitation-act :around emacsvox-agent-shell--question-action-around)
@@ -1410,6 +1456,7 @@ Return non-nil when point represents one of those semantic items."
     (agent-shell--on-notification :around
      emacsvox-agent-shell--on-notification-around)
     (agent-shell--send-request :around emacsvox-agent-shell--send-request-around)
+    (agent-shell--send-permission-response :after emacsvox-agent-shell--permission-response-after)
     (agent-shell-experimental--on-session-push-request :around
      emacsvox-agent-shell--push-request-around)
     (agent-shell-experimental--on-session-push-end :around
@@ -1469,6 +1516,8 @@ Return non-nil when point represents one of those semantic items."
      emacsvox-agent-shell--toggle-all-fragments-around)
     (agent-shell-other-buffer :after
      emacsvox-agent-shell--agent-shell-other-buffer-after)
+    (agent-shell-switch-buffer :after
+     emacsvox-agent-shell--agent-shell-other-buffer-after)
     ,@(when (featurep 'agent-shell-buffer-list)
         '((agent-shell-list-buffers :after emacsvox-agent-shell--shell-list-opened)
           (tabulated-list-revert :after emacsvox-agent-shell--shell-list-refreshed)
@@ -1481,7 +1530,7 @@ Return non-nil when point represents one of those semantic items."
           (agent-shell-buffer-list-toggle-marks :after emacsvox-agent-shell--shell-list-changed)
           (agent-shell-buffer-list-toggle-full-names :after emacsvox-agent-shell--shell-list-changed)
           (agent-shell-buffer-list-kill :around emacsvox-agent-shell--shell-list-kill)))
-    (agent-shell-interrupt :after
+    (acp-send-notification :after
      emacsvox-agent-shell--agent-shell-interrupt-after)
     (agent-shell-next-item :around
      emacsvox-agent-shell--next-item-around)
@@ -1513,6 +1562,10 @@ Return non-nil when point represents one of those semantic items."
      emacsvox-agent-shell--viewport-compose-send-around)
     (agent-shell-viewport-compose-send-override :around
      emacsvox-agent-shell--viewport-compose-send-around)
+    (agent-shell-viewport-compose-send-and-kill :before
+     emacsvox-agent-shell--guard-viewport-send)
+    (agent-shell-viewport-compose-send-and-wait-for-response :before
+     emacsvox-agent-shell--guard-viewport-send)
     (agent-shell-viewport-compose-cancel :around
      emacsvox-agent-shell--viewport-compose-cancel-around)
     (agent-shell-viewport-view-mode :after

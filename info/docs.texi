@@ -1047,7 +1047,9 @@ Maximum characters submitted for automatic Agent Shell speech.
 
 Long responses, tool output, errors, permissions, and other unsolicited
 content are shortened before Aural compiles them.  The spoken preview includes
-exact omitted character and line counts plus an appropriate inspection hint.
+omitted character and line counts plus an appropriate inspection hint.
+If a blocking request cannot fit with its notice, a short local cue
+replaces provider content and can exceed a very small limit.
 This limit does not apply to explicit inspection commands such as
 ‘emacsvox-agent-shell-speak-last-response’.  Set this to nil, or to a
 non-positive value, to allow complete automatic response and output bodies;
@@ -1068,7 +1070,8 @@ Default Value:
 Automatic speech level for an unfocused agent-shell session.
 The available levels have the same meaning as
 ‘emacsvox-agent-shell-foreground-speech-level’.  Background completion uses
-Emacsvox’s notification stream and includes the session buffer name.
+Emacsvox’s notification stream and identifies the session by its base
+name so the first prompt stays out of the notification.
 @end verbatim
 
 Default Value:

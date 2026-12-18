@@ -1760,6 +1760,13 @@
            (should (string-match-p "Automatic content characters: 2100" (car spoken)))))
        (execute-kbd-macro (kbd "RET C-a C-k 3 0 0 RET S-<left>"))
        (should (= (default-value 'emacsvox-agent-shell-automatic-content-max-characters) 200))
+       (execute-kbd-macro (kbd "S-<left> S-<left>"))
+       (should (= (default-value 'emacsvox-agent-shell-automatic-content-max-characters) 1))
+       (should (string-match-p
+                "Answer needed.*C-c q"
+                (emacsvox-agent-shell--limit-automatic-content
+                 "Answer needed. Choose a destination."
+                 '(:role agent-question :events (agent-question-requested)))))
        (execute-kbd-macro (kbd "RET C-a C-k n o n e RET"))
        (should-not (default-value 'emacsvox-agent-shell-automatic-content-max-characters))
        (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "0")))

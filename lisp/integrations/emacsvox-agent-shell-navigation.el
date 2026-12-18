@@ -211,17 +211,12 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
       (let* ((in-progress
               (emacsvox-agent-shell--response-in-progress-p shell-buffer))
              (answer
-              (cond
-               ((or in-progress
-                    (eq emacsvox-agent-shell--latest-turn-outcome 'failed))
-                emacsvox-agent-shell--last-completed-answer)
-               (emacsvox-agent-shell--last-completed-answer)
-               (t
-                (when-let* ((rendered
-                             (emacsvox-agent-shell--rendered-latest-agent-answer)))
-                  (setq emacsvox-agent-shell--last-completed-answer rendered
-                        emacsvox-agent-shell--latest-turn-outcome 'completed)
-                  rendered)))))
+              (or emacsvox-agent-shell--last-completed-answer
+                  ;; Only seed from history before observing live turns.
+                  (when-let* (((not (or in-progress emacsvox-agent-shell--latest-turn-outcome)))
+                              (rendered (emacsvox-agent-shell--rendered-latest-agent-answer)))
+                    (setq emacsvox-agent-shell--latest-turn-outcome 'completed
+                          emacsvox-agent-shell--last-completed-answer rendered)))))
         (list :answer answer :in-progress in-progress)))))
 
 (defun emacsvox-agent-shell--latest-agent-answer ()
