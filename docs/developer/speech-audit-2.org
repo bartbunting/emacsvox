@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =36efbed4d= the branch differs from =2c27b7204= in
+integrations. At =843e0d9fd= the branch differs from =2c27b7204= in
 109 Lisp files, including 61 integrations, and 102 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -4934,12 +4934,52 @@ Emacs 31. Another 263 commands per run compared destinations with
 plain movement before the fixes, including 96 boundary checks.
 The terminal run passed 180 and skipped five graphical cases.
 
+** Changing Notmuch lists and reading a preview
+
+Changing threads or switching between Tree and the unthreaded list
+could try to read the destination before the first result arrived.
+The list now announces the selected row or an empty result only
+when ready and still in focus. A later request supersedes an
+earlier one. (=ad3dceca8=)
+
+Up and Down read literal columns in the flat list. They could
+also lose the status cues or report a blank line at the end.
+They now use the same summary and boundaries as message movement.
+Use =C-e l= for the text of the line. (=dbe37c333=)
+
+Space and Delete scrolled a preview silently. They now read the
+newly exposed text with the scroll sound. Space reaching a different
+message gives its summary. A missing preview and the beginning
+of a message each have their own explanation. (=442543124=)
+
+A refused quit could sound like a successful close. If the buffer
+stays open, you hear “Buffer still open”. Closing just the preview
+reads the selected row. Leaving Search, Show or either list plays
+Close and reads the destination name and any distinct header,
+including when a prefix on a movement key closes a list.
+(=75e7cb144=)
+
+** Identifying a Notmuch list in speech rules
+
+Tree and the flat list shared the value =other=. The summary and
+its fields lacked the view altogether. Use =:mail-view-kind tree=
+or =:mail-view-kind unthreaded= to distinguish them. The view stays
+with the sender, subject and reply level. It also follows a
+message opened or scrolled in a split preview. A full-window
+message is independent of the original list. (=843e0d9fd=)
+
+All 190 graphical tests passed in Emacs 30 and 31 and compiled
+Emacs 31. The batch run passed 183 and skipped seven graphical
+cases. Checks with a disposable mail database compared 333 commands
+per run with their speech plans. A rule muted the subject only
+in the unthreaded list. Listen for interruption when switching
+threads quickly and closing or scrolling the preview.
+
 ** Notmuch checks to finish
 
-Check delayed thread and view changes, ordinary arrow keys in the
-flat list, scrolling the message window and leaving split view.
 Notmuch can insert a citation after Message announces an empty body.
-Compare the reply with the finished draft.
+Compare the reply with the finished draft. Check concurrent searches
+and the timing of incoming mail before closing the audit.
 
 * Shell and other Comint buffers
 
