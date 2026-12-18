@@ -242,6 +242,28 @@ This explicit command works regardless of autospeak or prompt preference."
                      (- total-lines shown-count)))))
     (unless (string-empty-p (string-trim text)) text)))
 
+(defun emacsvox-eat--review-question (screen area)
+  "Review a pending question in the active AREA of SCREEN.
+For explicit review we can start at the latest visible shell command
+even when focus changed before the question arrived.  This evidence
+alone never triggers automatic speech or authorises input."
+  (when-let* (((plist-get screen :alternate-screen))
+              ((or (plist-get area :window) (plist-get area :layout)))
+              (rows (plist-get screen :rows))
+              (cursor (plist-get screen :cursor-row))
+              ((<= (plist-get area :top) cursor (1- (plist-get area :bottom))))
+              (question
+               (or (plist-get screen :reply-question)
+                   (when-let* ((end (emacsvox-eat--question-at-cursor screen))
+                               (start (cl-loop for i downfrom (1- cursor) to (plist-get area :top)
+                                               when (string-match-p emacsvox-eat--shell-history-prefix
+                                                                    (nth i rows))
+                                               return (1+ i))))
+                     (list :start start :row cursor :end end))))
+              ((not (emacsvox-eat--divided-area-p
+                     screen area (emacsvox-eat--list-slice rows (plist-get area :top) (1+ cursor))))))
+    (emacsvox-eat--question-text screen question #'emacsvox-eat--bounded-review-output)))
+
 (defun emacsvox-eat--active-review-text ()
   "Describe the active part of the retained redacted terminal display.
 An unresolved split must never widen the request to a whole terminal."
@@ -279,6 +301,8 @@ An unresolved split must never widen the request to a whole terminal."
        (delq nil (list (unless (string-empty-p (plist-get activity :field))
                          (concat "Filter " (plist-get activity :field)))
                        (emacsvox-eat--finder-result nil activity 'open)))))
+     ((and (not (or vim activity pager (plist-get emacsvox-eat--alternate-submission :pager-action)))
+           (emacsvox-eat--review-question screen area)))
      (t
       (let ((body
              (cond
@@ -399,6 +423,7 @@ session names and application text."
            ((eq (plist-get activity :kind) 'mixer) "Mixer")
            ((plist-get pager :search) "Pager search")
            (pager "Pager")
+           ((plist-get screen :reply-question) "Question")
            ((and area (or (emacsvox-eat--alternate-prompt screen)
                           (emacsvox-eat--shell-editing-row-p screen))) "Shell")
            ((eq emacsvox-eat--last-decision 'question) "Question")

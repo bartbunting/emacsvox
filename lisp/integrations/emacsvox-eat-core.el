@@ -532,7 +532,9 @@ orientation cue until confirmation, cancellation or the original timeout."
        ((when-let* (((not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at)))
                     (question (or (emacsvox-eat--question-menu-feedback diff snapshot)
                                   (and (not emacsvox-eat--interrupted-row)
-                                       (emacsvox-eat--question-input-feedback diff snapshot)))))
+                                       (or (emacsvox-eat--question-input-feedback diff snapshot)
+                                           (emacsvox-eat--alternate-question
+                                            (emacsvox-eat--dialogue-shell-view snapshot)))))))
           (emacsvox-eat--retain-screen-change diff snapshot)
           (when (and emacsvox-eat-autospeak
                      emacsvox-eat--automatic-feedback-allowed-p)
@@ -542,7 +544,7 @@ orientation cue until confirmation, cancellation or the original timeout."
               (emacsvox-eat--submit
                question (emacsvox-eat--facts
                          'command-output 'focus-entered 'output-navigation)
-               'navigation nil 'replaceable
+               'navigation (and (plist-get snapshot :alternate-screen) 'ask-question) 'replaceable
                (emacsvox-eat--terminal-delivery-key 'focus))))
           t))
        ((when-let* ((focus (plist-get diff :likely-focus)))
@@ -1191,6 +1193,8 @@ control in place.  A prompt that was hidden must be recognised anew."
         (setq emacsvox-eat--recent-navigation-intent nil))
       (when (eq emacsvox-eat-application-profile 'terminal)
         (setq new (emacsvox-eat--observe-activity old new (emacsvox-eat--automatic-eligible-p)))
+        (when-let* ((question (emacsvox-eat--continue-question old new)))
+          (setq new (plist-put new :reply-question question)))
         (when (or (plist-get new :activity) (plist-get new :activity-exit))
           ;; Part-height applications draw in the main buffer. Never
           ;; treat a preview, list or query redraw as shell output.

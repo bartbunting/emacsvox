@@ -2362,6 +2362,159 @@ the status above the shell."
       (:wait 100) (:speech ?c ?l ?e ?a ?r) (:key ?\r) "\r\n\e[H\e[Jremote$ "
       (:wait 100) (:speech "remote$ ") (:sent "\rclear\r")))))
 
+(ert-deftest emacsvox-eat-ssh-question-before-shell-return ()
+  "Read the whole visible warning once while the connection awaits an answer."
+  (let* ((warning '("The authenticity of host 'demo' can't be established."
+                    "ED25519 key fingerprint is SHA256:DemoKey0123456789."
+                    "This host key is known by the following other names/addresses:"
+                    "    known_hosts:3: [hashed name]"
+                    "    known_hosts:9: [hashed name]"))
+         (question "Are you sure you want to continue connecting (yes/no/[fingerprint])?"))
+    (dolist (status (list "[0] 0:bash*" (format "%-90s" "0 shell")))
+      (ert-info ((format "Status %s" status))
+        (emacsvox-eat-test--replay
+         90 12
+         (list (concat "\e[?1049h\e[12;1H" (emacsvox-eat-test--status-row status)
+                       "\e[Hhost$ pwd\r\n/tmp\r\nhost$ ssh demo")
+               '(:wait 100) '(:speech) '(:key ?\r)
+               (concat "\r\n" (string-join (seq-take warning 3) "\r\n"))
+               '(:wait 175) '(:speech)
+               (concat "\r\n" (string-join (nthcdr 3 warning) "\r\n") "\r\n" question " ")
+               '(:wait 175) (list :speech (string-join (append warning (list question)) "\n"))
+               '(:icons ask-question)
+               "\e[12;28H\e[7m12:45\e[m\e[9;70H" '(:wait 500) '(:speech) '(:icons) '(:sent "\r")))))))
+
+(ert-deftest emacsvox-eat-alternate-program-question ()
+  "Ask about a pending command without requiring a particular program."
+  (dolist (question '("Continue? " "Replace file? [y/N] " "Your name: "))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "host$ check" 'return "\r\nReview the changes\r\n" question)
+                   (list (concat "Review the changes\n" (string-trim-right question))))))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ check" 'return "\r\nReady? \r\nhost$ ")
+                 '("Ready? " "host$ ")))
+  (dolist (text '("Ready? answered" "Ready? \e[?25l" "Ready? \e[2D"
+                  "Changes:" "Price$ " "Amount> " "…"))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "host$ check" 'return (concat "\r\n" text))))
+  (should-not (emacsvox-eat-test--alternate-output "host$ check" "\r\nReady? "))
+  (should-not (emacsvox-eat-test--alternate-output "Notes" 'return "\r\nReady? "))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ check" (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+               'return "\r\nReady? ")))
+
+(ert-deftest emacsvox-eat-alternate-question-review ()
+  "Review a waiting question even when no automatic reply is pending."
+  (dolist (status '("[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 8
+     (list (concat "\e[?1049h\e[8;1H" (emacsvox-eat-test--status-row status)
+                   "\e[Hhost$ old\r\nProceed? earlier answer\r\nhost$ check"
+                   "\r\nInformation\r\nContinue? ")
+           '(:wait 150) '(:speech) #'emacsvox-eat-speak-active-area
+           '(:speech "Information\nContinue?") '(:sent "")))))
+
+(ert-deftest emacsvox-eat-alternate-question-follow-up ()
+  "A second question and the final result each exclude the previous answer."
+  (emacsvox-eat-test--replay
+   40 8
+   '("\e[?1049h\e[8;1H[0] 0:shell*\e[Hhost$ check" (:wait 100) (:speech)
+      (:key ?\r) "\r\nReview\r\nContinue? [Y/n] " (:wait 150)
+      (:speech "Review\nContinue? [Y/n]") (:icons ask-question)
+      (:key ?y) "y" (:wait 130) (:key ?\r) "\r\nYour name: " (:wait 150)
+      (:speech "Your name:") (:icons ask-question)
+      (:key ?a) "a" (:wait 100) emacsvox-eat-speak-active-area (:speech "Your name:")
+      (:key ?\r) "\r\nDone\r\nhost$ " (:wait 150)
+      (:speech "Done" "host$ ") (:icons) (:sent "\ry\ra\r"))))
+
+(ert-deftest emacsvox-eat-alternate-question-retry ()
+  "A retry can follow an empty answer but a status update cannot repeat it."
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ check" 'return "\r\nProceed? " 'return
+                  "\r\nPlease type yes or no: "
+                  "\e[6;1H[updated]\e[3;24H"
+                  (lambda () (eat-self-input 1 ?n)) "n" 'return "\r\nCancelled\r\nhost$ ")
+                 '("Proceed?" "Please type yes or no:" "Cancelled" "host$ "))))
+
+(ert-deftest emacsvox-eat-alternate-question-wraps ()
+  "Do not break a fingerprint or lose the question to the output limit."
+  (let ((key (concat "SHA256:" (make-string 44 ?A)))
+        (question "Do you want to keep working on this document?"))
+    (should (equal (emacsvox-eat-test--alternate-output
+                    "host$ check" 'return (concat "\r\n" key "\r\n" question " "))
+                   (list (concat key "\n" question))))
+    (emacsvox-eat-test--replay
+     40 15
+     (list "\e[?1049h\e[15;1H[0] 0:shell*\e[Hhost$ check"
+           '(:wait 100) '(:speech) '(:key ?\r)
+           (concat (apply #'concat (make-list 9 "\r\nNotice")) "\r\n" question " ")
+           '(:wait 150)
+           (list :speech (concat (apply #'concat (make-list 8 "Notice\n"))
+                                 "1 additional lines not spoken\n" question))
+           '(:icons ask-question) '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-alternate-question-at-right-margin ()
+  "Keep the end of a question across a wrap at any point in a choice."
+  (dolist (text '("Are you sure you want to continue connecting (yes/no/[fingerprint])?"
+                  "Proceed to the next section? [Y/n]"))
+    (cl-loop for width from (- (length text) 7) to (+ (length text) 2) do
+             (ert-info ((format "Width %d" width))
+               (emacsvox-eat-test--replay
+                width 8
+                (list "\e[?1049h\e[8;1H[0] 0:shell*\e[Hhost$ check"
+                      '(:wait 100) '(:speech) '(:key ?\r)
+                      (concat "\r\n" text " ") '(:wait 150)
+                      (list :speech text) #'emacsvox-eat-speak-active-area (list :speech text)
+                      '(:icons ask-question) '(:sent "\r")))))))
+
+(ert-deftest emacsvox-eat-alternate-question-answer-wrap ()
+  "Keep a wrapped answer out of review and follow the next question."
+  (let ((question "Please confirm this change?"))
+    (dolist (width (list (1+ (length question)) (+ 3 (length question))))
+      (emacsvox-eat-test--replay
+       width 8
+       (list "\e[?1049h\e[8;1H[0] 0:shell*\e[Hhost$ check"
+             '(:wait 100) '(:speech) '(:key ?\r)
+             (concat "\r\n" question " ") '(:wait 150) (list :speech question)
+             '(:key ?a) '(:key ?b) '(:key ?c) "abc" '(:wait 130) '(:speech)
+             #'emacsvox-eat-speak-active-area (list :speech question)
+             '(:key ?\r) "\r\nTry again? " '(:wait 150) '(:speech "Try again?")
+             '(:sent "\rabc\r"))))))
+
+(ert-deftest emacsvox-eat-alternate-question-scope ()
+  "Respect output policy, interruption, concealment and the owning program."
+  (dolist (mode (list (lambda () (setq emacsvox-eat-autospeak nil))
+                      (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+                      (lambda () (setq emacsvox-eat--secure-input-active-p t))
+                      (lambda () (setq emacsvox-eat--interpretation-paused t))))
+    (should-not (emacsvox-eat-test--alternate-output "host$ check" mode 'return "\r\nReady? ")))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ check" 'return #'emacsvox-eat--interrupt-interaction "\r\nReady? "))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ check" 'return "\r\nReady? \e[8mhidden\e[m"))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ check" 'return "\r\nhost$ second\r\nReady? "))
+  (should-not (emacsvox-eat-test--alternate-output
+               "host$ less file" 'return "\r\nChapter\r\nReady? "))
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ check" (lambda () (setq emacsvox-eat-prompt-feedback 'silent))
+                  'return "\r\nReady? ")
+                 '("Ready?"))))
+
+(ert-deftest emacsvox-eat-alternate-question-timeout ()
+  "A program can give up and report a result without waiting for a keystroke."
+  (should (equal (emacsvox-eat-test--alternate-output
+                  "host$ check" 'return "\r\nContinue? " "\r\nTimed out\r\nhost$ ")
+                 '("Continue?" "Timed out" "host$ "))))
+
+(ert-deftest emacsvox-eat-main-question-stays-ordinary-output ()
+  "The main-screen collector reads a question once without an extra cue."
+  (emacsvox-eat-test--replay
+   40 6
+   (append (emacsvox-eat-test--shell-start "check" nil)
+           '((:key ?\r) "\r\nContinue? " (:wait 250) (:speech "Continue? ")
+             (:icons) (:sent "\r")))))
+
 (ert-deftest emacsvox-eat-ssh-repeated-questions-are-not-prompts ()
   "A login command cannot turn a question into a ready cue."
   (dolist (history '("local$ ssh demo\r\nremote$ ask"

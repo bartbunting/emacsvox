@@ -1486,11 +1486,13 @@ The prompt must have preceded the input even when its echo arrived late."
         (unless (plist-get before :pager-action) (emacsvox-eat--cancel-submission)))
        ((and prompt (< row end))
         (when-let* ((input (nth (plist-get before :cursor-row) (plist-get before :rows)))
-                  (input (substring input (or (car (plist-get before :shell-start)) 0)))
-                  ((string-prefix-p prompt input))
-                    ;; A shell can paint the space after its sign separately.
-                    ((not (and (not (string-suffix-p " " prompt))
-                               (string-prefix-p (concat prompt " ") input)))))
+                    (input (substring input (or (car (plist-get before :shell-start)) 0)))
+                    ((if-let* ((question (plist-get before :reply-question)))
+                         (equal prompt (plist-get question :prompt))
+                       ;; A shell can paint the space after its sign separately.
+                       (and (string-prefix-p prompt input)
+                            (not (and (not (string-suffix-p " " prompt))
+                                      (string-prefix-p (concat prompt " ") input)))))))
           (emacsvox-eat--cancel-submission)
           (let ((rows (emacsvox-eat--list-slice (plist-get screen :rows)
                                                  (1+ row) end)))
@@ -1630,6 +1632,117 @@ Explicit character inspection continues to name the original characters."
              (format "%d additional lines not spoken"
                      (- total-lines shown-count)))))
     (unless (string-empty-p (string-trim text)) text)))
+
+(defun emacsvox-eat--question-wrap-p (row width)
+  "Whether ROW reaches WIDTH cells within a question or its explanation.
+Keep a word break in the last cell.  Longer runs can be pane padding."
+  (and (= (string-width row) width) (not (string-suffix-p "  " row))))
+
+(defun emacsvox-eat--question-at-cursor (screen)
+  "Return the end of an unanswered question on the cursor row of SCREEN.
+Require a space for the answer after a question, field label or choice.
+Ignore padding beyond the cursor, but never read an answer there."
+  (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
+              (width (car (plist-get screen :size)))
+              (row (plist-get screen :cursor-row))
+              (rows (plist-get screen :rows))
+              (line (nth row rows))
+              (column (if (plist-get screen :cursor-past-margin) width (plist-get screen :cursor-column)))
+              (end (emacsvox-eat--column-index line column))
+              ((string-blank-p (substring line end)))
+              (text (substring line 0 end))
+              ;; Only the answer space or part of a choice may have wrapped.
+              (field (if (and (> row 0) (emacsvox-eat--question-wrap-p (nth (1- row) rows) width))
+                         (concat (nth (1- row) rows) text)
+                       text))
+              (case-fold-search t)
+              ((string-match-p (rx (or (any "?:") "[y/n]" "(y/n)" "[yes/no]" "(yes/no)")
+                                   (+ blank) string-end)
+                               field))
+              ((string-match-p "[[:alnum:]]" field))
+              (start (emacsvox-eat--snapshot-row-start screen row))
+              ((not (emacsvox-eat--snapshot-range-concealed-p screen start (+ start (length line))))))
+    (length (string-trim-right text))))
+
+(defun emacsvox-eat--continue-question (old new)
+  "Keep the calling prompt and answer boundary while the same field remains.
+Only compare the fixed part of the question in OLD and NEW.  A redraw
+in a different pane or a change of application ends the exchange."
+  (when-let* ((question (plist-get old :reply-question))
+              ((plist-get new :alternate-screen))
+              ((not (or (plist-get new :activity) (plist-get new :mux-control)
+                        (plist-get new :pager))))
+              ((equal (plist-get old :size) (plist-get new :size)))
+              (row (plist-get question :row))
+              (cursor (plist-get new :cursor-row))
+              ;; A long answer can wrap while it is being typed. Once
+              ;; submitted, a new row belongs to the program again.
+              ((or (= row cursor)
+                   (and (< row cursor) (not emacsvox-eat--alternate-submission)
+                        (seq-every-p
+                         (lambda (line) (= (string-width line) (car (plist-get new :size))))
+                         (emacsvox-eat--list-slice (plist-get new :rows) row cursor)))))
+              (before (nth row (plist-get old :rows)))
+              (after (nth row (plist-get new :rows)))
+              ((string-prefix-p (substring before 0 (plist-get question :end)) after))
+              ((equal (emacsvox-eat--list-slice (plist-get old :rows) (plist-get question :start) row)
+                      (emacsvox-eat--list-slice (plist-get new :rows) (plist-get question :start) row)))
+              ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old)
+                                          (emacsvox-eat--application-area new))))
+    question))
+
+(defun emacsvox-eat--question-text (screen question render)
+  "Describe QUESTION in SCREEN using RENDER to bound the output.
+Join wrapped rows. Give the question its own budget so a long explanation
+cannot displace it. Exclude everything typed in the answer field."
+  (let* ((width (car (plist-get screen :size)))
+         (rows (plist-get screen :rows))
+         (row (plist-get question :row))
+         (last (substring (nth row rows) 0 (plist-get question :end)))
+         (body (emacsvox-eat--list-slice rows (plist-get question :start) row))
+         lines prefix)
+    (dolist (row body)
+      (if (emacsvox-eat--question-wrap-p row width)
+          (setq prefix (concat prefix row))
+        (push (concat prefix (string-trim-right row)) lines)
+        (setq prefix nil)))
+    (string-join
+     (delq nil (list (funcall render (nreverse lines))
+                     (funcall render (list (concat prefix last)))))
+     "\n")))
+
+(defun emacsvox-eat--alternate-question (screen)
+  "Read a pending shell reply in SCREEN that stops to ask for input.
+The ordinary output collector already handles main-screen questions.
+Use the same submitted row as a completed reply.  Keep the question
+audible even if the preceding explanation exceeds the output limit."
+  (when-let* ((before emacsvox-eat--alternate-submission)
+              ((plist-get screen :alternate-screen))
+              ((not (or (plist-get before :pager-action) (plist-get before :height-changed)
+                        (plist-get screen :mux-control) emacsvox-eat--interaction-interrupted
+                        emacsvox-eat--secure-input-active-p emacsvox-eat--submitted-paste)))
+              (boundary (emacsvox-eat--question-at-cursor screen))
+              (area (emacsvox-eat--application-area screen))
+              ((emacsvox-eat--same-area-p (emacsvox-eat--application-area before) area))
+              (row (emacsvox-eat--alternate-command-row before screen area))
+              (end (plist-get screen :cursor-row))
+              ((< row end))
+              (rows (plist-get screen :rows))
+              (echo (nth row rows))
+              (prompt (or (plist-get (plist-get before :reply-question) :prompt)
+                          (when-let* ((start (emacsvox-eat--shell-input-start before))
+                                      ((not (string-blank-p (substring echo start)))))
+                            (substring echo 0 start))))
+              (body (emacsvox-eat--list-slice rows (1+ row) (1+ end)))
+              ((not (emacsvox-eat--divided-area-p screen area body)))
+              ((not (seq-some (lambda (line) (string-prefix-p prompt line)) body)))
+              (question (list :prompt prompt :start (1+ row) :row end :end boundary)))
+    ;; A timeout can return to the shell without another key.  Start
+    ;; the next reply below this field so a clock refresh stays silent.
+    (setq emacsvox-eat--screen-snapshot
+          (plist-put emacsvox-eat--screen-snapshot :reply-question question)
+          emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot)
+    (emacsvox-eat--question-text screen question #'emacsvox-eat--bounded-output)))
 
 (provide 'emacsvox-eat-output)
 ;;; emacsvox-eat-output.el ends here
