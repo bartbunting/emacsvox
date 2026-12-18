@@ -330,6 +330,7 @@ Operational semantic contract version: =1=.
 | =markdown-reading-mode-state= | =attribute= | =markdown= | =enabled=, =disabled= | =markdown-content=, =markdown-code-block= | - | - | - | - | - | - | Whether markup-stripping speech is enabled in a Markdown buffer |
 | =markdown-separator= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | A thematic or structural separator in Markdown |
 | =markdown-structure-navigated= | =event= | =markdown= | - | - | - | - | - | =navigation= | =before=, =content=, =after= | - | A Markdown structural navigation command moved point |
+| =markdown-table-action= | =attribute= | =markdown= | =insert-row=, =delete-row=, =move-row=, =insert-column=, =delete-column=, =move-column= | - | - | - | - | - | - | - | The completed Markdown table edit, including automatic row insertion |
 | =markdown-table-cell= | =role= | =markdown= | - | - | - | - | - | =navigation=, =edit=, =state-change=, =inspection= | =before=, =content=, =after= | - | The selected cell in a Markdown table |
 | =markdown-table-column-number= | =attribute= | =markdown= | =integer= | =markdown-table-cell=, =markdown-table-row= | - | - | - | - | - | - | The logical column of the selected cell, counting from one |
 | =markdown-table-presentation= | =attribute= | =markdown= | =cell=, =row=, =column=, =context=, =dimensions= | =markdown-table-cell=, =markdown-table-row= | - | - | - | - | - | - | Which part of the Markdown table the command describes |
@@ -484,7 +485,7 @@ Operational semantic contract version: =1=.
 | =eat-separator-content= | =eat= | =1= | emacsvox-eat-output | Keep terminal separator placeholders silent |
 | =ein-notebook-feedback= | =ein= | =16= | emacsvox-aural-provider-workflows | Present notebook cell identity, structure, and lifecycle |
 | =gnus-mail-quote-voices= | =gnus= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
-| =markdown-compatibility= | =markdown= | =21= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |
+| =markdown-compatibility= | =markdown= | =27= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |
 | =message-mail-quote-voices= | =message= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =notmuch-mail-quote-voices= | =notmuch= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =org-compatibility= | =org= | =11= | emacsvox-aural-provider-org | Compatibility presentation for semantic Org headings |

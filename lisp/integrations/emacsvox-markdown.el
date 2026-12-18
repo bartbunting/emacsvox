@@ -1043,8 +1043,11 @@ Markdown rebuilds uneven rows and swapped cells from plain strings."
 
 (defun emacsvox--advice-markdown-table-move-column-around (original &rest args)
   "Track both columns exchanged by ORIGINAL with ARGS."
-  (emacsvox-markdown--keep-table-properties
-   original args (- (markdown-table-get-column) (if (car args) 1 0))))
+  (emacsvox-markdown--table-command
+   'markdown-table-move-column 'move-column
+   (lambda ()
+     (emacsvox-markdown--keep-table-properties
+      original args (- (markdown-table-get-column) (if (car args) 1 0))))))
 
 (push '(markdown-table-align :around emacsvox--advice-markdown-table-align-around)
       emacsvox-markdown--advice)
@@ -1237,6 +1240,69 @@ The context command delegates to the same reference and footnote commands."
     '(object-changed . edit))
    (t '(markdown-structure-navigated . navigation))))
 
+(defun emacsvox-markdown--present-command (command)
+  "Present the ordinary Markdown object reached by COMMAND."
+  (pcase-let ((`(,event . ,occasion) (emacsvox-markdown--command-presentation command)))
+    (emacsvox-markdown--present-current-line
+     (emacsvox-markdown-facts-at-point event 'structural) occasion)))
+
+(defvar emacsvox-markdown--table-operation nil
+  "Last table operation within the current interactive Markdown command.")
+
+(defun emacsvox-markdown--table-command (command operation run)
+  "Call RUN for COMMAND, recording any actual table OPERATION.
+Tab can call the next cell command, which can insert a row.
+Wait for the outer command to finish positioning point before speaking."
+  ;; At the edges Markdown inserts an ordinary newline.  Point can
+  ;; still be in the original row after inserting a line above it.
+  (when (and (eq command 'markdown-table-next-row)
+             (or (looking-at-p "[ \t]*$")
+                 (save-excursion (skip-chars-backward " \t") (bolp))))
+    (setq operation 'newline))
+  (cond
+   ((and operation emacsvox-markdown--table-operation)
+    (setq emacsvox-markdown--table-operation operation)
+    (funcall run))
+   ((not (ems-interactive-p command)) (funcall run))
+   (t
+    (let ((emacsvox-markdown--table-operation (or operation 'pending))
+          (tick (buffer-chars-modified-tick)))
+      (prog1 (funcall run)
+        (let ((result emacsvox-markdown--table-operation))
+          (cond
+           ((eq result 'pending) (emacsvox-markdown--present-command command))
+           ((eq result 'newline) (emacsvox-markdown--present-command 'markdown-enter-key))
+           ((eq result 'navigate)
+            (unless (emacsvox-markdown--present-table-result nil)
+              (emacsvox-markdown--present-command command)))
+           ((/= tick (buffer-chars-modified-tick))
+            (emacsvox-markdown--present-table-result result)))))))))
+
+(cl-loop
+ for (target operation) in
+ '((markdown-cycle) (markdown-shifttab) (markdown-enter-key)
+   (markdown-move-up) (markdown-move-down) (markdown-promote) (markdown-demote)
+   (markdown-table-next-row navigate)
+   (markdown-table-forward-cell navigate)
+   (markdown-table-backward-cell navigate)
+   (markdown-table-insert-row insert-row)
+   (markdown-table-delete-row delete-row)
+   (markdown-table-insert-column insert-column)
+   (markdown-table-delete-column delete-column)
+   (markdown-table-move-row move-row)
+   (markdown-table-move-row-up move-row)
+   (markdown-table-move-row-down move-row)
+   (markdown-table-move-column-left move-column)
+   (markdown-table-move-column-right move-column))
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(defun ,advice-function (original &rest args)
+     "Follow the Markdown command that ORIGINAL runs with ARGS."
+     (emacsvox-markdown--table-command
+      ',target ',operation (lambda () (apply original args)))))
+ (push (list target :around advice-function) emacsvox-markdown--advice))
+
 (cl-loop
  for target in
  '(markdown-back-to-heading
@@ -1248,10 +1314,9 @@ The context command delegates to the same reference and footnote commands."
    markdown-outline-next-same-level
    markdown-outline-previous-same-level markdown-outline-up
    markdown-up-heading markdown-up-list
-   markdown-demote-subtree markdown-demote markdown-demote-list-item
+   markdown-demote-subtree markdown-demote-list-item
    markdown-promote-subtree markdown-move-subtree-up markdown-move-subtree-down
-   markdown-backward-paragraph markdown-cycle
-   markdown-enter-key markdown-beginning-of-defun
+   markdown-backward-paragraph markdown-beginning-of-defun
    markdown-insert-footnote markdown-insert-code
    markdown-insert-bold markdown-insert-blockquote
    markdown-forward-paragraph
@@ -1267,24 +1332,17 @@ The context command delegates to the same reference and footnote commands."
    markdown-insert-list-item markdown-insert-pre
    markdown-insert-reference-image
    markdown-insert-uri markdown-insert-wiki-link
-   markdown-move-down markdown-move-list-item-down
-   markdown-move-list-item-up markdown-move-up
+   markdown-move-list-item-down markdown-move-list-item-up
    markdown-forward-same-level markdown-backward-same-level
    markdown-indent-line markdown-indent-region markdown-blockquote-region
-   markdown-promote markdown-promote-list-item
-   markdown-shifttab)
+   markdown-promote-list-item)
  for advice-function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
  `(defun ,advice-function (&rest _)
      "Present the Markdown object affected by this command."
      (when (ems-interactive-p ',target)
-       (pcase-let
-         ((`(,event . ,occasion)
-             (emacsvox-markdown--command-presentation ',target)))
-         (emacsvox-markdown--present-current-line
-          (emacsvox-markdown-facts-at-point event 'structural)
-          occasion)))))
+       (emacsvox-markdown--present-command ',target))))
  (push (list target :after advice-function) emacsvox-markdown--advice))
 
 (defun emacsvox-markdown--present-task-change (start &optional added)
@@ -1591,6 +1649,23 @@ Leaving the table has no destination coordinates."
      (list :markdown-table-presentation presentation
            :markdown-table-row-number (1+ (plist-get cell :row-index))
            :markdown-table-column-number (1+ (plist-get cell :column-index))))))
+
+(defun emacsvox-markdown--present-table-result (action)
+  "Read the actual table destination after editing ACTION or a move.
+Return nil for an ordinary newline outside a cell."
+  (let* ((separator (emacsvox-markdown--at-table-separator-p))
+         (cell (unless separator (emacsvox-table-reader--snapshot)))
+         (facts (emacsvox-markdown--table-facts
+                 cell 'cell (if action 'object-changed 'markdown-structure-navigated))))
+    (when (or cell separator action)
+      (when action (setq facts (plist-put facts :markdown-table-action action)))
+      (when separator (setq facts (plist-put facts :role 'markdown-separator)))
+      (emacsvox-table-reader--submit-source
+       (cond (separator "Table separator")
+             (cell (emacsvox-table-reader--format cell 'cell t))
+             (t ""))
+       'markdown facts (if action 'edit 'navigation) nil)
+      t)))
 
 (defun emacsvox-markdown--table-submit (text occasion presentation icon)
   "Submit reader TEXT for PRESENTATION under Markdown OCCASION with ICON."

@@ -693,7 +693,8 @@
       (id
        '(markdown-content markdown-list-item markdown-task markdown-link
          markdown-code-block markdown-table-row markdown-table-cell markdown-footnote
-         markdown-table-presentation markdown-table-row-number markdown-table-column-number
+         markdown-table-action markdown-table-presentation
+         markdown-table-row-number markdown-table-column-number
          markdown-separator markdown-language markdown-code-part markdown-list-kind
          markdown-task-state markdown-navigation-kind
          markdown-reading-mode-state checked unchecked
@@ -1978,6 +1979,153 @@
       (search-forward "Green")
       (should (string-search "Green" (car (emacsvox-markdown-test--command
                                           #'emacsvox-table-reader-speak-cell)))))))
+
+(ert-deftest emacsvox-markdown-native-table-cell-movement ()
+  "Tab, Backtab and Return read the cell reached by the native editor."
+  (dolist (mode '(markdown-mode gfm-mode))
+    (with-temp-buffer
+      (insert "| Fruit | Colour | Count |\n|---|---|---|\n"
+              "| Pear | Green | 3 |\n| Apple | Red | |\n")
+      (funcall mode)
+      (goto-char (point-min))
+      (search-forward "Pear")
+      (let ((emacsvox-table-reader-mode-preferences nil)
+            (emacsvox-table-reader-titles '(column))
+            (emacsvox-table-reader-empty-cell-phrase "No value"))
+        (dolist (step '(("TAB" "Green" "Colour" 2 2 "Pear")
+                        ("<backtab>" "Pear" "Fruit" 2 1 "Green")
+                        (markdown-table-forward-cell "Green" "Colour" 2 2 "Pear")
+                        ("RET" "Red" "Colour" 3 2 "Apple")
+                        ("TAB" "No value" "Count" 3 3 "Red")
+                        (markdown-table-backward-cell "Red" "Colour" 3 2 "Apple")))
+          (pcase-let* ((`(,key ,value ,title ,row ,column ,excluded) step)
+                       (cmd (if (stringp key) (key-binding (kbd key)) key))
+                       (`(,wire ,plans ,_ ,_) (emacsvox-markdown-test--command cmd))
+                       (plan (car plans))
+                       (facts (emacsvox-aural-concrete-plan-facts plan))
+                       (context (emacsvox-aural-concrete-plan-context plan)))
+            (should (= column (markdown-table-get-column)))
+            (should (= (1+ row) (line-number-at-pos)))
+            (should (string-search value wire))
+            (should (string-search title wire))
+            (should-not (string-search excluded wire))
+            (should (string-search "/large-movement." wire))
+            (should (length= plans 1))
+            (should (eq 'markdown (plist-get context :module)))
+            (should (eq 'navigation (plist-get context :occasion)))
+            (should (eq 'markdown-table-cell (plist-get facts :role)))
+            (should (eq 'cell (plist-get facts :markdown-table-presentation)))
+            (should (= row (plist-get facts :markdown-table-row-number)))
+            (should (= column (plist-get facts :markdown-table-column-number)))
+            (should-not emacsvox-table-reader-mode)))))))
+
+(ert-deftest emacsvox-markdown-native-table-edit-feedback ()
+  "Match row and column edits to the actual destination, including a separator."
+  (dolist (spec '(("Red" "C-c S-<up>" delete-row "Row deleted" "Yellow" delete-object 3 2)
+                  ("Red" "C-c S-<down>" insert-row "Row inserted" "No value" open-object 3 1)
+                  ("Red" "C-c S-<left>" delete-column "Column deleted" "Apple" delete-object 3 1)
+                  ("Red" "C-c S-<right>" insert-column "Column inserted" "No value" open-object 3 2)
+                  ("Apple" "C-c <up>" move-row nil "Apple" button 2 1)
+                  ("Apple" markdown-table-move-row-down move-row nil "Apple" button 4 1)
+                  ("Red" "C-c <left>" move-column nil "Red" button 3 1)
+                  ("Red" markdown-table-move-column-right move-column nil "Red" button 3 3)
+                  ("Yellow" "RET" insert-row "Row inserted" "No value" open-object 5 2)
+                  ("One" "TAB" insert-row "Row inserted" "No value" open-object 5 1)
+                  ("Fruit" "C-c S-<up>" delete-row "Row deleted" "Table separator" delete-object nil nil)))
+    (with-temp-buffer
+      (insert "| Fruit  | Colour | Count |\n|--------|--------|-------|\n"
+              "| Pear   | Green  | 3     |\n| Apple  | Red    | 2     |\n"
+              "| Banana | Yellow | One   |\n")
+      (markdown-mode)
+      (goto-char (point-min))
+      (search-forward (car spec))
+      (goto-char (match-beginning 0))
+      (let ((emacsvox-table-reader-mode-preferences nil)
+            (emacsvox-table-reader-titles '(column))
+            (emacsvox-table-reader-empty-cell-phrase "No value")
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil))
+        (pcase-let* ((`(,_ ,key ,action ,label ,word ,cue ,row ,col) spec)
+                     (cmd (if (stringp key) (key-binding (kbd key)) key))
+                     (`(,wire ,plans ,history ,_) (emacsvox-markdown-test--command cmd))
+                     (plan (car plans)))
+          (ert-info ((format "Command %s" key))
+            (should (length= plans 1))
+            (should (string-search (format "/%s." cue) wire))
+            (should-not (string-search "/large-movement." wire))
+            (should (string-search word wire))
+            (when label
+              (should (< (string-search label wire) (string-search word wire))))
+            (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+              (should (eq 'edit (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)))
+              (should (memq 'object-changed (plist-get facts :events)))
+              (should (eq action (plist-get facts :markdown-table-action)))
+              (should (string-search (format ":markdown-table-action %s" action) history))
+              (should (eq row (plist-get facts :markdown-table-row-number)))
+              (should (eq col (plist-get facts :markdown-table-column-number)))
+              (if row
+                  (progn
+                    (should (eq 'markdown-table-cell (plist-get facts :role)))
+                    (should (= (1+ row) (line-number-at-pos)))
+                    (should (= col (markdown-table-get-column))))
+                (should (eq 'markdown-separator (plist-get facts :role)))
+                (should (markdown-table-hline-at-point-p))))))))))
+
+(ert-deftest emacsvox-markdown-native-table-edit-rules ()
+  "A rule can replace just the automatic row insertion cue and words."
+  (with-temp-buffer
+    (insert "| Place | Fruit |\n|---|---|\n| Here | Pear |\n")
+    (markdown-mode)
+    (goto-char (point-min))
+    (search-forward "Here")
+    (let ((emacsvox-table-reader-titles '(column))
+          (emacsvox-table-reader-mode-preferences nil)
+          (emacsvox-aural-session-rules
+           '((:id change-table-row
+              :match (:module markdown :occasion edit :markdown-table-action insert-row)
+              :render (:before (:replace ((:id table-scroll :kind cue :cue scroll)
+                                          (:id table-name :kind speech :text "Fresh row"))))))))
+      (let ((wire (car (emacsvox-markdown-test--command 'markdown-cycle))))
+        (should (string-search "Pear" wire))
+        (should-not (string-search "Fresh row" wire)))
+      (let ((wire (car (emacsvox-markdown-test--command 'markdown-cycle))))
+        (should (string-search "/scroll." wire))
+        (should (string-search "Fresh row" wire))
+        (should (string-search "Place" wire))
+        (should-not (string-match-p "Row inserted\\|/open-object\\." wire))))))
+
+(ert-deftest emacsvox-markdown-native-table-quiet-and-refused-edits ()
+  "A programmatic edit and a failed move cannot give a success confirmation."
+  (with-temp-buffer
+    (insert "| Fruit | Colour |\n|---|---|\n| Pear | Green |\n")
+    (markdown-mode)
+    (goto-char (point-min))
+    (search-forward "Pear")
+    (let (submissions)
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest args) (push args submissions)))
+                ((symbol-function 'emacsvox-aural-submit-actions)
+                 (lambda (&rest args) (push args submissions))))
+        (should-error (call-interactively (key-binding (kbd "C-c <left>"))) :type 'user-error)
+        (markdown-table-forward-cell)
+        (should (looking-at "Green"))
+        (markdown-table-insert-row)
+        (should (= 3 (line-number-at-pos)))
+        (should-not submissions)))))
+
+(ert-deftest emacsvox-markdown-native-table-at-line-edge ()
+  "Return at the start of a table row is an ordinary newline edit."
+  (with-temp-buffer
+    (insert "| Fruit | Colour |\n|---|---|\n| Pear | Green |\n")
+    (markdown-mode)
+    (goto-char (point-min))
+    (forward-line 2)
+    (pcase-let* ((`(,wire ,plans ,_ ,_) (emacsvox-markdown-test--command 'markdown-enter-key))
+                 (plan (car plans)))
+      (should (looking-at "| Pear | Green |"))
+      (should (eq 'edit (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)))
+      (should-not (plist-get (emacsvox-aural-concrete-plan-facts plan) :markdown-table-action))
+      (should-not (string-search "Row inserted" wire)))))
 
 (ert-deftest emacsvox-markdown-table-row-starting-with-dash-is-still-data ()
   "Reading mode must not drop data after a missing first value."

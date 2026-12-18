@@ -94,6 +94,12 @@
      :owner markdown
      :roles (markdown-table-cell markdown-table-row)
      :value-type integer)
+    (markdown-table-action
+     :kind attribute
+     :summary "The completed Markdown table edit, including automatic row insertion"
+     :owner markdown
+     :value-type symbol
+     :allowed-values (insert-row delete-row move-row insert-column delete-column move-column))
     (markdown-table-presentation
      :kind attribute
      :summary "Which part of the Markdown table the command describes"
@@ -303,6 +309,26 @@
       :render
       (:before
        ((:id markdown-edit-cue :kind cue :cue large-movement))))
+     ,@(cl-loop
+        for (action cue label) in
+        '((insert-row open-object "Row inserted")
+          (delete-row delete-object "Row deleted")
+          (insert-column open-object "Column inserted")
+          (delete-column delete-object "Column deleted")
+          (move-row button)
+          (move-column button))
+        for name = (format "markdown-table-%s" action)
+        collect
+        `(:id ,(intern name)
+          :match (:module markdown :occasion edit :event object-changed
+                  :markdown-table-action ,action)
+          :render
+          (:before
+           (:remove (markdown-edit-cue)
+            :append
+            ((:id ,(intern (concat name "-cue")) :kind cue :cue ,cue)
+             ,@(when label
+                 `((:id ,(intern (concat name "-label")) :kind speech :text ,label))))))))
      (:id markdown-operation-compatibility
       :match
       (:module markdown :event markdown-operation-completed
