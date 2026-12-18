@@ -103,6 +103,8 @@ when you intend to use changed engine files in this session."
   "Engine shown in a details view.")
 (defvar-local emacsvox-omnivox-components--details-parent nil
   "Engine browser to return to from details, independent of management state.")
+(defvar-local emacsvox-omnivox-components--browser-return nil
+  "Browser window and its return information before opening engine details.")
 (defvar-local emacsvox-omnivox-components--expanded-sections nil
   "Sections expanded in this engine's details buffer.")
 (defvar-local emacsvox-omnivox-components--release-view nil
@@ -737,13 +739,23 @@ OUTPUT to the generic process sentinel EVENT."
 
 (defun emacsvox-omnivox-components--show-details (id manager parent)
   "Show engine ID from MANAGER, returning to browser PARENT."
-  (let ((buffer (get-buffer-create (format "*Omnivox Engine: %s*" id))))
+  ;; Opening a voice list from details can reuse the browser window.
+  ;; Emacs then forgets which window or buffer the browser came from.
+  (let* ((buffer (get-buffer-create (format "*Omnivox Engine: %s*" id)))
+         (window (selected-window))
+         (return (and (eq parent (window-buffer window))
+                      (cons window
+                            (cl-loop for key in '(quit-restore quit-restore-prev)
+                                     for info = (window-parameter window key)
+                                     when (eq parent (nth 3 info))
+                                     collect (cons key (copy-sequence info)))))))
     (with-current-buffer buffer
       (unless (derived-mode-p 'emacsvox-omnivox-engine-details-mode)
         (emacsvox-omnivox-engine-details-mode))
       (setq emacsvox-omnivox-components--manager manager
             emacsvox-omnivox-components--release-view nil
             emacsvox-omnivox-components--details-parent parent
+            emacsvox-omnivox-components--browser-return return
             emacsvox-omnivox-components--engine-id id)
       (emacsvox-aural-inspection-attach-source
        (emacsvox-aural-inspection-source-buffer manager))
@@ -1143,6 +1155,7 @@ OUTPUT to the generic process sentinel EVENT."
         (emacsvox-aural-ui-goto-row 'release-manager)
         (emacsvox-omnivox-components--speak-detail))
     (let ((id emacsvox-omnivox-components--engine-id)
+          (return emacsvox-omnivox-components--browser-return)
           (parent (or emacsvox-omnivox-components--details-parent
                       emacsvox-omnivox-components--manager)))
       (unless (buffer-live-p parent) (user-error "The engine list was closed"))
@@ -1154,12 +1167,19 @@ OUTPUT to the generic process sentinel EVENT."
             (emacsvox-aural-ui-goto-tabulated-column column))))
       ;; Unwind the details window before returning, so quitting the engine
       ;; list cannot restore these details from its window history.
+      (setq emacsvox-omnivox-components--browser-return nil)
       (quit-window)
-      (emacsvox-aural-ui--pop-to-buffer
-       parent (if (with-current-buffer parent
-                    (derived-mode-p 'emacsvox-omnivox-components-mode))
-                  #'emacsvox-omnivox-components-speak-current
-                #'emacsvox-aural-voice-workbench-speak-current)))))
+      (prog1
+          (emacsvox-aural-ui--pop-to-buffer
+           parent (if (with-current-buffer parent
+                        (derived-mode-p 'emacsvox-omnivox-components-mode))
+                      #'emacsvox-omnivox-components-speak-current
+                    #'emacsvox-aural-voice-workbench-speak-current))
+        ;; Leave a new layout alone.  The browser's own quit command
+        ;; still chooses and announces the destination.
+        (when (and (eq (car return) (selected-window)) (eq parent (window-buffer)))
+          (dolist (pair (cdr return))
+            (set-window-parameter (car return) (car pair) (cdr pair))))))))
 
 (defun emacsvox-omnivox-components--details-activate ()
   "Perform the action on the selected detail row, or speak its value."

@@ -1585,12 +1585,13 @@
       (should (assoc '(:language "en-gb") tabulated-list-entries))
       (should-not (assoc '("espeak" "nyc") tabulated-list-entries)))))
 
-(ert-deftest emacsvox-aural-workbench-graphical-quit-unwinds-voice-browser ()
-  "Repeated q reaches the original buffer rather than restoring voice windows."
-  (skip-unless (display-graphic-p))
+(defun emacsvox-test--quit-voice-browser (split)
+  "Open nested voices from a draft, with a second draft if SPLIT."
   (emacsvox-test--with-voice-workbench
     (let ((browser (current-buffer))
-          (origin (generate-new-buffer " *voice quit origin*"))
+          (origin (generate-new-buffer (if split "First draft" " *voice quit origin*")))
+          (other (when split (generate-new-buffer "Other draft")))
+          windows buffers
           (manager (generate-new-buffer " *voice quit manager*")) details voices)
       (unwind-protect
           (save-window-excursion
@@ -1598,6 +1599,8 @@
             (switch-to-buffer origin)
             (insert "Retained draft")
             (goto-char 5)
+            (when other (set-window-buffer (split-window-below) other))
+            (setq windows (window-list) buffers (mapcar #'window-buffer windows))
             (emacsvox-aural-ui--pop-to-buffer browser #'ignore)
             (emacsvox-aural-voice-workbench-engine-view)
             (emacsvox-aural-ui-goto-row "eloquence")
@@ -1618,10 +1621,23 @@
               (execute-kbd-macro (kbd "q"))
               (redisplay t)
               (should (eq (current-buffer) origin))
+              (should (eq (selected-window) (car windows)))
+              (should (equal (window-list) windows))
+              (should (equal (mapcar #'window-buffer windows) buffers))
               (should (= (point) 5))
               (should (equal (buffer-string) "Retained draft"))))
-        (dolist (buffer (list voices details manager origin))
+        (dolist (buffer (list voices details manager origin other))
           (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
+(ert-deftest emacsvox-aural-workbench-graphical-quit-unwinds-voice-browser ()
+  "Closing the list, details and workbench restores a single draft window."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--quit-voice-browser nil))
+
+(ert-deftest emacsvox-aural-workbench-graphical-quit-returns-to-the-starting-window ()
+  "After three quits, keep both drafts and select the one that opened the browser."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--quit-voice-browser t))
 
 (ert-deftest emacsvox-aural-workbench-graphical-espeak-tree-navigation ()
   "Nested expansion, exact preview and background refresh work in a real frame."
