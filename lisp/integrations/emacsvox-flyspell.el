@@ -621,34 +621,54 @@ remain available for explicit selection."
     flyspell-correct-region)
   "Commands supplied by the optional flyspell-correct package.")
 
+(defun emacsvox-flyspell--no-more-words ()
+  "Report the boundary of a search for a spelling error."
+  (emacsvox-aural-submit
+   "No more misspelled words" :module 'flyspell :occasion 'navigation
+   :facts '(:events (operation-failed))))
+
+(defvar emacsvox-flyspell--search-buffer nil
+  "Buffer awaiting the first word of a directional correction.")
+
 (defun emacsvox--advice-flyspell-correct-around (original &rest arguments)
   "Confirm the replacement made by ORIGINAL with ARGUMENTS.
 A directional or region command calls the same correction command at
 each word.  Leave point and the result to the outer command."
-  (if (not (and (memq ems--interactive-fn-name emacsvox-flyspell--correct-targets)
-                (ems-interactive-p ems--interactive-fn-name)))
-      (apply original arguments)
-    (let* ((source (current-buffer))
-           (formatter ispell-format-word-function)
-           ;; A correctly spelled word bypasses the chooser.  Protect it
-           ;; before Ispell formats it for the echo area and Messages.
-           (ispell-format-word-function
-            (lambda (word)
-              (if (and (eq source (current-buffer))
-                       (emacsvox-flyspell--private-word-p word))
-                  (emacsvox-aural--describe-passwords
-                   (propertize word 'emacsvox-aural--password-source 'hidden))
-                (funcall formatter word))))
-           replacement)
-      (prog1
-          (emacsvox-flyspell--track-replacements
-           original arguments (lambda (text _) (setq replacement text)))
-        ;; A number key can accept a suggestion before the completion
-        ;; frontend announces it.  Confirm only what reached the buffer.
-        (when (stringp replacement)
-          (emacsvox-aural-submit
-           replacement :module 'flyspell :occasion 'state-change
-           :facts '(:events (operation-completed) :spelling-result corrected)))))))
+  (if-let* ((command ems--interactive-fn-name)
+            ((memq command emacsvox-flyspell--correct-targets))
+            ((ems-interactive-p command)))
+      (let* ((source (current-buffer))
+             (emacsvox-flyspell--search-buffer
+              (and (memq command '(flyspell-correct-wrapper flyspell-correct-previous
+                                   flyspell-correct-next))
+                   source))
+             (formatter ispell-format-word-function)
+             ;; A correctly spelled word bypasses the chooser.  Protect it
+             ;; before Ispell formats it for the echo area and Messages.
+             (ispell-format-word-function
+              (lambda (word)
+                (if (and (eq source (current-buffer))
+                         (emacsvox-flyspell--private-word-p word))
+                    (emacsvox-aural--describe-passwords
+                     (propertize word 'emacsvox-aural--password-source 'hidden))
+                  (funcall formatter word))))
+             replacement)
+        (prog1
+            (emacsvox-flyspell--track-replacements
+             original arguments (lambda (text _) (setq replacement text)))
+          ;; A number key can accept a suggestion before the completion
+          ;; frontend announces it.  Confirm only what reached the buffer.
+          (cond
+           ((stringp replacement)
+            (emacsvox-aural-submit
+             replacement :module 'flyspell :occasion 'state-change
+             :facts '(:events (operation-completed) :spelling-result corrected)))
+           (emacsvox-flyspell--search-buffer (emacsvox-flyspell--no-more-words)))))
+    ;; A search calls flyspell-correct-at-point for each flagged word.
+    ;; Even a skip or a quit means the search found a word.
+    (when (eq emacsvox-flyspell--search-buffer (current-buffer))
+      (setq emacsvox-flyspell--search-buffer nil))
+    (apply original arguments)))
 
 (defun emacsvox-flyspell--install-correct-advice ()
   "Attach feedback to available flyspell-correct commands."
@@ -685,9 +705,7 @@ each word.  Leave point and the result to the outer command."
              :arguments (list nil nil (list 'flyspell-error (overlay-start flag)
                                              (overlay-end flag))
                               (and emacsvox-speak-messages (not inhibit-message) restart)))
-          (emacsvox-aural-submit
-           "No more misspelled words" :module 'flyspell :occasion 'navigation
-           :facts '(:events (operation-failed))))))))
+          (emacsvox-flyspell--no-more-words))))))
 
 (advice-remove 'flyspell-goto-next-error 'emacsvox--advice-flyspell-goto-next-error-after)
 (advice-add 'flyspell-goto-next-error :around
