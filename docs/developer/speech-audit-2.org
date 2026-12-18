@@ -35,13 +35,37 @@ Continue on the local =fix/speech-audit-2= branch. Use
 and the latest commits. Read =AGENTS.md= and run =make check-emacs=.
 Run =make bytecode-check= before a fresh profile.
 Use fresh, isolated Emacs processes for tests. Leave running sessions,
-personal settings and unrelated changes alone. EAT, VTerm and Term
-share a separate terminal audit.
+personal settings and unrelated changes alone. At this checkpoint, six
+unstaged Agent Shell and EAT files belong to separate work. Leave
+EAT, VTerm and Term to the terminal audit. Keep commits local.
+
+1. Start with [[*Flashcard checks to finish][Org SRS]]. Then check [[*Temporary folds and voices on copied text][copied text]] before
+   [[*Orgalist checks to finish][Orgalist]]. Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]],
+   [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the listening checks.
+   The [[file:speech-audit-priorities.org][priority list]] covers the remaining areas. Compare actual
+   commands with speech plans, voices, sounds, queues and replay.
+2. Continue the other integrations in priority order. Confirm
+   new announcements, voices, tones, icons and rule fields before
+   adding them. The flashcard and Orgalist choices below are settled.
+3. Reconcile the manual with bounded reading, the Vertico sole match
+   setting, Shell, EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
+   reference. Run the full unit, integration, graphical and documentation
+   checks on the finished branch. Run the listening checks separately.
+
+Resume from the tracked tests and this record. Temporary test profiles,
+captures and scripts can disappear when the host restarts.
+
+** Scope and earlier verification
+
+The last three fixes cover [[*Finishing and repeating a flashcard][Org SRS]] and [[*Markdown heading and list navigation][Markdown]]. They passed
+focused graphical tests on Emacs 30.2 and 31.0.90, including a
+compiled run on Emacs 31. Byte-code, advice, aural and staged
+privacy checks passed. Listening remains open.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =10784090b= the branch differs from =2c27b7204= in
-114 Lisp files, including 66 integrations, and 104 Lisp test files.
+integrations. At =d61cac23d= the branch differs from =2c27b7204= in
+115 Lisp files, including 66 integrations, and 104 Lisp test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -52,6 +76,7 @@ also checks that the stop comes first. The test correction
 (=dfc58723a=) reached master in =6341340ae=. Later changes are on
 the audit branch.
 
+The figures for the merge below predate the later fixes.
 The merged tree passed 5,258 unit tests with 507 skips and 1,203
 core tests with 29 skips. All 930 integration tests and 27 speech
 traces passed. Graphical runs passed all 32 integration, 306 menu,
@@ -94,23 +119,6 @@ Emacs 31. Emacs 30 passed 1,027. Column completion and saving a
 spelling abbreviation require Emacs 31. The [[*Voice Workbench and settings returns][voice browser]] failure
 has a fix below. Make the manual and installer fixtures available
 to the test profile.
-
-1. Check [[*Markdown navigation checks to finish][Markdown navigation]], [[*Orgalist checks to finish][Orgalist]]
-   and [[*Temporary folds and voices on copied text][copied text]]. Revisit
-   [[*Flashcard checks to finish][flashcards]] and [[*Flyspell checks to finish][spelling in code and mail]].
-   Include [[*Notmuch checks to finish][Notmuch]] and [[*History and input checks to finish][Shell]] in the listening checks.
-   See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
-   inventory. Compare actual commands with speech plans, voices,
-   sounds, queued output and replay.
-2. Continue the other integrations in priority order. Confirm
-   additional feedback before adding it.
-3. Reconcile the manual with bounded reading, the Vertico sole match
-   setting, Shell, EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
-   reference. Run the full unit, integration, graphical and documentation
-   checks on the finished branch. Run the listening checks separately.
-
-Resume from the tracked tests and this record. Temporary test profiles,
-captures and scripts can disappear when the host restarts.
 
 ** Voice Workbench and settings returns
 
@@ -157,6 +165,10 @@ and enabled diagnostic logs.
   line and edit sounds, and the timing of completion
   and confirmation cues by ear. Automated tests do not establish
   listening comfort or prove physical playback.
+- In Markdown, listen for one mark sound and the task state when
+  reading, then compare editing the same line. Try a zero count at a
+  heading and repeat a step at a list boundary. In Org SRS, move into
+  the question before revealing, then repeat the answer and rate it.
 - Check the timing of the two opening sounds and any fold count in
   Gnus. Compare the quote levels and the return to ordinary prose with
   both tracked and untracked reading. Check that a boundary notice is
@@ -1308,6 +1320,13 @@ explicit voices and masks. The 183 graphical tests passed on each
 Emacs version, including one rerun with Notmuch. The immediate edit
 announcement still needs to skip words that were folded or muted
 before the move. Later review should follow the destination.
+
+The trial is outside Git. If available, inspect the local patch
+=../speech-audit-notes/overlay-trial.patch= from the audit checkout.
+It rechecks copied properties after a change and after insertion
+into a buffer with no previous overlays. Test the immediate reading
+before adopting it. Cover moves, duplication, paste and undo with
+a temporary fold, a muted overlay and an explicit voice underneath.
 
 ** Overlapping highlights
 
@@ -2870,20 +2889,46 @@ both message settings, all four ratings, creation, postponement,
 undo, refusal, exit and widening. Explicit secret marks on text
 and overlays stayed masked in questions, hints and answers.
 
+** Finishing and repeating a flashcard
+
+Suspending the last item said “Item suspended. Review complete.”
+Recent Feedback recorded only completion. A final rating, suspension,
+postponement, undo or redo now keeps its action alongside completion.
+The usual completion sound and wording remain. (=3f43b981c=)
+
+After moving into the question, ~C-c C-c~ could unfold the wrong
+section and say just “Answer”. Pressing it again could raise a Lisp
+error. Reveal now starts at the original card, restores point and
+narrowing, and reads the answer again on a second press. ~C-c C-l~
+still repeats the current side. (=04ff5a1ed=)
+
+All 19 graphical tests passed on Emacs 30 and 31 and compiled
+Emacs 31. One required a graphical frame. The command checks covered
+96 scheduling and review steps, 72 steps across twelve reviews with
+message speech on and off, and ten after widening. They checked the
+displayed answer, point, queued speech and recorded events.
+
 ** Flashcard checks to finish
 
-- The reveal hint can interrupt a question. Include it after the
-  first question only, when message speech is on. Repeating
-  ~C-c C-c~ after reveal should read the answer again.
-- Moving into the Front section can make Org SRS unfold the wrong
-  section. Reveal the original card and preserve point.
-- Line, region and word reading can give away a study blank.
-  Read the blank and hint until reveal, then the displayed answer.
-  Keep the answer hidden during character inspection too.
-- Preserve the action event on a final rating, postponement,
-  suspension or undo alongside the session completion event.
-- Creating blanks in an Org table announces the last field visited
-  internally. Give the count and change sound instead.
+Start from [[file:../../test/emacsvox-org-srs-tests.el][the Org SRS test]]
+=emacsvox-org-srs-repeat-stays-with-the-reviewed-entry=. Load Org SRS
+and check that the card and blank tests run in a graphical frame.
+
+1. Start a disposable Org SRS review with a study blank such as
+   =The capital is {{1}{Canberra}{city}}.=. Before reveal, ~C-e l~
+   can read “Canberra” through the display overlay. Check line, region,
+   word and character review on a blank and on a hidden card side.
+   Read the blank and hint until reveal, then the displayed answer.
+   Check the queue and Recent Feedback. Leave the source readable
+   outside review. Study blanks are independent of secret marks.
+2. With message speech on, start a fresh review. The “Continue with”
+   hint can interrupt the question. A cached message can hide this
+   on repeats. Keep the display and speak the actual binding once,
+   after the first question. Leave other messages alone.
+3. Run =org-srs-item-cloze-dwim= on several table cells. The internal
+   visit to the last field can take over speech. Check the edits from
+   =org-srs-item-cloze-table-fields= and give the number of blanks
+   created with one change sound.
 
 * Markdown
 
@@ -2903,16 +2948,30 @@ modes. The title, voice and level still use the Markdown rules.
 The 135 graphical tests passed on Emacs 30 and 31 and compiled
 Emacs 31. (=a045f3f6b=)
 
-** Markdown navigation checks to finish
+** Markdown heading and list navigation
 
-In both Markdown modes, =C-c C-n= and =C-c C-p= can identify a
-list item as a heading move. A task can sound like the letter X.
-Moving to the same task with =C-c C-f= can play the movement sound
-twice and the button sound once. Use one movement sound for an
-item or one mark sound for a task. Give the checked state in reading
-mode and the literal text in editing mode. Name the missing item
-or heading at a boundary. Include the level for sibling and parent
-headings. Check repeated commands and numeric arguments.
+In Markdown and GFM, ~C-c C-n~ could report a heading on a list item.
+~C-c C-f~ could play two movement sounds and a button sound for one
+task. A list step now gives one movement sound for an ordinary item
+or one mark sound for a task. The task carries its state in both
+modes. Reading says “checked” or “unchecked”. Editing keeps the
+literal text. Reaching a working checkbox in a code example reads
+the code with the button cue. (=d61cac23d=)
+
+Sibling and parent heading moves now give the level. A zero count
+reviews the heading without a movement sound. An unsuccessful step
+names the missing heading or item in the requested direction. A step
+that reaches another heading reads it. Markdown keeps its own point
+movement and errors.
+
+All 128 graphical tests passed on Emacs 30 and 31 and compiled
+Emacs 31. Two required a graphical frame. On each version, 216 key
+sequences exercised both message settings with the installed and
+pinned Markdown Mode. The pinned revision also passed six focused
+tests. Another 516 command cases compared positions and errors with
+the original behaviour. Markdown raised the same errors in 40
+cases before and after the fix. Check the
+[[file:../../test/emacsvox-markdown-tests.el][Markdown step tests]] for roles, states, voices and cues.
 
 ** Cycling a Markdown section
 

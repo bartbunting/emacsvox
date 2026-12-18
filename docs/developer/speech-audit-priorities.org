@@ -4,8 +4,10 @@
 
 * How to use this list
 
-Start with Org, Markdown, Notmuch, shell interaction and Flyspell,
-in that order. The bookshelf data loss fixes have regression tests.
+Resume at the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS checks]]. Next check how temporary folds
+and voices behave when copying text, then return to Orgalist.
+The [[file:speech-audit-2.org::*Restart checkpoint for 18 December 2026][restart checkpoint]] records completed work and listening checks
+for Org, Markdown, Notmuch, shell interaction and Flyspell.
 If a lower priority check reveals a risk to data or privacy, move it
 to the top. Run focused tests with each fix.
 
@@ -15,9 +17,10 @@ one main area here. Some commands use several of them. Short names
 omit the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-“Recheck changes” identifies the 86 Lisp files that differ from
-=2c27b7204=, including 44 integrations. The other 317 files include
-support code, unchanged integrations and code exercised indirectly.
+“Recheck changes” marks the 86 Lisp files that differed from
+=2c27b7204= at that revision, including 44 integrations. The other
+317 files include support code, unchanged integrations and code
+exercised indirectly.
 A file count cannot tell you how many commands have passed. See the
 [[file:speech-audit-2.org][audit record]] for reproduced failures, fixes and test results.
 The checks below describe work to do, including gaps in otherwise
