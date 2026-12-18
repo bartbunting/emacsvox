@@ -437,6 +437,15 @@ waits for a correction key, but its visual prompt remains available."
  'ispell-buffer :around #'emacsvox--advice-ispell-buffer-around
  '((name . emacsvox)))
 
+(defun emacsvox--advice-ispell-buffer-with-debug-around (original &rest arguments)
+  "Report the whole-buffer result while ORIGINAL logs with ARGUMENTS."
+  (emacsvox--ispell-call-with-completion-feedback
+   'ispell-buffer-with-debug original arguments))
+
+(advice-add
+ 'ispell-buffer-with-debug :around #'emacsvox--advice-ispell-buffer-with-debug-around
+ '((name . emacsvox)))
+
 (defun emacsvox--advice-ispell-region-around (original &rest arguments)
   "Suppress chatter from interactive region spell checking."
   (emacsvox--ispell-call-with-completion-feedback

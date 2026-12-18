@@ -24,6 +24,7 @@
     (ispell-continue nil)
     (ispell-help nil)
     (ispell-buffer nil)
+    (ispell-buffer-with-debug (&optional append))
     (ispell-region (reg-start reg-end &optional recheckp shift))
     (ispell-word (&optional following quietly continue region)))
   "Current Emacs 31 Ispell targets and their native arguments.")
@@ -41,6 +42,7 @@
      :around emacsvox--advice-ispell-comment-or-string-at-point-around)
     (ispell-continue :around emacsvox--advice-ispell-continue-around)
     (ispell-buffer :around emacsvox--advice-ispell-buffer-around)
+    (ispell-buffer-with-debug :around emacsvox--advice-ispell-buffer-with-debug-around)
     (ispell-region :around emacsvox--advice-ispell-region-around))
   "Directly migrated Ispell session advice.")
 
@@ -383,6 +385,7 @@
          (ispell-comment-or-string-at-point
           emacsvox--advice-ispell-comment-or-string-at-point-around nil)
          (ispell-continue emacsvox--advice-ispell-continue-around nil)
+         (ispell-buffer-with-debug emacsvox--advice-ispell-buffer-with-debug-around (t))
          (ispell-comments-and-strings emacsvox--advice-ispell-comments-and-strings-around
                                       (3 12))))
     (dolist (invoke '(t nil))
@@ -469,7 +472,16 @@ If supplied, call CHECK in the source buffer after the command."
                              (funcall send process packet))))
                         ((symbol-function 'tts--protocol-queue-text)
                          (lambda (text) (push text speech) (funcall queue text))))
-                (call-interactively command)
+                (if (eq command 'ispell-buffer-with-debug)
+                    ;; Keep Ispell's debug output in a disposable buffer.
+                    (let ((source (current-buffer)))
+                      (with-temp-buffer
+                        (let ((log (current-buffer)))
+                          (cl-letf (((symbol-function 'ispell-create-debug-buffer)
+                                     (lambda (&optional _) log)))
+                            (with-current-buffer source (call-interactively command)))
+                          (should (> (buffer-size) 0)))))
+                  (call-interactively command))
                 (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
             (when check (funcall check))
             (list (apply #'concat (nreverse speech)) (apply #'concat (nreverse packets))
@@ -539,8 +551,9 @@ If supplied, call CHECK in the source buffer after the command."
 
 (ert-deftest emacsvox-ispell-stop-is-not-completion ()
   "Exercise exit and suspension through all interactive entry points."
-  (dolist (command '(ispell-word ispell-buffer ispell-region ispell-comments-and-strings
-                     ispell-comment-or-string-at-point ispell-continue))
+  (dolist (command '(ispell-word ispell-buffer ispell-buffer-with-debug ispell-region
+                     ispell-comments-and-strings ispell-comment-or-string-at-point
+                     ispell-continue))
     (dolist (key '("X" "x" "C-g"))
       (ert-info ((format "%S %s" command key))
         (pcase-let ((`(,speech ,packets ,events ,can-resume ,outcomes)
@@ -584,9 +597,10 @@ If supplied, call CHECK in the source buffer after the command."
         (should (= end (point-max)))
         (should (equal events '(operation-failed)))))))
 
-(ert-deftest emacsvox-ispell-finishes-an-individual-comment-or-resumed-check ()
+(ert-deftest emacsvox-ispell-finishes-buffer-comment-and-resumed-checks ()
   "A completed check has one completion cue, including on a correction."
-  (dolist (command '(ispell-comment-or-string-at-point ispell-continue))
+  (dolist (command '(ispell-buffer ispell-buffer-with-debug
+                     ispell-comment-or-string-at-point ispell-continue))
     (pcase-let ((`(,_ ,packets ,events ,end ,_)
                  (emacsvox-test--ispell-result
                   command "0" nil
