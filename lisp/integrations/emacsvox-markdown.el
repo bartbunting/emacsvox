@@ -1178,13 +1178,18 @@ with a pipe immediately followed by a dash or colon."
 (push '(markdown-table-transpose :around emacsvox--advice-markdown-table-transpose-around)
       emacsvox-markdown--advice)
 
+(define-error 'emacsvox-markdown--not-at-table "Not at a table" 'user-error)
+
 (defun emacsvox--advice-markdown-table-align-around (original &rest args)
   "Keep voices and masks in rows realigned by ORIGINAL with ARGS."
-  (if (not (markdown-table-at-point-p))
-      (apply original args)
+  (cond
+   ((markdown-table-at-point-p)
     (emacsvox-markdown--table-command
      'markdown-table-align 'align
-     (lambda () (emacsvox-markdown--keep-table-properties original args)))))
+     (lambda () (emacsvox-markdown--keep-table-properties original args))))
+   ;; On prose, direct alignment can overwrite the next line.
+   ((ems-interactive-p 'markdown-table-align) (signal 'emacsvox-markdown--not-at-table nil))
+   (t (apply original args))))
 
 (defun emacsvox--advice-markdown-table-move-column-around (original &rest args)
   "Track both columns exchanged by ORIGINAL with ARGS."

@@ -2248,6 +2248,29 @@
               (should-not (nth 1 again))
               (should-not (string-search label (car again))))))))))
 
+(ert-deftest emacsvox-markdown-table-align-outside-a-table-preserves-text ()
+  "A direct request on prose must leave the following line intact."
+  (dolist (mode '(markdown-mode gfm-mode))
+    (dolist (next '("Second paragraph" "| Fruit |\n|---|\n| Pear |"))
+      (with-temp-buffer
+        (insert "Before\n\nMore Green apples\n" next "\n\nAfter\n")
+        (funcall mode)
+        (font-lock-ensure)
+        (goto-char (point-min))
+        (search-forward "Gr")
+        (should-not (markdown-table-at-point-p))
+        (when (string-prefix-p "|" next)
+          (put-text-property (point) (+ (point) 3) 'secret ?*))
+        (set-buffer-modified-p nil)
+        (let* ((start (point)) (original (buffer-string))
+               (err (should-error
+                     (emacsvox-markdown-test--command #'markdown-table-align)
+                     :type 'user-error)))
+          (should (equal "Not at a table" (emacsvox-aural--feedback-error-text err)))
+          (should (equal (buffer-string) original))
+          (should (= (point) start))
+          (should-not (buffer-modified-p)))))))
+
 (ert-deftest emacsvox-markdown-table-direct-rule-and-nested-alignment ()
   "Customise the direct action without affecting Tab or nested alignment."
   (with-temp-buffer
