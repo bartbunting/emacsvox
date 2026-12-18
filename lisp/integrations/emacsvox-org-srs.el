@@ -346,10 +346,10 @@ When ANSWER-P is non-nil, return the revealed answer."
      (emacsvox-org-srs--question-facts type count started-p pending)
      'state-change)))
 
-(defun emacsvox-org-srs--review-content (type args answer-p)
-  "Read the original review entry for TYPE, ARGS and ANSWER-P.
+(defun emacsvox-org-srs--at-item (function &rest args)
+  "Run FUNCTION with ARGS at the start of the original review entry.
 Org SRS finds card sides relative to point and blanks throughout the
-accessible text.  Neither should follow movement away from the item."
+accessible text.  Keep both reveal and review within the current item."
   (save-excursion
     (save-restriction
       (when-let* ((bounds emacsvox-org-srs--item-bounds))
@@ -357,13 +357,25 @@ accessible text.  Neither should follow movement away from the item."
           (user-error "There is no current Org-srs review item"))
         (narrow-to-region (car bounds) (cdr bounds))
         (goto-char (point-min)))
-      (emacsvox-org-srs--item-content type args answer-p))))
+      (apply function args))))
+
+(defun emacsvox-org-srs--around-confirm (original &rest args)
+  "Reveal the current item with ORIGINAL, or repeat an answer already shown.
+Org SRS also calls ORIGINAL with ARGS to prepare the question and
+without arguments to probe or clean up pending confirmations."
+  (cond
+   ((or args (not emacsvox-org-srs-review-mode)
+        (not (ems-interactive-p 'org-srs-item-confirm-command)))
+    (apply original args))
+   ((eq emacsvox-org-srs--phase 'answer)
+    (emacsvox-org-srs-speak-current))
+   (t (emacsvox-org-srs--at-item #'funcall-interactively original))))
 
 (defun emacsvox-org-srs--after-review (type &rest args)
   "Speak the answer after Org-srs reveals TYPE with ARGS."
   (unless emacsvox-org-srs--suppress-answer
     (setq-local emacsvox-org-srs--phase 'answer)
-    (let ((answer (emacsvox-org-srs--review-content type args t)))
+    (let ((answer (emacsvox-org-srs--at-item #'emacsvox-org-srs--item-content type args t)))
       (emacsvox-org-srs--submit
        (concat "Answer: " answer)
        (list :role 'learning-item
@@ -449,7 +461,8 @@ accessible text.  Neither should follow movement away from the item."
                   'learning-question-presented)))
     (emacsvox-org-srs--submit
      (concat label
-             (emacsvox-org-srs--review-content
+             (emacsvox-org-srs--at-item
+              #'emacsvox-org-srs--item-content
               emacsvox-org-srs--current-type
               emacsvox-org-srs--current-args
               answer-p))
@@ -550,6 +563,7 @@ a later question.  Postpone needs an interactive call to advance at all."
   (add-hook 'org-srs-review-finish-hook #'emacsvox-org-srs--finish)
   (dolist (advice
            '((org-srs-review-postpone . emacsvox-org-srs--around-postpone)
+             (org-srs-item-confirm-command . emacsvox-org-srs--around-confirm)
              (org-srs-item-new . emacsvox-org-srs--around-log-edit)
              (org-srs-table-forward-star . emacsvox-org-srs--around-log-edit)
              (org-srs-review-quit . emacsvox-org-srs--around-quit)
