@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =c1ac1759f= the branch differs from =2c27b7204= in
+integrations. At =8d5688d90= the branch differs from =2c27b7204= in
 107 Lisp files, including 60 integrations, and 100 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -88,7 +88,12 @@ and Eshell, including 120 history and 160 split-line cases on
 each Emacs version. Tests used disposable sessions and synthetic
 commands. Listen separately for interruption and the timing of cues.
 
-1. Continue the [[*Markdown checks to finish][Markdown links and tables]] and the
+The wider graphical check at =c1ac1759f= passed all 1,030 tests on
+Emacs 31. Emacs 30 passed 1,027. Column completion and saving a
+spelling abbreviation require Emacs 31. One test failed on leaving
+the [[*Voice Workbench and settings returns][voice browser]]. The manual must be available to the test profile.
+
+1. Continue the [[*Markdown checks to finish][Markdown table checks]] and the
    [[*History and input checks to finish][Shell history and input checks]]. Revisit the
    [[*Flyspell checks to finish][spelling chooser]] and [[*Notmuch checks to finish][Notmuch]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
@@ -97,12 +102,28 @@ commands. Listen separately for interruption and the timing of cues.
 2. Check the remaining shelf opening sounds and the other integrations.
    Confirm additional feedback before adding it.
 3. Reconcile the manual with bounded reading, the Vertico sole match
-   setting, Shell, EWW, EPUB, Notmuch and spelling. Check the generated
+   setting, Shell, EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
    reference. Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
 
 Resume from the tracked tests and this record. Temporary test profiles,
 captures and scripts can disappear when the host restarts.
+
+** Voice Workbench and settings returns
+
+Start with two drafts in separate windows. From the first, open
+the Voice Workbench, engine details and the engine’s voices. Press
+=q= three times. Both Emacs versions selected the second draft.
+Quitting the workbench directly returned to the first. Emacs 30
+also left two copies of the draft in a previously unsplit frame.
+Plain Emacs reproduced the behaviour with nested =pop-to-buffer=
+and =quit-window=. Check restoration without changing display rules.
+
+On leaving an aural interface, a protected buffer title reached
+speech before its masked header and the close sound played twice.
+Also check ordinary names repeated in the mode line. Compare
+settings Help with the settings view itself. The destination
+wording and window choice remain open.
 
 ** How to interpret hidden content
 
@@ -2857,6 +2878,52 @@ link cases kept the same destinations. All 82 graphical tests passed
 on both Emacs versions with the installed and pinned Markdown Mode,
 and on compiled Emacs 31. (=9f5eb4511=)
 
+** Opening the destination from context
+
+=C-c C-d= followed local links and wiki links in silence. It now
+identifies the selected destination once, as =C-c C-o= does. A browser
+handoff or a switch inside an undisplayed buffer stays quiet.
+(=a030d603b=)
+
+** Reference labels and voices
+
+Markdown copied plain text into a new definition and into the list
+of uses. Speech could then reveal an explicitly protected label or
+read a muted word. The copied label keeps its speech properties.
+The list still has its original text and destinations, and typing
+an address after a new definition does not inherit the mask.
+(=af6d824d4=)
+
+The list of uses also lost the document’s Voice Lock setting and
+local face mappings. It now starts with a copy so you can adjust
+the list independently. Twelve cases on each Emacs version tested
+the first reading, review and return through the button.
+(=bf33498ed=)
+
+** References and footnotes
+
+=C-c C-d= could jump in silence. Returning from a footnote also
+omitted the line. Successful jumps now give one movement cue and
+the destination. A list of uses starts with the first label and
+its line number. The View instructions stay on screen. (=928356fe8=)
+
+A missing definition is a different outcome. When Markdown inserts
+one, you hear “Definition created” and the line. The direct command
+says “No reference link” on ordinary text. Both commands keep the
+address editable. Checks compared 218 actions on each version.
+(=258ea6caa=)
+
+** Adding a checkbox
+
+=C-c C-d= and =M-x markdown-insert-gfm-checkbox= could add a box
+silently. A successful insertion gives one change cue, “Checkbox
+added” and the item. The action remains audible if an overlay
+covering the item extends over the new box. The title stays
+protected. The checks covered 100 actions on each version. All
+93 graphical Markdown tests passed with the pinned package on
+Emacs 30 and 31 and with compiled Emacs 31 and the installed
+package. Two tests need a frame. (=1952a740e=)
+
 ** Markdown checks to finish
 
 Check the destination cell for Tab, Backtab and Return with
@@ -2865,11 +2932,9 @@ or deleted row or column, including automatic insertion. Check
 the change cue and customisation, cell role, position and part
 read. Keep whole row review separate.
 
-Compare =C-c C-d= and =C-c C-o= on a local or wiki link. Name
-the destination once. Check movement to and from references
-and footnotes, including the destination line. A fragment in a
-local link can be ignored by plain Markdown Mode. Keep external
-browser handoffs quiet.
+Check anchors in local links. Plain Markdown Mode can ignore the
+fragment when it opens a file. Confirm any change to link handling
+separately.
 
 * Search and replacement
 
@@ -4928,17 +4993,29 @@ it or quitting the chooser remains distinct. Each Emacs version ran
 160 directional checks and 26 keyboard checks with ordinary completion
 and Vertico. (=c1ac1759f=)
 
-The combined spelling suite passed all 78 graphical tests on
-Emacs 31, including compiled code. Emacs 30 passed 77 and skipped
-the abbreviation test. Eight of the 78 checks require a frame.
+** Buffer checking with a debug log
+
+=M-x ispell-buffer-with-debug= omitted the result when message
+speech was off. It now shares the completion, exit and suspension
+feedback of =ispell-buffer=. Ispell still controls its debug log.
+Across 77 cases on each version the edits, results and resume points
+stayed the same. (=ebc9396e7=)
+
+** Rapid and region corrections
+
+After =C-u C-;=, the last word could stand for a whole series of
+corrections. Cancelling a second prompt could replay the first
+replacement. Rapid and region checks now count changes, including
+those made before cancellation. A single-word check still reads
+the replacement. The 246 comparisons per version included both
+completion frontends, direction changes, skips, cancellations
+and protected words. (=8d5688d90=)
+
+The combined spelling suite passed all 79 graphical tests on
+Emacs 31, including compiled code. Emacs 30 passed 78 and skipped
+the abbreviation test. Eight checks require a frame.
 
 ** Flyspell checks to finish
-
-In rapid mode, =C-u C-;= confirms only the last replacement. Accept
-the first correction and cancel at the second prompt. The first word
-can sound like a correction to the second. Check the same case in a
-region. The debug variant of the buffer check also lacks a result
-when message speech is off. Both feedback choices remain open.
 
 Listen for timing on repeated =C-.=, the return to the original
 spelling, the prompt and the voice after leaving a menu. Try ordinary
