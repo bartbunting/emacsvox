@@ -534,6 +534,111 @@
                 (apply #'concat (nreverse packets))))
       (delete-process speaker))))
 
+(defun emacsvox-test--auto-correct (text position result &optional quiet-cue)
+  "Check the queued RESULT of correcting TEXT at POSITION, optionally with QUIET-CUE."
+  (unless (and (executable-find "hunspell") (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs Hunspell with en_AU"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil)
+        (emacsvox-aural-user-rules
+         (when quiet-cue
+           '((:id quiet-correction
+              :match (:module flyspell :spelling-result corrected :legacy-cue select-object)
+              :render (:before (:remove (legacy-cue))))))))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert text)
+            (flyspell-mode 1)
+            (goto-char position)
+            (let* ((this-command 'flyspell-auto-correct-word) (last-command nil)
+                   (out (emacsvox-test--flyspell-output
+                         (lambda () (call-interactively this-command))))
+                   (plans (car out)) (wire (cadr out))
+                   (words (seq-filter (lambda (line) (string-prefix-p "q " line))
+                                      (split-string wire "\n")))
+                   (expected (pcase result
+                               ('no-word "No word")
+                               ('no-suggestions "No suggestions")
+                               ('already-correct "Already correct")
+                               ('corrected (buffer-substring-no-properties
+                                            6 (+ 6 (cdr flyspell-auto-correct-region)))))))
+              (if (eq result 'corrected)
+                  (progn
+                    (should-not (equal text (buffer-string)))
+                    (should (equal (buffer-string) (concat "Some " expected " text.")))
+                    (should (= position (point))))
+                (should (equal text (buffer-string))))
+              (should (length= words 1))
+              (should (string-search expected (car words)))
+              (should (eq (and (string-search "select-object" wire) t)
+                          (and (eq result 'corrected) (not quiet-cue))))
+              (should (length= plans 1))
+              (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                (should (eq result (plist-get facts :spelling-result)))
+                (should (equal (plist-get facts :events)
+                               (if (memq result '(no-word no-suggestions))
+                                   '(operation-failed)
+                                 '(operation-completed))))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
+(ert-deftest emacsvox-flyspell-auto-correct-reports-the-dictionary-result ()
+  "No edit can mean that there was no word, no error or no suggestion."
+  (emacsvox-test--auto-correct "" 1 'no-word)
+  (emacsvox-test--auto-correct "Some correct text." 9 'already-correct)
+  (emacsvox-test--auto-correct "Some zzzzpqxxxx text." 9 'no-suggestions))
+
+(ert-deftest emacsvox-flyspell-auto-correct-queues-only-the-insertion ()
+  "Pausing after correction must not announce a future suggestion or the list."
+  (emacsvox-test--auto-correct "Some mispeled text." 9 'corrected)
+  (emacsvox-test--auto-correct "Some mispeled text." 9 'corrected t))
+
+(ert-deftest emacsvox-flyspell-auto-correct-back-to-the-original ()
+  "Reaching the original word must not flush the preceding choice into speech."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Some misspelled text.")
+            (flyspell-mode 1)
+            (goto-char 9)
+            ;; Start partway through a cycle so the test does not depend
+            ;; on the dictionary's suggestion order.
+            (let* ((ring (list "misspelled" "misled" "mispeled"))
+                   (flyspell-auto-correct-ring (nconc ring ring))
+                   (flyspell-auto-correct-region (cons 6 10))
+                   (flyspell-auto-correct-pos 9)
+                   (flyspell-auto-correct-word "mispeled")
+                   (this-command 'flyspell-auto-correct-word)
+                   (last-command this-command)
+                   (voice-lock-mode t)
+                   (out (emacsvox-test--flyspell-output
+                         (lambda ()
+                           (call-interactively this-command)
+                           (call-interactively this-command))))
+                   (plans (car out)) (wire (cadr out)))
+              (should (equal (buffer-string) "Some mispeled text."))
+              (should (= (point) 9))
+              (should (seq-find #'flyspell-overlay-p (overlays-at (point))))
+              (should-not (string-search "misled" wire))
+              (should-not (string-search "select-object" wire))
+              (should (= 2 (length (split-string wire "help\\.ogg"))))
+              (should (string-search "mispeled" wire))
+              (should (length= plans 1))
+              (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                (should (eq (plist-get facts :spelling-result) 'original))
+                (should (memq 'spelling-error-located (plist-get facts :events)))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
 (ert-deftest emacsvox-flyspell-previous-word-keeps-marked-suggestions-private ()
   "Check the suggestion list and later review after cycling an earlier word."
   (skip-unless (display-graphic-p))

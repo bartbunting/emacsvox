@@ -385,6 +385,7 @@ Operational semantic contract version: =1=.
 | =selection-cleared= | =event= | =core= | - | - | - | - | - | - | - | - | A mark or selection was removed |
 | =spelling-earcon= | =attribute= | =core= | =boolean= | - | - | - | - | - | =before= | - | Play an earcon at a spelling error |
 | =spelling-error-located= | =event= | =core= | - | - | - | - | - | - | - | - | A spoken word is marked by the spell checker |
+| =spelling-result= | =attribute= | =core= | =corrected=, =original=, =kept=, =already-correct=, =no-word=, =no-suggestions=, =exited=, =suspended= | - | - | - | - | =state-change=, =inspection= | - | - | The outcome of a spelling check or correction |
 | =spelling-tone= | =attribute= | =core= | =boolean= | - | - | - | - | - | =before= | - | Play a tone at a spelling error |
 | =spelling-tone-duration= | =attribute= | =core= | =number= | - | - | - | - | - | =before= | - | Spelling tone duration in milliseconds |
 | =spelling-tone-pitch= | =attribute= | =core= | =number= | - | - | - | - | - | =before= | - | Spelling tone pitch in hertz |

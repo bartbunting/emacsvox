@@ -27,7 +27,7 @@
        '(heading level folded focus-entered state-changed object-changed
          product-identity activity-ended selection-cleared game-over
          line-condition edit-operation kill-ring-result point-located point-position
-         point-boundary point-presentation capitalization-located
+         point-boundary point-presentation spelling-result capitalization-located
          capitalization-kind capitalization-presentation indentation-located
          indentation-columns indentation-presentation indentation-tone-pitch
          indentation-tone-duration indentation-tone-timing))

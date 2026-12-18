@@ -192,6 +192,13 @@ Only the returned speech string is annotated; source text is unchanged."
        ((and mirrored emacsvox-flyspell-use-voice)
         (remove-list-of-text-properties start end '(personality) text))))))
 
+(defun emacsvox-flyspell--style-word (text start end)
+  "Resolve the spelling voice across all runs in TEXT from START to END."
+  (while (< start end)
+    (let ((next (next-property-change start text end)))
+      (emacsvox-flyspell--word-voice text start next)
+      (setq start next))))
+
 (defun emacsvox-flyspell--annotate (text)
   "Add word-positioned spelling cues to a copy of captured TEXT.
 Voice feedback remains independent of the selected tone and earcon."
@@ -207,11 +214,7 @@ Voice feedback remains independent of the selected tone and earcon."
               (put-text-property position (1+ position)
                                  emacsvox-aural-positioned-facts-property
                                  (append entries (list facts)) result)))
-          (let ((p position))
-            (while (< p end)
-              (let ((next (next-property-change p result end)))
-                (emacsvox-flyspell--word-voice result p next)
-                (setq p next)))))
+          (emacsvox-flyspell--style-word result position end))
         (setq position end)))
     result))
 
@@ -361,16 +364,33 @@ only automatic feedback about this replacement."
     (emacsvox-aural--describe-passwords
      (emacsvox-aural-source-substring start end))))
 
-(defun emacsvox-flyspell--confirm-replacement (replacement)
-  "Present REPLACEMENT with the existing selection sound."
-  (let ((options
-         (list :module 'flyspell :occasion 'state-change
-               :facts '(:events (operation-completed))
-               :compatibility-actions
-               (list (emacsvox-aural-compatibility-icon 'select-object 'after)))))
-    (if (eq replacement 'muted)
+(defun emacsvox-flyspell--original-word (range)
+  "Read the original spelling in RANGE after Flyspell highlights it again."
+  (let* ((word (emacsvox-aural-source-substring (car range) (cdr range)))
+         (end (length word)))
+    ;; This whole result carries the cue.  Keep the spelling voice
+    ;; without also adding a second cue at the first letter.
+    (remove-list-of-text-properties 0 end '(emacsvox-flyspell-word) word)
+    (emacsvox-flyspell--style-word word 0 end)
+    (emacsvox-aural--describe-passwords word)))
+
+(defun emacsvox-flyspell--present-correction (outcome text)
+  "Present OUTCOME and TEXT once, leaving the suggestions available on screen."
+  (let* ((facts (pcase outcome
+                  ('original (emacsvox-flyspell--facts))
+                  ((or 'no-word 'no-suggestions) '(:events (operation-failed)))
+                  (_ '(:events (operation-completed)))))
+         (options
+          (list :module 'flyspell :occasion 'state-change
+                :facts (append (list :spelling-result outcome) facts)
+                :lane 'main :delivery-policy 'replaceable
+                :replacement-key 'speaker :interruption-policy 'lane
+                :compatibility-actions
+                (when (eq outcome 'corrected)
+                  (list (emacsvox-aural-compatibility-icon 'select-object 'after))))))
+    (if (eq text 'muted)
         (apply #'emacsvox-aural-submit-actions options)
-      (apply #'emacsvox-aural-submit replacement options))))
+      (apply #'emacsvox-aural-submit text options))))
 
 (defun emacsvox-flyspell--track-replacements (original arguments report &optional automatic)
   "Call ORIGINAL with ARGUMENTS and REPORT the text each correction inserts.
@@ -418,30 +438,55 @@ Leave point where Flyspell put it so the next command can cycle."
            (when guard (setq emacsvox-speak-messages nil))
            (when (eq guard 'secret) (setq inhibit-message t)))
          t))
-    (ems-with-messages-silenced
-      (let* ((source (current-buffer))
-             replacement corrections protection
-             ;; The last line of *Messages* can belong to a different
-             ;; command, even when Flyspell did make a correction.
-             (outer (bound-and-true-p emacsvox--message-presenter))
-             (emacsvox--message-presenter
-              (lambda (args value)
-                (if (and replacement (eq source (current-buffer))
-                         (equal (car args) "%s") (stringp value)
-                         (string-prefix-p "Corrections: " value))
-                    (setq corrections value)
-                  (and outer (funcall outer args value)))))
-             (result (emacsvox-flyspell--track-replacements
-                      orig-fun args (lambda (text guard)
-                                      (setq replacement text protection guard))
-                      t)))
-        (when replacement
-          (emacsvox-flyspell--confirm-replacement replacement)
-          (when (and (not protection) corrections (sit-for 1))
-            (when-let* ((next (cadr flyspell-auto-correct-ring)))
-              (tts-notify next))
-            (when (sit-for 1) (tts-speak corrections))))
-        result))))
+    ;; An unchanged buffer alone cannot tell a correct word from one
+    ;; with no suggestions.  Observe Flyspell's own lookup and answer.
+    (let ((source (current-buffer))
+          (lookup (symbol-function 'flyspell-get-word))
+          (parse (symbol-function 'ispell-parse-output))
+          (inhibit-message inhibit-message)
+          (emacsvox-speak-messages nil)
+          outcome replacement original-range)
+      (prog1
+          (cl-letf (((symbol-function 'flyspell-get-word)
+                     (lambda (&rest arguments)
+                       (let ((word (apply lookup arguments)))
+                         (when (and (eq (current-buffer) source) (null outcome))
+                           (setq outcome (if word 'checking 'no-word)))
+                         word)))
+                    ((symbol-function 'ispell-parse-output)
+                     (lambda (&rest arguments)
+                       (let ((answer (apply parse arguments)))
+                         (when (and (eq (current-buffer) source) (eq outcome 'checking))
+                           (setq outcome
+                                 (cond ((or (eq answer t) (stringp answer)) 'already-correct)
+                                       ((and (consp answer) (null (nth 2 answer)))
+                                        'no-suggestions)
+                                       (t 'checked))))
+                         answer))))
+            (emacsvox-flyspell--track-replacements
+             orig-fun args
+             (lambda (text guard)
+               (setq replacement text)
+               ;; Flyspell checks the inserted word before it returns.
+               ;; Keep that check from flushing the previous suggestion.
+               (when (and (consp flyspell-auto-correct-region)
+                          (equal (car flyspell-auto-correct-ring) flyspell-auto-correct-word))
+                 (setq original-range (cons (car flyspell-auto-correct-region) (point)))
+                 (push original-range emacsvox-flyspell--read-errors))
+               (when (eq guard 'secret) (setq inhibit-message t)))
+             t))
+        (cond
+         (original-range
+          (emacsvox-flyspell--present-correction
+           'original (if (eq replacement 'muted) replacement
+                       (emacsvox-flyspell--original-word original-range))))
+         (replacement (emacsvox-flyspell--present-correction 'corrected replacement))
+         (t
+          (when-let* ((label (pcase outcome
+                               ('already-correct "Already correct")
+                               ('no-suggestions "No suggestions")
+                               ('no-word "No word"))))
+            (emacsvox-flyspell--present-correction outcome label))))))))
 
 (advice-add 'flyspell-auto-correct-word :around
             #'emacsvox--advice-flyspell-auto-correct-word-around)
