@@ -3558,6 +3558,54 @@ Return the beginning of the inserted row."
         (when (buffer-live-p buffer)
           (kill-buffer buffer))))))
 
+(ert-deftest emacsvox-notmuch-tree-process-finishes-after-the-last-reply ()
+  "New data and an exit during split preview must wait for the first thread."
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((buffer (current-buffer))
+             (process 'tree-process)
+             (parser (generate-new-buffer " *tree-parser*"))
+             (properties (list (cons 'parse-buf parser)
+                               (cons 'sub-sentinel #'notmuch-tree-process-sentinel)))
+             (notmuch-tree-target-msg nil)
+             (notmuch-tree-open-target t)
+             (notmuch-hl-line nil)
+             exits
+             (notmuch-tree-process-exit-functions
+              (list (lambda (_proc)
+                      (push (buffer-substring-no-properties (point-min) (point-max))
+                            exits)))))
+        (cl-labels ((msg (name)
+                      (list :id name :match t :date_relative "today"
+                            :headers (list :From (format "%s <%s@example.org>" name name)
+                                           :Subject "Lunch"))))
+          (unwind-protect
+              (emacsvox-notmuch-test--with-fake-search-process
+                  (process buffer properties 'exit 0)
+                (cl-letf (((symbol-function 'notmuch-tree-show-message-in)
+                           (lambda ()
+                             ;; Reenter the real parser without a timer.  Stop
+                             ;; here if the sentinel killed the parser early.
+                             (notmuch-tree-process-filter
+                              process (prin1-to-string (list (list (msg "Cara")))))
+                             (notmuch-tree-process-filter process ")")
+                             (notmuch-start-notmuch-sentinel process "finished\n")
+                             (should (buffer-live-p parser)))))
+                  (notmuch-tree-process-filter
+                   process (concat "(" (prin1-to-string
+                                        (list (list (msg "Alice")
+                                                    (list (list (msg "Ben"))))))))
+                  (should-not (buffer-live-p parser))
+                  (should (= 1 (length exits)))
+                  (let ((text (car exits)))
+                    (should (< (string-search "Alice" text) (string-search "Ben" text)
+                               (string-search "Cara" text)
+                               (string-search "End of search results." text))))))
+            (when (buffer-live-p parser) (kill-buffer parser))))))))
+
 (ert-deftest emacsvox-notmuch-tree-speaks-reply-relationships ()
   "Real Tree keys speak each selected row once, with its actual parent."
   (require 'notmuch-tree)

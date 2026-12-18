@@ -744,6 +744,43 @@ contains a named MIME attachment, add an attachment cue alongside speech."
             (,feedback))))
       (push (list target :after advice-function) emacsvox-notmuch--advice))))
 
+(defvar emacsvox-notmuch--tree-filters nil
+  "Active Tree processes with pending output and an optional exit callback.")
+
+(defun emacsvox-notmuch--tree-filter-around (original process string)
+  "Let ORIGINAL finish the current thread before parsing more of STRING.
+Showing the first message can reenter the filter, inserting another
+thread before its replies.  The exit sentinel can even kill the parser
+while the filter is using it.  Keep callbacks in order for this PROCESS."
+  (if-let* ((active (alist-get process emacsvox-notmuch--tree-filters)))
+      (push string (plist-get active :chunks))
+    (let ((pending (list :chunks nil :finish nil)))
+      (unwind-protect
+          (let ((emacsvox-notmuch--tree-filters
+                 (cons (cons process pending) emacsvox-notmuch--tree-filters)))
+            (prog1 (funcall original process string)
+              (while (plist-get pending :chunks)
+                (let ((chunks (nreverse (plist-get pending :chunks))))
+                  (plist-put pending :chunks nil)
+                  (dolist (chunk chunks)
+                    (funcall original process chunk))))))
+        (when-let* ((finish (plist-get pending :finish)))
+          (funcall finish))))))
+
+(defun emacsvox-notmuch--tree-sentinel-around (original process event)
+  "Defer ORIGINAL for a terminal EVENT while PROCESS is inserting rows.
+Only defer Tree cleanup.  Notmuch still needs to read standard error
+before its separate error process closes the diagnostics buffer."
+  (if-let* ((active (alist-get process emacsvox-notmuch--tree-filters))
+            ((memq (process-status process) '(exit signal))))
+      (plist-put active :finish (lambda () (funcall original process event)))
+    (funcall original process event)))
+
+(push '(notmuch-tree-process-filter :around emacsvox-notmuch--tree-filter-around)
+      emacsvox-notmuch--advice)
+(push '(notmuch-tree-process-sentinel :around emacsvox-notmuch--tree-sentinel-around)
+      emacsvox-notmuch--advice)
+
 (defvar emacsvox-notmuch--tree-parent-sender nil
   "Sender of the parent while Notmuch renders its immediate replies.")
 
