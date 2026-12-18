@@ -298,8 +298,6 @@ An unresolved split must never widen the request to a whole terminal."
         uncertain))
      ((and (not vim) (eq (plist-get activity :kind) 'patch))
       (emacsvox-eat--patch-description activity #'emacsvox-eat--bounded-review-output))
-     ((and (not vim) (eq (plist-get activity :kind) 'dialogue))
-      (emacsvox-eat--dialogue-result nil activity 'review))
      ((and (not (or vim activity))
            (emacsvox-eat--review-question screen area)))
      (t

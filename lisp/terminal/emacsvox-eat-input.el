@@ -382,7 +382,7 @@ reaches this advice."
                  (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-output emacsvox-eat--screen-snapshot)))
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
-    (let* ((screen (emacsvox-eat--dialogue-shell-view emacsvox-eat--screen-snapshot))
+    (let* ((screen (emacsvox-eat--uncovered-view emacsvox-eat--screen-snapshot))
            (command "clear")
            (input (emacsvox-eat--alternate-shell-input screen))
            (prompt

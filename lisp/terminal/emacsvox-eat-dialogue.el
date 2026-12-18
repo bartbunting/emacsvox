@@ -165,12 +165,13 @@ Only expose an unmasked, visible value to the ordinary edit verifier."
        (= (match-beginning 1) column)
        (not (string-match-p (rx (>= 2 "_") (* blank) string-end) line))))
 
-(defun emacsvox-eat--dialogue-display (screen area prior)
+(defun emacsvox-eat--dialogue-display (screen area evidence)
   "Describe a whiptail or dialog control in AREA of SCREEN.
-Keep the field row from PRIOR when focus moves to a button. This
-keeps the field out of the title, the list and the shell result."
+Keep the field row from EVIDENCE when focus moves to a button.
+Exclude the field from the title, the list and the shell result."
   (when-let* ((frame (emacsvox-eat--dialogue-frame screen area)))
-    (let* ((box (plist-get frame :box))
+    (let* ((prior (plist-get evidence :previous))
+           (box (plist-get frame :box))
            (lines (plist-get frame :lines))
            (first (plist-get frame :first))
            (buttons (plist-get frame :buttons))
@@ -197,7 +198,8 @@ keeps the field out of the title, the list and the shell result."
                ((emacsvox-eat--dialogue-list-row-p line column)
                 (list :item (emacsvox-eat--dialogue-item line) :selected-row row)))))))
       (append (list :kind 'dialogue :heading heading :button button :box box
-                    :field-row (if (plist-get control :input) row field-row))
+                    :field-row (if (plist-get control :input) row field-row)
+                    :private-output (or (plist-get control :input) field-row))
               (or control (unless button '(:incomplete t)))))))
 
 (defun emacsvox-eat--dialogue-limits (old new activity operation)
@@ -211,74 +213,6 @@ Only a confirmed return from OPERATION in ACTIVITY can establish limits."
     (cons (car bounds)
           (cl-loop for y from (car bounds) to (cdr bounds)
                    collect (string-match "[^ ]" (nth y (plist-get old :rows)))))))
-
-(defun emacsvox-eat--dialogue-row-limit (old new limit width)
-  "Check the old drawing from LIMIT onwards in NEW against OLD.
-A question can replace a whole row up to WIDTH.  Only release that
-row if the last visible cell of the old frame has gone too."
-  (cond
-   ((or (equal old new)
-        (when-let* ((i (emacsvox-eat--column-index old limit))
-                    (j (emacsvox-eat--column-index new limit)))
-          (equal (substring old i) (substring new j))))
-    limit)
-   (width
-    (let* ((edge (string-trim-right old))
-           (x (1- (string-width edge)))
-           (i (and (>= x 0) (emacsvox-eat--column-index new x))))
-      (when (and i (or (= i (length new))
-                       (/= (aref new i) (aref edge (1- (length edge))))))
-        width)))))
-
-(defun emacsvox-eat--dialogue-remains (old new box area &optional question)
-  "Verify the remaining rows of BOX in AREA against OLD and NEW.
-A candidate QUESTION can extend through the old frame to the cursor.
-Check the remaining suffix there as well.  Shell replies require the
-whole box to stay in place."
-  (when-let* ((box)
-              ((equal (plist-get old :size) (plist-get new :size)))
-              ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old) area))
-              (row (plist-get new :cursor-row))
-              ((or question (< row (+ (car box) (1- (length (cdr box))))))))
-    (let ((column (plist-get new :cursor-column))
-          (width (and question (car (plist-get new :size))))
-          limits)
-      (catch 'uncertain
-        (cl-loop for limit in (cdr box) for y from (car box)
-                 for a = (nth y (plist-get old :rows))
-                 for b = (nth y (plist-get new :rows))
-                 do (unless (and limit a b) (throw 'uncertain nil))
-                 (when (and (= row y) (> column limit))
-                   (unless question (throw 'uncertain nil))
-                   (setq limit column))
-                 (if-let* ((cut (emacsvox-eat--dialogue-row-limit a b limit width)))
-                     (push cut limits)
-                   (throw 'uncertain nil)))
-        ;; A question can move upwards after a complete repaint. If any
-        ;; old cells remain, their vertical position is no longer certain.
-        (when (or (not (plist-get old :dialogue-remains))
-                  (<= (plist-get old :cursor-row) row)
-                  (and width (seq-every-p (lambda (cut) (= cut width)) limits)))
-          (cons (car box) (nreverse limits)))))))
-
-(defun emacsvox-eat--dialogue-shell-view (screen &optional bounds)
-  "Exclude verified old box cells from a reply or question at BOUNDS.
-Keep SCREEN intact for review and all decisions about sending input."
-  (if-let* ((box (or bounds (plist-get screen :dialogue-remains))))
-      (let ((limits (cdr box))
-            (row (plist-get screen :cursor-row))
-            (column (plist-get screen :cursor-column)))
-        (plist-put
-         (copy-sequence screen) :rows
-         (cl-loop for line in (plist-get screen :rows) for y from 0
-                  for cut = (and (>= y (car box)) limits (emacsvox-eat--column-index line (pop limits)))
-                  for visible = (if cut (substring line 0 cut) line)
-                  for end = (length (string-trim-right visible))
-                  collect (substring visible 0
-                                     (if (= y row)
-                                         (max end (or (emacsvox-eat--column-index visible column) 0))
-                                       end)))))
-    screen))
 
 (defun emacsvox-eat--dialogue-operation (activity event action direction)
   "Classify EVENT with ACTION and DIRECTION in dialogue ACTIVITY."
@@ -306,6 +240,14 @@ Keep SCREEN intact for review and all decisions about sending input."
                       (not (equal (plist-get after :selected-row) (plist-get before :selected-row))))) item)
        ((and button (not (equal button (plist-get before :button)))) button)
        ((and input (not (plist-get before :input))) input))))))
+
+(defun emacsvox-eat--dialogue-prompt-position (activity row end)
+  "Allow the prompt at ROW to return at END after a bottom-row scroll."
+  (= row end (1- (plist-get (plist-get activity :area) :bottom))))
+
+(defun emacsvox-eat--dialogue-describe (activity _screen)
+  "Return the title and focused control in ACTIVITY for explicit review."
+  (list :text (emacsvox-eat--dialogue-result nil activity 'review)))
 
 (provide 'emacsvox-eat-dialogue)
 ;;; emacsvox-eat-dialogue.el ends here

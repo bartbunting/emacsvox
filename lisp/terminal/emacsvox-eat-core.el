@@ -506,7 +506,7 @@ orientation cue until confirmation, cancellation or the original timeout."
   "Commit the answer boundary in SNAPSHOT before describing the question."
   (when-let* (((not (or emacsvox-eat--interaction-interrupted emacsvox-eat--secure-input-active-p
                         emacsvox-eat--submitted-paste)))
-              (screen (emacsvox-eat--dialogue-shell-view snapshot))
+              (screen (emacsvox-eat--uncovered-view snapshot))
               (question (emacsvox-eat--alternate-question screen)))
     ;; The shell can time out without another key. A clock refresh must
     ;; not announce the question again.
@@ -850,7 +850,7 @@ the terminal still existed instead of consulting its deleted cursor."
                   (let* ((result (emacsvox-eat--resolve-activity snapshot))
                          (activity (plist-get result :activity))
                          (reply (unless (eq (plist-get result :outcome) 'results)
-                                  (emacsvox-eat--settled-reply (emacsvox-eat--dialogue-shell-view snapshot)))))
+                                  (emacsvox-eat--settled-reply (emacsvox-eat--uncovered-view snapshot)))))
                     (cond
                      (reply
                       (setq prompt (or prompt (car reply)))
@@ -890,7 +890,7 @@ the terminal still existed instead of consulting its deleted cursor."
           (max 0.0 (- emacsvox-eat--quiescence-maximum-delay elapsed)))
          (delay (or (and emacsvox-eat--alternate-submission (emacsvox-eat--running-eligible-p)
                          (emacsvox-eat--running-delay
-                          (emacsvox-eat--dialogue-shell-view emacsvox-eat--screen-snapshot)
+                          (emacsvox-eat--uncovered-view emacsvox-eat--screen-snapshot)
                           deadline-delay))
                     (min emacsvox-eat--quiescence-delay deadline-delay)))
          (wait-until (plist-get emacsvox-eat--mux-request :wait-until)))

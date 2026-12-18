@@ -111,7 +111,7 @@ The slider names can sit several rows above the frame on a tall screen."
                                               (string-width (substring line 0 right))) 2))))))))
       found)))
 
-(defun emacsvox-eat--mixer-display (screen area)
+(defun emacsvox-eat--mixer-display (screen area &optional _evidence)
   "Return the selected alsamixer control in AREA of SCREEN.
 The item header and the bracketed footer must point to the same
 control. Keep an incomplete redraw reserved for a later update."

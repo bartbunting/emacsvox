@@ -56,7 +56,7 @@ text is inverse, sometimes split into several runs by match highlighting."
                     (setq found (list :choice name :selected-row row))))
       found)))
 
-(defun emacsvox-eat--finder-display (screen area)
+(defun emacsvox-eat--finder-display (screen area &optional _evidence)
   "Read a full or partial height fzf display from AREA of SCREEN.
 Only consider the list adjacent to a query at the terminal cursor.
 Use the separator to cut the preview away even when it contains a
@@ -140,7 +140,7 @@ choice. A preview redraw cannot satisfy either action."
     (list :rows (delq nil (list (unless (string-empty-p field) (concat "Filter " field))
                                 (emacsvox-eat--finder-result nil activity 'open))))))
 
-(defun emacsvox-eat--finder-resume-offset (activity old row)
+(defun emacsvox-eat--finder-resume-offset (activity old row _line)
   "Find where the shell can overwrite the query in ROW of OLD after ACTIVITY."
   (when (and (plist-get activity :field) (eql row (plist-get old :cursor-row)))
     (emacsvox-eat--column-index (nth row (plist-get old :rows)) (plist-get old :cursor-column))))

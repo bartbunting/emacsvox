@@ -594,6 +594,81 @@ titles on the same inverse row.  Its vertical border can be a space."
              (cl-incf offset (1+ (length line)))))
          rows))))
 
+(defun emacsvox-eat--border-resume-offset (_activity old row line)
+  "Recognise a returning prompt over the bottom of OLD at ROW in LINE."
+  (when (and (string-match-p (rx string-start "└" (+ "─") "┘" string-end)
+                             (nth row (plist-get old :rows)))
+             (string-suffix-p "─┘" line))
+    0))
+
+(defun emacsvox-eat--covered-row-limit (old new limit width)
+  "Check the old drawing from LIMIT onwards in NEW against OLD.
+A question can replace a whole row up to WIDTH.  Only release that
+row if the last visible cell of the old frame has gone too."
+  (cond
+   ((or (equal old new)
+        (when-let* ((i (emacsvox-eat--column-index old limit))
+                    (j (emacsvox-eat--column-index new limit)))
+          (equal (substring old i) (substring new j))))
+    limit)
+   (width
+    (let* ((edge (string-trim-right old))
+           (x (1- (string-width edge)))
+           (i (and (>= x 0) (emacsvox-eat--column-index new x))))
+      (when (and i (or (= i (length new))
+                       (/= (aref new i) (aref edge (1- (length edge))))))
+        width)))))
+
+(defun emacsvox-eat--covered-rows (old new box area &optional question)
+  "Verify the remaining rows of BOX in AREA against OLD and NEW.
+A candidate QUESTION can extend through the old frame to the cursor.
+Check the remaining suffix there as well.  Shell replies require the
+whole box to stay in place."
+  (when-let* ((box)
+              ((equal (plist-get old :size) (plist-get new :size)))
+              ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old) area))
+              (row (plist-get new :cursor-row))
+              ((or question (< row (+ (car box) (1- (length (cdr box))))))))
+    (let ((column (plist-get new :cursor-column))
+          (width (and question (car (plist-get new :size))))
+          limits)
+      (catch 'uncertain
+        (cl-loop for limit in (cdr box) for y from (car box)
+                 for a = (nth y (plist-get old :rows))
+                 for b = (nth y (plist-get new :rows))
+                 do (unless (and limit a b) (throw 'uncertain nil))
+                 (when (and (= row y) (> column limit))
+                   (unless question (throw 'uncertain nil))
+                   (setq limit column))
+                 (if-let* ((cut (emacsvox-eat--covered-row-limit a b limit width)))
+                     (push cut limits)
+                   (throw 'uncertain nil)))
+        ;; A question can move upwards after a complete repaint. If any
+        ;; old cells remain, their vertical position is no longer certain.
+        (when (or (not (plist-get old :covered-rows))
+                  (<= (plist-get old :cursor-row) row)
+                  (and width (seq-every-p (lambda (cut) (= cut width)) limits)))
+          (cons (car box) (nreverse limits)))))))
+
+(defun emacsvox-eat--uncovered-view (screen &optional bounds)
+  "Exclude verified old box cells from a reply or question at BOUNDS.
+Keep SCREEN intact for review and all decisions about sending input."
+  (if-let* ((box (or bounds (plist-get screen :covered-rows))))
+      (let ((limits (cdr box))
+            (row (plist-get screen :cursor-row))
+            (column (plist-get screen :cursor-column)))
+        (plist-put
+         (copy-sequence screen) :rows
+         (cl-loop for line in (plist-get screen :rows) for y from 0
+                  for cut = (and (>= y (car box)) limits (emacsvox-eat--column-index line (pop limits)))
+                  for visible = (if cut (substring line 0 cut) line)
+                  for end = (length (string-trim-right visible))
+                  collect (substring visible 0
+                                     (if (= y row)
+                                         (max end (or (emacsvox-eat--column-index visible column) 0))
+                                       end)))))
+    screen))
+
 (defun emacsvox-eat--same-window-p (before after)
   "Check the window in AFTER against any known identity in BEFORE."
   (and (equal (plist-get before :layout) (plist-get after :layout))

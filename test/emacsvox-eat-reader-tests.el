@@ -8,6 +8,7 @@
 (require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
+(require 'emacsvox-eat-dialogue)
 (require 'emacsvox-eat-question)
 (require 'emacsvox-eat-prompt)
 
@@ -120,6 +121,15 @@
     (should (equal (emacsvox-eat--mixer-result base louder up) "61 percent"))
     (should (equal (plist-get (emacsvox-eat--mixer-describe louder nil) :rows)
                    '("Master, 61 percent, muted")))))
+
+(ert-deftest emacsvox-eat-dialogue-reader-protects-covered-cells ()
+  "Keep old box cells for review and exclude them from the returned prompt."
+  (let* ((display (emacsvox-eat-reader-test--view '("old" "host$   │private│") 1 6))
+         (view (plist-put display :covered-rows '(1 8)))
+         (copy (copy-tree view)))
+    (should (equal (plist-get (emacsvox-eat--uncovered-view view) :rows) '("old" "host$ ")))
+    (should (equal copy view))
+    (should (equal (emacsvox-eat--alternate-prompt (emacsvox-eat--uncovered-view view)) "host$ "))))
 
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here
