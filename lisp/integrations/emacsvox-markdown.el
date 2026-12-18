@@ -932,7 +932,8 @@ FORWARD is non-nil for the next link."
  (eval
   `(defun ,advice-function (original &rest arguments)
      "Announce the destination buffer after following a Markdown link."
-     (let* ((interactive (ems-interactive-p ',target))
+     (let* ((interactive (or (ems-interactive-p ',target)
+                             (ems-interactive-p 'markdown-do)))
             (source (window-buffer))
             (result (apply original arguments))
             (destination (window-buffer)))
