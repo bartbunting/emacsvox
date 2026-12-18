@@ -29,30 +29,28 @@
 ;;; Commentary:
 ;; Public entry point for Emacsvox speech access to EAT terminals.
 ;;
-;; The implementation is split by responsibility:
-;; - `emacsvox-eat-screen' owns screen snapshots and differences.
-;; - `emacsvox-eat-layout' identifies active terminal regions and nested displays.
-;; - `emacsvox-eat-tmux' follows tmux controls above the active pane.
-;; - `emacsvox-eat-gnu-screen' follows GNU Screen controls in the active region.
-;; - `emacsvox-eat-focus' owns focus inference and navigation feedback.
-;; - `emacsvox-eat-render' collects EAT output and marked prompts.
-;; - `emacsvox-eat-prompt' identifies visible prompts and returning callers.
-;; - `emacsvox-eat-shell' follows visible shell replies within an active view.
-;; - `emacsvox-eat-question' identifies answer fields and their explanations.
-;; - `emacsvox-eat-output' applies shared speech limits and progress filtering.
-;; - `emacsvox-eat-action' associates delivered input with one deadline.
-;; - `emacsvox-eat-activity' coordinates actions across application redraws.
-;; - `emacsvox-eat-pager' identifies documents, prompts and page changes.
-;; - `emacsvox-eat-finder' identifies the query and current fzf choice.
-;; - `emacsvox-eat-mixer' reads visible alsamixer controls.
-;; - `emacsvox-eat-dialogue' reads focused whiptail and dialog controls.
-;; - `emacsvox-eat-patch' links Git staging questions to changed lines.
-;; - `emacsvox-eat-presentation' owns status, metadata, bells, and output cues.
-;; - `emacsvox-eat-core' owns observation, lifecycle, and presentation timing.
-;; - `emacsvox-eat-input' owns input, deletion, navigation, and completion.
-;; - `emacsvox-eat-review' owns frozen screen review and inspection.
+;; Require `emacsvox-eat' for the adapter and its hooks.  The private
+;; libraries share the emacsvox-eat- prefix.
 ;;
-;; Keep requiring `emacsvox-eat'; the internal features are load-order details.
+;; Core coordinates observation and process changes.  Session identifies
+;; the process, frame and speech endpoint.  Capture reads EAT and redacts
+;; the display.  Screen, layout and focus compare those views.  Mux asks
+;; the tmux and GNU Screen readers which control owns the active area.
+;;
+;; Input handles key delivery, including physical Escape.  Editing,
+;; completion and deletion verify its effects.  Interaction tracks
+;; multiplexer input and profile changes.  Activity registers the readers
+;; in `emacsvox-eat--readers'.  Action owns the pending operation.
+;;
+;; Render collects marked prompts and ordinary output.  Shell compares
+;; visible replies.  Both use the prompt, question and output helpers.
+;; The pager, finder, mixer, dialogue and patch readers supply results
+;; and review content.  Vim display detection can load before the command
+;; interpreter and its editor feedback.
+;;
+;; Clock owns the timers.  Scheduler collects redraws.  Decision selects
+;; a response and presentation applies speech preferences.  Feedback
+;; retains the result for live and frozen review.
 
 ;;; Code:
 

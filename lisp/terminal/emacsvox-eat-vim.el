@@ -1,4 +1,4 @@
-;;; emacsvox-eat-vim.el --- Speak Vim's rendered EAT display -*- lexical-binding: t; -*-
+;;; emacsvox-eat-vim.el --- Interpret Vim commands and display changes  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Emacsvox contributors
 ;; SPDX-License-Identifier: GPL-2.0-or-later
