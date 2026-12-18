@@ -875,6 +875,34 @@ A prefix argument OVERWRITE replaces an existing copy."
         (when (file-exists-p temp) (delete-file temp))))
     (message "Copied current bookshelf to %s" filename)))
 
+(defun emacsvox-epub--shelf-result (count operation interactivep)
+  "Save COUNT changes for OPERATION and announce the result if INTERACTIVEP."
+  (let* ((changed (> count 0))
+         (calibre (eq operation 'calibre))
+         (remove (eq operation 'remove))
+         (text (cond
+                (changed (format "%s %d %s" (if remove "Removed" "Added")
+                                 count (if (= count 1) "book" "books")))
+                (remove "No books removed")
+                (t "No new books"))))
+    (when changed
+      (emacsvox-epub-bookshelf-save)
+      (emacsvox-epub-bookshelf-redraw))
+    (when (or changed interactivep calibre)
+      (let ((emacsvox-speak-messages (and emacsvox-speak-messages
+                                          (not interactivep) (not calibre))))
+        (message "%s" text))
+      (when interactivep
+        (emacsvox-aural-submit
+         text :module 'epub :occasion (if changed 'state-change 'inspection)
+         :facts (append '(:role field :field-kind summary)
+                        (when changed '(:events (operation-completed))))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions
+         (when (and changed emacsvox-speak-messages (not calibre))
+           (list (emacsvox-aural-compatibility-icon 'key)))))
+      text)))
+
 (defun emacsvox-epub-bookshelf-add-directory (directory &optional recursive)
   "Add EPubs found in specified directory to the bookshelf.
 Interactive prefix arg searches recursively in directory."
@@ -883,10 +911,8 @@ Interactive prefix arg searches recursively in directory."
   (emacsvox-epub--shelf-editor)
   (let ((updated (emacsvox-epub--add-books
                   (emacsvox-epub--directory-books directory recursive))))
-    (unless (zerop updated)
-      (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw)
-      (message "Added %d books. " updated))))
+    (emacsvox-epub--shelf-result
+     updated 'add (ems-interactive-p 'emacsvox-epub-bookshelf-add-directory))))
 
 (defun emacsvox-epub--add-to-shelf (file)
   "Add FILE, select its row in the sorted bookshelf and return the book."
@@ -941,10 +967,8 @@ Interactive prefix arg searches recursively in directory."
         (when (gethash key emacsvox-epub-db)
           (cl-incf updated)
           (remhash key emacsvox-epub-db))))
-    (unless (zerop updated)
-      (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw)
-      (message "Removed %d books. " updated))))
+    (emacsvox-epub--shelf-result
+     updated 'remove (ems-interactive-p 'emacsvox-epub-bookshelf-remove-directory))))
 
 (defun emacsvox-epub-bookshelf-remove-this-book ()
   "Remove the book on current line from this bookshelf.
@@ -1489,62 +1513,47 @@ Searches for matches in both  Title and Author."
 (defvar emacsvox-epub-calibre-results nil
   "Results from most recent Calibre search.")
 
+(defun emacsvox-epub--calibre-import (query interactivep)
+  "Import the books matching QUERY and announce the result if INTERACTIVEP."
+  (unless (eq major-mode 'emacsvox-epub-mode)
+    (error "Not in an Emacsvox Epub Bookshelf."))
+  (let ((results (emacsvox-epub-calibre-get-results query)))
+    (unless results
+      (setq emacsvox-epub-calibre-results nil)
+      (error "No results found, check query."))
+    (emacsvox-epub--shelf-editor)
+    ;; Each format has a result row, often in the same book directory.
+    (let* ((directories
+            (delete-dups
+             (mapcar (lambda (row)
+                       (expand-file-name (emacsvox-epub-calibre-record-path row)
+                                         emacsvox-epub-calibre-root-dir))
+                     results)))
+           (files (cl-mapcan #'emacsvox-epub--directory-books directories))
+           (added (emacsvox-epub--add-books (delete-dups files))))
+      (prog1 (emacsvox-epub--shelf-result added 'calibre interactivep)
+        (setq emacsvox-epub-calibre-results results)))))
+
 (defun emacsvox-epub-bookshelf-calibre-search (pattern)
   "Add results of an title/author search to current bookshelf."
   (interactive "sSearch For: ")
-  (unless (eq major-mode 'emacsvox-epub-mode)
-    (error "Not in an Emacsvox Epub Bookshelf."))
-  (let ((emacsvox-speak-messages nil)
-        (results
-         (emacsvox-epub-calibre-get-results
-          (emacsvox-epub-calibre-query pattern))))
-    (when (= 0 (length results)) (error "No results found, check query."))
-    (cl-loop
-     for r in results
-     do
-     (emacsvox-epub-bookshelf-add-directory
-      (expand-file-name (emacsvox-epub-calibre-record-path r)
-                        emacsvox-epub-calibre-root-dir)))
-    (setq emacsvox-epub-calibre-results results)
-    (message  (format "Added %d books" (length results)))))
+  (emacsvox-epub--calibre-import
+   (emacsvox-epub-calibre-query pattern)
+   (ems-interactive-p 'emacsvox-epub-bookshelf-calibre-search)))
 
 (defun emacsvox-epub-bookshelf-calibre-author (pattern)
   "Add results of an author search to current bookshelf."
   (interactive "sAuthor: ")
-  (unless (eq major-mode 'emacsvox-epub-mode)
-    (error "Not in an Emacsvox Epub Bookshelf."))
-  (let ((emacsvox-speak-messages nil)
-        (results
-         (emacsvox-epub-calibre-get-results
-          (emacsvox-epub-calibre-author-query pattern))))
-    (when (= 0 (length results)) (error "No results found, check query."))
-    (cl-loop
-     for r in results
-     do
-     (emacsvox-epub-bookshelf-add-directory
-      (expand-file-name (emacsvox-epub-calibre-record-path r)
-                        emacsvox-epub-calibre-root-dir)))
-    (setq emacsvox-epub-calibre-results results)
-    (message  (format "Added %d books" (length results)))))
+  (emacsvox-epub--calibre-import
+   (emacsvox-epub-calibre-author-query pattern)
+   (ems-interactive-p 'emacsvox-epub-bookshelf-calibre-author)))
 
 (defun emacsvox-epub-bookshelf-calibre-title (pattern)
   "Add results of an title search to current bookshelf."
   (interactive "sTitle: ")
-  (unless (eq major-mode 'emacsvox-epub-mode)
-    (error "Not in an Emacsvox Epub Bookshelf."))
-  (let ((emacsvox-speak-messages nil)
-        (results
-         (emacsvox-epub-calibre-get-results
-          (emacsvox-epub-calibre-title-query pattern))))
-    (when (= 0 (length results)) (error "No results found, check query."))
-    (cl-loop
-     for r in results
-     do
-     (emacsvox-epub-bookshelf-add-directory
-      (expand-file-name (emacsvox-epub-calibre-record-path r)
-                        emacsvox-epub-calibre-root-dir)))
-    (setq emacsvox-epub-calibre-results results)
-    (message  (format "Added %d books" (length results)))))
+  (emacsvox-epub--calibre-import
+   (emacsvox-epub-calibre-title-query pattern)
+   (ems-interactive-p 'emacsvox-epub-bookshelf-calibre-title)))
 
 (define-derived-mode emacsvox-calibre-mode special-mode
   "Calibre Interaction On The Emacsvox Audio Desktop"
