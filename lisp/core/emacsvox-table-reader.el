@@ -36,6 +36,7 @@
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
+(require 'emacsvox-aural-source)
 
 (defgroup emacsvox-table-reader nil
   "Read logical tables in place."
@@ -739,7 +740,7 @@ With QUIET, let the following movement submit the single entry announcement."
       (emacsvox-table-reader--submit
        (format "%s table. %s"
                (if (eq direction 'forward) "After" "Before")
-               (string-trim (buffer-substring-no-properties
+               (string-trim (emacsvox-aural-source-substring
                              (line-beginning-position) (line-end-position))))
        'navigation 'context 'close-object))))
 (defun emacsvox-table-reader-exit-forward ()
