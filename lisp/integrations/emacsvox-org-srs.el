@@ -65,6 +65,8 @@
 (declare-function org-srs-time-difference "org-srs-time" (time-a time-b))
 (declare-function org-srs-time-now "org-srs-time" () t)
 
+(defvar emacsvox--newline-echo-count)
+(defvar emacsvox-org-table-after-movement-function)
 (defvar org-srs-item-before-confirm-hook)
 (defvar org-srs-item-after-confirm-hook)
 (defvar org-srs-item-confirm)
@@ -488,6 +490,12 @@ a later question.  Postpone needs an interactive call to advance at all."
    (ems-interactive-p 'org-srs-review-undo-redo)
    'learning-rating-redone "Rating restored." original args))
 
+(defun emacsvox-org-srs--around-log-edit (original &rest args)
+  "Skip typing and cell feedback while ORIGINAL writes a review log with ARGS."
+  (let ((emacsvox--newline-echo-count 0)
+        (emacsvox-org-table-after-movement-function #'ignore))
+    (apply original args)))
+
 (defun emacsvox-org-srs--after-create (&rest _)
   "Announce interactive creation of an Org-srs item."
   (when (ems-interactive-p 'org-srs-item-create)
@@ -523,6 +531,8 @@ a later question.  Postpone needs an interactive call to advance at all."
   (add-hook 'org-srs-review-finish-hook #'emacsvox-org-srs--finish)
   (dolist (advice
            '((org-srs-review-postpone . emacsvox-org-srs--around-postpone)
+             (org-srs-item-new . emacsvox-org-srs--around-log-edit)
+             (org-srs-table-forward-star . emacsvox-org-srs--around-log-edit)
              (org-srs-review-quit . emacsvox-org-srs--around-quit)
              (org-srs-review-suspend . emacsvox-org-srs--around-suspend)
              (org-srs-review-undo . emacsvox-org-srs--around-undo)

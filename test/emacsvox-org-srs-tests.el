@@ -358,6 +358,54 @@
           (should (eq (local-variable-p 'emacsvox-aural-module)
                       (eq module 'org))))))))
 
+(ert-deftest emacsvox-org-srs-log-movement-is-not-table-navigation ()
+  "Advancing the review log is silent.  A later field move still speaks."
+  (skip-unless (locate-library "org-srs-table"))
+  (require 'org-srs-table)
+  (require 'emacsvox-org)
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-test--activate-org-srs-mode)
+    (insert "| * | Old |\n|   | New |\n")
+    (goto-char (point-min))
+    (let* ((emacsvox-org-table-after-movement-function
+            #'emacsvox-org-table-speak-current-element)
+           (output (emacsvox-test--command-output
+                    (lambda () (interactive) (org-srs-table-forward-star)))))
+      (should (equal (org-table-get 2 1) "*"))
+      (should-not (cadr output))
+      (should-not (string-match-p "^[qaps] " (car output)))
+      (goto-char (point-min))
+      (search-forward "Old")
+      (let ((navigation (emacsvox-test--command-output 'org-table-next-row)))
+        (should (string-search "New" (car navigation)))
+        (should (= 1 (length (cadr navigation))))))))
+
+(ert-deftest emacsvox-org-srs-creation-announces-only-the-result ()
+  "Word echo should skip the generated drawer and the scheduling table."
+  (skip-unless (and (display-graphic-p) (locate-library "org-srs")))
+  (require 'org-srs)
+  (require 'emacsvox-org)
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-test--activate-org-srs-mode)
+    (insert "* Capital?\n:PROPERTIES:\n:ID: card-test\n:END:\nCanberra\n")
+    (goto-char (point-min))
+    (let ((org-id-track-globally nil)
+          (emacsvox-word-echo t)
+          (post-self-insert-hook '(emacsvox-post-self-insert-hook)))
+      (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "card")))
+        (pcase-let* ((`(,wire ,plans ,history . ,_)
+                      (emacsvox-test--command-output 'org-srs-item-create)))
+          (should (string-search ":SRSITEMS:" (buffer-string)))
+          (should (string-search "item created" wire))
+          (should-not (string-match-p "\\_<\\(SRSITEMS\\|back\\|space\\)\\_>"
+                                      (concat wire history)))
+          (should (= (length plans) 1))
+          (should (equal (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                    :events)
+                         '(learning-item-created))))))))
+
 (ert-deftest emacsvox-org-srs-postpone-advances-the-review ()
   "Postponing interactively should change the date and continue the review."
   (skip-unless (locate-library "org-srs-review"))
