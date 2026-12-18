@@ -2878,8 +2878,7 @@ Return the beginning of the inserted row."
   (dolist (unread '(t nil))
     (with-temp-buffer
       (setq major-mode 'notmuch-show-mode)
-      (let ((ems--interactive-fn-name 'notmuch-search-show-thread)
-            starts tags-before spoken-id)
+      (let (starts tags-before spoken-id)
         ;; Thread order need not be date order. Hidden and nonmatching unread
         ;; messages must not displace a message selected by this search.
         (dolist (row '(("read-root" 100 t t nil)
@@ -2908,7 +2907,7 @@ Return the beginning of the inserted row."
         (cl-letf (((symbol-function 'emacsvox-notmuch--submit-show-message)
                    (lambda (message &rest _)
                      (setq spoken-id (plist-get message :id)))))
-          (emacsvox--advice-notmuch-search-show-thread-after))
+          (emacsvox-notmuch--show-feedback))
         (should (equal (notmuch-show-get-message-id t)
                        (if unread "first-unread" "read-root")))
         (should (equal spoken-id (notmuch-show-get-message-id t)))
@@ -2954,7 +2953,6 @@ Return the beginning of the inserted row."
         (insert "  Message body\n")
         (let ((message (list :headers-overlay headers-overlay :message-visible t))
               (extent (cons (point-min) (point-max)))
-              (ems--interactive-fn-name 'notmuch-search-show-thread)
               captured)
           (goto-char (point-min))
           (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
@@ -2965,7 +2963,7 @@ Return the beginning of the inserted row."
                       'emacsvox-notmuch--submit-show-message)
                      (lambda (&rest arguments)
                        (setq captured arguments))))
-            (emacsvox--advice-notmuch-search-show-thread-after))
+            (emacsvox-notmuch--show-feedback))
           (should
            (save-excursion
              (forward-line 1)
@@ -3151,6 +3149,60 @@ Return the beginning of the inserted row."
           (nreverse events)
           `((icon warn-user)
             (speak ,(nth 3 case)))))))))
+
+(ert-deftest emacsvox-notmuch-search-keys-empty ()
+  "Every deliberate search step reports an empty completed list once."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t)
+            events)
+        (insert "End of search results.\n")
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (dolist (emacsvox-speak-messages '(nil t))
+            (dolist (key '("<" ">" "n" "p" "SPC" "b" "DEL" "RET" "RET"))
+              (ert-info (key)
+                (setq events nil)
+                (call-interactively (key-binding (kbd key)))
+                (should (equal (nreverse events)
+                               '((icon warn-user) (speak "No search results"))))))))))))
+
+(ert-deftest emacsvox-notmuch-search-keys-page-and-open ()
+  "Page commands read the destination or boundary, including repeated Return."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t)
+            (emacsvox-notmuch-search-result-fields '(subject))
+            (emacsvox-notmuch-search-status-icons '(("unread" . mail-unread)))
+            (emacsvox-speak-messages nil)
+            events)
+        (emacsvox-notmuch-test--insert-search-result
+         "First" '(:thread "first" :subject "Apple"))
+        (emacsvox-notmuch-test--insert-search-result
+         "Last" '(:thread "last" :subject "Pear" :tags ("unread")))
+        (insert "End of search results.\n")
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (dolist (case '(("SPC" (icon mail-unread) (speak "Pear"))
+                          ("SPC" (icon warn-user) (speak "End of search results"))
+                          ("DEL" (speak "Apple"))
+                          ("b" (icon warn-user) (speak "Beginning of search results"))
+                          (">" (icon mail-unread) (speak "Pear"))
+                          ("n" (icon warn-user) (speak "End of search results"))
+                          ("RET" (icon warn-user) (speak "End of search results"))
+                          ("RET" (icon warn-user) (speak "End of search results"))))
+            (ert-info ((car case))
+              (setq events nil)
+              (call-interactively (key-binding (kbd (car case))))
+              (should (equal (nreverse events) (cdr case))))))))))
 
 (ert-deftest emacsvox-notmuch-search-navigation-detects-real-boundaries ()
   "Actual Notmuch movement functions expose both search boundaries."

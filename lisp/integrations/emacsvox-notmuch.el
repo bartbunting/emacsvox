@@ -1127,10 +1127,6 @@ and folding while presenting the visible row through the core path."
    :around emacsvox--advice-emacsvox-speak-visual-line-notmuch-around)
  emacsvox-notmuch--advice)
 
-(emacsvox-notmuch--register-after-group
- '(notmuch-search-show-thread)
- #'emacsvox-notmuch--show-feedback)
-
 (defun emacsvox--advice-notmuch-show-result (buffer)
   "Announce BUFFER when Show or an explicit Tree command opens it."
   (when (and (buffer-live-p buffer)
@@ -1145,14 +1141,13 @@ and folding while presenting the visible row through the core path."
 (push '(notmuch-show :filter-return emacsvox--advice-notmuch-show-result)
       emacsvox-notmuch--advice)
 
-(defun emacsvox-notmuch--navigation-feedback ()
-  "Speak the Notmuch search result selected by navigation."
-  (emacsvox-notmuch-speak-search-result))
-
-(emacsvox-notmuch--register-after-group
- '(notmuch-search-first-thread
-   notmuch-search-last-thread)
- #'emacsvox-notmuch--navigation-feedback)
+(defun emacsvox-notmuch--empty-search-p ()
+  "Return non-nil for a completed search containing only the end marker."
+  ;; An empty buffer can still be waiting for the first batch.
+  (save-excursion
+    (goto-char (point-min))
+    (and (not (notmuch-search-get-result))
+         (looking-at-p "End of search results\\.\n\\'"))))
 
 (defun emacsvox-notmuch--current-search-thread-id ()
   "Return the thread ID of the Notmuch search result at point."
@@ -1163,9 +1158,44 @@ and folding while presenting the visible row through the core path."
   (emacsvox-notmuch--submit-text-feedback
    (emacsvox-notmuch-view-facts 'search 'select 'operation-failed)
    'navigation 'warn-user
-   (if (eq direction 'forward)
-       "End of search results"
-     "Beginning of search results")))
+   (cond
+    ((emacsvox-notmuch--empty-search-p) "No search results")
+    ((eq direction 'forward) "End of search results")
+    (t "Beginning of search results"))))
+
+(defun emacsvox-notmuch--navigation-feedback ()
+  "Speak the first or last result, or report an empty search."
+  (if (emacsvox-notmuch--empty-search-p)
+      (emacsvox-notmuch--search-boundary-feedback 'forward)
+    (emacsvox-notmuch-speak-search-result)))
+
+(emacsvox-notmuch--register-after-group
+ '(notmuch-search-first-thread
+   notmuch-search-last-thread)
+ #'emacsvox-notmuch--navigation-feedback)
+
+(defun emacsvox--advice-notmuch-search-show-thread-around (original &rest arguments)
+  "Read the thread opened by ORIGINAL or report the boundary on every attempt."
+  (cond
+   ((not (ems-interactive-p 'notmuch-search-show-thread))
+    (apply original arguments))
+   ((notmuch-search-get-result)
+    (prog1 (apply original arguments)
+      (emacsvox-notmuch--show-feedback)))
+   (t
+    (let* ((search (current-buffer))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (or (and (eq search (current-buffer))
+                       (equal args '("End of search results.")))
+                  (and outer (funcall outer args value))))))
+      (prog1 (apply original arguments)
+        (emacsvox-notmuch--search-boundary-feedback 'forward))))))
+
+(push '(notmuch-search-show-thread
+        :around emacsvox--advice-notmuch-search-show-thread-around)
+      emacsvox-notmuch--advice)
 
 (defun emacsvox--advice-notmuch-show-next-thread-around (original &rest arguments)
   "Report the thread or search destination reached by ORIGINAL with ARGUMENTS."
@@ -1212,19 +1242,21 @@ and folding while presenting the visible row through the core path."
     (target direction original arguments)
   "Provide boundary-aware search navigation feedback for TARGET.
 DIRECTION is `forward' or `backward'.  Call ORIGINAL once with
-ARGUMENTS, speak a newly selected thread, and announce the search
-boundary when the selected thread does not change."
+ARGUMENTS.  Read the selected thread when the selection or page
+changes and announce the boundary otherwise."
   (if (and
        (eq major-mode 'notmuch-search-mode)
        (ems-interactive-p target))
       (let ((before-thread
              (emacsvox-notmuch--current-search-thread-id))
+            (start (window-start))
             (result (apply original arguments)))
         (when (eq major-mode 'notmuch-search-mode)
           (let ((after-thread
                  (emacsvox-notmuch--current-search-thread-id)))
             (if (and after-thread
-                     (not (equal before-thread after-thread)))
+                     (or (not (equal before-thread after-thread))
+                         (/= start (window-start))))
                 (emacsvox-notmuch-speak-search-result)
               (emacsvox-notmuch--search-boundary-feedback direction))))
         result)
@@ -1241,6 +1273,19 @@ boundary when the selected thread does not change."
   "Provide boundary-aware feedback for `notmuch-search-previous-thread'."
   (emacsvox-notmuch--search-navigation-around
    'notmuch-search-previous-thread 'backward original arguments))
+
+(defun emacsvox--advice-notmuch-search-page-around (original &rest arguments)
+  "Read the destination of a Notmuch search page command."
+  (let ((command ems--interactive-fn-name))
+    (if (memq command '(notmuch-search-scroll-up notmuch-search-scroll-down))
+        (emacsvox-notmuch--search-navigation-around
+         command (if (eq command 'notmuch-search-scroll-up) 'forward 'backward)
+         original arguments)
+      (apply original arguments))))
+
+(dolist (command '(notmuch-search-scroll-up notmuch-search-scroll-down))
+  (push (list command :around #'emacsvox--advice-notmuch-search-page-around)
+        emacsvox-notmuch--advice))
 
 (push
  '(notmuch-search-next-thread
