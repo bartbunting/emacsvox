@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =cd44a47c2= the branch differs from =2c27b7204= in
-105 Lisp files, including 58 integrations, and 100 test files.
+integrations. At =c1ac1759f= the branch differs from =2c27b7204= in
+107 Lisp files, including 60 integrations, and 100 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -88,18 +88,18 @@ and Eshell, including 120 history and 160 split-line cases on
 each Emacs version. Tests used disposable sessions and synthetic
 commands. Listen separately for interruption and the timing of cues.
 
-1. Continue the [[*Notmuch checks to finish][Notmuch checks]] and the [[*Flyspell checks to finish][Flyspell checks]].
-   Revisit the [[*History and input checks to finish][Shell history checks]] and
-   [[*Markdown checks to finish][Markdown tables and link commands]].
+1. Continue the [[*Markdown checks to finish][Markdown links and tables]] and the
+   [[*History and input checks to finish][Shell history and input checks]]. Revisit the
+   [[*Flyspell checks to finish][spelling chooser]] and [[*Notmuch checks to finish][Notmuch]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
 2. Check the remaining shelf opening sounds and the other integrations.
    Confirm additional feedback before adding it.
 3. Reconcile the manual with bounded reading, the Vertico sole match
-   setting, Shell, EWW and EPUB. Check the generated reference and run
-   the full unit, integration, graphical and documentation checks on
-   the finished branch. Run the listening checks separately.
+   setting, Shell, EWW, EPUB, Notmuch and spelling. Check the generated
+   reference. Run the full unit, integration, graphical and documentation
+   checks on the finished branch. Run the listening checks separately.
 
 Resume from the tracked tests and this record. Temporary test profiles,
 captures and scripts can disappear when the host restarts.
@@ -4577,14 +4577,57 @@ compared 37 actions with the resulting files on each Emacs version.
 All 167 graphical checks passed on Emacs 30 and 31 and with compiled
 Emacs 31. Five of these checks need a frame. (=51afc8140=)
 
+The final “Done” could still follow a refusal. The command now counts
+files actually written, distinguishes a message with no attachments
+from one where you skipped every file and reports partial progress
+if a later prompt quits or a write fails. (=3f4460e62=)
+
+Return on the attachment button could play just the button sound or
+add it to Save. Return now confirms the same result once anywhere
+on the row. Tests press the button and compare the resulting text,
+attachment visibility and files. (=1f24196e0=)
+
+** Paging and headers
+
+Space, =b= and Delete could move through search results silently.
+They now read the selected thread or name the boundary. Repeating
+Return at the end gives the boundary again. An empty list has its
+own response. Checks compared 172 actions with the selected thread,
+windows and queued feedback on each Emacs version. (=4297b36e5=)
+
+In a closed message, =h= changes which headers will appear when you
+open it. In an open message, it shows or hides them immediately.
+The command now distinguishes these cases. With just one header,
+there may be no text to toggle. You hear “No additional headers”
+without a sound. (=3a6cabddc=, =344a536df=)
+
+** Tagging messages and threads
+
+A crossed out tag could sound like a current one. Search and Show
+summaries now read current tags. After tagging a filtered search,
+Notmuch's row can differ from the database until you refresh.
+The summary follows the row. (=afb9537a4=)
+
+A tag confirmation could read an unrelated thread or message.
+A selection or whole search now reports the number of threads
+targeted. In Show, =*= counts messages in the thread. Where the
+row cannot establish the change, you hear “Tag changes applied”.
+The =k= menu follows the action you chose, even if another message
+already had the tag. (=5de33c989=, =6dde58f2b=)
+
+The rule fields =:mail-threads-targeted=, =:mail-messages-targeted=
+and =:mail-attachments-saved= distinguish the scope of a tag operation
+from the number of files written. Checks included zero saved files,
+Recent Feedback and matching each count in a rule. Tests on a local
+mail database checked menu actions against tags, selection and speech.
+All 177 graphical tests passed on Emacs 30 and 31 and with compiled
+Emacs 31. Five of these tests need a frame.
+
 ** Notmuch checks to finish
 
-Check paging, empty searches and repeated Return at the boundary.
-Read only current tags. Compare the =k= menu, selections and search
-operations. Count targeted threads without including the next row.
-Check =h= and Return on each part of an attachment row. Verify the
-number saved on refusal, interruption or error against the files
-written.
+Check undo after a tag menu action, search refresh after switching
+buffers, tree navigation and replies. Listen for the relative timing
+of search status cues and for interruptions on repeated commands.
 
 * Shell and other Comint buffers
 
@@ -4811,6 +4854,12 @@ and the abbreviation test was unavailable. Of the 80, five need a
 frame. Comparing 54 commands with and without the Ispell adapter
 showed the same text, return values, positions and resume markers.
 
+Checking a single comment or string and running =M-x ispell-continue=
+could end silently. Both commands now report completion, exit,
+suspension or refusal. A refusal that names a different buffer uses
+its protected title. Both resume commands leave Ispell's original
+return value intact. (=a9065fb50=)
+
 On a monochrome terminal, Ispell deleted the word and inserted
 plain text to highlight it. Even pressing Space to keep the
 spelling could lose a voice or secret mark and move a marker.
@@ -4872,13 +4921,28 @@ changing the face mapping. With the voice on, the spelling voice
 takes precedence over emphasis. Clearing the flag restores the
 emphasis. (=cd44a47c2=)
 
+The optional chooser could return silently when it found no flagged
+word in the requested direction. The previous and next commands and
+=C-;= now say “No more misspelled words”. Reaching a word and skipping
+it or quitting the chooser remains distinct. Each Emacs version ran
+160 directional checks and 26 keyboard checks with ordinary completion
+and Vertico. (=c1ac1759f=)
+
+The combined spelling suite passed all 78 graphical tests on
+Emacs 31, including compiled code. Emacs 30 passed 77 and skipped
+the abbreviation test. Eight of the 78 checks require a frame.
+
 ** Flyspell checks to finish
 
-Compare a correction with the optional chooser's rapid mode and
-with no flagged words. Check =M-x ispell-continue= and the command
-to check only the comment at point. Listen for timing on repeated
-=C-.=, the return to the original spelling, the prompt and the
-voice after leaving a menu. Try ordinary text, code and mail.
+In rapid mode, =C-u C-;= confirms only the last replacement. Accept
+the first correction and cancel at the second prompt. The first word
+can sound like a correction to the second. Check the same case in a
+region. The debug variant of the buffer check also lacks a result
+when message speech is off. Both feedback choices remain open.
+
+Listen for timing on repeated =C-.=, the return to the original
+spelling, the prompt and the voice after leaving a menu. Try ordinary
+text, code and mail.
 
 * IRC monitoring
 
