@@ -84,7 +84,8 @@
                   ('transform (lambda (text) (concat "New" text)))
                   ('refused (lambda (_text) nil)))))
           (push-mark 10 t t)
-          (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output 'lispy-new-copy))
+          (pcase-let* ((`(,wire ,plans . ,_)
+                        (emacsvox-test--isolated-copy-output 'lispy-new-copy))
                        (facts (emacsvox-aural-concrete-plan-facts (car plans))))
             (should (= reads (if (eq kind 'external) 1 0)))
             (should (equal writes (pcase kind

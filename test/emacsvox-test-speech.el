@@ -35,6 +35,16 @@ Run it REPEAT times with PREFIX before flushing queued output."
       (delete-process speaker)
       (delete-file emacsvox-aural-diagnostic-log-file))))
 
+(defun emacsvox-test--isolated-copy-output (command &optional prefix)
+  "Capture COMMAND with PREFIX using Emacs's ordinary copy behaviour.
+SES sorts the ends of a backward region even outside spreadsheets.
+Multiple Cursors reads the clipboard before each `current-kill' call
+even with one cursor.  Bypass just those two hooks for this command
+so loading their tests first cannot change the order or read count."
+  (cl-letf (((symbol-function 'ses--advice-copy-region-as-kill) #'funcall)
+            ((symbol-function 'mc--interprogram-paste-for-all-cursors) #'ignore))
+    (emacsvox-test--command-output command prefix)))
+
 (defun emacsvox-test--check-copy (module command expected &optional prefix)
   "Run COMMAND with PREFIX and check MODULE confirms only EXPECTED.
 With EXPECTED nil, decline the copy and verify the refusal.

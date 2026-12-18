@@ -1180,7 +1180,7 @@ Return the reader's result and the speech and stop events in order."
               (_ (put-text-property 7 19 'secret ?*)))
             (goto-char 1)
             (push-mark (point-max) t t)
-            (emacsvox-test--command-output command)
+            (emacsvox-test--isolated-copy-output command)
             (should (eq (zerop (buffer-size)) (eq command 'kill-region))))
           (should (= calls 1))
           (if (eq kind 'reject)

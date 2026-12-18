@@ -364,7 +364,7 @@
               (lambda (text)
                 (cl-incf calls)
                 (pcase kind ('transform (upcase text)) ('refuse nil) (_ text))))
-             (output (emacsvox-test--command-output
+             (output (emacsvox-test--isolated-copy-output
                       'sp-copy-sexp (and (eq kind 'prepend) '(-4)))))
         (should (= calls 1))
         (should (equal kill-ring
